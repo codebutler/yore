@@ -41,6 +41,7 @@
 
 import { documentSaved, documentSaveFailed } from "../system/documents.ts";
 import { changedFile } from "../system/documents/internal/changed-file.ts";
+import { composingIn, watchFile } from "../system/documents/internal/file-watch.ts";
 import { pdfFromText } from "../platform/pdf-export.ts";
 import type { JsonValue } from "../std/json-value.ts";
 import { after, type Timer } from "../std/timers.ts";
@@ -110,6 +111,8 @@ function desktopDeps(program: Program, spec: DocumentKindSpec, signal: AbortSign
   // A kind works on long after the call that made it: its files are the
   // program's all the same.
   const asked = <T>(call: () => T): T => forProgram(program, call);
+  /** Whether the user is composing a word in a window that shows a file. */
+  const composing = new WeakMap<Window, () => boolean>();
   return {
     readById: (id) => asked(() => files.readById(id)),
     writeById: (id, record, opts) =>
@@ -120,7 +123,13 @@ function desktopDeps(program: Program, spec: DocumentKindSpec, signal: AbortSign
     saveFailed: (win, error) => {
       documentSaveFailed(win, error);
     },
-    changedFile,
+    changedFile: (win) => changedFile(win, () => composing.get(win)?.() ?? false),
+    watch: (win, id, changed) => {
+      const isComposing = composingIn(win);
+      composing.set(win, isComposing);
+      const statById = (file: string) => asked(() => files.statById(file));
+      watchFile(win, id, changed, { statById, watch: files.watch }, isComposing);
+    },
     pathFor: (id) => files.pathFor(id),
     follow: (id, on) =>
       followById(files, id, {

@@ -544,18 +544,11 @@ export function create() {
     setWindowRevert(entry.win, {
       enabled: () => !entry.shareMod?.isSharing(entry) && isWritablePath(entry.path),
       flush: async () => {
+        // (Text still being typed on a card is the window's too.)
+        entry.driver?.endEditing();
         await entry.driver?.flushSave();
       },
-      apply: async () => {
-        const { readById } = await import("../../sdk/system/files.ts");
-        const { parseStack } = await import("./model.ts");
-        entry.driver?.abandonTextEdit();
-        const rec = await readById(entry.id).catch(() => null);
-        entry.stack = parseStack(rec?.body || "");
-        entry.driver?.loaded(rec);
-        entry.driver?.gotoCard(entry.stack.current);
-        entry.history?.sync();
-      },
+      apply: (options) => entry.driver?.revert(options),
     });
     entry.unfollow = followById(browserVfs, entry.id, {
       onPath: (newPath) => {

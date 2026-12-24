@@ -51,7 +51,10 @@ import {
   insertFancyText,
   editFancyTextById,
 } from "./sheet-images.ts";
-import { createWindowInstanceKey } from "../../sdk/system/windows/state.ts";
+import {
+  createWindowInstanceKey,
+  type WindowRevertOptions,
+} from "../../sdk/system/windows/state.ts";
 import { environmentOf, mountedEnvironmentOf } from "../../sdk/gui/environment.ts";
 import { propertyAt } from "../../sdk/std/record.ts";
 import type { ShareInfo } from "../../sdk/net/yorelink/share.ts";
@@ -102,7 +105,7 @@ export interface SheetDriver {
   scheduleSave(): void;
   applyWritability(): void;
   setPeerEditable(editable: boolean): void;
-  revert(): Promise<void>;
+  revert(options?: WindowRevertOptions): Promise<void>;
   loadInto(): Promise<void>;
   focus(): void;
   syncHistory(): void;
@@ -188,7 +191,11 @@ export function createSheetDriver(sheet: Sheet, formula: Input, entry: SheetEntr
     entry.view.setCellRef(cellRef(entry.active.col, entry.active.row));
     entry.view.setActiveButtons(ids);
     formula.setValue(cell.f != null ? cell.f : cell.v == null ? "" : String(cell.v));
+    isFormulaTyped = false;
   }
+
+  /** The formula field holds what the user typed, and no cell does yet. */
+  let isFormulaTyped = false;
 
   function updateStatus(): void {
     entry.view.setStatus(summarize(entry.state), entry.path || "");
@@ -459,10 +466,34 @@ export function createSheetDriver(sheet: Sheet, formula: Input, entry: SheetEntr
     scheduleSave();
   }
 
-  const saves = documentSaves(entry.win, (body, to) => {
-    if (!entry.id) throw new TypeError("Sheet document has no file id");
-    return writeById(entry.id, { type: "sheet", creator: "sheet", body }, to);
-  });
+  const saves = documentSaves(
+    entry.win,
+    (body, to) => {
+      if (!entry.id) throw new TypeError("Sheet document has no file id");
+      return writeById(entry.id, { type: "sheet", creator: "sheet", body }, to);
+    },
+    { file: entry.id, isBusy: () => sheet.isEditing() || isFormulaTyped },
+  );
+
+  /** Shows the file as another program left it, if the user has not gone on
+   *  and it holds a spreadsheet. False: the window is as it was. */
+  async function loadChanged(replacing: WindowRevertOptions["replacing"]): Promise<boolean> {
+    const shown = serializeBody();
+    if (!entry.id) return false;
+    const rec = await readById(entry.id);
+    // (What was typed is saved in a moment, and that asks whose text stays.)
+    if (!rec.body || entry.saveTimer || serializeBody() !== shown) return false;
+    if (!holdsDocument(rec)) throw new TypeError("The file holds no spreadsheet");
+    const state = normalizeState(JSON.parse(rec.body));
+    recalc(state);
+    const isSame = JSON.stringify(state) === shown;
+    if (!isSame) {
+      if (replacing?.() === false) return false;
+      entry.state = state;
+    }
+    saves.loaded(rec, serializeBody());
+    return !isSame;
+  }
 
   async function loadInto(): Promise<void> {
     let file: FileBase | null = null;
@@ -605,6 +636,9 @@ export function createSheetDriver(sheet: Sheet, formula: Input, entry: SheetEntr
   sheet.onFill((fill) => {
     fillCells(fill.origin, fill.selection);
   });
+  formula.onInput(() => {
+    isFormulaTyped = true;
+  });
   formula.onKeys((key) => {
     if (key.kind !== "down") return;
     if (key.key === "Enter") {
@@ -675,8 +709,13 @@ export function createSheetDriver(sheet: Sheet, formula: Input, entry: SheetEntr
     scheduleSave,
     applyWritability,
     setPeerEditable,
-    revert: async () => {
-      await loadInto();
+    revert: async ({ ifUnedited, replacing } = {}) => {
+      if (ifUnedited) {
+        if (!(await loadChanged(replacing))) return;
+      } else {
+        replacing?.();
+        await loadInto();
+      }
       entry.selectedImageId = null;
       await syncSurface();
       updateStatus();

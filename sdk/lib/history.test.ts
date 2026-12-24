@@ -572,3 +572,27 @@ test("a bare clear() of real steps still reports a reset; a reason replaces it",
   h.clear();
   expect(h.timeline().reset?.label).toBe("Open");
 });
+
+test("a step that joins is part of the one before it, until something is between", () => {
+  const { box, h } = model("a");
+  const step = { label: "File changed", joins: true };
+  for (const text of ["b", "c", "d"]) {
+    h.record(step);
+    box.v = text;
+    h.sync();
+  }
+  expect(labels(h)).toEqual(["File changed"]);
+  h.undo();
+  expect(box.v).toBe("a");
+  h.redo();
+  expect(box.v).toBe("d");
+  h.record("Typing");
+  box.v = "de";
+  h.record(step);
+  box.v = "e";
+  h.undo();
+  // (What was undone is not joined.)
+  h.record(step);
+  box.v = "f";
+  expect(labels(h)).toEqual(["File changed", "Typing", "File changed"]);
+});

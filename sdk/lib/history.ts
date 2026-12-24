@@ -41,7 +41,9 @@
 // ends a coalescing burst, so "Typing" and "Bold" stay separate steps.
 // timeline() is the value the panel renders, subscribe() reports changes,
 // jumpTo(n) applies exactly n steps (one restore, however far it moves), and
-// clear(reason) records why the steps start over.
+// clear(reason) records why the steps start over. A `{ label, joins: true }`
+// step that closely follows another of its name is part of that one (a file
+// that goes on changing).
 
 import {
   HISTORY_START_LABEL,
@@ -68,6 +70,9 @@ interface Entry<S> {
   readonly label: string | null;
   readonly icon: string | null;
 }
+
+/** So long after a step that `joins` another may still be part of it. */
+const JOINS_MS = 10_000;
 
 // Step ids are global so two histories never hand the panel the same id.
 let nextStepId = 1;
@@ -141,6 +146,8 @@ export function createHistory<S>(
   // baseline. Lets a commit()-style app take a discrete record() (the
   // History panel's Restore) without the save funnel recording it twice.
   let recorded = false;
+  // The step that a like one may still join, and when it was last added to.
+  let joinable: { readonly id: number; at: number } | null = null;
   let reset: HistoryTimelineStep | null = null;
   let dropped = 0;
   let startedAt = Date.now();
@@ -254,7 +261,19 @@ export function createHistory<S>(
       noticeEnabled();
       if (!isEnabled() || restoringDepth) return;
       const state = snapshot();
-      pushUndo(makeEntry(state, label));
+      const top = undoStack.at(-1);
+      const parts = historyLabelParts(label);
+      const now = Date.now();
+      const joined =
+        !!parts?.joins &&
+        !redoStack.length &&
+        !!top &&
+        top.id === joinable?.id &&
+        top.label === parts.label &&
+        now - joinable.at < JOINS_MS;
+      if (!joined) pushUndo(makeEntry(state, label));
+      const step = undoStack.at(-1);
+      joinable = parts?.joins && step ? { id: step.id, at: now } : null;
       // A commit() funnel the mutation reaches next must not push the same
       // pre-state again.
       last = state;
@@ -262,7 +281,7 @@ export function createHistory<S>(
       recorded = true;
       burstLabel = null;
       lastAt = 0;
-      notify();
+      if (!joined) notify();
     },
 
     // Lazy "record the prior state" funnel — see header. `label` names the

@@ -459,7 +459,7 @@ export function create() {
     setWindowRevert(entry.win, {
       enabled: () => !entry.share && entry.path != null && isWritablePath(entry.path),
       flush: () => entry.driver?.flushSave(),
-      apply: () => entry.driver?.revertApply(),
+      apply: (options) => entry.driver?.revertApply(options),
     });
     entry.unfollow = followById(browserVfs, entry.id as string, {
       onPath: (newPath) => {

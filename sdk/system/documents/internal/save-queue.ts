@@ -212,6 +212,7 @@ export function saveQueue<T = string>(
     },
     unreadable(content, error) {
       saved = content;
+      newest = content;
       if (refused) return;
       refused = true;
       told.unreadable?.(error);
@@ -264,8 +265,10 @@ export function saveQueue<T = string>(
       // Between two saves, and only if none of them had anything to write.
       return next(async () => {
         if (!isUnmoved()) return;
-        if (!asker.isShared()) return reload(asker);
-        const shown = (await Promise.resolve(newest).catch(() => undefined)) ?? saved;
+        const held = newest === undefined ? saved : await Promise.resolve(newest).catch(() => {});
+        // (A window whose save failed holds what is nowhere else.)
+        if (!asker.isShared()) return held === saved ? reload(asker) : undefined;
+        const shown = held ?? saved;
         if (shown === undefined) return;
         try {
           if (await asked(asker, shown)) told.saved();

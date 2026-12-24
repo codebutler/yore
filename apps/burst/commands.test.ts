@@ -9,6 +9,12 @@ import { addEditCommands } from "../../sdk/gui/internal/edit-commands.ts";
 import { widgetKernel } from "../../sdk/gui/internal/widget-kernel-access.ts";
 import { recordingEnvironment } from "../../sdk/gui/test-environment.ts";
 import { buildBurstView, type BurstViewOpts } from "./view.ts";
+import { addLayer, newDoc } from "./model.ts";
+import { serialize } from "./serialize.ts";
+import {
+  bindFileSystem,
+  type FileSystemHost,
+} from "../../sdk/system/files/internal/files-binding.ts";
 
 function recordingWindow(renderer = new RecordingRenderer()): Window {
   const root = new Window({ frame: { name: "burst-commands", noTitlebar: true, noResize: true } });
@@ -714,5 +720,86 @@ test("driver supports zoom (with 1x SVG export), eyedropper sampling, hand panni
   } finally {
     window.dispose();
     host.environment.dispose();
+  }
+});
+
+test("another program's drawing is shown, unless the user is at it", async () => {
+  const host = recordingEnvironment();
+  const window = new Window({ frame: { name: "burst-changed-file" } });
+  host.environment.mount(window);
+  const view = buildBurstView(window, opts());
+  const drawing = (...names: string[]) => {
+    const doc = newDoc();
+    for (const name of names) addLayer(doc, name);
+    return serialize(doc);
+  };
+  const file = { id: "a", body: drawing(), modifiedAt: 1, size: 1 };
+  const release = bindFileSystem({
+    watch: () => ({ cancel() {} }),
+    readById: () => Promise.resolve({ ...file }),
+    isWritablePath: () => true,
+  } as unknown as FileSystemHost);
+  const entry = {
+    win: window,
+    view,
+    driver: null,
+    path: "/Home/a.burst",
+    id: "a",
+    doc: null,
+    panels: null,
+    saves: null,
+    tool: "select",
+    snap: true,
+    selectedId: null,
+    selectedIds: new Set(),
+    activeLayerId: null,
+    saveTimer: null,
+    history: null,
+    unfollow: null,
+    drag: null,
+    marquee: null,
+    pen: null,
+    editing: null,
+    symbolEdit: null,
+    share: null,
+    shareMod: null,
+    shareInfo: null,
+    readOnly: false,
+    isPeer: false,
+    serializeDoc: null,
+  } as BurstEntry;
+  try {
+    const driver = createBurstDriver(
+      {
+        canvas: view.canvas,
+        props: view.propsHost,
+        layers: view.layersHost,
+        layerTools: view.layerToolsHost,
+      },
+      entry,
+    );
+    await driver.ready;
+    const layers = () => driver.getDoc()?.layers.length;
+    const start = layers() ?? 0;
+    file.body = drawing("Theirs");
+    let steps = 0;
+    const replacing = () => ++steps > 0;
+    await driver.revertApply({ ifUnedited: true, replacing: () => false });
+    expect(layers()).toBe(start);
+    await driver.revertApply({ ifUnedited: true, replacing });
+    await driver.revertApply({ ifUnedited: true, replacing });
+    expect([layers(), steps]).toEqual([start + 1, 1]);
+    // Nothing to read, or no drawing: what is shown stays.
+    file.body = "";
+    await driver.revertApply({ ifUnedited: true, replacing });
+    file.body = "{";
+    expect(
+      await driver.revertApply({ ifUnedited: true, replacing }).catch(() => "no drawing"),
+    ).toBe("no drawing");
+    expect([layers(), steps]).toEqual([start + 1, 1]);
+  } finally {
+    window.dispose();
+    host.environment.dispose();
+    release();
   }
 });

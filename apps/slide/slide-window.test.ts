@@ -98,6 +98,9 @@ function authorDouble(stack: () => SlideStack) {
     onDismiss() {
       return surface;
     },
+    onGesture() {
+      return surface;
+    },
     onContextMenu() {
       return surface;
     },
@@ -510,6 +513,9 @@ function recordingAuthor() {
     onDismiss() {
       return surface;
     },
+    onGesture() {
+      return surface;
+    },
     onContextMenu() {
       return surface;
     },
@@ -834,4 +840,49 @@ test("jump-menu hints keep the legacy coercion of imported text content", () => 
     setTransition() {},
   });
   expect(menu[0].getText()).toBe("Card 1 — 42");
+});
+
+test("another program's stack is shown on the card in view, unless the user is at it", async () => {
+  const cards = (...ids: string[]) => ({
+    ...deck(),
+    cards: ids.map((id) => ({ ...deck().cards[0], id })),
+  });
+  const file = await fixtureVfs.write("/Home/deck.slide", {
+    type: "slide",
+    body: JSON.stringify(cards("one", "two")),
+  });
+  const entry = entryFor(deck(), recordingAuthor().author);
+  entry.win = {
+    ...entry.win,
+    own() {},
+    onKeyStroke() {},
+    isClosed: () => false,
+  } as unknown as SlideWin;
+  entry.id = file.id;
+  const driver = createSlideDriver(chainHost(), entry);
+  await driver.ready;
+  driver.gotoCard(1);
+  if (entry.saveTimer) clearTimeout(entry.saveTimer);
+  entry.saveTimer = null;
+  const shown = () => entry.stack?.cards[entry.stack.current].id;
+  const steps: string[] = [];
+  const replacing = () => {
+    steps.push("shown");
+    return true;
+  };
+  const elsewhere = (body: string) =>
+    fixtureVfs.writeById(file.id, { type: "slide", body }).then(() => {});
+
+  await elsewhere(JSON.stringify(cards("one", "other", "three")));
+  await driver.revert({ ifUnedited: true, replacing: () => false });
+  expect(shown()).toBe("two");
+  await driver.revert({ ifUnedited: true, replacing });
+  expect([shown(), entry.saveTimer]).toEqual(["other", null]);
+  // What it shows already is no step, and what is no stack is not shown.
+  await driver.revert({ ifUnedited: true, replacing });
+  await elsewhere("{");
+  expect(await driver.revert({ ifUnedited: true, replacing }).catch(() => "no stack")).toBe(
+    "no stack",
+  );
+  expect([shown(), steps]).toEqual(["other", ["shown"]]);
 });

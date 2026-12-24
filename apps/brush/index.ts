@@ -511,8 +511,8 @@ export function create(context: AppFactoryContext) {
       },
       // The shared chrome records the restore as one named step before this
       // runs (document-window.ts restoreDocumentVersion).
-      apply: async () => {
-        await entry.driver?.loadInto();
+      apply: async (options) => {
+        await entry.driver?.loadInto(options);
       },
     });
     entry.unfollow = followById(vfs, entry.id, {

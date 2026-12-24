@@ -276,6 +276,37 @@ test("revert: reads the restored file back, without a save or a new step", async
   expect(open.document.value).toBe("two");
 });
 
+test("what another program wrote is shown as one step, and never over an edit", async () => {
+  const files = fakeFiles('{"n":1}');
+  const open = await openDocumentFile(files.deps, { type: "x", content: "json" }, "x", "7", () => {
+    return null;
+  });
+  const heard: unknown[] = [];
+  open.document.onChange((change) => heard.push(change.value));
+  const replacing = () => {
+    open.history.record("File changed");
+    return true;
+  };
+  const show = () => open.revert.apply({ ifUnedited: true, replacing });
+  await show(); // the same
+  files.setBody("");
+  await show(); // on its way
+  files.setBody("{");
+  expect(await show().catch(() => "not read")).toBe("not read");
+  expect(heard).toEqual([]);
+  files.setBody('{"n":2}');
+  await open.revert.apply({ ifUnedited: true, replacing: () => false });
+  expect(open.document.value).toEqual({ n: 1 });
+  await show();
+  expect([open.document.value, heard]).toEqual([{ n: 2 }, [{ n: 2 }]]);
+  expect(files.writes).toEqual([]);
+  open.document.set({ n: 3 }, "Edit");
+  files.setBody('{"n":4}');
+  await show();
+  expect(open.document.value).toEqual({ n: 3 });
+  expect(open.history.timeline().steps.map((s) => s.label)).toEqual(["File changed", "Edit"]);
+});
+
 describe("sharing (G7.3)", () => {
   const ADA = { pubkey: "a".repeat(64), screenName: "Ada" };
   const BOB = { pubkey: "b".repeat(64), screenName: "Bob" };

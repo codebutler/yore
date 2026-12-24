@@ -140,6 +140,7 @@ function contested(answers: ("mine" | "theirs" | null | Promise<"theirs">)[]) {
   const state = {
     shown: "start",
     isShared: false,
+    isFull: false,
     reading: Promise.resolve(),
     reloads: 0,
     asked: 0,
@@ -155,6 +156,7 @@ function contested(answers: ("mine" | "theirs" | null | Promise<"theirs">)[]) {
   const saves = saveQueue(
     async (content, base, answer) => {
       await Promise.resolve();
+      if (state.isFull) throw new Error("no room");
       if (answer === "theirs" || answer === "open") {
         (answer === "open" ? state.open : state.kept).push(content);
         return { modifiedAt: file.modifiedAt, size: file.size };
@@ -170,7 +172,11 @@ function contested(answers: ("mine" | "theirs" | null | Promise<"theirs">)[]) {
     },
     () => ({
       isShared: () => state.isShared,
-      flush,
+      // (Some apps tell of a failure themselves, and go on.)
+      flush: () =>
+        flush().catch((error: unknown) => {
+          if (!state.isFull) throw error;
+        }),
       ask: async () => {
         state.asked++;
         return (await answers.shift()) ?? null;
@@ -311,4 +317,17 @@ test("a shared document is never changed without asking", async () => {
   elsewhere("theirs again");
   await heard();
   expect([state.shown, state.asked, state.reloads]).toEqual(["theirs again", 2, 2]);
+});
+
+test("what could not be saved is not replaced by what others wrote", async () => {
+  const { state, elsewhere, heard } = contested(["theirs"]);
+  elsewhere("theirs");
+  state.shown = "mine";
+  state.isFull = true;
+  await heard();
+  await heard();
+  expect([state.shown, state.reloads, state.asked]).toEqual(["mine", 0, 0]);
+  state.isFull = false;
+  await heard();
+  expect([state.shown, state.asked, state.kept]).toEqual(["theirs", 1, ["mine"]]);
 });

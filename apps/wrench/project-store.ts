@@ -1,3 +1,4 @@
+import type { HistoryLabel } from "../../sdk/lib/history.ts";
 import { itemAt } from "../../sdk/std/array.ts";
 // Wrench project store — everything about the PROJECT that is reviewable
 // without a widget: one form store (store.ts) per form, the modules' code,
@@ -323,7 +324,7 @@ export interface ProjectStore {
    *  form's) has just recorded the step, so that form takes its document as
    *  the step's change; every other form that differs records a "Restore"
    *  step of its own (undo is per form). Nothing is cleared. */
-  restore(project: ProjectDoc, label: string): undefined;
+  restore(project: ProjectDoc, label: HistoryLabel): undefined;
   /** Take the project as the shared session now has it: every form store is
    *  reconciled in place (store.applySynced), forms that arrived get stores,
    *  forms that went drop theirs and their tabs. Nothing else is reset. */

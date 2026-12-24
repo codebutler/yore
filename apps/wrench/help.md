@@ -271,6 +271,9 @@ stay in that field: `Delete`, `Ctrl/⌘-A` and undo never reach the form while
 you are editing text. **Revert to ▸** in the title palette goes back to an
 earlier saved version, as one undoable step.
 
+When another program changes the file, Wrench shows it. If you have changes
+that are not saved yet, Wrench asks whose version to keep.
+
 **History** in the title palette opens the
 History panel next to Properties. Every step has a name — "Add button1",
 "Move 3 controls", "Caption → OK", "Rename button1 → OK", "Align Lefts" —

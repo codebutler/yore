@@ -20,6 +20,8 @@ A spreadsheet — a grid of cells that can hold numbers, text, and formulas.
   Save from the title palette) to file it in your Documents folder.
 - The title palette (click the filename in the title bar) holds Save, rename,
   recent files, and other document actions.
+- When another program changes the file, Sheet shows it. If you have changes
+  that are not saved yet, Sheet asks whose version to keep.
 
 ## Sharing
 

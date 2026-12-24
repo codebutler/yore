@@ -129,3 +129,28 @@ test("a word that is being composed is finished before the file is shown", async
   for (let i = 0; i < 32; i++) await pass(1000);
   expect(times).toBe(2);
 });
+
+test("a window whose user is in the middle of something hears of the file after it", async () => {
+  let isBusy = false;
+  let times = 0;
+  const { tell, close } = watched(
+    () => {
+      times++;
+      // Begun while the file was being read.
+      isBusy = times === 1;
+      return Promise.resolve();
+    },
+    () => isBusy,
+  );
+  tell({ id: "a" });
+  await pass(300);
+  await pass(1000);
+  await pass(1000);
+  expect(times).toBe(1);
+  isBusy = false;
+  await pass(1000);
+  expect(times).toBe(2);
+  await pass(3000);
+  expect(times).toBe(2);
+  close();
+});

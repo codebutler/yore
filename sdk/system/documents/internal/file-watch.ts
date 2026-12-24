@@ -47,7 +47,8 @@ export function watchFile(
       console.warn("[document] the file as it is now is not shown:", error);
     }
     isTelling = false;
-    if (!isLate) return;
+    // (What the user began meanwhile may have kept it from being shown.)
+    if (!isLate && !isBusy()) return;
     isLate = false;
     soon();
   }

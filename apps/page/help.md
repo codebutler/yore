@@ -20,6 +20,8 @@ A rich-text word processor for formatted documents.
 - A text file or web page opens as a new draft. The file itself is not changed.
 - The title palette (click the filename in the title bar) holds Save, rename,
   recent files, and other document actions.
+- When another program changes the file, Page shows it. If you have changes
+  that are not saved yet, Page asks whose version to keep.
 
 ## Tips
 

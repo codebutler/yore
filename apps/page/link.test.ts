@@ -48,7 +48,8 @@ test("a document's web link opens the page, not the URL a stranger put in it", a
       win,
       view: view.handle,
       driver: null,
-      id: "page-1",
+      // (A page with no file yet: a link needs none.)
+      id: null,
       path: "/Home/Documents/Page/x.page",
       surface: null,
       history: null,

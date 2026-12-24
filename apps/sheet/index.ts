@@ -440,8 +440,8 @@ export function create() {
       flush: async () => {
         await entry.driver?.flushSave();
       },
-      apply: async () => {
-        await entry.driver?.revert();
+      apply: async (options) => {
+        await entry.driver?.revert(options);
       },
     });
     entry.unfollow = followById(browserVfs, entry.id as string, {

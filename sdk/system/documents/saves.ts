@@ -18,13 +18,24 @@ export { isUndecidedSave, saveQueue, type DocumentSaves } from "./internal/save-
  *  the file system as they are. When another program has changed the file the
  *  user is asked whose version stays; the window's `setWindowRevert` shows the
  *  other one. `file` is the file's id: a window that holds nothing unsaved
- *  shows then what others write to it. */
+ *  shows then what others write to it, and waits with that while `isBusy`: the
+ *  user is in the middle of something that is not in the document yet (a stroke,
+ *  a cell being typed in). */
 export function documentSaves<T = string>(
   shown: Window | (() => Window | null | undefined),
   write: (content: T, options: WriteOptions) => Promise<FileBase>,
-  { file, ...also }: Partial<Pick<SaveTold, "saved" | "failed">> & { file?: string } = {},
+  {
+    file,
+    isBusy = () => false,
+    ...also
+  }: Partial<Pick<SaveTold, "saved" | "failed">> & {
+    file?: string | null | undefined;
+    isBusy?: () => boolean;
+  } = {},
 ): DocumentSaves<T> {
   const windowOf = typeof shown === "function" ? shown : () => shown;
+  let isComposing = () => false;
+  const isInTheMiddle = () => isComposing() || isBusy();
   const saves = saveQueue<T>(
     (content, base, answer) => {
       const win = windowOf();
@@ -50,12 +61,14 @@ export function documentSaves<T = string>(
     },
     () => {
       const win = windowOf();
-      return win ? changedFile(win) : null;
+      return win ? changedFile(win, isInTheMiddle) : null;
     },
   );
   const win = windowOf();
-  if (file !== undefined && win)
-    watchFile(win, file, saves.fileChanged, { statById, watch }, composingIn(win));
+  if (file && win) {
+    isComposing = composingIn(win);
+    watchFile(win, file, saves.fileChanged, { statById, watch }, isInTheMiddle);
+  }
   return saves;
 }
 

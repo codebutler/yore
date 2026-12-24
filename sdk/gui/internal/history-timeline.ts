@@ -4,8 +4,12 @@
 // Text derives one from its editor), and the `HistoryPanel` widget only ever
 // receives this value, never the history object.
 
-/** What a program attaches to a recorded step. A bare string is the label. */
-export type HistoryLabel = string | { readonly label: string; readonly icon?: string };
+/** What a program attaches to a recorded step. A bare string is the label.
+ *  `joins`: one that follows another of its name closely, with nothing between
+ *  them, is the same step. */
+export type HistoryLabel =
+  | string
+  | { readonly label: string; readonly icon?: string; readonly joins?: boolean };
 
 /** The label of the state a history starts from. */
 export const HISTORY_START_LABEL = "Open";
@@ -51,7 +55,7 @@ export const EMPTY_HISTORY_TIMELINE: HistoryTimeline = {
 /** Normalize a label argument to its parts (unlabeled → null). */
 export function historyLabelParts(
   label: HistoryLabel | null | undefined,
-): { readonly label: string; readonly icon?: string } | null {
+): Exclude<HistoryLabel, string> | null {
   if (label == null) return null;
   if (typeof label === "string") return label ? { label } : null;
   return label.label ? label : null;

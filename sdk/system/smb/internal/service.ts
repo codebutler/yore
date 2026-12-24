@@ -8,6 +8,7 @@
 // gateway) is injected so the state machine is tested headless in service.test.ts.
 
 import type { HeldNotice } from "../../neighbors/internal/held-writes.ts";
+import { MOST_CONNECTIONS, MOST_FROM_ONE } from "./limits.ts";
 import { toNetBiosName } from "./netbios.ts";
 import { STYPE, type RpcServerInfo, type RpcShareInfo } from "./rpc.ts";
 import { ShareHost, shareSpecs, type ShareVfs } from "./shares.ts";
@@ -64,6 +65,8 @@ export interface SmbSharingState {
 }
 
 export interface SmbTcpConn {
+  /** The address it comes from, where that is known. */
+  readonly from?: string | undefined;
   onData(cb: (bytes: Uint8Array) => void): void;
   /** `taken` hears when all of it has gone out. */
   write(bytes: Uint8Array, taken?: () => void): void;
@@ -138,7 +141,11 @@ export class SmbService {
   #nextConnNum = 1;
   readonly #activeConns = new Map<
     string,
-    { readonly info: SmbClientInfo; readonly close: () => void }
+    {
+      readonly info: SmbClientInfo;
+      readonly from: string | undefined;
+      readonly close: () => void;
+    }
   >();
   #runningKey: string | null = null;
   #queue: Promise<void> = Promise.resolve();
@@ -437,9 +444,19 @@ export class SmbService {
     }
   }
 
+  /** Each connection may hold open files and unread messages: a machine gets no
+   *  more of them than on Linux (shell/platforms/linux-share/daemon.ts). */
+  #admits(from: string | undefined): boolean {
+    const all = [...this.#activeConns.values()];
+    const same = from === undefined ? [] : all.filter((each) => each.from === from);
+    if (all.length < MOST_CONNECTIONS && same.length < MOST_FROM_ONE) return true;
+    dbg(`turned away ${from ?? "a machine"}: ${String(same.length)} of ${String(all.length)}`);
+    return false;
+  }
+
   #acceptConn(conn: SmbTcpConn, port: 445 | 139): void {
     const engine = this.#engine;
-    if (!engine) {
+    if (!engine || !this.#admits(conn.from)) {
       conn.close();
       return;
     }
@@ -457,7 +474,7 @@ export class SmbService {
       answers.finish();
       conn.close();
     };
-    this.#activeConns.set(connId, { info, close });
+    this.#activeConns.set(connId, { info, from: conn.from, close });
     this.#emitClients();
 
     engine.openConn(connId, port === 445, {

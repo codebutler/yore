@@ -16,6 +16,7 @@ import { SmbStatusError, type ShareVfs } from "./shares.ts";
 import { connectSmbClient, type SmbByteStream } from "./smb-client.ts";
 import { createDirectSmbEngine } from "./worker-client.ts";
 import { SmbPeerGateway } from "./peer-gateway.ts";
+import { MOST_CONNECTIONS, MOST_FROM_ONE } from "./limits.ts";
 import { UNTAKEN_LIMIT_MS } from "./outgoing-answers.ts";
 import {
   SmbService,
@@ -111,7 +112,7 @@ function makeFakeLan(initial: SmbLanState) {
   };
 
   /** `takes` false is a visitor who takes nothing of what is sent. */
-  const dialTcp = (port: number, takes = true): SmbByteStream => {
+  const dialTcp = (port: number, takes = true, from?: string): SmbByteStream => {
     const handler = tcpHandlers.get(port);
     if (!handler) throw new Error(`port ${String(port)} not listening`);
     let srvOnData: ((b: Uint8Array) => void) | null = null;
@@ -132,6 +133,7 @@ function makeFakeLan(initial: SmbLanState) {
       },
     };
     const srvConn: SmbTcpConn = {
+      from,
       onData: (cb) => {
         srvOnData = cb;
       },
@@ -317,6 +319,49 @@ describe("SmbService & SmbPeerGateway", () => {
     // Unused imports sanity
     expect(encodeNetBiosName("A", 0).length).toBe(34);
     expect(NBNS_TYPE.NB).toBe(0x0020);
+    await service.dispose();
+  });
+
+  test("a machine gets so many connections, and all of them together so many", async () => {
+    const lan = makeFakeLan({ enabled: true, guests: 1, ip: "10.0.2.1" });
+    const service = new SmbService({
+      lan: lan.hooks,
+      sharing: {
+        state: () => ({ on: true, folders: ["/Shared"], home: "/Home", name: "Yore-Box" }),
+        onChange: () => () => {},
+      },
+      vfs: makeMockVfs(),
+      spawnEngine: (backend) => Promise.resolve(createDirectSmbEngine(backend)),
+      setStatus: () => {},
+    });
+    service.start();
+    while (service.status.state !== "serving") await new Promise((r) => setTimeout(r));
+    const count = () => service.status.clients.length;
+    /** Whether it was let in. */
+    const dial = async (from?: string) => {
+      const before = count();
+      let closed = false;
+      const stream = lan.dialTcp(445, true, from);
+      stream.onClose = () => {
+        closed = true;
+      };
+      await Promise.resolve();
+      expect(count()).toBe(before + (closed ? 0 : 1));
+      return closed ? null : stream;
+    };
+    const first = await dial("10.0.2.15");
+    for (let i = 1; i < MOST_FROM_ONE; i++) expect(await dial("10.0.2.15")).not.toBeNull();
+    expect(await dial("10.0.2.15")).toBeNull();
+    // The next machine is let in, and so is this one again when one of its own ends.
+    expect(await dial("10.0.2.16")).not.toBeNull();
+    first?.close();
+    await Promise.resolve();
+    expect(count()).toBe(MOST_FROM_ONE);
+    expect(await dial("10.0.2.15")).not.toBeNull();
+    while (count() < MOST_CONNECTIONS)
+      expect(await dial(`10.0.2.${String(20 + count())}`)).not.toBeNull();
+    expect(await dial("10.0.2.200")).toBeNull();
+    expect(await dial()).toBeNull();
     await service.dispose();
   });
 

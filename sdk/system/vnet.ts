@@ -192,7 +192,10 @@ export interface NetworkStack {
     open(opts?: { host?: string; port?: number }): Promise<UdpSocket>;
   };
   tcp: {
-    listen(opts: { host?: string; port: number }): Promise<AsyncIterable<TcpConnection>>;
+    listen(opts: {
+      host?: string;
+      port: number;
+    }): Promise<AsyncIterable<TcpConnection> & { close(): Promise<void> }>;
     connect(opts: {
       host: string;
       port: number;

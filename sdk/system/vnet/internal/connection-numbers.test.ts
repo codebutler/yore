@@ -219,3 +219,33 @@ describe("a service that closes", () => {
     expect(received).toBe(400_000);
   });
 });
+
+describe("a socket that closes", () => {
+  test("lets what it sent go out first", async () => {
+    const { client, server } = await connected();
+    const { heard } = listen(client);
+    const socket = adaptByteStream(server);
+    socket.send(new Uint8Array(400_000).fill(97));
+    socket.close();
+    for (let i = 0; i < 50 && !heard.ended; i++) await soon();
+    expect(heard.ended).toBe(true);
+    expect(heard.data).toBe("a".repeat(400_000));
+  });
+
+  test("keeps no connection for what nobody reads", async () => {
+    // Too much for the stack, and little enough for it to hold the rest
+    for (const length of [1_000_000, 10_000]) {
+      const { client, server } = await connected();
+      const socket = adaptByteStream(server, 50);
+      socket.send(new Uint8Array(length));
+      socket.close();
+      await soon();
+      await soon();
+
+      const { heard } = listen(client);
+      await soon();
+      expect(heard.ended).toBe(true);
+      expect(heard.data.length).toBeLessThan(length);
+    }
+  });
+});

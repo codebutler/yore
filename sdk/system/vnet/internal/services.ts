@@ -23,6 +23,7 @@
 
 import { readLocalStorage } from "../../../platform/storage.ts";
 import { Arrivals, connectionKey, datagramKey, RecentMap } from "./arrivals.ts";
+import { LastWrites } from "./last-writes.ts";
 import { formatIp } from "./wan/codecs.ts";
 import { answers, type Opener, type ServiceName } from "./reach.ts";
 
@@ -38,14 +39,14 @@ export interface TcpConn {
   abort?(): void;
 }
 
-/** How long the other end of a closed connection may take nothing of what was
- *  written before, until the connection is broken off. */
-const LAST_WRITES_MS = 30_000;
-/** Written at a time, so that a long answer is seen to move. */
-const WRITE_BYTES = 16_384;
-
 /** What the stack's listener yields: closing it ends the connection at once. */
 interface AcceptedConn extends TcpConn {
+  close(): Promise<void>;
+}
+
+/** A TCP port the stack listens on. Closing it frees the port and leaves the
+ *  connections made through it open. */
+interface TcpListener extends AsyncIterable<AcceptedConn> {
   close(): Promise<void>;
 }
 
@@ -98,7 +99,7 @@ interface UdpServiceEntry {
  */
 interface ServiceStack {
   tcp: {
-    listen(opts: { host?: string; port: number }): Promise<AsyncIterable<AcceptedConn>>;
+    listen(opts: { host?: string; port: number }): Promise<TcpListener>;
   };
   udp: {
     open(opts?: { host?: string; port?: number }): Promise<UdpSocket>;
@@ -107,12 +108,13 @@ interface ServiceStack {
 
 /** Map<port, ServiceEntry> — one service per port. */
 const services: Map<number, ServiceEntry> = new Map();
-/** The TCP ports the live stack listens on, each settled once it does. A
- *  listener cannot be closed: it stays as long as the stack, and serves
- *  whoever is registered on its port when somebody connects. */
-const listeners = new Map<number, Promise<void>>();
+/** The TCP ports the live stack listens on, each settled once it does. One
+ *  serves whoever is registered on its port when somebody connects. */
+const listeners = new Map<number, Promise<TcpListener>>();
 /** UDP has its own port namespace, just as it does in an OS socket table. */
 const udpServices: Map<number, UdpServiceEntry> = new Map();
+/** The last start on each UDP port, settled once it is through. */
+const udpStarts = new Map<number, Promise<void>>();
 
 /** The live tcpip.js stack while attached, else null. */
 let liveStack: ServiceStack | null = null;
@@ -167,7 +169,7 @@ export function registerService({
   return {
     port,
     unregister() {
-      if (services.get(port) === entry) services.delete(port);
+      if (services.get(port) === entry) unregisterService(port);
     },
   };
 }
@@ -254,8 +256,18 @@ async function startListener(stack: ServiceStack, entry: ServiceEntry, gen: numb
   if (gen === generation && services.get(port) === entry) entry.listening = true;
 }
 
-/** Listen on `port`, and serve whoever connects until the stack is gone. */
-async function acceptOn(stack: ServiceStack, port: number, gen: number): Promise<void> {
+/** Stop listening on a port that was given up. One that was taken again
+ *  meanwhile keeps its listener. */
+async function stopListener(port: number): Promise<void> {
+  const listening = listeners.get(port);
+  const listener = await listening?.catch(() => null);
+  if (!listener || listeners.get(port) !== listening || services.has(port)) return;
+  listeners.delete(port);
+  await listener.close();
+}
+
+/** Listen on `port`, and serve whoever connects until that is over. */
+async function acceptOn(stack: ServiceStack, port: number, gen: number): Promise<TcpListener> {
   const listener = await stack.tcp.listen({ port });
   void (async () => {
     try {
@@ -284,15 +296,32 @@ async function acceptOn(stack: ServiceStack, port: number, gen: number): Promise
     } catch (err) {
       if (gen === generation) console.warn(`vnet: accept loop on :${String(port)} ended:`, err);
     }
-    if (gen !== generation) return;
+    // Closed by stopListener, which has seen to the rest, or by itself
+    const listening = listeners.get(port);
+    if ((await listening?.catch(() => null)) !== listener) return;
     listeners.delete(port);
     const entry = services.get(port);
     if (entry) entry.listening = false;
   })();
+  return listener;
 }
 
-async function startUdpListener(stack: ServiceStack, entry: UdpServiceEntry, gen: number) {
+/** Open the entry's socket, after one before it on the same port that was given
+ *  up while it opened: that one has the port until then. */
+function startUdpListener(stack: ServiceStack, entry: UdpServiceEntry, gen: number): Promise<void> {
+  const start = (udpStarts.get(entry.port) ?? Promise.resolve()).then(() =>
+    openUdpListener(stack, entry, gen),
+  );
+  udpStarts.set(
+    entry.port,
+    start.catch(() => {}),
+  );
+  return start;
+}
+
+async function openUdpListener(stack: ServiceStack, entry: UdpServiceEntry, gen: number) {
   if (entry.listening || entry.listenStarting) return;
+  if (gen !== generation || udpServices.get(entry.port) !== entry) return;
   const epoch = ++entry.listenEpoch;
   entry.listenStarting = true;
   let socket: UdpSocket;
@@ -472,8 +501,7 @@ async function* streamValues<T>(stream: ReadableStream<T>): AsyncGenerator<T> {
   }
 }
 
-/** Replace the connection handler of a port that is registered already: telnetd
- *  and sshd, stopped and started again, keep their registration. */
+/** Test-only: replace the connection handler of a port that is registered. */
 export function setServiceHandler(
   port: number,
   onConnection: (conn: TcpConn, opener: Opener) => void,
@@ -553,19 +581,14 @@ export function detachAll() {
  * the 9P frame splitter) binds to either unchanged.
  * @param {TcpConn} conn
  */
-export function connSurface(conn: TcpConn, lastWritesMs = LAST_WRITES_MS) {
+export function connSurface(conn: TcpConn, lastWritesMs?: number) {
   const writer = conn.writable.getWriter();
+  const last = new LastWrites(writer, () => conn.abort?.(), lastWritesMs);
   /** @type {((b: Uint8Array) => void) | null} */
   let onData: ((b: Uint8Array) => void) | null = null;
   /** @type {(() => void) | null} */
   let onClose: (() => void) | null = null;
   let closed = false;
-  let leaving: ReturnType<typeof setTimeout> | undefined;
-  /** Closed by this end: from now on the other end has to take something. */
-  const waitForLastWrites = () => {
-    clearTimeout(leaving);
-    leaving = setTimeout(() => conn.abort?.(), lastWritesMs);
-  };
   const fireClose = () => {
     if (closed) return;
     closed = true;
@@ -602,14 +625,7 @@ export function connSurface(conn: TcpConn, lastWritesMs = LAST_WRITES_MS) {
     /** @param {Uint8Array} bytes */
     write(bytes: Uint8Array) {
       if (closed) return;
-      const written = () => {
-        if (leaving) waitForLastWrites();
-      };
-      const pieces: Promise<void>[] = [];
-      for (let at = 0; at < bytes.length; at += WRITE_BYTES) {
-        pieces.push(writer.write(bytes.subarray(at, at + WRITE_BYTES)).then(written));
-      }
-      Promise.all(pieces).then(
+      last.write(bytes).then(
         () => {
           if (readLocalStorage("yore.guestCtl.debug") === "1")
             console.debug("[guest-ctl] tcp-written", bytes.length);
@@ -623,9 +639,14 @@ export function connSurface(conn: TcpConn, lastWritesMs = LAST_WRITES_MS) {
     },
     close() {
       fireClose();
-      waitForLastWrites();
+      last.wait();
       // The stack still holds the last of it then, until the other end reads it.
-      writer.close().then(waitForLastWrites, () => {});
+      writer.close().then(
+        () => {
+          last.wait();
+        },
+        () => {},
+      );
       conn.readable.cancel().catch(() => {});
     },
   };
@@ -653,7 +674,10 @@ export function listServices() {
 
 /** Drop a single registration (idempotent). */
 export function unregisterService(port: number): void {
-  services.delete(port);
+  if (!services.delete(port)) return;
+  stopListener(port).catch((err: unknown) => {
+    console.warn(`vnet: could not stop listening on :${String(port)}:`, err);
+  });
 }
 
 /**

@@ -20,7 +20,7 @@ import { desktopEnvironment } from "../../sdk/system/environment.ts";
 import { mountToolkitWindow } from "../../sdk/system/windows/toolkit-app.ts";
 import { toolkitApp } from "../../sdk/system/windows/toolkit-app.ts";
 import { showWindowGroup, hideWindowGroup } from "../../sdk/system/windows.ts";
-import { openMenu } from "../../sdk/gui/menu.ts";
+import { liveMenu, openContextMenu } from "../../sdk/gui/menu.ts";
 import * as tray from "../../sdk/system/tray.ts";
 import { toggleAppVisibility, quitApp, openApp, appsByKind } from "../../sdk/system/apps.ts";
 import { installProactive, type ProactiveHandle } from "./proactive.ts";
@@ -130,7 +130,7 @@ export function create(context: AppFactoryContext) {
           driver = createButlerDriver(charEl, replyEl, driverChrome, {
             store,
             onSettingsMenu: (x, y) => {
-              openSettingsMenu(x, y);
+              openContextMenu(x, y, settingsMenu, desktopEnvironment());
             },
             onCharacterClick: () => {
               onCharacterClick();
@@ -323,13 +323,11 @@ export function create(context: AppFactoryContext) {
       id: TRAY_ID,
       label: "B.U.T.L.E.R.",
       icon: "px-robot",
+      menu: settingsMenu,
     });
     tray.onClick(TRAY_ID, () => {
       const environment = desktopEnvironment();
       environment.retirement.own(toggleAppVisibility("butler"));
-    });
-    tray.onContextMenu(TRAY_ID, (e) => {
-      openSettingsMenu(e.x, e.y);
     });
   }
 
@@ -368,7 +366,9 @@ export function create(context: AppFactoryContext) {
   }
 
   // ── settings menu ──────────────────────────────────────────────────────
-  function openSettingsMenu(x: number, y: number): void {
+  /** The character's own, and the tray icon's. */
+  const settingsMenu = liveMenu("", settingsRows);
+  function settingsRows(): Menu[] {
     const pendingTip = proactive?.pending() ?? null;
     const items: Menu[] = [
       new Menu("Voice").indicator("check").checked(store.voiceOn()).onClick(toggleVoice),
@@ -393,14 +393,7 @@ export function create(context: AppFactoryContext) {
       new Menu().separator(),
       new Menu("Quit").onClick(() => void quitApp("butler")),
     );
-    openMenu(
-      {
-        menu: new Menu().replaceItems(items),
-        x,
-        y,
-      },
-      desktopEnvironment(),
-    );
+    return items;
   }
 
   function toggleVoice(): void {

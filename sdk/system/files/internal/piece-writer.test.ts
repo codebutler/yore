@@ -139,7 +139,8 @@ test("cut: to nothing it begins anew; elsewhere only where that computer can", a
   await cut.close();
   expect(state.file).toBe("ne");
   const grows = await far("abc", { cuts: false }).writer(3);
-  await grows.write(bytes("def"));
+  expect(await code(grows.writeAt(1, bytes("x")))).toBe("ENOTSUP");
+  await grows.writeAt(3, bytes("def"));
   expect(await code(grows.truncate(5))).toBe("ENOTSUP");
 });
 

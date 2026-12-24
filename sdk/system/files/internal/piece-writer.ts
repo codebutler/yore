@@ -4,7 +4,12 @@
 // errors of a close.
 
 import { YoreError } from "../../../std/errors.ts";
-import { byteLengthOf, type FileWriter, type LiveWriterRegistry } from "./open-write.ts";
+import {
+  byteLengthOf,
+  checkOffset,
+  type FileWriter,
+  type LiveWriterRegistry,
+} from "./open-write.ts";
 
 /** How much goes in one write. */
 export const PIECE_BYTES = 1024 * 1024;
@@ -208,6 +213,13 @@ export async function writeThrough(
         if (!file.truncate) throw new YoreError(`${path} cannot be cut there`, "ENOTSUP");
         await file.truncate(size);
       });
+    },
+    async writeAt(offset, data) {
+      guard();
+      checkOffset(offset);
+      if (offset !== writer.size)
+        throw new YoreError(`${path} can only be written at its end there`, "ENOTSUP");
+      await writer.write(data);
     },
     async flush() {
       guard();

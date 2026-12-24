@@ -405,6 +405,10 @@ export function bunRealFileOperations(
     if (!was.isSymbolicLink()) await requireContents(path, was);
     return openAsSeen(path, was);
   };
+  const openToChange = async (path: string): Promise<FileHandle> =>
+    isExact(path)
+      ? openAsSeen(path, await lstat(path), constants.O_RDWR)
+      : open(path, constants.O_RDWR);
   /** Runs `use` on the file or folder at `path` itself. */
   const onItself = async (path: string, use: (at: string) => Promise<void>): Promise<void> => {
     if (!isExact(path)) return use(path);
@@ -523,12 +527,27 @@ export function bunRealFileOperations(
       }
     },
     async truncate(path, length) {
-      const file = isExact(path)
-        ? await openAsSeen(path, await lstat(path), constants.O_RDWR)
-        : await open(path, "r+");
+      const file = await openToChange(path);
       let made: RealStat;
       try {
         await file.truncate(length);
+        made = await statOpen(file, path);
+      } finally {
+        await file.close();
+      }
+      return closedAt(path, made);
+    },
+    async writeAt(path, offset, bytes) {
+      const file = await openToChange(path);
+      let made: RealStat;
+      try {
+        for (let done = 0; done < bytes.length; ) {
+          const left = bytes.length - done;
+          const { bytesWritten } = await file.write(bytes, done, left, offset + done);
+          if (!bytesWritten)
+            throw Object.assign(new Error(`EIO: not all of ${path} was taken`), { code: "EIO" });
+          done += bytesWritten;
+        }
         made = await statOpen(file, path);
       } finally {
         await file.close();

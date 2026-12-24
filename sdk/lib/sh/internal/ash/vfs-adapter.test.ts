@@ -1,4 +1,5 @@
 import { fixturePromise } from "../../../../std/testing/promise.ts";
+import { diskBlob, diskOf } from "../../../../std/testing/disk-blob.ts";
 import { expect, test } from "bun:test";
 import { createVfsAdapter } from "./vfs-adapter.ts";
 
@@ -161,4 +162,39 @@ test("a folder is removed, or replaced by another, only while it is empty", asyn
   expect(await code(sync.move("/a", "/b"))).toBeNull();
   expect(await code(sync.remove("/b"))).toBeNull();
   expect(done).toEqual(["/a to /b", "/b"]);
+});
+
+test("a large file on the disk is changed where it is, and never read for it", async () => {
+  const files = new Map([["/big", "0123456789"]]);
+  const { openWrite, done } = diskOf(files);
+  const vfs = {
+    stat: () => fixturePromise(() => ({ type: "file", size: files.get("/big")?.length })),
+    readBlob: () =>
+      fixturePromise(() => {
+        const blob = diskBlob(files.get("/big") ?? "");
+        blob.arrayBuffer = () => {
+          throw new Error("whole-file materialization");
+        };
+        return blob;
+      }),
+    isWritablePath: () => true,
+    write: () => {
+      throw new Error("written whole");
+    },
+    openWrite,
+  } as unknown as Parameters<typeof createVfsAdapter>[0];
+  const { sync } = createVfsAdapter(vfs);
+  const enc = new TextEncoder();
+  await sync.write("/big", 2, enc.encode("XY"));
+  await sync.write("/big", 10, enc.encode("!"));
+  await sync.truncate("/big", 13);
+  expect(files.get("/big")).toBe("01XY456789!\0\0");
+  await sync.truncate("/big", 4);
+  expect(files.get("/big")).toBe("01XY");
+  expect(done.filter((what) => what !== "open" && what !== "close")).toEqual([
+    "write 2+2",
+    "write 10+1",
+    "write 12+1",
+    "cut 4",
+  ]);
 });

@@ -20,6 +20,7 @@ interface FileWriter {
   readonly size: number;
   write(data: Blob | BufferSource): Promise<void>;
   truncate(size: number): Promise<void>;
+  writeAt?(offset: number, data: Blob | BufferSource): Promise<void>;
   flush(): Promise<void>;
   close(): Promise<void>;
 }
@@ -131,7 +132,10 @@ function writer(
   file: FileWriter,
   path: string,
   unkept: UnkeptFiles,
-): VfsWriter & { readonly over: boolean } {
+): VfsWriter & {
+  readonly over: boolean;
+  writeAt(offset: number, bytes: Uint8Array): Promise<void>;
+} {
   const size = () => file.size;
   /** A write failed: the guest knows that the file is not whole. */
   let heard = false;
@@ -152,6 +156,10 @@ function writer(
       }
     },
     truncate: (size) => file.truncate(size),
+    async writeAt(offset, bytes) {
+      if (!file.writeAt) throw new YoreError(`${path} can only grow`, "ENOTSUP");
+      await file.writeAt(offset, unshared(bytes));
+    },
     flush: () => save(() => file.flush()),
     close: () => save(() => file.close()),
   };

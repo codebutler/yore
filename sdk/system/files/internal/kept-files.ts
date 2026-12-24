@@ -183,6 +183,7 @@ export interface KeptOperations extends Omit<
   | "write"
   | "append"
   | "truncate"
+  | "writeAt"
   | "mkdir"
   | "move"
   | "copy"
@@ -205,6 +206,12 @@ export interface KeptOperations extends Omit<
   ): Promise<RealWritten>;
   append(path: string, bytes: Uint8Array, seen?: Pick<Use, "was" | "into">): Promise<RealStat>;
   truncate?(path: string, length: number, was?: SeenItem | null): Promise<RealStat>;
+  writeAt?(
+    path: string,
+    offset: number,
+    bytes: Uint8Array,
+    was?: SeenItem | null,
+  ): Promise<RealStat>;
   mkdir(path: string, recursive: boolean, into?: SeenItem | null): Promise<void>;
   /** `was` moves into the folder `into`, with `overwrite` over the item
    *  `replaces`. Resolves with what the item is there, and with the copies when
@@ -618,6 +625,17 @@ export function keepYoreFiles(ops: RealFileOperations, given: Given): KeptFiles 
               (at) => {
                 if (!ops.truncate) throw new Error("The file operation is gone");
                 return ops.truncate(at, length);
+              },
+              was,
+            )
+        : undefined,
+      writeAt: ops.writeAt
+        ? (path, offset, bytes, was) =>
+            open(
+              path,
+              (at) => {
+                if (!ops.writeAt) throw new Error("The file operation is gone");
+                return ops.writeAt(at, offset, bytes);
               },
               was,
             )

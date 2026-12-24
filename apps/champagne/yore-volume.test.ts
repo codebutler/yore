@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { diskBlob, diskOf } from "../../sdk/std/testing/disk-blob.ts";
 import { decodeFInfo, encodeFInfo } from "../../sdk/system/files/mac.ts";
 import { keptFiles } from "../../sdk/system/emulated/internal/kept.ts";
 import { MemoryVolume } from "../../vendor/champagne/volume-host.mjs";
@@ -113,6 +114,7 @@ function fakeYore() {
       recs.set(r.id, { ...r, parentId: p.id, name, modifiedAt: now() });
       return Promise.resolve();
     },
+    openWrite: (path) => Promise.reject(new Error(`not opened: ${path}`)),
     pathFor: (id) => Promise.resolve(recs.has(id) ? pathOf(id) : null),
     isWritablePath: (path) => path === "/Home" || path.startsWith("/Home/"),
     isUserReadOnly: (path) => path === "/Home/Trash" || path.startsWith("/Home/Trash/"),
@@ -512,6 +514,33 @@ describe("the Yore volume", () => {
     expect(resolve("/Home/Documents/c.txt")).toBeUndefined();
     await volume.flush();
     expect(resolve(note)?.body).toBe("Jello\n");
+  });
+
+  test("a file too large to be held in memory is written where it is", async () => {
+    const y = await setup();
+    const big = "/Home/Documents/big.img";
+    await y.files.write(big, { type: "file", blob: new Blob(["0123456789"]) });
+    const content = new Map([[big, "0123456789"]]);
+    const disk = diskOf(content);
+    const readBlob = y.files.readBlob;
+    y.files.openWrite = disk.openWrite;
+    y.files.readBlob = (path) =>
+      content.has(path) ? Promise.resolve(diskBlob(content.get(path) ?? "")) : readBlob(path);
+    y.calls.length = 0;
+    await y.volume.write(big, 2, enc("XY"));
+    expect(content.get(big)).toBe("01XY456789"); // at once
+    expect(dec(await y.volume.read(big, 1, 4))).toBe("1XY4");
+    await y.volume.truncate(big, 12);
+    await y.volume.truncate(big, 5);
+    expect(content.get(big)).toBe("01XY4");
+    // The guest hears of an error at the write that failed.
+    disk.fail(Object.assign(new Error("full"), { code: "ENOSPC" }));
+    expect(await rejects(y.volume.write(big, 0, enc("a")))).toBe(errno.ENOSPC);
+    disk.fail(null);
+    await y.volume.flush();
+    expect(disk.done.filter((what) => what === "open")).toHaveLength(1);
+    expect(disk.done.at(-1)).toBe("close");
+    expect(y.calls).toEqual([]); // its content was never put together anew
   });
 
   test("a file that is gone takes what was written to it along", async () => {

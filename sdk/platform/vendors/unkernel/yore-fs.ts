@@ -11,7 +11,7 @@ import type {
   VfsRecord,
   VfsWriter,
 } from "../../../../vendor/linux-wasm/runtime/ninep/server.ts";
-import { joinableBlob } from "../../../std/joinable-blob.ts";
+import { isJoinable, resizeInPlace } from "../../../std/joinable-blob.ts";
 import { unkernelDebugEnabled, unkernelLog } from "./debug.ts";
 import { readLocalStorage } from "../../storage.ts";
 
@@ -44,7 +44,14 @@ interface MetaOverride {
 }
 /** A writer may say that it is over: what it did not keep is lost, and there is
  *  nothing to try again. */
-type Writer = VfsWriter & { readonly over?: boolean };
+type Writer = VfsWriter & {
+  readonly over?: boolean;
+  /** Absent: the file can only grow. */
+  writeAt?(offset: number, bytes: Uint8Array): Promise<void>;
+};
+/** One that can change a file where it is. */
+type InPlaceWriter = Writer & Required<Pick<Writer, "writeAt">>;
+const isInPlaceWriter = (writer: Writer): writer is InPlaceWriter => writer.writeAt !== undefined;
 interface State {
   path: string | null;
   blob: Blob;
@@ -54,6 +61,9 @@ interface State {
   size: number;
   blocks: Map<number, Uint8Array<ArrayBuffer>>;
   writer?: Writer;
+  /** Its writer changes the file where it is: it is too large to be put together
+   *  anew from what is written. */
+  inPlace: boolean;
   /** Its writer is over without having kept it. */
   lost: boolean;
   dirty: boolean;
@@ -181,6 +191,7 @@ export function serveFsOverPort(
     size: blob.size,
     blocks: new Map(),
     refs: 0,
+    inPlace: false,
     lost: false,
     dirty: false,
   });
@@ -223,6 +234,7 @@ export function serveFsOverPort(
         if (!closeWriter) return;
         await writer.close();
         s.writer = undefined;
+        s.inPlace = false;
       });
     } else if (s.dirty) {
       const blob = view(s, 0, s.size);
@@ -233,6 +245,30 @@ export function serveFsOverPort(
     s.dirty = false;
   }
   const opening = { mime: "application/octet-stream", versioning: false, deferPersistence: true };
+  /** Changes a file too large to be put together anew where it is, and says
+   *  whether it did. */
+  async function changeInPlace(
+    s: State,
+    act: (writer: InPlaceWriter) => Promise<void>,
+  ): Promise<boolean> {
+    if (!s.inPlace) {
+      if (s.blocks.size) return false;
+      if (s.writer) await flush(s, true);
+      if (isJoinable(await base(s))) return false;
+      if (!s.path || !vfs.openWrite) fail("EFBIG"); // it has no place any more
+      s.writer = await vfs.openWrite(s.path, { ...opening, append: true });
+      s.inPlace = true;
+    }
+    await through(s, async (writer) => {
+      if (!isInPlaceWriter(writer)) fail("EFBIG");
+      await act(writer);
+      s.size = writer.size;
+    });
+    s.stale = true;
+    s.mtimeMs = Date.now();
+    s.dirty = true;
+    return true;
+  }
   async function write(s: State, at: number, data: Uint8Array<ArrayBuffer>) {
     if (s.lost) fail("EIO");
     if (at === s.size && s.path && vfs.openWrite && (!s.dirty || !s.size || s.writer)) {
@@ -251,8 +287,9 @@ export function serveFsOverPort(
         return;
       }
     }
+    if (await changeInPlace(s, (writer) => writer.writeAt(at, data))) return;
     if (s.writer) await flush(s, true);
-    s.blob = await joinableBlob(await base(s));
+    await base(s);
     for (let pos = 0; pos < data.length; ) {
       const offset = at + pos,
         index = Math.floor(offset / blockSize),
@@ -275,10 +312,11 @@ export function serveFsOverPort(
   }
   async function truncate(s: State, size: number) {
     range(size);
+    if (size > 0 && (await changeInPlace(s, (writer) => resizeInPlace(writer, size)))) return;
     if (s.writer) await flush(s, true);
     if (size === 0)
       s.stale = false; // nothing of it is needed
-    else s.blob = await joinableBlob(await base(s));
+    else await base(s);
     if (size < s.size) {
       s.blob = s.blob.slice(0, size);
       for (const [i, b] of s.blocks) {

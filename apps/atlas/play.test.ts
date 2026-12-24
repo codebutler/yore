@@ -260,8 +260,8 @@ test("nothing to step through: Play does not start", () => {
 });
 
 test("the Directions note while Play shows a year", () => {
-  expect(playNote(2006)).toBe("Driving the 2006 map — the trip keeps its own year.");
-  expect(playNote(1850, true)).toBe("Showing 1850 history — the trip keeps its own year.");
+  expect(playNote(2006)).toBe("Driving the 2006 map.");
+  expect(playNote(1850, true)).toBe("Showing 1850 history.");
 });
 
 test("historyPlayYears steps over pre-1980 History decades when installed", () => {

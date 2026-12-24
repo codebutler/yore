@@ -50,6 +50,7 @@ import type {
 import type { CoveredSide, WindowGroupPlace } from "../../../sdk/platform/window-group.ts";
 import type { ClientSurfaces } from "../../../sdk/platform/native/linux/wayland/surfaces.ts";
 import { Z_LAYERS } from "../../../sdk/platform/z-bands.ts";
+import type { WidgetId } from "../../../sdk/platform/renderer/widget-id-contract.ts";
 import type { WindowResizeEdge } from "../../../sdk/platform/renderer/window-resize.ts";
 import { fitWindowToWorkArea } from "../../../sdk/system/windows/internal/window-placement.ts";
 import { FramePace } from "./pace.ts";
@@ -149,6 +150,9 @@ export interface LinuxClientsOptions {
   /** A program has the pointer: it stays where it is, or in a part of the
    *  desktop; null: it is free. */
   holdPointer(hold: "locked" | WaylandRect | null): void;
+  /** The least time between two pictures of a wallpaper or saver, in ms: more
+   *  than a frame where drawing is dear (0: every frame). */
+  readonly pictureMs?: () => number;
   /** Keeps room at an edge of that screen, for a panel. */
   reserve(edge: Edge, size: number): () => void;
   /** The app a window with `appId`, of process `pid`, is one of. */
@@ -266,6 +270,8 @@ interface Layer {
   /** Its picture's. */
   size: WaylandSize;
   bound: boolean;
+  /** When it was last told to draw on. */
+  presentedAt?: number;
 }
 
 export type OwnLayer = "wallpaper" | "saver";
@@ -338,6 +344,9 @@ export interface LinuxClients {
   release(at: { readonly x: number; readonly y: number }, route: () => void): void;
   /** What is dragged goes nowhere. */
   letGo(): void;
+  /** While the screen is locked no program has the keyboard, so none is what a
+   *  screen reader reads as the window in use. Then it is given back. */
+  lockChanged(locked: boolean): void;
   /** Writes text no key makes where the program that has the keyboard takes
    *  it; one that has not said that it has a text field gets none. */
   write(text: string): void;
@@ -381,10 +390,17 @@ export interface LinuxClients {
     place: WindowGroupPlace,
     covered: (side: CoveredSide) => void,
   ): void;
+  /** Whether anybody sees the desktop now. While nobody does, every window's
+   *  program is told that nobody sees it; the frames stop by themselves. */
+  seen(on: boolean): void;
   /** The display, or the room on it, changed. */
   displayChanged(): void;
   /** The program of a window that shows and asks for the screen to stay on. */
   keepsAwake(): ScreenHolder | null;
+  /** Until released, a window of process `pid` asks for a permission. */
+  askingPermission(pid: number): () => void;
+  /** Whether `root` is a window of such a program. */
+  asksPermission(root: WidgetId): boolean;
   /** Brings process `pid`'s last window forward, and one it opens soon. */
   raise(pid: number): void;
   dispose(): void;
@@ -402,6 +418,8 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
   const layers = new Map<number, Layer>();
   /** Yore's own programs that show no window, by process. */
   const pictures = new Map<number, OwnLayer>();
+  /** The programs that ask for a permission in a window of their own. */
+  const permissions = new Set<{ readonly pid: number }>();
   /** The room panels keep now. */
   let kept: readonly { readonly edge: Edge; readonly size: number }[] = [];
   let struts: (() => void)[] = [];
@@ -442,12 +460,16 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
   let mayHold = 0;
   /** Whose surface has the keyboard. */
   let keyboardOf: number | null = null;
+  let isLocked = false;
   /** The held keys whose sign was written, and to whom: nobody was told of the
    *  key. */
   const signs = new Map<number, number | null>();
   /** The user's own press or key is being handled. */
   let byUser = false;
   let cursor: WaylandCursor = { name: "default" };
+  /** The screens are off and nobody looks from elsewhere, or they are another
+   *  session's. */
+  let dark = false;
 
   const viewOf = (id: number): WaylandSurfaceView | WaylandPopupView | null =>
     toplevels.get(id)?.surface ?? popups.get(id)?.view ?? layers.get(id)?.view ?? null;
@@ -456,6 +478,24 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     popups.get(id)?.rect ??
     layers.get(id)?.rect ??
     null;
+  /** The desktop has shown `id`'s last picture: it may draw the next, a
+   *  wallpaper or saver not before its time. */
+  function presented(id: number) {
+    const layer = layers.get(id);
+    const wait =
+      layer && !layer.asked
+        ? (layer.presentedAt ?? -Infinity) + (options.pictureMs?.() ?? 0) - performance.now()
+        : 0;
+    if (wait > 1) {
+      setTimeout(() => {
+        if (!disposed && layers.get(id) === layer) presented(id);
+      }, wait);
+      return;
+    }
+    if (layer) layer.presentedAt = performance.now();
+    server.presented(id);
+  }
+
   const resizing = (top: Toplevel): boolean =>
     (grab?.id === top.id && grab.edges !== 0) || (top.win !== null && host.isResizing(top.win));
 
@@ -465,7 +505,7 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     target.bound = true;
     surfaces.claim(id, () =>
       view.transfer(size.width, size.height, () => {
-        if (!disposed && viewOf(id)) server.presented(id);
+        if (!disposed && viewOf(id)) presented(id);
       }),
     );
   }
@@ -815,7 +855,7 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     const state = {
       maximized: host.frameState(top.win).maximized,
       fullscreen: top.fullscreen !== null,
-      suspended: !host.isPresented(top.win),
+      suspended: dark || !host.isPresented(top.win),
     };
     const next = JSON.stringify(state);
     if (next === top.told) return;
@@ -1016,6 +1056,7 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
       // A dialog belongs to its parent's button.
       hideFromTaskbar: hideFromTaskbar(title) || ownerOf(top) !== null,
       bodySize: { width: content.width, height: content.height },
+      limits: top.limits,
       ...(sheet ? { sheet } : {}),
     });
     const { window: win, surface } = mounted;
@@ -1248,7 +1289,7 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
 
   function giveKeyboard(id: number | null) {
     keyboardOf = id;
-    server.activate(id);
+    if (!isLocked) server.activate(id);
   }
 
   /** The keyboard with no window active: the panel's that has it, else the
@@ -1347,7 +1388,12 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     const first = !layer.view;
     layer.size = size;
     if (first) {
-      const view = host.mountLayer({ z: layer.z, input: layer.input });
+      const view = host.mountLayer({
+        z: layer.z,
+        input: layer.input,
+        // A saver is black where it draws nothing.
+        covers: !layer.asked && layer.z === OWN_Z.saver,
+      });
       layer.view = view;
       if (layer.input)
         wirePointer(layer.id, view, () => {
@@ -1890,6 +1936,12 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
       const icon = popups.get(dragIcon);
       if (icon) place(icon);
     },
+    lockChanged(locked) {
+      if (locked === isLocked) return;
+      isLocked = locked;
+      server.shut(locked);
+      if (!locked) server.activate(keyboardOf);
+    },
     freePointer,
     covers: (x, y) => programAt(x, y) !== 0,
     dragging: () => dragging !== null,
@@ -1984,6 +2036,11 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
       groups.set(pid, own.set(title.trim(), { place, covered }));
       joinGroups();
     },
+    seen(on) {
+      if (on !== dark) return;
+      dark = !on;
+      for (const top of toplevels.values()) tellState(top);
+    },
     displayChanged() {
       if (layers.size) arrange();
       server.zone(options.free());
@@ -1996,6 +2053,21 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
       }
       return null;
     },
+    askingPermission(pid) {
+      const one = { pid };
+      permissions.add(one);
+      return () => {
+        permissions.delete(one);
+      };
+    },
+    asksPermission: (root) =>
+      permissions.size > 0 &&
+      [...toplevels.values()].some(
+        (top) =>
+          top.win &&
+          host.rootOf(top.win) === root &&
+          [...permissions].some(({ pid }) => pid === top.pid),
+      ),
     raise(pid) {
       if (pid <= 0) return;
       granted = { pid, until: performance.now() + RAISE_MS };

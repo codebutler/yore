@@ -26,10 +26,9 @@ export async function joinCalendarLink(raw: string): Promise<JoinCalendarResult>
   const share = await joinShare(link.syncUrl, { localRoot: target }).catch((error: unknown) => {
     // The name is a new one, so what is in the way is around it (placing.ts).
     if (isFolderTaken(error))
-      throw new Error(
-        "Calendar's own folder is shared, so somebody else's calendar cannot go in it. Stop sharing that folder first: Settings ▸ Sync ▸ Leave.",
-        { cause: error },
-      );
+      throw new Error("Stop sharing Calendar’s own folder first: Settings ▸ Sync ▸ Leave.", {
+        cause: error,
+      });
     throw error;
   });
   const location = joinLocation(target, share.localRoot, calendarRoot());
@@ -41,9 +40,7 @@ export async function joinCalendarLink(raw: string): Promise<JoinCalendarResult>
  *  following the others is the platform's to say. */
 export function joinedText(result: JoinCalendarResult): string {
   if (result === "already-elsewhere")
-    return "Already synced outside Calendar. Move its folder into Calendar to see it.";
+    return "Already synced. Move its folder into Calendar to see it.";
   const done = result === "added" ? "Calendar added." : "Calendar already joined.";
-  return sharesAreKept()
-    ? done
-    : `${done} Changes made by others do not arrive on this computer yet.`;
+  return sharesAreKept() ? done : `${done} Changes by others don’t arrive here yet.`;
 }

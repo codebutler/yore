@@ -23,8 +23,8 @@ const { makeProgram } = await import("./program/internal/program.ts");
 const { setSharingWorkerTransport } = await import("./sharing/internal/transport.ts");
 const { setPackagesWorkerTransport } = await import("./packages/internal/transport.ts");
 const { setSyncWorkerTransport } = await import("./sync/internal/transport.ts");
-const { bindFileSystem } = await import("./files/internal/files-binding.ts");
 const sharing = await import("./sharing.ts");
+const { bindFileSystem } = await import("./files/internal/files-binding.ts");
 const packages = await import("./packages.ts");
 const sync = await import("./sync.ts");
 
@@ -92,11 +92,11 @@ const script = () => makeProgram({ title: "evil.wren", path: "/Home/Documents", 
 
 const GATED: Array<[string, (program: ReturnType<typeof script>) => Promise<unknown>]> = [
   ["setComputerName", (program) => sharing.setComputerName("x", { program })],
-  ["setFileSharing", (program) => sharing.setFileSharing(true, { program })],
+  ["setFileSharing", (program) => sharing.setFileSharing(false, { program })],
   ["shareFolder", (program) => sharing.shareFolder("/Home", { program })],
   ["unshareFolder", (program) => sharing.unshareFolder("/Shared", { program })],
-  ["setWebServing", (program) => sharing.setWebServing(true, { program })],
-  ["setShellServing", (program) => sharing.setShellServing(true, { program })],
+  ["setWebServing", (program) => sharing.setWebServing(false, { program })],
+  ["setShellServing", (program) => sharing.setShellServing(false, { program })],
   ["install", (program) => packages.install("omnia", { program })],
   ["remove", (program) => packages.remove("omnia", { program })],
   ["ensureDisc", (program) => packages.ensureDisc("omnia", { program })],
@@ -124,12 +124,31 @@ for (const [name, call] of GATED) {
 
 test("a program not yet decided is asked, and its Always is saved on the main thread", async () => {
   const realm = workerRealm();
-  await sharing.setShellServing(true, { program: script() });
+  await sharing.setShellServing(false, { program: script() });
   expect(asked).toEqual(["Change Network Settings"]);
   expect(realm.forwarded).toEqual(["setShellServing"]);
   expect(realm.saved).toEqual({ "network:/Home/Documents/evil.wren": "always" });
   await sharing.setShellServing(false, { program: script() });
   expect(asked).toEqual(["Change Network Settings"]);
+});
+
+test("a program that did not come with Yore can turn nothing on that lets others in", async () => {
+  const realm = workerRealm({ "network:/Home/Documents/evil.wren": "always" });
+  for (const turn of [sharing.setFileSharing, sharing.setWebServing, sharing.setShellServing]) {
+    expect(await turn(true, { program: script() }).catch((e: unknown) => e)).toBeInstanceOf(
+      PermissionError,
+    );
+    await turn(false, { program: script() });
+  }
+  const shipped = makeProgram({ title: "Calendar", path: "/Apps", end() {}, shipped: true });
+  await sharing.setFileSharing(true, { program: shipped });
+  expect(realm.forwarded).toEqual([
+    "setFileSharing",
+    "setWebServing",
+    "setShellServing",
+    "setFileSharing",
+  ]);
+  expect(asked).toEqual([]);
 });
 
 test("a refused prompt forwards nothing", async () => {

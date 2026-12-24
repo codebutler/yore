@@ -80,7 +80,7 @@ export function renderInviteCard(envUnknown: unknown): Widget {
   }
   if (!message || message.kind !== INVITE_KIND) {
     const err = new Text()
-      .text("(Could not parse invite payload.)")
+      .text("This invitation can’t be read.")
       .foreground(rgb(201, 58, 58))
       .italic();
     return new Box().child(err);
@@ -247,7 +247,7 @@ export function renderCalendarNotice(kind: string, envUnknown: unknown): Widget 
   } catch {
     /* malformed */
   }
-  if (!message) return new Text("(Could not parse calendar message.)");
+  if (!message) return new Text("This calendar message can’t be read.");
   const card = new Box()
     .borderLeft(accentColor(0.7), 3)
     .background(accentColor(0.06))

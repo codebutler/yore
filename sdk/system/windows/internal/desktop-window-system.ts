@@ -1,3 +1,4 @@
+import { noteWindowLeaving } from "./window-departures.ts";
 import type { Dispose } from "../../../gui/widget-kernel.ts";
 import type { Window } from "../../../gui/toolkit.ts";
 import type { UiScheduler } from "../../../platform/ui-environment.ts";
@@ -732,12 +733,18 @@ export class DesktopWindowSystem {
       const registration = this.registration(member);
       if (!registration) continue;
       let cancel = () => {};
-      cancel = registration.delay(this.showHideMilliseconds, () => {
+      const over = this.#noteHiding(registration);
+      const cancelDelay = registration.delay(this.showHideMilliseconds, () => {
         if (this.#hideDelays.get(member) === cancel) this.#hideDelays.delete(member);
         if (transition.current())
           minimized.set(member, windowSystem(member).applyFrameState({ minimized: true }));
         settleIfComplete();
+        over();
       });
+      cancel = () => {
+        cancelDelay();
+        over();
+      };
       this.#hideDelays.set(member, cancel);
     }
   }
@@ -755,12 +762,34 @@ export class DesktopWindowSystem {
     if (!transition.current() || !registration.current()) return false;
     this.removeFromActiveStack(win);
     let cancel = () => {};
-    cancel = registration.delay(milliseconds, () => {
+    const over = this.#noteHiding(registration);
+    const cancelDelay = registration.delay(milliseconds, () => {
       if (this.#hideDelays.get(win) === cancel) this.#hideDelays.delete(win);
       if (transition.current()) windowSystem(win).applyFrameState({ minimized: true });
+      over();
     });
+    cancel = () => {
+      cancelDelay();
+      over();
+    };
     this.#hideDelays.set(win, cancel);
     return true;
+  }
+
+  /** Tells that a window fades out to be set aside; returns what says that
+   * this is over. A window that goes meanwhile ends it too. */
+  #noteHiding(registration: DesktopWindowRegistration): () => void {
+    let stopWatching = () => {};
+    let over = () => {};
+    const isOver = new Promise<void>((resolve) => {
+      over = () => {
+        stopWatching();
+        resolve();
+      };
+    });
+    stopWatching = registration.onTerminal(over);
+    noteWindowLeaving(registration.window, isOver);
+    return over;
   }
 
   showMember(win: Window): boolean {
@@ -817,6 +846,17 @@ export class DesktopWindowSystem {
     const authorization =
       pendingAuthorization instanceof Promise ? await pendingAuthorization : pendingAuthorization;
     if (!authorization?.current()) return null;
+    const deciding = this.#afterAccepted(win, authorization);
+    noteWindowLeaving(win, deciding);
+    return deciding;
+  }
+
+  /** What an accepted close comes to, once the window's own close action (a
+   * save, a draft put away) has run. */
+  async #afterAccepted(
+    win: Window,
+    authorization: DesktopWindowCloseAuthorization,
+  ): Promise<DesktopWindowCloseDecision | null> {
     const action = getWindowCloseAction(win);
     if (action) {
       const result = await action(win);

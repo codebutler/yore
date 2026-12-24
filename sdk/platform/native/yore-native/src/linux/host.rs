@@ -21,6 +21,7 @@ use std::os::fd::RawFd;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::ptr;
 use std::rc::{Rc, Weak};
+use std::sync::Arc;
 
 use crate::input::{
     yore_input_normalize_sdl_modifiers, yore_input_normalize_sdl_pinch, yore_input_sdl_key_location,
@@ -28,6 +29,7 @@ use crate::input::{
 use crate::skia::bridge::*;
 use crate::skia::sdl::*;
 
+use super::accessibility::{Reader, Signal};
 use super::display;
 use super::gl::{self, Output};
 use super::wake::{FdWake, Wake};
@@ -67,6 +69,9 @@ pub(super) fn now_ms() -> f64 {
     time.tv_sec as f64 * 1e3 + time.tv_nsec as f64 / 1e6
 }
 
+/// How many events wait to be read before some are dropped.
+const MOST_EVENTS: usize = 8192;
+
 /// One event as `ys_app_event` gives it (`abi.ts`).
 pub(super) struct Event {
     pub values: [f64; 16],
@@ -78,6 +83,31 @@ impl Event {
         Self {
             values: [0.0; 16],
             text: Vec::new(),
+        }
+    }
+
+    /// Whether a full queue may do without it: it only begins something, or
+    /// the next of its kind says it anew. What ends something (a key or a
+    /// button let go, the focus lost), a close, a size and a frame that may be
+    /// drawn are said once, and always kept.
+    fn may_be_missed(&self) -> bool {
+        match self.values[0] as u32 {
+            // The pointer moves, presses or scrolls; text.
+            2 | 3 | 5 | 8 => true,
+            // A key held down says so again. Its press counts: Caps Lock would
+            // stay the wrong way round, and Ctrl+C become a "c".
+            6 => self.values[9] != 0.0,
+            // Text being composed, unless it is over.
+            9 => !self.text.is_empty(),
+            // A drag's place, a window's place.
+            14 | 28 => true,
+            // What a screen reader asks for.
+            17..=21 => true,
+            // A gamepad's button goes down.
+            24 => self.values[4] != 0.0,
+            // A finger comes down or moves.
+            39 => self.values[4] == 1.0 || self.values[4] == 2.0,
+            _ => false,
         }
     }
 }
@@ -129,11 +159,16 @@ struct LinuxApp {
     context: Cell<*mut c_void>,
     event_clock_offset: f64,
     events: RefCell<VecDeque<Event>>,
+    /// That events were dropped has been said.
+    overflowed: Cell<bool>,
     windows: RefCell<HashMap<SDL_WindowID, Weak<LinuxHost>>>,
     cursors: RefCell<CursorState>,
     gamepads: RefCell<HashMap<SDL_JoystickID, *mut SDL_Gamepad>>,
     /// The idle wait, while the caller's loop has one (`ys_loop_install`).
     wake: RefCell<Option<FdWake>>,
+    /// A screen reader began or ended, or asked for something; or a window has
+    /// something to tell one.
+    reader: Arc<Signal>,
 }
 
 thread_local! {
@@ -185,9 +220,28 @@ struct LinuxHost {
     minimized: Cell<bool>,
     /// A frame was drawn before the window was on the display.
     owed: Cell<bool>,
+    /// Its last frame, until the compositor has shown it.
+    unseen: RefCell<Option<Unseen>>,
     hit_regions: RefCell<Vec<HitRegion>>,
     text_input_traits: Cell<c_int>,
+    /// What a screen reader is told of it; a popup's is its window's.
+    reader: RefCell<Option<Reader>>,
     state: RefCell<HostState>,
+}
+
+/// A frame the compositor was given and has not said it showed.
+struct Unseen {
+    /// Of `client-frames.cc`.
+    answer: *mut c_void,
+    /// The window's revision then: one of another size is due whatever became
+    /// of this one.
+    revision: u32,
+}
+
+impl Drop for Unseen {
+    fn drop(&mut self) {
+        unsafe { yore_wayland_frame_end(self.answer) };
+    }
 }
 
 struct FrameCtx {
@@ -197,11 +251,16 @@ struct FrameCtx {
 }
 
 impl LinuxApp {
-    fn push_event(&self, event: Event) -> Result<(), String> {
+    /// Never fails: whoever sends too much must not end the desktop.
+    fn push_event(&self, event: Event) {
         let mut events = self.events.borrow_mut();
-        require(events.len() < 8192, "native input queue overflow")?;
+        if events.len() >= MOST_EVENTS && event.may_be_missed() {
+            if !self.overflowed.replace(true) {
+                eprintln!("[input] {MOST_EVENTS} events wait to be read: some are dropped");
+            }
+            return;
+        }
         events.push_back(event);
-        Ok(())
     }
 
     fn display_geometry(&self) -> Option<(display::Geometry, u32)> {
@@ -265,10 +324,21 @@ impl LinuxApp {
         let mut e: SDL_Event = unsafe { std::mem::zeroed() };
         while unsafe { SDL_PollEvent(&mut e) } {
             if let Some(event) = self.translate(&e)? {
-                self.push_event(event)?;
+                self.push_event(event);
             }
         }
         unsafe { yore_wayland_drags_pump() };
+        let windows: Vec<_> = self.windows.borrow().values().cloned().collect();
+        for host in windows.iter().filter_map(Weak::upgrade) {
+            if host.take_seen() {
+                // Its next frame may be drawn.
+                let mut event = Event::new();
+                event.values[0] = 42.0;
+                event.values[1] = now_ms();
+                event.values[15] = f64::from(host.handle.get());
+                self.push_event(event);
+            }
+        }
         if self.owns_display {
             self.hear_display()?;
         } else if self.wayland && !self.orphaned.get() && self.session_is_gone() {
@@ -282,12 +352,76 @@ impl LinuxApp {
             let mut event = Event::new();
             event.values[0] = 37.0;
             event.values[1] = now_ms();
-            self.push_event(event)?;
+            self.push_event(event);
         }
+        self.hear_readers();
         if let Some(wake) = &*self.wake.borrow() {
             wake.arm();
         }
         Ok(())
+    }
+
+    /// Tells the screen reader what the windows published, and takes what it
+    /// asks for.
+    fn hear_readers(&self) {
+        // A wait for a frame pumps and reads no events: what is asked meanwhile
+        // stays where it is, its signal too, and leaves the queue to the keys.
+        let crowded = self.events.borrow().len() >= MOST_EVENTS / 8;
+        if !crowded {
+            self.reader.take();
+        }
+        let hosts: Vec<_> = self
+            .windows
+            .borrow()
+            .values()
+            .filter_map(Weak::upgrade)
+            .collect();
+        if hosts.iter().all(|host| host.reader.borrow().is_none()) {
+            return;
+        }
+        let desktop = super::server::descriptor().is_some();
+        let keyboard = self.keyboard_window();
+        for host in hosts {
+            let requests = {
+                let mut reader = host.reader.borrow_mut();
+                let Some(reader) = reader.as_mut() else {
+                    continue;
+                };
+                let focused = if desktop {
+                    (self.owns_display || keyboard == Some(host.handle.get()))
+                        && !super::server::has_keyboard()
+                } else {
+                    keyboard == Some(host.handle.get())
+                };
+                reader.tell(focused, desktop);
+                if crowded {
+                    continue;
+                }
+                reader.requests()
+            };
+            for request in requests {
+                let mut event = Event::new();
+                event.values[..5].copy_from_slice(&request.values);
+                event.values[12] = request.text.len() as f64;
+                event.values[15] = f64::from(host.handle.get());
+                event.text = request.text.into_bytes();
+                self.push_event(event);
+            }
+        }
+    }
+
+    /// The window with the keyboard: a menu's is the one it opened from.
+    fn keyboard_window(&self) -> Option<u32> {
+        let window = unsafe { SDL_GetKeyboardFocus() };
+        if window.is_null() {
+            return None;
+        }
+        let mut host = self.lookup(unsafe { SDL_GetWindowID(window) })?;
+        while host.popup {
+            let parent = host.parent.borrow().upgrade()?;
+            host = parent;
+        }
+        Some(host.handle.get())
     }
 
     /// The seat's own events, to the one window that covers its screens.
@@ -305,7 +439,7 @@ impl LinuxApp {
             }
             event.values[12] = event.text.len() as f64;
             event.values[15] = f64::from(host.handle.get());
-            self.push_event(event)?;
+            self.push_event(event);
         }
         Ok(())
     }
@@ -347,11 +481,12 @@ impl LinuxApp {
         } else {
             (None, self.wayland_display().ok())
         };
-        let fds: Vec<_> = own.into_iter().chain(super::server::descriptor()).collect();
+        let mut fds: Vec<_> = own.into_iter().chain(super::server::descriptor()).collect();
         require(
             !fds.is_empty() || display.is_some(),
             "nothing to wait on: not a Wayland session",
         )?;
+        fds.push(self.reader.descriptor());
         Ok((fds, display))
     }
 
@@ -367,6 +502,12 @@ impl LinuxApp {
             };
             out.values[15] = f64::from(found.handle.get());
             target = Some(found);
+        }
+        if kind == SDL_EVENT_WINDOW_EXPOSED
+            && let Some(target) = &target
+        {
+            // It is to be drawn, whatever became of its last frame.
+            drop(target.unseen.take());
         }
         match kind {
             SDL_EVENT_GAMEPAD_ADDED => {
@@ -723,6 +864,43 @@ impl LinuxHost {
             .is_null()
     }
 
+    /// Asks to be told when the frame about to be swapped is shown.
+    fn ask_seen(&self, revision: u32) {
+        let surface = unsafe {
+            SDL_GetPointerProperty(
+                SDL_GetWindowProperties(self.window.get()),
+                c"SDL.window.wayland.surface".as_ptr(),
+                ptr::null_mut(),
+            )
+        };
+        let unseen = (self.app.wayland && !surface.is_null()).then(|| Unseen {
+            answer: unsafe { yore_wayland_frame_ask(surface) },
+            revision,
+        });
+        drop(self.unseen.replace(unseen));
+    }
+
+    /// Whether the frame waited for has been shown since.
+    fn take_seen(&self) -> bool {
+        let mut unseen = self.unseen.borrow_mut();
+        let seen = unseen
+            .as_ref()
+            .is_some_and(|unseen| unsafe { yore_wayland_frame_shown(unseen.answer) } != 0);
+        if seen {
+            *unseen = None;
+        }
+        seen
+    }
+
+    /// Whether the next frame is to wait: the compositor has yet to show the
+    /// last one of this size.
+    fn waits_to_be_seen(&self, revision: u32) -> bool {
+        self.unseen
+            .borrow()
+            .as_ref()
+            .is_some_and(|unseen| unseen.revision == revision)
+    }
+
     fn poll(&self) -> Result<(), String> {
         self.app.pump()?;
         self.geometry()
@@ -739,6 +917,8 @@ impl LinuxHost {
         if self.closed.replace(true) {
             return;
         }
+        drop(self.unseen.take());
+        self.reader.take();
         let window = self.window.replace(ptr::null_mut());
         // The output's texture goes with the context current, on the anchor.
         let _ = self.app.make_current(self.app.anchor.get());
@@ -901,10 +1081,12 @@ fn make_app(fail_stage: c_int, system_requests: bool) -> Result<Rc<LinuxApp>, St
         context: Cell::new(ptr::null_mut()),
         event_clock_offset: now_ms() - unsafe { SDL_GetTicksNS() } as f64 / 1e6,
         events: RefCell::new(VecDeque::new()),
+        overflowed: Cell::new(false),
         windows: RefCell::new(HashMap::new()),
         cursors: RefCell::new(CursorState::default()),
         gamepads: RefCell::new(HashMap::new()),
         wake: RefCell::new(None),
+        reader: Signal::new()?,
     });
     if owns_display {
         app.make_current(ptr::null_mut())?;
@@ -983,8 +1165,10 @@ fn make_window(
         closed: Cell::new(false),
         minimized: Cell::new(false),
         owed: Cell::new(false),
+        unseen: RefCell::new(None),
         hit_regions: RefCell::new(Vec::new()),
         text_input_traits: Cell::new(0),
+        reader: RefCell::new(None),
         state: RefCell::new(HostState::default()),
     });
     if let Some(p) = parent
@@ -1392,6 +1576,7 @@ pub unsafe extern "C" fn ys_host_poll(h: u32, out: *mut f64, bytes: usize) -> c_
             1.0,
             0.0,
             scale,
+            f64::from(u8::from(!owned && host.waits_to_be_seen(st.revision))),
         ];
         let count = (bytes / size_of::<f64>()).min(values.len());
         unsafe { ptr::copy_nonoverlapping(values.as_ptr(), out, count) };
@@ -1685,6 +1870,7 @@ pub unsafe extern "C" fn ys_frame_present(
         unsafe { yore_skia_gl_reset_state(context) };
         st.output_complete = true;
         unsafe { yore_skia_frame_set_presented(h) };
+        host.ask_seen(st.revision);
         // EGL's damage has its origin at the bottom left.
         let damage: Vec<c_int> = if count > 0 && !stale {
             unsafe { std::slice::from_raw_parts(rects, count as usize * 4) }
@@ -1706,6 +1892,7 @@ pub unsafe extern "C" fn ys_frame_present(
             _ => unsafe { SDL_GL_SwapWindow(window) },
         };
         if !swapped {
+            drop(host.unseen.take());
             st.skipped += 1;
             return Ok(2);
         }
@@ -1837,6 +2024,8 @@ pub extern "C" fn ys_window_op(w: u32, op: c_int) -> c_int {
     main_boundary(-1, || {
         let host = get_host(w)?;
         let window = host.window.get();
+        // One taken off the display is told nothing more of its last frame.
+        drop(host.unseen.take());
         let done = unsafe {
             let hidden = SDL_GetWindowFlags(window) & SDL_WINDOW_HIDDEN != 0;
             match op {
@@ -2305,15 +2494,56 @@ pub unsafe extern "C" fn ys_host_trash(
     boundary(-1, || elsewhere("Moving to the Trash"))
 }
 
-/// Accessibility (AT-SPI) is not built yet: the trees are taken and dropped.
+/// Where characters are drawn is not told: a reader reads without it, a
+/// magnifier cannot follow the caret.
 #[unsafe(no_mangle)]
 pub extern "C" fn ys_host_text_geometry(h: u32, _callback: *const c_void) -> c_int {
     main_boundary(-1, || get_host(h).map(|_| 1))
 }
 
+/// The window has a tree to tell, or none any more. Its elements' places are in
+/// the tree: they are not asked for one by one.
 #[unsafe(no_mangle)]
-pub extern "C" fn ys_host_accessibility_frames(h: u32, _callback: *const c_void) -> c_int {
-    main_boundary(-1, || get_host(h).map(|_| 1))
+pub extern "C" fn ys_host_accessibility_frames(h: u32, callback: *const c_void) -> c_int {
+    main_boundary(-1, || {
+        let host = get_host(h)?;
+        let mut reader = host.reader.borrow_mut();
+        if callback.is_null() {
+            reader.take();
+        } else if reader.is_none() {
+            *reader = Some(Reader::new(&host.app.reader));
+        }
+        Ok(1)
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn ys_host_accessibility_wanted(h: u32) -> c_int {
+    main_boundary(-1, || {
+        let host = get_host(h)?;
+        let reader = host.reader.borrow();
+        Ok(reader.as_ref().map_or(0, Reader::wanted))
+    })
+}
+
+fn to_reader(
+    h: u32,
+    bytes: *const u8,
+    count: usize,
+    publish: impl FnOnce(&mut Reader, &[u8]) -> Result<(), String>,
+) -> c_int {
+    main_boundary(-1, || {
+        require(!bytes.is_null() || count == 0, "missing accessible text")?;
+        let json = if count == 0 {
+            &[][..]
+        } else {
+            unsafe { std::slice::from_raw_parts(bytes, count) }
+        };
+        if let Some(reader) = get_host(h)?.reader.borrow_mut().as_mut() {
+            publish(reader, json)?;
+        }
+        Ok(1)
+    })
 }
 
 /// # Safety
@@ -2321,10 +2551,10 @@ pub extern "C" fn ys_host_accessibility_frames(h: u32, _callback: *const c_void)
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn ys_host_accessibility_tree(
     h: u32,
-    _bytes: *const u8,
-    _count: usize,
+    bytes: *const u8,
+    count: usize,
 ) -> c_int {
-    main_boundary(-1, || get_host(h).map(|_| 1))
+    to_reader(h, bytes, count, Reader::publish_tree)
 }
 
 /// # Safety
@@ -2332,10 +2562,10 @@ pub unsafe extern "C" fn ys_host_accessibility_tree(
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn ys_host_text_accessibility(
     h: u32,
-    _bytes: *const u8,
-    _count: usize,
+    bytes: *const u8,
+    count: usize,
 ) -> c_int {
-    main_boundary(-1, || get_host(h).map(|_| 1))
+    to_reader(h, bytes, count, Reader::publish_text)
 }
 
 // ---------------------------------------------------------------------------
@@ -2347,6 +2577,13 @@ pub unsafe extern "C" fn ys_host_text_accessibility(
 unsafe extern "C" {
     fn wl_display_get_fd(display: *mut c_void) -> c_int;
     fn wl_display_get_error(display: *mut c_void) -> c_int;
+}
+
+// client-frames.cc
+unsafe extern "C" {
+    fn yore_wayland_frame_ask(surface: *mut c_void) -> *mut c_void;
+    fn yore_wayland_frame_shown(frame: *const c_void) -> c_int;
+    fn yore_wayland_frame_end(frame: *mut c_void);
 }
 
 // client-drag.cc
@@ -2430,4 +2667,52 @@ pub unsafe extern "C" fn ys_loop_frame(_out: *mut f64, _bytes: usize) -> c_int {
 #[unsafe(no_mangle)]
 pub extern "C" fn ys_loop_wait(_flags: c_int, _seconds: f64) -> c_int {
     0
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn event(kind: u32, state: f64, text: &str) -> Event {
+        let mut event = Event::new();
+        event.values[0] = f64::from(kind);
+        event.values[4] = state;
+        event.text = text.as_bytes().to_vec();
+        event
+    }
+
+    #[test]
+    fn a_full_queue_misses_beginnings_and_no_ends() {
+        for (kind, state, text) in [
+            (2, 0.0, ""),
+            (3, 1.0, ""),
+            (8, 0.0, "a"),
+            (9, 0.0, "ka"),
+            (20, 0.0, ""),
+            (24, 1.0, ""),
+            (39, 2.0, ""),
+        ] {
+            assert!(event(kind, state, text).may_be_missed(), "{kind}");
+        }
+        for (kind, state) in [
+            (1, 0.0),
+            (4, 1.0),
+            (6, 0.0),
+            (7, 0.0),
+            (9, 0.0),
+            (10, 0.0),
+            (12, 0.0),
+            (16, 0.0),
+            (24, 0.0),
+            (37, 0.0),
+            (39, 3.0),
+            (39, 4.0),
+            (42, 0.0),
+        ] {
+            assert!(!event(kind, state, "").may_be_missed(), "{kind}");
+        }
+        let mut held = event(6, 0.0, "A");
+        held.values[9] = 1.0;
+        assert!(held.may_be_missed());
+    }
 }

@@ -12,6 +12,7 @@ import {
   handleBrowserDatagram,
   handleNbnsDatagram,
   SmbConnectionMux,
+  UntakenAnswers,
   type BrowserAnnouncementEvent,
   type SmbServerIdentity,
 } from "./server-dispatch.ts";
@@ -45,7 +46,7 @@ const pendingRpc = new Map<
   number,
   { resolve: (val: unknown) => void; reject: (err: unknown) => void }
 >();
-const conns = new Map<string, SmbConnectionMux>();
+const conns = new Map<string, { mux: SmbConnectionMux; untaken: UntakenAnswers }>();
 
 function callVfs<K extends VfsRpcCall["op"]>(
   call: Extract<VfsRpcCall, { op: K }>,
@@ -91,6 +92,7 @@ const backend: SmbServerBackend = {
   queryDirectory: (handleId, pattern, opts) =>
     callVfs({ op: "queryDirectory", handleId, pattern, opts }),
   fsSpace: (serverName, shareName) => callVfs({ op: "fsSpace", serverName, shareName }),
+  flush: (handleId) => callVfs({ op: "flush", handleId }).then(() => {}),
   closeHandle: (handleId, abort = false) => callVfs({ op: "closeHandle", handleId, abort }),
   closeSession: (ownerSession, abortWrites) =>
     callVfs({ op: "closeSession", ownerSession, abortWrites }).then(() => {}),
@@ -114,33 +116,44 @@ scope.addEventListener("message", (ev) => {
       break;
 
     case "conn-open": {
+      const untaken = new UntakenAnswers();
       const mux = new SmbConnectionMux({
         directTcp: msg.directTcp,
         backend,
         connId: msg.connId,
         serversForBrowser: () => config.browserServers,
         send(bytes) {
+          untaken.sent(bytes.length);
           scope.postMessage({ type: "conn-send", connId: msg.connId, data: bytes });
+        },
+        sent: () => untaken.room(),
+        onFull(isFull) {
+          scope.postMessage({ type: "conn-full", connId: msg.connId, isFull });
         },
         onFatal() {
           scope.postMessage({ type: "conn-fatal", connId: msg.connId });
         },
       });
-      conns.set(msg.connId, mux);
+      conns.set(msg.connId, { mux, untaken });
       break;
     }
 
     case "conn-data": {
-      const mux = conns.get(msg.connId);
-      mux?.pushBytes(msg.data);
+      conns.get(msg.connId)?.mux.pushBytes(msg.data);
+      break;
+    }
+
+    case "conn-taken": {
+      conns.get(msg.connId)?.untaken.taken(msg.bytes);
       break;
     }
 
     case "conn-close": {
-      const mux = conns.get(msg.connId);
-      if (mux) {
+      const conn = conns.get(msg.connId);
+      if (conn) {
         conns.delete(msg.connId);
-        void mux.close(msg.abortWrites);
+        conn.untaken.end();
+        void conn.mux.close(msg.abortWrites);
       }
       break;
     }
@@ -184,7 +197,8 @@ scope.addEventListener("message", (ev) => {
       void (async () => {
         const all = [...conns.values()];
         conns.clear();
-        for (const mux of all) {
+        for (const { mux, untaken } of all) {
+          untaken.end();
           await mux.close(true).catch(() => {});
         }
         scope.postMessage({ type: "shutdown-done", reqId: msg.reqId });

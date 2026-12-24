@@ -9,6 +9,8 @@ import { spawnSync } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
+declare const Bun: { sleep(ms: number): Promise<void> };
+
 /** yore-session ends a desktop that does not end by itself after ten seconds. */
 const PATIENCE_MS = 12_000;
 const LOOK_MS = 100;

@@ -35,7 +35,8 @@ import type { GlyphSpec } from "../../sdk/platform/renderer/glyph-contract.ts";
 import { dropletsDir } from "../../sdk/system/scripting/internal/droplet-folder.ts";
 import { openContextMenu } from "../../sdk/gui/menu.ts";
 // The Start menu is its own panel, built on the menu engine's pieces.
-import { SafeZone, jumpToLetter, isMenuTarget } from "../../sdk/gui/internal/menu-engine.ts";
+import { SafeZone, isMenuTarget } from "../../sdk/gui/internal/menu-engine.ts";
+import { ListTypeAhead } from "../../sdk/gui/internal/list-typeahead.ts";
 import { MOBILE_TASKBAR_HEIGHT, StartMenuSurface } from "./surface.ts";
 import { createMobileQuickLaunchGridFor } from "./quick-launch-instance.ts";
 import { closeOtherTaskbarOverlays, registerTaskbarOverlay } from "./overlay-coordinator.ts";
@@ -58,6 +59,9 @@ export interface StartMenuItem {
   openOnClick?: boolean;
   activate?: () => unknown;
   vfsEntry?: FileEntry;
+  /** The program it starts, where it is no file: its own menu rows are asked of
+   *  the program. */
+  appId?: string;
 }
 interface AppInfo {
   label?: string;
@@ -167,6 +171,7 @@ export function createStartMenu(dependencies: StartMenuDependencies) {
   ): Dispose {
     if (!items.length) return () => {};
     let active = isMobile() ? -1 : 0;
+    const typeAhead = new ListTypeAhead();
     const highlight = () => {
       items.forEach((item, index) => {
         item.setHighlighted(index === active);
@@ -214,12 +219,8 @@ export function createStartMenu(dependencies: StartMenuDependencies) {
               onClose();
               return true;
             } else if (event.key.length === 1 && !event.meta && !event.ctrl && !event.alt) {
-              const jump = jumpToLetter(
-                items.map((item) => item.label),
-                active,
-                event.key,
-              );
-              if (jump == null) return true;
+              const jump = typeAhead.find(event.key, items, active, (item) => item.label);
+              if (jump < 0) return true;
               active = jump;
             } else return true;
             highlight();
@@ -862,14 +863,14 @@ export function createStartMenu(dependencies: StartMenuDependencies) {
     const pinEntry = item.vfsEntry;
     const target = pinTargetForEntry(pinEntry);
     // The app's own right-click verbs (manifest `contextItems`) follow the shortcuts.
-    const appItems = appContextItems(pinEntry?.appId);
-    if (pinEntry && (target || appItems.length))
+    const appItems = appContextItems(pinEntry?.appId ?? item.appId);
+    if ((pinEntry && target) || appItems.length)
       row.onRightClick((event) => {
         ownAction((environment) => {
           return (target ? isQlPinned(target) : Promise.resolve(false)).then((pinned) => {
             if (disposed || environment.disposed) return;
             const menu = new Menu();
-            if (target)
+            if (pinEntry && target)
               menu.add(
                 new Menu(pinned ? "Remove from quick launch" : "Add to quick launch").onClick(
                   () => {
@@ -888,7 +889,7 @@ export function createStartMenu(dependencies: StartMenuDependencies) {
                   },
                 ),
               );
-            if (target)
+            if (pinEntry && target)
               menu.add(
                 new Menu("Add to desktop").onClick(() => {
                   return addToDesktop(pinEntry);

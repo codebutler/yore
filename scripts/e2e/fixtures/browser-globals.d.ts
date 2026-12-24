@@ -180,7 +180,7 @@ declare global {
     __finish?: Promise<void>;
     __retainedParagraphModuleReady?: Promise<void>;
     __retainedParagraphDialogResult?: Promise<boolean>;
-    __retainedParagraphDescription?: Element;
+    __retainedParagraph?: Element;
     __retainedMailBody?: HTMLTextAreaElement;
     __retainedWineSearch?: HTMLInputElement;
     __buzzConsoleProof?: typeof BuzzConsole;

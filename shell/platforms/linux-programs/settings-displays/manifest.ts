@@ -4,7 +4,8 @@ export const manifest = {
   kind: "app",
   category: "setting",
   icon: "px-tv",
-  description: "Arrange the displays, and choose their resolution, scale and rotation.",
+  description:
+    "Arrange the displays, and choose their resolution, scale and rotation. The screen reader.",
   keywords: [
     "displays",
     "display",
@@ -15,6 +16,10 @@ export const manifest = {
     "scale",
     "zoom",
     "rotation",
+    "screen reader",
+    "orca",
+    "accessibility",
+    "blind",
     "settings",
   ],
   help: "shell/platforms/linux-programs/settings-displays/help.md",

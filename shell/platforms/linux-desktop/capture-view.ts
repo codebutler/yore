@@ -16,7 +16,9 @@ import type { DesktopRect } from "../../../sdk/platform/desktop-area.ts";
 import type { UiEnvironment } from "../../../sdk/platform/ui-environment.ts";
 import type { WidgetId } from "../../../sdk/platform/renderer/widget-id-contract.ts";
 import { Z_LAYERS } from "../../../sdk/platform/z-bands.ts";
-import { askToAllow } from "../../../sdk/system/dialog/internal/ask-to-allow.ts";
+import { askToAllow, type NeverAgain } from "../../../sdk/system/dialog/internal/ask-to-allow.ts";
+import { markPermission } from "../../../sdk/system/dialog/internal/permission-questions.ts";
+import { isLockKey } from "./lock.ts";
 
 /** Something there can be a picture of, as the user picks it. */
 export interface Offered {
@@ -39,6 +41,7 @@ export async function askWhat(options: {
   readonly okLabel: string;
   readonly offered: readonly Offered[];
   readonly signal?: AbortSignal;
+  readonly neverAgain?: NeverAgain | undefined;
 }): Promise<string | null> {
   const chosen = signal<string | null>(options.offered[0]?.id ?? null);
   const preview = new Canvas();
@@ -80,6 +83,7 @@ export async function askWhat(options: {
     body,
     agree: options.okLabel,
     refuse: "Cancel",
+    neverAgain: options.neverAgain,
     ...(options.signal ? { signal: options.signal } : {}),
   });
   if (chosen.get() !== null) show(chosen.get() ?? "");
@@ -114,7 +118,9 @@ export function askWhere(
     };
     const forget = environment.services.keyboard.push("screen-area", (key) => {
       if (key.kind === "down" && key.key === "Escape") end(null);
-      return true;
+      // A program may ask for this at any moment, and not keep the user from
+      // locking the screen.
+      return !isLockKey(key);
     });
     const rect = (to: { x: number; y: number }, start: { x: number; y: number }) => ({
       left: Math.min(start.x, to.x),
@@ -144,6 +150,8 @@ export function askWhere(
         end(picked.width >= 2 && picked.height >= 2 ? picked : null);
       }
     });
+    // A program is given what is picked; the user's own picture is anybody's.
+    if (calledOff) void markPermission(cover, cover.id);
     cover.open(environment);
     calledOff?.addEventListener("abort", withdraw);
   });

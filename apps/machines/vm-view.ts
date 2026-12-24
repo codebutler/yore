@@ -290,11 +290,7 @@ function vmView(window: Window, opts: VmViewOpts): VmViewHandle {
     if (partialLine.lifecycle === "mounted") partialLine.scrollIntoView();
   });
 
-  const monitorInput = new Input()
-    .placeholder("monitor command (e.g. info status) — Enter to run")
-    .codeFont()
-    .size(12)
-    .grow();
+  const monitorInput = new Input().placeholder("info status").codeFont().size(12).grow();
   const runCommand = (): void => {
     const cmd = monitorInput.getValue();
     if (!cmd.trim()) return;

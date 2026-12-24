@@ -17,6 +17,7 @@ import type {
   WriteCtx,
   SessionParticipant,
 } from "./file-records.ts";
+import type { Leftover } from "./leftovers.ts";
 import type { VersionSize } from "./history-usage.ts";
 import type { LedgerStore, sweepSessions } from "./version-ledger.ts";
 import type { RecordVersionState, SessionRow } from "./versions-policy.ts";
@@ -57,6 +58,10 @@ export interface UserFsWriteTransaction extends UserFsReadTransaction {
  */
 export interface UserFsStorage {
   readonly name: string;
+  /** `deleteRecord` of a folder deletes what is in it as well, with its versions
+   *  and sessions, as removing a folder of a disk does. Otherwise a record is
+   *  deleted alone, and the inode engine deletes those below it. */
+  readonly deletesTrees?: boolean;
   /** Storage may materialize packed snapshots after closing its read transaction. */
   readVersion?(vid: number): Promise<VersionRow | null>;
   /** Host observations only; session recovery decisions live in the inode engine. */
@@ -128,6 +133,14 @@ export interface UserFsBackend {
   clearAllVersions(): Promise<readonly string[]>;
   /** (Each file's path in this filesystem.) */
   historyUsage(): Promise<HistoryUsage>;
+  /** What belongs to no folder any more (leftovers.ts), or null where there can
+   *  be nothing of the kind. */
+  leftovers(): Promise<readonly Leftover[] | null>;
+  /** Puts what is left over, by its ids, into the folder at `subPath`. Those that
+   *  are not left over (any more) stay where they are. */
+  adoptLeftovers(ids: readonly string[], subPath: string): Promise<void>;
+  /** Deletes what is left over, by its ids, for good, and nothing else. */
+  deleteLeftovers(ids: readonly string[]): Promise<void>;
   restoreVersionById(
     id: string,
     vid: number,

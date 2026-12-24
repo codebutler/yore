@@ -93,14 +93,14 @@ if (phases.includes(phase)) {
       const deadline = performance.now() + 2000;
       let dialog = desktop.owner.windows
         .windows()
-        .find((candidate) => candidate.label() === "Close Draft");
+        .find((candidate) => candidate.label() === "Delete Draft");
       while (!dialog) {
         assert.equal(settled, false, "draft close must await its confirmation dialog");
         if (performance.now() > deadline) throw new Error("Draft confirmation did not appear");
         await Bun.sleep(10);
         dialog = desktop.owner.windows
           .windows()
-          .find((candidate) => candidate.label() === "Close Draft");
+          .find((candidate) => candidate.label() === "Delete Draft");
       }
       await widgetKernel(dialog).whenReady();
       await Bun.sleep(300);

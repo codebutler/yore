@@ -204,6 +204,7 @@ export const FILE_INFO_CLASS = {
   NAMES: 0x0c,
   DISPOSITION: 0x0d,
   POSITION: 0x0e,
+  FULL_EA: 0x0f,
   MODE: 0x10,
   ALIGNMENT: 0x11,
   ALL: 0x12,
@@ -755,6 +756,8 @@ export function buildSmb2NegotiateRequest(opts: {
   readonly messageId: bigint;
   readonly clientGuid: Uint8Array;
   readonly dialects?: readonly number[];
+  /** Ways to seal messages that it knows (from 3.1.1 on). */
+  readonly ciphers?: readonly number[];
 }): Uint8Array {
   const dialects = opts.dialects ?? [
     SMB2_DIALECT.V202,
@@ -785,6 +788,10 @@ export function buildSmb2NegotiateRequest(opts: {
     preauthData.set(salt, 6);
     negCtxBlock = encodeNegotiateContext(SMB2_NEG_CTX.PREAUTH_INTEGRITY_CAPABILITIES, preauthData);
     negCtxCount = 1;
+    if (opts.ciphers) {
+      negCtxBlock = withCiphers(negCtxBlock, opts.ciphers);
+      negCtxCount = 2;
+    }
   }
 
   const body = new Uint8Array(36 + dialectBytesLen + paddingLen + negCtxBlock.length);
@@ -793,7 +800,9 @@ export function buildSmb2NegotiateRequest(opts: {
   dv.setUint16(2, dialects.length, true); // DialectCount
   dv.setUint16(4, SMB2_SECURITY_MODE.SIGNING_ENABLED, true);
   dv.setUint16(6, 0, true); // Reserved
-  dv.setUint32(8, SMB2_GLOBAL_CAP.LARGE_MTU, true);
+  // (Samba goes by this, whatever the contexts say.)
+  const canSeal = has311 && opts.ciphers ? SMB2_GLOBAL_CAP.ENCRYPTION : 0;
+  dv.setUint32(8, SMB2_GLOBAL_CAP.LARGE_MTU | canSeal, true);
   body.set(opts.clientGuid.subarray(0, 16), 12);
   if (has311) {
     dv.setUint32(28, negCtxOffset, true);
@@ -824,6 +833,20 @@ function encodeNegotiateContext(contextType: number, data: Uint8Array): Uint8Arr
   return out;
 }
 
+/** Negotiate contexts, and one more: ENCRYPTION_CAPABILITIES
+ *  ([MS-SMB2] §2.2.3.1.2). */
+function withCiphers(contexts: Uint8Array, ciphers: readonly number[]): Uint8Array {
+  const data = new Uint8Array(2 + ciphers.length * 2);
+  const dv = new DataView(data.buffer);
+  dv.setUint16(0, ciphers.length, true); // CipherCount
+  ciphers.forEach((cipher, i) => {
+    dv.setUint16(2 + i * 2, cipher, true);
+  });
+  const first = new Uint8Array(align8(contexts.length));
+  first.set(contexts);
+  return concatBytes(first, encodeNegotiateContext(SMB2_NEG_CTX.ENCRYPTION_CAPABILITIES, data));
+}
+
 export interface ParsedSmb2NegotiateResponse {
   readonly securityMode: number;
   readonly dialectRevision: number;
@@ -833,6 +856,8 @@ export interface ParsedSmb2NegotiateResponse {
   readonly maxReadSize: number;
   readonly maxWriteSize: number;
   readonly securityBuffer: Uint8Array;
+  /** The one way to seal messages the server chose, if it did (3.1.1). */
+  readonly ciphers: readonly number[];
 }
 
 /** Parse an SMB2 NEGOTIATE Response ([MS-SMB2] §2.2.4). */
@@ -855,7 +880,32 @@ export function parseSmb2NegotiateResponse(packet: Uint8Array): ParsedSmb2Negoti
     maxReadSize: dv.getUint32(32, true),
     maxWriteSize: dv.getUint32(36, true),
     securityBuffer: secBuf,
+    ciphers:
+      dv.getUint16(4, true) === SMB2_DIALECT.V311
+        ? ciphersIn(packet, dv.getUint32(60, true), dv.getUint16(6, true))
+        : [],
   };
+}
+
+/** What VALIDATE_NEGOTIATE_INFO says again of a NEGOTIATE request, as it was sent
+ *  ([MS-SMB2] §2.2.31.4): Capabilities, Guid, SecurityMode, DialectCount and
+ *  Dialects. */
+export function negotiateInfoAsked(request: Uint8Array): Uint8Array {
+  const body = request.subarray(SMB2_HEADER_SIZE);
+  const count = new DataView(body.buffer, body.byteOffset).getUint16(2, true);
+  return concatBytes(
+    body.subarray(8, 28),
+    body.subarray(4, 6),
+    body.subarray(2, 4),
+    body.subarray(36, 36 + count * 2),
+  );
+}
+
+/** The same of the server's answer (§2.2.32.6): Capabilities, Guid,
+ *  SecurityMode and Dialect. */
+export function negotiateInfoAnswered(answer: Uint8Array): Uint8Array {
+  const body = answer.subarray(SMB2_HEADER_SIZE);
+  return concatBytes(body.subarray(24, 28), body.subarray(8, 24), body.subarray(2, 6));
 }
 
 /** Build an SMB2 SESSION_SETUP Request ([MS-SMB2] §2.2.5). */
@@ -1403,8 +1453,8 @@ export interface SmbServerBackend {
   ): Promise<{ readonly totalBytes: number; readonly freeBytes: number }>;
   /** Locks parts of a file for one that has it open, and lets go of them. */
   lock?(handleId: number, parts: readonly SmbLock[]): Promise<void>;
-  /** Everything written is on the disk after this. */
-  flush?(handleId: number): Promise<void>;
+  /** Put what was written so far into the file; fails when that can't be done. */
+  flush(handleId: number): Promise<void>;
   closeHandle(handleId: number, abort?: boolean): Promise<SmbFileStat | null>;
   closeSession(ownerSession: string, abortWrites: boolean): Promise<void>;
 }
@@ -1954,14 +2004,16 @@ export class Smb2ServerConnection {
           return await this.#handleClose(body, ctx.compoundFileId, makeReply);
 
         case SMB2_CMD.FLUSH: {
-          if (body.length >= 24) {
-            const open = this.#resolveOpen(
-              new DataView(body.buffer, body.byteOffset),
-              8,
-              ctx.compoundFileId,
-            );
-            if (open.hostHandleId !== null) await this.#backend.flush?.(open.hostHandleId);
+          // [MS-SMB2] 2.2.17: StructureSize 24, two reserved fields, FileId at 8.
+          if (body.length < 24) {
+            throw new SmbStatusError(NTSTATUS.INVALID_PARAMETER, "truncated flush");
           }
+          const open = this.#resolveOpen(
+            new DataView(body.buffer, body.byteOffset),
+            8,
+            ctx.compoundFileId,
+          );
+          if (open.hostHandleId !== null) await this.#backend.flush(open.hostHandleId);
           const resp = new Uint8Array(4);
           new DataView(resp.buffer).setUint16(0, 4, true);
           return makeReply(NTSTATUS.SUCCESS, resp);
@@ -2065,7 +2117,9 @@ export class Smb2ServerConnection {
     this.#sealing =
       this.#door !== null &&
       chosen === SMB2_DIALECT.V311 &&
-      ciphersOffered(packet, dv).includes(SMB3_CIPHER_AES128_GCM);
+      ciphersIn(packet, dv.getUint32(28, true), dv.getUint16(32, true)).includes(
+        SMB3_CIPHER_AES128_GCM,
+      );
 
     const resp = this.#buildNegotiateResponse({
       messageId: hdr.messageId,
@@ -2109,16 +2163,7 @@ export class Smb2ServerConnection {
       ctxBytes = encodeNegotiateContext(SMB2_NEG_CTX.PREAUTH_INTEGRITY_CAPABILITIES, data);
       ctxCount = 1;
       if (this.#sealing) {
-        const ciphers = new Uint8Array(4);
-        const cdv = new DataView(ciphers.buffer);
-        cdv.setUint16(0, 1, true); // CipherCount
-        cdv.setUint16(2, SMB3_CIPHER_AES128_GCM, true);
-        const first = new Uint8Array(align8(ctxBytes.length));
-        first.set(ctxBytes);
-        ctxBytes = concatBytes(
-          first,
-          encodeNegotiateContext(SMB2_NEG_CTX.ENCRYPTION_CAPABILITIES, ciphers),
-        );
+        ctxBytes = withCiphers(ctxBytes, [SMB3_CIPHER_AES128_GCM]);
         ctxCount = 2;
       }
     }
@@ -2976,6 +3021,9 @@ export class Smb2ServerConnection {
       case FILE_INFO_CLASS.ALTERNATE_NAME:
         // Samba's client goes on without a short name only after this answer.
         throw new SmbStatusError(NTSTATUS.NOT_SUPPORTED, "no file has a short name");
+      case FILE_INFO_CLASS.FULL_EA:
+        // Linux asks for them at every `ls -l`; another answer is an error there.
+        throw new SmbStatusError(NTSTATUS.NO_EAS_ON_FILE, "no file has extended attributes");
       default:
         throw new SmbStatusError(
           NTSTATUS.INVALID_INFO_CLASS,
@@ -3071,6 +3119,8 @@ export class Smb2ServerConnection {
         await this.#backend.rename(open.hostHandleId, target, replace);
         break;
       }
+      case FILE_INFO_CLASS.FULL_EA:
+        throw new SmbStatusError(NTSTATUS.EAS_NOT_SUPPORTED, "extended attributes are not kept");
       default:
         throw new SmbStatusError(
           NTSTATUS.INVALID_INFO_CLASS,
@@ -3084,17 +3134,16 @@ export class Smb2ServerConnection {
   }
 }
 
-/** The ciphers a client offers ([MS-SMB2] §2.2.3.1.2); `dv` is its request
- *  without the header. */
-function ciphersOffered(packet: Uint8Array, dv: DataView): number[] {
+/** The ciphers one side names ([MS-SMB2] §2.2.3.1.2) in its `count` negotiate
+ *  contexts, the first of which is at `at`. */
+function ciphersIn(packet: Uint8Array, at: number, count: number): number[] {
   const whole = new DataView(packet.buffer, packet.byteOffset, packet.byteLength);
-  let at = dv.getUint32(28, true);
-  for (let left = dv.getUint16(32, true); left > 0 && at + 8 <= packet.length; left--) {
+  for (let left = count; left > 0 && at + 8 <= packet.length; left--) {
     const length = whole.getUint16(at + 2, true);
     if (at + 8 + length > packet.length) break;
     if (whole.getUint16(at, true) === SMB2_NEG_CTX.ENCRYPTION_CAPABILITIES && length >= 2) {
-      const count = Math.min(whole.getUint16(at + 8, true), (length - 2) >> 1);
-      return Array.from({ length: count }, (_, i) => whole.getUint16(at + 10 + i * 2, true));
+      const named = Math.min(whole.getUint16(at + 8, true), (length - 2) >> 1);
+      return Array.from({ length: named }, (_, i) => whole.getUint16(at + 10 + i * 2, true));
     }
     at += align8(8 + length);
   }

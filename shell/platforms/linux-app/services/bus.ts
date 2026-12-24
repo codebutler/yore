@@ -1,6 +1,7 @@
 // A bus a service opens with its first question, and keeps.
 import {
   connectDBus,
+  openBus,
   type DBusConnection,
 } from "../../../../sdk/platform/native/linux/dbus/connection.ts";
 
@@ -15,7 +16,7 @@ export function lazyBus(address: () => string, connect = connectDBus): LazyBus {
   return {
     open() {
       if (bus) return bus;
-      const opened = connect(address());
+      const opened = openBus(address, connect);
       bus = opened;
       opened.catch(() => {
         if (bus === opened) bus = null;

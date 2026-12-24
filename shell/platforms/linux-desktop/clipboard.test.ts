@@ -138,3 +138,27 @@ test("only a secret is ever cleared, and what is copied after one stays", async 
   );
   expect(await after({ "text/plain": "another's" })).toBe("another's");
 });
+
+test("a copied text is told of once, and neither a password nor what was brought", async () => {
+  const server = fakeServer({ "text/plain": "one" });
+  const clipboard = createLinuxClipboard(() => server);
+  const heard: (string | null)[] = [];
+  const stop = clipboard.onText((text) => {
+    void text.then((copied) => heard.push(copied));
+  });
+  clipboard.copied(["text/plain"]);
+  await settled();
+  clipboard.writeText("two");
+  clipboard.bring("from afar");
+  await clipboard.host.writeText("three");
+  await settled();
+  expect(heard).toEqual(["one", "two", "three"]);
+  expect(clipboard.readText()).toBe("three");
+  clipboard.copied(["text/plain", "x-kde-passwordManagerHint"]);
+  await settled();
+  expect(heard).toHaveLength(3);
+  stop();
+  clipboard.writeText("four");
+  await settled();
+  expect(heard).toHaveLength(3);
+});

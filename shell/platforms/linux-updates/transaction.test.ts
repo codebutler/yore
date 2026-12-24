@@ -12,7 +12,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { endingOf, lockedBy, offeredVersion } from "./daemon.ts";
+import { endingOf, lockedBy } from "./daemon.ts";
 import { startTransaction } from "./transaction.ts";
 
 let root = "";
@@ -158,7 +158,7 @@ test("a run is only called cancelled when it was, and has changed nothing", () =
   // The signal came too late to matter, or between two packages.
   expect(of(0, 2, "interrupted")).toBe("done");
   expect(of(0, 0, "interrupted")).toBe("cancelled");
-  expect(of(0, 1, "interrupted")).toBe("failed: It was stopped in the middle. Update again.");
+  expect(of(0, 1, "interrupted")).toBe("failed: The update didn't finish. Update again.");
   // It went on, and broke for a reason of its own.
   expect(of(1, 0, "interrupted", { errors: ["no room"] })).toBe("failed: no room");
   expect(of(1, 1, "interrupted", { errors: ["no room"] })).toBe("failed: no room");
@@ -166,11 +166,6 @@ test("a run is only called cancelled when it was, and has changed nothing", () =
   expect(of(1, 0, "refused", { errors: ["conflicts"] })).toBe("cancelled");
   expect(of(1, 0, null, { declined: true })).toBe("cancelled");
   expect(of(1, 0, null, { declined: true, errors: ["conflicts"] })).toBe("failed: conflicts");
-});
-
-test("Yore's own version is told from those of what it needs", () => {
-  expect(offeredVersion("newdep 9-1\nyore-desktop 3-1\n")).toBe("3-1");
-  expect(offeredVersion("yore-desktop-extras 9-1\n")).toBeNull();
 });
 
 test("pacman's lock says whether something is installing, and is never taken away", () => {
@@ -181,7 +176,7 @@ test("pacman's lock says whether something is installing, and is never taken awa
   mkdirSync(join(processes, "42", "fd"), { recursive: true });
   expect(lockedBy(database, processes)).toBeNull();
   writeFileSync(lock, "");
-  expect(lockedBy(database, processes)).toContain("broke off");
+  expect(lockedBy(database, processes)).toContain("was interrupted");
   symlinkSync(lock, join(processes, "42", "fd", "5"));
   expect(lockedBy(database, processes)).toContain("Another program");
   expect(existsSync(lock)).toBe(true);

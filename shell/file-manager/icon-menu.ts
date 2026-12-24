@@ -148,15 +148,12 @@ async function shareFolderFromMenu(
   defaultName: string,
   parent: DialogParent,
 ): Promise<void> {
-  const name = await promptDialog(
-    `Share “${defaultName}” with Folder Sync.\nName for this synced folder:`,
-    {
-      parent,
-      title: "Share Folder",
-      defaultValue: defaultName,
-      okLabel: "Share",
-    },
-  );
+  const name = await promptDialog("Name:", {
+    parent,
+    title: "Share Folder",
+    defaultValue: defaultName,
+    okLabel: "Share",
+  });
   if (!name) return;
   const trimmed = name.trim();
   if (!trimmed) return;
@@ -209,6 +206,19 @@ export function renameEntry(entry: IconEntry, edit: EditName) {
     reportFileOperation("Couldn’t rename file", () => renameFile(entry.id || entry.path, next)),
   );
 }
+
+/** The Eject row for the volume at `path`. */
+export const ejectRow = (path: string, parent: DialogParent): Menu =>
+  new Menu("Eject").icon("eject").onClick(() =>
+    import("../../sdk/system/files/internal/mounters.ts")
+      .then(({ ejectVolume }) => ejectVolume(path))
+      .catch((error: unknown) =>
+        alertDialog(error instanceof Error ? error.message : String(error), {
+          title: "Eject",
+          parent,
+        }),
+      ),
+  );
 
 // Build the dynamic "New ▸" submenu items from the registry's
 // `creates:` entries — same source the desktop right-click menu uses.
@@ -410,18 +420,7 @@ export async function openIconMenu(
   }
 
   const ejectItem =
-    isVolumeRoot || (sessionVolume && entry.mounted === true)
-      ? new Menu("Eject").icon("eject").onClick(() =>
-          import("../../sdk/system/files/internal/mounters.ts")
-            .then(({ ejectVolume }) => ejectVolume(entry.path))
-            .catch((error: unknown) =>
-              alertDialog(error instanceof Error ? error.message : String(error), {
-                title: "Eject",
-                parent,
-              }),
-            ),
-        )
-      : null;
+    isVolumeRoot || (sessionVolume && entry.mounted === true) ? ejectRow(entry.path, parent) : null;
 
   const syncItems = buildSyncMenuItems(
     {

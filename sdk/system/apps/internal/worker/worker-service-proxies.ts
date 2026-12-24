@@ -144,6 +144,7 @@ import {
 } from "../../../web/internal/transport.ts";
 import { saverOptedOut } from "../../../environment/internal/boot-flags.ts";
 import type { PackageInfo } from "../../../packages.ts";
+import type { RemovalQuestion } from "../../../packages/internal/removal.ts";
 import type { SyncDevice, SyncShare } from "../../../sync.ts";
 import type { NostrAccount } from "../../../nostr.ts";
 import type { NetFsIdentity } from "../../../neighbors/identity.ts";
@@ -714,7 +715,7 @@ export function installWorkerServiceProxies(options: {
     setPackagesWorkerTransport({
       packages: () => call<PackageInfo[]>("packages", "list", []),
       install: (id) => call<boolean>("packages", "install", [id]),
-      remove: (id) => call<boolean>("packages", "remove", [id]),
+      remove: (id, told) => call<boolean | RemovalQuestion>("packages", "remove", [id, told]),
       ensureDisc: async (id) =>
         checkPackageCancel(await call("packages", "ensureDisc", [id])) as string,
       ensurePackage: async (id) =>
@@ -874,11 +875,13 @@ export function installWorkerServiceProxies(options: {
   cleanups.push(
     setAppleTalkWorkerTransport({
       confirmMacWritesStop: (action) => call<boolean>("appletalk", "confirmWritesStop", [action]),
+      storeMacWrites: () => callVoid("appletalk", "storeWrites", []),
     }),
   );
   cleanups.push(
     setSmbWorkerTransport({
       confirmSmbWritesStop: (action) => call<boolean>("smb", "confirmWritesStop", [action]),
+      storeSmbWrites: () => callVoid("smb", "storeWrites", []),
     }),
   );
 
@@ -908,7 +911,6 @@ export function installWorkerServiceProxies(options: {
       getIdentity: () => call<NetFsIdentity>("neighbors", "getIdentity", []),
       setHostname: (name) => call<NetFsIdentity>("neighbors", "setHostname", [name]),
       getSharedPaths: () => call<string[]>("neighbors", "getSharedPaths", []),
-      setSharedPaths: (paths) => call<string[]>("neighbors", "setSharedPaths", [paths]),
       getSharingEnabled: () => call<boolean>("neighbors", "getSharingEnabled", []),
       setSharingEnabled: (enabled) => call<boolean>("neighbors", "setSharingEnabled", [enabled]),
       mountVolume: (path, opts) =>
@@ -932,7 +934,7 @@ export function installWorkerServiceProxies(options: {
       setComputerName: (name) => call<"saved" | "empty">("sharing", "setComputerName", [name]),
       setFileSharing: (on) => callVoid("sharing", "setFileSharing", [on]),
       shareFolder: (path) =>
-        call<"added" | "reserved" | "duplicate">("sharing", "shareFolder", [path]),
+        call<"added" | "reserved" | "duplicate" | "unshared">("sharing", "shareFolder", [path]),
       unshareFolder: (path) => callVoid("sharing", "unshareFolder", [path]),
       setWebServing: (on) => callVoid("sharing", "setWebServing", [on]),
       setShellServing: (on) => callVoid("sharing", "setShellServing", [on]),

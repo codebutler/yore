@@ -10,6 +10,7 @@ import type { RemoteHost } from "../../../sdk/net/remote-desktop.ts";
 import { on } from "../../../sdk/system/bus.ts";
 import { getIdentitySync } from "../../../sdk/system/neighbors/identity.ts";
 import * as neighbors from "../../../sdk/system/neighbors/internal/lobby.ts";
+import { knownPeople } from "../../../sdk/system/neighbors/internal/strangers.ts";
 import { takenFor } from "../../../sdk/system/neighbors/internal/peer-names.ts";
 import { access as desktopAccess } from "../../../sdk/system/remote-desktop/internal/config.ts";
 import { access as shellAccess } from "../../../sdk/system/shell-server/internal/access.ts";
@@ -33,7 +34,7 @@ export interface Rosters {
   readonly shells: readonly Said[];
   /** Those that are there and did not prove it, and why. */
   readonly unusable: readonly (Said & { readonly why: string })[];
-  /** Whom the user always lets in. */
+  /** Whom the user always lets in, and the Buddy List. */
   readonly known: readonly Said[];
 }
 
@@ -77,6 +78,7 @@ export function startComputersService(
   },
 ): () => void {
   let screens: readonly RemoteHost[] = [];
+  let people: readonly Said[] = [];
   let ending: ReturnType<typeof setTimeout> | undefined;
   let looking: { stop(): void } | null = null;
 
@@ -98,7 +100,11 @@ export function startComputersService(
           ...said(each),
           why: UNPROVEN[each.standing].label,
         })),
-        known: [...desktopAccess.state.get().trusted, ...shellAccess.state.get().trusted],
+        known: [
+          ...desktopAccess.state.get().trusted,
+          ...shellAccess.state.get().trusted,
+          ...people,
+        ],
       }),
     };
   };
@@ -109,8 +115,22 @@ export function startComputersService(
     looking = null;
     screens = [];
   };
+  /** Buzz writes the list, and tells no other process. */
+  const lookForPeople = () => {
+    knownPeople().then(
+      (now) => {
+        if (JSON.stringify(now) === JSON.stringify(people)) return;
+        people = now;
+        served.changed();
+      },
+      (error: unknown) => {
+        console.warn("[yore-netd] no buddy list:", error);
+      },
+    );
+  };
   /** Whose screen can be seen is asked only while somebody wants to know. */
   const look = () => {
+    lookForPeople();
     clearTimeout(ending);
     ending = setTimeout(stopLooking, 2.5 * LOOK_EVERY_MS);
     if (looking || networkState.get() !== "online") return;

@@ -108,6 +108,27 @@ const MAX_DEPTH = 8;
 const MAX_FILE = 128 * 1024 * 1024;
 const MAX_TOTAL = 384 * 1024 * 1024;
 
+/**
+ * Whether the folder at `path`, a link in one of the folders `on`, leads to one
+ * of those or to a folder around one: to follow it is to come by again, without
+ * end. `on` is where one is and every folder a link was followed from on the way
+ * there. One of which the disk cannot say where it leads counts as one that does.
+ */
+export async function linksUp(
+  files: Pick<DriveFiles, "realPath">,
+  path: string,
+  on: readonly string[],
+): Promise<boolean> {
+  if (!files.realPath) return false;
+  try {
+    const to = await files.realPath(path);
+    const from = await Promise.all(on.map(async (it) => files.realPath?.(it)));
+    return to === null || from.some((it) => !it || to === "/" || within(it, to));
+  } catch {
+    return true;
+  }
+}
+
 const inMemory = async (blob: Blob): Promise<Uint8Array<ArrayBuffer>> =>
   new Uint8Array(await blob.arrayBuffer());
 
@@ -126,27 +147,30 @@ async function takeFile(
 /** Reads what is in `dir`, by path; `dir` itself is not in it. Not `deep`: only
  *  the files that lie in it, for a program that lies among other things. The
  *  `program` comes first, whatever its size, and then the smallest, so that a
- *  large file never takes the place of a library. */
+ *  large file never takes the place of a library. A link that leads back up
+ *  (`linksUp`) is left out. */
 export async function takeFolder(
-  files: Pick<DriveFiles, "list" | "readBlob">,
+  files: Pick<DriveFiles, "list" | "readBlob" | "realPath">,
   dir: string,
   { deep = true, program = "" }: { deep?: boolean; program?: string } = {},
 ): Promise<Map<string, TakenFile>> {
   const taken = new Map<string, TakenFile>();
   const found: { path: string; record: DriveRecord }[] = [];
-  const walk = async (folder: string, depth: number): Promise<void> => {
+  const walk = async (folder: string, depth: number, from: readonly string[]): Promise<void> => {
     if (depth > MAX_DEPTH) return;
     for (const record of await files.list(folder).catch(() => [])) {
       if (!record.name) continue;
       const path = `${folder}/${record.name}`;
       if (record.type !== "folder") found.push({ path, record });
       else if (deep) {
+        const on = typeof record.linkTarget === "string" ? [...from, folder] : from;
+        if (on !== from && (await linksUp(files, path, on))) continue;
         taken.set(path, { record, bytes: null });
-        await walk(path, depth + 1);
+        await walk(path, depth + 1, on);
       }
     }
   };
-  await walk(dir, 0);
+  await walk(dir, 0, []);
   const order = ({ path, record }: (typeof found)[number]) =>
     path === program ? -1 : (record.size ?? 0);
   found.sort((a, b) => order(a) - order(b));

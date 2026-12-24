@@ -126,7 +126,7 @@ export async function japanHistoryStatus(boundaries: CatalogRow | undefined) {
     return {
       ...row,
       state: "unavailable",
-      unavailableReason: "The mounted volume has no readable Japan history metadata.",
+      unavailableReason: "Couldn’t read this disc.",
     };
   }
   if (boundaries) return { ...boundaries, id: row.id, historyLayers: ["county"] };

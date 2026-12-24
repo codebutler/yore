@@ -970,7 +970,7 @@ export function createWineWorkerDriver(
       // fires with no user gesture, so that window may be minimized or on
       // another desktop; openDialog then falls back to a screen modal.
       const end = await confirmDialog(
-        `${exeName} is not responding. End the program? Unsaved work will be lost.`,
+        `End ${exeName}? It is not responding, and unsaved work will be lost.`,
         {
           parent: cb.getPrimaryWin(),
           title: "Berrrywine",

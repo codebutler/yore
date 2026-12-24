@@ -57,9 +57,9 @@ function designNotesView(cx: ViewCx): { root: Window; settled(): Promise<void> }
   const chosen = signal<string | null>(null);
   const current = computed(() => notes.get().find((each) => each.path === chosen.get()) ?? null);
 
-  const failed = (title: string, message: string) => (error: unknown) => {
+  const failed = (message: string) => (error: unknown) => {
     console.error("[design-notes]", error);
-    if (live()) void alertDialog(message, { title, parent: window });
+    if (live()) void alertDialog(message, { title: "Design Notes", parent: window });
   };
 
   async function load(): Promise<void> {
@@ -69,9 +69,7 @@ function designNotesView(cx: ViewCx): { root: Window; settled(): Promise<void> }
     if (!next.some((each) => each.path === chosen.get())) chosen.set(next[0]?.path ?? null);
   }
   const reload = (): void => {
-    load().catch(
-      failed("Notes Not Read", "The notes couldn't be read. Close this window and open it again."),
-    );
+    load().catch(failed("Couldn’t open the notes. Close this window and open it again."));
   };
   reload();
   watchDesignNotes(reload, lifetime.signal);
@@ -82,7 +80,7 @@ function designNotesView(cx: ViewCx): { root: Window; settled(): Promise<void> }
   const change = (path: string, what: Parameters<typeof editDesignNote>[1]): void => {
     saving = saving
       .then(() => editDesignNote(path, what))
-      .catch(failed("Not Saved", "The change wasn't saved. Try again."));
+      .catch(failed("Couldn’t save the change. Try again."));
   };
   const list = new Tree()
     .ariaLabel("Notes")
@@ -178,7 +176,7 @@ function designNotesView(cx: ViewCx): { root: Window; settled(): Promise<void> }
         chosen.set((all[at + 1] ?? all[at - 1])?.path ?? null);
         saving
           .then(() => deleteDesignNote(saved))
-          .catch(failed("Not Deleted", "The note wasn't deleted. Try again."));
+          .catch(failed("Couldn’t delete the note. Try again."));
       }),
   );
   window.addCommand(
@@ -190,7 +188,7 @@ function designNotesView(cx: ViewCx): { root: Window; settled(): Promise<void> }
         save();
         saving
           .then(() => exportDesignNotes())
-          .catch(failed("Not Exported", "The notes weren't exported. Try again."));
+          .catch(failed("Couldn’t export the notes. Try again."));
       }),
   );
   window.toolbar(["design-notes.new", "design-notes.delete", "design-notes.export"], {

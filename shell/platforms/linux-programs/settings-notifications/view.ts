@@ -24,8 +24,7 @@ import {
   type NoticeSettings,
 } from "../../../../sdk/system/notices.ts";
 import { note, rows } from "../panel-parts.ts";
-
-const clock = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" });
+import { timeText } from "../../../../sdk/system/time-format.ts";
 
 /** Both tabs are this high, so the window stays as it is. */
 const TAB_HEIGHT = 300;
@@ -93,7 +92,7 @@ function notificationsView(cx: ViewCx): { root: Window } {
             new Text(notice.programName).size(14).foreground(fg(0.65)).grow().minW(0).ellipsis(),
           )
           .child(
-            new Text(clock.format(notice.at) + (notice.shown ? "" : ", not shown"))
+            new Text(timeText(notice.at) + (notice.shown ? "" : ", not shown"))
               .size(14)
               .foreground(fg(0.65))
               .flexNone(),
@@ -128,7 +127,6 @@ function notificationsView(cx: ViewCx): { root: Window } {
     .flexCol()
     .gap(8)
     .h(TAB_HEIGHT)
-    .child(note("Those with a tick may show you something. A program is listed once it has."))
     .child(
       each(
         computed(() => programs.get().map(({ program }) => program)),
@@ -175,7 +173,6 @@ function notificationsView(cx: ViewCx): { root: Window } {
               .onChange((quiet) => {
                 change({ quiet });
               }),
-            note("Only what cannot wait is shown, such as a battery that is almost empty."),
           ),
         ),
       )

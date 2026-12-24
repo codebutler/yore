@@ -230,14 +230,8 @@ export async function fetchSourceText(url: string): Promise<string> {
     try {
       return await (await fetch(url)).text();
     } catch {
-      throw new SourceUnavailable(
-        "Source unavailable",
-        `${url} does not let the desktop read its source directly. Open the page, then choose View Source.`,
-      );
+      throw new SourceUnavailable("Source unavailable", "Open the page, then choose View Source.");
     }
   }
-  throw new SourceUnavailable(
-    "Unsupported address",
-    `Surf can show the source of yore://, file://, and http(s):// addresses.`,
-  );
+  throw new SourceUnavailable("Unsupported address", "Use a yore://, file:// or https:// address.");
 }

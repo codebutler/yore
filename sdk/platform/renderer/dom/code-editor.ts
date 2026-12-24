@@ -3,6 +3,7 @@ import { prefersReducedMotion, textCaretStyle, onTextCaretStyleChange } from "..
 import { textCaretRect, textCaretCharacter } from "../text-caret.ts";
 import { caretDebug } from "../caret-debug.ts";
 import { prepareCopiedText, preparePastedText } from "../../clipboard.ts";
+import { TAB_SIZE } from "../../../std/tabs.ts";
 import type { EditorChrome } from "../editor-chrome-contract.ts";
 import { editorClipboardChord, editorKey, editorTypesText } from "../editor-key.ts";
 import { EditorInputPending, EditorInputQueue } from "../editor-input-queue.ts";
@@ -265,7 +266,7 @@ export class CodeEditorSurface {
       minWidth: "100%",
       boxSizing: "border-box",
       padding: `${String(EDITOR.contentInsetY)}px ${String(EDITOR.contentInsetX)}px`,
-      tabSize: "4",
+      tabSize: String(TAB_SIZE),
       cursor: "text",
       userSelect: "none",
     });

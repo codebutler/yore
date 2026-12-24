@@ -235,6 +235,7 @@ export class FakeOsWindow {
         this.alive();
         this.accessibility = json;
       },
+      accessibilityWanted: () => 1,
       accessibilityTreeFrames: (frame) => {
         this.alive();
         this.accessibleFrame = frame;

@@ -451,6 +451,7 @@ test("the picker's right-click menus hang on the picker's window", async () => {
     APPS: {},
     iconForType: () => "px-file",
   } as unknown as Parameters<typeof bindAppRuntime>[0]);
+  const unbindFiles = bindTrash();
   const path = "/Home/Test/Tidy.wren";
   const root = new Box().w(320).h(200);
   const view = createFolderView({
@@ -475,5 +476,6 @@ test("the picker's right-click menus hang on the picker's window", async () => {
     mounted.dispose();
     view.destroy();
     unbindRuntime();
+    unbindFiles();
   }
 });

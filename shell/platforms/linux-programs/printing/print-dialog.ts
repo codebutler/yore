@@ -277,7 +277,7 @@ export async function askHowToPrint(options: PrintDialogOptions): Promise<PrintC
     });
   const says = computed(() => {
     if (isAsking.get()) return "Asking for the printers…";
-    if (picked.get() === PDF) return "A file, with the text kept as text.";
+    if (picked.get() === PDF) return "";
     return printer.get()?.state === "printing" ? "It prints something else first." : "Ready.";
   });
   const trouble = computed(() => {

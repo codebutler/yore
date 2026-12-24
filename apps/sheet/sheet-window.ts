@@ -370,7 +370,7 @@ export function createSheetDriver(sheet: Sheet, formula: Input, entry: SheetEntr
     const result = applyStructureEdit(entry.state, edit);
     if (!result.ok) {
       notify(
-        `There is no room to insert ${axis === "row" ? "rows" : "columns"}: it would push data off the sheet.`,
+        `Not enough room for new ${axis === "row" ? "rows" : "columns"}. Clear the last ones first.`,
         { title: "Sheet", timeout: 5000 },
       );
       return;
@@ -520,7 +520,7 @@ export function createSheetDriver(sheet: Sheet, formula: Input, entry: SheetEntr
 
   function applyWritability(): void {
     entry.writable = entry.path ? isWritablePath(entry.path) : false;
-    entry.view.setBanner(entry.writable ? null : "Read only — this file lives on another machine.");
+    entry.view.setBanner(entry.writable ? null : "Read only");
     entry.view.setEditable(entry.writable);
     formula.readOnly(!entry.writable);
     sheet.editable(entry.writable);

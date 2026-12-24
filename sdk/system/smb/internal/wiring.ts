@@ -2,8 +2,10 @@
 // (sdk/system/vnet.ts), sharing settings, VFS, Filer ▸ Neighbors, and YoreNet
 // Peer Gateway. Loaded lazily by startSmb() (sdk/system/smb.ts) — never at boot.
 
+import { onPageHide } from "../../../platform/lifecycle.ts";
 import { on as busOn } from "../../bus.ts";
 import * as files from "../../files.ts";
+import { notify } from "../../notify.ts";
 import {
   getIdentity,
   getIdentitySync,
@@ -40,6 +42,7 @@ const vfs: ShareVfs = {
   beginSession: (path) => files.beginSession(path, { app: "smb" }),
   quotaShortfall: (bytes) => files.storageQuotaShortfall(bytes),
   pathFor: (id) => files.pathFor(id),
+  keepOld: async (id) => (await files.checkpointById(id)) !== null,
   async freeBytes() {
     const host: { navigator?: { storage?: { estimate?: StorageManager["estimate"] } } } =
       globalThis;
@@ -141,6 +144,9 @@ export async function wireSmb(setStatus: (status: SmbStatus) => void): Promise<S
       }
     },
     setStatus,
+    tell: ({ title, text }) => {
+      notify(text, { title, timeout: 0 });
+    },
     onBrowserAnnouncement: (ev) => {
       neighbors?.recordAnnouncement(ev);
     },
@@ -212,5 +218,8 @@ export async function wireSmb(setStatus: (status: SmbStatus) => void): Promise<S
 
   installDump(() => ({ status: service.status, ownNames: [...service.ownNames()] }));
   service.start();
+  // The page may go before the files are due. What a browser still stores
+  // then is up to it.
+  onPageHide(() => void service.stored());
   return service;
 }

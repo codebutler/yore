@@ -292,15 +292,16 @@ describe("ShareHost drop-box & security invariants", () => {
       createDisposition: CREATE_DISP.CREATE,
       createOptions: CREATE_OPT.NON_DIRECTORY_FILE,
     });
-    expect(host.filesBeingWritten).toBe(1);
+    expect(host.filesBeingWritten).toBe(0);
     await host.write(wr.handleId, 0, enc.encode("from windows"));
+    expect(host.filesBeingWritten).toBe(1);
     await host.closeHandle(wr.handleId);
     expect(host.filesBeingWritten).toBe(0);
     expect(new TextDecoder().decode(files.get("/Home/Shared/Dropped.txt")?._bytes)).toBe(
       "from windows",
     );
 
-    // Unfinished write is removed when server closes
+    // What a guest had written is stored when the server closes
     const partial = await host.open({
       ownerSession: "s1",
       shareName: "Shared",
@@ -312,7 +313,7 @@ describe("ShareHost drop-box & security invariants", () => {
     await host.write(partial.handleId, 0, enc.encode("partial"));
     expect(files.has("/Home/Shared/HalfCopied.bin")).toBe(true);
     await host.close();
-    expect(files.has("/Home/Shared/HalfCopied.bin")).toBe(false);
+    expect(files.get("/Home/Shared/HalfCopied.bin")?._bytes).toEqual(enc.encode("partial"));
     expect(SmbStatusError).toBeDefined();
   });
 });

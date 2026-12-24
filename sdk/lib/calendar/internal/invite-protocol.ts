@@ -111,7 +111,7 @@ export function buildEventPayload(event: EventSource): EventPayload {
     recur: event.recur || null,
     exdates: event.exdates || [],
     overrides: event.overrides || {},
-    meeting: event.meeting || null,
+    meeting: parseMeeting(event.meeting),
     organizer: { pubkey: event.organizer || "", name: event.organizerName || "" },
   };
 }

@@ -18,6 +18,7 @@ import { YoreError } from "../../../std/errors.ts";
 import { caller, strangersRan } from "../../program/internal/calling.ts";
 import { cameWithYore } from "../../program/internal/program.ts";
 import type { FileSystemHost } from "./files-binding.ts";
+import { wasLeftOver } from "./leftovers.ts";
 import type { AppVfs } from "./vfs-instance.ts";
 
 /** What services keep in the app data that no program may open: the keys of the
@@ -115,6 +116,8 @@ const RULES: { readonly [Name in keyof Operations]: Rule<Parameters<Operations[N
   clearVersionsById: withId,
   // The records' too.
   clearAllVersions: () => inPlace("/"),
+  trashLeftovers: () => inPlace("/"),
+  deleteLeftovers: () => inPlace("/"),
   restoreGoneFile: (id, path) => [{ id, whole: true }, ...inPlace(path)],
   checkpoint: atPath,
   checkpointById: withId,
@@ -142,6 +145,7 @@ const RULES: { readonly [Name in keyof Operations]: Rule<Parameters<Operations[N
   unmount: "free",
   storageQuotaShortfall: "free",
   historyUsage: "free",
+  leftovers: "free",
   folder: "free",
   appDataFolder: "free",
   appDataRoot: "free",
@@ -200,7 +204,8 @@ export function closeRecords(host: FileSystemHost): FileSystemHost {
   /** Whether the place `at` (folded) is a record or, `whole`, has one in it. */
   const isClosed = (at: string, whole: boolean) =>
     recordsOf(host).some((record) => within(record, at) || (whole && within(at, record)));
-  /** What is in the Trash is judged by where it came from. */
+  /** What is in the Trash is judged by where it came from. Of what was left over
+   *  nobody knows that: it is closed until the user takes it out. */
   async function closed(path: string, whole: boolean): Promise<boolean> {
     const at = folded(path);
     if (isClosed(at, whole)) return true;
@@ -212,8 +217,10 @@ export function closeRecords(host: FileSystemHost): FileSystemHost {
         readonly path?: unknown;
         readonly originalPath?: unknown;
       };
-      if (!text(itemPath) || !text(originalPath)) return false;
+      if (!text(itemPath)) return false;
       const itemAt = folded(itemPath);
+      if (wasLeftOver(item) && (within(itemAt, at) || (whole && at === trash))) return true;
+      if (!text(originalPath)) return false;
       if (within(itemAt, at))
         return isClosed(folded(originalPath) + at.slice(itemAt.length), whole);
       // The whole Trash: any item in it.

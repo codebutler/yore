@@ -16,12 +16,15 @@ export async function askToKeep(parent: Window, over: AbortSignal): Promise<bool
   }, 1000);
   const dialog = customDialog({
     title: "Displays",
-    body: new Text().w(300).bindText(
-      computed(() => {
-        const seconds = left.get();
-        return `Keep this setting? It goes back by itself in ${String(seconds)} second${seconds === 1 ? "" : "s"}.`;
-      }),
-    ),
+    body: new Text()
+      .w(300)
+      .preWrap()
+      .bindText(
+        computed(() => {
+          const seconds = left.get();
+          return `Keep these display settings?\nGoing back in ${String(seconds)} second${seconds === 1 ? "" : "s"}.`;
+        }),
+      ),
     okLabel: "Go Back",
     cancel: false,
     extraButtons: [{ label: "Keep", value: KEEP }],

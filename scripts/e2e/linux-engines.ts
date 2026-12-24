@@ -668,6 +668,8 @@ async function milkdrop(): Promise<void> {
     load(at, preset.offset, preset.length, at === 1500 ? 1 : 0);
     const { pictures } = seen;
     await listen(at === 1500 ? 4500 : 2500);
+    // Without a graphics card some of them take their time.
+    for (let more = 0; more < 40 && seen.pictures - pictures <= 10; more++) await listen(500);
     seen.keep = `milkdrop-${String(at)}`;
     await listen(200);
     const answers = seen.own.filter(([kind]) => kind !== 0);

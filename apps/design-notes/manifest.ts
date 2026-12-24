@@ -7,7 +7,7 @@ export const manifest = {
   category: "accessories",
   startMenu: false,
   icon: "px-message",
-  description: "Point at anything on the screen and say what you think of it.",
+  description: "Notes on anything on the screen.",
   keywords: ["feedback", "design", "note", "notes", "comment", "review"],
   help: "apps/design-notes/help.md",
   module: () => import("./index.ts"),

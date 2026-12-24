@@ -1,6 +1,7 @@
 import { expect, test, mock } from "bun:test";
 import { bindTestStorage } from "../../../platform/storage-test-fixture.ts";
 import { createUnkernelService } from "./unkernel-service.ts";
+import { LinuxStoppedError } from "./stopped.ts";
 import { failureMessage } from "../../../platform/vendors/unkernel/dispatch.ts";
 import { UnsupportedJspiError } from "../../../platform/vendors/unkernel/protocol.ts";
 import { DebianImageUnavailableError } from "../../../system/packages/internal/linux-debian-channel.ts";
@@ -211,7 +212,7 @@ test("an early detached exit notifies Linux without shutting it down", async () 
   });
   expect(notify).toHaveBeenCalledTimes(1);
   expect(notify).toHaveBeenCalledWith(
-    'Couldn\'t launch "missing-app" — exit status 127: sh: missing-app: not found',
+    "Couldn’t open “missing-app” (exit status 127): sh: missing-app: not found",
   );
   expect(service.isBooted()).toBe(true);
   await service.shutdown();
@@ -227,6 +228,82 @@ test("a detached spawn error rejects the launch for the app to notify", async ()
   expect(notify).not.toHaveBeenCalled();
   expect(service.isBooted()).toBe(true);
   await service.shutdown();
+});
+for (const step of ["asked for", "resolving the image", "loading the windows", "booting"] as const)
+  test("a stop while Debian is " + step + " ends in stopped, never in ready", async () => {
+    const stages: string[] = [];
+    let stopping: Promise<void> | undefined;
+    const stopHere = () => {
+      stopping ??= f.service.shutdown();
+    };
+    const lateStop = mock(() => {});
+    let finishLoading!: () => void;
+    const loading = new Promise<void>((resolve) => {
+      finishLoading = resolve;
+    });
+    const f = setup(
+      false,
+      false,
+      "ok",
+      false,
+      {
+        onBootProgress(p) {
+          stages.push(p.stage);
+        },
+        ...(step === "resolving the image"
+          ? {
+              resolveImage: () => {
+                stopHere();
+                return new Promise<never>(() => {});
+              },
+            }
+          : {}),
+        ...(step === "loading the windows"
+          ? {
+              attach: {
+                gpu: () => () => {},
+                sound: () => () => {},
+                files: () => () => {},
+                wayland: async () => {
+                  stopHere();
+                  await loading;
+                  return Object.assign(lateStop, { expectTrayPopup() {} });
+                },
+              },
+            }
+          : {}),
+      },
+      step === "booting" ? stopHere : undefined,
+    );
+    const start = f.service.ensureBooted().catch((error: unknown) => error);
+    if (step === "asked for") stopHere();
+    expect(await start).toBeInstanceOf(LinuxStoppedError);
+    await stopping;
+    expect(stages).toEqual(step === "asked for" ? ["stopped"] : ["preparing", "stopped"]);
+    expect(f.service.isStarting()).toBe(false);
+    expect(f.service.isBooted()).toBe(false);
+    expect(f.release).toHaveBeenCalledTimes(step === "asked for" ? 0 : 1);
+    finishLoading();
+    await Bun.sleep(1);
+    expect(lateStop).toHaveBeenCalledTimes(step === "loading the windows" ? 1 : 0);
+    expect(stages.at(-1)).toBe("stopped");
+  });
+test("Debian starts again after a stop during its start", async () => {
+  const stages: string[] = [];
+  const f = setup(false, false, "ok", false, {
+    onBootProgress(p) {
+      stages.push(p.stage);
+    },
+  });
+  const first = f.service.ensureBooted().catch((error: unknown) => error);
+  const stopping = f.service.shutdown();
+  await f.service.ensureBooted();
+  expect(await first).toBeInstanceOf(LinuxStoppedError);
+  await stopping;
+  expect(stages).toEqual(["stopped", "preparing", "ready"]);
+  expect(f.service.isBooted()).toBe(true);
+  await f.service.shutdown();
+  expect(stages.at(-1)).toBe("stopped");
 });
 test("deduplicates boot, passes image, cache and sanitized identity", async () => {
   const { service, posts } = setup();

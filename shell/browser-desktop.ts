@@ -16,6 +16,7 @@ import "./bootstrap-thumbnails.ts";
 import "./bootstrap-wasm.ts";
 import "./bootstrap-packages.ts";
 import "./bootstrap-camera.ts";
+import "./bootstrap-language-models.ts";
 import { runDesktop } from "./run-desktop.ts";
 import { initializeMobileShell } from "../sdk/platform/mobile.ts";
 // Bind browser persistence before preferences and the shared desktop are loaded.

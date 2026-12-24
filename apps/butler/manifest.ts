@@ -6,14 +6,16 @@ export const manifest = {
   category: "personal",
   icon: "px-robot",
   description: "AI assistant that can open apps and answer questions.",
-  credits: [CREDITS.webLlm, CREDITS.vercelAiSdk, ...SPEECH_CREDITS],
+  credits: [CREDITS.webLlm, CREDITS.llamaCpp, CREDITS.vercelAiSdk, ...SPEECH_CREDITS],
   keywords: ["ai", "assistant", "chat", "chatbot", "llm", "agent", "helper", "gpt", "claude"],
   help: "apps/butler/help.md",
   module: () => import("./index.ts"),
 
   // The LLM model weights, as "files"-kind packages (one per picker entry —
-  // see apps/butler/models.js + sdk/system/packages/internal/registry.js). All optional:
-  // Butler installs the ONE model the user picks via ensurePackage(pkgId)
+  // see sdk/system/packages/internal/registry.ts): those the browser's engine
+  // takes, and the same models for the program that runs them on Linux. A
+  // computer offers only the ones it can keep. All optional: Butler installs
+  // the ONE model the user picks via ensurePackage(pkgId)
   // at load time, so nothing calls ensureApp("butler") — this field exists
   // so Add/Remove Programs attributes the packages to Butler.
   packages: [
@@ -23,6 +25,12 @@ export const manifest = {
     { id: "butler-llama-3.2-3b", optional: true },
     { id: "butler-qwen3.5-4b", optional: true },
     { id: "butler-qwen3.5-9b", optional: true },
+    { id: "butler-gguf-qwen3-0.6b", optional: true },
+    { id: "butler-gguf-llama-3.2-1b", optional: true },
+    { id: "butler-gguf-qwen2.5-3b", optional: true },
+    { id: "butler-gguf-llama-3.2-3b", optional: true },
+    { id: "butler-gguf-qwen3.5-4b", optional: true },
+    { id: "butler-gguf-qwen3.5-9b", optional: true },
   ],
 
   // Scriptable surface — see docs/app-isolation.md §4. These verbs

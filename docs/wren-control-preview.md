@@ -25,7 +25,9 @@ only allowed host member is `gui/pictures.Canvas.onPaint`. The bootstrap
 subscribes a block with no user callback installed. After that interpret
 settles, the allowance is revoked **before any module or control source is
 interpreted**. Every host member is then refused, including another Paint
-subscription and setters on a forged reference to the designer Canvas.
+subscription and setters on a forged reference to the designer Canvas. Only
+`TimeFormat` answers, from a copy of the preview's own (`test-time.ts`): it
+begins with the hours the user chose, and a choice made there stays there.
 This retains the former `hostAccess: "embedder-only"` restriction on user
 code while permitting generated callback bookkeeping.
 

@@ -73,7 +73,11 @@ export interface KeySample {
 
 /** One host observation, before focused-control routing. Hosts classify physical
  * input; this module owns activity, saver, awareness and desktop policy. */
-export type RawInputSample =
+export type RawInputSample = {
+  /** A program made it, and nobody is at the computer for that: it is input
+   *  like any other, and no sign of a user. */
+  readonly byProgram?: boolean;
+} & (
   | {
       readonly type: "pointer" | "mouse-pointer";
       readonly sample: DesktopPointerSample;
@@ -91,7 +95,8 @@ export type RawInputSample =
       readonly sample: DesktopRightClickSample;
       readonly background: boolean;
       consume(): void;
-    };
+    }
+);
 
 export interface InputObservers {
   onInput(callback: (sample: RawInputSample) => void): Dispose;
@@ -220,6 +225,7 @@ export function onGlobalPointerPosition(
 /** Observe broad keyboard/pointer activity for session-idle policy. */
 export function onUserActivity(handler: () => void): Dispose {
   return observe((input) => {
+    if (input.byProgram) return;
     if (
       (input.type === "pointer" && input.sample.phase === "move") ||
       (input.type === "key" && input.sample.kind === "down")
@@ -231,6 +237,7 @@ export function onUserActivity(handler: () => void): Dispose {
 /** Observe the full set of user actions that reset the shell idle timer. */
 export function onIdleResetActivity(handler: () => void): Dispose {
   return observe((input) => {
+    if (input.byProgram) return;
     if (
       (input.type === "pointer" &&
         (input.sample.phase === "down" || input.sample.phase === "move")) ||
@@ -245,6 +252,7 @@ export function onIdleResetActivity(handler: () => void): Dispose {
 /** Observe the shell's click, typing, scroll, and touch activity. */
 export function onAwarenessActivity(handler: () => void): Dispose {
   return observe((input) => {
+    if (input.byProgram) return;
     if (
       (input.type === "pointer" && input.sample.phase === "down") ||
       input.type === "wheel" ||

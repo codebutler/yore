@@ -507,7 +507,7 @@ test("the IDE shell retains a toolbar (no menubar), the Toolbox panel, the desig
 test("click-to-place and draw-to-size land in the model as real retained control widgets", () => {
   const s = setup();
   s.store.armCreate("Button");
-  expect(texts(s.view.root)).toContain("Click or drag on the form to place a Button");
+  expect(texts(s.view.root)).toContain("Placing Button");
   s.pointer("down", 43, 61);
   s.pointer("up", 43, 61);
   const [button] = s.store.doc.get().controls;
@@ -1271,7 +1271,7 @@ test("Project Preferences opens a document tab and clears the form inspector", (
     expect(s.project.tabs.get().filter((tab) => tab.kind === "preferences")).toHaveLength(1);
     press("Project Preferences");
     expect(s.project.tabs.get().filter((tab) => tab.kind === "preferences")).toHaveLength(1);
-    expect(texts(s.view.root)).toContain("Select a Window Designer tab to inspect its properties.");
+    expect(texts(s.view.root)).toContain("No properties");
     s.dispose();
   });
 });
@@ -1608,7 +1608,7 @@ test("the Tests panel lists results and shows the selected failure's detail", ()
   expect(all).toContain("Math › fails");
   expect(all).toContain("12 ms");
   expect(all).toContain("1 passed, 1 failed (20 ms)");
-  expect(all).toContain("Select a test to see its output.");
+  expect(all).toContain("No test selected");
 
   s.tests.selected.set(rowId("t_1", ["Math", "fails"]));
   all = texts(s.view.root);

@@ -2397,6 +2397,7 @@ export class Window extends WindowBody {
     });
     closing.catch(() => {});
     this.#closing = closing;
+    this.#host?.leaving?.(this, closing);
     try {
       const done = from(0);
       if (done instanceof Promise) done.then(resolve, reject);

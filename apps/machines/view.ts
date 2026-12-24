@@ -228,7 +228,7 @@ function machinesView(window: Window, opts: MachinesViewOpts): MachinesViewContr
       .onClick(() => opts.onSelect(vm.id));
   });
 
-  const listEmpty = new EmptyState("No machines yet — click New.", { overlay: true }).bindVisible(
+  const listEmpty = new EmptyState("No machines", { overlay: true }).bindVisible(
     computed(() => vms.get().length === 0),
   );
 
@@ -295,7 +295,6 @@ function machinesView(window: Window, opts: MachinesViewOpts): MachinesViewContr
       new Checkbox()
         .m(0)
         .checked(net.reachable)
-        .tooltip("Allow guests on other pcs to open connections to this VM")
         .onChange((on: boolean) => {
           opts.onReachToggle(vmId, on);
         }),
@@ -305,8 +304,7 @@ function machinesView(window: Window, opts: MachinesViewOpts): MachinesViewContr
       .placeholder("all ports")
       .size(13)
       .grow()
-      .minW(0)
-      .tooltip("Comma/space-separated TCP/UDP ports; empty = all ports");
+      .minW(0);
     portsInput.enabled(net.reachable);
     const commitPorts = () => {
       opts.onReachPorts(vmId, portsInput.getValue());
@@ -337,7 +335,7 @@ function machinesView(window: Window, opts: MachinesViewOpts): MachinesViewContr
       .child(rowsBox);
   }
 
-  const detailEmpty = new EmptyState("Select a machine to see its details.", {
+  const detailEmpty = new EmptyState("No machine selected", {
     overlay: true,
   }).bindVisible(computed(() => !selectedVm.get()));
 

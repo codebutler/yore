@@ -23,7 +23,9 @@ import { itemAt } from "../../std/array.ts";
 // Debug: localStorage["yore.wrench.previewDebug"]="1" logs `[wrench-preview]`
 // lines (boot ms, the values read, the error).
 
+import { formatLocale } from "../../platform/format-locale.ts";
 import { Color } from "../../std/color.ts";
+import { hourChoice } from "../../system/time-format.ts";
 import { dbg } from "./design-preview-debug.ts";
 import { BUILTIN_CONTROLS } from "./controls/registry.ts";
 import type { PropValue } from "./controls/types.ts";
@@ -187,6 +189,8 @@ export async function previewBoundValues(
   try {
     host = await startProgramHost(project, {
       ...(opts.fakes ? { fakes: opts.fakes } : {}),
+      // The canvas shows times as the program will write them here.
+      timeReader: { hours: hourChoice, locale: formatLocale },
       ...(opts.file !== undefined ? { file: opts.file } : {}),
       ...(opts.libraries ? { libraries: opts.libraries } : {}),
       signal: boot.signal,

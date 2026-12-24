@@ -189,6 +189,19 @@ export function createPortableIdentity(options: {
         write("neighbors", value);
       });
     },
+    updateNeighborIdentity(change) {
+      return promiseFrom(() =>
+        records.transaction("readwrite", (tx) => {
+          const stored = tx.get([], "neighbors");
+          if (stored !== null && !neighbors(stored))
+            throw new TypeError("Invalid portable neighbor identity record");
+          const next = decodePortableValue(encodePortableValue(change(stored)));
+          if (!neighbors(next)) throw new TypeError("Invalid portable neighbor identity record");
+          tx.put([], "neighbors", next);
+          return next;
+        }),
+      );
+    },
     dispose: () => {
       records.dispose();
     },

@@ -31,14 +31,12 @@ export const SETTINGS: readonly PropertySection[] = [
         key: "fullscreen",
         label: "Full screen",
         kind: "boolean",
-        description: "Alt+Enter changes it while the game runs.",
       },
       {
         key: "size",
         label: "Size",
         kind: "enum",
-        options: enumerated({ "1": "As drawn", "2": "Double", "3": "Triple" }),
-        description: "How large the window is beside what the game draws.",
+        options: enumerated({ "1": "100 %", "2": "200 %", "3": "300 %" }),
       },
       {
         key: "scaler",
@@ -56,9 +54,8 @@ export const SETTINGS: readonly PropertySection[] = [
       },
       {
         key: "aspect",
-        label: "Old proportions",
+        label: "4:3 picture",
         kind: "boolean",
-        description: "320×200 filled a 4:3 screen: pictures were taller than they are drawn.",
       },
     ],
   },
@@ -71,15 +68,14 @@ export const SETTINGS: readonly PropertySection[] = [
         label: "Speed",
         kind: "enum",
         options: enumerated({
-          auto: "By itself",
+          auto: "Automatic",
           "fixed 300": "XT, 4.77 MHz",
           "fixed 3000": "286, 12 MHz",
           "fixed 7800": "386, 33 MHz",
           "fixed 26800": "486, 66 MHz",
           "fixed 77000": "Pentium, 100 MHz",
-          max: "As fast as it can",
+          max: "Fastest",
         }),
-        description: "A game that runs too fast wants an older computer.",
       },
       {
         key: "machine",
@@ -117,14 +113,13 @@ export const SETTINGS: readonly PropertySection[] = [
           sb1: "Sound Blaster",
           none: "None",
         }),
-        description: "Address 220, interrupt 7, DMA 1 and 5, as a game's setup asks.",
       },
       {
         key: "joystick",
         label: "Joystick",
         kind: "enum",
         options: enumerated({
-          auto: "By itself",
+          auto: "Automatic",
           "2axis": "Two axes",
           "4axis": "Four axes",
           none: "None",
@@ -143,7 +138,6 @@ export const PROGRAM_SETTINGS: PropertySection = {
       key: "arguments",
       label: "Arguments",
       kind: "text",
-      description: "What would be typed after its name.",
     },
   ],
 };
@@ -209,7 +203,10 @@ export function configuration({ program, values }: DosStart): string {
   return [
     "[sdl]",
     `fullscreen=${String(values["fullscreen"] === true)}`,
-    "fullresolution=desktop",
+    // The library below DOSBox fits the picture to the screen. With `desktop`
+    // DOSBox places it itself, in a surface smaller than it takes it for, and
+    // writes past its end.
+    "fullresolution=original",
     "output=surface",
     "autolock=true",
     "[dosbox]",

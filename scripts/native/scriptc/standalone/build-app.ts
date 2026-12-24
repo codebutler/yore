@@ -781,7 +781,8 @@ export async function bundleBunModuleWorkers(
       entry,
       [
         'import "./packaged-roots.ts";',
-        ...(served.get(program) ?? [`import ${JSON.stringify(join(root, program))};`]),
+        // A worker may import it instead (`workerModule`).
+        ...(served.get(program) ?? [`export * from ${JSON.stringify(join(root, program))};`]),
         "",
       ].join("\n"),
     );
@@ -927,6 +928,8 @@ export async function packageContents(
     linux,
   });
   const graph = [...selected.bindingEntries, ...services.map((row) => row.binding)];
+  // Its launcher gives an app's workers WebGL (linux/launcher.ts).
+  if (linux) graph.push("sdk/platform/native/linux/webgl-surfaces.ts");
   // The painter worker's programs: every app has one at least (the
   // desktop's picture worker, which sdk/gui/internal/picture-thread.ts
   // names).

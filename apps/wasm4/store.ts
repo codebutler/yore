@@ -62,7 +62,7 @@ export function createWasm4Store(fetcher: typeof fetch = fetch) {
         if (!request.signal.aborted && !lifetime.signal.aborted) {
           mode.set("error");
           message.set(
-            `Could not load “${game.label}”: ${error instanceof Error ? error.message : String(error)}`,
+            `Couldn’t load “${game.label}”: ${error instanceof Error ? error.message : String(error)}`,
           );
         }
         return null;

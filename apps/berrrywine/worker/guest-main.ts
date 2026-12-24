@@ -697,13 +697,13 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
 
   function buildExitReason(): string | null {
     if (missingDlls.length) {
-      return `Missing required file${missingDlls.length > 1 ? "s" : ""}: ${missingDlls.join(", ")} — this program can't run without ${missingDlls.length > 1 ? "them" : "it"}.`;
+      return `This program needs ${missingDlls.join(", ")} to run.`;
     }
     if (lastError) return cleanErrorLine(lastError);
     const unimpl = wine?.hostCtx?.lastUnimplemented;
-    if (unimpl) return `The program used a Windows feature that isn't supported yet: ${unimpl}.`;
+    if (unimpl) return `The program needs “${unimpl}”, which is not supported yet.`;
     // A window was seen → clean exit; none → it died before showing anything.
-    return primaryAssigned ? null : "The program exited before opening a window.";
+    return primaryAssigned ? null : "The program ended without opening a window.";
   }
 
   // ── The managed compositor (replaces Win98Renderer._repaintOnce) ─────────

@@ -94,3 +94,65 @@ test("a menu that changes as it is about to be shown is not asked for without en
   expect(times("GetLayout")).toBeLessThanOrEqual(4);
   stop();
 });
+
+test("an icon that changes faster than its pictures are read ends with its last", async () => {
+  let changed: () => void = () => {};
+  let register: () => void = () => {};
+  let name = "picture-1";
+  const fake = {
+    name: ":1.1",
+    subscribe(match: DBusMatch, hear: (message: object) => void) {
+      if (match.interface === "org.kde.StatusNotifierItem")
+        changed = () => {
+          hear({});
+        };
+      return () => {};
+    },
+    serve(_path: string, [watcher]: readonly DBusInterface[]) {
+      register = () =>
+        void watcher?.methods?.["RegisterStatusNotifierItem"]?.call(["/Item"], {
+          sender: ":1.9",
+        } as DBusMessage);
+      return () => {};
+    },
+    own: () => Promise.resolve(true),
+    disown() {},
+    emit() {},
+    call: ({ member }: { member: string }): Promise<DBusValue[]> =>
+      Promise.resolve(
+        member === "GetAll"
+          ? [
+              new Map([
+                ["Id", "demo"],
+                ["IconName", name],
+              ]),
+            ]
+          : [],
+      ),
+  } as unknown as DBusConnection;
+  const asked: string[] = [];
+  let read: () => void = () => {};
+  const stop = await serveStatusItems(fake, {
+    icon: (wanted) => {
+      asked.push(wanted);
+      return new Promise((resolve) => {
+        read = () => {
+          resolve({ mask: wanted });
+        };
+      });
+    },
+  });
+  register();
+  await until(() => asked.length === 1);
+  for (name of ["picture-2", "picture-3", "picture-4"]) {
+    changed();
+    await Bun.sleep(40);
+  }
+  expect(asked).toEqual(["picture-1"]);
+  read();
+  await until(() => asked.length === 2);
+  read();
+  await until(() => iconById("status::1.9/Item")?.spec.get().mask === "picture-4");
+  expect(asked).toEqual(["picture-1", "picture-4"]);
+  stop();
+});

@@ -97,7 +97,7 @@ beforeEach(async () => {
   over = new AbortController();
   gone = false;
   const asked = askAboutVisit(
-    { title: "Remote Desktop", message: "Ada wants to see your desktop." },
+    { title: "Screen Sharing", message: "Allow Ada to see your screen?" },
     over.signal,
   );
   void asked.answer.then((answer) => {
@@ -126,7 +126,7 @@ test("Escape says no, and no key agrees", async () => {
 });
 
 test("it can be agreed to only once it could be read", () => {
-  const no = { Block: true, Deny: true };
+  const no = { Block: true, "Don't Allow": true };
   expect(enabled()).toEqual({ ...no, "Always Allow": false, "Allow Once": false });
   jest.advanceTimersByTime(990);
   expect(enabled()).toEqual({ ...no, "Always Allow": false, "Allow Once": false });

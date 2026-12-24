@@ -28,7 +28,16 @@ All of them run one shared Bun with one copy of the native libraries in
 `/usr/lib/yore`. `libyore-skia.so` holds the renderer, the input and the
 Wayland server (Smithay, in `yore-native/src/linux/`); `libyore-cast.so`
 (PipeWire) is opened when first needed. FFmpeg is in none of these processes, but
-in `yore-media`, started for each film and each sound.
+in `yore-media`, started for each film and each sound, and for the pictures of
+other programs.
+
+**One process for each app.** A second start of an app hands what it was given to
+the first (`yore-launch.c`, `instance.ts`) and waits until that has opened it. An
+app that has begun to end takes nothing more: it does not answer, and once it is
+gone the waiting start becomes the new app, with its files. Of several that wait,
+one becomes the app and the others hand it theirs. A quit that is cancelled opens
+them after all. The app's runtime notes every end from its first moment, a quit
+as well as the last window's close (`getProc(id).ending()`).
 
 **Compiled ahead of time.** The desktop, `yore-netd` and the apps are one program
 in machine code, `/usr/lib/yore/yore.aot` (`build-program.ts`), which the shared
@@ -75,6 +84,33 @@ open one (`secondaryOpens`) does not claim it: it is offered last, by Yore only.
 "Always use it for this kind of file" in Open With writes the user's own
 `mimeapps.list`, a line of it, so every other program follows it too.
 
+**Butler's models** run in a program of their own, llama.cpp's server
+(`vendor/llama/`), which Butler starts when it wakes. Butler does not
+know that: it asks `sdk/system/language-models.ts`, whose host here is
+`sdk/platform/native/linux/language-models/` and in a browser WebLLM. The server
+- listens on a socket in a folder only the user can open
+  (`$XDG_RUNTIME_DIR/yore/models/`), on no network;
+- ends with Butler, however Butler ends (`yore-keep`), and after ten minutes in
+  which nobody asked it anything;
+- is shut in, since a model is a stranger's file: it opens that file and the
+  system's libraries, to read, and has only the calls of the kernel it needs for
+  that (`yore-keep.c`): it calls nobody, on this computer or another, and starts,
+  signals and changes nothing. On a kernel without Landlock it does not start, and
+  only Ollama's models are offered;
+- runs in a scope with a memory limit and is the first the kernel ends when the
+  computer runs out. A model that would leave the computer less than 1.5 GB is
+  listed as too large, and one there is no room for now is not started;
+- has its arithmetic built once for each kind of processor, down to armv8.0
+  without dot product, and takes the best the computer can run.
+
+The models are the browser's in GGUF, `files` packages from their pages at
+Hugging Face, each file checked by its sha256 and kept in
+`~/.local/share/yore/apps/packages/Files`. If Ollama runs on this computer, its
+models are offered too; they are its own to install, load, limit and shut in. It is
+asked directly, whatever proxy the user has set (`direct-http.ts`). There are no
+proactive tips: an app that is a program of its own does not hear what the user
+does in the others.
+
 **What an app offers in a file's menu.** The desktop and Filer know Yore's apps
 by their `.desktop` files, which cannot say what an app makes (New) or does to a
 file (Extract, Subscribe in Calendar). That is in the file `X-Yore-Dictionary`
@@ -94,6 +130,55 @@ Settings ▸ Security lists it. One in the Trash takes no files.
 Wrench app that was not made on this computer asks once before it first runs
 (`script-run.ts`, `wap-package.ts`). The answer is for its exact text; Settings ▸
 Security lists it. What was made here is one of the settings all programs share.
+
+**What a program may open.** `Files` leads to the real files here, so
+`kept-files.ts` stands before every one of them, and judges by the place a path
+really leads to. Yore's settings, key, records, kept versions and sockets
+(`linuxClosedFolders`, `shell/platforms/linux-app/folders.ts`) are open to no
+one through it. The hidden files at the top of the home folder, `~/.config` and
+`~/.local/share` wherever they are set to, the units systemd reads in the
+runtime folder, and what Surf is logged in to ask once for a program that did not
+come with Yore. The program stays with the work it began through every wait
+(`calling.ts`), so a document, an archive, a mount or a web page opened for it
+asks too (`webkit/asker.ts`). The apps, the desktop and `yore-netd` each bind what
+remembers it; where nothing is bound nobody knows who asks, and what is hidden is
+refused. A script in a page of the user's site has no `Files` at all. A service that takes a path and hands it to another
+process asks before it does (`checkMayOpen`, `checkMayGive`), since the program is
+not known there. Whoever carries it out asks again, for nobody: a folder that is,
+holds or leads to Yore's own is neither synced nor shared, whatever its record
+says. The keys of the synced folders lie in the app data, as the sync service's
+files; no program opens those. Between the look at a path and its use another
+program may put a link in the place of a folder in it. So an operation on a file
+holds the folder of the item open, refuses it when a link led there, and reaches
+the item through it (`open-folders.ts`); a copy or a removal of a folder goes on
+in the same way, and so does the Trash. An item is changed only if it is the one
+that was meant: a document is the file that was opened, wherever its folder is by
+then, so its save finds it again when the folder got another name, and is refused
+(`EMOVED`: the window offers Save a Copy…) when another item stands where it was;
+the one that has its name now is not touched (`isSeen`, `documentAt`). A document
+window renames, moves, copies and throws away its file by its id too, and what
+"Replace?" was asked about is what goes to the Trash (`document-move.ts`). The
+folder that a new, moved or restored item goes into is held to in the same way
+(`into`). What was written, moved or copied is told of the item itself, not of
+what has its name a moment later. A file's size and time are read again once it
+is closed, which on another computer may be what sets them, and count only when
+that same file still holds what was written.
+A move to another volume says of each file what it was when it was copied: one
+that another program wrote to on the way is refused at the window's next save, as
+anywhere (`ECHANGED`), one that changes later is not removed, and a file put in
+the place of the one that was meant does not go.
+In a folder of another computer a file may have another number at each look, so a
+file given by its path is told there by its volume, size and time; a folder and a
+document are still known by their numbers. Yore's own mounts of another Yore
+number a file by its path: a folder exchanged on that computer is noticed only
+when the file's time or size is not what the window last saw (`ECHANGED`). What
+this does not stop: another app that a script was allowed to control opens files
+as itself, and a path that is handed to another process is looked up again there.
+
+**Letting others in.** A program that did not come with Yore can turn file
+sharing, the web site and the remote shell off, not on (`letting-in.ts`). Remote
+desktop and the lists of trusted computers have no face to scripts at all; the
+switch is a setting, in files no program can open.
 
 **Frames.** A Yore app draws its own frame; the desktop draws the same frame,
 from the same code, around any program that lets it (`xdg-decoration`). Which
@@ -173,11 +258,34 @@ shipped app too.
 It asks what PAM asks: a finger may do in place of the password, and a second
 question comes after the first. Its window is the login screen's
 (`log-on-screen.ts`). A drive plugged in while it is up is mounted after it
-(`mountWaiting`, `drives.ts`). A desktop that crashes locked starts again locked.
+(`mountWaiting`, `drives.ts`).
+A desktop that crashes locked starts again locked, and so does one that cannot tell:
+`yore-session` writes "open" at the login, and only that word lets the next desktop
+start open. Each login of a user has a folder of its own for this
+(`$XDG_RUNTIME_DIR/yore/session-…`, named in `YORE_SESSION`; `own-login.ts`), so a
+second one neither opens nor locks the first.
 Where the user has several keyboard layouts it shows the one in use beside the
 password; a press on it or Ctrl+Alt+Space goes to the next. Where none of them
 can type Latin letters, the login's own (or the US one) is there too while it is
 locked.
+
+**Who draws, and when.** An app draws its next frame once the compositor has
+shown the last one (`wl_surface.frame`, asked for in `client-frames.cc`), and its
+process sleeps until then. So one that nobody sees draws nothing: under a saver,
+minimized, or while the screens are off. In the dark the desktop answers no frame
+at all, tells every program that its windows are suspended, and starts no saver;
+a key or the mouse brings it all back. Somebody who looks from another computer, and
+a program that films the screen, count as seeing it: for them the desktop and its
+programs draw on while the screens are off (`LinuxSurfaceHost.watch`). They keep
+neither the screens on nor the lock away. A saver is opaque, so what is under it is
+not drawn either. Where the processor draws in place of a GPU, a wallpaper or
+saver gets a frame every 50 ms at most (`SOFTWARE_PICTURE_MS`,
+`scripts/native/linux/desktop.ts`), whichever it is. Of a frame only what differs
+from the last one is drawn, in the program and in the desktop: the program
+compares its two lists of drawing commands (`drawing/picture-change.ts`), and the
+desktop goes by the damage the program names. A picture with layers or more than
+400 commands is drawn whole. Finished frames are still copied whole, once in the
+program and once to the screen.
 
 **Programs' passwords** are kept by oo7 (`org.freedesktop.secrets`, the Secret
 Service that libsecret speaks), a package Yore's depends
@@ -196,7 +304,12 @@ Yore's own; no other package's is edited. `/etc/pam.d/yore-login`
 greetd uses it (`service`, under `[general]`) while Yore's login screen is
 switched on. greetd does not start when the file it is told of is missing, so
 that is switched off before the package is removed, and a configuration that
-names it by hand gets `greetd` back. `/etc/pam.d/yore` is the
+names it by hand gets `greetd` back. A login in text that was told to start
+`yore-session` starts another installed desktop then, or a shell, and a login
+without a password becomes one with it
+(`packaging/arch/yore-desktop.install`). The quotes that are there stay as they
+are; a line of a form the script does not know stays whole, and pacman's output
+names it. The file from before is kept beside it, those of earlier removals too. `/etc/pam.d/yore` is the
 lock screen's. The module takes the password with the check there, and does
 nothing with it until the session after it, which the helper opens only once it
 has said that the password was right: a keyring that hangs does not hold the
@@ -238,15 +351,15 @@ changes with the login's; a password that root sets for a user never reaches it.
 desktop's own (`keyring-dialog.ts`), over every window and with the keyboard;
 another program's virtual keyboard does not reach it. One question is up at a
 time, those for an administrator's password (`polkit.ts`) included. What is
-typed crosses the bus encrypted, and is in no log. The first line says who asks,
-which the desktop finds out itself: "the password keyring" is the process that
+typed crosses the bus encrypted, and is in no log. A question of the password keyring has no line of its own
+about who asks, which the desktop finds out itself: "the password keyring" is the process that
 owns `org.freedesktop.secrets` and runs the file a package installed, looked at
 again before it gets the answer. The question at login goes the same way: its
 passwords are sent to that process's own name on the bus, which no other can
 take. Anyone else is named by the path of its
 program, and is said not to be the keyring. Which program wanted the password
 the keyring does not say, so neither does the dialog. A caller's own words stand
-below that line, without control or direction characters, cut to a length and in
+below that, without control or direction characters, cut to a length and in
 a box that scrolls.
 
 *What this does not protect from* is a program of the same user that means
@@ -338,7 +451,14 @@ chose so (Power settings). A program that keeps the screen on (over Wayland,
 `org.freedesktop.ScreenSaver`, the portal, or a logind lock on `idle` of this
 user or the system; Power settings names them) puts the
 dark and the sleep off, but never a lock that is already due, and does not light
-a dark screen. What lights the screen does nothing else. Another user's session at the
+a dark screen. What lights the screen does nothing else. A question from a visitor
+(`visitors.ts`) lights it too, for a minute: nobody has been at the computer for
+that, so a lock that is due comes, and takes the question with it. A key or a press
+from before its picture has been there for a second was meant for the dark, and is
+spent like the one that lights it (`isBlind`). Before there is
+light, the picture is hidden from everyone who looks from another computer, and
+stays so until somebody here has answered. The login screen turns the
+screens off after ten minutes too (`linux-greeter/rest.ts`), and never sleeps. Another user's session at the
 screens is left alone.
 
 **Keyboards, mice and touchpads** (`sdk/system/input.ts`, `typing.ts`). The
@@ -366,12 +486,14 @@ decodes in a thread of its own, four pictures ahead, and makes them as large as
 they are shown. The renderer has one at a time and is given the next once that
 was on the screen. The time is that of the film's sound, which plays as any other
 does; where the decoder is too slow for it, pictures are left out. The file itself
-is read; a film of the web is put into `/var/tmp` while it is played.
+is read; a film of the web is put into `/var/tmp` while it is played, 4 GB at most
+and no more than half of the room there is, and one that is larger is refused with a
+sentence.
 
 What is in a film or a sound may bring its decoder down, so neither the desktop
 nor an app decodes the films and sounds of its players, or the film of an icon,
 itself. `yore-media` does (`linux/apart.ts`, `linux/ffmpeg/apart.c`), one process
-for each.
+for each. The kernel ends it with the program that started it, however that ends.
 The kernel lets it read the file it was given and answer, and open, start or
 reach nothing else; it has 2 GB of memory at most, and its pictures come through
 a pipe. It does without the graphics card: a driver needs more of the kernel than
@@ -379,6 +501,18 @@ it is let have, so a large film takes the processor. The films of a neighbor hav
 no picture for an icon in any case: nobody asked to see them yet.
 `localStorage["yore.media.frameDebug"]="1"` says how many pictures of a film were
 shown.
+
+It reads the pictures of other programs, too: theme icons, the icon or the picture
+that a notification names, a tray icon's (`linux/pictures-apart.ts`,
+`ffmpeg/picture.c`). They come by the dozen, so one process reads them one after
+another and ends when none was asked for in two seconds; one that brings it down,
+or takes five seconds, is the only one that is missing. A program has four under
+way at once at most, and all of them sixteen. It reads PNG, JPEG, WebP,
+GIF (the first picture) and BMP, no file larger than 16 MB and no picture larger
+than 4096 by 4096, and gives back no more pixels than are shown. Pixels that come
+over the bus have the same limit. SVG is still drawn by the desktop's own Skia, in
+a worker, up to 1 MB and the same size, and so are the pictures of the user's own
+files in Filer and on the desktop.
 
 **Files that may never answer** (`near-files.ts`). A server that is gone, or a
 program that serves files and hangs, keeps whoever asks for a file there waiting
@@ -416,7 +550,20 @@ One that is not shown (Do Not Disturb, or a program that is off) is closed as
 expired, so that a program that waits goes on. The last fifty are kept in memory
 and given to Settings over `computer.yore.Desktop`; one marked `transient` is not
 kept. A critical one breaks through Do Not Disturb. The desktop's own (a battery
-running out) do not pass here and are always shown.
+running out) do not pass here and are always shown. Above the text stands who
+sent it, with the icon of the installed program its desktop entry names, else the
+one the notification names. A picture that comes with it (`image-data`,
+`image-path`, or a file as its icon where the program is known) stands beside the
+text (`notice-pictures.ts`). A file that may never answer is not waited for: the
+notification shows, and the picture joins it if it comes within two seconds.
+
+**What plays** (`players.ts`, `playing-tray.ts`). The programs that say what they
+play (MPRIS: browsers, music and video players) share one tray icon, with the
+title, Pause or Play, Next, Previous and the program's window. It and the
+keyboard's play keys are for the same player: of those that play the one that
+began last, else the one heard last. It is there once something has played and
+goes when the player stops or ends. Yore's own apps are left out, since they show
+in the tray themselves what they play.
 
 **Printing** (`sdk/platform/printing.ts`, `sdk/platform/native/linux/cups/`) is
 CUPS's: Yore speaks IPP to its socket and hears what changed over D-Bus. Printers
@@ -490,6 +637,16 @@ was: a session leaves that word in a file of its user's in `/var/lib/yore-looks`
 (`login-look.ts`). It is installed and not switched on (`yore-login-screen`,
 below).
 
+**From the login to the desktop** the display is not switched off. The login
+leaves its last picture on it (`ys_display_stay`, which takes Linux 6.8), and a
+desktop leaves what it finds there until its own first frame. It starts from a
+dark display only where a screen is to be lit another way than it is, or where the
+hardware refuses that first frame. The picture itself does not stay until then:
+greetd gives the session its console as text, cleared, so there is an empty
+console for as long as the desktop takes to draw. Only a program of the system's
+that holds the display meanwhile could hide that, as plymouth does before the
+login.
+
 **The start-up picture** is a theme of plymouth (`scripts/native/linux/start-up/`):
 the ground of the Log On screen and its window, rolled up to the banner, from the
 first moment there is a display. The marks at both edges fill as the start goes
@@ -529,12 +686,19 @@ computer starts: with `--away` it is known by its name, but has no neighbors' fo
 shares no file, and gives nobody the desktop or a shell. The next login takes over from
 it. All other services of the user stay as well, which is systemd's way (Settings says
 so); `yore-session` ends the keyring, which would stay open in memory, however the
-login ends. A home folder that is locked until the user logs in has nothing to serve
-before. `yore-netd` itself asks logind whether the user is there, at its start and from
+login ends. Of two logins of one user, the last to end does that. The services have one
+`WAYLAND_DISPLAY` for both, that of the login which began last; when a login ends, the
+desktop of the other one says its own again. A home folder that is
+locked until the user logs in has nothing to serve before.
+
+`yore-netd` itself asks logind whether the user is there, at its start and from
 then on (`user-presence.ts`, `dutyOf` in `linux-netd/daemon.ts`): the bus may start it
 for whoever asks, and a login that was killed ends no service where the services stay.
+Whoever has a session at a seat of the computer is there; a login over SSH is not, as
+nothing tells a person's from a script's, and cron is not.
 With nobody logged in it is what `--away` is, or ends where nothing is to go on; when
-logind does not say, it gives nobody folders, the desktop or a shell.
+logind does not say, it gives nobody folders, the desktop or a shell. When the user goes
+it takes those away at once and then starts again, within 15 seconds whatever hangs.
 (`sdk/platform/native/linux/yorenet-away.ts`)
 
 **Remote Desktop** (Settings ▸ YoreNet) shows this desktop to another Yore, in its
@@ -559,6 +723,11 @@ time, "Always Allow" or not. A visitor sees the main monitor. Only what the rend
 says has changed is read back, sent and compared (`ScreenPixels.track`), and a
 desktop larger than the protocol takes (4096 pixels a side, 8 megapixels) is made
 smaller. While a visitor moves the pointer it is green.
+
+The clipboard goes along only while a visitor may use the desktop, is there and
+nothing is hidden from them: what is copied here goes to them, what they copy comes
+here, as text (`visit-port.ts`, `clipboard.ts`). A text a program marks as a password
+stays here. It is off until switched on in Settings.
 
 **Dialogs.** A Yore app asks for a sheet by making a window a modal child of
 another of its own (`setParent(…, true)`, `xdg_dialog_v1.set_modal`). The
@@ -632,7 +801,10 @@ leads. Code that walks a tree must stop at one (it may lead back up: the seeded
 Filer, the file picker and the desktop show a file's content as its icon. The
 pictures are drawn by the native library in a worker of each process
 (`sdk/platform/native/thumbnails.ts`), and are not kept: the freedesktop cache
-(`~/.cache/thumbnails`) is neither read nor written.
+(`~/.cache/thumbnails`) is neither read nor written. A neighbor's file is not read
+for its icon: its owner's computer makes the picture, which `yore-netd` asks for
+(`linux-app/neighbor-pictures.ts`), and other programs, which know those files only
+as files, have none.
 
 A drag to another program hands on paths (`dragPaths`), so nothing is read
 when one is prepared.
@@ -669,6 +841,8 @@ links to Yore's own pages that the user presses, and the page's console.
   content goes to by itself is asked for, and its answer never shown. That holds
   for a page of the web in one, too: one that sends its visitors on by a script
   or a refresh stays, where a browser's frame would follow.
+  A link to a place in the content itself scrolls there, unless the page answers
+  the press.
 - *YoreNet's sites.* `yore://` and the system's pages are schemes the app
   answers (`addresses.ts`); a site is its key, so its storage stays its own
   under any name. A page of the web gets nothing of a site and leads to one only
@@ -690,7 +864,8 @@ links to Yore's own pages that the user presses, and the page's console.
   other files' pages share what they keep.
 - *Downloads.* One goes where the user says, over no file they did not agree to
   replace. One that replaces is made beside the file, as `name.part`, and takes
-  its place when it is complete; the old file goes to the Trash.
+  its place when it is complete; the old file goes to the Trash. Closing the app
+  leaves nothing of a download that is not complete (`yore_web_end`).
 - *Scripts in pages* (`<?wren ?>`) run on no platform in a page outside the
   user's own site: any other opens as it is, a download as well.
 - *Left to WebKit's sandbox.* The app holds a request against where it or the
@@ -721,7 +896,30 @@ unless the user went on to something else.
 **Flatpak's programs** are in the Start menu beside pacman's, with their icons and
 types: `yore-session` reads Flatpak's own `/etc/profile.d/flatpak.sh`, which a
 login manager starts no shell for. The first one is noticed too, though its
-folder comes with it (`programs.ts`, `follow`).
+folder comes with it (`programs.ts`, `follow`). Each starts in its own sandbox, by
+the command its file names. A right-click on one in the Start menu has Uninstall…,
+which says for whom it is installed and how much it kept, and leaves that unless its
+box is ticked (`uninstall.ts`, `flatpak.ts`). There is no store: programs are
+installed with `flatpak install`.
+
+**Date & Time** (`settings-clock`) asks systemd-timedated for the zone and the clock,
+which asks polkit, so Yore's own password dialog. The desktop tells every program of a
+new zone (`formats.ts`), so an open one goes on in it. Dates, times and numbers are
+written as `LC_TIME` says (`format-locale.ts`), with 12 or 24 hours of the user's own
+choice (`sdk/system/time-format.ts`).
+
+**Language** (`settings-language`) sets the computer's language and formats with
+systemd-localed. A language the C library has not made yet is made by localed, where
+`locale-gen` is there. `yore-session` reads them at the login; until then nothing
+changes, and the panel says so. Yore itself speaks English.
+
+**Users** (`settings-users`) lists the people in `/etc/passwd`. What needs root is
+`yore-users`, one shell script that `pkexec` starts after polkit's question, the same
+on every distribution; it repeats each check of the panel, since it is what could do
+harm. Never removed are the one who asks, one who is logged in and the last
+administrator. A removed user's folder is renamed `<name>.removed` and closed to all
+but root, unless Delete was ticked; how many files there are is said before. Where
+AccountsService runs it is told of a picture, so other login screens show it.
 
 ### Windows programs
 
@@ -798,7 +996,8 @@ on a thread of its own, `files.ts` answers them.
   closes it or syncs it, and that is where a failure is heard. One that was not
   taken is kept in Downloads, with a notice; one that was still open when Yore or
   the computer stopped is, too, with the next login (`yore-unsent.service`). Yore
-  sends neither again by itself. Yore's own programs do not hear what closing a
+  sends neither again by itself. Places shows a server that is being let go until
+  all that was open is sent. Yore's own programs do not hear what closing a
   file says, so a save syncs, and a copy looks whether all of it arrived before
   the original goes. Two programs that write to one file
   there at once have the same copy; another computer that does is overwritten.
@@ -807,11 +1006,17 @@ on a thread of its own, `files.ts` answers them.
   to its end and names nothing but the folder itself; whatever else it says counts
   as "not empty". A file that came here in part is never sent back.
 - After a lost connection a file that is read goes on, if it is still the same one.
-  One that is written to does not, and its program is told.
+  One that is written to does not, and its program is told. On a web folder it does,
+  as it is a file of this computer until then: closing or syncing it says whether
+  the server took all of it.
 
-SMB is version 2 and 3.0 with every answer's signature checked. A server that
-wants encryption, or offers no more than SMB 1, is refused with a sentence that
-says so. SFTP is spoken over the computer's own `ssh`, so the user's keys, agent,
+SMB is version 2 and 3 with every answer's signature checked, and encrypted where
+the server or the share wants that (3.1.1 with AES-128-GCM, which Windows 10,
+Samba and macOS have). An older server is asked again, signed, how the connection
+began, so that nobody between can talk both down to a version without encryption.
+A guest has no password that a signature could be made with: whoever is between
+can read and change what a guest sees. A server that wants another encryption, or
+offers no more than SMB 1, is refused with a sentence that says so. SFTP is spoken over the computer's own `ssh`, so the user's keys, agent,
 `~/.ssh/config` and `known_hosts` count; a server nobody here was on is asked about
 with its key's fingerprint. A password is given to `ssh` through a pipe, never as
 an argument, and only for the user and server that were named: one on the way there
@@ -879,8 +1084,19 @@ QEMU's packages are optional; without them the app says which to install.
 ### Shared folders
 
 Settings ▸ YoreNet ▸ File Sharing lists the folders this computer shares. Neighbors
-get them over YoreNet; two switches below give the same folders to others, over
-SMB, from Yore's own server (`yore-share`, no Samba):
+get them over YoreNet.
+
+Neighbors also get small pictures of the files in them. `yore-netd` draws none
+itself: each is drawn by a process of its own (`yore-netd draw`,
+`linux-netd/drawer.ts`), which is given the file's bytes and has nothing else, no
+file, no network and no other process (bubblewrap), and is ended after 15 seconds.
+Not of films, and of no picture or PDF over 20 MB. Where no such sandbox can be
+started, neighbors hear that this computer makes none, and it is tried again
+after five minutes. A file that breaks its process has no picture until it changes,
+as one that takes too long.
+
+Two switches give the same folders to others, over SMB, from Yore's own server
+(`yore-share`, no Samba):
 
 - **Computers on this network** (Windows, macOS, Linux): SMB 2.0.2 to 3.1.1, never
   SMB1. Nobody is a guest: there is one name and one password, chosen there, of
@@ -908,7 +1124,8 @@ SMB, from Yore's own server (`yore-share`, no Samba):
   writes them. While a Mac's save writes over a file, the old one is beside it, in a
   folder `.yore-write-macs-…`. If the power goes meanwhile, the server settles
   it when it starts next: an empty file gets its old content back, and otherwise the
-  old file goes in the Trash, which the app's log says.
+  old file goes in the Trash, which the app's log says (on a disk that takes no Trash
+  it stays, in `.yore-write-old-…`).
 
 **Others may change it** at a folder lets all change what is in it; without it they
 only look. Links are neither shown nor followed. Files whose names begin with a dot
@@ -929,6 +1146,46 @@ SMB 3.0, and being found by itself in Windows' Network or the Finder's sidebar
 (type `\\<address>` or `smb://<address>`). For old Macs: Finder comments and icons
 are kept only while the server runs, a Mac's own shared folders are not in Filer,
 and a Mac in QEMU finds none.
+
+### Looking inside files
+
+Filer's Find knows names. With **Look inside files, too** it also finds a file by
+the words in it: by their beginnings, all of them, the newest file first. It is
+off until the user says yes, at the first Find that asks for it. Settings ▸
+Security ▸ File History switches it off again, which deletes what was kept.
+
+`yore-search` (`linux-search/`) keeps the words (`~/.cache/yore/search/words.db`,
+SQLite's FTS5): which words are in which file, not the text and not where. To show
+a line of a file that was found, the file is read once more.
+
+- **What is read:** the home folder. Never hidden folders, `~/Library`,
+  `node_modules` and the like, folders with a `CACHEDIR.TAG`, another disk or
+  server that is mounted in it, key stores, and any text with a private key in it.
+  Links are not followed, also not by a folder that became one later.
+- **Of what kinds:** plain text of any name, HTML and XML, Word, Excel,
+  PowerPoint, OpenDocument, EPUB, and PDF (Yore's own PDFium). At most a million
+  characters of a file, and no document over 64 MB. Not: pictures of text, the old
+  `.doc`. A word in the middle of a longer one is not found, so Chinese and
+  Japanese, which write none apart, are found only from the beginning of a phrase.
+- **When:** `yore-search-look.timer` looks for changes each half hour, and so does
+  a Find, but not on battery. It reads the newest first, takes at most half of one processor, and waits
+  on battery and while programs have to wait for a processor
+  (`/proc/pressure/cpu`). It ends when there is nothing to do.
+- **Files are strangers.** `yore-search` opens each file, after it looked that it
+  may be read, and gives its name and its bytes to a process of its own
+  (`yore-search read`), which takes the words out. That one is shut in by
+  `yore-keep`, as Butler's models are: it can open no file of the user's, write
+  none, and call nobody, on this computer or another. It is ended when a file takes
+  over 20 seconds, or when it says more than a file may have words; what it writes
+  as an error is not kept, since it may be what is in a file. Only Yore's own
+  programs may look for words, or switch it on and off. On a kernel without Landlock it does not start: Look inside
+  files cannot be switched on there, and says why. Where it was on already, the list
+  stays, and Find and Settings say that new and changed files cannot be read.
+- **What is gone** is no longer found at once. Its words are erased from the disk
+  within a day of use on mains, since the whole list is written anew for that
+  (`PRAGMA secure_delete`, and FTS5's `merge`: FTS5's own `secure-delete` does
+  nothing for a list that keeps no text). Switched off, the whole list is deleted,
+  and switched on again it begins from nothing.
 
 ### Older versions of files
 
@@ -996,13 +1253,18 @@ what there were two of, and what stays in the archive and why.
   followed (`settled.ts`). A new app's folder or setting is set aside or left until it
   is judged by the rule and named there.
 - **Letters, contacts, calendars, chats and posts** are put in place only when the
-  archive is proven to be the user's: its passphrase opens keys that are this
-  computer's, or that the user takes on with it. Of posts only that key's own come;
+  archive is proven to be the user's: signed, all of it, with the key that is this
+  computer's, or that the user takes on with the passphrase. (The passphrase alone
+  proves nothing: whoever has the archive can put its keys in another.) An archive
+  whose signature is wrong is refused; one of an older Yore has none and proves
+  nothing. Whoever has only such a one may say that its letters, contacts, chats
+  and posts come all the same, once the passphrase opened it and they are its user
+  or become it (`letters`); what would be given to others waits for proof even so.
+  Of posts only that key's own come;
   others' are fetched again. Buddies of an unproven one are asked about, by name.
   So do files for `Shared`, and folders and files of the home folder itself, where
   other programs read some names (`~/node_modules`). What was in Sync is set aside
-  in any case: it comes by itself once the folder is joined. The passphrase shows
-  whose the keys are, not that nobody changed the rest: the export signs nothing yet.
+  in any case: it comes by itself once the folder is joined.
 - **Older versions** fill the store to its half at most, and none that was kept here
   goes for them, whatever time or name they say they have.
 - **Who the user is** changes only after a question of its own, with the passphrase
@@ -1063,6 +1325,143 @@ after 400 ms repeat one. (With six endless loops beside it, a thread of realtime
 priority woke no sooner than an ordinary one, so it has the priority of any
 other.)
 
+### Keys for other programs
+
+A program that wants a key whatever has the keyboard (push to talk, a recorder)
+asks through the portal (`org.freedesktop.portal.GlobalShortcuts`,
+`global-shortcuts.ts`). The desktop shows what the program says each does, with
+the keys it would like, and the user keeps them, chooses others or gives none.
+Remembered by program in `sdk/system/program-shortcuts.ts`; Settings ▸ Keyboard
+lists them and takes them away. A program without a name of its own on the
+portal is asked about each time.
+
+It hears those keys alone, down and up, and nobody else hears them. None are
+given that the desktop has, that are another program's, that would be typing
+(Ctrl, Alt or Super has to be with them, or it is F13 or beyond), or Ctrl with
+one key, which every program has a use for. On a locked screen, and while a
+password is typed into the desktop, no program hears any, and none is asked about.
+
+### How often a program may ask
+
+Every question the portal has the desktop put for a program goes through one
+place (`program-questions.ts`): to use the desktop, to hear keys, to see the
+screen, to pick a colour, to take a picture, and the portal's own ("Allow … to
+Take Screenshots?"). One of a program at a time. After a no the next has Never
+Allow, which Settings ▸ Security lists ("ask you for anything") and forgets.
+After three in a row that were not agreed to, the program is refused for five
+minutes and nobody is asked; the first question after that has Never Allow.
+All programs the portal knows no name of count as one, and their Never Allow
+holds until the user logs off.
+
+Refused so is an error on the bus and no answer: the portal keeps any answer to
+a question of its own but yes as a no for good. So is one the program took away
+before the user answered, one that a visitor's Escape took away, and one that
+failed (`isKept` in `portal-request.ts`).
+
+Only the portal is heard (`fromPortal` in `portal-session.ts`): another program
+on the bus could name whichever one it liked. A question can be agreed to only
+after a second in front of the user (`whenReadable`), which does not pass on a
+locked screen, nor on one that is off or has no picture yet since it was lit
+(`createShown` in `seen.ts`; a program hears of that as a window that is suspended).
+How long a monitor takes to show what it is sent, nobody says.
+
+What the portal itself remembers, whether a program may take pictures of the
+screen or use the camera, it keeps in its own store. Settings ▸ Security lists
+those answers with the others and changes them there
+(`sdk/platform/native/linux/portal-permissions.ts`).
+
+### Programs that use the desktop
+
+A program that wants the mouse, the keyboard or the touch screen (help from afar,
+one that types for its user) asks through the portal
+(`org.freedesktop.portal.RemoteDesktop`, `remote-portal.ts`). The desktop asks the
+user by the program's name, and next what of the screen it may see, when it wants
+to see some. An icon stands in the tray while it lasts, which ends it; so does
+Ctrl+Alt+Home, whatever the program does meanwhile.
+
+What it does comes in where a visitor's input does, by the visitors' gate
+(`visitor-gate.ts`): it ends when the screen locks or the saver starts, and waits
+while the desktop asks for a password or whether another program may do this. A
+press or a key at the computer takes from it what it holds, and does not end it.
+It is no sign of a user either: the saver, the dark and the lock come as if nobody
+were there (`person` in `remote-input.ts`). The dark ends it too, a minute before
+the lock, and none begins until somebody lights the screen (`createProgramGate`);
+a person's visit from another computer goes on, for what they do lights it. Always
+Allow is no exception to any of it: when nobody is there, such a program begins
+only until the saver, the dark or the lock comes, and its question says so. A program
+that needs the screen to stay on asks for that (`Inhibit`), and the tray shows that
+it does. One program at a time, and none is asked about while someone uses the
+desktop from another computer.
+
+Neither a visitor nor a program answers a question that gives a permission: to
+share the screen, the portal's own ones, a new Bluetooth keyboard, what a script
+may do, the folder a program for another system gets. Such a question is marked
+where it is made (`permissionDialog`, `askToAllow`, `confirmPermission`,
+`openDialog`'s `grants`, and each dialog with `agree`), and `sent-input.ts` lets nothing that was sent
+through to a window with the mark: no press, no key, and not the pointer either. A
+Yore app that asks in a window of its own says so to the desktop first
+(`AskPermission`). Everything else is reached. A visitor's Escape takes such a
+question away, as it does the desktop's question for a password: whoever asked is
+told no for this once, and nothing of it is kept. For a question whose no would be
+kept (`takenAway`), the asker is told that it was not answered. A program's Escape
+takes nothing away. Not marked are the panels of Settings, the choice of a file, and what a screen reader presses:
+the mark keeps a permission from being given by one press, and does not hold back
+a program that has the keyboard and can type in a terminal.
+
+Always Allow is offered only to a program that asks for it and that the portal
+knows by a name. What makes it so is a secret the portal keeps for that program:
+another that says the same name is asked about. It is kept with what it was for,
+the devices and the screen, so the portal's store cannot make more of it. Settings
+▸ Security lists it: Never ends the one that lasts too, Ask is for the next time.
+For more than was allowed then, the user is asked again, and each time for a window: only a
+whole screen has a name that stays.
+
+Keys go by the layout in use. What a program types by its sign goes to the key
+that has it, with Shift or AltGr, and is written where no key has it. What this
+does not do: input over `libei` (`ConnectToEIS`), the clipboard of the session,
+accents that wait for their letter, and keys held in the desktop's own fields do
+not repeat. The pointer a game holds still stops at the edge of the screens. A
+program can not take the keyboard and mouse of this computer for another
+(`InputCapture`).
+
+## Screen reader
+
+Orca, from the system's packages, with a voice for speech-dispatcher
+(`espeak-ng`). Settings ▸ Displays switches it, and installs both; so does
+Super+Alt+S, at the lock too (`sdk/system/screen-reader.ts`), without installing; the desktop runs it as the user's
+`orca.service` and starts it anew when it starts itself.
+
+**What it reads.** The desktop and every Yore app publish the tree that the
+renderer already has for assistive technology (`accessibility-tree.ts`): roles,
+names, states, values, text and what can be done. AccessKit's Unix adapter
+carries it to the accessibility bus (`yore-native`, `accessibility.rs`), and
+nothing is built while nobody reads (`org.a11y.Status`). A menu is in the tree of
+the window it belongs to. A password field says that it is one, and neither its
+text nor how long that is. Other programs publish their own; the desktop passes
+none on.
+
+**The keys** (`key-monitor.ts`). Orca asks for them over D-Bus, as it does in
+GNOME (`org.freedesktop.a11y.KeyboardMonitor`): it has a key of its own (Insert or
+Caps Lock), hears what is typed, and is quiet at any key. Only the owner of
+Orca's bus name can ask, only while the user has it on, and what is typed goes to
+that connection alone. Its own key does nothing here (`input.rs`); pressed twice
+it is the key itself.
+
+**Behind the lock** the desktop tells of nothing and does nothing. The lock
+screen is the only tree it has left, and the earlier ones are taken back. No
+program has the keyboard, so Orca reads the lock screen as the window in use; the
+trees that programs publish themselves, Yore's apps included, stay on the bus,
+and a program of the user's could still read them there. What was asked on one side of the lock
+is not done on the other (`reader.ts`), and the lock takes every kind of event it
+does not know. While a password is typed, there or in a field of the desktop's,
+Orca hears its own key and what is pressed with it, and no letter.
+
+What this does not do: in a password field of another window, a Yore app's
+included, Orca hears the keys, as in GNOME (it does not say them). Characters have
+no places on the screen, so nothing can follow the caret. The login screen has no
+reader. Orca cannot say what is under the pointer. With Yore in another desktop's
+window the reader is that desktop's.
+
 ## Updates
 
 Yore and the rest of the computer are updated together, by pacman, from Arch's
@@ -1099,7 +1498,7 @@ pacman's lock is pacman's: while another one runs an update
 says so and does nothing. A lock left behind by a crash is not removed, as nobody
 can be sure of it from here; the window gives the command.
 
-**Restart Yore to finish** ends the desktop with the status `yore-session` starts it
+**Restart Yore** ends the desktop with the status `yore-session` starts it
 again for, by way of the same questions as any Log Off. It is offered when the
 desktop runs a program that was replaced. When the kernel's modules are no longer
 those of the kernel that runs, the window and a notification say that the
@@ -1109,6 +1508,13 @@ computer needs a restart.
 cache in `/var/cache/yore/packages`. Go Back installs it with `pacman -U`, and
 the version gone back from is left out of later updates (`--ignore`) until there is
 a newer one, also when it was put back by hand. Nothing else goes back.
+
+A Yore that was installed from a file is not in pacman's cache. The repository
+takes no package away, so the earlier one is looked for beside the newest. If it is there with
+its signature, the update has pacman download it first and keeps it, and the
+window says so with its size. If not, the window says before the update that there will
+be nothing to go back to, or which older one, still kept here, Go Back will lead to. If the download fails, the update goes on without it.
+Where no earlier version is kept at all, its end says so.
 
 A Yore that does not start has no window to go back from. After three faults in a
 row `yore-session` asks on the text screen whether to go back, has the same service
@@ -1153,8 +1559,8 @@ runners are shared with jobs that run what pull requests bring.
 **Nothing is published yet, and there is no key.**
 
 When the key that signs is not known to a computer, was revoked or has ended, pacman
-updates nothing at all on it. The taskbar then says that updates have stopped, and the
-window what helps: to install `yore-repository` by hand again, or to take its entry out.
+updates nothing at all on it. The taskbar then says that updates are blocked, and the
+window's Help what to do: install `yore-repository` by hand again, or take its entry out.
 
 **A computer gets the repository** once, by hand. That one package is not checked by
 pacman, which does not know the key yet. Its key is to be compared with the one here,
@@ -1211,8 +1617,15 @@ everything else, move `identity.sqlite3` and its `-wal` and `-shm` away while
 nobody is logged in.
 
 Letters are drawn at the screen's own density at every scale. The UI's pixel font
-has sixteen rows to its size and is used at 14 pixels, so its edges are softened,
-at 100 % as at 125 and 150, and least at 200, in a browser too. Lines and borders
+(VT323) has twelve and a half rows to its size and is used at 14 pixels, so its
+edges are softened at 100 %, and least at 200, in a browser too. At a scale that is
+not whole, from 125 %, a pixel face is fitted to the screen instead
+(`sdk/platform/native/skia/pixel-letters.h`): every stroke begins on a whole pixel
+and strokes of one width have one width, while each letter stands where it was
+measured, so no line changes its length. The painter knows a pixel face by its
+outlines, whose lines are all level or upright. Left as they were are letters with
+less than 1.15 pixels to a row (VT323 under 12 pixels at 125 %), where `@` and `M`
+would close up, those over 64 pixels, and slanted ones. Lines and borders
 are whole pixels of the screen at every scale (`renderer/device-grid.ts`). A screen's scale comes from the density it reports, or from the
 user's choice in Appearance. A virtual machine's screen always reports 100 dpi,
 so `yore.scale=2` on the kernel command line names the scale there:
@@ -1335,11 +1748,13 @@ administrator's alone nothing is listed by itself. A list that is there and
 cannot be read is another matter: what was last read from it holds, and with
 nothing read nobody is on it.
 
-Nobody is locked out by it. The login screen, the lock and the desktop show each
-keyboard that is not listed with a number of its own, the newest three, and it is
-let in once that number is typed on it: whoever types it can read the screen. The
-number is another after each wrong one, and after ten the keyboard gets one try
-every five minutes. Digits are no sign that somebody is there until the whole
+Nobody is locked out by it. Each keyboard that is not listed has a number of its
+own, and is let in once that number is typed on it: whoever types it can read the
+screen. The login screen and the lock show the newest three; on the desktop it is
+in the question about that keyboard. The questions stand beside each other, and
+where there is no room the newest keyboard's is in front. The number is another
+after each wrong one, and after ten the keyboard gets one try every five minutes.
+Digits are no sign that somebody is there until the whole
 number is right: they neither keep the screen from locking nor light it, which
 the power key or another key does. At the login and the lock a keyboard is let in
 only until the user is inside, where the desktop asks again and remembers a yes;
@@ -1359,7 +1774,7 @@ Two services find and drive them, and the package switches neither on:
 sudo systemctl enable --now cups.socket avahi-daemon
 ```
 
-The Chooser does the same with **Switch On Printing…** (`cups/switch-on.ts`):
+The Chooser does the same with **Turn On Printing…** (`cups/switch-on.ts`):
 systemd is asked over D-Bus, and polkit for an administrator's password, once.
 Avahi also tells the network the computer's name, and the Chooser says so.
 
@@ -1408,13 +1823,26 @@ A saved state is the console's own: one that the browser's build made of a NES
 game is not read here, as the core is another (its battery saves are). What a
 Famicom Disk System game writes to its disk (`.fds`) is not kept.
 
+A shaded solid (`MeshView`: Viewer's OBJ models, Wrench's Teapot, an app made with
+it) is no engine: a worker of the app draws it on the processor
+(`mesh-raster.ts`). An app that draws with WebGL itself gets it from ANGLE
+([how](native-webgl.md#on-linux)), and each frame is copied to its window.
+
+`YORE_WEBGL_CARD=1 yore-viewer teapot.obj` tries what nobody has seen on a real
+graphics card yet: the solids are drawn with WebGL there, and frames go to the window
+through the card's memory, without a copy. Off by default until somebody has.
+A frame that cannot be shown says why on a `[webgl]` line.
+
+The solids drawn by the processor, as they are now, in a container: 4.5 ms a frame
+and 18 % of a core at 480x372, 12 ms and 28 % at 1278x725.
+
 ## Build
 
 Everything is built in a container (`Containerfile`), nothing in the guest.
 `build.sh` does it all, over Arch Linux ARM's own root filesystem
 (`base-image.sh` checks its signature):
 
-1. `build-skia.sh`, then `build-natives.sh sdl yoga ffi rtc cast media web engines`: the
+1. `build-skia.sh`, then `build-natives.sh sdl yoga ffi rtc cast media web engines angle llama`: the
    native libraries, from sources fetched at pinned commits.
 2. `vendor/bun/build-linux.sh`: the Bun that compiles Yore and runs it, from the
    pinned commit of our fork.
@@ -1457,13 +1885,20 @@ the older `wlr-screencopy`; one in a sandbox asks the portal, which asks the
 user. `ext_image_copy_capture_v1` offers the screen, with or without the
 pointer, but neither a single window nor the pointer alone.
 
+**Flatpaks.** The desktop knows one by the connection Flatpak makes for it
+(`wp_security_context_v1`), and refuses it what every sandboxed program is
+refused. Flatpak makes such a connection since 1.15.6, when it was built with it:
+the programs of an older one count as programs without a sandbox.
+
 **Programs kept apart.** A program in a sandbox of Yore's own
 (`programs/bubblewrap.ts`: a Windows program the user chose "Run" for) connects
 through a socket that says so (`wayland/apart-socket.ts`,
 `wp_security_context_v1`). Beyond what every sandboxed program is refused, it is
 told of no copy and no selection, and no drag reaches it (`server/apart.rs`).
 Ctrl+V or Shift+Insert in its window hands it the text or picture that was
-copied last, once. What it copies is taken for three seconds after a key or a
+copied last, once; an emulated Mac's program (`mac` there) gets it with Command+V
+instead, which is the left Alt or a logo key and the V key, whatever the layout
+has on them. What it copies is taken for three seconds after a key or a
 click in its window. Its windows have the name and the icon of the entry whose id
 the socket was made with, whatever `app_id` they give. Paste chosen from a menu of its own gives nothing: the
 desktop cannot see that it was chosen.
@@ -1497,6 +1932,14 @@ All run in the sandbox (`shelf/apart.ts`, `executor/mac.ts`), without the networ
   "own", its folder and nothing else; or "with my files", asked once: the
   home folder too, but no hidden files and nothing of Yore's.
 
+Whether the folder a program is in is its own is said by `programPlace`
+(`sdk/system/emulated.ts`), by where that folder and the user's really are: with
+Documents on another disk, or a home folder that is a link, too. A program on
+another computer (a neighbor's share, a file server, whatever `/proc/self/mounts`
+says comes over a network) is copied here with its folder, and the copy is what
+is asked about and started: over there it could change in between. The user's
+home folder is their own even so.
+
 Two rules for whoever adds one. A guest can leave a link in any folder it writes
 to, so nothing in there is written, copied or thrown away by a path from outside:
 use `shelf/held.ts`. And a guest gets the variables that are named, never the
@@ -1515,7 +1958,7 @@ protocol `xx-zones` (`server/zones.rs`), which any program may use.
 Debug: the desktop's log is `~/.local/state/yore/desktop.log`.
 `YORE_FRAME_DEBUG=1` logs frames, `YORE_RESIZE_DEBUG=1` how many frames of each
 resize had a picture that did not fit its window, `YORE_SKIA_OUTPUT_DAMAGE_VERIFY=1` checks each
-partial frame, `YORE_SKIA_OUTPUT_DAMAGE=0` draws every frame whole.
+partial frame, in the desktop or in the app it is given to, `YORE_SKIA_OUTPUT_DAMAGE=0` draws every frame whole.
 `YORE_TURN_DEBUG=1` says of each turn of the loop over 50 ms what it was spent
 on, `YORE_INPUT_DEBUG=1` which keys were 20 ms late, and where.
 
@@ -1529,7 +1972,9 @@ they saved with what was typed.
 **Apps**
 - The apps in `NOT_ON_LINUX`.
 - A film's colours are those of an ordinary screen: one made for HDR looks pale.
-  Its first sound track is the one that plays, and subtitles are not shown.
+  Its first sound track is the one that plays, and subtitles are not shown. The
+  graphics card decodes none (#3016); how much of the processor a large film takes
+  has not been measured.
 - In web pages: drag and drop, rich clipboard, notifications, and going on past
   a doubtful certificate. The desktop's own process has no web engine, so Quick
   Look from a desktop icon says so.
@@ -1566,16 +2011,8 @@ they saved with what was typed.
   of a browser's profile.
 
 **YoreNet**
-- Small pictures of files between neighbors: `yore-netd` shares the files and
-  draws nothing, so it says it has none, and the neighbors' folders here are
-  files like any other, which cannot ask for one.
-- Buzz keeps the Buddy List in its own folder, where `yore-netd` does not see it.
-  So of the neighbors only the user's own computers are known here: another one
-  may leave files of at most 1 MB, and all of them together 100 MB.
-- A program that writes into a neighbor's folder here can leave files of at most
-  1 MB there: they are not sent in pieces yet.
-- Remote Desktop's clipboard and sound, a size the visitor chooses, and a held
-  pointer. A sign of the visitor's keyboard that the key at its place does not
+- Remote Desktop's sound, a size the visitor chooses, and a held pointer. Its
+  clipboard takes text, up to 64 KiB, and no pictures or files. A sign of the visitor's keyboard that the key at its place does not
   type here is written where a program says it has a text field; elsewhere (X11
   programs, games) that program gets the key, and an accent put together or an
   emoji is lost. Signs a Mac makes with Option are its Alt+letters, but for
@@ -1593,23 +2030,24 @@ they saved with what was typed.
   a document that is PostScript, and one that comes through a pipe.
 - Bluetooth that was switched off is on again after a restart of the computer:
   that is BlueZ's `AutoEnable`.
-- File servers: SMB with encryption, Kerberos, a web folder whose certificate the
+- File servers: SMB encrypted as 3.0 had it, Kerberos, a web folder whose certificate the
   computer does not trust or that wants a digest password, and the times of files
   on web servers other than Nextcloud and ownCloud: there `cp -p` and `rsync -a`
   copy everything and end with an error about the times, and a `git clone` from
   one folder of it to another ends before its end (`--no-local` does not).
-- The login screen does not turn idle screens off and offers no X11 session.
+- The login screen offers no X11 session.
 - Touch, pens and touchpad swipes for other programs. A tablet's pen moves the pointer
   to the edge of the screen and no further while a program holds the pointer;
   with Yore in another desktop's window, a held pointer is not kept inside.
 - Mirroring a monitor, variable refresh, night light, colour profiles, HDR.
-- Clipboard history. Users, date, language.
+- Clipboard history. Yore's own words in another language.
+- The login screen shows names, not pictures. A user's name to log in with cannot be
+  changed, nor groups other than the administrators'.
 - Yore's own secrets are not in the keyring:
   the identity key, sync invites, a TURN password and the like are in its own
   files, which only the user can read. The identity key stays there: YoreNet
   works with a locked keyring.
-- A screen reader's view of Yore's windows (AT-SPI), zoom, sticky keys, high
-  contrast. Global shortcuts and remote control for other programs.
+- Zoom, sticky keys, high contrast. Global shortcuts and remote control for other programs.
 
 **Known faults**
 - A panel of a Yore app's (its Command Palette, a sheet) takes the presses on
@@ -1635,11 +2073,13 @@ they saved with what was typed.
   Now on the desktop's own question at login does not set it off.
 - A program that gives up waiting does not take the keyring's question back.
 - Text opens a file that is not UTF-8 read only.
-- PumpkinOS does not start: its engine cannot start its threads here. It says so
-  after a minute.
+- The Palm's clock goes by the time zone in the Palm's own preferences, which is
+  Los Angeles' under an American locale (#3077).
+- Champagne does not start: it still has the browser's engine, whose worker ends
+  at once here and says nothing, so its window waits.
 - Updates: the repository is empty, and its workflow has not run. A Yore that was
-  installed with `makepkg -si` has no package in pacman's cache, so its first
-  update leaves nothing to go back to. New settings that packages leave beside the
+  built here and never published cannot be downloaded again: unless its package
+  is in pacman's cache, its first update leaves nothing to go back to. New settings that packages leave beside the
   user's (`.pacnew`) are only named in Show Details. The daily check does not ask whether the
   connection is a metered one. The database and its signature are two uploads: a
   check in the moment between them fails, and the next one does not.

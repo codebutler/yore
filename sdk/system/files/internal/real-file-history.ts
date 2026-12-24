@@ -165,7 +165,7 @@ const signatureOf = (stat: RealStat) => `${String(stat.modifiedAt)}:${String(sta
 
 const notKept = (stat: RealStat) =>
   stat.size >= LARGEST
-    ? "No versions are kept of a file as large as this."
+    ? "This file is too large to keep versions of."
     : "No versions are kept of this file.";
 
 const nameOf = (path: string) => path.slice(path.lastIndexOf("/") + 1);
@@ -255,7 +255,7 @@ async function contentAt(
       },
     };
   held?.close();
-  const bytes = await ops.read(path).catch(() => null);
+  const bytes = await ops.read(path, stat).catch(() => null);
   return bytes && { read: () => Promise.resolve(bytes), close() {} };
 }
 
@@ -1220,9 +1220,7 @@ export function createRealFileVersions(options: RealFileHistoryOptions): RealFil
         if (path !== null && stat && !(await keeps(path, stat))) return notKept(stat);
         if (await isLow()) return LOW_SPACE;
         const letGoAt = await store.run((tx) => tx.file(id)?.letGoAt ?? null);
-        return letGoAt === null
-          ? null
-          : "Older versions were let go, to stay within the space for versions.";
+        return letGoAt === null ? null : "Older versions were deleted to save space.";
       } catch (error) {
         return `The versions can't be read: ${message(error)}`;
       }

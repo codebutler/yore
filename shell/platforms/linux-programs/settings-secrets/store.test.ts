@@ -210,7 +210,7 @@ test("what was copied is taken back, whatever the desktop does", async () => {
 test("a locked keyring shows nothing until its password is given", async () => {
   const { store, names } = await panel({ locked: true });
   expect([names(), store.missing.get()]).toEqual([[], ""]);
-  expect(await store.unlockWith("/login", "me")).toContain("not the keyring’s");
+  expect(await store.unlockWith("/login", "me")).toContain("Wrong password");
   expect(await store.unlockWith("/login", "key")).toBe("");
   expect(names().length).toBe(3);
   store.dispose();

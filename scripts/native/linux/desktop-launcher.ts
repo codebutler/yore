@@ -64,7 +64,15 @@ export async function runLinuxDesktopProcess() {
         const keyboard = display && openLinuxKeyboard(library);
         status =
           LOGIN_STATUS[
-            await runLinuxLogin({ platform, folders, run: login, size, display, keyboard })
+            await runLinuxLogin({
+              platform,
+              folders,
+              run: login,
+              size,
+              display,
+              keyboard,
+              workers: nativeSystemWorkerFactories,
+            })
           ];
         return;
       }

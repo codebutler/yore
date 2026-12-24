@@ -44,6 +44,8 @@ export interface ShareStop {
   known: number;
   /** The computer that deleted them; absent: they are missing here. */
   from?: string;
+  /** How many more went to the Trash before it was asked. */
+  trashed?: number;
 }
 
 /** What the user says to a stop: "delete" the files on the other computers

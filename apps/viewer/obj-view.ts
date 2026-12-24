@@ -49,7 +49,7 @@ export function mountObjViewer(window: Window) {
         mesh.hidden(false);
         error.hidden();
         status.set(
-          `${path.slice(path.lastIndexOf("/") + 1)} · ${bytes.length.toLocaleString()} bytes · Drag to orbit`,
+          `${path.slice(path.lastIndexOf("/") + 1)} · ${bytes.length.toLocaleString()} bytes`,
         );
       } catch (failure) {
         if (seq !== loadSeq) return;

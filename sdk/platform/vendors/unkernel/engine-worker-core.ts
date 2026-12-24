@@ -161,7 +161,7 @@ export function createEngineWorker(deps: EngineWorkerDeps) {
           lastImageErrorAt = t;
           send({
             t: "image-fetch-error",
-            message: `Couldn't load part of the Debian system image (${detail}). Reconnect or make Debian available offline in Packages.`,
+            message: `Couldn’t load part of Debian (${detail}). Check your connection.`,
           });
         },
       });

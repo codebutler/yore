@@ -482,10 +482,7 @@ test("settings-security mirrors APPS metadata, loads permissions, and edits via 
     await requiredProperty(app, "show", "security show").show();
 
     await until(
-      () =>
-        desktop.windows.length === 1 &&
-        textOf(desktop.windows[0]).includes("1 saved script decision") &&
-        textOf(desktop.windows[0]).includes("Glyphs"),
+      () => desktop.windows.length === 1 && textOf(desktop.windows[0]).includes("Glyphs"),
     );
 
     // Click the "Always" Select trigger to open the floating menu overlay.
@@ -511,9 +508,7 @@ test("settings-security mirrors APPS metadata, loads permissions, and edits via 
     // Overlay disposes and permission is forgotten through permissions.set RPC.
     await until(
       () =>
-        desktop.overlays.length === 0 &&
-        !saved.has("glyphs") &&
-        textOf(win).includes("No saved script decisions"),
+        desktop.overlays.length === 0 && !saved.has("glyphs") && !textOf(win).includes("Glyphs"),
     );
     expect(saved.size).toBe(0);
   } finally {
@@ -663,10 +658,16 @@ test("settings-packages proxies packages.list/install/remove, storage persistenc
           id: "sample-disc",
           title: "Sample Disc",
           icon: "disc",
-          sizeBytes: 60_000,
-          status: installed ? "installed" : "not-installed",
-          available: true,
-          cachedBytes: installed ? 60_000 : 0,
+          kind: "iso",
+          bytes: 60_000,
+          version: "1",
+          state: installed ? "current" : "missing",
+          unavailableReason: null,
+          published: true,
+          installedVersion: installed ? "1" : null,
+          owner: null,
+          ownerTitle: "—",
+          running: false,
         },
       ]),
     "packages.install": () =>
@@ -674,8 +675,10 @@ test("settings-packages proxies packages.list/install/remove, storage persistenc
         installed = true;
         return true;
       }),
-    "packages.remove": (id) =>
+    "packages.remove": (id, told) =>
       fixturePromise(() => {
+        // (Main answers with the question; the app asks it on its own window.)
+        if (!told) return { title: "Sample Disc", kind: "disc", bytes: 60_000, use: null };
         removedIds.push(id as string);
         installed = false;
         return true;
@@ -716,17 +719,26 @@ test("settings-packages proxies packages.list/install/remove, storage persistenc
     );
     const win = desktop.windows[0];
 
-    // Click "Keep my files when storage is low" to invoke storage.persist RPC.
+    // Click "Protect My Files" to invoke storage.persist RPC.
     const keepBtn = required(
       find(
         win,
         (n) =>
-          widgetKernel(n).state.semantics.role === "button" && textOf(n).includes("Keep my files"),
+          widgetKernel(n).state.semantics.role === "button" &&
+          textOf(n).includes("Protect My Files"),
       ),
       "storage protection button",
     );
+    const storageBand = required(
+      find(win, (n) => n.childNodes.includes(keepBtn)),
+      "storage protection lines",
+    );
+    const bandHidden = () => widgetKernel(storageBand).state.layout.hidden === true;
+    await until(() => !bandHidden());
     desktop.pressWidget(keepBtn);
     await until(() => persistRequested === 1);
+    // Protected files, like all files on a real disk, leave nothing to say.
+    await until(bandHidden);
 
     // Click "Remove" to trigger parented confirmDialog + packages.remove RPC.
     const removeBtn = required(
@@ -991,7 +1003,7 @@ test("settings-sync proxies sync.*, promptDialog, openFolderDialog, clipboard, a
     // Why main could not join crosses to the app, which says so.
     await app.openUrl?.(invite.replace("s=abc", "s=overlaps"));
     expect(alerts).toEqual([
-      "The synced folder could not be joined. The folder on this computer is in another synced folder, or holds one.",
+      "Couldn’t join the folder. This folder is in another synced folder, or has one in it.",
     ]);
   } finally {
     await end();

@@ -13,9 +13,9 @@ import type { SecretCollection } from "../../secrets.ts";
 import type { DBusConnection } from "./dbus/connection.ts";
 import { busPeer } from "./bus-peer.ts";
 import { list, readProperties, text } from "./dbus/objects.ts";
-import type { DBusValue } from "./dbus/wire.ts";
 import type { SecretAsker } from "./secret-prompter.ts";
 import { SECRETS, SECRETS_PATH, type PasswordTaker, type SecretService } from "./secret-service.ts";
+import { systemd } from "./systemd.ts";
 
 const BUS = "org.freedesktop.DBus";
 const UNIT = "oo7-daemon.service";
@@ -148,11 +148,11 @@ export async function changeKeyringPassword(
     });
     const which =
       opens === from
-        ? "The old one still opens the keyring."
+        ? "The password wasn’t changed. Use the old one."
         : opens
-          ? "The new one opens the keyring all the same, and the old one does not."
-          : "It is not known which one opens the keyring now: try the old one, then the new one.";
-    return { opens, problem: `The password could not be changed. ${which} ${reasonOf(error)}` };
+          ? "The password was changed, with an error. Use the new one."
+          : "The password may not have changed. Try the old one first, then the new one.";
+    return { opens, problem: `${which} ${reasonOf(error)}` };
   }
 }
 
@@ -230,21 +230,6 @@ export async function enableKeyring(bus: DBusConnection): Promise<void> {
   await systemd(bus, "Reload", "", []);
   await systemd(bus, "StartUnit", "ss", [UNIT, "replace"]);
 }
-
-const systemd = (
-  bus: DBusConnection,
-  member: string,
-  signature: string,
-  body: readonly DBusValue[],
-) =>
-  bus.call({
-    destination: "org.freedesktop.systemd1",
-    path: "/org/freedesktop/systemd1",
-    interface: "org.freedesktop.systemd1.Manager",
-    member,
-    signature,
-    body,
-  });
 
 /** Whether `asker` is oo7 asking for the password of a login keyring that
  *  never had one: it says "unlock", takes whatever comes, and keeps it from

@@ -514,6 +514,7 @@ function createWorkerEnvironment(
       },
       scheduler: createWorkerScheduler(),
       selfPacedCanvases: () => workerSelfPacedCanvases,
+      longLines: environment.longLines,
       keyboard: keyboardPort,
       assets: {
         read: async (path: string, signal?: AbortSignal): Promise<Uint8Array> => {
@@ -1261,6 +1262,7 @@ function remoteAppRuntime(context: AppFactoryContext, environment: InitEnvironme
           return () => {};
         },
         isKept: () => false,
+        ending: () => null,
       };
     },
     appWindows: (id) => {

@@ -90,9 +90,7 @@ describe("a reader on its own", () => {
     const me = testPerson();
     const core = createNewsCore(testNewsDeps({ person: me }));
     await core.start();
-    expect(core.followProblem("nonsense")).toBe(
-      "That doesn't look like a feed pubkey, follow link, or RSS URL.",
-    );
+    expect(core.followProblem("nonsense")).toBe("This is not a feed key, link or RSS address.");
     expect(core.followProblem(me.pubkey)).toBe("That's your own feed.");
     expect(core.followProblem("https://example.test/feed.xml")).toBeNull();
     expect(core.followProblem(`beacon:follow?k=${"a".repeat(64)}`)).toBeNull();

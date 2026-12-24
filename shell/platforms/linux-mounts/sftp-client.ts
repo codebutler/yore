@@ -183,7 +183,9 @@ export class SftpClient {
       try {
         this.#hear(bytes);
       } catch (error) {
-        this.close(new YoreError("The server says what is no SFTP", "EIO", { cause: error }));
+        this.close(
+          new YoreError("The server sent an answer that Yore can’t read", "EIO", { cause: error }),
+        );
       }
     };
     stream.onClose = (why) => {
@@ -272,7 +274,7 @@ export class SftpClient {
         this.#turns.shift()?.();
       };
       const timer = setTimeout(() => {
-        const late = new YoreError("The server did not answer in time", "ETIMEDOUT");
+        const late = new YoreError("The server isn’t responding. Try again", "ETIMEDOUT");
         end();
         reject(late);
         // It said nothing at all meanwhile: whoever asks next connects anew.
@@ -296,7 +298,8 @@ export class SftpClient {
   async #get(want: number, type: number, body: Writer): Promise<Reader | null> {
     const answer = await this.#ask(type, body);
     if (answer.type === want && want !== SAY.status) return answer.body;
-    if (answer.type !== SAY.status) throw new YoreError("The server answers something else", "EIO");
+    if (answer.type !== SAY.status)
+      throw new YoreError("The server sent an answer that Yore can’t read", "EIO");
     const status = answer.body.u32();
     if (status === EOF) return null;
     if (status === OK && want === SAY.status) return answer.body;
@@ -306,11 +309,14 @@ export class SftpClient {
     } catch {
       // It need not say more.
     }
-    throw new YoreError(said || `The server refused (${String(status)})`, CODES[status] ?? FAILURE);
+    throw new YoreError(
+      said || `The server reported an error (${String(status)})`,
+      CODES[status] ?? FAILURE,
+    );
   }
   async #need(want: number, type: number, body: Writer): Promise<Reader> {
     const answer = await this.#get(want, type, body);
-    if (!answer) throw new YoreError("The server says it is at an end", "EIO");
+    if (!answer) throw new YoreError("The server sent an answer that Yore can’t read", "EIO");
     return answer;
   }
 
@@ -346,7 +352,8 @@ export class SftpClient {
         // (One that names nothing more has come to its end, too.)
         if (!body || !count) return all;
         heard += count;
-        if (heard > MOST_LISTED) throw new YoreError("Too many files", "EOVERFLOW");
+        if (heard > MOST_LISTED)
+          throw new YoreError("This folder has too many files to show", "EOVERFLOW");
         for (let left = count; left > 0; left--) {
           const bytes = body.bytes();
           body.bytes();
@@ -383,7 +390,8 @@ export class SftpClient {
     const readPart = async (at: number, count: number): Promise<Uint8Array> => {
       const body = await this.#get(SAY.data, ASK.read, about().u64(at).u32(count));
       const data = body?.bytes() ?? new Uint8Array(0);
-      if (data.length > count) throw new YoreError("The server gave more than was asked", "EIO");
+      if (data.length > count)
+        throw new YoreError("The server sent an answer that Yore can’t read", "EIO");
       return data;
     };
     return {

@@ -3441,6 +3441,42 @@ Testie.test("Main") {|it|
     }
   }, 20000);
 
+  test("a program reads the time in English, whatever the user's hours, and changes only its own", async () => {
+    const spies = [
+      spyOnReal("TimeFormat", "usesTwelveHours"),
+      spyOnReal("TimeFormat", "setHourChoice"),
+      spyOnReal("TimeFormat", "timeText"),
+    ];
+    try {
+      const results = await runWren(
+        codeOnlyProject(),
+        String.raw`import "wren-testie/testie" for Testie, Expect
+import "system/time-format" for TimeFormat
+Testie.test("Hours") {|it|
+  it.should("follow a choice of their own") {
+    var tea = ${String(new Date(2026, 8, 23, 14, 5).getTime())}
+    var heard = 0
+    TimeFormat.onHoursChange { heard = heard + 1 }
+    Expect.value(TimeFormat.timeText(tea)).toEqual("2:05 PM")
+    TimeFormat.setHourChoice("24")
+    Expect.value(TimeFormat.timeText(tea)).toEqual("14:05")
+    Expect.value(TimeFormat.usesTwelveHours()).toEqual(false)
+    Expect.value(heard).toEqual(1)
+  }
+  it.should("begin anew") { Expect.value(TimeFormat.hourChoice()).toEqual("auto") }
+}
+`,
+      );
+      expect(results.map((r) => [r.status, r.failure?.message])).toEqual([
+        ["pass", undefined],
+        ["pass", undefined],
+      ]);
+      expect(spies.map((spy) => spy.calls)).toEqual([[], [], []]);
+    } finally {
+      for (const spy of spies) spy.restore();
+    }
+  }, 20000);
+
   test("a program's own handle works, installing a disc is refused", async () => {
     const spy = spyOnReal("Program", "disc");
     try {

@@ -53,7 +53,7 @@ use self::layout::{
 };
 use self::pointer::{Cursor, Painter};
 pub(super) use self::scancodes::scancode;
-use self::screen::{Monitor, News, Screen, refresh};
+use self::screen::{Monitor, News, Screen, goes_on, is_covered, lit_by, refresh};
 use self::trouble::Answer;
 pub use self::turn::Turn;
 use super::gl::Output;
@@ -108,6 +108,10 @@ struct State {
     found: Option<Found>,
     /// When the connectors were last asked what is on them.
     asked: Option<Instant>,
+    /// The screens may be lit as another program left them.
+    inherited: bool,
+    /// The picture stays on the screens when they are let go.
+    stays: bool,
     input: Input,
     events: Vec<Event>,
     cursor: Option<Cursor>,
@@ -176,7 +180,8 @@ impl Display {
             .open(&node, flags)
             .map_err(|error| format!("{}: {error}", node.display()))?;
         let device = DrmDeviceFd::new(DeviceFd::from(opened));
-        let (drm, flips) = DrmDevice::new(device.clone(), true)
+        // What is on the screens stays until there is a first frame.
+        let (drm, flips) = DrmDevice::new(device.clone(), false)
             .map_err(|error| format!("{}: {error}", node.display()))?;
         let gbm = GbmDevice::new(device).map_err(text)?;
         // Safety: `Gpu` drops EGL before the GBM device.
@@ -230,6 +235,8 @@ impl Display {
             worked: HashMap::new(),
             found: None,
             asked: None,
+            inherited: true,
+            stays: false,
             input: Input::new()?,
             events: Vec::new(),
             cursor: None,
@@ -335,6 +342,7 @@ impl State {
             eprintln!("[display] {error}");
         }
         self.active = true;
+        self.inherited = true;
         self.devices.resume();
         self.asleep = false;
         for screen in &mut self.gpu.screens {
@@ -436,6 +444,14 @@ impl State {
                     .map(|screen| screen.crtc)
             })
             .collect();
+        if self.inherited {
+            for index in 0..wanted.len() {
+                if crtcs[index].is_none() {
+                    crtcs[index] = lit_by(&device, &wanted[index].0)
+                        .filter(|&crtc| !crtcs.contains(&Some(crtc)));
+                }
+            }
+        }
         for index in 0..wanted.len() {
             if crtcs[index].is_none() {
                 crtcs[index] = wanted[index]
@@ -484,6 +500,25 @@ impl State {
                 screen.connector == info.handle() && screen.crtc == *crtc && screen.mode == *mode
             })
         });
+        if self.inherited {
+            let now: Vec<_> = resources
+                .connectors()
+                .iter()
+                .filter_map(|&handle| {
+                    let info = device.get_connector(handle, false).ok()?;
+                    Some((handle, lit_by(&device, &info)?))
+                })
+                .collect();
+            let wanted: Vec<_> = lit
+                .iter()
+                .map(|((info, ..), crtc)| (info.handle(), *crtc))
+                .collect();
+            if !goes_on(&now, &wanted) || is_covered(&device) {
+                self.gpu.screens.append(&mut before);
+                self.start_dark();
+                before = std::mem::take(&mut self.gpu.screens);
+            }
+        }
         let mut again = false;
         for (((info, monitor, mode, choice), crtc), place) in lit.into_iter().zip(places) {
             let name = monitor.name.clone();
@@ -525,6 +560,15 @@ impl State {
             return;
         }
         self.measure();
+    }
+
+    /// Turns off what another program left: the next frames light the screens.
+    fn start_dark(&mut self) {
+        self.inherited = false;
+        if let Err(error) = self.gpu.drm.reset_state() {
+            eprintln!("[display] {error}");
+        }
+        self.gpu.screens.iter_mut().for_each(Screen::wake);
     }
 
     fn mode(&self, monitor: &Monitor, choice: &Choice) -> Option<DrmMode> {
@@ -603,6 +647,7 @@ impl State {
             return Ok(true);
         }
         self.gpu.egl.make_current(None)?;
+        let first = self.gpu.screens.iter().any(|screen| screen.is_new);
         let cursor = self
             .cursor
             .as_ref()
@@ -655,6 +700,18 @@ impl State {
             }
         }
         self.gpu.egl.make_current(None)?;
+        if self.inherited
+            && let Some((_, error)) = failed.first()
+        {
+            // What was left on them may be what the hardware cannot go on from.
+            eprintln!("[display] {error}; the screens start dark");
+            self.start_dark();
+            return Ok(false);
+        }
+        self.inherited &= self.gpu.screens.iter().any(|screen| screen.is_new);
+        if first {
+            self.point();
+        }
         let taken = failed.is_empty();
         self.answer(failed)?;
         Ok(taken)
@@ -777,6 +834,11 @@ pub fn keyboard_layout(index: Option<u32>) -> Option<u32> {
     with(|display| display.state.input.layout(index))
 }
 
+/// Has the keys with these symbols be a screen reader's.
+pub fn give_reader(symbols: Vec<u32>) -> bool {
+    with(|display| display.state.input.give_reader(symbols)).is_some()
+}
+
 /// The card the desktop draws with, as programs open it.
 pub fn device() -> Option<libc::dev_t> {
     with(|display| {
@@ -814,6 +876,12 @@ pub fn is_shown() -> bool {
         state.active && !state.asleep && !state.gpu.screens.is_empty()
     })
     .unwrap_or(false)
+}
+
+/// Whether the display is this session's own and shows nothing now: its
+/// screens are off, or another session has them. A nested one never says so.
+pub fn is_dark() -> bool {
+    with(|display| display.state.asleep || !display.state.active).unwrap_or(false)
 }
 
 /// Whether a screen has yet to show the last frame.
@@ -884,7 +952,8 @@ pub extern "C" fn ys_display_place_pointer(x: f64, y: f64) -> c_int {
         required(|display| {
             let state = &mut display.state;
             let places = state.places();
-            if !places.is_empty() {
+            // The next move of a mouse goes on from here: from nowhere, for good.
+            if !places.is_empty() && x.is_finite() && y.is_finite() {
                 state.input.go(&places, (x, y));
                 state.point();
             }
@@ -895,7 +964,16 @@ pub extern "C" fn ys_display_place_pointer(x: f64, y: f64) -> c_int {
 
 /// Gives the seat, the GPU and the devices back.
 pub fn close() {
-    DISPLAY.with_borrow_mut(Option::take);
+    let display = DISPLAY.with_borrow_mut(Option::take);
+    if let Some(mut display) = display
+        && display.state.stays
+        && display.state.active
+    {
+        let Gpu { screens, drm, .. } = &mut display.state.gpu;
+        screens.iter().for_each(Screen::stay);
+        // One that is paused turns nothing off as it goes.
+        drm.pause();
+    }
 }
 
 #[derive(Serialize)]
@@ -1098,6 +1176,18 @@ pub unsafe extern "C" fn ys_display_let_in(json: *const u8, bytes: usize) -> c_i
             .map_err(text)?;
         required(|display| {
             display.state.devices.let_in(list);
+            Ok(1)
+        })
+    })
+}
+
+/// Leaves the picture on the screens when the display is given back: another
+/// program is about to take it.
+#[unsafe(no_mangle)]
+pub extern "C" fn ys_display_stay() -> c_int {
+    main_boundary(-1, || {
+        required(|display| {
+            display.state.stays = true;
             Ok(1)
         })
     })

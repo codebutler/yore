@@ -340,7 +340,7 @@ export function longTripChanges(
     otherYear: other.year,
     waysOnly: true,
     rows: differentWays(lay(shown.runs), lay(other.runs), shown.year, other.year, rules, []),
-    note: "For trips over 150 mi, Changes shows where the two routes take different ways. Road names and survey geometry can differ between editions.",
+    note: null,
   };
 }
 
@@ -480,7 +480,7 @@ export function compareRoutes(input: CompareInput): RouteChanges {
     otherYear: other.year,
     rows: merged,
     note: input.across
-      ? `The ${String(older)} and ${String(newer)} maps were surveyed differently: a road may lie up to ${String(rules.meters)} m apart, so a row may be the survey rather than the road.`
+      ? `Small changes may come from the ${String(older)} and ${String(newer)} surveys, not from the road.`
       : null,
   };
 }

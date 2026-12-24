@@ -13,6 +13,7 @@ import {
   Button,
   computed,
   dangerColor as danger,
+  effect,
   foregroundColor as fg,
   Icon,
   inputColor,
@@ -27,6 +28,8 @@ import {
 } from "../../sdk/gui/toolkit.ts";
 import { now } from "../../sdk/std/time.ts";
 import { curtainBackdrop } from "../boot-curtain.ts";
+import { formatLocale } from "../../sdk/platform/format-locale.ts";
+import { timeText } from "../../sdk/system/time-format.ts";
 
 const LABEL_WIDTH = 96;
 
@@ -76,16 +79,14 @@ function banner(time: ReadSignal<Date>): Widget {
           written()
             .textAlign("right")
             .children([
-              big().bindText(
-                computed(() =>
-                  time.get().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }),
-                ),
-              ),
+              big().bindText(computed(() => timeText(time.get().getTime()))),
               small().bindText(
                 computed(() =>
-                  time
-                    .get()
-                    .toLocaleDateString([], { weekday: "long", month: "long", day: "numeric" }),
+                  time.get().toLocaleDateString(formatLocale(), {
+                    weekday: "long",
+                    month: "long",
+                    day: "numeric",
+                  }),
                 ),
               ),
             ]),
@@ -162,6 +163,8 @@ export const logOnButton = (label: string): Button => new Button(label).minW(0).
 export const logOnOk = (): Button => new Button("OK").dialog({ primary: true }).flexNone();
 
 export interface LogOnScreen {
+  /** The number of what is on the screens. */
+  readonly root: number;
   /** Takes the dialog away and leaves the curtain. */
   hideDialog(): void;
   close(): void;
@@ -235,18 +238,28 @@ export function openLogOnScreen(
     /** What can be done with the computer: at the left. */
     readonly actions: readonly Widget[];
     readonly ok: Widget;
+    /** Where the keyboard is, of a dialog that reads the keys itself: a screen
+     *  reader is told of it. */
+    readonly active?: ReadSignal<Widget | null>;
   },
 ): LogOnScreen {
   const time = signal(new Date(now()));
   const clock = setInterval(() => {
     time.set(new Date(now()));
   }, 1000);
-  const { place, fit } = logOnPlace({
+  const { place, dialog, fit } = logOnPlace({
     title: options.title,
     banner: banner(time),
     rows: options.rows,
     buttons: [...options.actions, new Box().grow(), options.ok],
   });
+  const { active } = options;
+  if (active)
+    dialog.own(
+      effect(() => {
+        widgetKernel(dialog).semantics({ activeDescendant: active.get()?.id });
+      }),
+    );
   const follow = () => {
     const [main] = screens();
     if (!main) return;
@@ -266,6 +279,7 @@ export function openLogOnScreen(
     .children([curtainBackdrop(), place]);
   screen.open(environment);
   return {
+    root: screen.id,
     hideDialog() {
       place.hidden(true);
     },

@@ -1,5 +1,9 @@
 // What the window says of each state.
-import type { SystemUpdatesState, UpdateRun } from "../../../../sdk/platform/system-updates.ts";
+import type {
+  SystemUpdatesState,
+  UpdateRun,
+  WayBack,
+} from "../../../../sdk/platform/system-updates.ts";
 import { PROCEED, signatureRefused } from "../../../../sdk/platform/native/linux/pacman.ts";
 import { byteSize } from "../../../../sdk/std/number-format.ts";
 
@@ -30,11 +34,11 @@ const RUNNING: Readonly<Record<UpdateRun["phase"], string>> = {
   finishing: "Finishing…",
 };
 
-function runLook(run: UpdateRun): UpdateLook {
+function runLook(run: UpdateRun, previous: string | null): UpdateLook {
   const back = run.kind === "go-back";
   const install = run.kind === "install";
   if (run.outcome === null) {
-    if (run.question) return { headline: "It needs an answer", detail: "" };
+    if (run.question) return { headline: "Waiting for your answer", detail: "" };
     const far =
       run.phase === "downloading" && run.total
         ? `${byteSize(run.done)} of ${byteSize(run.total)}`
@@ -46,57 +50,66 @@ function runLook(run: UpdateRun): UpdateLook {
       detail: [far, run.step].filter(Boolean).join(" · "),
     };
   }
-  const what = back
-    ? "The previous version of Yore"
-    : install
-      ? "The software an app asked for"
-      : "The update";
+  const what = back ? "Going back" : install ? "The installation" : "The update";
   switch (run.outcome) {
     case "cancelled":
-      return { headline: `${what} was not installed`, detail: "No package was changed." };
+      return { headline: `${what} was cancelled`, detail: "Nothing was changed." };
     case "failed":
-      return {
-        headline: `${what} could not be installed`,
-        detail:
-          run.phase === "installing" || run.phase === "finishing"
-            ? `${String(run.done)} of ${count(run.total, "package")} changed before it ended.`
-            : "No package was changed.",
-      };
+      return run.phase === "installing" || run.phase === "finishing"
+        ? {
+            headline: `${what} didn't finish`,
+            detail: `${String(run.done)} of ${count(run.total, "package")} changed.`,
+          }
+        : { headline: `${what} failed`, detail: "Nothing was changed." };
     case "lost":
-      return { headline: "It is not known how it goes on", detail: "" };
+      return { headline: "Lost contact with the update", detail: "" };
     case "nothing":
       return {
-        headline: install ? `${what} was there already` : "Everything is up to date",
+        headline: install ? "Already installed" : "Everything is up to date",
         detail: "",
       };
     case "done":
       return {
-        headline: back ? "The previous version of Yore is back" : `${what} is installed`,
-        detail: "",
+        headline: back ? "Yore is back to the previous version" : `${what} is complete`,
+        detail:
+          !back && !previous && run.packages.some((each) => each.startsWith("yore-desktop-"))
+            ? "You can't go back to an earlier Yore."
+            : "",
       };
   }
+}
+
+/** What the update leaves to go back to, where that is not simply here. */
+export function wayBackText(wayBack: WayBack | null): string {
+  if (wayBack?.from === "nowhere")
+    return wayBack.older
+      ? `After this update you can only go back to Yore ${wayBack.older}, not ${wayBack.version}.`
+      : "After this update you can't go back to the Yore you have now.";
+  if (wayBack?.from !== "repository") return "";
+  const size = wayBack.size ? ` (${byteSize(wayBack.size)})` : "";
+  return `Also downloads Yore ${wayBack.version}${size}, so you can go back.`;
 }
 
 /** `dismissed` is the end of a run the user has seen: what waits is said
  *  instead. */
 export function updateLook(state: SystemUpdatesState, dismissed: boolean, now: number): UpdateLook {
   const { run, waiting, checked, checking, checkError, passedOver } = state;
-  if (run && (run.outcome === null || !dismissed)) return runLook(run);
+  if (run && (run.outcome === null || !dismissed)) return runLook(run, state.previous);
   const when = checked === null ? "Not checked yet" : `Checked ${ago(checked, now)}`;
   // Once a newer one waits, the version itself is no more to be had.
   const left =
     passedOver && !waiting.some(({ name }) => name === "yore-desktop")
-      ? `Yore ${passedOver} is left out: you went back from it.`
+      ? `Skipping Yore ${passedOver}, because you went back from it.`
       : "";
-  if (checking) return { headline: "Looking for updates…", detail: "" };
-  if (checkError) return { headline: "Updates could not be looked for", detail: when };
+  if (checking) return { headline: "Checking for updates…", detail: "" };
+  if (checkError) return { headline: "Couldn't check for updates", detail: when };
   if (waiting.length)
     return {
-      headline: `${count(waiting.length, "update")} ${waiting.length === 1 ? "waits" : "wait"}`,
-      detail: [when, left].filter(Boolean).join(". "),
+      headline: `${count(waiting.length, "update")} available`,
+      detail: [when, left || wayBackText(state.wayBack)].filter(Boolean).join(". "),
     };
   return {
-    headline: checked === null ? "Look for updates" : "Everything is up to date",
+    headline: checked === null ? "Check for updates" : "Everything is up to date",
     detail: [when, left].filter(Boolean).join(". "),
   };
 }
@@ -109,23 +122,36 @@ export function notShown(
 ): string {
   if (!packages.length)
     return question && PROCEED.test(question.text)
-      ? "What it would change could not be read: Show Details has it in pacman's own words."
+      ? "Couldn't read what will change. See Show Details."
       : "";
   const listed = new Set(waiting.map(({ name, version }) => `${name}-${version}`));
   const more = packages.filter((each) => !listed.has(each));
-  return more.length
-    ? `Not in the list below: ${more.join(", ").replaceAll("[removal]", "(removed)")}`
-    : "";
+  return more.length ? `Also changes: ${more.join(", ").replaceAll("[removal]", "(removed)")}` : "";
 }
 
-/** What went wrong in pacman's words, with what they mean for the user where
- *  that is not plain. */
-export function explained(error: string): string {
+export interface UpdateProblem {
+  readonly says: string;
+  /** pacman's own words, where `says` is not them. */
+  readonly more: string;
+  /** Help tells what to do. */
+  readonly hasHelp: boolean;
+}
+
+/** What went wrong: in words the user knows where pacman's are not plain. */
+export function explained(error: string): UpdateProblem {
   if (/required by yore-desktop$/m.test(error))
-    return `${error}\n\nYore was built with the version of it that is here. All of the update waits until there is a Yore for the new one.`;
+    return {
+      says: "These updates need a newer Yore, which isn't out yet. Try again in a few days.",
+      more: error,
+      hasHelp: false,
+    };
   if (signatureRefused(error, "yore"))
-    return `${error}\n\nThis computer does not know the key that Yore is signed with now, or takes it no more. Until that is put right it updates nothing, neither Yore nor anything else. The package yore-repository brings the key: install it anew by hand, as the first time, and compare its fingerprint. Without Yore's entry in /etc/pacman.conf, everything else is updated meanwhile.`;
-  return error;
+    return {
+      says: "Updates are blocked: Yore's signature can't be verified.",
+      more: error,
+      hasHelp: true,
+    };
+  return { says: error, more: "", hasHelp: false };
 }
 
 /** How full the bar is, out of 1; null while there is no telling. */
@@ -136,8 +162,8 @@ export function progressOf(run: UpdateRun | null): number | null {
 
 export function restartText(restart: SystemUpdatesState["restart"]): string {
   return restart === "computer"
-    ? "The system's kernel was updated. Restart the computer soon: until then, some devices may not work when you plug them in."
+    ? "Restart the computer to finish updating. Until then, devices you plug in may not work."
     : restart === "desktop"
-      ? "The version of Yore that runs was replaced."
+      ? "Restart Yore to finish updating."
       : "";
 }

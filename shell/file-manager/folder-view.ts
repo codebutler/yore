@@ -60,6 +60,7 @@ import {
 } from "../../sdk/system/sync/internal/status.ts";
 import { dropKeys, dropOnFolder } from "./drop-action.ts";
 import { importExternalDropFilesInto } from "./external-drop.ts";
+import { failureText } from "./file-operations.ts";
 import { prepareFileDragSnapshot } from "../../sdk/system/files/internal/file-transfer.ts";
 import {
   mayRename,
@@ -95,6 +96,7 @@ import {
   volumeAt,
 } from "../../sdk/system/neighbors/internal/service.ts";
 import { neighborPanelSpec, neighborStatePanel, volumePanelSpec } from "./neighbor-state-panel.ts";
+import { dateTimeText } from "../../sdk/system/time-format.ts";
 
 interface FolderViewHost {
   child: (widget: Widget) => unknown;
@@ -180,6 +182,10 @@ function parentOf(path: string): string {
   const i = path.lastIndexOf("/");
   return i <= 0 ? "/" : path.slice(0, i);
 }
+
+/** What stands where a folder's files would. */
+const notListed = (path: string, error: unknown): string =>
+  `Can’t open “${path === "/" ? "Yore Computer" : path.slice(path.lastIndexOf("/") + 1)}”: ${failureText(error)}`;
 
 function joinPath(dir: string, name: string): string {
   return dir === "/" ? "/" + name : dir + "/" + name;
@@ -440,7 +446,7 @@ export function createFolderView(opts: {
 
   async function showMountError(entry: FolderEntry, error: string) {
     const { alertDialog } = await import("../../sdk/system/dialog.ts");
-    await alertDialog(`“${entry.name ?? entry.path}” could not be mounted. ${error}`, {
+    await alertDialog(`“${entry.name ?? entry.path}” couldn’t be opened. ${error}`, {
       parent: sheetParent(),
     });
   }
@@ -721,7 +727,7 @@ export function createFolderView(opts: {
           .foreground(dangerColor())
           .uiFont()
           .selectable()
-          .text("Cannot list " + currentPath + ": " + listErr.message),
+          .text(notListed(currentPath, listErr)),
       );
     }
 
@@ -903,7 +909,7 @@ export function createFolderView(opts: {
       prepareExport: (paths) => prepareFileDragSnapshot(paths),
       onExportError: (error) =>
         notify(
-          `Couldn’t export selection: ${error instanceof Error ? error.message : String(error)}`,
+          `Couldn’t drag out these files: ${error instanceof Error ? error.message : String(error)}`,
         ),
       onStart: (paths) => {
         draggingPaths = paths;
@@ -942,7 +948,7 @@ export function createFolderView(opts: {
         },
         onExternalDropError: (error) =>
           notify(
-            `Couldn’t read dropped files: ${error instanceof Error ? error.message : String(error)}`,
+            `Couldn’t read these files: ${error instanceof Error ? error.message : String(error)}`,
           ),
         onExternalDrop: async (files) => {
           if (files.length) await importExternalDropFilesInto(files, targetPath);
@@ -969,7 +975,7 @@ export function createFolderView(opts: {
       },
       onExternalDropError: (error) =>
         notify(
-          `Couldn’t read dropped files: ${error instanceof Error ? error.message : String(error)}`,
+          `Couldn’t read these files: ${error instanceof Error ? error.message : String(error)}`,
         ),
       onExternalDrop: async (files) => {
         if (files.length) await importExternalDropFilesInto(files, targetPath);
@@ -993,7 +999,7 @@ export function createFolderView(opts: {
           .foreground(dangerColor())
           .uiFont()
           .selectable()
-          .text("Cannot list " + currentPath + ": " + listErr.message),
+          .text(notListed(currentPath, listErr)),
       );
     }
 
@@ -1045,12 +1051,7 @@ export function createFolderView(opts: {
           id: r.path,
           cells: compactList
             ? [nameCell, kindText, sizeText]
-            : [
-                nameCell,
-                kindText,
-                sizeText,
-                r.modifiedAt ? new Date(r.modifiedAt).toLocaleString() : "—",
-              ],
+            : [nameCell, kindText, sizeText, r.modifiedAt ? dateTimeText(r.modifiedAt) : "—"],
           sortKeys: compactList
             ? [
                 (r.label || r.name || "").toLowerCase(),
@@ -1290,7 +1291,7 @@ export function createFolderView(opts: {
       prepareExport: (paths) => prepareFileDragSnapshot(paths),
       onExportError: (error) =>
         notify(
-          `Couldn’t export selection: ${error instanceof Error ? error.message : String(error)}`,
+          `Couldn’t drag out these files: ${error instanceof Error ? error.message : String(error)}`,
         ),
       onStart: (paths) => {
         draggingPaths = paths;
@@ -1323,7 +1324,7 @@ export function createFolderView(opts: {
         },
         onExternalDropError: (error) =>
           notify(
-            `Couldn’t read dropped files: ${error instanceof Error ? error.message : String(error)}`,
+            `Couldn’t read these files: ${error instanceof Error ? error.message : String(error)}`,
           ),
         onExternalDrop: async (files) => {
           if (files.length) await importExternalDropFilesInto(files, entry.path);
@@ -1517,7 +1518,7 @@ export function createFolderView(opts: {
               ? "Yore Computer"
               : column.path.slice(column.path.lastIndexOf("/") + 1),
           items: column.items,
-          error: listing.err ? `Cannot list ${column.path}: ${listing.err.message}` : null,
+          error: listing.err ? notListed(column.path, listing.err) : null,
         };
       }),
     );

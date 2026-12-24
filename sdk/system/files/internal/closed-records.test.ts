@@ -20,6 +20,7 @@ import { makeProgram, type Program } from "../../program/internal/program.ts";
 import { createFetchFileContentHost } from "../../../platform/fetch-file-content.ts";
 import * as files from "../../files.ts";
 import { clearAllHistory, clearFileHistory, restoreGoneFile } from "../history.ts";
+import { trashLeftovers } from "../leftovers.ts";
 import { open as openArchive } from "../../../lib/archive.ts";
 import { recordingEnvironment } from "../../../gui/test-environment.ts";
 import { widgetKernel } from "../../../gui/internal/widget-kernel-access.ts";
@@ -28,7 +29,10 @@ import { Image } from "../../../gui/internal/widgets/image.ts";
 import * as mail from "../../mail/internal/store.ts";
 import { deleteShare } from "../../sync/internal/store.ts";
 import { bindHost, defineService, implement, method, t } from "../../../wren/bindings/index.ts";
-import { createNativeSqliteUserFs } from "./backends/native-sqlite-user-fs.ts";
+import {
+  createNativeSqliteUserFs,
+  createNativeSqliteUserFsStorage,
+} from "./backends/native-sqlite-user-fs.ts";
 import { closeRecords } from "./closed-records.ts";
 import {
   bindFileSystem,
@@ -216,7 +220,19 @@ test("only what is in the Trash goes back, and never to a record's place", async
 
 test("a record whose folder is gone is not found by its id", async () => {
   const { id } = await files.read(RECORD);
-  await files.remove(FOLDER);
+  // An older Yore deleted a folder alone, and left what was in it.
+  release();
+  await vfs.dispose();
+  const storage = createNativeSqliteUserFsStorage({ rootDirectory: directory });
+  await storage.ready();
+  await storage.write(async (tx) => {
+    const record = required(await tx.getRecord(id), "the record");
+    await tx.putRecord({ ...record, parentId: "deleted" });
+  });
+  await storage.dispose();
+  vfs = createVfsInstance({ userFs: createNativeSqliteUserFs({ rootDirectory: directory }) });
+  await vfs.init();
+  release = bindFileSystem(vfs);
   expect(await refusal(() => files.readById(id))).toContain(closed);
   expect(await refusal(() => files.renameById(id, { name: "mine" }))).toContain(closed);
   expect(await refusal(() => files.removeById(id))).toContain(closed);
@@ -370,4 +386,56 @@ test("a record's place is known in any spelling", async () => {
     expect(await refusal(() => checkMayOpen(path))).toContain(closed);
   for (const path of ["/Home/Library", "/Home/Library/syncs", "/Home/Library/gecko", "/"])
     await asScript(() => checkMayOpen(path));
+});
+
+type Home = ReturnType<typeof createNativeSqliteUserFs>;
+/** The same files, with another way to take in what is left over. */
+async function withAdoption(
+  adopt: (home: Home, ids: readonly string[], subPath: string) => Promise<void>,
+) {
+  release();
+  await vfs.dispose();
+  const home = createNativeSqliteUserFs({ rootDirectory: directory });
+  vfs = createVfsInstance({
+    userFs: { ...home, adoptLeftovers: (ids, subPath) => adopt(home, ids, subPath) },
+  });
+  await vfs.init();
+  release = bindFileSystem(vfs);
+}
+
+test("no empty folder stays in the Trash, and an error is the one that stopped it", async () => {
+  await withAdoption(() => Promise.resolve());
+  expect(await trashLeftovers(["1"])).toBeNull();
+  expect(await files.list("/Home/Trash")).toEqual([]);
+  await withAdoption(() => Promise.reject(new Error("the disk is full")));
+  expect((await rejection(trashLeftovers(["1"]))).message).toBe("the disk is full");
+  expect(await files.list("/Home/Trash")).toEqual([]);
+});
+
+test("what was left over and is in the Trash is closed until the user takes it out", async () => {
+  // The storage gives a file that has a folder for one that has none.
+  await withAdoption(async (home, ids, subPath) => {
+    const folder = await home.stat(subPath);
+    for (const id of ids) await home.renameById(id, { parentId: folder?.id ?? null });
+  });
+  const { id } = await files.read("/Home/Documents/letter.txt");
+  const made = String(await trashLeftovers([id]));
+  const path = `${made}/letter.txt`;
+  const ways: Record<string, () => Promise<unknown>> = {
+    read: () => files.readText(path),
+    readById: () => files.readById(id),
+    list: () => files.list(made),
+    move: () => files.move(path, "/Home/Documents/mine.txt"),
+    "copy of the folder": () => files.copy(made, "/Home/Documents/mine"),
+    "copy of the whole Trash": () => files.copy("/Home/Trash", "/Home/Documents/mine"),
+    "put back": () => files.restoreFromTrash(made),
+    "say that it was not left over": () => files.patch(made, { leftOver: false } as never),
+  };
+  for (const [way, work] of Object.entries(ways))
+    expect(`${way}: ${await refusal(work)}`).toContain(closed);
+  expect(JSON.stringify(await asScript(() => files.stat(path)))).not.toContain("a letter");
+  // The user, and what they take out.
+  expect(await files.readText(path)).toBe("a letter");
+  await files.move(path, "/Home/Documents/letter.txt");
+  expect(await asScript(() => files.readText("/Home/Documents/letter.txt"))).toBe("a letter");
 });

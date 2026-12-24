@@ -130,7 +130,7 @@ function reportEndedDrop(count: number): void {
 
 /** The dropped files could not be read at all. */
 export function reportOutsideDropError(error: unknown): void {
-  notify(`Couldn’t read dropped files: ${error instanceof Error ? error.message : String(error)}`);
+  notify(`Couldn’t read these files: ${error instanceof Error ? error.message : String(error)}`);
 }
 
 export function importDropFilesInto(files: File[], destFolder: string): Promise<string[]> {

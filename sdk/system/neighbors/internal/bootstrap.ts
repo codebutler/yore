@@ -116,9 +116,11 @@ export async function startNeighbors(options: { files: boolean } = { files: true
     console.warn("[net-fs] identity load failed:", e);
   });
 
-  host.restoreArrivals().catch((e: unknown) => {
-    console.warn("[net-fs] unfinished files were not cleared away:", e);
-  });
+  // Where another process takes the files, they are its own.
+  if (files)
+    host.restoreArrivals().catch((e: unknown) => {
+      console.warn("[net-fs] unfinished files were not cleared away:", e);
+    });
 
   // Re-render /Neighbors whenever the host roster changes.
   _unsubLobby = busOn(TOPIC_ROSTER_CHANGED, () => {
@@ -161,6 +163,12 @@ export async function startNeighbors(options: { files: boolean } = { files: true
     // that identity is warm (opening it dials via ensureNetworkForBrowse).
     vfsInvalidate("/Neighbors");
   }
+}
+
+/** The others know this computer by its name still, and get nothing of it. */
+export function withholdFiles() {
+  files = false;
+  host.withhold();
 }
 
 async function startLobby() {

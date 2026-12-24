@@ -259,11 +259,11 @@ describe("connecting", () => {
   test("an unreachable host is an error with its reason", async () => {
     const { fs } = setup();
     expect(await fs.connect("Basement LC", asker([]))).toEqual({
-      error: "It did not answer. It may be turned off.",
+      error: "It does not answer. It may be turned off.",
     });
     expect(fs.hostAt("Basement LC")).toMatchObject({
       state: "error",
-      message: "It did not answer. It may be turned off.",
+      message: "It does not answer. It may be turned off.",
     });
   });
 

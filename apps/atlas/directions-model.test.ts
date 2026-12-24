@@ -157,8 +157,8 @@ describe("plan request", () => {
     expect(rowState(m)).toBe("missing");
     expect(rowNote(m)).toBe("Not in the 1992 map");
     expect(
-      rowNote({ ...m, note: "Street addresses need a TIGER edition — choose one in Layers." }),
-    ).toBe("Street addresses need a TIGER edition — choose one in Layers.");
+      rowNote({ ...m, note: "This map has no addresses. Choose a TIGER map in Layers." }),
+    ).toBe("This map has no addresses. Choose a TIGER map in Layers.");
     expect(rowState(pending("p"))).toBe("pending");
     expect(rowNote(pending("p"))).toBe("Looking up the address…");
     expect(
@@ -323,9 +323,7 @@ describe("trip settings", () => {
     expect(validateTrip({ ...ok, price: "-1" }).error).toBe("Fuel price must be $0 to $20.");
     expect(validateTrip({ ...ok, price: "abc" }).error).toBeDefined();
     expect(validateTrip({ ...ok, hours: "25" }).error).toBe("Driving hours must be 1 to 24 a day.");
-    expect(validateTrip({ ...ok, depart: "25:00" }).error).toBe(
-      "Departure time must be a time of day, like 08:00.",
-    );
+    expect(validateTrip({ ...ok, depart: "25:00" }).error).toBe("Enter a time of day, like 08:00.");
   });
 });
 
@@ -866,7 +864,7 @@ describe("the edition's data-limits line", () => {
 
   test("a Detailed disc built before directions names the built-in highways", () => {
     expect(dataLimitsLine("atlas-data", false, BASE_CHOICE, ALL)).toBe(
-      "Detailed map shown; directions use the built-in highways until the Detailed disc is updated.",
+      "Directions use the built-in highways. Update the Detailed disc in Layers.",
     );
   });
   test("TIGER line", () => {
@@ -894,7 +892,7 @@ describe("the road-less map", () => {
       "No road map for 1850.",
     );
     expect(dataLimitsLine("none", null, { map: "year", year: 2001 }, ALL)).toBe(
-      "The 2001 Edition is not installed. Install it from Layers to get directions.",
+      "Install 2001 Edition in Layers to get directions.",
     );
     // Ruling 117 unchanged.
     expect(dataLimitsLine("atlas-1992", false, { map: "year", year: 1992 }, ALL)).toBe(

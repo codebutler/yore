@@ -45,6 +45,7 @@
 // The file operations are injected (index.ts passes sdk/system/files.ts), so
 // the adapter runs headless under bun test (yore-volume.test.ts).
 
+import { joinableBlob } from "../../sdk/std/joinable-blob.ts";
 import {
   FINDER_INFO_XATTR,
   finderInfoFields,
@@ -425,7 +426,8 @@ export function createYoreVolume(
       path,
       id: idOf(e, path),
       entry: e,
-      content: await files.readBlob(path),
+      // It is put together again with what the guest writes.
+      content: await joinableBlob(await files.readBlob(path)),
       mtimeNs: BigInt(now()) * NS_PER_MS,
       timer: null,
       flushing: null,

@@ -10,7 +10,7 @@ test("the user's folders are shown, and nothing hidden, whatever leads to it", a
   const home = join(folder, "ann");
   const disk = join(folder, "media");
   try {
-    for (const path of ["Games/sky", ".ssh", ".local/share/yore", "Library/mail"])
+    for (const path of ["Games/sky", ".ssh", ".local/share/yore", "Library/mail", "setup/config"])
       await mkdir(join(home, path), { recursive: true });
     for (const path of ["games/queen", "x/.ssh", "x/bob/.config/keys"])
       await mkdir(join(disk, path), { recursive: true });
@@ -18,6 +18,8 @@ test("the user's folders are shown, and nothing hidden, whatever leads to it", a
       ["keys", join(home, ".ssh")],
       ["mail", join(home, "Library/mail")],
       ["all", home],
+      [".all", home],
+      [".config", join(home, "setup/config")],
       ["up", folder],
       ["gone", join(home, "nowhere")],
       ["computer", "/"],
@@ -49,6 +51,7 @@ test("the user's folders are shown, and nothing hidden, whatever leads to it", a
     for (const place of [
       join(home, ".ssh"),
       `${home}/Games/../.ssh`,
+      join(home, "setup/config"),
       join(disk, "keys"),
       home,
       join(disk, "x/.ssh"),

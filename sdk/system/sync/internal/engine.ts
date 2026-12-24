@@ -23,8 +23,10 @@ import {
   PROTOCOL_VERSION,
   LOCAL_DEBOUNCE_MS,
   DELETION_CONFIRM_MS,
+  HASTY_COUNT_MS,
   MANY_DELETIONS,
   MANY_DELETIONS_PART,
+  SHORT_LIVED_MS,
   MAX_FILE_BYTES,
   REQ_TIMEOUT_MS,
   ROOM_CHECK_MS,
@@ -71,6 +73,7 @@ import {
   saveShare,
   inviteUrlFor,
   stagingPath,
+  type HastyTaken,
   type ShareRecord,
 } from "./store.ts";
 import { StreamingChunkReceiver, sendFileChunks, verifyBlobHash } from "./transfer.ts";
@@ -109,6 +112,8 @@ const RELAY_PEER_PREFIX = "relay:";
 /** How long sync waits before it believes or tries something again. */
 export const syncTimes = {
   deletionConfirmMs: DELETION_CONFIRM_MS,
+  hastyCountMs: HASTY_COUNT_MS,
+  shortLivedMs: SHORT_LIVED_MS,
   stoppedRetryMs: STOPPED_RETRY_MS,
   stoppedRetryMaxMs: STOPPED_RETRY_MAX_MS,
   /** How long somebody may take over the next piece of a file. */
@@ -131,6 +136,8 @@ interface HeldDeletions {
   question: number;
   from: PeerInfo;
   entries: Map<string, SyncEntry>;
+  /** The files the count began with, in the Trash already. */
+  trashed: readonly string[];
 }
 
 interface Session {
@@ -143,13 +150,18 @@ interface Session {
   peerById: Map<string, PeerInfo>;
   /** In the room, and not proven to be who they say. */
   unproven: UnprovenPeer[];
-  /** The versions each peer is known to have had (`hadKey`): it was given
-   *  them, or told of them itself. With how many changes of its own it had
-   *  made by then: only the ones after can be of that version. */
-  had: Map<string, number>;
+  /** Of each path, the versions that computers are known to have had
+   *  (`hadKey`): they were given them, or told of them themselves. With how many
+   *  changes of its own each had made by then: only the ones after can be of
+   *  that version. A deletion ends it, of earlier versions too: what is taken
+   *  back, or kept, is not what they had. */
+  had: Map<string, Map<string, number>>;
   /** Deletions told by a Yore that does not look twice, until they were. */
   hasty: Map<string, { remote: SyncEntry; from: PeerInfo }>;
   hastyTimer: ReturnType<typeof setTimeout> | null;
+  /** When a file came here that was made on such a Yore a moment before, by
+   *  path, the oldest first. */
+  made: Map<string, number>;
   problems: Map<string, ProblemReason>;
   held: HeldDeletions | null;
   /** The second look at files that are not there. */
@@ -376,6 +388,7 @@ function stopView(share: ShareRecord, session?: Session): { stopped?: ShareStop 
     return { stopped: { question, why, files, folders, known } };
   }
   if (!session?.held) return {};
+  const trashed = session.held.trashed.filter((path) => isGone(share, path)).length;
   return {
     stopped: {
       question: session.held.question,
@@ -383,9 +396,14 @@ function stopView(share: ShareRecord, session?: Session): { stopped?: ShareStop 
       files: [...session.held.entries.values()].filter((e) => e.type === "file").length,
       known: liveFiles(share, session.ignore),
       from: session.held.from.hostname,
+      ...(trashed ? { trashed } : {}),
     },
   };
 }
+
+/** Whether a file that went to the Trash has not come back. The mark of its
+ *  deletion says nothing: it is cleared away as soon as everybody has it. */
+const isGone = (share: ShareRecord, path: string): boolean => !shared(share, path);
 
 /** How many files the share is known to hold. */
 function liveFiles(share: ShareRecord, ignore: SyncIgnoreMatcher): number {
@@ -441,6 +459,8 @@ function peerClockKey(pubkey: string, deviceId?: string): string {
   }
   return pubkey;
 }
+
+const computer = ({ pubkey, deviceId }: PeerInfo): string => peerClockKey(pubkey, deviceId);
 
 function recordPeerClock(
   share: ShareRecord,
@@ -560,8 +580,7 @@ function me(): string {
   return current()?.signingPubkey ?? "";
 }
 
-const hadKey = (peer: PeerInfo, entry: Pick<SyncEntry, "path" | "hash">) =>
-  [peerClockKey(peer.pubkey, peer.deviceId), entry.hash, entry.path].join(" ");
+const hadKey = (peer: PeerInfo, { hash }: Pick<SyncEntry, "hash">) => `${computer(peer)} ${hash}`;
 
 /** What this desktop has at `rel`; null when the disk does not say. */
 async function versionHere(
@@ -614,7 +633,7 @@ function decide(
   remote: SyncEntry,
   peer: PeerInfo,
 ): MergeOp {
-  const had = ours ? session.had.get(hadKey(peer, ours)) : undefined;
+  const had = ours ? session.had.get(ours.path)?.get(hadKey(peer, ours)) : undefined;
   const op = decideMerge({
     ours,
     remote,
@@ -631,13 +650,33 @@ function decide(
 }
 
 function noteHad(session: Session, peer: PeerInfo, entry: Pick<SyncEntry, "path" | "hash">): void {
+  const of = session.had.get(entry.path) ?? new Map<string, number>();
+  session.had.set(entry.path, of);
   const key = hadKey(peer, entry);
-  if (!session.had.has(key)) session.had.set(key, propertyAt(peer.vectorClock, peer.pubkey) ?? 0);
+  if (!of.has(key)) of.set(key, propertyAt(peer.vectorClock, peer.pubkey) ?? 0);
+}
+
+/** Notes a file that is as new as it is here: the name was free, or of one that
+ *  came and went like it. What was there before is no less old for being
+ *  written anew. */
+function noteMade({ made }: Session, remote: SyncEntry, ours: SyncEntry | null): void {
+  const now = Date.now();
+  const since = now - syncTimes.shortLivedMs;
+  for (const [path, at] of made) {
+    if (at > since) break;
+    made.delete(path);
+  }
+  if (remote.type !== "file" || remote.deleted || remote.rev !== undefined) return;
+  if (remote.mtime <= since || (ours && !(ours.deleted && made.has(remote.path)))) return;
+  made.delete(remote.path);
+  made.set(remote.path, now);
 }
 
 /** Notes that this desktop now has what `remote` says. */
 function adopt(session: Session, remote: SyncEntry, ours: SyncEntry | null): void {
   const { share } = session;
+  noteMade(session, remote, ours);
+  if (remote.deleted) session.had.delete(remote.path);
   const same = ours !== null && versionOf(ours) === versionOf(remote);
   const rev = Math.max(remote.rev ?? 0, same ? (ours.rev ?? 0) : 0);
   const blobRef = remote.blobRef ?? (same ? ours.blobRef : undefined);
@@ -669,6 +708,13 @@ function insist(ours: SyncEntry, remote: SyncEntry): SyncEntry {
   return { ...rest, rev: Math.max(ours.rev ?? 1, remote.rev ?? 1) + 1 };
 }
 
+/** `ours` stays, whatever `remote`, its deletion, says: also when it says so
+ *  again. */
+function keep(session: Session, ours: SyncEntry, remote: SyncEntry): SyncEntry {
+  session.had.delete(ours.path);
+  return noteOwn(session, insist(ours, remote));
+}
+
 /** Whether the share's folder is still the one it was; else the share stops. */
 async function rootHolds(session: Session): Promise<boolean> {
   const { share } = session;
@@ -689,7 +735,6 @@ async function applyRemoteEntries(
   if (share.paused || peer.role === "read-only") return;
   if (!(await rootHolds(session))) return;
   const { held } = session;
-  const computer = ({ pubkey, deviceId }: PeerInfo) => peerClockKey(pubkey, deviceId);
   if (held && computer(held.from) === computer(peer)) {
     // Who had deleted them has them again: there is less to ask, or nothing.
     const { size } = held.entries;
@@ -896,7 +941,7 @@ async function applyRemoteDeletions(
     if (!here?.ours) continue;
     const op = decide(session, here.ours, remote, peer);
     if (op.op === "noop" && op.adopt) adopt(session, remote, here.ours);
-    if (op.op === "keep") told.push(noteOwn(session, insist(here.ours, remote)));
+    if (op.op === "keep") told.push(keep(session, here.ours, remote));
     if (op.op !== "delete-local") continue;
     if (hastyDeletion(remote)) session.hasty.set(remote.path, { remote, from: peer });
     else going.push({ remote, ours: here.ours });
@@ -914,7 +959,30 @@ async function applyRemoteDeletions(
   return told;
 }
 
-/** Takes the deletions that waited, or asks the user when they are many. */
+/** Notes the files of `gone` that are lost here, beside what `recent` says: one
+ *  that goes on under another name, or has its like, is not, nor is one that
+ *  was only made for a moment. */
+function noteHastyTaken(
+  { share, made }: Session,
+  recent: Readonly<Record<string, HastyTaken>>,
+  gone: readonly { ours: SyncEntry; from: PeerInfo }[],
+): void {
+  const here = new Set<string>();
+  for (const { type, hash, deleted } of Object.values(share.synced))
+    if (type === "file" && !deleted) here.add(hash);
+  const at = Date.now();
+  const since = at - syncTimes.shortLivedMs;
+  const taken = new Map(Object.entries(recent));
+  for (const { ours, from } of gone)
+    if (ours.type === "file" && !here.has(ours.hash) && !((made.get(ours.path) ?? 0) > since))
+      taken.set(ours.path, { from: computer(from), at });
+  if (taken.size) share.hastyTaken = Object.fromEntries(taken);
+  else delete share.hastyTaken;
+}
+
+/** Takes the deletions that waited, or asks the user when they are many: with
+ *  what the same computers had deleted here a while ago and is still gone, which
+ *  nobody was asked about. */
 async function takeHastyDeletions(session: Session): Promise<void> {
   if (!(await rootHolds(session))) return;
   const { share } = session;
@@ -927,16 +995,31 @@ async function takeHastyDeletions(session: Session): Promise<void> {
   }
   session.hasty.clear();
   const files = going.filter(({ ours }) => ours.type === "file").length;
+  const since = Date.now() - syncTimes.hastyCountMs;
+  const recent = Object.fromEntries(
+    Object.entries(share.hastyTaken ?? {}).filter(
+      ([path, { at }]) => at > since && isGone(share, path),
+    ),
+  );
+  const by = new Set(going.map(({ from }) => computer(from)));
+  const before = Object.keys(recent).filter((path) => by.has(recent[path]?.from ?? ""));
+  const known = liveFiles(share, session.ignore) + before.length;
   const first = going[0];
   if (
     first &&
-    (session.held || manyDeleted(files, liveFiles(share, session.ignore), DELETION_LIMITS))
+    (session.held || (files > 0 && manyDeleted(files + before.length, known, DELETION_LIMITS)))
   ) {
     const entries = new Map(session.held?.entries);
     for (const { remote } of going) entries.set(remote.path, remote);
-    session.held = { question: nextQuestion++, from: session.held?.from ?? first.from, entries };
+    session.held = {
+      question: nextQuestion++,
+      from: session.held?.from ?? first.from,
+      entries,
+      trashed: session.held?.trashed ?? before,
+    };
   } else {
     await trashAll(session, going);
+    noteHastyTaken(session, recent, going);
     await persist(share);
     publishSyncedPaths(session);
   }
@@ -1649,6 +1732,7 @@ async function confirmDeletions(session: Session): Promise<void> {
     return;
   }
   const told = noteDeletions(share, gone);
+  for (const entry of told) session.had.delete(entry.path);
   if (gone.includes(SYNC_IGNORE_FILE)) await takeList(session);
   await announce(session, told);
   if (back.length) await takeLocalChanges(session, back);
@@ -1905,6 +1989,8 @@ async function answerHeld(
   const held = session.held;
   if (held?.question !== question) return;
   session.held = null;
+  // What went before is not asked about again.
+  delete session.share.hastyTaken;
   const told: SyncEntry[] = [];
   const going: { remote: SyncEntry; ours: SyncEntry }[] = [];
   for (const remote of held.entries.values()) {
@@ -1913,8 +1999,7 @@ async function answerHeld(
     // What was changed here while the question stood stays.
     if (answer === "delete" && decide(session, ours, remote, held.from).op === "delete-local")
       going.push({ remote, ours });
-    else if (roleOf(session.share) === "read-write")
-      told.push(noteOwn(session, insist(ours, remote)));
+    else if (roleOf(session.share) === "read-write") told.push(keep(session, ours, remote));
   }
   await trashAll(session, going);
   await persist(session.share);
@@ -2232,6 +2317,7 @@ async function startSessionImpl(share: ShareRecord, answered?: Answered): Promis
     had: new Map(),
     hasty: new Map(),
     hastyTimer: null,
+    made: new Map(),
     problems,
     held: null,
     confirm: null,

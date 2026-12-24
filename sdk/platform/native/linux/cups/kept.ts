@@ -85,7 +85,7 @@ export function openKept(path: string) {
       try {
         held = now();
       } catch (error) {
-        throw new Error(`The list of your printers (${path}) cannot be read.`, { cause: error });
+        throw new Error(`Couldn’t read the list of your printers (${path}).`, { cause: error });
       }
       replaceFile(path, `${JSON.stringify(how(held), null, 2)}\n`);
     },

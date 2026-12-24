@@ -30,6 +30,7 @@ import { exportUserFsTransfer } from "../../../../sdk/system/files/internal/user
 import type { BroughtVersion } from "../../../../sdk/system/files/internal/real-file-versions.ts";
 import type { IdentityRecord } from "../../../../sdk/system/identity/internal/identity-storage.ts";
 import { sealIdentityTransfer } from "../../../../sdk/system/identity/internal/identity-transfer.ts";
+import { signProfileBundle } from "../../../../sdk/system/profile-migration/internal/bundle-signature.ts";
 import type { ProfileImportChoices } from "../../../../sdk/system/profile-migration.ts";
 import { openProfileArchive, type ProfileImportTo } from "./import.ts";
 
@@ -95,6 +96,7 @@ async function archive(
   settings: Readonly<Record<string, string>> = {},
   old: readonly { path: string; ts: number; body: string }[] = [],
   rows: Rows = {},
+  signer: Pick<IdentityRecord, "nostrPrivKey" | "nostrPubkey"> | null = THEIRS,
 ): Promise<string> {
   const records: UserRecord[] = [
     { id: "__root__", parentId: null, name: "", type: "folder", modifiedAt: 1 },
@@ -170,14 +172,19 @@ async function archive(
   };
   const path = join(root, "a.yoreprofile");
   const chunks: Uint8Array[] = [];
-  for await (const chunk of exportProfileBundle(header, {
+  const sections = {
     storage: () => once(JSON.stringify(storage)),
     identity: () => once(envelope),
     "user-fs": () => exportUserFsTransfer(inventory),
     "linux-disk": () => once(""),
     "local-media": () => once(""),
     "ndk-cache": () => once(""),
-  }))
+  };
+  for await (const chunk of exportProfileBundle(
+    header,
+    sections,
+    signer ? { sign: (bundle) => signProfileBundle(signer, bundle) } : {},
+  ))
     chunks.push(chunk);
   writeFileSync(path, Buffer.concat(chunks));
   return path;
@@ -231,6 +238,7 @@ function computer(over: Partial<ProfileImportTo> = {}) {
 const ALL: ProfileImportChoices = {
   passphrase: null,
   become: false,
+  letters: false,
   buddies: false,
   documents: true,
   apps: true,
@@ -541,7 +549,7 @@ test("what speaks for other people waits for proof that the archive is the user'
   expect(now).toHaveLength(Object.keys(OF_PEOPLE).length);
   expect(now.filter((at) => !at.startsWith("Documents/Yore Profile/Set Aside/"))).toEqual([]);
   expect(Object.values(kept()).flat()).toEqual([]);
-  expect(report.beside.join("\n")).toContain("speak for other people");
+  expect(report.beside.join("\n")).toContain("may not be yours");
   expect(report.left.join("\n")).toContain("Buddies: Eve evil (abababab…)");
 });
 
@@ -561,6 +569,112 @@ test("the user's own archive brings their letters, chats and posts, and nobody e
     "chirp/mine": ["a"],
     "beacon/mine": ["d"],
   });
+});
+
+test("an archive of an older Yore is nobody's proof, whatever its passphrase opens", async () => {
+  const { host, kept } = services();
+  const { to, identity } = computer({ services: host });
+  identity.now = THEIRS;
+  const opened = await openProfileArchive(await archive(OF_PEOPLE, {}, [], ROWS, null), to);
+  expect(opened.contents.signed).toBe("nobody");
+  const report = await opened.bring({ ...ALL, passphrase: PASSPHRASE });
+  expect(existsSync(join(home, ".local/share/yore/apps/mail/Inbox/a.json"))).toBe(false);
+  expect(Object.values(kept()).flat()).toEqual([]);
+  expect(report.beside.join("\n")).toContain("export the profile again");
+});
+
+test("the letters of one nobody signed come when its user says so, and nothing given to others", async () => {
+  const { host, kept } = services();
+  const { to, identity } = computer({ services: host });
+  const files = {
+    ...OF_PEOPLE,
+    "Library/mail/Outbox/b.json": "would be sent",
+    "Shared/plan.txt": "for others",
+    "node_modules/x/index.js": "code",
+    "notes.txt": "read by others",
+  };
+  const opened = await openProfileArchive(await archive(files, {}, [], ROWS, null), to);
+  const report = await opened.bring({
+    ...ALL,
+    passphrase: PASSPHRASE,
+    become: true,
+    letters: true,
+  });
+  expect(identity.now.nostrPubkey).toBe(THEIRS.nostrPubkey);
+  expect(read(".local/share/yore/apps/mail/Inbox/a.json")).toBe("a letter");
+  // Buddies see more of the user than others do: they are asked about.
+  expect(Object.fromEntries(Object.entries(kept()).filter(([, keys]) => keys.length > 0))).toEqual({
+    "chat/messages": ["m"],
+    "chirp/mine": ["a"],
+    "beacon/mine": ["d"],
+  });
+  const aside = "Documents/Yore Profile/Set Aside";
+  expect(read(`${aside}/Library/mail/Outbox/b.json`)).toBe("would be sent");
+  expect(read(`${aside}/Shared/plan.txt`)).toBe("for others");
+  expect(read(`${aside}/notes.txt`)).toBe("read by others");
+  expect(existsSync(join(home, "node_modules"))).toBe(false);
+  expect(report.brought.join("\n")).toContain("on this computer now");
+  expect(report.left.join("\n")).not.toContain("You are who you were");
+  expect(report.left.join("\n")).not.toContain("Chats and posts");
+});
+
+test("who already is its user can say so too", async () => {
+  const { to, identity } = computer();
+  identity.now = THEIRS;
+  const opened = await openProfileArchive(await archive(OF_PEOPLE, {}, [], ROWS, null), to);
+  await opened.bring({ ...ALL, passphrase: PASSPHRASE, letters: true });
+  expect(read(".local/share/yore/apps/mail/Inbox/a.json")).toBe("a letter");
+});
+
+test("saying so does nothing without the passphrase, without being its user, or where another signed", async () => {
+  const { host, kept } = services();
+  const { to } = computer({ services: host });
+  const unsigned = await openProfileArchive(await archive(OF_PEOPLE, {}, [], ROWS, null), to);
+  await unsigned.bring({ ...ALL, letters: true });
+  await unsigned.bring({ ...ALL, letters: true, passphrase: PASSPHRASE });
+  expect(unsigned.bring({ ...ALL, letters: true, passphrase: "another" })).rejects.toThrow();
+  const others = await openProfileArchive(await archive(OF_PEOPLE, {}, [], ROWS), to);
+  await others.bring({ ...ALL, letters: true, passphrase: PASSPHRASE });
+  expect(existsSync(join(home, ".local/share/yore/apps/mail/Inbox/a.json"))).toBe(false);
+  expect(Object.values(kept()).flat()).toEqual([]);
+});
+
+test("who becomes the user of one nobody signed is told one thing about who they are", async () => {
+  const { to } = computer();
+  const opened = await openProfileArchive(await archive({}, {}, [], {}, null), to);
+  const report = await opened.bring({ ...ALL, passphrase: PASSPHRASE, become: true });
+  expect(report.brought.join("\n")).toContain("on this computer now");
+  expect(report.left.join("\n")).not.toContain("You are who you were");
+});
+
+test("what the user signed is theirs without a passphrase", async () => {
+  const { to, identity } = computer();
+  identity.now = THEIRS;
+  const opened = await openProfileArchive(await archive(OF_PEOPLE), to);
+  expect(opened.contents.signed).toBe("user");
+  await opened.bring(ALL);
+  expect(read(".local/share/yore/apps/mail/Inbox/a.json")).toBe("a letter");
+});
+
+test("the user's keys in somebody else's archive open nothing", async () => {
+  const { to, identity } = computer();
+  identity.now = THEIRS;
+  // Whoever has the archive has its keys, encrypted, and can put them in one
+  // of their own.
+  const opened = await openProfileArchive(await archive(OF_PEOPLE, {}, [], ROWS, OURS), to);
+  expect(opened.contents.signed).toBe("other");
+  expect(opened.identity(PASSPHRASE)).rejects.toThrow("don’t match its signature");
+  expect(opened.bring({ ...ALL, passphrase: PASSPHRASE })).rejects.toThrow("its signature");
+  expect(everything()).toEqual({});
+});
+
+test("one whose signature is of something else is refused", async () => {
+  const { to } = computer();
+  const path = await archive({ "Documents/a.txt": "abc" });
+  const signed = readFileSync(path, "utf8");
+  const sig = /"sig":"([0-9a-f])/.exec(signed)?.[1] ?? "";
+  writeFileSync(path, signed.replace(`"sig":"${sig}`, `"sig":"${sig === "0" ? "1" : "0"}`));
+  expect(openProfileArchive(path, to)).rejects.toThrow("was changed after its export");
 });
 
 test("buddies come from anybody's archive when the user says so, and only they", async () => {
@@ -585,12 +699,12 @@ test("one that is cut off, changed or damaged brings nothing", async () => {
   const opened = await openProfileArchive(path, to);
   const whole = readFileSync(path);
   writeFileSync(path, whole.subarray(0, whole.length - 40));
-  expect(opened.bring(ALL)).rejects.toThrow("changed meanwhile");
-  expect(openProfileArchive(path, to)).rejects.toThrow("no whole profile archive");
+  expect(opened.bring(ALL)).rejects.toThrow("The profile changed");
+  expect(openProfileArchive(path, to)).rejects.toThrow("damaged or incomplete");
   const other = Buffer.from(whole);
   const at = other.indexOf("section-chunk") + 40;
   other[at] = other[at] === 65 ? 66 : 65;
   writeFileSync(path, other);
-  expect(openProfileArchive(path, to)).rejects.toThrow("no whole profile archive");
+  expect(openProfileArchive(path, to)).rejects.toThrow("damaged or incomplete");
   expect(everything()).toEqual({});
 });

@@ -1,5 +1,6 @@
-// Browser Cache API backend for "files"-kind packages (the FileStore dep
-// files-install.js consumes). Kept in its own module so files-install.js
+// Where "files"-kind packages are kept (the FileStore dep files-install.ts
+// consumes): the browser's Cache API here, a folder of the user's on Linux
+// (shell/platforms/linux-app/package-folder.ts). Kept in its own module so files-install.js
 // stays importable headless under `bun test` — the tests inject a fake
 // store and never touch `caches`.
 //
@@ -9,15 +10,15 @@
 // WebLLM requests, so its cache-first loader (ArtifactCache: match →
 // only fetch on a miss) hits every key and never goes to the network.
 
+import type { FileStore as PackageFiles, FilesStoreKind } from "./files-install.ts";
 import type { AdoptDisc, StageDisc } from "./staged-disc.ts";
 
-export interface FileStore {
+export interface FileStore extends PackageFiles {
+  /** What it is; the browser's cache when it does not say. Only packages made
+   *  for that kind are offered (`isForStore`, status.ts). */
+  readonly keeps?: FilesStoreKind;
   stageDisc?: StageDisc;
   adoptDisc?: AdoptDisc;
-  has: (scope: string, key: string) => Promise<boolean>;
-  put: (scope: string, key: string, blob: Blob) => Promise<void>;
-  read: (scope: string, key: string) => Promise<Blob | null>;
-  delete: (scope: string, key: string) => Promise<boolean>;
 }
 
 /** Why a host without a package file store refuses "files" packages. */
@@ -27,8 +28,8 @@ export const NO_FILE_STORE =
 let bound: FileStore | null = null;
 
 /** The host binds its store for "files" packages: the browser its Cache API
- *  (`shell/bootstrap-packages.ts`). The native desktop binds none — those
- *  packages feed WebLLM, which needs a browser — and reports them as
+ *  (`shell/bootstrap-packages.ts`). The Linux apps bind a
+ *  folder. The macOS desktop binds none and reports those packages as
  *  unavailable rather than reaching for a missing global. Returns the unbind. */
 export function bindPackageFileStore(store: FileStore): () => void {
   bound = store;

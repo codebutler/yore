@@ -81,17 +81,21 @@ function sharedMemory(bytes: number): {
   }
 }
 
-/** Why an engine that nobody told to has ended. */
+/** Why an engine that nobody told to has ended. `last` is what it printed as
+ *  it went, if anything. */
 export function engineTrouble(
   label: string,
   end: { readonly said: string; readonly code: number | null; readonly signal: string | null },
-  log: readonly string[],
+  last: string | null,
 ): string {
   if (end.said) return end.said;
-  const last = log.at(-1);
   const how = end.signal ? `crashed (${end.signal})` : `ended by itself (${String(end.code)})`;
   return `${label} ${how}${last ? `: ${last}` : ""}`;
 }
+
+/** What an engine printed longer than this before its end, in milliseconds, is
+ *  not why it ended. */
+const AS_IT_WENT = 1000;
 
 export function startEngine(launch: EngineLaunch): EngineProcess {
   const room = Math.ceil((launch.pixels * 4) / 4096) * 4096;
@@ -110,7 +114,7 @@ export function startEngine(launch: EngineLaunch): EngineProcess {
   let open = true;
   let asked = false;
   let said = "";
-  const log: string[] = [];
+  let printed = { text: "", at: 0 };
 
   const say = (kind: number, parts: readonly Uint8Array[]) => {
     if (!open || asked) return;
@@ -185,8 +189,7 @@ export function startEngine(launch: EngineLaunch): EngineProcess {
     for (const each of lines) {
       if (!each.trim()) continue;
       console.warn(`[${basename(launch.program)}]`, each);
-      log.push(each.trim());
-      if (log.length > 20) log.shift();
+      printed = { text: each.trim(), at: performance.now() };
     }
   });
   // It went; its end says so.
@@ -197,7 +200,8 @@ export function startEngine(launch: EngineLaunch): EngineProcess {
       if (!open) return;
       open = false;
       try {
-        launch.ended?.(asked ? null : engineTrouble(launch.label, { said, code, signal }, log));
+        const last = performance.now() - printed.at < AS_IT_WENT ? printed.text : null;
+        launch.ended?.(asked ? null : engineTrouble(launch.label, { said, code, signal }, last));
       } finally {
         resolve();
       }

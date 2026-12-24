@@ -1,0 +1,9 @@
+[Unit]
+Description=Has Yore look for files that changed
+Documentation=https://yore.computer/
+# There while the user wants to find files by what is in them.
+ConditionPathExists=%E/yore/search-in-files
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/busctl --user call computer.yore.Search /computer/yore/Search computer.yore.Search Look

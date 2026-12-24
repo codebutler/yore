@@ -34,7 +34,7 @@ import {
 } from "../../gui/toolkit.ts";
 import type { LinkParticipant } from "./internal/session-link.ts";
 
-const UNPROVEN_TIP = "Their computer did not prove that this name and key are theirs.";
+const UNPROVEN_TIP = "This may be somebody else.";
 
 /** One session's collab info window: open, toggle, hide, update, close. */
 export interface ShareInfo {
@@ -86,7 +86,7 @@ export function makeShareInfo({
   function renderHeading() {
     if (!headingEl) return;
     let text;
-    if (role === "host") text = "Anyone with the link can join while you’re collaborating.";
+    if (role === "host") text = "Anyone with the link can join.";
     else if (state === "connecting") text = "Connecting to the host…";
     else if (state === "disconnected") text = hostProblem || "Disconnected — the host left.";
     else text = hostName ? `Hosted by ${hostName} ✓` : "Connected.";

@@ -1,6 +1,6 @@
 import { environmentOf } from "../../../gui/environment.ts";
 import { hasWindowPresentation } from "./window-presentation-state.ts";
-import { noteWindowDeparture } from "./window-departures.ts";
+import { noteWindowDeparture, noteWindowLeaving } from "./window-departures.ts";
 import { desktopEnvironment } from "../../environment/internal/ui-environment.ts";
 // Window lifecycle policy. Native frame realization and animation live below
 // this module; this file decides which semantic operation applies to a Window.
@@ -180,12 +180,15 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
     // The canonical sheet: a question about ONE window's unsaved work, attached
     // to that window so every other window stays usable while it's up. (Off
     // screen — quitApp on a minimized window — openDialog falls back to modal.)
-    return confirmDialog(`"${win.label()}" has unsaved changes. Close anyway?`, {
-      parent: win,
-      title: "Unsaved changes",
-      okLabel: "Close",
-      cancelLabel: "Cancel",
-    });
+    return confirmDialog(
+      `Close without saving? Unsaved changes in “${win.label()}” will be lost.`,
+      {
+        parent: win,
+        title: "Unsaved Changes",
+        okLabel: "Close Without Saving",
+        cancelLabel: "Cancel",
+      },
+    );
   }
 
   function hideWindowGroup(value: Window, opts: { skipDirtyCheck?: boolean } = {}): void {
@@ -292,10 +295,12 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
     if (animating(win)) return Promise.resolve(false);
     const finish = async () => {
       const host = effects();
-      const release =
+      const capture =
         host.hostsEnabled() && !isMobile()
-          ? await host.prepareCloseCapture?.(effectMembers(clusterMembers(win)))
+          ? host.prepareCloseCapture?.(effectMembers(clusterMembers(win)))
           : undefined;
+      if (capture) noteWindowLeaving(win, capture);
+      const release = capture ? await capture : undefined;
       // Close actions (an app's onClose, a dialog's cancel, a guest's own
       // close) are semantic policy: prepareClose runs the one stored on the
       // Window, so every renderer honors them.

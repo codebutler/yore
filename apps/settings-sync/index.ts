@@ -44,7 +44,7 @@ export function create(context: AppFactoryContext) {
       const href = typeof url === "string" ? url : url instanceof URL ? url.href : null;
       if (!href) return;
       if (!URL.canParse(href) || !parseSyncJoinParams(new URL(href))) {
-        await alertDialog("This link is not an invite to a synced folder.", { title: "Sync" });
+        await alertDialog("This is not an invite link.", { title: "Sync" });
         return;
       }
       try {
@@ -52,7 +52,7 @@ export function create(context: AppFactoryContext) {
         await app.show();
       } catch (e) {
         console.warn("[settings-sync] openUrl failed:", e);
-        await alertDialog(failureText("The synced folder could not be joined.", e), {
+        await alertDialog(failureText("Couldn’t join the folder.", e), {
           title: "Sync",
         });
       }

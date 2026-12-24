@@ -73,7 +73,7 @@ const VOLATILE_APPS = new Set(["butler", "clock", "hearts", "solitaire"]);
 
 const VISUAL_KINDS = new Set(["game", "wallpaper", "saver"]);
 const REFUSAL_CODE = "ERR_SKIA_CAPABILITY_UNSUPPORTED";
-const REFUSAL_TITLE = "Can't show this window";
+const REFUSAL_TITLE = "Can’t Show Window";
 const LAUNCH_WAIT_MS = 20_000;
 
 /** The RNG seed a scene starts from: the same on every renderer, different

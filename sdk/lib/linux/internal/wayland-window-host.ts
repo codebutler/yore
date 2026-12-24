@@ -1,7 +1,7 @@
 import { joinWindowGroup, leaveWindowGroup } from "../../../system/windows/cluster.ts";
 import { environmentOf } from "../../../gui/environment.ts";
 import { mountWindow } from "../../../system/windows/mount.ts";
-import { Canvas, Surface, px, windowColor, type Window } from "../../../gui/toolkit.ts";
+import { Canvas, Color, Surface, px, windowColor, type Window } from "../../../gui/toolkit.ts";
 import {
   closeWindow,
   minimizeWindow,
@@ -287,8 +287,8 @@ function waylandWindowFor(appWindow: Window): WaylandWindow {
   return guest;
 }
 
-function layerView(z: number, input = true): WaylandPopupView {
-  const canvas = new Canvas().backing(1, 1).pixelated().wFull().hFull().noOutline();
+function layerView(z: number, input = true, covers = false): WaylandPopupView {
+  const canvas = new Canvas().backing(1, 1).pixelated().wFull().hFull().noOutline().opaque(covers);
   const surface = systemLayer(new Surface({ shadow: false }), z)
     .fixed()
     .pointerEvents(input ? null : "none")
@@ -298,6 +298,7 @@ function layerView(z: number, input = true): WaylandPopupView {
     .h(1)
     .child(canvas)
     .open(desktopEnvironment());
+  if (covers) surface.background(Color.hex("#000000"));
   let blit: CanvasBlitTarget | null = null;
   let width = 1,
     height = 1;
@@ -362,6 +363,7 @@ export function onRolledUpChange(win: Window, fn: () => void): () => void {
 export const waylandWindowHost: WaylandWindowHost = {
   presentationFrame: (callback) => desktopEnvironment().services.scheduler.frame(callback),
   isPresented: (frame) => windowPresented(windowOf(frame)),
+  rootOf: (frame) => windowSystem(windowOf(frame)).frameId(),
   isFrontmostAt: (frame, x, y) =>
     frontmostWindowAt(x, y) === String(windowSystem(windowOf(frame)).frameId()),
   onPresentationChange(frame, fn) {
@@ -420,6 +422,8 @@ export const waylandWindowHost: WaylandWindowHost = {
       // Only its program closes it: a press beside it is no answer to it.
       ...(under ? { sheet: under, noClose: true } : {}),
       prepare(appWindow) {
+        // Before it is placed: whether it can be maximized comes from them.
+        if (options.limits) appWindow.appearance({ contentSizeLimits: options.limits });
         if (!sheet) return;
         appWindow.appearance(look);
         mounted = { window: waylandWindowFor(appWindow), surface };
@@ -451,7 +455,7 @@ export const waylandWindowHost: WaylandWindowHost = {
     busEmit(TOPIC_WINDOWS_CHANGED);
   },
   mountPopup: ({ stack }) => layerView(Math.min(POPUP_Z + stack, Z_LAYERS.modal - 1)),
-  mountLayer: ({ z, input }) => layerView(z, input),
+  mountLayer: ({ z, input, covers }) => layerView(z, input, covers),
   maximize: (frame) => {
     maximizeWindow(windowOf(frame));
   },

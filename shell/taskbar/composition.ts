@@ -14,45 +14,14 @@ import {
   percent,
   px,
 } from "../../sdk/gui/toolkit.ts";
-import { onScreensChange, primaryScreen, screens } from "../../sdk/platform/screens.ts";
-import { viewport } from "../../sdk/platform/viewport.ts";
+import { onScreensChange } from "../../sdk/platform/screens.ts";
 import { signal } from "../../sdk/std/signal.ts";
+import { NO_INSET, primaryInset } from "./primary-inset.ts";
 import { createTaskbarSurface, MOBILE_TASKBAR_HEIGHT } from "./surface.ts";
 import { taskbarButton } from "./keyboard-button.ts";
 import type { UiEnvironment } from "../../sdk/platform/ui-environment.ts";
 import type { ReadSignal, Dispose } from "../../sdk/std/signal.ts";
 import { widgetKernel } from "../../sdk/gui/internal/widget-kernel-access.ts";
-/** How far the bar's screen is from each side of the desktop, and its size
- *  where the desktop is larger. */
-interface ScreenInset {
-  readonly top: number;
-  readonly right: number;
-  readonly bottom: number;
-  readonly left: number;
-  readonly width: number | null;
-  readonly height: number | null;
-}
-const NO_INSET: ScreenInset = {
-  top: 0,
-  right: 0,
-  bottom: 0,
-  left: 0,
-  width: null,
-  height: null,
-};
-function primaryInset(): ScreenInset {
-  if (screens().length < 2) return NO_INSET;
-  const { left, top, width, height } = primaryScreen();
-  const all = viewport();
-  return {
-    top,
-    right: all.width - left - width,
-    bottom: all.height - top - height,
-    left,
-    width,
-    height,
-  };
-}
 
 export interface TaskbarDependencies {
   desktopEnvironment: () => UiEnvironment;

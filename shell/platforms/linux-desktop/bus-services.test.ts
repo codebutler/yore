@@ -9,6 +9,7 @@ import {
   type DBusConnection,
 } from "../../../sdk/platform/native/linux/dbus/connection.ts";
 import { Variant, type DBusValue } from "../../../sdk/platform/native/linux/dbus/wire.ts";
+import { pngDataUrlFromRgba } from "../../../sdk/platform/pixels-png.ts";
 import { menuRows } from "../../../sdk/gui/internal/menu-tree.ts";
 import { Menu } from "../../../sdk/gui/toolkit.ts";
 import type { notifyGuest } from "../../../sdk/system/notify/internal/guest.ts";
@@ -52,6 +53,8 @@ test("an icon's picture is the one nearest the size it is drawn at", () => {
     new Uint8ClampedArray([20, 30, 40, 10]),
   );
   expect(pickPixmap([[9, 9, new Uint8Array(3)]])).toBeNull();
+  expect(pickPixmap([[5000, 1, new Uint8Array(20_000)]])).toBeNull();
+  expect(pickPixmap([[512, 512, new Uint8Array(512 * 512 * 4)]])?.width).toBe(128);
   expect(itemAddress("/org/x/Item", ":1.4")).toEqual({ name: ":1.4", path: "/org/x/Item" });
   expect(itemAddress("org.x", ":1.4")).toEqual({ name: "org.x", path: "/StatusNotifierItem" });
 });
@@ -143,8 +146,8 @@ test("a program's notice is shown, replaced, answered and closed", async () => {
   const { shown, show } = noticeBoard();
   const stop = await serveNotifications(await bus(), {
     activationToken: () => "token",
+    pictures: { ofProgram: () => null, named: () => Promise.resolve(null) },
     nameOf: () => "",
-    programOf: () => null,
     shows: () => true,
     log: createNoticeLog(),
     show,
@@ -179,8 +182,8 @@ test("what is not shown is kept to read later, and whoever waits hears that it i
   let settings = { quiet: true, muted: {} };
   const stop = await serveNotifications(await bus(), {
     activationToken: () => "token",
+    pictures: { ofProgram: () => null, named: () => Promise.resolve(null) },
     nameOf: () => "Mailer",
-    programOf: () => null,
     shows: (program, urgent) => showsNotice(settings, program, urgent),
     log,
     show,
@@ -309,6 +312,10 @@ test("a symbolic icon is a shape for the tray's colour, any other a picture", as
   });
   expect(await read("/i/go-next-symbolic-rtl.svg")).toHaveProperty("mask");
   expect(await read("/i/symbolic/input-keyboard.svg")).toEqual({ pixels });
+  // One of the desktop's own making, not the file's bytes.
+  expect(await read("/i/go-next-symbolic.png")).toEqual({
+    mask: pngDataUrlFromRgba(1, 1, pixels.data),
+  });
 });
 
 test("values of a foreign item's tooltip are plain text", async () => {

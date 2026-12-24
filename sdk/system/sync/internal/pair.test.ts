@@ -14,11 +14,13 @@ import {
   stat,
   symlink,
   truncate,
+  utimes,
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import type { SyncEntry } from "./protocol.ts";
+import { stopWords } from "./stop-words.ts";
 import type { ShareRecord } from "./store.ts";
 import type { statusProp } from "./status.ts";
 
@@ -29,6 +31,7 @@ const QUIET_MS = 450;
 /** The second look at a deletion: as the fixture has it, and not by itself. */
 const SOON = { deletionConfirmMs: 250 };
 const NOT_YET = { deletionConfirmMs: 60_000 };
+const DAY_MS = 24 * 60 * 60_000;
 
 interface Said {
   id?: number;
@@ -1005,6 +1008,178 @@ test(
     await pair.rest();
     expect(await a.files()).toEqual(files);
     expect(await stopOf(a)).toMatchObject({ why: "many", files: 24, known: 30, from: "Laptop" });
+  },
+  LIMIT,
+);
+
+test.each([
+  ["within an hour is counted together, over a restart too", {}, true, 0],
+  ["and whose marks are cleared away since, is counted too", {}, true, 31 * DAY_MS],
+  ["longer ago is not", { hastyCountMs: 0 }, false, 0],
+] as const)(
+  "what an older Yore had deleted: %s",
+  async (_when, times, asks, ago) => {
+    const files = many(30);
+    const pair = await together(files);
+    const { a, b } = pair;
+    const hello = await b.ask("hello");
+    // The test speaks for the other one.
+    pair.connected = false;
+    await a.ask("times", { times });
+    const share = await a.share();
+    const entries = Object.values(share.synced)
+      .map(({ rev: _, past: __, ...rest }) => rest)
+      .sort((x, y) => (x.path < y.path ? -1 : 1));
+    const names = Object.keys(files);
+    for (let part = 0; part < 3; part++) {
+      const gone = entries
+        .slice(part * 8, part * 8 + 8)
+        .map((entry) => ({ ...entry, deletedAt: Date.now() - ago }))
+        .map((entry) => ({ ...entry, deleted: true, peer: "b", seq: 9 }));
+      if (part === 2) {
+        await a.ask("stop");
+        await a.ask("start");
+        await a.ask("meet", { hello });
+        await pair.rest();
+        // A mark that is a month old goes by itself.
+        if (ago) expect(Object.keys((await a.share()).synced).sort()).toEqual(names.slice(16));
+      }
+      await a.asOneDeletion(() => a.ask("wire", { kind: "chg", payload: told(share, gone) }));
+      await pair.rest();
+      const left = part === 2 && asks ? 16 : part * 8 + 8;
+      expect(Object.keys(await a.files())).toEqual(names.slice(left));
+    }
+    const stop = await stopOf(a);
+    if (!asks) {
+      expect(stop).toBeUndefined();
+      return;
+    }
+    expect(stop).toMatchObject({
+      why: "many",
+      files: 8,
+      known: 14,
+      from: "Laptop",
+      trashed: 16,
+    });
+    expect(stop && stopWords(stop).text).toBe(
+      "Laptop deleted 8 of 14 files. They are still here. 16 more are in the Trash already.",
+    );
+    await a.ask("answer", { answer: "keep", question: stop?.question });
+    await pair.rest();
+    expect(Object.keys(await a.files())).toEqual(names.slice(16));
+    // It was asked: the count begins anew.
+    expect((await a.share()).hastyTaken).toBeUndefined();
+  },
+  LIMIT,
+);
+
+test(
+  "files an older Yore had only just got count, and the question follows what is taken back",
+  async () => {
+    const pair = await together(many(12));
+    const { a, b } = pair;
+    b.outgoing = older;
+    // They are there for longer than a moment.
+    await a.ask("times", { times: { shortLivedMs: 0 } });
+    const photos = Array.from({ length: 24 }, (_, n) => `p${String(n).padStart(2, "0")}.jpg`);
+    for (const name of photos) await b.write(name, `photo ${name}`);
+    await pair.rest();
+    for (let part = 0; part < 3; part++) {
+      expect(await stopOf(a)).toBeUndefined();
+      await b.asOneDeletion(async () => {
+        for (const name of photos.slice(part * 8, part * 8 + 8)) await b.remove(name);
+      });
+      await pair.rest();
+    }
+    expect(await stopOf(a)).toMatchObject({ why: "many", files: 8, known: 20, trashed: 16 });
+    for (const name of photos.slice(0, 2)) await a.write(name, `photo ${name}`);
+    await pair.rest();
+    expect(await stopOf(a)).toMatchObject({ files: 8, known: 22, trashed: 14 });
+  },
+  LIMIT,
+);
+
+test(
+  "a file that is taken back and deleted again counts, and not twice",
+  async () => {
+    const files = many(30);
+    const pair = await together(files);
+    const { a, b } = pair;
+    b.outgoing = older;
+    const some = Object.entries(files).slice(0, 12);
+    for (let n = 0; n < 2; n++) {
+      await b.asOneDeletion(async () => {
+        for (const [name] of some) await b.remove(name);
+      });
+      await pair.rest();
+      expect(await stopOf(a)).toBeUndefined();
+      expect(Object.keys(await a.files())).toHaveLength(18);
+      expect(Object.keys((await a.share()).hastyTaken ?? {})).toHaveLength(12);
+      if (n === 0) for (const [name, text] of some) await a.write(name, text);
+      await pair.rest();
+    }
+    await b.asOneDeletion(async () => {
+      for (const [name] of Object.entries(files).slice(12, 20)) await b.remove(name);
+    });
+    await pair.rest();
+    expect(await stopOf(a)).toMatchObject({ why: "many", files: 8, trashed: 12 });
+  },
+  LIMIT,
+);
+
+test.each([
+  ["a file that is taken back as old as it was", "Dear all"],
+  ["an earlier text that is put back", "Dear all, two"],
+])(
+  "%s does not go by the deletion told before",
+  async (_what, last) => {
+    const pair = await together({ ...letter, "Other.txt": "x" });
+    const { a, b } = pair;
+    let deletion: Record<string, unknown> | undefined;
+    b.outgoing = (kind, payload) => {
+      const shown = older(kind, payload);
+      if (kind === "chg") deletion = shown;
+      return shown;
+    };
+    await a.write("Letter.txt", last);
+    await pair.rest();
+    await b.asOneDeletion(() => b.remove("Letter.txt"));
+    await pair.rest();
+    expect(await a.files()).toEqual({ "Other.txt": "x" });
+    // It is told of again before Laptop hears that the file is back.
+    a.outgoing = () => null;
+    await writeFile(join(a.root, "Letter.txt"), "Dear all");
+    await utimes(join(a.root, "Letter.txt"), new Date(2020, 0, 1), new Date(2020, 0, 1));
+    await a.ask("changed", { paths: ["Letter.txt"] });
+    await a.ask("looked");
+    await a.ask("wire", { kind: "chg", payload: deletion });
+    await pair.rest();
+    expect(await a.files()).toEqual({ ...letter, "Other.txt": "x" });
+  },
+  LIMIT,
+);
+
+test(
+  "files that an older Yore makes and deletes again at once are not counted together",
+  async () => {
+    const files = many(12);
+    const pair = await together(files);
+    const { a, b } = pair;
+    b.outgoing = older;
+    // Under other names, and under the same once more.
+    for (const names of ["a", "b", "b"]) {
+      const made = Array.from({ length: 8 }, (_, n) => `${names}${String(n)}.tmp`);
+      for (const name of made) await b.write(name, `${name} ${String(Math.random())}`);
+      await pair.rest();
+      expect(Object.keys(await a.files())).toHaveLength(20);
+      await b.asOneDeletion(async () => {
+        for (const name of made) await b.remove(name);
+      });
+      await pair.rest();
+      expect(await stopOf(a)).toBeUndefined();
+      expect(await a.files()).toEqual(files);
+    }
+    expect((await a.share()).hastyTaken).toBeUndefined();
   },
   LIMIT,
 );

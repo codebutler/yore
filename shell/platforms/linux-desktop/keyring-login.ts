@@ -24,7 +24,8 @@ export interface KeyringLogin {
    *  when that is not known. */
   readonly gavePassword: boolean | null;
   readonly secrets: Pick<SecretService, "unlockWith" | "changeWith" | "lock">;
-  readonly ask: (question: SecretQuestion) => Promise<SecretAnswer | null>;
+  /** `whileLocked`: the question goes, unanswered, once the keyring is open. */
+  readonly ask: (question: SecretQuestion, whileLocked: boolean) => Promise<SecretAnswer | null>;
   /** Whether that is the user's login password, and what the system says. */
   checkLogin(password: Uint8Array): Promise<{ right: boolean; message?: string }>;
   /** Tells the user what did not work. */
@@ -47,32 +48,54 @@ const question = (
 });
 
 const UNLOCK = question({
-  title: "Unlock Your Passwords",
-  message: "The passwords your programs saved are locked",
-  description:
-    "Logging in did not unlock them. Without the password now, a program asks for it when it needs one of them.",
+  title: "Unlock Saved Passwords",
+  message: "Enter your login password to unlock your saved passwords.",
+  description: "",
   continueLabel: "Unlock",
   cancelLabel: "Not Now",
 });
 const OLD: SecretQuestion = {
   ...UNLOCK,
-  message: "Your login password does not open the password keyring",
-  description:
-    "If your login password was changed, the keyring still has the old one. Type the old one to unlock the passwords your programs saved.",
+  message: "Enter the old password of your saved passwords.",
+  description: "Usually it is the login password you had before.",
 };
 const EITHER: SecretQuestion = {
   ...UNLOCK,
-  description:
-    "Logging in did not unlock them. If your login password was changed, the keyring still has the old one: type that.",
+  description: "If you changed it, enter the old one.",
 };
 const RENEW = question({
-  title: "Use Your Login Password",
-  message: "The keyring is unlocked. Give it your login password?",
-  description:
-    "Then logging in unlocks it again, and the old password no longer does. Type the password you log in with now.",
-  continueLabel: "Change",
-  cancelLabel: "Keep the Old One",
+  title: "Update Password",
+  message: "Use your login password for your saved passwords too?",
+  description: "Enter the password you log in with now.",
+  continueLabel: "Update",
+  cancelLabel: "Not Now",
 });
+
+/** Shows a question about a locked keyring until it is answered, or the keyring
+ *  was opened by another way: the screen's password opens it too. `show` has to
+ *  answer once it is gone. */
+export async function whileLocked<T>(
+  isLocked: () => Promise<boolean>,
+  show: (gone: AbortSignal) => Promise<T>,
+  lookMs = 2000,
+): Promise<T> {
+  const gone = new AbortController();
+  // Looked for: not every keeper tells that the system's login opened it.
+  const looks = setInterval(() => {
+    isLocked().then(
+      (locked) => {
+        if (!locked) gone.abort();
+      },
+      // One that does not answer is not open.
+      () => {},
+    );
+  }, lookMs);
+  try {
+    return await show(gone.signal);
+  } finally {
+    clearInterval(looks);
+  }
+}
 
 /** Asks until an answer is right or the user says no; the right one. */
 async function untilRight(
@@ -82,7 +105,7 @@ async function untilRight(
 ): Promise<Uint8Array | null> {
   let warning = "";
   for (;;) {
-    const answer = await ask({ ...asked, warning });
+    const answer = await ask({ ...asked, warning }, asked !== RENEW);
     if (!answer) return null;
     warning = await problem(answer.password);
     if (!warning) return answer.password;
@@ -103,10 +126,11 @@ export async function askAtLogin(login: KeyringLogin): Promise<Uint8Array | null
     from = await untilRight(ask, first, async (password) =>
       (await secrets.unlockWith(keyring, path, password))
         ? ""
-        : "That is not the keyring’s password.",
+        : "Wrong password. If you changed your login password, enter the old one.",
     );
   } catch (error) {
-    tell(`The password keyring could not be unlocked. ${reasonOf(error)}`);
+    console.warn("[keyring] it was not unlocked:", reasonOf(error));
+    tell("Couldn’t unlock your saved passwords. Try again in Settings ▸ Secrets.");
     return null;
   }
   if (!from || gavePassword === false) return from;

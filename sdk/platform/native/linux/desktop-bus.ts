@@ -25,18 +25,22 @@ export async function senderPid(bus: DBusConnection, sender: string | undefined)
   return number(pid);
 }
 
-/** The process of the desktop; 0 on another. */
-export async function desktopPid(bus: DBusConnection): Promise<number> {
+/** Whether a service runs. (Asking the service itself may start it.) */
+export async function isOnBus(bus: DBusConnection, name: string): Promise<boolean> {
   const [there] = await bus.call({
     destination: "org.freedesktop.DBus",
     path: "/org/freedesktop/DBus",
     interface: "org.freedesktop.DBus",
     member: "NameHasOwner",
     signature: "s",
-    body: [DESKTOP_BUS],
+    body: [name],
   });
-  return there === true ? senderPid(bus, DESKTOP_BUS) : 0;
+  return there === true;
 }
+
+/** The process of the desktop; 0 on another. */
+export const desktopPid = async (bus: DBusConnection): Promise<number> =>
+  (await isOnBus(bus, DESKTOP_BUS)) ? senderPid(bus, DESKTOP_BUS) : 0;
 
 /** A token for a program about to be started; "" when this program is not the
  *  one the user is in, or the desktop is another. */
@@ -58,6 +62,7 @@ export async function requestActivationToken(bus: DBusConnection): Promise<strin
 export async function askDesktop(
   bus: DBusConnection,
   member:
+    | "AskPermission"
     | "ClaimVisit"
     | "ForgetCopied"
     | "GroupWindow"

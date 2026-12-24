@@ -12,6 +12,7 @@ import {
 import { PAGE_VOCABULARY } from "../rich-page-vocabulary.ts";
 import { admittedArtElement, admittedElement } from "../rich-text-admission.ts";
 import { resolveRichTreePoint } from "../rich-text-selection.ts";
+import { sameRichNode, sameRichTree } from "../rich-text-same.ts";
 import type {
   RichTextTreeNode,
   RichTextTreePoint,
@@ -221,14 +222,60 @@ function setDocumentAttributes(element: Element, node: RichTextTreeNode): void {
   });
 }
 
+/** How many places away a child that stays is looked for. */
+const NEIGHBOURS = 8;
+
+/** The projection a host shows, as the next one reads it. */
+export interface ShownRichText {
+  readonly root: RichTextTreeNode;
+  nodeFor(source: RichTextTreeNode): Node | undefined;
+  /** What is shown of a text in a paragraph that is cut; undefined for all of it. */
+  excerptOf(source: RichTextTreeNode): string | undefined;
+  isCut(source: RichTextTreeNode): boolean;
+}
+
+/** Say on a paragraph that only its beginning is shown, or that all of it is. */
+function markCut(element: Element, isCut: boolean): void {
+  if (isCut) element.setAttribute("data-yore-rich-capacity", richParagraphCapacityNotice());
+  else element.removeAttribute("data-yore-rich-capacity");
+}
+
+/** Make `children` what `parent` holds. Those it has already are in this order
+ * and stay where they are; what comes in goes between them. */
+function arrange(parent: Node, children: readonly Node[]): void {
+  const staying = new Set(children);
+  let at = parent.firstChild;
+  const dropUntilStaying = () => {
+    while (at && !staying.has(at)) {
+      const next: ChildNode | null = at.nextSibling;
+      parent.removeChild(at);
+      at = next;
+    }
+  };
+  for (const child of children) {
+    dropUntilStaying();
+    if (child === at) at = at.nextSibling;
+    else parent.insertBefore(child, at);
+  }
+  dropUntilStaying();
+}
+
 /** Prepare the worker's admitted tree without parsing HTML or modifying the
  * mounted host. The caller installs the fragment only if its owner/revision is
  * still current. Cancellation preserves its original reason. Large trees yield
- * between batches; a single DOM operation is not a hard frame-time guarantee. */
+ * between batches; a single DOM operation is not a hard frame-time guarantee.
+ *
+ * Over the projection its host shows (`shown`) only what differs is made:
+ * paragraphs that stay keep their elements, and one with other text keeps its
+ * element and gets the text. Installing it is the only change to the host. */
 export async function buildRichTextProjection(
   document: Document,
   root: RichTextTreeNode,
-  options: { readonly signal?: AbortSignal; readonly yieldTask?: () => Promise<void> } = {},
+  options: {
+    readonly signal?: AbortSignal;
+    readonly yieldTask?: () => Promise<void>;
+    readonly shown?: ShownRichText;
+  } = {},
 ) {
   const check = () => {
     if (options.signal?.aborted) throw options.signal.reason;
@@ -246,13 +293,81 @@ export async function buildRichTextProjection(
       started = performance.now();
     }
   };
+  // What stays: each node of the tree beside the one whose place it takes. A
+  // whole paragraph that stays is neither measured nor made again.
+  const { shown } = options;
+  const staying = new WeakMap<
+    RichTextTreeNode,
+    { readonly was: RichTextTreeNode; readonly isWhole: boolean }
+  >();
+  const isBlock = (node: RichTextTreeNode) =>
+    node.nodeType === 1 && node.namespace === htmlNamespace && BLOCK_TAGS.has(node.tagName ?? "");
+  const comparing: [RichTextTreeNode, RichTextTreeNode][] = shown ? [[shown.root, root]] : [];
+  while (comparing.length) {
+    const pair = comparing.pop();
+    if (!pair) break;
+    const was = pair[0].childNodes,
+      now = pair[1].childNodes;
+    // Returns whether the two are the same, and then takes the one for the other.
+    const stays = (before: RichTextTreeNode, after: RichTextTreeNode): boolean => {
+      if (!sameRichTree(before, after)) return false;
+      // Text beside a paragraph's other text is cut together with it: only a
+      // paragraph is known to be shown as before.
+      const isWhole = isBlock(after);
+      staying.set(after, { was: before, isWhole });
+      if (!isWhole) comparing.push([before, after]);
+      return true;
+    };
+    // The ends first: what comes in or goes between them may be long.
+    let wasEnd = was.length,
+      nowEnd = now.length;
+    while (
+      wasEnd > 0 &&
+      nowEnd > 0 &&
+      stays(requiredAt(was, wasEnd - 1, "Shown child"), requiredAt(now, nowEnd - 1, "Rich child"))
+    ) {
+      wasEnd--;
+      nowEnd--;
+      await yieldIfNeeded();
+    }
+    let from = 0,
+      to = 0;
+    while (from < wasEnd && to < nowEnd) {
+      const before = requiredAt(was, from, "Shown child"),
+        after = requiredAt(now, to, "Rich child");
+      await yieldIfNeeded();
+      if (stays(before, after)) {
+        from++;
+        to++;
+        continue;
+      }
+      // One that went, or one that came in, puts the others beside a neighbour.
+      let gone = 0,
+        came = 0;
+      for (let by = 1; by <= NEIGHBOURS && !gone && !came; by++) {
+        const later = from + by < wasEnd ? was[from + by] : undefined;
+        const next = to + by < nowEnd ? now[to + by] : undefined;
+        if (next && sameRichTree(before, next)) came = by;
+        else if (later && sameRichTree(later, after)) gone = by;
+      }
+      if (gone || came) {
+        from += gone;
+        to += came;
+        continue;
+      }
+      from++;
+      to++;
+      if (before.templateContent || after.templateContent || !sameRichNode(before, after)) continue;
+      if (after.nodeType === 1) comparing.push([before, after]);
+      else if (after.nodeType !== 3) continue;
+      staying.set(after, { was: before, isWhole: false });
+    }
+  }
   // Measure each inline paragraph from the admitted tree without copying its
   // text. A paragraph can span many inline nodes; limiting individual text
   // nodes would still let a single long paragraph reach browser layout.
   const cappedText = new WeakMap<RichTextTreeNode, { remaining: number }>();
   const cappedBlocks = new WeakSet<RichTextTreeNode>();
-  const isBlock = (node: RichTextTreeNode) =>
-    node.nodeType === 1 && node.namespace === htmlNamespace && BLOCK_TAGS.has(node.tagName ?? "");
   type Paragraph = {
     block: RichTextTreeNode;
     length: number;
@@ -294,6 +409,7 @@ export async function buildRichTextProjection(
       measuring.pop();
     } else if (isBlock(child)) {
       closeParagraph(frame.paragraph);
+      if (staying.get(child)?.isWhole) continue;
       measuring.push({
         node: child,
         index: 0,
@@ -332,34 +448,109 @@ export async function buildRichTextProjection(
   const cappedNodes: { source: RichTextTreeNode; target: Text }[] = [];
   const capacityElements: { source: RichTextTreeNode; target: Element }[] = [];
   let cappedParagraphCount = 0;
-  nodes.set(root, fragment);
-  const stack: { source: RichTextTreeNode; target: Node; index: number }[] = [
-    { source: root, target: fragment, index: 0 },
+  const mounted = shown?.nodeFor(shown.root);
+  if (shown && !mounted) throw new Error("Rich projection has nothing shown to go on from");
+  nodes.set(root, mounted ?? fragment);
+  // What installing does to nodes that are shown now.
+  const arranged: { target: Node; children: Node[] }[] = [];
+  const retexted: { target: Text; data: string }[] = [];
+  const recut: { target: Element; isCut: boolean }[] = [];
+  type Frame = {
+    source: RichTextTreeNode;
+    target: Node;
+    index: number;
+    /** Of a node that is shown now: what it will hold. */
+    children: Node[] | null;
+  };
+  const stack: Frame[] = [
+    { source: root, target: mounted ?? fragment, index: 0, children: mounted ? [] : null },
   ];
+  const own = (frame: Frame, source: RichTextTreeNode, target: Node) => {
+    nodes.set(source, target);
+    sources.set(target, source);
+    parents.set(source, { parent: frame.source, index: frame.index - 1 });
+  };
+  const noteCapacity = (source: RichTextTreeNode, target: Element) => {
+    if (
+      propertyAt(source.attributes, "data-yore-rich-capacity") !== undefined ||
+      cappedBlocks.has(source)
+    )
+      capacityElements.push({ source, target });
+    if (cappedBlocks.has(source)) cappedParagraphCount++;
+  };
   while (stack.length) {
     check();
     const frame = requiredAt(stack, stack.length - 1, "Rich projection frame");
     const source = itemAt(frame.source.childNodes, frame.index++);
     if (!source) {
+      if (frame.children) arranged.push({ target: frame.target, children: frame.children });
       stack.pop();
       continue;
     }
+    const stay = staying.get(source);
+    const kept = stay && shown ? shown.nodeFor(stay.was) : undefined;
     let target: Node;
+    if (stay && shown && kept && source.nodeType !== 3) {
+      target = kept;
+      own(frame, source, target);
+      frame.children?.push(target);
+      if (stay.isWhole) {
+        // Nothing in it changes: only the tree its nodes stand for is another.
+        const same: [RichTextTreeNode, RichTextTreeNode][] = [[stay.was, source]];
+        while (same.length) {
+          const pair = same.pop();
+          if (!pair) break;
+          const [was, now] = pair;
+          const node = shown.nodeFor(was);
+          if (!node) throw new Error("Rich projection lost a node it shows");
+          if (now !== source) {
+            nodes.set(now, node);
+            sources.set(node, now);
+          }
+          const excerpt = shown.excerptOf(was);
+          if (excerpt !== undefined) {
+            cappedText.set(now, { remaining: 0 });
+            displayedText.set(now, excerpt);
+            cappedNodes.push({ source: now, target: node as Text });
+          }
+          if (node.nodeType === 1) {
+            if (shown.isCut(was)) cappedBlocks.add(now);
+            noteCapacity(now, node as Element);
+            for (const [index, child] of now.childNodes.entries()) {
+              parents.set(child, { parent: now, index });
+              same.push([requiredAt(was.childNodes, index, "Shown child"), child]);
+            }
+          }
+          await yieldIfNeeded();
+        }
+      } else if (target.nodeType === 1) {
+        const element = target as Element;
+        noteCapacity(source, element);
+        if (shown.isCut(stay.was) !== cappedBlocks.has(source))
+          recut.push({ target: element, isCut: cappedBlocks.has(source) });
+        stack.push({ source, target, index: 0, children: [] });
+      }
+      await yieldIfNeeded();
+      continue;
+    }
     if (source.nodeType === 3) {
       const cap = cappedText.get(source);
       const data = source.data ?? "";
       const take = cap ? Math.min(data.length, cap.remaining) : data.length;
-      let shown = cap ? data.slice(0, take) : data;
+      let excerpt = cap ? data.slice(0, take) : data;
       if (cap) {
         // A UTF-16 excerpt must not end between a surrogate pair, including
         // a pair split across two adjacent admitted text nodes.
-        if (take === cap.remaining && /[\uD800-\uDBFF]$/u.test(shown)) {
-          shown = shown.slice(0, -1);
+        if (take === cap.remaining && /[\uD800-\uDBFF]$/u.test(excerpt)) {
+          excerpt = excerpt.slice(0, -1);
           cap.remaining = 0;
-        } else cap.remaining -= shown.length;
-        displayedText.set(source, shown);
+        } else cap.remaining -= excerpt.length;
+        displayedText.set(source, excerpt);
       }
-      target = document.createTextNode(shown);
+      if (kept) {
+        target = kept;
+        if ((kept as Text).data !== excerpt) retexted.push({ target: kept as Text, data: excerpt });
+      } else target = document.createTextNode(excerpt);
       if (cap) cappedNodes.push({ source, target: target as Text });
     } else if (source.nodeType === 1 && source.tagName && isDocumentElement(source)) {
       const namespace = source.namespace ?? htmlNamespace;
@@ -367,25 +558,16 @@ export async function buildRichTextProjection(
       const element = document.createElementNS(namespace, tag);
       setDocumentAttributes(element, source);
       // This projection-only attribute cannot be authored into a notice.
-      if (
-        propertyAt(source.attributes, "data-yore-rich-capacity") !== undefined ||
-        cappedBlocks.has(source)
-      )
-        capacityElements.push({ source, target: element });
-      element.removeAttribute("data-yore-rich-capacity");
-      if (cappedBlocks.has(source)) {
-        element.setAttribute("data-yore-rich-capacity", richParagraphCapacityNotice());
-        cappedParagraphCount++;
-      }
+      noteCapacity(source, element);
+      markCut(element, cappedBlocks.has(source));
       target = element;
-      stack.push({ source, target, index: 0 });
+      stack.push({ source, target, index: 0, children: null });
       // Anything else is left out. An empty comment holds its place, so the
       // positions of what stands beside it stay the tree's.
     } else target = document.createComment(source.nodeType === 8 ? (source.data ?? "") : "");
-    nodes.set(source, target);
-    sources.set(target, source);
-    parents.set(source, { parent: frame.source, index: frame.index - 1 });
-    frame.target.appendChild(target);
+    own(frame, source, target);
+    if (frame.children) frame.children.push(target);
+    else frame.target.appendChild(target);
     await yieldIfNeeded();
   }
   check();
@@ -434,10 +616,13 @@ export async function buildRichTextProjection(
     install(host: Element): void {
       check();
       if (installed) throw new Error("Rich projection is already installed");
-      host.replaceChildren(fragment);
-      if (cappedBlocks.has(root))
-        host.setAttribute("data-yore-rich-capacity", richParagraphCapacityNotice());
-      else host.removeAttribute("data-yore-rich-capacity");
+      if (mounted) {
+        if (mounted !== host) throw new Error("Rich projection is over another host");
+        for (const { target, data } of retexted) target.data = data;
+        for (const { target, isCut } of recut) markCut(target, isCut);
+        for (const { target, children } of arranged) arrange(target, children);
+      } else host.replaceChildren(fragment);
+      markCut(host, cappedBlocks.has(root));
       nodes.set(root, host);
       sources.set(host, root);
       installed = true;
@@ -546,6 +731,9 @@ export async function buildRichTextProjection(
       if (!installed) throw new Error("Rich projection is not installed");
       return point(node, offset);
     },
+    root,
     nodeFor: (source: RichTextTreeNode) => nodes.get(source),
+    excerptOf: (source: RichTextTreeNode) => displayedText.get(source),
+    isCut: (source: RichTextTreeNode) => cappedBlocks.has(source),
   });
 }

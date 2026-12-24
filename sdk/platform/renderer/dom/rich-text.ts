@@ -35,6 +35,7 @@ import {
   buildRichTextProjection,
   normalizeRootBlockHit,
   readSelectionEndpoints,
+  type ShownRichText,
 } from "./rich-text-projection.ts";
 import type {
   RichTextTreePoint,
@@ -336,6 +337,10 @@ export class RichTextSurface {
     collapsed: boolean;
     projection: Awaited<ReturnType<typeof buildRichTextProjection>>;
   } | null = null;
+  /** The projection the editor holds, which the next one goes on from. Null
+   * before the first, and after an install that did not finish: then the next
+   * one is made whole. */
+  private mountedProjection: ShownRichText | null = null;
   private sharedOwned = false;
   private requireSharedInput(): RichTextInputReceiver {
     if (!this.sharedInput) throw new TypeError("Rich text input is not attached");
@@ -682,8 +687,10 @@ export class RichTextSurface {
     });
     if (this.isDisposed()) throw this.retiredError;
     if (!this.sharedOwned) throw new Error("Rich text surface requires a shared owner attachment");
+    const shown = this.mountedProjection;
     const projection = await buildRichTextProjection(this.editor.ownerDocument, value.root, {
       signal,
+      ...(shown ? { shown } : {}),
     });
     if (this.isDisposed()) throw this.retiredError;
     return () => {
@@ -693,7 +700,11 @@ export class RichTextSurface {
       });
       if (this.isDisposed()) throw this.retiredError;
       if (signal.aborted) throw signal.reason;
+      if (this.mountedProjection !== shown)
+        throw new Error("Rich projection was made over one that is gone");
+      this.mountedProjection = null;
       projection.install(this.editor);
+      this.mountedProjection = projection;
       this.editor.toggleAttribute("data-empty-document", isEmptyRichPage(value.root));
       richTextDebug("projection:installed", {
         revision: value.revision,
@@ -2346,6 +2357,7 @@ export class RichTextSurface {
     const css: { highlights?: HighlightRegistry } = CSS;
     this.disposed = true;
     this.sharedView = null;
+    this.mountedProjection = null;
     css.highlights?.delete(`${this.highlightName}-selection`);
     this.selectionStyle?.remove();
     this.selectionStyle = null;

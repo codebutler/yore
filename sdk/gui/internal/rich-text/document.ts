@@ -1,5 +1,6 @@
 import { richEmbedLayoutAttributes } from "../../../platform/renderer/rich-text-style.ts";
 import { isRichEmbed } from "../../../platform/renderer/rich-text-embeds.ts";
+import { sameRichTree } from "../../../platform/renderer/rich-text-same.ts";
 import { movedOffset } from "./moved-offset.ts";
 import { richReplacementRanges } from "../../../platform/renderer/rich-text-replacements.ts";
 import { normalizeRichPasteHtml } from "../../../platform/renderer/rich-paste-normalize.ts";
@@ -154,41 +155,6 @@ export function receiveRichTreeDocument(
     options,
     adoptEquivalentStructure,
   );
-}
-
-function sameRecord(
-  left: Readonly<Record<string, string>> | undefined,
-  right: Readonly<Record<string, string>> | undefined,
-): boolean {
-  const a = left ?? {},
-    b = right ?? {};
-  const keys = Object.keys(a);
-  return keys.length === Object.keys(b).length && keys.every((key) => a[key] === b[key]);
-}
-
-function sameRichTree(left: RichHtmlNode, right: RichHtmlNode): boolean {
-  if (left === right) return true;
-  if (
-    left.nodeType !== right.nodeType ||
-    left.data !== right.data ||
-    left.tagName !== right.tagName ||
-    left.namespace !== right.namespace ||
-    !sameRecord(left.attributes, right.attributes) ||
-    !sameRecord(left.attributeNamespaces, right.attributeNamespaces) ||
-    left.childNodes.length !== right.childNodes.length
-  )
-    return false;
-  if (Boolean(left.templateContent) !== Boolean(right.templateContent)) return false;
-  if (
-    left.templateContent &&
-    right.templateContent &&
-    !sameRichTree(left.templateContent, right.templateContent)
-  )
-    return false;
-  return left.childNodes.every((child, index) => {
-    const other = right.childNodes[index];
-    return other !== undefined && sameRichTree(child, other);
-  });
 }
 
 function receiveAdmittedDocument(

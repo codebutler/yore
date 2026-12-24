@@ -155,20 +155,47 @@ function pageDocument() {
     name: string;
     attributes: Map<string, string>;
     childNodes: Made[];
+    parent: Made | null;
   }
   const make = (nodeType: number, name: string) => {
     const attributes = new Map<string, string>();
     const childNodes: Made[] = [];
+    const insert = (child: Made, at: number) => {
+      if (child.parent) child.parent.childNodes.splice(child.parent.childNodes.indexOf(child), 1);
+      childNodes.splice(at, 0, child);
+      child.parent = made;
+    };
     // The page refuses a name with a space in it, and a prefix of its own.
     const set = (key: string, value: string) => {
       if (/\s/u.test(key)) throw new DOMException("bad name", "InvalidCharacterError");
       attributes.set(key, value);
     };
-    return {
+    const made = {
       nodeType,
       name,
       attributes,
       childNodes,
+      parent: null as Made | null,
+      get data() {
+        return made.name;
+      },
+      set data(value: string) {
+        made.name = value;
+      },
+      get firstChild() {
+        return childNodes[0] ?? null;
+      },
+      get nextSibling(): Made | null {
+        const beside = made.parent?.childNodes;
+        return beside?.[beside.indexOf(made) + 1] ?? null;
+      },
+      removeChild(child: Made) {
+        childNodes.splice(childNodes.indexOf(child), 1);
+        child.parent = null;
+      },
+      insertBefore(child: Made, before: Made | null) {
+        insert(child, before ? childNodes.indexOf(before) : childNodes.length);
+      },
       setAttribute: set,
       setAttributeNS(namespace: string, key: string, value: string) {
         if (key.startsWith("xmlns") !== namespace.endsWith("/xmlns/"))
@@ -177,11 +204,15 @@ function pageDocument() {
       },
       getAttribute: (key: string) => attributes.get(key) ?? null,
       removeAttribute: (key: string) => attributes.delete(key),
-      appendChild: (child: Made) => childNodes.push(child),
+      appendChild: (child: Made) => {
+        insert(child, childNodes.length);
+      },
       replaceChildren(from: Made) {
-        childNodes.splice(0, childNodes.length, ...from.childNodes);
+        for (const child of childNodes.splice(0)) child.parent = null;
+        for (const child of [...from.childNodes]) insert(child, childNodes.length);
       },
     };
+    return made;
   };
   const document = {
     createDocumentFragment: () => make(11, "#fragment"),
@@ -195,31 +226,156 @@ function pageDocument() {
   };
 }
 
-test("the page makes only a document's elements, and leaves out what it cannot set", async () => {
-  const html = "http://www.w3.org/1999/xhtml";
-  const svg = "http://www.w3.org/2000/svg";
-  const element = (
-    tagName: string,
-    attributes: Record<string, string> = {},
-    childNodes: RichTextTreeNode[] = [],
-    more: Partial<RichTextTreeNode> = {},
-  ): RichTextTreeNode => ({
-    nodeType: 1,
-    tagName,
-    namespace: html,
-    attributes,
-    childNodes,
-    ...more,
-  });
-  const text = (data: string): RichTextTreeNode => ({
-    nodeType: 3,
-    data,
-    namespace: null,
-    attributes: {},
-    childNodes: [],
-  });
+type Made = ReturnType<ReturnType<typeof pageDocument>["host"]>["childNodes"][number];
+const shape = (made: Made): unknown =>
+  made.nodeType === 1
+    ? [made.name, Object.fromEntries(made.attributes), made.childNodes.map(shape)]
+    : made.name;
+const element = (
+  tagName: string,
+  attributes: Record<string, string> = {},
+  childNodes: RichTextTreeNode[] = [],
+  more: Partial<RichTextTreeNode> = {},
+): RichTextTreeNode => ({
+  nodeType: 1,
+  tagName,
+  namespace: "http://www.w3.org/1999/xhtml",
+  attributes,
+  childNodes,
+  ...more,
+});
+const text = (data: string): RichTextTreeNode => ({
+  nodeType: 3,
+  data,
+  namespace: null,
+  attributes: {},
+  childNodes: [],
+});
+const paragraph = (...inline: (string | RichTextTreeNode)[]) =>
+  element(
+    "P",
+    {},
+    inline.map((part) => (typeof part === "string" ? text(part) : part)),
+  );
+const page = (...childNodes: RichTextTreeNode[]): RichTextTreeNode => ({
+  nodeType: 11,
+  namespace: null,
+  attributes: {},
+  childNodes,
+});
+/** The same tree in objects of its own, as each comes from the worker. */
+const sent = (node: RichTextTreeNode): RichTextTreeNode => structuredClone(node);
+const at = (made: { childNodes: Made[] }, ...path: number[]): Made => {
+  let node = made as Made;
+  for (const index of path) {
+    const child = node.childNodes[index];
+    if (!child) throw new Error(`nothing at ${path.join("/")}`);
+    node = child;
+  }
+  return node;
+};
+
+test("a change keeps every element it does not touch", async () => {
   const { document, host } = pageDocument();
-  const page = host();
+  const shown = host();
+  const first = await buildRichTextProjection(
+    document,
+    page(
+      paragraph("one"),
+      paragraph("two ", element("B", {}, [text("bold")]), " end"),
+      element("UL", {}, [element("LI", {}, [text("a")]), element("LI", {}, [text("b")])]),
+      paragraph("last"),
+    ),
+  );
+  first.install(shown as unknown as Element);
+  const kept = () => [
+    ...[0, 2, 3, 4].map((index) => at(shown, index)),
+    at(shown, 2, 1, 0),
+    at(shown, 3, 0),
+    at(shown, 3, 1, 0),
+  ];
+  const held = [...shown.childNodes, at(shown, 1, 1, 0), at(shown, 2, 0), at(shown, 2, 1, 0)];
+
+  const root = sent(
+    page(
+      paragraph("one"),
+      paragraph("new"),
+      paragraph("two ", element("B", {}, [text("bold")]), " end"),
+      element("UL", {}, [
+        element("LI", {}, [text("a")]),
+        element("LI", {}, [text("b2")]),
+        element("LI", {}, [text("c")]),
+      ]),
+      paragraph("last"),
+    ),
+  );
+  // Preparing changes nothing that is shown.
+  const before = shown.childNodes.map(shape);
+  const next = await buildRichTextProjection(document, root, { shown: first });
+  expect(shown.childNodes.map(shape)).toEqual(before);
+  next.install(shown as unknown as Element);
+  expect(shown.childNodes.map(shape)).toEqual([
+    ["p", {}, ["one"]],
+    ["p", {}, ["new"]],
+    ["p", {}, ["two ", ["b", {}, ["bold"]], " end"]],
+    [
+      "ul",
+      {},
+      [
+        ["li", {}, ["a"]],
+        ["li", {}, ["b2"]],
+        ["li", {}, ["c"]],
+      ],
+    ],
+    ["p", {}, ["last"]],
+  ]);
+  expect(kept().every((node, index) => node === held[index])).toBe(true);
+
+  // Letters in one paragraph: its text is another, in the same place.
+  const typed = page(
+    ...root.childNodes.map((child, index) =>
+      index === 2 ? paragraph("two ", element("B", {}, [text("bolder")]), " end") : sent(child),
+    ),
+  );
+  const last = await buildRichTextProjection(document, typed, { shown: next });
+  last.install(shown as unknown as Element);
+  expect(at(shown, 2, 1, 0).name).toBe("bolder");
+  expect(kept().every((node, index) => node === held[index])).toBe(true);
+});
+
+test("whatever comes after whatever, the page holds what a new one would", async () => {
+  const long = "x".repeat(DOM_RICH_UNBROKEN_CAPACITY + 1);
+  const pages = [
+    page(),
+    page(paragraph("a"), paragraph("b"), paragraph("c")),
+    page(paragraph("c"), paragraph("a")),
+    page(text("bare "), element("B", {}, [text("text")]), paragraph("a")),
+    page(text("bare "), element("B", {}, [text("text")]), text(long), paragraph("a")),
+    page(paragraph(long), paragraph("a")),
+    page(paragraph(long), paragraph("a", element("BR")), paragraph("b")),
+    page(paragraph("x"), paragraph("a", element("BR")), paragraph("b")),
+    page(element("P", { align: "right" }, [text("x")]), element("H1", {}, [text("a")])),
+    page(element("IFRAME", {}, [text("no")]), paragraph("a")),
+    page(element("IFRAME", {}, [text("not")]), paragraph("a")),
+  ];
+  const { document, host } = pageDocument();
+  for (const from of pages)
+    for (const to of pages) {
+      const shown = host();
+      const first = await buildRichTextProjection(document, sent(from));
+      first.install(shown as unknown as Element);
+      const next = await buildRichTextProjection(document, sent(to), { shown: first });
+      next.install(shown as unknown as Element);
+      const fresh = host();
+      (await buildRichTextProjection(document, sent(to))).install(fresh as unknown as Element);
+      expect(shape(shown)).toEqual(shape(fresh));
+    }
+});
+
+test("the page makes only a document's elements, and leaves out what it cannot set", async () => {
+  const svg = "http://www.w3.org/2000/svg";
+  const { document, host } = pageDocument();
+  const shown = host();
   // No codec has seen this tree.
   const projection = await buildRichTextProjection(document, {
     nodeType: 11,
@@ -241,13 +397,9 @@ test("the page makes only a document's elements, and leaves out what it cannot s
       element("P", {}, [text("d")]),
     ],
   });
-  projection.install(page as unknown as Element);
-  const shape = (made: ReturnType<typeof host>["childNodes"][number]): unknown =>
-    made.nodeType === 1
-      ? [made.name, Object.fromEntries(made.attributes), made.childNodes.map(shape)]
-      : made.name;
+  projection.install(shown as unknown as Element);
   // What is left out keeps its place, so positions stay the tree's.
-  expect(page.childNodes.map(shape)).toEqual([
+  expect(shown.childNodes.map(shape)).toEqual([
     ["p", { align: "left" }, ["a"]],
     "#comment",
     ["svg", { class: "fancytext" }, [["path", { d: "M0 0" }, []], "#comment"]],

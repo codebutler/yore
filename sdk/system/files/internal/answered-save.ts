@@ -21,10 +21,12 @@ interface AnsweredOptions extends WriteOptions {
   readonly answer: AskedSave;
 }
 
-export function answered(options: WriteOptions, answer: AskedSave): WriteOptions {
+export function answered<T extends WriteOptions>(
+  options: T,
+  answer: AskedSave,
+): Omit<T, "base"> & Pick<AnsweredOptions, "answer"> {
   const { base: _, ...rest } = options;
-  const withAnswer: AnsweredOptions = { ...rest, answer };
-  return withAnswer;
+  return { ...rest, answer };
 }
 
 export function answerOf(options: WriteOptions | undefined): AskedSave | undefined {

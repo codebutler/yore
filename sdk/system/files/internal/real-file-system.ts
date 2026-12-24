@@ -2517,7 +2517,7 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     const folder = dirname(path);
     const beside = join(folder, await uniqueName(folder, besideName(basename(path), kept)));
     // (Of what a link leads to, not of the link.)
-    await copy(await ops.placeOf(path), beside);
+    await copy(await ops.placeOf(path), beside, undefined, {});
     if (!bytes) return beside;
     try {
       return await writeFile(beside, bytes, UNVERSIONED);

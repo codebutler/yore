@@ -201,6 +201,7 @@ export async function startWebContent(
   }
 
   async function show(page: WebContentPage): Promise<void> {
+    host.opened();
     current = page;
     const mine = ++turn;
     const what = await resolve(page, chrome);

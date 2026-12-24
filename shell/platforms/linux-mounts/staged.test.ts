@@ -69,6 +69,8 @@ test("a file that was sent is not kept", async () => {
   await file.write(0, bytes("one"), signal);
   await file.settle?.(true, signal);
   expect(server.get("/a")).toBe("one");
+  // Killed now, the next start has nothing to say of it.
+  expect(readdirSync(scratch).filter((name) => name.endsWith(".unsent"))).toEqual([]);
   await file.close(signal);
   expect(readdirSync(scratch)).toEqual([]);
   expect(await nextStart()).toEqual({});
@@ -84,6 +86,21 @@ test("what cannot be kept waits for the next start, and the one after it", async
   expect(await nextStart(false)).toEqual({});
   expect(await nextStart()).toEqual({ "/a": "hello" });
   expect(await nextStart()).toEqual({});
+});
+
+test("what cannot be kept at a start waits for the next, and what was kept does not", async () => {
+  const scratch = temporary();
+  for (const [name, path] of [
+    ["1", "/a"],
+    ["2", "/b"],
+  ] as const) {
+    writeFileSync(join(scratch, name), path);
+    writeFileSync(join(scratch, `${name}.unsent`), path);
+  }
+  await keepLeft(scratch, leftIn(scratch), (path) =>
+    path === "/a" ? Promise.resolve() : Promise.reject(new Error("full")),
+  );
+  expect(readdirSync(scratch).sort()).toEqual(["2", "2.unsent"]);
 });
 
 test("a kept file takes no other's name", async () => {

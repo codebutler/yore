@@ -28,10 +28,16 @@ const code = ["apps", "sdk", "shell"]
   }));
 
 /** Each match of `pattern` in the sources, as "file: first group". */
-const found = (pattern: RegExp) =>
-  code
+const found = (pattern: RegExp, among = code) =>
+  among
     .flatMap(({ file, text }) => [...text.matchAll(pattern)].map((m) => `${file}: ${m[1] ?? ""}`))
     .sort();
+
+/** The two gates and who takes something from them: `allowed` and `places` are
+ *  words of others, too. */
+const atGates = code.filter(
+  ({ file, text }) => file.endsWith("/may-start.ts") || text.includes('/may-start.ts"'),
+);
 
 test("each engine is started in one place", () => {
   expect(found(/new URL\(\s*"([^"]*(?:executor-worker|guest-worker)[^"]*)"/g)).toEqual([
@@ -59,13 +65,13 @@ test("the question is asked by the two gates", () => {
 
 test("on Linux too a Windows program is started with what the gate says", () => {
   const linux = "shell/platforms/linux-programs/berrrywine";
-  expect(found(/(?<!function )\b(allowed|openPlaces)\(/g)).toEqual([
+  expect(found(/(?<!function )\b(allowed)\(/g, atGates)).toEqual([
     "apps/berrrywine/may-start.ts: allowed",
     `${linux}/index.ts: allowed`,
-    `${linux}/index.ts: openPlaces`,
   ]);
+  expect(found(/(?<!function )\b(openPlaces)\(/g)).toEqual([`${linux}/index.ts: openPlaces`]);
   // The help viewer, which gets nothing of the user's; a file; the catalog's.
-  expect(found(/\bplaces\.(start)\(/g)).toEqual(
+  expect(found(/\bplaces\.(start)\(/g, atGates)).toEqual(
     Array.from({ length: 3 }, () => `${linux}/index.ts: start`),
   );
 });

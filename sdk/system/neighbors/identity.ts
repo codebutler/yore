@@ -66,6 +66,22 @@ export interface NetFsIdentity {
 let cached: NetFsIdentity | null = null;
 let stopFollowing: (() => void) | null = null;
 let cacheRevision = identityPersistenceRevision();
+/** Counts what became of the stored record: only the newest is adopted. */
+let heard = 0;
+/** The last change that is being stored. */
+let turn: Promise<unknown> = Promise.resolve();
+/** Counts what was asked of the list. A folder's disk may take long to say
+ *  whether it may be shared, and what was asked meanwhile counts more. */
+let asked = 0;
+/** By folder, when it was last taken off the list. */
+const withdrawn = new Map<string, number>();
+/** Whether a folder may be shared, as its disk said last. One whose disk has
+ *  said nothing yet is not shared, and stays stored. */
+const given = new Map<string, boolean>();
+/** Who is asked now: a disk that is silent is not asked again and again. */
+const asking = new Map<string, Promise<boolean>>();
+/** How long a start waits for the disks of what is shared. */
+const LOAD_MS = 1000;
 function syncIdentityLifetime(): void {
   const revision = identityPersistenceRevision();
   if (revision === cacheRevision) return;
@@ -76,40 +92,68 @@ function syncIdentityLifetime(): void {
   hostnameProp.set("");
   stopFollowing?.();
   stopFollowing = null;
+  heard++;
+  turn = Promise.resolve();
+  withdrawn.clear();
+  given.clear();
+  asking.clear();
 }
 
-/** Puts what is stored on the loaded record (its holders keep it) and the
- *  bus properties. */
+/** Puts what is stored, of its folders those that may be shared, on the loaded
+ *  record (its holders keep it) and the bus properties. */
 function adopt(rec: NetFsIdentity, stored: NetFsIdentity): void {
   rec.hostname = computerNameHost()?.read() || stored.hostname;
-  if (stored.sharedPaths.join("\0") !== sharedPathsProp.get().join("\0"))
-    sharedPathsProp.set([...stored.sharedPaths]);
-  rec.sharedPaths = [...stored.sharedPaths];
+  const paths = stored.sharedPaths.filter((path) => given.get(path));
+  if (paths.join("\0") !== sharedPathsProp.get().join("\0")) sharedPathsProp.set([...paths]);
+  rec.sharedPaths = paths;
   rec.sharingEnabled = stored.sharingEnabled;
   sharingEnabledProp.set(rec.sharingEnabled);
   hostnameProp.set(rec.hostname);
 }
 
+/** Adopts what is stored now: what is no longer shared goes at once, and what
+ *  is new comes when its disk has answered. */
+function take(rec: NetFsIdentity, stored: NetFsIdentity): void {
+  const mine = ++heard;
+  const revision = cacheRevision;
+  const adoptNewest = () => {
+    if (mine === heard && cached === rec && identityPersistenceRevision() === revision)
+      adopt(rec, stored);
+  };
+  adoptNewest();
+  for (const path of stored.sharedPaths) void ask(path).then(adoptNewest);
+}
+
 /** Hears another process (Settings, where each app is one) change what this
  *  computer shares. */
 function followStored(rec: NetFsIdentity): void {
-  const revision = cacheRevision;
+  const follow = async (): Promise<void> => {
+    const mine = ++heard;
+    const stored = await readRecord();
+    if (stored && mine === heard)
+      take(rec, { ...stored, sharedPaths: shareable(stored.sharedPaths) });
+  };
   stopFollowing?.();
   stopFollowing =
     identityPersistence().onIdentityChange?.(() => {
-      readRecord().then(
-        async (record) => {
-          const stored = record && {
-            ...record,
-            sharedPaths: await storedPaths(record.sharedPaths),
-          };
-          if (stored && cached === rec && cacheRevision === revision) adopt(rec, stored);
-        },
-        (error: unknown) => {
-          console.error("[net-fs] could not re-read what is shared", error);
-        },
-      );
+      follow().catch((error: unknown) => {
+        console.error("[net-fs] could not re-read what is shared", error);
+      });
     }) ?? null;
+}
+
+/** Changes the stored record as it is by now: another process may have written
+ *  it since `rec` was read. One change after the other, and none waits for a disk. */
+function change(rec: NetFsIdentity, update: (now: NetFsIdentity) => void): Promise<void> {
+  const done = turn.then(async () => {
+    const now = (await readRecord()) ?? { ...rec };
+    now.sharedPaths = notRefused(now.sharedPaths);
+    update(now);
+    await writeRecord(now);
+    take(rec, now);
+  });
+  turn = done.catch(() => {});
+  return done;
 }
 
 async function readRecord(): Promise<NetFsIdentity | null> {
@@ -145,6 +189,10 @@ export async function getIdentity() {
   const revision = identityPersistenceRevision();
   const pubkey = await machinePubkey();
   assertIdentityPersistenceRevision(revision);
+  const listed: unknown = (await readRecord())?.sharedPaths;
+  await answersOf(Array.isArray(listed) ? shareable(listed) : firstShares().sharedPaths);
+  assertIdentityPersistenceRevision(revision);
+  // The disks may have taken long: what is stored by now counts.
   let rec = await readRecord();
   assertIdentityPersistenceRevision(revision);
   if (!rec) {
@@ -165,7 +213,7 @@ export async function getIdentity() {
       rec.sharedPaths = firstShares().sharedPaths;
       dirty = true;
     }
-    const paths = await storedPaths(rec.sharedPaths);
+    const paths = notRefused(rec.sharedPaths);
     if (paths.join("\n") !== rec.sharedPaths.join("\n")) {
       rec.sharedPaths = paths;
       dirty = true;
@@ -177,16 +225,13 @@ export async function getIdentity() {
     if (dirty) await writeRecord(rec);
   }
   assertIdentityPersistenceRevision(revision);
-  const system = computerNameHost()?.read();
-  if (system) rec.hostname = system;
-  cached = rec;
-  // Push the persisted values onto the bus props so sync getters and any
-  // .on() handlers reflect what's actually stored. set() is a no-op when
-  // the value already matches the (Object.is-equal) default.
-  sharedPathsProp.set([...rec.sharedPaths]);
-  sharingEnabledProp.set(rec.sharingEnabled);
-  hostnameProp.set(rec.hostname);
-  followStored(rec);
+  // Two may have asked at once: all hold the one record.
+  const first = getIdentitySync();
+  if (first) return first;
+  // Its holders see what may be shared; what is stored has the others, too.
+  cached = { ...rec };
+  take(cached, rec);
+  followStored(cached);
   return cached;
 }
 
@@ -207,9 +252,12 @@ export async function setHostname(name: string) {
   // (e.g. lobby.js after start()) immediately sees the new hostname.
   const rec = cached ?? (await getIdentity());
   const system = computerNameHost();
-  rec.hostname = system ? await system.write(name) : name;
-  await writeRecord(rec);
-  hostnameProp.set(rec.hostname);
+  const hostname = system ? await system.write(name) : name;
+  await change(rec, (now) => {
+    now.hostname = hostname;
+  });
+  rec.hostname = hostname;
+  hostnameProp.set(hostname);
   return rec;
 }
 
@@ -236,11 +284,42 @@ export async function setSharedPaths(paths: string[] | null) {
   if (remote) return remote.setSharedPaths(paths);
   syncIdentityLifetime();
   const rec = cached ?? (await getIdentity());
-  const cleaned = await storedPaths(paths ?? []);
-  rec.sharedPaths = cleaned;
-  await writeRecord(rec);
-  sharedPathsProp.set(cleaned);
-  return [...cleaned];
+  const mine = ++asked;
+  const listed = shareable(paths ?? []);
+  await Promise.all(listed.map(ask));
+  await change(rec, (now) => {
+    now.sharedPaths = notRefused(listed).filter((path) => (withdrawn.get(path) ?? 0) < mine);
+  });
+  return [...rec.sharedPaths];
+}
+
+/** Puts the folder `path` on the list once `check` (its disk may take long)
+ *  allows it, unless it was taken off meanwhile. */
+export async function addSharedPath(
+  path: string,
+  check: () => Promise<void> = () => Promise.resolve(),
+): Promise<void> {
+  syncIdentityLifetime();
+  const mine = ++asked;
+  const rec = cached ?? (await getIdentity());
+  await check();
+  const [shared] = shareable([path]);
+  if (shared === undefined || !(await ask(shared))) return;
+  await change(rec, (now) => {
+    const isWanted = (withdrawn.get(shared) ?? 0) < mine;
+    if (isWanted && !now.sharedPaths.includes(shared)) now.sharedPaths.push(shared);
+  });
+}
+
+/** Takes the folder `path` off the list. No disk is asked: it is not shared any
+ *  more when this resolves. */
+export async function removeSharedPath(path: string): Promise<void> {
+  syncIdentityLifetime();
+  withdrawn.set(path, ++asked);
+  const rec = cached ?? (await getIdentity());
+  await change(rec, (now) => {
+    now.sharedPaths = now.sharedPaths.filter((each) => each !== path);
+  });
 }
 
 // Master switch for the file-sharing service. When false, host.js
@@ -265,30 +344,59 @@ export async function setSharingEnabled(enabled: boolean) {
   if (remote) return remote.setSharingEnabled(enabled);
   syncIdentityLifetime();
   const rec = cached ?? (await getIdentity());
-  rec.sharingEnabled = enabled;
-  await writeRecord(rec);
-  sharingEnabledProp.set(rec.sharingEnabled);
+  await change(rec, (now) => {
+    now.sharingEnabled = enabled;
+  });
   return rec.sharingEnabled;
 }
 
 // The one form of the share list, whoever wrote it: each folder once, from the
-// home folder, and none that may never be shared. Everything that serves the
-// list (host.ts, AppleShare, SMB) trusts it, so it is held here, on every
-// write and when the record loads.
-async function storedPaths(paths: readonly unknown[]): Promise<string[]> {
+// home folder, and none that by its name may never be shared. Everything that
+// serves the list (host.ts, AppleShare, SMB) trusts it, so it is held here, and
+// only what its disk has allowed, too, gets to them (`adopt`).
+function shareable(paths: readonly unknown[]): string[] {
   const kept = new Set<string>();
   for (const path of paths) {
     const shared = typeof path === "string" ? sharedPathIn(path, { folder, appDataFolder }) : null;
-    if (shared !== null && (await isGiven(folder("home") + shared))) kept.add(shared);
+    if (shared !== null) kept.add(shared);
   }
   return [...kept];
 }
 
-/** Whether what is really at `path` may be shared, whoever put it on the list:
- *  it may be a link to Yore's own. A disk that does not answer says nothing. */
+/** The same without what its disk has refused. */
+const notRefused = (paths: readonly unknown[]): string[] =>
+  shareable(paths).filter((path) => given.get(path) !== false);
+
+/** Asks the disk of the shared folder `path`; never fails. */
+function ask(path: string): Promise<boolean> {
+  const pending = asking.get(path);
+  if (pending) return pending;
+  const answer = isGiven(path).then((isAllowed) => {
+    given.set(path, isAllowed);
+    asking.delete(path);
+    return isAllowed;
+  });
+  asking.set(path, answer);
+  return answer;
+}
+
+/** Waits until all of `paths` have answered, but no longer than `LOAD_MS`: a
+ *  server that is gone may never. */
+async function answersOf(paths: readonly string[]): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<void>((done) => {
+    timer = setTimeout(done, LOAD_MS);
+  });
+  await Promise.race([Promise.all(paths.map(ask)), late]);
+  clearTimeout(timer);
+}
+
+/** Whether what is really at the shared folder `path` may be shared, whoever
+ *  put it on the list: it may be a link to Yore's own. An error of its disk
+ *  refuses nothing. */
 async function isGiven(path: string): Promise<boolean> {
   try {
-    await forDesktop(() => checkMayGive(path));
+    await forDesktop(() => checkMayGive(folder("home") + path));
     return true;
   } catch (error) {
     return !(error instanceof YoreError && error.code === "EACCES");

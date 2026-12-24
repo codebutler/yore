@@ -104,8 +104,8 @@ test("what is open in a folder that goes is sent before its server is let go", a
   const { servers, said } = plug({ id: "x", name: "Pixel" });
   await servers.connect("x", null);
   await servers.dispose();
-  // (The mount's own end asks for it once more.)
-  expect(said.slice(0, 3)).toEqual(["unmounted", "finished", "closed"]);
+  // The mount's own end asks for all of it once more, at the same time.
+  expect([...new Set(said)]).toEqual(["unmounted", "finished", "closed"]);
 });
 
 test("no name a device gives itself leads out of the folder for them", async () => {

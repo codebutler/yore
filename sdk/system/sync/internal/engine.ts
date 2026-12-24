@@ -21,6 +21,7 @@ import { isNotAsSeen, notAsSeen, type Sight } from "../../files/internal/sight.t
 import { throughLink } from "../../files/links.ts";
 import { folderPolicyForPath } from "../../files/policy.ts";
 import { loadOrCreate, current } from "../../identity/internal/keys.ts";
+import { isNotOnline } from "../../yorenet/internal/not-online.ts";
 import {
   PROTOCOL_VERSION,
   LOCAL_DEBOUNCE_MS,
@@ -2194,6 +2195,16 @@ async function startSession(share: ShareRecord, answered?: Answered): Promise<vo
   }
 }
 
+/** Null while this computer is not on YoreNet. */
+async function whenOnline(joining: Promise<ShareRoom>): Promise<ShareRoom | null> {
+  try {
+    return await joining;
+  } catch (error) {
+    if (isNotOnline(error)) return null;
+    throw error;
+  }
+}
+
 async function startSessionImpl(share: ShareRecord, answered?: Answered): Promise<void> {
   // A paused or closed session has no VFS watcher. Reconcile the disk before
   // joining the room so the first manifest exchange includes offline edits.
@@ -2291,7 +2302,7 @@ async function startSessionImpl(share: ShareRecord, answered?: Answered): Promis
 
   const sessionRef: { s?: Session } = {};
 
-  const room = await joinShareRoom(share, {
+  const joining = joinShareRoom(share, {
     getVectorClock: () => sessionRef.s?.share.vectorClock || share.vectorClock,
     getHostname: () => hostnameCache,
     onPeer: (peer) => {
@@ -2426,6 +2437,13 @@ async function startSessionImpl(share: ShareRecord, answered?: Answered): Promis
       return undefined;
     },
   });
+  const room = await whenOnline(joining);
+  if (!room) {
+    // Every share is started when it is (bootstrap.ts).
+    clearStop(share.id);
+    publishShares();
+    return;
+  }
 
   const pending = new Set<string>();
   let unsubVfs: FileWatch;
@@ -2566,13 +2584,13 @@ export async function stopAllSessions(): Promise<void> {
 export async function reloadShare(shareId: string): Promise<void> {
   await stopSession(shareId);
   const rec = await loadShare(shareId);
-  if (rec) {
-    configuredShares.set(rec.id, rec);
-    if (!rec.paused) await startSession(rec);
-  } else {
-    configuredShares.delete(shareId);
+  if (rec) configuredShares.set(rec.id, rec);
+  else configuredShares.delete(shareId);
+  try {
+    if (rec && !rec.paused) await startSession(rec);
+  } finally {
+    publishShares();
   }
-  publishShares();
 }
 
 /** Reload `.syncignore` for a running share and reconcile newly un-ignored files. */

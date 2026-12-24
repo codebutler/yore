@@ -88,6 +88,10 @@ class SyncShare {
   // Whether syncing is paused here.
   paused as Bool
 
+  // Whether this desktop is on YoreNet; while it is not, the share waits, and
+  // goes on by itself.
+  online as Bool
+
   // When it last synced, in milliseconds since 1970, or null.
   lastSyncAt as Num or Null
 

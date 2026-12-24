@@ -9963,6 +9963,7 @@ A folder this desktop syncs.
 - `name` — `name as String`. Its name.
 - `localRoot` — `localRoot as String`. The folder kept in step.
 - `paused` — `paused as Bool`. Whether syncing is paused here.
+- `online` — `online as Bool`. Whether this desktop is on YoreNet; while it is not, the share waits, and goes on by itself.
 - `lastSyncAt` — `lastSyncAt as Num or Null`. When it last synced, in milliseconds since 1970, or null.
 - `isOwner` — `isOwner as Bool`. Whether this desktop started it.
 - `role` — `role as String`. Access role on this desktop: `"read-write"` or `"read-only"`.

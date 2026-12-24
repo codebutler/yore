@@ -291,7 +291,9 @@ export function createSurfaceInput(host: SurfaceInputHost): SurfaceInput {
       },
     });
     keyStopped = kind === 6 && wasStopped();
-    if (!wasStopped()) router.key({ ...mapped.value, composing: false }, admission);
+    // The Enter that confirms a composition is the input method's alone.
+    if (!wasStopped())
+      router.key({ ...mapped.value, composing: editing?.composing ?? false }, admission);
   }
 
   /** One finger's report: a touch contact and a touch pointer to the

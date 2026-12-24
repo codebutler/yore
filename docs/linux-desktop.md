@@ -539,6 +539,18 @@ left out would be taken for deleted by a sync, a copy or a site that is publishe
 A link that cannot be followed (to nothing, round to itself, to a place that is
 closed or behind a server that is gone) is an item like any other, with its
 `linkTarget`: the disk did answer (`RealLink.broken`).
+
+Who shows a folder says so when it watches it (`WatchOptions.itemsOnly`), and has
+the folder itself watched on the disk (`disk-watches.ts`), not what is below it.
+That lasts while the folder is shown: one that is removed is waited for, and
+followed again when it is there. The Trash is watched on every volume. When the
+system could not tell of every change, or a folder came back, a watcher is told
+"lost" and looks at what is there. A listing follows the first change at once and
+later ones with a rest between (`in-turns.ts`), and is shown in place, so what is
+picked and scrolled to stays; it waits while a name is edited or files are
+dragged. Folders of other computers are not watched on the disk: what they do not
+answer would hold the app up.
+
 A window whose picture memory is a file on such
 a mount can still hold the desktop up; ordinary programs use memory files.
 

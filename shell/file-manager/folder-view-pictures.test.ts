@@ -31,6 +31,7 @@ for (const viewMode of ["list", "columns"] as const)
     const unbind = [
       bindTestStorage(new Map()),
       bindFileSystem({
+        watch: () => ({ cancel() {} }),
         thumbnail(path: string, ask: ThumbnailAsk) {
           count++;
           return new Promise<Blob>((answer) => asks.set(path, { signal: ask.signal, answer }));

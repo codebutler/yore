@@ -23,6 +23,8 @@ import {
   listMounts,
   isEjectable,
   watch as vfsWatch,
+  type FileChange,
+  type FileWatch,
 } from "../../sdk/system/files.ts";
 import { listForView } from "../../sdk/system/files/internal/files-binding.ts";
 import type { FileEntry } from "../../sdk/system/files/internal/entries.ts";
@@ -247,6 +249,23 @@ export function createTreeStore(opts: {
   };
   const nodesById = new Map<string, TreeNodeData>([["/", rootNode]]);
   const loaded = new Set<string>();
+  /** The loaded folders, each watched on its disk too. `treeWatch` hears what is
+   *  told of them: these only have it looked for. */
+  const watches = new Map<string, FileWatch>();
+  function watchLoaded(path: string): void {
+    if (!destroyed && !watches.has(path))
+      watches.set(
+        path,
+        vfsWatch(path, () => {}, { itemsOnly: true }),
+      );
+  }
+  function dropWatches(): void {
+    for (const [path, watch] of watches)
+      if (destroyed || !loaded.has(path)) {
+        watches.delete(path);
+        watch.cancel();
+      }
+  }
   const expanded = new Set<string>(["/"]);
   let currentRoots: TreeNodeData[] = [rootNode];
   let destroyed = false;
@@ -390,6 +409,7 @@ export function createTreeStore(opts: {
       return;
     }
     dbg("ensureLoaded fetch", path);
+    watchLoaded(path);
     const kids = await fetchChildren(path);
     if (destroyed) return;
     // sameNode=false: the node was replaced while its children loaded.
@@ -495,6 +515,7 @@ export function createTreeStore(opts: {
       }
     }
     for (const id of Array.from(expanded)) if (!nodesById.has(id)) expanded.delete(id);
+    dropWatches();
     dbg("rebuild done", describe());
     if (!destroyed) opts.onChange();
   }
@@ -648,8 +669,12 @@ export function createTreeStore(opts: {
     scheduleReload();
   });
 
-  const treeWatch = vfsWatch("/", async (evt) => {
+  async function follow(evt: FileChange): Promise<void> {
     if (destroyed) return;
+    if (evt.kind === "lost") {
+      scheduleReload();
+      return;
+    }
     // Mounts/unmounts change the top-level root forest — always rebuild,
     // regardless of whether the (possibly-synthetic) parent is loaded.
     if (evt.kind === "mount" || evt.kind === "unmount") {
@@ -668,7 +693,8 @@ export function createTreeStore(opts: {
     } catch {
       /* ignore */
     }
-  });
+  }
+  const treeWatch = vfsWatch("/", follow);
 
   // The mounted neighbor volumes are rows of their own: a mount or an eject
   // rebuilds the forest, like a disc's.
@@ -692,6 +718,7 @@ export function createTreeStore(opts: {
     }
     hiddenEffect();
     treeWatch.cancel();
+    dropWatches();
   }
 
   // Initial population — build PC + promoted roots, expand PC.

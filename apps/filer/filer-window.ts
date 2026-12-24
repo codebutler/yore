@@ -951,7 +951,8 @@ export async function openFiler(
           await tab.nav.navigate(folder("home"));
           continue;
         }
-        if (!event.path.startsWith(path) && !path.startsWith(event.path)) continue;
+        // What is in the folder, the view follows itself.
+        if (!`${path}/`.startsWith(event.path === "/" ? "/" : `${event.path}/`)) continue;
         if (event.kind === "move" && event.id === tab.currentId) continue;
         await refresh(tab, path, tab.currentId);
       }

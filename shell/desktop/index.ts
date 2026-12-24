@@ -4,6 +4,7 @@ import { shownEntries } from "../../sdk/system/files/hidden.ts";
 import { promiseFrom } from "../../sdk/std/promise.ts";
 import { startBackgroundServices } from "../background-service-lifetime.ts";
 import type { DesktopBackgroundServices } from "../background-service-lifetime.ts";
+import { inTurns } from "../in-turns.ts";
 export type { DesktopBackgroundServices } from "../background-service-lifetime.ts";
 import { confirmEmptyTrash } from "../file-manager/file-operations.ts";
 import { desktopEnvironment } from "../../sdk/system/environment/internal/ui-environment.ts";
@@ -699,12 +700,13 @@ function createDesktop(services: DesktopBackgroundServices) {
         { tier: "global" },
       ),
     );
-    const desktopWatch = vfsWatch(folder("desktop"), rerender);
+    const follow = inTurns(rerender);
+    const desktopWatch = vfsWatch(folder("desktop"), follow, { itemsOnly: true });
     stops.push(() => {
       desktopWatch.cancel();
     });
     // Trash glyph + drop-target hit-testing depend on the Trash's contents.
-    const trashWatch = vfsWatch(folder("trash"), rerender);
+    const trashWatch = vfsWatch(folder("trash"), follow, { itemsOnly: true });
     stops.push(() => {
       trashWatch.cancel();
     });

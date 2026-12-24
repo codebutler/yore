@@ -41,7 +41,13 @@ import { IconGridLabel, commitIconGridLabelRename } from "../../sdk/gui/desktop.
 // tree; native drag/drop and painting stay behind the renderer contract.
 
 import { acceptsFile } from "../../sdk/system/dialog/internal/file-accept.ts";
-import { isWritablePath, isSharedPath, isUserReadOnly } from "../../sdk/system/files.ts";
+import {
+  isWritablePath,
+  isSharedPath,
+  isUserReadOnly,
+  watch as vfsWatch,
+  type FileWatch,
+} from "../../sdk/system/files.ts";
 import { listForView } from "../../sdk/system/files/internal/files-binding.ts";
 import { glyphForEntry, type GlyphSpec } from "../../sdk/system/icons.ts";
 import { upgradeGlyph, type ThumbnailEntry } from "../../sdk/system/icons/internal/thumbnails.ts";
@@ -77,6 +83,7 @@ import {
   signal,
   type FileTile,
   type FileTileSync,
+  type IconGridFileTileOptions,
   type IconGridKeyInput,
   type Widget,
   Text,
@@ -94,6 +101,7 @@ import {
 } from "../../sdk/system/neighbors/internal/service.ts";
 import { neighborPanelSpec, neighborStatePanel, volumePanelSpec } from "./neighbor-state-panel.ts";
 import { dateTimeText } from "../../sdk/system/time-format.ts";
+import { inTurns } from "../in-turns.ts";
 
 interface FolderViewHost {
   child: (widget: Widget) => unknown;
@@ -179,6 +187,27 @@ function parentOf(path: string): string {
   const i = path.lastIndexOf("/");
   return i <= 0 ? "/" : path.slice(0, i);
 }
+
+/** Whether two listings say the same of a file. */
+function sameEntry(a: FolderEntry, b: FolderEntry): boolean {
+  if (a === b) return true;
+  const one = a as unknown as Record<string, unknown>;
+  const other = b as unknown as Record<string, unknown>;
+  return [...new Set([...Object.keys(one), ...Object.keys(other)])].every((key) => {
+    const x = one[key];
+    const y = other[key];
+    return (
+      x === y ||
+      (typeof x === "object" && typeof y === "object" && JSON.stringify(x) === JSON.stringify(y))
+    );
+  });
+}
+const sameEntries = (a: readonly FolderEntry[], b: readonly FolderEntry[]) =>
+  a.length === b.length &&
+  a.every((entry, index) => {
+    const other = b[index];
+    return other !== undefined && sameEntry(entry, other);
+  });
 
 /** How long a folder may take to open before the view says so, and before it
  *  says that it is taking long. */
@@ -500,6 +529,12 @@ export function createFolderView(opts: {
   let body: Widget | null = null;
   /** The folder and mode `body` shows. */
   let bodyShows = "";
+  /** Shows another listing of the same folder in the grid or table that is there,
+   *  which keeps its place and what is typed or picked. */
+  let update: ((entries: FolderEntry[]) => void) | null = null;
+  /** `body` was built for something else than is asked for since: another size of
+   *  the icons, another choice of files. */
+  let isOutdated = false;
   let renderGeneration = 0;
   let endOpening = () => {};
   root.own(() => {
@@ -539,16 +574,53 @@ export function createFolderView(opts: {
     columns = [];
   }
 
+  /** The folders shown now, each watched while it is. */
+  const watches = new Map<string, FileWatch>();
+  function watchShown(path: string): void {
+    if (destroyed || entriesOverride || watches.has(path)) return;
+    watches.set(path, vfsWatch(path, refresh, { itemsOnly: true }));
+  }
+  function watchOnly(paths: readonly string[]): void {
+    for (const [path, watch] of watches)
+      if (!paths.includes(path)) {
+        watches.delete(path);
+        watch.cancel();
+      }
+  }
+
+  /** What the user is doing with a file here that a new listing would take from
+   *  their hands: editing its name, dragging it. */
+  const holds = new Set<symbol>();
+  let isBehind = false;
+  function hold(): () => void {
+    const held = Symbol();
+    holds.add(held);
+    return () => {
+      if (!holds.delete(held) || holds.size || !isBehind) return;
+      isBehind = false;
+      refresh();
+    };
+  }
+
+  /** Lists the folder again, and shows what is not as it was. */
+  const refresh = inTurns(async () => {
+    if (holds.size) isBehind = true;
+    else await draw(true);
+  });
+
   // Fire-and-forget — handle errors locally so callers stay sync.
   function render() {
+    void draw(false);
+  }
+
+  async function draw(isAgain: boolean): Promise<void> {
     if (destroyed) return;
+    if (!isAgain) isOutdated = true;
     const generation = ++renderGeneration;
-    doRender(generation).catch((err: unknown) => {
+    await doRender(generation, isAgain).catch((err: unknown) => {
       if (destroyed || generation !== renderGeneration) return;
       console.error("[folder-view] render:", err);
-      iconGrid = null;
-      resetColumns();
-      body?.dispose();
+      clearBody();
       body = new Text()
         .style("inline")
         .p(12)
@@ -600,7 +672,21 @@ export function createFolderView(opts: {
     };
   }
 
-  async function doRender(generation: number) {
+  function clearBody(): void {
+    refocusList ||= listFocused;
+    iconGrid = null;
+    listGrid = null;
+    update = null;
+    isOutdated = false;
+    resetColumns();
+    holds.clear();
+    isBehind = false;
+    body?.dispose();
+    body = null;
+    root.clearChildren();
+  }
+
+  async function doRender(generation: number, isAgain: boolean) {
     // A column strip is re-listed in place only while it still shows this
     // folder. A path change rebuilds it so the previous folder's rows are
     // gone before the new listing returns.
@@ -609,19 +695,10 @@ export function createFolderView(opts: {
       columnStrip !== null &&
       body === columnStrip &&
       columnStripReusable(columns[0]?.path ?? null, currentPath);
-    const clear = () => {
-      if (keepStrip) return;
-      refocusList ||= listFocused;
-      iconGrid = null;
-      resetColumns();
-      body?.dispose();
-      body = null;
-      root.clearChildren();
-    };
     // The same folder stays as it is until it is listed anew: it does not
     // blink, and what is let go on it meanwhile has where to go.
     const shows = `${mode} ${currentPath}`;
-    if (shows !== bodyShows || showingColumns()) clear();
+    if (!keepStrip && (shows !== bodyShows || showingColumns())) clearBody();
     bodyShows = shows;
     let entries: FolderEntry[] = [];
     let listErr: Error | null = null;
@@ -633,6 +710,7 @@ export function createFolderView(opts: {
       endOpening();
       if (!body) endOpening = sayOpening();
       const ended = endOpening;
+      watchShown(currentPath);
       try {
         entries = await listFolderEntries(currentPath);
       } catch (e) {
@@ -641,19 +719,26 @@ export function createFolderView(opts: {
       ended();
     }
     if (destroyed || generation !== renderGeneration) return;
+    if (!showingColumns()) watchOnly([currentPath]);
     entries = sortEntries(entries);
+    const inPlace = isOutdated || listErr ? null : update;
+    if (inPlace && sameEntries(entries, lastEntries)) return;
+    // (What was begun with a file while the folder was listed.)
+    if (isAgain && holds.size) {
+      isBehind = true;
+      return;
+    }
+    const gone = new Set(lastEntries.map(({ path }) => path));
+    for (const { path } of entries) gone.delete(path);
     lastEntries = entries;
     onListChange(entries);
     if (readDestroyed() || generation !== renderGeneration) return;
-    clear();
     // A neighbor host with nothing to list says why instead of showing an
     // empty folder: read after the listing, which is what sets an always-
     // usable host's "could not be reached".
     const panel = entriesOverride ? null : neighborPanel(entries.length === 0 && !listErr);
     if (panel) {
-      iconGrid = null;
-      resetColumns();
-      body?.dispose();
+      clearBody();
       body = panel;
       root.replaceChildren([body]);
       return;
@@ -667,7 +752,16 @@ export function createFolderView(opts: {
       await syncColumns({ path: currentPath, entries, err: listErr, fresh: true });
       return;
     }
-    listGrid = null;
+    if (inPlace) {
+      inPlace(entries);
+      const kept = [...selectionSet].filter((path) => !gone.has(path));
+      if (kept.length < selectionSet.size) {
+        selectionSet = new Set(kept);
+        notifySelection();
+      }
+      return;
+    }
+    clearBody();
     if (mode === "list" || mode === "columns") {
       body = buildListBody(entries, listErr);
     } else {
@@ -726,7 +820,14 @@ export function createFolderView(opts: {
     (path: string): EditName =>
     (onCommit) => {
       const folder = getEntry(path)?.type === "folder";
-      dispatchFolderAction(() => startRename(path, onCommit, { folder }));
+      dispatchFolderAction(async () => {
+        const release = hold();
+        try {
+          await startRename(path, onCommit, { folder });
+        } finally {
+          release();
+        }
+      });
     };
 
   /** The one selected entry, when its name may be changed. */
@@ -772,79 +873,137 @@ export function createFolderView(opts: {
 
     const tiles = new Map<string, FileTile>();
     let activeSyncListeners = 0;
-    const entriesByPath = new Map(entries.map((entry) => [entry.path, entry]));
+    let entriesByPath = new Map<string, FolderEntry>();
     grid.onTileNeeded((id, tile) => {
       const entry = entriesByPath.get(id);
       if (entry) configureGridTile(entry, tile, grid);
     });
-    grid.data(
-      entries.map((entry) => ({
-        id: entry.path,
-        selected: selectionSet.has(entry.path),
-        selectable: isGridEntrySelectable(entry),
-        dimmed: entry.type !== "folder" && !isGridEntrySelectable(entry),
-        title: (entry.label || entry.name) as string,
-        isAlias: isAliasEntry(entry),
-        isShared: entry.type === "folder" && isSharedPath(entry.path),
-        glyph: undefined as GlyphSpec | null | undefined,
-      })),
-      (id, item) => {
-        const entry = entriesByPath.get(id);
-        if (!entry) throw new Error(`Missing folder tile entry: ${id}`);
-        if (item.glyph === undefined) item.glyph = volumeGlyph(entry, glyphForEntry(entry));
-        const initialSync = getSyncStatus(id);
-        const tile = makeFileTile(item.title, applySyncGlyph(item.glyph, initialSync), {
-          ...item,
-          syncing: tileSync(initialSync),
-        }).iconSize(tileIconSize);
-        if (initialSync === "synced") tile.tooltip("Synced");
-        tiles.set(id, tile);
-        tile.own(() => {
-          if (tiles.get(id) === tile) tiles.delete(id);
-        });
-        const unsubscribe = subscribeSyncStatus((path, state) => {
-          if (path !== id) return;
-          tile.syncing(tileSync(state));
-          tile.spec(applySyncGlyph(item.glyph ?? null, state));
-          if (state === "synced") tile.tooltip("Synced");
-          else if (state === "idle") tile.tooltip("");
-        });
-        activeSyncListeners++;
+    interface TileItem extends IconGridFileTileOptions {
+      /** The best picture there is of it so far; undefined before it was drawn. */
+      glyph: GlyphSpec | null | undefined;
+    }
+    let items = new Map<string, TileItem>();
+    const itemOf = (entry: FolderEntry): TileItem => ({
+      id: entry.path,
+      selected: selectionSet.has(entry.path),
+      selectable: isGridEntrySelectable(entry),
+      dimmed: entry.type !== "folder" && !isGridEntrySelectable(entry),
+      title: (entry.label || entry.name) as string,
+      isAlias: isAliasEntry(entry),
+      isShared: entry.type === "folder" && isSharedPath(entry.path),
+      glyph: undefined,
+    });
+    /** Asks for a better picture than the one of its kind. */
+    const askPicture = (item: TileItem, entry: FolderEntry, signal: AbortSignal) => {
+      upgradeGlyph(
+        entry,
+        (spec) => {
+          if (items.get(item.id) !== item) return;
+          item.glyph = spec;
+          tiles.get(item.id)?.spec(applySyncGlyph(spec, getSyncStatus(item.id)));
+        },
+        { thumbnail: tileIconSize + 4, signal },
+      );
+    };
+    const drawTile = (item: TileItem): Widget => {
+      const { id } = item;
+      const entry = entriesByPath.get(id);
+      if (!entry) throw new Error(`Missing folder tile entry: ${id}`);
+      if (item.glyph === undefined) item.glyph = volumeGlyph(entry, glyphForEntry(entry));
+      const initialSync = getSyncStatus(id);
+      const tile = makeFileTile(item.title, applySyncGlyph(item.glyph, initialSync), {
+        ...item,
+        syncing: tileSync(initialSync),
+      }).iconSize(tileIconSize);
+      if (initialSync === "synced") tile.tooltip("Synced");
+      tiles.set(id, tile);
+      tile.own(() => {
+        if (tiles.get(id) === tile) tiles.delete(id);
+      });
+      const unsubscribe = subscribeSyncStatus((path, state) => {
+        if (path !== id) return;
+        tile.syncing(tileSync(state));
+        tile.spec(applySyncGlyph(item.glyph ?? null, state));
+        if (state === "synced") tile.tooltip("Synced");
+        else if (state === "idle") tile.tooltip("");
+      });
+      activeSyncListeners++;
+      flagLog(
+        "yore.collections.itemDebug",
+        "collections-items",
+        "Filer sync listeners",
+        activeSyncListeners,
+      );
+      tile.own(() => {
+        unsubscribe();
+        activeSyncListeners--;
         flagLog(
           "yore.collections.itemDebug",
           "collections-items",
           "Filer sync listeners",
           activeSyncListeners,
         );
+      });
+      // A tile scrolled away stops waiting; one that comes back asks again,
+      // unless it has its picture.
+      if (!item.glyph || typeof item.glyph === "string" || !item.glyph.pixels) {
+        const thumbnail = new AbortController();
         tile.own(() => {
-          unsubscribe();
-          activeSyncListeners--;
-          flagLog(
-            "yore.collections.itemDebug",
-            "collections-items",
-            "Filer sync listeners",
-            activeSyncListeners,
-          );
+          thumbnail.abort();
         });
-        // A tile scrolled away stops waiting; one that comes back asks again,
-        // unless it has its picture.
-        if (!item.glyph || typeof item.glyph === "string" || !item.glyph.pixels) {
-          const thumbnail = new AbortController();
+        askPicture(item, entry, thumbnail.signal);
+      }
+      return tile;
+    };
+    /** What a tile shows of a file but its picture. */
+    const looks = (entry: FolderEntry) =>
+      JSON.stringify([
+        { ...itemOf(entry), selected: false },
+        entry.type,
+        unmountedVolume(entry),
+        entry.volume === true && entry.readOnly === true,
+        volumeGlyph(entry, glyphForEntry(entry)),
+      ]);
+    const showIcons = (next: FolderEntry[]) => {
+      const was = entriesByPath;
+      const had = items;
+      entriesByPath = new Map(next.map((entry) => [entry.path, entry]));
+      // A file that grows is the same tile, which may have another picture.
+      const before = [...was.values()];
+      if (
+        before.length === next.length &&
+        next.every((entry, index) => {
+          const old = before[index];
+          return old !== undefined && looks(old) === looks(entry);
+        })
+      ) {
+        for (const entry of next) {
+          const old = was.get(entry.path);
+          const item = items.get(entry.path);
+          if (!item || (old && sameEntry(old, entry))) continue;
+          item.glyph = undefined;
+          const tile = tiles.get(entry.path);
+          if (!tile) continue;
+          const asking = new AbortController();
           tile.own(() => {
-            thumbnail.abort();
+            asking.abort();
           });
-          upgradeGlyph(
-            entry,
-            (spec) => {
-              item.glyph = spec;
-              tiles.get(id)?.spec(applySyncGlyph(spec, getSyncStatus(id)));
-            },
-            { thumbnail: tileIconSize + 4, signal: thumbnail.signal },
-          );
+          askPicture(item, entry, asking.signal);
         }
-        return tile;
-      },
-    );
+        return;
+      }
+      items = new Map(
+        next.map((entry) => {
+          const item = itemOf(entry);
+          const before = was.get(entry.path);
+          if (before && sameEntry(before, entry)) item.glyph = had.get(entry.path)?.glyph;
+          return [entry.path, item];
+        }),
+      );
+      grid.data([...items.values()], (_id, item) => drawTile(item));
+    };
+    showIcons(entries);
+    if (!listErr) update = showIcons;
 
     startRename = (path, onCommit, options) => {
       const tile = grid.revealTile(path) ? tiles.get(path) : undefined;
@@ -898,7 +1057,6 @@ export function createFolderView(opts: {
     if (next === fileAccept) return;
     fileAccept = next;
     setSelection([]);
-    refresh();
   }
 
   function isGridEntrySelectable(entry: FolderEntry): boolean {
@@ -952,7 +1110,12 @@ export function createFolderView(opts: {
         ),
       onStart: (paths) => {
         draggingPaths = paths;
-        releaseHold = grid.holdTile(entry.path);
+        const releaseTile = grid.holdTile(entry.path);
+        const releaseList = hold();
+        releaseHold = () => {
+          releaseTile();
+          releaseList();
+        };
         for (const p of paths) {
           const widget = grid.visibleTileWidget(p);
           if (!widget) continue;
@@ -965,12 +1128,13 @@ export function createFolderView(opts: {
           const tile = grid.visibleTileWidget(path);
           if (tile) widgetKernel(tile).paint({ opacity: priorOpacity.get(path) });
         }
-        releaseHold?.();
-        releaseHold = null;
         priorOpacity.clear();
         draggingPaths = [];
+        releaseHold?.();
+        releaseHold = null;
       },
     });
+    tile.own(() => releaseHold?.());
 
     const targetPath =
       entry.type === "folder" &&
@@ -1048,10 +1212,9 @@ export function createFolderView(opts: {
     // Row selection. Honors `multi` for range/Cmd; single-pick clears on
     // every plain click. Declared before the grid so its onRowClick/
     // onRowDblClick callbacks (passed at construction) can close over it.
-    const entryPaths = new Set(entries.map((e) => e.path));
-    /** @type {Set<string>} */
+    const byPath = new Map(entries.map((e) => [e.path, e]));
     const sel: Set<string> = new Set();
-    for (const p of selectionSet) if (entryPaths.has(p)) sel.add(p);
+    for (const p of selectionSet) if (byPath.has(p)) sel.add(p);
     let anch: string | null = null;
     for (const p of sel) {
       anch = p;
@@ -1063,12 +1226,11 @@ export function createFolderView(opts: {
       return label && commitIconGridLabelRename(label, onCommit, options);
     };
 
-    const byPath = new Map(entries.map((e) => [e.path, e]));
     // The Name cell is built once per entry and kept across selection
     // changes (the table disposes a cell widget only when its row leaves).
     const nameCells = new Map<string, Widget>();
     const grid = new DataTable();
-    for (const r of entries) {
+    const buildNameCell = (r: FolderEntry): void => {
       const label = new IconGridLabel(r.label || r.name || "");
       rowLabels.set(r.path, label);
       nameCells.set(
@@ -1081,7 +1243,8 @@ export function createFolderView(opts: {
           .child(rowGlyph(r, grid))
           .child(label),
       );
-    }
+    };
+    entries.forEach(buildNameCell);
     const compactList = isMobile();
     const rowsNow = () =>
       entries.map((r) => {
@@ -1256,6 +1419,25 @@ export function createFolderView(opts: {
     }
     if (folderWritable) configureFolderDropTarget(grid, currentPath);
 
+    update = (next) => {
+      entries = next;
+      const was = new Map(byPath);
+      byPath.clear();
+      for (const entry of next) {
+        byPath.set(entry.path, entry);
+        const before = was.get(entry.path);
+        if (!before || !sameEntry(before, entry)) buildNameCell(entry);
+      }
+      for (const path of was.keys()) {
+        if (byPath.has(path)) continue;
+        nameCells.delete(path);
+        rowLabels.delete(path);
+        sel.delete(path);
+      }
+      if (anch && !byPath.has(anch)) anch = null;
+      grid.data(rowsNow());
+    };
+
     return wrap.child(tableSlot);
   }
 
@@ -1322,7 +1504,9 @@ export function createFolderView(opts: {
     widgetFor: (path: string) => Widget | undefined,
   ): void {
     let draggingPaths: readonly string[] = [];
+    let releaseHold: (() => void) | null = null;
     const priorOpacity = new Map<string, number | undefined>();
+    row.own(() => releaseHold?.());
     widgetKernel(row).fileDragSource({
       paths: () => {
         const sel = selection();
@@ -1337,6 +1521,7 @@ export function createFolderView(opts: {
         ),
       onStart: (paths) => {
         draggingPaths = paths;
+        releaseHold = hold();
         for (const path of paths) {
           const widget = widgetFor(path);
           if (!widget) continue;
@@ -1351,6 +1536,8 @@ export function createFolderView(opts: {
         }
         priorOpacity.clear();
         draggingPaths = [];
+        releaseHold?.();
+        releaseHold = null;
       },
     });
     if (
@@ -1487,6 +1674,7 @@ export function createFolderView(opts: {
     if (!seed && cached?.path === path) {
       return { path, entries: cached.entries, err: null, fresh: false };
     }
+    watchShown(path);
     try {
       const entries = await listFolderEntries(path);
       return { path, entries: sortEntries(entries), err: null, fresh: true };
@@ -1533,7 +1721,13 @@ export function createFolderView(opts: {
     if (f && focused?.type === "folder" && selectionSet.size <= 1) {
       await listNext(f);
     }
-    if (isCurrent()) drawColumns(strip, listings);
+    if (!isCurrent()) return;
+    if (seed && holds.size) {
+      isBehind = true;
+      return;
+    }
+    drawColumns(strip, listings);
+    watchOnly(listings.map(({ path }) => path));
   }
 
   function drawColumns(strip: ColumnBrowser, listings: readonly ColumnListing[]): void {
@@ -1541,7 +1735,7 @@ export function createFolderView(opts: {
     const next: FolderColumn[] = listings.map((listing, i) => {
       const existing = itemAt(previous, i);
       if (existing && existing.path === listing.path && !listing.fresh) return existing;
-      return {
+      const column: FolderColumn = {
         path: listing.path,
         entries: listing.entries,
         labels: new Map(),
@@ -1558,6 +1752,12 @@ export function createFolderView(opts: {
               };
             }),
       };
+      // (Another choice of files dims others: the rows say so.)
+      const isSame =
+        existing?.path === column.path &&
+        sameEntries(existing.entries, column.entries) &&
+        JSON.stringify(existing.items) === JSON.stringify(column.items);
+      return isSame ? existing : column;
     });
     columns = next;
     syncColumnMarks();
@@ -1736,10 +1936,6 @@ export function createFolderView(opts: {
     render();
   }
 
-  function refresh() {
-    render();
-  }
-
   function getSelection() {
     return new Set(selectionSet);
   }
@@ -1765,6 +1961,7 @@ export function createFolderView(opts: {
     if (destroyed) return;
     destroyed = true;
     hiddenEffect();
+    watchOnly([]);
     renderGeneration += 1;
     iconGrid = null;
     resetColumns();

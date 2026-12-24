@@ -96,6 +96,15 @@ async function shown(path: string, viewMode: "icons" | "list" | "columns", count
       host.renderer.emit({ type: "file-drag-end", id });
       return started;
     },
+    /** Begins to drag, and gives what ends it. */
+    async drag({ id }: WidgetNode) {
+      host.renderer.emit({ type: "file-drag-prepare", id });
+      await wait();
+      host.renderer.emit({ type: "file-drag-start", id });
+      return () => {
+        host.renderer.emit({ type: "file-drag-end", id });
+      };
+    },
     close() {
       view.destroy();
       win.dispose();
@@ -136,7 +145,7 @@ test("a file here is still made ready to leave", async () => {
   }
 });
 
-for (const viewMode of ["icons", "list"] as const)
+for (const viewMode of ["icons", "list"] as const) {
   test(`${viewMode}: a folder takes files while it is listed anew`, async () => {
     const shows = await shown("/Home/Documents/Near", viewMode, 1);
     const real = vfs.list.bind(vfs);
@@ -151,7 +160,8 @@ for (const viewMode of ["icons", "list"] as const)
     try {
       const before = shows.target();
       expect(before).toBeDefined();
-      shows.view.refresh();
+      // (Draws the folder anew.)
+      shows.view.setSelection(["/Home/Documents/Near/near.txt"]);
       await wait();
       expect(list).toHaveBeenCalled();
       expect(shows.target()).toBe(before);
@@ -166,6 +176,31 @@ for (const viewMode of ["icons", "list"] as const)
       shows.close();
     }
   });
+
+  test(`${viewMode}: what others change waits for the end of a drag`, async () => {
+    const folder = `/Home/Documents/Dragged ${viewMode}`;
+    await vfs.mkdir(folder);
+    await vfs.writeText(`${folder}/one.txt`, "1");
+    const shows = await shown(folder, viewMode, 1);
+    try {
+      const [source] = shows.sources;
+      if (!source) throw new Error("nothing to drag");
+      const end = await shows.drag(source);
+      const target = shows.target();
+      await vfs.writeText(`${folder}/two.txt`, "2");
+      await wait(500);
+      expect(shows.view.getEntry(`${folder}/two.txt`)).toBeUndefined();
+      end();
+      for (let tries = 0; tries < 100 && !shows.view.getEntry(`${folder}/two.txt`); tries++)
+        await wait();
+      expect(shows.view.getEntry(`${folder}/two.txt`)).toBeDefined();
+      // What is let go on the folder still has where to go.
+      expect(shows.target()).toBe(target);
+    } finally {
+      shows.close();
+    }
+  });
+}
 
 test("with a file elsewhere in the selection, none of it is read", async () => {
   asked = [];

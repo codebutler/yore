@@ -50,7 +50,7 @@ function page(isPeer: boolean, answer: () => string | null) {
   createPageDriver(entry).ready.catch(none);
   return {
     entry,
-    end() {
+    end: () => {
       if (entry.saveTimer) clearTimeout(entry.saveTimer);
       view.dispose();
       host.environment.dispose();

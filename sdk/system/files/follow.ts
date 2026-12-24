@@ -47,6 +47,7 @@ export function followById(
   if (!id) return () => {};
   let active = true;
   let latestDelivery: object | null = null;
+  const isFollowing = () => active;
   const isCurrent = (receipt: object) => active && latestDelivery === receipt;
   /** Where the file is, as far as it was told. */
   let at: string | undefined;
@@ -99,7 +100,7 @@ export function followById(
     if (!active) return;
     const eventId = heard.id || heard.fromId || heard.toId;
     const evt = eventId === id ? heard : await throughFolder(heard);
-    if (!active || !evt) return;
+    if (!isFollowing() || !evt) return;
     const receipt = {};
     latestDelivery = receipt;
     isGone = evt.kind === "remove";

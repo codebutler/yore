@@ -405,7 +405,7 @@ describe("OP.THROW_AWAY and OP.MAY_REPLACE (servicer, no worker)", () => {
     const thrown: string[] = [];
     const files = {
       ...toAsyncVfs(new MemVfs()),
-      throwAway: async (path: string) => void thrown.push(path),
+      throwAway: (path: string) => Promise.resolve(void thrown.push(path)),
     };
     expect((await answer(OP.THROW_AWAY, files)).status).toBe(0);
     expect(thrown).toEqual(["/a/b.txt"]);
@@ -416,7 +416,7 @@ describe("OP.THROW_AWAY and OP.MAY_REPLACE (servicer, no worker)", () => {
   test("the user's answer comes back, and no answer is none", async () => {
     const files = toAsyncVfs(new MemVfs());
     for (const [index, said] of (["no", "yes", "all"] as const).entries()) {
-      const mayReplace = async () => said;
+      const mayReplace = () => Promise.resolve(said);
       expect((await answer(OP.MAY_REPLACE, files, { mayReplace })).wrote).toBe(index);
     }
     expect((await answer(OP.MAY_REPLACE, files)).status).toBe(ERRNO.ENOSYS);

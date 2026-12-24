@@ -55,7 +55,10 @@ function wire(a: Y.Doc, b: Y.Doc) {
   const queue: (() => void)[] = [];
   const join = (from: Y.Doc, to: Y.Doc) => {
     from.on("update", (update: Uint8Array, origin: unknown) => {
-      if (origin !== "remote") queue.push(() => Y.applyUpdate(to, update, "remote"));
+      if (origin !== "remote")
+        queue.push(() => {
+          Y.applyUpdate(to, update, "remote");
+        });
     });
   };
   join(a, b);
@@ -116,7 +119,7 @@ test("both type at the same time: neither loses a letter", async () => {
     both.net.deliver();
   }
   await both.settle();
-  const typed = [..."hello there"].reverse().join("");
+  const typed = "hello there".split("").reverse().join("");
   expect(both.host.html).toBe(`<p>One: ${typed}</p><p>Two: ${typed}</p>`);
   expect(both.guest.html).toBe(both.host.html);
   await both.end();
@@ -183,7 +186,8 @@ test("a checkpoint that failed is no end: the next one sends", async () => {
   const binding = createPageBinding(
     doc,
     {
-      ...page,
+      collabRead: page.collabRead,
+      collabReceive: page.collabReceive,
       collabCheckpointDocument: () =>
         fixturePromise(() => {
           // oxlint-disable-next-line typescript/only-throw-error -- The original failure, not an Error, reaches the caller.

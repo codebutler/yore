@@ -397,7 +397,7 @@ test("deferred: a file written in rounds is saved whole by sync, or not at all",
 
 test("a folder goes to the Trash where there is one, and is not read from memory after", async () => {
   const { api } = fakeVfs({ "/Home/Games/sub/a.txt": "hello" });
-  expect(vfsSyncBacking(api, "/Home/Games").throwAway).toBeUndefined();
+  expect(vfsSyncBacking(api, "/Home/Games")).not.toHaveProperty("throwAway");
 
   const thrown: Array<[string, string]> = [];
   const throwAway = async (path: string, was: string) => {

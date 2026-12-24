@@ -143,9 +143,9 @@ async function versions(path: string): Promise<string[]> {
   const texts: string[] = [];
   for (const { vid } of await fs.listVersionsById(id)) {
     const snapshot = (await fs.readVersionById(id, vid))?.snapshot;
-    const { body, blob } = snapshot ?? {};
+    const blob = snapshot?.blob;
     const other = blob instanceof Blob ? await blob.text() : "?";
-    texts.push(typeof body === "string" ? body : other);
+    texts.push(typeof snapshot?.body === "string" ? snapshot.body : other);
   }
   return texts;
 }

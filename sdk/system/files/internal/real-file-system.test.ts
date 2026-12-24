@@ -1498,13 +1498,16 @@ test("a copy keeps its fields though the folder it is in moves just as it ends",
     await mkdir(into);
     const doc = join("in it", "doc.txt");
     await files.write(join(from, doc), { type: "file", body: "text" });
-    await files.patch(join(from, doc), { icon: "px-note", x: 40 });
-    await files.patch(from, { icon: "px-folder" });
+    await files.patch(join(from, doc), { icon: { base: "px-note" }, x: 40 });
+    await files.patch(from, { icon: { base: "px-folder" } });
 
     const copied = await files.copy(from, join(into, "copy"));
     expect(copied.type).toBe("folder");
-    expect(await files.stat(join(moved, "copy"))).toMatchObject({ icon: "px-folder" });
-    expect(await files.stat(join(moved, "copy", doc))).toMatchObject({ icon: "px-note", x: 40 });
+    expect(await files.stat(join(moved, "copy"))).toMatchObject({ icon: { base: "px-folder" } });
+    expect(await files.stat(join(moved, "copy", doc))).toMatchObject({
+      icon: { base: "px-note" },
+      x: 40,
+    });
     await rm(from, { recursive: true });
     await rm(moved, { recursive: true });
   }
@@ -1525,18 +1528,20 @@ test("the copy of a file that may not be written to keeps its fields, and so do 
     await mkdir(from);
     for (const name of names) {
       await files.write(join(from, name), { type: "file", body: name });
-      await files.patch(join(from, name), { icon: "px-note", x: 40 });
+      await files.patch(join(from, name), { icon: { base: "px-note" }, x: 40 });
       if (name.endsWith("locked")) await chmod(join(from, name), 0o444);
     }
     await files.copy(from, to);
     for (const name of names) {
-      expect(await files.stat(join(to, name))).toMatchObject({ icon: "px-note", x: 40 });
+      expect(await files.stat(join(to, name))).toMatchObject({ icon: { base: "px-note" }, x: 40 });
       const isLocked = name.endsWith("locked");
       expect(((await stat(join(to, name))).mode & 0o222) === 0).toBe(isLocked);
     }
     // One alone.
     const alone = join(home, "Documents", "alone");
-    expect(await files.copy(join(from, "2 locked"), alone)).toMatchObject({ icon: "px-note" });
+    expect(await files.copy(join(from, "2 locked"), alone)).toMatchObject({
+      icon: { base: "px-note" },
+    });
     for (const path of [from, to, alone]) await rm(path, { recursive: true, force: true });
   }
 });
@@ -1571,7 +1576,7 @@ test("the copy of a file that may not be written to keeps its fields, and so do 
     await mkdir(from);
     for (const name of ["a", "full", "z"]) {
       await files.write(join(from, name), { type: "file", body: name });
-      await files.patch(join(from, name), { icon: "px-note" });
+      await files.patch(join(from, name), { icon: { base: "px-note" } });
     }
     const warned = spyOn(console, "warn").mockImplementation(() => undefined);
     try {
@@ -1581,10 +1586,10 @@ test("the copy of a file that may not be written to keeps its fields, and so do 
     } finally {
       warned.mockRestore();
     }
-    expect((await files.stat(join(to, "full")))?.icon).not.toBe("px-note");
+    expect((await files.stat(join(to, "full")))?.icon).not.toEqual({ base: "px-note" });
     expect(await readFile(join(to, "full"), "utf8")).toBe("full");
     for (const name of ["a", "z"])
-      expect(await files.stat(join(to, name))).toMatchObject({ icon: "px-note" });
+      expect(await files.stat(join(to, name))).toMatchObject({ icon: { base: "px-note" } });
   },
 );
 

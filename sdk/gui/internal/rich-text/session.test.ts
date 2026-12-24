@@ -454,9 +454,12 @@ test("letters typed between the changes of others go on in one SPAN", () => {
   const owner = new RichEditingSession("<p>One: </p><p>Two: </p>", options);
   apply(owner, { type: "select", selection: { anchor: 5, focus: 5 } });
   apply(owner, { type: "typing-font", mark: "bold", enabled: true });
-  for (const [index, letter] of [..."mine"].entries()) {
+  for (const [index, letter] of "mine".split("").entries()) {
     const { html } = apply(owner, { type: "insert-text", text: letter }).document.current;
-    apply(owner, { type: "receive-document", source: html.replace("Two: ", `Two: ${index}`) });
+    apply(owner, {
+      type: "receive-document",
+      source: html.replace("Two: ", `Two: ${String(index)}`),
+    });
   }
   const { html } = owner.snapshot().document.current;
   expect(html).toContain("mine</span></p>");

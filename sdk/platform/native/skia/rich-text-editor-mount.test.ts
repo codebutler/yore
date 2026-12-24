@@ -222,8 +222,8 @@ nativeTest("RichTextEditor mounts on the Skia renderer through the shared owner"
     expect(await editor.receiveOver({ tree }, "<p>not this one</p>")).toBeNull();
     expect(await editor.receiveOver({ tree }, source)).toBe(source);
     expect(editor.history()).toEqual(equivalentHistory);
-    const first = tree.childNodes[0];
-    const firstText = first.childNodes[0];
+    const first = requireFixture(tree.childNodes[0], "the first paragraph");
+    const firstText = requireFixture(first.childNodes[0], "its text");
     const split = {
       ...tree,
       childNodes: [

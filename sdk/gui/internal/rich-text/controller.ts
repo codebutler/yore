@@ -125,16 +125,16 @@ export class RichEditingController {
   /** `content` was made from `over`: anything typed since would be lost under
    * it, so it is refused with null then, and while text is being composed. */
   async receiveOver(content: RichTextReceipt, over: string): Promise<RichWorkerSnapshot | null> {
-    let isTaken = true;
+    const receipt = { isTaken: true };
     const snapshot = await this.#afterOpen(() => {
       const current = this.#current;
       if (current && (current.state.composing || current.current.source !== over)) {
-        isTaken = false;
+        receipt.isTaken = false;
         return Promise.resolve(current);
       }
       return this.#receiveNow(content);
     });
-    return isTaken ? snapshot : null;
+    return receipt.isTaken ? snapshot : null;
   }
 
   #receiveNow(content: RichTextReceipt): Promise<RichWorkerSnapshot> {

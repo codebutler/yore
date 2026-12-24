@@ -81,7 +81,7 @@ test("a file that was sent is not kept", async () => {
 });
 
 test("a file that is not taken is on the disk here before its program hears of it", async () => {
-  const disk = Promise.withResolvers<void>();
+  const disk = Promise.withResolvers<undefined>();
   let syncs = 0;
   const { files, options } = stage({
     takes: false,
@@ -97,12 +97,12 @@ test("a file that is not taken is on the disk here before its program hears of i
   await file.write(0, bytes("hello"), signal);
   expect(syncs).toBe(0); // not at each write
   let heard = false;
-  const settled = file.settle?.(true, signal)?.catch(() => {
+  const settled = file.settle?.(true, signal).catch(() => {
     heard = true;
   });
   await Bun.sleep(20);
   expect([syncs, heard]).toEqual([1, false]);
-  disk.resolve();
+  disk.resolve(undefined);
   await settled;
   expect(heard).toBe(true);
   options.takes = true;
@@ -110,7 +110,7 @@ test("a file that is not taken is on the disk here before its program hears of i
 });
 
 test("a file that is taken does not wait for the disk here", async () => {
-  const disk = Promise.withResolvers<void>();
+  const disk = Promise.withResolvers<undefined>();
   const { files, server } = stage({
     takes: true,
     onLoad: (file) => void spyOn(file, "datasync").mockImplementation(() => disk.promise),
@@ -119,7 +119,7 @@ test("a file that is taken does not wait for the disk here", async () => {
   await file.write(0, bytes("hello"), signal);
   await file.settle?.(true, signal);
   expect(server.get("/a")).toBe("hello");
-  disk.resolve();
+  disk.resolve(undefined);
   await file.close(signal);
 });
 

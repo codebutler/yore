@@ -323,8 +323,9 @@ test("Scribe retires every cleanup step after an editor failure and preserves bo
   let read: { mockRestore(): void } | undefined;
   try {
     await f.app.show("/Home/Documents/example.wren");
-    f.events.length = 0;
     f.callbacks().onRun();
+    // What it saved as it started is not looked at here.
+    f.events.length = 0;
     read = spyOn(f.view().handle, "getEditorValue").mockImplementation(() => {
       throw sync;
     });

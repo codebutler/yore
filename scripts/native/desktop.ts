@@ -861,7 +861,9 @@ export async function startNativeDesktop(options: {
     });
     cleanups.push(bindNativeNostrCache(nostrCache));
     const { disposeNostrSession } = await import("../../sdk/system/nostr/internal/ensure.ts");
-    cleanups.push(letGo("the Nostr session", disposeNostrSession));
+    // Longer than it may take to connect: a session that is still connecting
+    // writes to the cache, which is closed next.
+    cleanups.push(letGo("the Nostr session", disposeNostrSession, 5000));
     const identity = createNativeIdentity(options.profile);
     cleanups.push(() => {
       identity.dispose();

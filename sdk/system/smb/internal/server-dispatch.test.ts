@@ -58,6 +58,7 @@ describe.each([
     };
     give();
     expect(given * chunk.length).toBeLessThanOrEqual(most + 2 * chunk.length);
+    await turn();
     expect(seen.looked).toBe(1);
 
     letGo();

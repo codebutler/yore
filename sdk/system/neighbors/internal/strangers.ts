@@ -42,8 +42,9 @@ export async function isKnown(peerId: string | typeof SELF): Promise<boolean> {
 /** What the room needs of the filesystem. */
 interface StrangerFiles {
   /** Where the file with this id is now; null when it is gone. `path` is where
-   *  it was: some disks do not find a file by its id alone. */
-  find(id: string, path: string): Promise<string | null>;
+   *  it was, and `size` how long: some disks do not find a file by its id
+   *  alone, or give it another one when they are there again. */
+  find(id: string, path: string, size: number): Promise<string | null>;
   /** The list as it was last saved, or null. */
   read(): Promise<string | null>;
   save(list: string): Promise<unknown>;
@@ -131,7 +132,7 @@ export class StrangerRoom {
     const count = async () => {
       let isNew = false;
       for (const [id, file] of this.#kept) {
-        const path = await this.#files.find(id, file.path);
+        const path = await this.#files.find(id, file.path, file.size);
         if (path === file.path) continue;
         isNew = true;
         if (path === null) this.#kept.delete(id);

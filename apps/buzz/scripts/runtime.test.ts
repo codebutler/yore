@@ -1,6 +1,6 @@
 import { expect, spyOn, test } from "bun:test";
 import { emit } from "../../../sdk/system/bus.ts";
-import { createVM, type VMOptions } from "../../../sdk/wren/index.ts";
+import { createVM } from "../../../sdk/wren/index.ts";
 import * as chatConsole from "./console.ts";
 import { loadScript } from "./runtime.ts";
 
@@ -58,10 +58,10 @@ test("Buzz script retirement awaits native VM disposal", async () => {
 /** The real VM in its worker, not responding after `budgetMs`. */
 const quick =
   (budgetMs: number): typeof createVM =>
-  (options: VMOptions = {}) =>
+  (options) =>
     createVM({
       ...options,
-      ...(options.watchdog ? { watchdog: { ...options.watchdog, budgetMs } } : {}),
+      ...(options?.watchdog ? { watchdog: { ...options.watchdog, budgetMs } } : {}),
     });
 
 test("a looping script is named with a way to end it, and the others go on", async () => {

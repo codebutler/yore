@@ -352,7 +352,9 @@ async function controlled(toolbar: boolean) {
     statuses,
     desktop,
     press,
-    focus: () => mounted.inputs.observeFocus({ id: canvas, focused: true }),
+    focus: () => {
+      mounted.inputs.observeFocus({ id: canvas, focused: true });
+    },
     grant: (control: boolean) => onGrant?.(control),
     focused: () => host.renderer.focusRequests.at(-1)?.id ?? null,
     dispose() {

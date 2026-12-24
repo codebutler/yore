@@ -707,6 +707,7 @@ A PDF document's pages, one under another on a grey desk, each drawn as it scrol
 - `page` (Wren) — `page as Num`. Scrolls smoothly to a page (0 is the first).
 - `page=(_)` (Wren) — `page=(value as Num)`. Scrolls smoothly to a page (0 is the first).
 - `open(_)` → `gui/content.PdfPages.open` — `open(bytes as Bytes)`. Opens a document: a `.pdf` file's bytes. A view not on a host yet (an app opens a file while it builds its window) opens it when it joins one.
+- `reopen(_)` → `gui/content.PdfPages.reopen` — `reopen(bytes as Bytes) as Bool`. Shows another version of the open document, as when its file has changed: the place in it, the zoom and what `find` looks for stay, and `onLoad` reports it. Answers false, and goes on showing the version there was, when the bytes are no PDF it can read (a file that is still being written). With no document open it does what `open` does.
 - `close()` → `gui/content.PdfPages.close` — `close()`. Closes the document.
 - `hasDocument()` → `gui/content.PdfPages.hasDocument` — `hasDocument() as Bool`. Whether a document is open (from `open` until `close`).
 - `empty(_)` → `gui/content.PdfPages.empty` — `empty(text as String)`. The note shown while it has no document ("" shows none).
@@ -3492,6 +3493,7 @@ A spreadsheet grid: `Sheet`, which shows a document of cells, column widths, row
 - `getSelectedImage()` → `gui/sheet.Sheet.getSelectedImage` — `getSelectedImage() as String or Null`. The selected image's id, or null.
 - `editable(_)` → `gui/sheet.Sheet.editable` — `editable(editable as Bool)`. Lets the user edit cells and move images (a read-only sheet only selects). A dropped Sheet is editable.
 - `isEditable()` → `gui/sheet.Sheet.isEditable` — `isEditable() as Bool`. Whether the user can edit the sheet.
+- `isEditing()` → `gui/sheet.Sheet.isEditing` — `isEditing() as Bool`. Whether the user is typing in a cell: what is typed is not in the document yet (`commitEdit`).
 - `commitEdit()` → `gui/sheet.Sheet.commitEdit` — `commitEdit()`. Ends an open cell edit and keeps what was typed (`onCellCommit`), as Enter does without moving.
 - `onSelectionChange(_)` → `gui/sheet.Sheet.onSelectionChange` — `onSelectionChange(fn as Fn(SheetSelectionChange))`. The active cell or the selection moved (the sheet keeps it already).
 - `onCellCommit(_)` → `gui/sheet.Sheet.onCellCommit` — `onCellCommit(fn as Fn(SheetCellCommit))`. A cell was edited: its position and the text typed. Parse it, compute what depends on it, and show the new document.

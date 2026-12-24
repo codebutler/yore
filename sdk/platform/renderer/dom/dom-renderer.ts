@@ -116,7 +116,9 @@ import { richTextDebug, richTextDebugEnabled } from "./rich-text-debug.ts";
 import { pdfBytesFromTallElement } from "./pdf-raster.ts";
 import { printSubtree } from "./print.ts";
 import { CodeEditorSurface } from "./code-editor.ts";
-import { type PageNavigation, reportedNavigation, wireIframeNav } from "./web-view-navigation.ts";
+import { canvasPagesChanged } from "./compositor.ts";
+import { WebViewFrame } from "./web-view-frame.ts";
+import { type PageNavigation, reportedNavigation } from "./web-view-navigation.ts";
 import { DomCanvasSurface } from "./canvas-surface.ts";
 import type { CanvasKitLoader } from "./canvas-presentation.ts";
 import { TerminalSurface, type TerminalSurfaceEvents } from "./terminal-surface.ts";
@@ -217,6 +219,7 @@ interface Attachment {
   terminalSurface: TerminalSurface | null;
   vectorCanvasSurface: VectorCanvasSurface | null;
   canvasSurface: DomCanvasSurface | null;
+  webView: WebViewFrame | null;
   textInputPeer: HTMLTextAreaElement | null;
   textInputArea: CanvasTextInputArea | null;
   pdfPage: PdfPageSurface | null;
@@ -2041,29 +2044,24 @@ function applyContent(
       element.style.imageRendering = changes.mediaPixelated ? "pixelated" : "auto";
   }
   if (element instanceof HTMLIFrameElement) {
+    const view = (attachment.webView ??= new WebViewFrame(element));
     // Before the page: the flags are read as a load starts.
-    if ("webSandbox" in changes) element.setAttribute("sandbox", sandboxTokens(changes.webSandbox));
-    const hasSource = "webSource" in changes;
-    const hasDocument = "webDocument" in changes;
+    if ("webSandbox" in changes) view.sandbox(sandboxTokens(changes.webSandbox));
     const source =
-      hasSource && changes.webSource !== undefined
+      "webSource" in changes && changes.webSource !== undefined
         ? frameSource(changes.webSource, document.baseURI)
         : null;
+    const authored = "webDocument" in changes ? changes.webDocument : undefined;
     if (source !== null) {
-      element.removeAttribute("srcdoc");
-      element.src = source;
-    } else if (hasDocument && changes.webDocument !== undefined) {
+      view.show({ src: source });
+    } else if (authored !== undefined) {
       if (changes.webHeld) setInert(element, "loading", true);
-      element.removeAttribute("src");
-      const page = changes.webDesktopChrome
-        ? withDesktopWebChrome(changes.webDocument)
-        : changes.webDocument;
-      element.srcdoc = element.sandbox.contains("allow-scripts")
-        ? withNavigationReports(page)
-        : page;
-    } else {
-      if (hasSource) element.removeAttribute("src");
-      if (hasDocument) element.removeAttribute("srcdoc");
+      const page = changes.webDesktopChrome ? withDesktopWebChrome(authored) : authored;
+      view.show({
+        srcdoc: (hasScripts) => (hasScripts ? withNavigationReports(page) : page),
+      });
+    } else if ("webSource" in changes || "webDocument" in changes) {
+      view.show(null);
     }
   }
   if ("headingLevel" in changes) {
@@ -2213,7 +2211,10 @@ function setInert(subtree: HTMLElement, reason: InertReason, on: boolean): void 
   const reasons = inertReasons.get(subtree) ?? {};
   reasons[reason] = on;
   inertReasons.set(subtree, reasons);
-  subtree.inert = Object.values(reasons).includes(true);
+  const inert = Object.values(reasons).includes(true);
+  if (subtree.inert === inert) return;
+  subtree.inert = inert;
+  canvasPagesChanged();
 }
 
 function applySemantics(
@@ -2732,6 +2733,7 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
     terminalSurface: null,
     vectorCanvasSurface: null,
     canvasSurface: null,
+    webView: null,
     textInputPeer: null,
     textInputArea: null,
     pdfPage: null,
@@ -3034,40 +3036,27 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
     });
   }
   if (snapshot.kind === "web-view" && attachment.element instanceof HTMLIFrameElement) {
-    const frame = attachment.element;
-    const onLoad = () => {
-      tree.events({ type: "web-view-load", id: attachment.id });
+    const element = attachment.element;
+    const view = (attachment.webView ??= new WebViewFrame(element));
+    const navigation = (to: PageNavigation) => {
+      tree.events({ type: "web-view-navigation", id: attachment.id, navigation: to });
     };
-    const onNavigation = (navigation: PageNavigation) => {
-      tree.events({ type: "web-view-navigation", id: attachment.id, navigation });
-    };
-    const onMessage = (event: MessageEvent) => {
-      // Both are null for a sender that is gone and a frame that is out.
-      if (!event.source || event.source !== frame.contentWindow) return;
-      const navigation = reportedNavigation(event.data);
-      if (navigation) onNavigation(navigation);
-      else if (isWebViewMessage(event.data)) {
-        tree.events({
-          type: "web-view-message",
-          id: attachment.id,
-          message: event.data,
-        });
-      }
-    };
-    frame.addEventListener("load", onLoad);
-    window.addEventListener("message", onMessage);
-    attachment.capabilityDisposers.push(() => {
-      frame.removeEventListener("load", onLoad);
-      window.removeEventListener("message", onMessage);
+    view.listen({
+      load() {
+        tree.events({ type: "web-view-load", id: attachment.id });
+        // The page's links are heard of from its first press on.
+        setInert(element, "loading", false);
+      },
+      navigation,
+      message(data) {
+        const reported = reportedNavigation(data);
+        if (reported) navigation(reported);
+        else if (isWebViewMessage(data))
+          tree.events({ type: "web-view-message", id: attachment.id, message: data });
+      },
     });
-    attachment.capabilityDisposers.push(wireIframeNav(frame, onNavigation));
-    // After it, so the page's links are heard of from its first press on.
-    const usable = () => {
-      setInert(frame, "loading", false);
-    };
-    frame.addEventListener("load", usable);
     attachment.capabilityDisposers.push(() => {
-      frame.removeEventListener("load", usable);
+      view.dispose();
     });
   }
   if (snapshot.kind === "rich-text-editor") {
@@ -5718,11 +5707,8 @@ export class DomWidgetRenderer
         return result ? { type: "code-editor", result } : { type: "none" };
       }
       case "web-view-post-message": {
-        if (!(element instanceof HTMLIFrameElement)) {
-          throw new Error("web-view-post-message command requires an iframe element");
-        }
-        // A page that listens runs scripts, so its origin has no name to address.
-        element.contentWindow?.postMessage(command.message, "*", [...command.transfer]);
+        if (!current.webView) throw new Error("web-view-post-message command requires a web view");
+        current.webView.post(command.message, command.transfer);
         return { type: "none" };
       }
       case "terminal-surface":

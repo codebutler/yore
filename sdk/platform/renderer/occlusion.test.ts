@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { occludedFlags, type OcclusionEntry } from "./occlusion.ts";
+import { occludedFlags, uncoveredParts, type OcclusionEntry } from "./occlusion.ts";
 
 const entry = (
   left: number,
@@ -96,4 +96,25 @@ test("empty and degenerate rects are never occluded", () => {
     false,
     false,
   ]);
+});
+
+test("what no cover lies over is given in parts that do not overlap", () => {
+  const page = { left: 100, top: 100, width: 200, height: 100 };
+  expect(uncoveredParts(page, [])).toEqual([page]);
+  expect(uncoveredParts(page, [{ left: 0, top: 0, width: 50, height: 50 }])).toEqual([page]);
+  expect(uncoveredParts(page, [{ left: 0, top: 0, width: 400, height: 400 }])).toEqual([]);
+
+  const covers = [
+    { left: 150, top: 120, width: 60, height: 40 },
+    { left: 180, top: 80, width: 200, height: 60 },
+  ];
+  const parts = uncoveredParts(page, covers);
+  const holds = (rect: typeof page, x: number, y: number) =>
+    x > rect.left && x < rect.left + rect.width && y > rect.top && y < rect.top + rect.height;
+  for (let x = 101; x < 300; x += 7) {
+    for (let y = 101; y < 200; y += 7) {
+      const covered = covers.some((cover) => holds(cover, x, y));
+      expect(parts.filter((part) => holds(part, x, y))).toHaveLength(covered ? 0 : 1);
+    }
+  }
 });

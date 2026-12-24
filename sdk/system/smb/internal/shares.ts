@@ -51,6 +51,7 @@ import {
   MachineFiles,
   staysInHistory,
 } from "../../neighbors/internal/made-by-machine.ts";
+import type { MayServe } from "../../sharing/internal/where-it-leads.ts";
 import { FILE_ATTR, NTSTATUS } from "./types.ts";
 import {
   isValidGuestCreateName,
@@ -288,9 +289,9 @@ export interface ShareHostOptions {
   readonly vfs: ShareVfs;
   readonly shares: readonly ShareSpec[];
   readonly isShared: (path: string) => boolean;
-  /** Whether what the shared folder at this path leads to now may be given to
-   *  others (asked at each use). Absent: it always may. */
-  readonly mayServe?: ((path: string) => Promise<boolean>) | undefined;
+  /** Whether what the shared folder `root` leads to now may be given to others, and
+   *  what is at `path` in it is really in it (asked at each use). Absent: always. */
+  readonly mayServe?: MayServe | undefined;
   readonly log?: (line: string) => void;
   readonly warn?: (line: string) => void;
   /** Tells the user of a file that was not stored, or not finished. */
@@ -306,7 +307,7 @@ export class ShareHost {
   readonly #shares = new Map<string, ShareSpec>();
   readonly #shareList: readonly ShareSpec[];
   readonly #isShared: (path: string) => boolean;
-  readonly #mayServe: (path: string) => Promise<boolean>;
+  readonly #mayServe: MayServe;
   readonly #log?: (line: string) => void;
   readonly #warn?: (line: string) => void;
   readonly #makeRoom?: () => Promise<void>;
@@ -463,7 +464,7 @@ export class ShareHost {
       }
       const children = await this.#vfs.list(curPath);
       const match = children.find((c) => !c.hidden && !!c.name && sameSmbName(c.name, seg));
-      if (!match || !match.path) return null;
+      if (!match?.path || !(await this.#mayServe(share.path, match.path))) return null;
       curPath = match.path;
       curEntry = match;
     }
@@ -479,9 +480,9 @@ export class ShareHost {
     if (!taken && !this.#isShared(handle.share.path)) {
       throw new SmbStatusError(NTSTATUS.NETWORK_NAME_DELETED, "share stopped");
     }
-    if (!(await this.#mayServe(handle.share.path)))
-      throw new SmbStatusError(NTSTATUS.OBJECT_NAME_NOT_FOUND, "root leads elsewhere");
     if (!handle.vfsId) {
+      if (!(await this.#mayServe(handle.share.path)))
+        throw new SmbStatusError(NTSTATUS.OBJECT_NAME_NOT_FOUND, "root leads elsewhere");
       const st = await this.#vfs.stat(handle.share.path);
       if (!st || st.hidden) throw new SmbStatusError(NTSTATUS.OBJECT_NAME_NOT_FOUND, "root gone");
       return { entry: st, vfsPath: handle.share.path };
@@ -490,6 +491,8 @@ export class ShareHost {
     if (!currentPath || !this.#insideShare(handle.share, currentPath)) {
       throw new SmbStatusError(NTSTATUS.OBJECT_NAME_NOT_FOUND, "record left share");
     }
+    if (!(await this.#mayServe(handle.share.path, currentPath)))
+      throw new SmbStatusError(NTSTATUS.OBJECT_NAME_NOT_FOUND, `${currentPath} leads elsewhere`);
     const entry = await this.#vfs.statById(handle.vfsId);
     if (!entry || entry.hidden) {
       throw new SmbStatusError(NTSTATUS.OBJECT_NAME_NOT_FOUND, "record missing or hidden");
@@ -1059,6 +1062,9 @@ export class ShareHost {
         for (const c of children) {
           if (c.hidden || !c.name) continue;
           if (!matchSmbPattern(c.name, pattern)) continue;
+          // (In a folder that is in the share, only a link can lead out of it.)
+          if (c.linkTarget && !(await this.#mayServe(h.share.path, `${vfsPath}/${c.name}`)))
+            continue;
           matched.push(this.#statOf(h.share, c));
         }
         h.dirEntries = matched;

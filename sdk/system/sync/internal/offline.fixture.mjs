@@ -80,12 +80,16 @@ await mock.module("../../yorenet.ts", () => ({
 }));
 /** The folders being synced now. @type {string[]} */
 const synced = [];
+/** How often one began to be, and what it waits for then. */
+const joins = { count: 0, wait: Promise.resolve() };
 await mock.module("./lobby.ts", () => ({
   /** @param {{ id: string; localRoot: string }} share */
-  joinShareRoom: ({ id, localRoot }) => {
-    if (network.get() !== "online") return Promise.reject(notOnline());
+  joinShareRoom: async ({ id, localRoot }) => {
+    if (network.get() !== "online") throw notOnline();
+    joins.count++;
+    await joins.wait;
     synced.push(localRoot);
-    return Promise.resolve({
+    return {
       shareId: id,
       peers: new Map(),
       actions: {},
@@ -94,7 +98,7 @@ await mock.module("./lobby.ts", () => ({
         return Promise.resolve();
       },
       announce: () => Promise.resolve(),
-    });
+    };
   },
 }));
 
@@ -149,6 +153,19 @@ if (mode === "offline") {
   assert.deepEqual(shown(), [notes]);
   network.set("online");
   await until(() => synced.length === 1);
+  await stop();
+} else if (mode === "back-soon") {
+  await startSync();
+  await createShare({ name: "Notes" });
+  const { promise, resolve } = Promise.withResolvers();
+  joins.wait = promise.then(() => {});
+  network.set("online");
+  await until(() => joins.count === 1);
+  // It goes and is back before the share has started.
+  network.set("offline");
+  network.set("online");
+  resolve(null);
+  await until(() => joins.count === 2 && synced.length === 1);
   await stop();
 } else if (mode === "disk-full") {
   mkdirSync(plans, { recursive: true });

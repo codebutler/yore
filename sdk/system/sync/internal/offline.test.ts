@@ -9,4 +9,5 @@ async function run(mode: string): Promise<void> {
 
 test("a share made or joined offline is there, and syncs once YoreNet is", () => run("offline"));
 test("a share made offline syncs after the desktop started again", () => run("restart"));
+test("a share syncs when YoreNet went and came back as it started", () => run("back-soon"));
 test("a share that cannot be recorded leaves no folder behind", () => run("disk-full"));

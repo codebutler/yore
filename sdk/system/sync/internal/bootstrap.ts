@@ -66,15 +66,17 @@ export async function startSync(): Promise<void> {
     },
   });
 
+  const startAll = () =>
+    Promise.all([
+      startAllSessions(),
+      startDeviceRoster().catch((e: unknown) => {
+        console.warn("[folder-sync] device roster start failed:", e);
+      }),
+    ]);
   _unsubNetwork = networkState.on((next: string, prev: string | undefined) => {
     if (prev === undefined) return;
     if (next === "online" && prev !== "online") {
-      Promise.all([
-        startAllSessions(),
-        startDeviceRoster().catch((e: unknown) => {
-          console.warn("[folder-sync] device roster start failed:", e);
-        }),
-      ])
+      startAll()
         .catch((e: unknown) => {
           console.warn("[folder-sync] start sessions failed:", e);
         })
@@ -84,8 +86,13 @@ export async function startSync(): Promise<void> {
     }
     if (prev === "online" && next !== "online") {
       Promise.all([stopAllSessions(), stopDeviceRoster()])
-        // They stay the shares there are, and go on when it is back.
-        .then(() => refreshPublishedShares())
+        .then(async () => {
+          // What was starting was waited for, and stopped. The network may be
+          // back since, and whoever started them again got that same start.
+          if (booted && getState() === "online") await startAll();
+          // They stay the shares there are, and go on when it is back.
+          else await refreshPublishedShares();
+        })
         .catch(() => {})
         .finally(() => {
           servicesChanged();

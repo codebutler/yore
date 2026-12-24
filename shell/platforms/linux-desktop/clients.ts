@@ -1682,7 +1682,8 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
       }
       case "place-popup": {
         const { left, top } = rectOf(event.parent) ?? { left: 0, top: 0 };
-        const at = { left: left + event.x, top: top + event.y, width: 1, height: 1 };
+        const { width, height } = event;
+        const at = { left: left + event.x, top: top + event.y, width, height };
         const room = popupRoom(event.parent, at);
         server.placePopup(event.id, {
           x: Math.round(room.left - left),

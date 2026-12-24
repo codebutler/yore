@@ -107,7 +107,7 @@ impl State {
         let parent = Self::composing_on(popup)
             .and_then(|parent| self.id_of(&parent))
             .unwrap_or(0);
-        self.emit_popup_place(id, parent, Self::cursor_of(popup).loc);
+        self.emit_popup_place(id, parent, Self::cursor_of(popup));
     }
 
     /// Where the text cursor is, in the window composed on.

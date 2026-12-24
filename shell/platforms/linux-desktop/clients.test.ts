@@ -1767,7 +1767,7 @@ test("a window's menus have the room beside the taskbar", async () => {
   await make();
   const roomFor = (id: number, parent: number) => {
     calls.length = 0;
-    say({ type: "place-popup", id, parent, x: 10, y: 90 });
+    say({ type: "place-popup", id, parent, x: 10, y: 90, width: 60, height: 40 });
     return calls;
   };
   // In its parent's own coordinates.
@@ -1785,15 +1785,15 @@ test("a menu has the room of the screen it is opened on", async () => {
   const remove = installScreens({ read: () => [left, right], subscribe: () => () => {} });
   try {
     const { calls, say, appear, make } = rig((at) =>
-      at && at.left >= 600 ? right : { ...left, height: 670 },
+      at && at.left + at.width / 2 >= 600 ? right : { ...left, height: 670 },
     );
     appear(1);
-    // Across both.
+    // Across both: the menu is moved to the one that shows most of it.
     say({ type: "zoned", id: 1, x: 550, y: 100 });
     await make();
     calls.length = 0;
-    say({ type: "place-popup", id: 2, parent: 1, x: 10, y: 0 });
-    say({ type: "place-popup", id: 3, parent: 1, x: 80, y: 0 });
+    say({ type: "place-popup", id: 2, parent: 1, x: 10, y: 0, width: 60, height: 40 });
+    say({ type: "place-popup", id: 3, parent: 1, x: 30, y: 0, width: 60, height: 40 });
     expect(calls).toEqual(["room for 2: 600x670 at -550,-100", "room for 3: 400x500 at 50,-100"]);
   } finally {
     remove();
@@ -1815,7 +1815,7 @@ test("a menu of a panel over the taskbar has the whole screen", () => {
   });
   draw(2, 200, 100);
   calls.length = 0;
-  say({ type: "place-popup", id: 3, parent: 2, x: 0, y: 0 });
+  say({ type: "place-popup", id: 3, parent: 2, x: 0, y: 0, width: 60, height: 40 });
   expect(calls).toEqual(["room for 3: 1000x700 at -400,-285"]);
 });
 

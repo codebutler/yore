@@ -18,7 +18,7 @@ use smithay::reexports::wayland_server::protocol::wl_output::WlOutput;
 use smithay::reexports::wayland_server::protocol::wl_seat::WlSeat;
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
 use smithay::reexports::wayland_server::{Client as WaylandClient, Resource, WEnum};
-use smithay::utils::{Logical, Point, SERIAL_COUNTER, Serial, Size};
+use smithay::utils::{Logical, Point, Rectangle, SERIAL_COUNTER, Serial, Size};
 use smithay::wayland::buffer::BufferHandler;
 use smithay::wayland::compositor::{
     CompositorClientState, CompositorHandler, CompositorState, is_sync_subsurface,
@@ -302,15 +302,21 @@ impl State {
             .get_parent_surface()
             .and_then(|parent| self.id_of(&parent))
             .unwrap_or(0);
-        let at = popup.with_pending_state(|state| state.positioner.get_geometry().loc);
+        let at = popup.with_pending_state(|state| state.positioner.get_geometry());
         self.emit_popup_place(id, parent, at);
     }
 
-    pub(super) fn emit_popup_place(&mut self, id: u32, parent: u32, at: Point<i32, Logical>) {
+    pub(super) fn emit_popup_place(&mut self, id: u32, parent: u32, at: Rectangle<i32, Logical>) {
         self.emit(
             Kind::PopupPlace,
             id,
-            &[f64::from(parent), f64::from(at.x), f64::from(at.y)],
+            &[
+                f64::from(parent),
+                f64::from(at.loc.x),
+                f64::from(at.loc.y),
+                f64::from(at.size.w),
+                f64::from(at.size.h),
+            ],
             &[],
         );
     }

@@ -277,7 +277,10 @@ fn a_menu_is_moved_into_the_room_the_desktop_gives_it() {
         .iter()
         .find(|event| event.values[0] == f64::from(Kind::PopupPlace as i32))
         .unwrap();
-    assert_eq!(asked.values[4..7], [f64::from(parent), 30.0, 40.0]);
+    assert_eq!(
+        asked.values[4..9],
+        [f64::from(parent), 30.0, 40.0, 50.0, 60.0]
+    );
     let id = asked.values[1] as u32;
     // The room ends 60 right of and 85 under the window's corner.
     let room = Rectangle::new((-100, -100).into(), (160, 185).into());

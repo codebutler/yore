@@ -66,20 +66,20 @@ export function folderKind(path: string): FolderKind | null {
 }
 /** The kinds of mounts (`MountInfo.backend`) with other computers' files: the
  *  neighbors' folders, all in one, and what a file server shares. */
-const others = (backend: string) =>
+export const mountsOf = (backend: string) =>
   (current?.listMounts() ?? []).filter((mount) => mount.backend === backend);
 const isBelow = (path: string, top: string) => path === top || path.startsWith(`${top}/`);
 /** Whether `path`, as it is spelled, is on another computer: a neighbor's, or a
  *  server's. */
 export function isSharedPlace(path: string): boolean {
-  const tops = [...others("neighbors"), ...others("server")];
+  const tops = [...mountsOf("neighbors"), ...mountsOf("server")];
   return tops.some((mount) => isBelow(path, mount.path)) || (current?.isShared?.(path) ?? false);
 }
 /** Whether the folder is all of what another computer shares, or holds that: a
  *  neighbor's share is at `<neighbor>/<share>`. */
 export const isShareTop = (path: string): boolean =>
-  others("server").some((mount) => mount.path === path) ||
-  others("neighbors").some(
+  mountsOf("server").some((mount) => mount.path === path) ||
+  mountsOf("neighbors").some(
     (mount) =>
       isBelow(path, mount.path) && path.slice(mount.path.length).split("/").length - 1 <= 2,
   );

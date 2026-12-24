@@ -14,6 +14,7 @@ import {
 import type { TextHit, TextIndexState } from "../../sdk/system/files/contents.ts";
 import { storage } from "../../sdk/system/prefs/app-state.ts";
 import { folderPolicyForPath } from "../../sdk/system/files/policy.ts";
+import { hasFolderAbove } from "../../sdk/system/files/path-field.ts";
 
 export function normalizePath(p: string | null | undefined): string {
   if (!p) return "/";
@@ -190,7 +191,7 @@ export function createNav(
     if (index < history.length - 1) await goTo(index + 1);
   }
   async function goUp() {
-    if (!curPath || curPath === "/") return;
+    if (!hasFolderAbove(curPath)) return;
     await navigate(parentOf(curPath));
   }
   return {
@@ -200,7 +201,7 @@ export function createNav(
     goUp,
     canGoBack: () => index > 0,
     canGoForward: () => index < history.length - 1,
-    canGoUp: () => !!curPath && curPath !== "/",
+    canGoUp: () => hasFolderAbove(curPath),
     currentPath: () => curPath,
     currentId: () => curId,
     historyIds: () => history.slice(),

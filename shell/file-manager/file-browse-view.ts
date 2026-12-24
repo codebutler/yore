@@ -23,7 +23,7 @@
 
 import { desktopEnvironment } from "../../sdk/system/environment.ts";
 import { createFolderView, type FolderViewMode } from "./folder-view.ts";
-import { PathField } from "../../sdk/system/files/path-field.ts";
+import { hasFolderAbove, PathField } from "../../sdk/system/files/path-field.ts";
 import { createTreeStore } from "./places-tree.ts";
 import type {
   PickerBrowseOptions,
@@ -74,7 +74,7 @@ export function createPickerBrowseView(opts: PickerBrowseOptions): PickerBrowseV
     return cursor < history.length - 1;
   }
   function canGoUp() {
-    return currentPath !== "/";
+    return hasFolderAbove(currentPath);
   }
 
   function pushHistory(next: string) {

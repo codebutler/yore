@@ -51,12 +51,15 @@ export function menuLayouts(): (menu: Menu) => MenuLayout {
     const menus = new Map([[0, root]]);
     const given = new Map<string, number>();
     const node = (id: number, values: ReadonlyMap<string, Variant>, menu?: Menu) => {
+      const items = menu ? menuRows(menu) : [];
+      const names = items.map((row) => (row.separator ? "" : (row.header ?? row.label ?? "")));
       const seen = new Map<string, number>();
-      const rows = (menu ? menuRows(menu) : []).map((row) => {
-        const name = row.separator ? "" : (row.header ?? row.label ?? "");
+      const rows = items.map((row, at) => {
+        const name = names[at] ?? "";
         const nth = seen.get(name) ?? 0;
         seen.set(name, nth + 1);
-        const place = JSON.stringify([id, name, nth]);
+        // (When one of several with the same name goes, none can say which.)
+        const place = JSON.stringify([id, name, nth, names.filter((each) => each === name).length]);
         const mine = numbers.get(place) ?? ++last;
         given.set(place, mine);
         return new Variant("(ia{sv}av)", entry(mine, row));
@@ -84,7 +87,7 @@ export function menuLayouts(): (menu: Menu) => MenuLayout {
         return node(id, values.set("children-display", new Variant("s", "submenu")), row.items);
       }
       const action = row.action ?? row.run;
-      if (action) run.set(id, () => void action());
+      if (action && !row.disabled) run.set(id, () => void action());
       return node(id, values);
     };
     node(0, new Map(), root);
@@ -238,7 +241,8 @@ async function showIcon(
         in: "isvu",
         out: "",
         call([row, kind]) {
-          if (kind === "clicked") shown.run.get(Number(row))?.();
+          // (As it is now: it may have been disabled since the tray read it.)
+          if (kind === "clicked") readMenu().run.get(Number(row))?.();
           return undefined;
         },
       },

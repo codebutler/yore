@@ -50,6 +50,10 @@ export const NTSTATUS = {
   OBJECT_PATH_NOT_FOUND: 0xc000003a,
   /** A file cannot be opened because the share access flags are incompatible. */
   SHARING_VIOLATION: 0xc0000043,
+  /** An operation involving EAs failed because the file system does not support EAs. */
+  EAS_NOT_SUPPORTED: 0xc000004f,
+  /** The file for which EAs were requested has no EAs. */
+  NO_EAS_ON_FILE: 0xc0000052,
   /** A requested read/write cannot be granted due to a conflicting file lock. */
   FILE_LOCK_CONFLICT: 0xc0000054,
   /** A requested file lock cannot be granted due to other existing locks. */

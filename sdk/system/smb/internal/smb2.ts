@@ -204,6 +204,7 @@ export const FILE_INFO_CLASS = {
   NAMES: 0x0c,
   DISPOSITION: 0x0d,
   POSITION: 0x0e,
+  FULL_EA: 0x0f,
   MODE: 0x10,
   ALIGNMENT: 0x11,
   ALL: 0x12,
@@ -3018,6 +3019,9 @@ export class Smb2ServerConnection {
       case FILE_INFO_CLASS.ALTERNATE_NAME:
         // Samba's client goes on without a short name only after this answer.
         throw new SmbStatusError(NTSTATUS.NOT_SUPPORTED, "no file has a short name");
+      case FILE_INFO_CLASS.FULL_EA:
+        // Linux asks for them at every `ls -l`; another answer is an error there.
+        throw new SmbStatusError(NTSTATUS.NO_EAS_ON_FILE, "no file has extended attributes");
       default:
         throw new SmbStatusError(
           NTSTATUS.INVALID_INFO_CLASS,
@@ -3113,6 +3117,8 @@ export class Smb2ServerConnection {
         await this.#backend.rename(open.hostHandleId, target, replace);
         break;
       }
+      case FILE_INFO_CLASS.FULL_EA:
+        throw new SmbStatusError(NTSTATUS.EAS_NOT_SUPPORTED, "extended attributes are not kept");
       default:
         throw new SmbStatusError(
           NTSTATUS.INVALID_INFO_CLASS,

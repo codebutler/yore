@@ -294,7 +294,7 @@ describe("closing a window", () => {
     const { win } = fixtureValue(windows[0], "draft window");
     const cfg = fixtureValue(f.installed[0], "installed draft").cfg;
     // The user closed it: the chrome accepted the close (beforeClose).
-    await fixtureValue(cfg.beforeClose, "beforeClose handler")(win);
+    await fixtureValue(cfg.beforeClose, "beforeClose handler")(win, { discards: true });
     f.edited.add(win);
     // Mounted while it leaves: the window's state is read then.
     Object.defineProperty(win, "lifecycle", { value: "mounted" });
@@ -310,6 +310,30 @@ describe("closing a window", () => {
     f.leave(second);
     await tick();
     expect(f.removed).toHaveLength(1);
+  });
+
+  test("its last save says that it failed; given up, the draft goes without a word", async () => {
+    const f = fake();
+    f.deps.writeById = () => Promise.reject(new Error("no space"));
+    const { kind, windows } = kindWith(f);
+    await kind.start();
+    const { win, doc } = fixtureValue(windows[0], "draft window");
+    const cfg = fixtureValue(f.installed[0], "installed draft").cfg;
+    doc.set("typed", "Typing");
+    // The chrome runs this before it lets the window go.
+    const failure = await Promise.resolve(fixtureValue(cfg.save, "save handler")(win)).catch(
+      (error: unknown) => error,
+    );
+    expect(failure).toMatchObject({ message: "no space" });
+    // The user answered Delete.
+    await fixtureValue(cfg.beforeClose, "beforeClose handler")(win, { discards: true });
+    f.edited.add(win);
+    Object.defineProperty(win, "lifecycle", { value: "mounted" });
+    f.leave(win);
+    await tick();
+    expect(f.reported).toEqual([]);
+    expect(f.removed).toEqual([{ path: `${JOT_DRAFTS}/Draft 1`, edited: true }]);
+    expect(f.follower(fixtureValue(f.installed[0], "installed draft").inode)).toBeUndefined();
   });
 });
 

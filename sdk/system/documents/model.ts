@@ -9,6 +9,7 @@ import {
   authorizeDocumentClose,
   type DocumentClosing,
 } from "./internal/document-close-lifecycle.ts";
+import { lastSave } from "./internal/last-save.ts";
 import { documentsWorkerTransport } from "./internal/transport.ts";
 import { followById } from "../files/follow.ts";
 import type { AppVfs } from "../files/internal/vfs-instance.ts";
@@ -77,6 +78,13 @@ export interface DocumentCfg {
   sources?: readonly DocumentSource[];
   /** The Open dialog's Help button: it closes the dialog, then this runs. */
   help?: () => void;
+  /** Writes what the window holds to its file, an edit still open in it
+   *  included, and resolves once it is there. A closing window runs it last:
+   *  it closes only when that succeeded or the user gave the edits up. Every
+   *  app that writes its documents has one. */
+  save?: (win: DocWin) => Promise<unknown> | undefined;
+  /** The close is accepted and the document saved: the app ends what the
+   *  window did besides. */
   beforeClose?: (win: DocWin, closing: DocumentClosing) => void | Promise<void>;
   exporter?: ExporterCfg;
 }
@@ -489,6 +497,7 @@ export function installSemanticDocumentPolicy(
         !!path &&
         (await services.confirmDeleteDraft({ appLabel: documentCfg.appLabel, path, edited })) ===
           "confirmed",
+      save: () => lastSave(win, documentCfg),
       beforeClose: (closing) => documentCfg.beforeClose?.(win, closing),
       current: () => active,
     });

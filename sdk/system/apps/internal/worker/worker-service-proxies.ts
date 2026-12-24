@@ -98,6 +98,7 @@ import { setFileOpenerWorkerTransport } from "../../../files/internal/opener-tra
 import { setDropletWorkerTransport } from "../../../scripting/internal/droplet-transport.ts";
 import { setDocumentsWorkerTransport } from "../../../documents/internal/transport.ts";
 import type { DocumentCfg } from "../../../documents/model.ts";
+import { lastSave, noteFailedSave } from "../../../documents/internal/last-save.ts";
 import { setDialogWorkerTransport } from "../../../dialog/internal/transport.ts";
 import { setNotifyWorkerTransport } from "../../../notify/internal/transport.ts";
 import {
@@ -1229,6 +1230,9 @@ export function installWorkerServiceProxies(options: {
   let nextDocCallbackId = 0;
   const docOpenHandlers = new Map<number, (path: string) => unknown>();
   const docOpenByFn = new WeakMap<(path: string) => unknown, number>();
+  type SaveDocument = NonNullable<DocumentCfg["save"]>;
+  const docSaveHandlers = new Map<number, SaveDocument>();
+  const docSaveByFn = new WeakMap<SaveDocument, number>();
   type BeforeClose = NonNullable<DocumentCfg["beforeClose"]>;
   const docBeforeCloseHandlers = new Map<number, BeforeClose>();
   const docBeforeCloseByFn = new WeakMap<BeforeClose, number>();
@@ -1253,6 +1257,15 @@ export function installWorkerServiceProxies(options: {
       openId = ++nextDocCallbackId;
       docOpenByFn.set(cfg.open, openId);
       docOpenHandlers.set(openId, (path) => cfg.open(path));
+    }
+    let saveId: number | undefined;
+    if (cfg.save) {
+      saveId = docSaveByFn.get(cfg.save);
+      if (saveId === undefined) {
+        saveId = ++nextDocCallbackId;
+        docSaveByFn.set(cfg.save, saveId);
+        docSaveHandlers.set(saveId, cfg.save);
+      }
     }
     let beforeCloseId: number | undefined;
     if (cfg.beforeClose) {
@@ -1342,6 +1355,7 @@ export function installWorkerServiceProxies(options: {
       ...(templates !== undefined ? { templates } : {}),
       ...(sources !== undefined ? { sources } : {}),
       ...(helpId !== undefined ? { helpId } : {}),
+      ...(saveId !== undefined ? { saveId } : {}),
       ...(beforeCloseId !== undefined ? { beforeCloseId } : {}),
       ...(exporter !== undefined ? { exporter } : {}),
       openId,
@@ -2081,6 +2095,22 @@ export function installWorkerServiceProxies(options: {
     },
     async handleDocumentCallback(callback) {
       switch (callback.type) {
+        case "save": {
+          const save = docSaveHandlers.get(callback.callbackId);
+          const win = windowByRef(callback.window);
+          if (!save || !win) return undefined;
+          // Judged here, where the app reports a failure: its word to the
+          // desktop may still be on its way.
+          try {
+            await lastSave(win, { save });
+          } catch (error) {
+            // The desktop tells the user of this rejection. Noted here too, so
+            // that the next save that succeeds takes it back there.
+            noteFailedSave(win, error);
+            throw error;
+          }
+          return undefined;
+        }
         case "before-close": {
           const handler = docBeforeCloseHandlers.get(callback.callbackId);
           const win = windowByRef(callback.window);
@@ -2206,6 +2236,7 @@ export function installWorkerServiceProxies(options: {
       meshFailHandlers.clear();
       pdfPasswordHandlers.clear();
       docOpenHandlers.clear();
+      docSaveHandlers.clear();
       docBeforeCloseHandlers.clear();
       docExportBuildHandlers.clear();
       docTemplateBodyHandlers.clear();

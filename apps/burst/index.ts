@@ -171,6 +171,11 @@ export function create() {
     folderIcon: "px-zap",
     draftBody: { type: "burst", creator: "burst", body: "" },
     open: (p: string) => show(p),
+    save: (win) => {
+      const driver = getWindowInstance(win, burstWindowInstanceKey)?.driver;
+      driver?.exitSymbolEdit();
+      return driver?.flushSave();
+    },
     exporter: {
       formats: ["png", "svg"],
       async build(win: BurstWin, format: string) {

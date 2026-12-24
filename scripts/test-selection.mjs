@@ -71,6 +71,7 @@ const CONTRACT_RULES = [
     match: (f) => f.startsWith("apps/"),
     targets: [
       "apps/toolbar-rule.test.ts",
+      "apps/document-save-rule.test.ts",
       "sdk/system/vnet/internal/neighbor-ports-rule.test.ts",
       "sdk/gui/focus-ring-rule.test.ts",
       "sdk/wren/gen/no-hidden.test.ts",

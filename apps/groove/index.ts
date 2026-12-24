@@ -1,5 +1,4 @@
 import { documentSaved, documentSaveFailed } from "../../sdk/system/documents.ts";
-import { saveBeforeClose } from "../../sdk/system/documents/saves.ts";
 import { promiseFrom } from "../../sdk/std/promise.ts";
 // One MIDI document per inode. The shared document service owns drafts,
 // Save/Export, recents, close confirmation, history and rename/move policy.
@@ -101,10 +100,9 @@ export function create() {
         });
       },
     },
-    beforeClose: async (win, closing) => {
-      const entry = [...entries.values()].find((e) => e.win === win);
-      await saveBeforeClose(closing, () => entry?.flush());
-      entry?.transport.stop();
+    save: (win) => [...entries.values()].find((e) => e.win === win)?.flush(),
+    beforeClose: (win) => {
+      [...entries.values()].find((e) => e.win === win)?.transport.stop();
     },
   };
   async function library(win?: Window) {
@@ -163,8 +161,8 @@ export function create() {
       if (timer) clearTimeout(timer);
       timer = null;
       if (dirty) {
-        dirty = false;
         const payload = record(editor.song.get());
+        dirty = false;
         saving = saving
           .catch(() => {})
           .then(async () => {

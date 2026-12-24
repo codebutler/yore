@@ -486,6 +486,7 @@ export interface WorkerDocumentCfg {
   readonly templates?: readonly WorkerDocumentTemplateCfg[];
   readonly sources?: readonly WorkerDocumentSourceCfg[];
   readonly helpId?: number;
+  readonly saveId?: number;
   readonly beforeCloseId?: number;
   readonly exporter?: WorkerDocumentExporterCfg;
   readonly openId: number;
@@ -503,6 +504,11 @@ export interface WorkerWindowHistoryState {
 
 /** Main → worker document/window-policy callback payload. */
 export type WorkerDocumentCallback =
+  | {
+      readonly type: "save";
+      readonly callbackId: number;
+      readonly window: WindowRef;
+    }
   | {
       readonly type: "before-close";
       readonly callbackId: number;

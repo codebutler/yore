@@ -504,6 +504,11 @@ test("the production Brush driver draws every tool on the CPU CanvasKit host", a
     newerFailure = error;
   }
   expect(newerFailure).toBeUndefined();
+  // The user is told of the picture that could not be encoded too, last.
+  expect(told.mock.calls.slice(2).map(([, error]) => error)).toEqual([
+    olderWriteFailure,
+    undefined,
+  ]);
   let quitFailure: unknown = Symbol("no failure");
   try {
     await quitFlush;

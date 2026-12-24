@@ -159,7 +159,7 @@ windows:
         binds:
           text: "miniTitle.value"
         props:
-          font: "default bold 13px"
+          font: "default 14px"
           textAlign: "center"
           widthSizing: "fill"
       - id: c_miniNext
@@ -757,7 +757,7 @@ windows:
         binds:
           text: "title.value"
         props:
-          font: "default bold 16px"
+          font: "default 14px"
           nowrap: true
           textAlign: "center"
           verticalAlignment: "middle"
@@ -809,7 +809,7 @@ windows:
           text: "title.value"
         props:
           ellipsis: true
-          font: "default bold 15px"
+          font: "default 14px"
           nowrap: true
           textAlign: "center"
           verticalAlignment: "middle"
@@ -4356,7 +4356,7 @@ windows:
         binds:
           text: "lanes.value == null ? \"\" : lanes.value.title"
         props:
-          font: "default bold 14px"
+          font: "default 14px"
           textAlign: "center"
           widthSizing: "fill"
       - id: t_next
@@ -4587,7 +4587,7 @@ windows:
         binds:
           text: "heading.value"
         props:
-          font: "default bold 14px"
+          font: "default 14px"
           widthSizing: "fill"
       - id: s_hint
         type: Text
@@ -4833,7 +4833,7 @@ windows:
         binds:
           text: "heading.value"
         props:
-          font: "default bold 14px"
+          font: "default 14px"
           widthSizing: "fill"
       - id: p_hint
         type: Text
@@ -5071,7 +5071,7 @@ windows:
         binds:
           text: "item.title"
         props:
-          font: "default bold"
+          font: "default 14px"
           widthSizing: "fill"
       - id: v_when
         type: Text

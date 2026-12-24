@@ -90,6 +90,8 @@ export interface DocumentCfg {
    *  it right before its last `save`. Every app that shares its documents has
    *  one. */
   stopSharing?: (win: DocWin) => Promise<unknown> | undefined;
+  /** Whether the window is in a YoreLink session, as the one whose file it is. */
+  isSharing?: (win: DocWin) => boolean;
   /** The close is accepted and the document saved: the app ends what the
    *  window did besides. */
   beforeClose?: (win: DocWin, closing: DocumentClosing) => void | Promise<void>;

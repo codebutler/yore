@@ -32,7 +32,7 @@ export function noteSave(win: DocWin): boolean {
   return failures.delete(win);
 }
 
-type Saving = Pick<DocumentCfg, "save" | "stopSharing">;
+type Saving = Pick<DocumentCfg, "save" | "stopSharing" | "isSharing">;
 
 const savings = new WeakMap<DocWin, Saving>();
 
@@ -46,6 +46,10 @@ export function noteSaving(win: DocWin, cfg: Saving): void {
 export async function endDocumentSharing(win: DocWin): Promise<void> {
   const cfg = savings.get(win);
   if (cfg?.stopSharing) await endSharing(win, cfg);
+}
+
+export function isDocumentShared(win: DocWin): boolean {
+  return savings.get(win)?.isSharing?.(win) ?? false;
 }
 
 /** Writes what the window holds to its file. Rejects when that failed, also

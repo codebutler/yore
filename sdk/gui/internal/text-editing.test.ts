@@ -505,6 +505,27 @@ test("a document the program replaces is a step under the name it gave", () => {
   session.dispose();
 });
 
+test("texts the program shows one after the other under one name are one step", () => {
+  const session = new TextEditingSession("one\n");
+  const command = (action: CodeEditorAction) =>
+    session.apply({ input: { type: "command", action } }, false, { code: true });
+  const show = (text: string) => {
+    command({ type: "label-next-edit", label: "File changed" });
+    session.synchronize(text);
+  };
+  show("one\ntwo\n");
+  command({ type: "set-selection", line: 2, col: 2 });
+  show("zero\none\ntwo\nthree\n");
+  // The caret is still in the word it was in.
+  expect(command({ type: "read-selection" }).result).toEqual({
+    type: "selection",
+    value: { line: 3, col: 2 },
+  });
+  expect(command({ type: "undo" }).document).toBe("one\n");
+  expect(command({ type: "redo" }).document).toBe("zero\none\ntwo\nthree\n");
+  session.dispose();
+});
+
 test("scripting insertion commands preserve browser newline semantics", () => {
   const a = driver("first\n");
   expect(

@@ -6,8 +6,9 @@ import { alertDialog } from "../dialog.ts";
 import { documentSaved, documentSaveFailed } from "../documents.ts";
 import { answered } from "../files/internal/answered-save.ts";
 import { changedFile } from "./internal/changed-file.ts";
+import { watchFile } from "./internal/file-watch.ts";
 import { saveQueue, type DocumentSaves, type SaveTold } from "./internal/save-queue.ts";
-import type { FileBase, WriteOptions } from "../files.ts";
+import { statById, watch, type FileBase, type WriteOptions } from "../files.ts";
 import type { Window } from "../../gui/toolkit.ts";
 
 export { isUndecidedSave, saveQueue, type DocumentSaves } from "./internal/save-queue.ts";
@@ -16,14 +17,15 @@ export { isUndecidedSave, saveQueue, type DocumentSaves } from "./internal/save-
  *  reads the file before it has the window). `write` hands its `options` to
  *  the file system as they are. When another program has changed the file the
  *  user is asked whose version stays; the window's `setWindowRevert` shows the
- *  other one. */
+ *  other one. `file` is the file's id: a window that holds nothing unsaved
+ *  shows then what others write to it. */
 export function documentSaves<T = string>(
   shown: Window | (() => Window | null | undefined),
   write: (content: T, options: WriteOptions) => Promise<FileBase>,
-  also: Partial<Pick<SaveTold, "saved" | "failed">> = {},
+  { file, ...also }: Partial<Pick<SaveTold, "saved" | "failed">> & { file?: string } = {},
 ): DocumentSaves<T> {
   const windowOf = typeof shown === "function" ? shown : () => shown;
-  return saveQueue<T>(
+  const saves = saveQueue<T>(
     (content, base, answer) => {
       const win = windowOf();
       const options = { ...(win ? { window: win } : {}), ...(base ? { base } : {}) };
@@ -51,6 +53,9 @@ export function documentSaves<T = string>(
       return win ? changedFile(win) : null;
     },
   );
+  const win = windowOf();
+  if (file !== undefined && win) watchFile(win, file, saves.fileChanged, { statById, watch });
+  return saves;
 }
 
 /** Tells the user what is wrong with the file of `win`, on the window: a

@@ -22,6 +22,8 @@ A plain-text editor — no formatting, just the characters you type.
   Documents folder.
 - The title palette (click the filename in the title bar) holds Save, rename,
   recent files, and other document actions.
+- When another program changes the file, Text shows it. If you have changes
+  that are not saved yet, Text asks whose version to keep.
 
 ## Keyboard
 

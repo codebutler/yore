@@ -139,6 +139,9 @@ function contested(answers: ("mine" | "theirs" | null | Promise<"theirs">)[]) {
   const file = { body: "start", modifiedAt: 1, size: 5 };
   const state = {
     shown: "start",
+    isShared: false,
+    reading: Promise.resolve(),
+    reloads: 0,
     asked: 0,
     kept: [] as string[],
     open: [] as string[],
@@ -166,6 +169,8 @@ function contested(answers: ("mine" | "theirs" | null | Promise<"theirs">)[]) {
       failed: (error) => state.told.push(isUndecidedSave(error) ? "undecided" : "failed"),
     },
     () => ({
+      isShared: () => state.isShared,
+      flush,
       ask: async () => {
         state.asked++;
         return (await answers.shift()) ?? null;
@@ -174,9 +179,13 @@ function contested(answers: ("mine" | "theirs" | null | Promise<"theirs">)[]) {
         void flush().catch(() => {});
         return Promise.resolve();
       },
-      reload: async () => {
+      reload: async ({ ifUnedited } = {}) => {
+        const shown = state.shown;
         // As Page does: what is still being written goes first.
         await saves.settled();
+        await state.reading;
+        if (ifUnedited && state.shown !== shown) return;
+        state.reloads++;
         state.shown = file.body;
         saves.loaded(file, file.body);
       },
@@ -184,7 +193,8 @@ function contested(answers: ("mine" | "theirs" | null | Promise<"theirs">)[]) {
   );
   saves.loaded(file, file.body);
   state.told.length = 0;
-  return { file, state, saves, flush, elsewhere: put };
+  const look = () => Promise.resolve({ modifiedAt: file.modifiedAt, size: file.size });
+  return { file, state, saves, flush, elsewhere: put, heard: () => saves.fileChanged(look) };
 }
 
 test("Keep Mine replaces what another program wrote, and asks once", async () => {
@@ -244,4 +254,61 @@ test("a question left open writes nothing, and only a later save asks again", as
   expect(state.told).toEqual(["undecided", "undecided"]);
   await flush();
   expect([file.body, state.asked]).toEqual(["mine", 2]);
+});
+
+test("a window with nothing unsaved shows what another program wrote", async () => {
+  const { file, state, flush, elsewhere, heard } = contested([]);
+  await heard(); // its own file, as it knows it
+  expect(state.reloads).toBe(0);
+  elsewhere("theirs");
+  await heard();
+  await heard();
+  expect([state.shown, state.reloads, state.asked, state.kept]).toEqual(["theirs", 1, 0, []]);
+  state.shown = "theirs, and mine";
+  await flush();
+  await heard(); // what the window wrote itself
+  expect([file.body, state.reloads, state.asked]).toEqual(["theirs, and mine", 1, 0]);
+});
+
+test("one with something unsaved asks, and not again for a question left open", async () => {
+  const { file, state, flush, elsewhere, heard } = contested([null, "mine"]);
+  elsewhere("theirs");
+  state.shown = "mine";
+  await heard();
+  expect([state.shown, state.reloads, state.asked, file.body]).toEqual(["mine", 0, 1, "theirs"]);
+  elsewhere("theirs, later");
+  await heard();
+  expect(state.asked).toBe(1);
+  // Also when the text is again what was saved last.
+  state.shown = "start";
+  await flush();
+  expect([file.body, state.asked, state.kept]).toEqual(["start", 2, ["theirs, later"]]);
+});
+
+test("what the user types while the file is read stays, and is asked about", async () => {
+  const read = Promise.withResolvers<void>();
+  const { file, state, flush, elsewhere, heard } = contested(["mine"]);
+  state.reading = read.promise;
+  elsewhere("theirs");
+  const reloading = heard();
+  await new Promise((done) => setTimeout(done, 0));
+  state.shown = "start, and mine";
+  const saving = flush();
+  read.resolve();
+  await Promise.all([reloading, saving]);
+  expect([file.body, state.asked, state.kept]).toEqual(["start, and mine", 1, ["theirs"]]);
+});
+
+test("a shared document is never changed without asking", async () => {
+  const { file, state, elsewhere, heard } = contested(["mine", "theirs"]);
+  elsewhere("shown");
+  await heard();
+  state.isShared = true;
+  elsewhere("theirs");
+  await heard();
+  // Keep Mine keeps what the window shows, not what it saved last.
+  expect([file.body, state.shown, state.asked, state.reloads]).toEqual(["shown", "shown", 1, 1]);
+  elsewhere("theirs again");
+  await heard();
+  expect([state.shown, state.asked, state.reloads]).toEqual(["theirs again", 2, 2]);
 });

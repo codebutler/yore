@@ -584,6 +584,9 @@ export function installDocumentWindow(
     get stopSharing() {
       return current().stopSharing;
     },
+    get isSharing() {
+      return current().isSharing;
+    },
     get beforeClose() {
       return current().beforeClose;
     },

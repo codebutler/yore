@@ -22,17 +22,27 @@ export interface DocumentSaves<T = string> {
    *  by the time it is due. */
   save(content: T | Promise<T>): Promise<void>;
   settled(): Promise<void>;
+  /** Another program may have changed the file; `look` says how it is now. The
+   *  window shows it when it holds nothing unsaved. Otherwise its save asks the
+   *  user whose version stays, and in a shared document the user is asked
+   *  anyway: the others would see it change too. */
+  fileChanged(look: () => Promise<FileBase | null | undefined>): Promise<void>;
 }
 
 /** What a document window does when another program has changed its file. */
 export interface ChangedFile {
+  /** Whether others work on the document too. */
+  isShared(): boolean;
+  /** Saves what the window holds, if that is not in the file yet. */
+  flush(): Promise<void>;
   /** Whose version stays; null: not decided, and nothing is written. */
   ask(): Promise<SaveAnswer | null>;
   /** Before the file's version is taken: ends the window's sharing, and saves
    *  (without waiting for it) what the window holds then. */
   release(): Promise<void>;
-  /** Shows the file as it is now, and says so (`loaded`). */
-  reload(): Promise<void>;
+  /** Shows the file as it is now, and says so (`loaded`). `ifUnedited`: not
+   *  when the user has gone on by the time it is read. */
+  reload(options?: { ifUnedited?: boolean }): Promise<void>;
 }
 
 const UNDECIDED = "EUNDECIDED";
@@ -72,13 +82,23 @@ export function saveQueue<T = string>(
    *  the question open: a save from before either is not made any more. */
   let reads = 0;
   let undecided = 0;
-  let reloading = false;
+  let writes = 0;
+  /** The user has left the question open: the next save asks it again, and
+   *  nothing else does. */
+  let isOpen = false;
+  /** The window is being given the file: in place of what it holds, or only if
+   *  the user does not go on typing meanwhile. */
+  let reloading: "instead" | "if-unedited" | null = null;
   /** While the user is asked: what the window came to hold since is being
    *  kept, one after the other. */
   let keeping: Promise<void> | null = null;
   const written = (file: FileBase | null | undefined) => {
+    isOpen = false;
+    writes++;
     base = file ? { modifiedAt: file.modifiedAt, size: file.size } : null;
   };
+  const isBase = (file: FileBase) =>
+    base !== null && file.modifiedAt === base.modifiedAt && file.size === base.size;
 
   /** Writes `content`, or does what the user says when another program has
    *  changed the file. False: the window shows the file instead. */
@@ -92,6 +112,11 @@ export function saveQueue<T = string>(
       asker = codeOf(error) === "ECHANGED" ? changed() : null;
       if (!asker) throw error;
     }
+    return asked(asker, content);
+  }
+
+  /** The same, once it is known that the file is another. */
+  async function asked(asker: ChangedFile, content: T): Promise<boolean> {
     keeping = Promise.resolve();
     let answer: SaveAnswer | null;
     try {
@@ -103,6 +128,9 @@ export function saveQueue<T = string>(
     }
     if (answer === null) {
       undecided++;
+      isOpen = true;
+      // (The next save asks also when the text is again what it was.)
+      saved = undefined;
       throw new YoreError("Another program changed the file", UNDECIDED);
     }
     if (answer === "mine") {
@@ -115,13 +143,25 @@ export function saveQueue<T = string>(
     const mine = (await Promise.resolve(newest).catch(() => undefined)) ?? content;
     await write(mine, base, answer);
     reads++;
-    reloading = true;
+    reloading = "instead";
     try {
       await asker.reload();
     } finally {
-      reloading = false;
+      reloading = null;
     }
     return false;
+  }
+
+  /** Shows the file in a window that holds nothing unsaved. */
+  async function reload(asker: ChangedFile): Promise<void> {
+    reloading = "if-unedited";
+    try {
+      await asker.reload({ ifUnedited: true });
+    } catch (error) {
+      console.warn("[document] the file as it is now is not shown:", error);
+    } finally {
+      reloading = null;
+    }
   }
 
   async function keepMeanwhile(before: Promise<void>, snapshot: T | Promise<T>): Promise<void> {
@@ -134,12 +174,34 @@ export function saveQueue<T = string>(
     }
   }
 
+  /** Runs `run` after every save before it. With nothing before it it starts at
+   *  once: a page that is going away gives no later turn. */
+  function next(run: () => Promise<void>): Promise<void> {
+    const last = async () => {
+      try {
+        await run();
+      } finally {
+        waiting--;
+      }
+    };
+    const pending = waiting++ ? tail.catch(() => {}).then(last) : last();
+    tail = pending;
+    return pending;
+  }
+
+  /** Whether the window and the file are to each other as they are now. */
+  function unmoved(): () => boolean {
+    const then = [reads, writes, undecided];
+    return () => [reads, writes, undecided].every((count, i) => count === then[i]);
+  }
+
   return {
     loaded(file, content) {
       refused = false;
-      reloading = false;
+      reloading = null;
       reads++;
       saved = content;
+      newest = content;
       written(file);
       told.saved();
     },
@@ -151,7 +213,7 @@ export function saveQueue<T = string>(
     },
     save(snapshot) {
       // The window is about to show the file: what it holds is kept already.
-      if (reloading) return Promise.resolve();
+      if (reloading === "instead") return Promise.resolve();
       // Observe a rejected snapshot at once, even while an earlier write is
       // pending. Awaiting it inside the queue keeps the order; the rejection
       // still reaches this save's caller.
@@ -174,17 +236,38 @@ export function saveQueue<T = string>(
         } catch (error) {
           told.failed(error);
           throw error;
-        } finally {
-          waiting--;
         }
         // (A window that shows the file has said so: `loaded`.)
         if (mine) told.saved();
       };
-      // With nothing before it a save starts at once: a page that is going
-      // away gives no later turn.
-      const pending = waiting++ ? tail.catch(() => {}).then(run) : run();
-      tail = pending;
-      return pending;
+      return next(run);
+    },
+    async fileChanged(look) {
+      // One question is asked at a time, and its answer goes for the newest.
+      if (keeping || isOpen) return;
+      await tail.catch(() => {});
+      const isUnmoved = unmoved();
+      const file = await look();
+      const asker = changed();
+      if (!file || !asker || isBase(file) || !isUnmoved()) return;
+      try {
+        // What it has not saved yet it asks about in its own way.
+        if (!asker.isShared()) await asker.flush();
+      } catch {
+        return;
+      }
+      // Between two saves, and only if none of them had anything to write.
+      return next(async () => {
+        if (!isUnmoved()) return;
+        if (!asker.isShared()) return reload(asker);
+        const shown = (await Promise.resolve(newest).catch(() => undefined)) ?? saved;
+        if (shown === undefined) return;
+        try {
+          if (await asked(asker, shown)) told.saved();
+        } catch (error) {
+          told.failed(error);
+        }
+      });
     },
     // (What reloads may wait for the saves, and is itself part of the last.)
     settled: () => (reloading ? Promise.resolve() : tail),

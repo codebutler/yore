@@ -33,7 +33,7 @@ export function bindTestStorage(
   return bindStorageHost({
     local: memoryStore(local, (key) => {
       if (options.tellsWrites)
-        for (const listener of [...listeners]) listener({ key, origin: "local" });
+        for (const listener of Array.from(listeners)) listener({ key, origin: "local" });
     }),
     session: memoryStore(new Map()),
     onLocalChange(listener) {

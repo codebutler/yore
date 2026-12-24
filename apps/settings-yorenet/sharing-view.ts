@@ -37,6 +37,7 @@ import {
   sharingEnabledProp,
   getSharedPaths,
   hostnameProp,
+  silentPathsProp,
 } from "../../sdk/system/neighbors/identity.ts";
 import {
   shellPeers,
@@ -389,6 +390,14 @@ export function buildSharingTabs(): SharingTabsHandle {
   const remoteAudio = signal(remoteDesktopAudioEnabled.get());
   const remotePointerLock = signal(remoteDesktopAllowPointerLock.get());
   const folders = signal<string[]>([]);
+  /** Those that wait for their disk, and are not shared until it answers. */
+  const silent = signal<string[]>(silentPathsProp.get());
+  onCleanup(
+    silentPathsProp.on((paths, before) => {
+      silent.set(paths);
+      if (before) void refreshFolders();
+    }),
+  );
   let noticeListener: ((text: string) => void) | null = null;
 
   onCleanup(
@@ -686,17 +695,21 @@ export function buildSharingTabs(): SharingTabsHandle {
   const others = server && networkFolders(server, () => hostnameProp.get());
 
   const folderRows = each(
-    computed(() => (folders.get().length ? folders.get() : [" empty"])),
-    (path) =>
-      path === " empty"
-        ? new EmptyState("No folders shared.").padY(8)
-        : removableRow(
-            "folder",
-            path,
-            "Stop sharing",
-            () => void removeFolder(path),
-            others?.changeBox(path),
-          ),
+    computed((): (string | { readonly silent: string })[] => {
+      const all = [...folders.get(), ...silent.get().map((path) => ({ silent: path }))];
+      return all.length ? all : [" empty"];
+    }),
+    (row) => {
+      if (row === " empty") return new EmptyState("No folders shared.").padY(8);
+      const path = typeof row === "string" ? row : row.silent;
+      return removableRow(
+        "folder",
+        typeof row === "string" ? path : `${path} (not reachable)`,
+        "Stop sharing",
+        () => void removeFolder(path),
+        typeof row === "string" ? others?.changeBox(path) : undefined,
+      );
+    },
   )
     .flexCol()
     // Natural height with a scroll cap — growing this list instead pins the

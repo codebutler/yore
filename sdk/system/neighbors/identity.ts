@@ -51,6 +51,9 @@ export const TOPIC_SHARED_PATHS = "yore.netfs.shared-paths";
 export const TOPIC_SHARING_ENABLED = "yore.netfs.enabled";
 export const sharedPathsProp = busProperty(TOPIC_SHARED_PATHS, [DEFAULT_SHARED]);
 export const sharingEnabledProp = busProperty(TOPIC_SHARING_ENABLED, true);
+/** The folders that are to be shared and are not: their disk has not said yet
+ *  whether they may be (a server that is gone, say). */
+export const silentPathsProp = busProperty<string[]>("yore.netfs.silent-paths", []);
 export const TOPIC_HOSTNAME = "yore.netfs.hostname";
 /** The computer name, once the record has loaded ("" before). */
 export const hostnameProp = busProperty(TOPIC_HOSTNAME, "");
@@ -88,6 +91,7 @@ function syncIdentityLifetime(): void {
   cacheRevision = revision;
   cached = null;
   sharedPathsProp.set([DEFAULT_SHARED]);
+  silentPathsProp.set([]);
   sharingEnabledProp.set(!hasRealFiles());
   hostnameProp.set("");
   stopFollowing?.();
@@ -103,8 +107,15 @@ function syncIdentityLifetime(): void {
  *  record (its holders keep it) and the bus properties. */
 function adopt(rec: NetFsIdentity, stored: NetFsIdentity): void {
   rec.hostname = computerNameHost()?.read() || stored.hostname;
+  const say = (listed: typeof sharedPathsProp, now: string[]) => {
+    if (now.join("\0") !== listed.get().join("\0")) listed.set([...now]);
+  };
   const paths = stored.sharedPaths.filter((path) => given.get(path));
-  if (paths.join("\0") !== sharedPathsProp.get().join("\0")) sharedPathsProp.set([...paths]);
+  say(sharedPathsProp, paths);
+  say(
+    silentPathsProp,
+    stored.sharedPaths.filter((path) => !given.has(path)),
+  );
   rec.sharedPaths = paths;
   rec.sharingEnabled = stored.sharingEnabled;
   sharingEnabledProp.set(rec.sharingEnabled);

@@ -12,6 +12,7 @@ import {
   getSharingEnabledSync,
   removeSharedPath,
   setSharingEnabled,
+  silentPathsProp,
   type NetFsIdentity,
 } from "../../neighbors/identity.ts";
 import { bindVfsFolders } from "../../testing/internal/folders.ts";
@@ -226,11 +227,13 @@ test("sharing is turned off, and a folder unshared, though a shared disk never a
     });
     // Nobody knows whether it may be shared, so it is not.
     expect(getSharedPathsSync()).toEqual(["/Music"]);
+    expect(silentPathsProp.get()).toEqual(["/slow"]);
     await removeSharedPath("/Music");
     expect(store.neighbor()?.sharedPaths).toEqual(["/slow"]);
     disk.answer();
     await new Promise((done) => setTimeout(done, 0));
     expect(getSharedPathsSync()).toEqual(["/slow"]);
+    expect(silentPathsProp.get()).toEqual([]);
   } finally {
     release();
     disk.release();

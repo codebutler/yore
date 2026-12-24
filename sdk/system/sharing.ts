@@ -39,6 +39,7 @@ import {
   setSharingEnabled,
   sharedPathsProp,
   sharingEnabledProp,
+  silentPathsProp,
 } from "./neighbors/identity.ts";
 import {
   servingEnabledProp as webServingProp,
@@ -156,7 +157,7 @@ export async function shareFolder(
   const shared = sharedPathIn(path, { folder, appDataFolder });
   if (shared === null) return "reserved";
   const current = await getSharedPaths();
-  if (current.includes(shared)) return "duplicate";
+  if (current.includes(shared) || silentPathsProp.get().includes(shared)) return "duplicate";
   await checkProgramMay(options.program, "network");
   const result = await addSharedPath(shared, () => checkMayGive(folder("home") + shared));
   if (result === "added") await announce([folder("home"), folder("desktop"), "/Neighbors"]);

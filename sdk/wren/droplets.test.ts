@@ -163,7 +163,10 @@ beforeEach(() => {
       quits.push(id);
       modules.delete(id);
     }),
-    spyOn(apps, "getProc").mockReturnValue({ setInterval() {} } as never),
+    spyOn(apps, "getProc").mockReturnValue({
+      setInterval() {},
+      keepAlive: () => () => {},
+    } as never),
     spyOn(apps, "loadAppModule").mockImplementation(load as never),
     spyOn(apps, "openApp").mockImplementation((async (id: string) =>
       (await load(id)).show?.()) as never),

@@ -100,6 +100,7 @@ import { PLAIN_DESKTOP_PRESENTATION } from "../../shell/platforms/desktop-presen
 import { desktopHostServices } from "../../shell/desktop-host-services.ts";
 import { DESKTOP_BACKGROUND_SERVICES } from "../../shell/background-services.ts";
 import { DESKTOP_BOOT_SERVICES } from "../../shell/boot-services-full.ts";
+import { bindWebEngines } from "../../shell/platforms/engines/all.ts";
 import {
   presentIosSurface,
   type IosSurfaceSession,
@@ -373,6 +374,7 @@ export async function runIosDesktop(host: IosDesktopHost): Promise<void> {
             backgroundServices: DESKTOP_BACKGROUND_SERVICES,
             services: desktopHostServices(),
             bundledWaps: SHIPPED_WRAP_PROJECTS,
+            bindEngines: bindWebEngines,
             environment: surface.environment,
             vfs,
             platform: {

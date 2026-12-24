@@ -108,6 +108,8 @@ static bool few_calls(void) {
       LET(SYS_getrusage), LET(SYS_uname), LET(SYS_sysinfo), LET(SYS_getrandom),
       ONLY_ITS_OWN(SYS_prlimit64, self),
       LET(SYS_rt_sigaction), LET(SYS_rt_sigprocmask), LET(SYS_rt_sigreturn), LET(SYS_sigaltstack),
+      // A JavaScript engine's threads wait with it while its memory is tidied.
+      LET(SYS_rt_sigsuspend),
       LET(SYS_restart_syscall), PASS_IF(SYS_tgkill, 0, BPF_JEQ, self),
       // Its threads' names and the width of its vectors; not whether it dies
       // with its keeper.

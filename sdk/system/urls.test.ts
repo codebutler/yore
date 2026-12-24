@@ -3,7 +3,9 @@
 
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { bindPortableLinkBase } from "../platform/portable-link-base.ts";
-import { registerDynamicApp, unregisterDynamicApp, type AppManifest } from "./apps.ts";
+import { bindAppRuntime, registerDynamicApp, type AppManifest } from "./apps.ts";
+import type { AppFactoryContext } from "./apps/internal/app-registry-types.ts";
+import { createAppRuntime } from "./apps/internal/app-runtime.ts";
 import { setDialogWorkerTransport } from "./dialog/internal/transport.ts";
 import { dispatchUrl, fromExternalLink, toExternalLink } from "./urls.ts";
 
@@ -13,9 +15,27 @@ const asked: { message: string; defaultButton: unknown }[] = [];
 let answer = false;
 let releases: Array<() => void> = [];
 
+/** The apps of a desktop with none installed: the tests add the one they open. */
+const noApps = () =>
+  createAppRuntime({
+    catalog: {},
+    events: { processesChanged() {}, servicesChanged() {}, onWindowClosed: () => () => {} },
+    scheduling: {
+      setTimeout,
+      clearTimeout,
+      setInterval,
+      clearInterval,
+      scheduleFrame: () => () => {},
+    },
+    windows: { showHideMilliseconds: 0, close: () => Promise.resolve(true) },
+    createFactoryContext: (scope) => ({ appId: scope.appId }) as AppFactoryContext,
+    loadDevelopmentHost: () => Promise.reject(new Error("No development host")),
+  });
+
 beforeEach(() => {
   opened.length = 0;
   asked.length = 0;
+  releases = [bindAppRuntime(noApps())];
   registerDynamicApp("link-probe", {
     label: "Probe",
     module: () =>
@@ -23,7 +43,7 @@ beforeEach(() => {
         create: () => ({ show() {}, openUrl: (url: URL) => void opened.push(url.href) }),
       }),
   } as unknown as AppManifest);
-  releases = [
+  releases.push(
     bindPortableLinkBase("https://desktop.test/yore/"),
     setDialogWorkerTransport({
       confirm: (message: string, opts: { defaultButton?: unknown }) => {
@@ -31,12 +51,11 @@ beforeEach(() => {
         return Promise.resolve(answer);
       },
     } as Parameters<typeof setDialogWorkerTransport>[0]),
-  ];
+  );
 });
 
 afterEach(() => {
   for (const release of releases) release();
-  unregisterDynamicApp("link-probe");
 });
 
 test("this desktop's links and Yore's go straight to the app, which asks itself", async () => {

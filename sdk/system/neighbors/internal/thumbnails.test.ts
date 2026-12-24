@@ -41,13 +41,17 @@ const answered: Json[] = [];
 /** Hears the host's answers in place of the client. */
 let hearsAnswer: ((answer: Json) => void) | null = null;
 
+/** Which connection each request went to, where its answer comes from. */
+const askedOf = new Map<unknown, unknown>();
+
 const actions = {
-  sendReq(payload: Json) {
+  sendReq(payload: Json, to: unknown) {
     const request = JSON.parse(JSON.stringify(payload)) as Json;
+    askedOf.set(request["reqId"], to);
     if (request["kind"] === "thumbnail") asked.push(String(request["path"]));
     const answer = instead?.(request);
     if (answer === undefined) hostHears(request, "me-1");
-    else if (answer) clientHears({ v: 2, reqId: request["reqId"], ...answer }, "bob-1");
+    else if (answer) clientHears({ v: 2, reqId: request["reqId"], ...answer }, String(to));
     return Promise.resolve();
   },
   recvReq: (fn: Hear) => (hostHears = fn),
@@ -55,7 +59,7 @@ const actions = {
     const answer = JSON.parse(JSON.stringify(payload)) as Json;
     answered.push(answer);
     if (hearsAnswer) hearsAnswer(answer);
-    else clientHears(answer, "bob-1");
+    else clientHears(answer, String(askedOf.get(answer["reqId"])));
     return Promise.resolve();
   },
   recvResp: (fn: Hear) => (clientHears = fn),
@@ -69,6 +73,9 @@ await mock.module("./lobby.ts", () => ({
     ...others.map(([peerId, pubkey]) => ({ hostname: pubkey, pubkey, peerId })),
   ],
   findPeerByPubkey: () => peer,
+  findByPeerId: (id: string) => (id === peer ? { hostname: "Bob", pubkey: BOB, peerId: id } : null),
+  provenKey: (id: string) => new Map(others).get(id) ?? null,
+  whenSettled: () => Promise.resolve(true),
   onPeerLeave: (fn: (peer: string) => void) => {
     leaving.add(fn);
     return () => leaving.delete(fn);

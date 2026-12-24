@@ -8,7 +8,17 @@ const HERE = "wss://here.invalid/";
 
 /** Where Yore itself comes from, whose files are no news to anybody; "" where
  *  that is no web server. This module is one of them. */
-export const SITE: string = /^https?:\/\/[^/]+/.exec(import.meta.url)?.[0] ?? "";
+export const SITE: string = ownSite();
+
+function ownSite(): string {
+  try {
+    return /^https?:\/\/[^/]+/.exec(import.meta.url)?.[0] ?? "";
+  } catch {
+    // A packaged app's modules load before they know its folder, in which
+    // `import.meta.url` is then looked for; that is no web server.
+    return "";
+  }
+}
 
 /** Where Yore's own files are; "" where that is no web server. */
 export const FILES: readonly string[] = SITE

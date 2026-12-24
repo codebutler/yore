@@ -9,6 +9,7 @@ import { itemAt } from "../../sdk/std/array.ts";
 // written, and the projects it imports (F12: each library module a unit of
 // another module, and a problem with an import marked on its line).
 
+import { Font } from "../../sdk/std/font.ts";
 import { parseSpecFormulaKey, specFormulaText } from "../../sdk/wren/runtime/spec-model.ts";
 import {
   type Definition,
@@ -792,6 +793,7 @@ export function wrenchLanguageProvider(
       ...unansweredExports(project(), unit),
       ...libraryImportProblems(project(), libraries(), unit),
       ...unknownControlTypes(project(), unit, types()),
+      ...refusedFonts(project(), unit, types()),
       ...userControlProblems(project(), unit, types()),
       ...formulaProblems(project(), unit, types(), options.service?.() ?? null),
     ],
@@ -1009,6 +1011,25 @@ function unansweredStatics(
   );
 }
 
+/** Where a problem with a form's design is marked in its code: the class's
+ *  name, or the first character when the code has no such class. */
+function classMark(
+  code: string,
+  className: string,
+): Pick<LangDiagnostic, "start" | "end" | "line" | "col" | "endCol"> {
+  const cls = findClass(outline(code), className);
+  const start = cls ? code.indexOf(cls.name, cls.start) : 0;
+  const width = cls ? cls.name.length : 1;
+  const col = start - code.lastIndexOf("\n", start - 1);
+  return {
+    start,
+    end: start + width,
+    line: code.slice(0, start).split("\n").length,
+    col,
+    endCol: col + width,
+  };
+}
+
 /** A form's controls whose type the project cannot provide (F15.1): marked
  *  on the form class's name in its code. The designer draws each as a
  *  placeholder, and Start refuses to build it. */
@@ -1021,24 +1042,53 @@ export function unknownControlTypes(
   if (!form) return [];
   const missing = form.doc.controls.filter((c) => !types.has(c.type));
   if (!missing.length) return [];
-  const code = form.doc.code;
-  const cls = findClass(outline(code), form.doc.form.name);
-  const at = cls ? code.indexOf(cls.name, cls.start) : 0;
-  const lineStart = code.lastIndexOf("\n", at - 1) + 1;
-  const line = code.slice(0, at).split("\n").length;
-  const col = at - lineStart + 1;
-  const width = cls ? cls.name.length : 1;
+  const at = classMark(form.doc.code, form.doc.form.name);
   return missing.map(
     (c): LangDiagnostic => ({
       unit,
-      start: at,
-      end: at + width,
-      line,
-      col,
-      endCol: col + width,
+      ...at,
       severity: "error",
       code: "unknown-control-type",
       message: `${c.name} is a ${c.type}, which no UserControl or imported library of this project provides.`,
+    }),
+  );
+}
+
+/** A form's font rows (and their mobile values) whose stored text is no
+ *  font, marked on the form class's name in its code. Such a row shows the
+ *  default font, so a misspelt one would otherwise go unnoticed. */
+export function refusedFonts(
+  project: ProjectDoc,
+  unit: string,
+  types: ControlRegistry = projectControls(project),
+): LangDiagnostic[] {
+  const form = designed(project).find((f) => f.id === unit);
+  if (!form) return [];
+  const messages = form.doc.controls.flatMap((c) =>
+    types
+      .type(c.type)
+      .props.filter((row) => row.kind === "font")
+      .flatMap((row) =>
+        [
+          { label: row.label, value: c.props[row.key] },
+          { label: `mobile ${row.label}`, value: c.mobile?.[row.key] },
+        ]
+          .filter(({ value }) => typeof value === "string" && !Font.parse(value))
+          .map(
+            ({ label, value }) =>
+              `${c.name}'s ${label} is ${JSON.stringify(value)}, which is not a font. Write the face, the size, then the styles: "default 14px bold".`,
+          ),
+      ),
+  );
+  if (!messages.length) return [];
+  const at = classMark(form.doc.code, form.doc.form.name);
+  return messages.map(
+    (message): LangDiagnostic => ({
+      unit,
+      ...at,
+      severity: "warning",
+      code: "refused-font",
+      message,
     }),
   );
 }
@@ -1054,24 +1104,14 @@ export function userControlProblems(
   const u = project.userControls.find((x) => x.id === unit);
   if (!u) return [];
   const doc = u.doc;
-  const code = doc.code;
-  const cls = findClass(outline(code), doc.form.name);
-  const at = cls ? code.indexOf(cls.name, cls.start) : 0;
-  const lineStart = code.lastIndexOf("\n", at - 1) + 1;
-  const line = code.slice(0, at).split("\n").length;
-  const col = at - lineStart + 1;
-  const width = cls ? cls.name.length : 1;
+  const at = classMark(doc.code, doc.form.name);
   const mark = (
     code: LangDiagnostic["code"],
     severity: LangDiagnostic["severity"],
     message: string,
   ): LangDiagnostic => ({
     unit,
-    start: at,
-    end: at + width,
-    line,
-    col,
-    endCol: col + width,
+    ...at,
     severity,
     code,
     message,

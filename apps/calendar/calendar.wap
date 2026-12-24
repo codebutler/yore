@@ -159,7 +159,7 @@ windows:
         binds:
           text: "miniTitle.value"
         props:
-          font: "default bold 13px"
+          font: "default 14px"
           textAlign: "center"
           widthSizing: "fill"
       - id: c_miniNext
@@ -722,9 +722,11 @@ windows:
           bordered: true
           flow: "row"
           gap: 6
+          heightSizing: "hug"
           items: "center"
           padding: "4 8"
           widthSizing: "fill"
+          wrapping: true
         mobile:
           padding: "4 6"
       - id: c_views
@@ -744,7 +746,7 @@ windows:
           variant: "pill"
         mobile:
           height: 30
-          width: 378
+          widthSizing: "fill"
       - id: c_title
         type: Text
         name: titleText
@@ -755,10 +757,10 @@ windows:
         binds:
           text: "title.value"
         props:
-          ellipsis: true
-          font: "default bold 16px"
+          font: "default 14px"
           nowrap: true
           textAlign: "center"
+          verticalAlignment: "middle"
           widthSizing: "fill"
         mobile:
           visible: false
@@ -807,9 +809,10 @@ windows:
           text: "title.value"
         props:
           ellipsis: true
-          font: "default bold 15px"
+          font: "default 14px"
           nowrap: true
           textAlign: "center"
+          verticalAlignment: "middle"
           widthSizing: "fill"
       - id: c_periodNext
         type: Button
@@ -4353,7 +4356,7 @@ windows:
         binds:
           text: "lanes.value == null ? \"\" : lanes.value.title"
         props:
-          font: "default bold 14px"
+          font: "default 14px"
           textAlign: "center"
           widthSizing: "fill"
       - id: t_next
@@ -4584,7 +4587,7 @@ windows:
         binds:
           text: "heading.value"
         props:
-          font: "default bold 14px"
+          font: "default 14px"
           widthSizing: "fill"
       - id: s_hint
         type: Text
@@ -4830,7 +4833,7 @@ windows:
         binds:
           text: "heading.value"
         props:
-          font: "default bold 14px"
+          font: "default 14px"
           widthSizing: "fill"
       - id: p_hint
         type: Text
@@ -5068,7 +5071,7 @@ windows:
         binds:
           text: "item.title"
         props:
-          font: "default bold"
+          font: "default 14px"
           widthSizing: "fill"
       - id: v_when
         type: Text
@@ -5794,6 +5797,27 @@ tests:
           Expect.value(form["agendaList"].visible).toEqual(true)
           Expect.value(form.command("viewAgenda").isChecked()).toEqual(true)
           Expect.value(form["viewTabs"].value).toEqual("Agenda")
+        }
+      }
+
+      Testie.test("The title") {|it|
+        // Noon UTC in the middle of a week: the same week in every time zone.
+        it.should("say a week's month and year once") {
+          Expect.value(Calendar.periodTitle("week", 1798027200000)).toEqual("December 20 – 26, 2026")
+        }
+        it.should("say both months of a week over two") {
+          Expect.value(Calendar.periodTitle("week", 1796212800000)).toEqual("November 29 – December 5, 2026")
+        }
+        it.should("say both years of a week over two") {
+          Expect.value(Calendar.periodTitle("week", 1798632000000)).toEqual("December 27, 2026 – January 2, 2027")
+        }
+        it.should("follow the view") {
+          var form = TestRun.open("CalendarWindow")
+          form.run("viewWeek")
+          Expect.value(form["titleText"].text).toEqual(form["periodTitleText"].text)
+          Expect.value(form["titleText"].text.contains(" – ")).toEqual(true)
+          form.run("viewAgenda")
+          Expect.value(form["titleText"].text).toEqual("Agenda")
         }
       }
 

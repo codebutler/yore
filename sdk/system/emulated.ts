@@ -19,6 +19,7 @@ import {
 } from "./emulated/internal/folder.ts";
 import { appDataFolder, folder, isEjectable, list, listMounts, type FolderName } from "./files.ts";
 import {
+  fileOperation,
   folderKind,
   hasLinks,
   isSharedPlace,
@@ -414,6 +415,13 @@ export function programView<F extends DriveFiles>(files: F, dir: string): F {
       await mayMove(to);
       return moveOne(files, from, to, opts);
     }),
+    ...(files.throwAway && {
+      throwAway: change(async (path: string, was: string) => {
+        if (!(await inside(was))) throw notThere(was);
+        await mayMove(path);
+        return files.throwAway?.(path, was);
+      }),
+    }),
     ...(files.patch && {
       patch: change(async (path: string, fields: object) => files.patch?.(path, fields)),
     }),
@@ -422,6 +430,10 @@ export function programView<F extends DriveFiles>(files: F, dir: string): F {
     }),
   };
 }
+
+/** `DriveFiles.throwAway` for the files of this computer. */
+export const throwAway = (path: string, was: string): Promise<string> =>
+  fileOperation("moveToTrash")(path, was);
 
 /** Makes the folder the app keeps for a program that has none of its own. One
  *  that is another program where it came from now gets another folder: what the

@@ -613,6 +613,32 @@ test("moveToTrash hands the item to the bound file panels", async () => {
   expect(events).toContainEqual(expect.objectContaining({ kind: "remove", id }) as never);
 });
 
+test("a file the host's Trash refuses is where it was, under the name it had", async () => {
+  const { bindFilePanelHost } = await import("../../../platform/file-panels.ts");
+  const path = `${home}/Documents/a1b2`;
+  await fs.writeText(path, "a");
+  const asked: string[] = [];
+  const release = bindFilePanelHost({
+    pick: () => Promise.resolve(null),
+    trash: (item) => {
+      asked.push(item);
+      return Promise.reject(new Error("no Trash here"));
+    },
+  });
+  try {
+    const refused = await fs.moveToTrash(path, `${home}/Documents/Letter`).then(
+      () => false,
+      () => true,
+    );
+    expect(refused).toBe(true);
+  } finally {
+    release();
+  }
+  expect(asked).toEqual([`${home}/Documents/Letter`]);
+  expect(await fs.readText(path)).toBe("a");
+  expect(await fs.stat(`${home}/Documents/Letter`)).toBeNull();
+});
+
 // ── Watching and following (files changed by other apps) ───────────────
 
 /** A watcher test waits for its event with no deadline of its own: a host

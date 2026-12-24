@@ -2203,10 +2203,23 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     return candidate;
   }
 
-  async function moveToTrash(path: string): Promise<string> {
+  async function moveToTrash(path: string, was = path): Promise<string> {
     path = normalize(path);
+    was = normalize(was);
     const panels = filePanelHost();
     if (!panels) throw unsupported("Move to Trash without the host's file panels");
+    if (was !== path) {
+      // The host's Trash goes by where the item is and what it is called there.
+      const named = join(dirname(was), await uniqueName(dirname(was), basename(was)));
+      await move(path, named);
+      try {
+        return await moveToTrash(named);
+      } catch (error) {
+        // Not in the Trash: it is where it was.
+        if (await ops.stat(named)) await move(named, path);
+        throw error;
+      }
+    }
     const info = await ops.stat(path);
     if (!info) throw notFound(path);
     const id = idFor(info, path);
@@ -2402,7 +2415,8 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     mkAlias: (path: string, target: string, extra?: object) =>
       inOrder(order, [normalize(path)], () => mkAlias(path, target, extra)),
     resolveAlias,
-    moveToTrash: (path: string) => inOrder(order, [normalize(path)], () => moveToTrash(path)),
+    moveToTrash: (path: string, was = path) =>
+      inOrder(order, [normalize(path), normalize(was)], () => moveToTrash(path, was)),
     restoreFromTrash: (path: string) =>
       inOrder(order, [normalize(path)], () => restoreFromTrash(normalize(path))),
     async emptyTrash() {

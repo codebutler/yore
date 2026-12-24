@@ -1786,10 +1786,13 @@ export function createVfsInstance(options: VfsInstanceOptions) {
     return candidate;
   }
 
-  async function moveToTrash(path: string): Promise<string> {
+  // `was`: where the item goes back to, and what it is called in the Trash,
+  // when a program has renamed it on the way.
+  async function moveToTrash(path: string, was = path): Promise<string> {
     path = normalize(path);
+    was = normalize(was);
     const rec = await read(path);
-    const base = basename(path);
+    const base = basename(was);
     const name = await uniqueName(TRASH, base);
     const dst = TRASH + "/" + name;
     // For aliases, resolve the target's icon once at trash-time and bake
@@ -1813,7 +1816,18 @@ export function createVfsInstance(options: VfsInstanceOptions) {
     // the move lands. x/y are harmless on the trash record (Filer
     // ignores them in flow layout) so we don't bother stripping them.
     await move(path, dst);
-    await patch(dst, { icon, originalPath: path }, { bookkeeping: true });
+    try {
+      await patch(dst, { icon, originalPath: was }, { bookkeeping: true });
+    } catch (error) {
+      // The storage may be full. An item that can't say where it came from goes
+      // back there, and only one that can't do that either stays in the Trash.
+      const isBack = await move(dst, path).then(
+        () => true,
+        () => false,
+      );
+      if (isBack) throw error;
+      console.warn("[vfs] the Trash does not know where an item came from:", error);
+    }
     return dst;
   }
 

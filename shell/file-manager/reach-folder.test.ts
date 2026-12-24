@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { reachFolder, type ReachView } from "./reach-folder.ts";
+import { orGivenUp, reachFolder, type ReachView } from "./reach-folder.ts";
 
 const TIMES = { quiet: 5, between: 5 };
 const after = <T>(ms: number, what: T) =>
@@ -81,4 +81,24 @@ test("nothing is shown any more once the window it was for is closed", async () 
   away.abort();
   expect(await asked).toBe(false);
   expect(asks.said).toEqual(["away"]);
+});
+
+test("what takes a while is said to go on, and may be given up", async () => {
+  const said: string[] = [];
+  const opening = () => {
+    said.push("opening");
+    return () => void said.push("closed");
+  };
+  expect(await orGivenUp(Promise.resolve("here"), opening, 5)).toEqual({ answer: "here" });
+  expect(said).toEqual([]);
+  expect(await orGivenUp(after(40, "late"), opening, 5)).toEqual({ answer: "late" });
+  expect(said).toEqual(["opening", "closed"]);
+  // What goes wrong is heard, and nothing stays on the screen.
+  await expect(orGivenUp(Promise.reject(new Error("no")), opening, 5)).rejects.toThrow("no");
+  const cancel = (onCancel: () => void) => {
+    onCancel();
+    return () => void said.push("gone");
+  };
+  expect(await orGivenUp(after(40, "late"), cancel, 5)).toBeNull();
+  expect(said.at(-1)).toBe("gone");
 });

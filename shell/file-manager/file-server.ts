@@ -33,7 +33,7 @@ import {
   type DialogParent,
 } from "../../sdk/system/dialog.ts";
 import { stat } from "../../sdk/system/files.ts";
-import { reachFolder } from "./reach-folder.ts";
+import { orGivenUp, reachFolder } from "./reach-folder.ts";
 
 const isWanted = (error: unknown) => error instanceof YoreError && error.code === "EACCES";
 /** What a failure says, with a full stop. */
@@ -198,20 +198,37 @@ export async function openFileServer(
     : null;
   let wasAsked = false;
   let trust = "";
+  const connecting = (onCancel: () => void) => {
+    const shown = progressDialog({ title: `Connect to ${host}`, message: "Connecting…" }, onCancel);
+    return () => {
+      shown.close();
+    };
+  };
   try {
     for (;;)
       try {
         if (!isChosen) {
-          const folder = await askFolder(
-            host,
-            await servers.folders(writeServerAddress(address), login),
-            parent,
+          const folders = await orGivenUp(
+            servers.folders(writeServerAddress(address), login),
+            connecting,
           );
+          if (!folders) return null;
+          const folder = await askFolder(host, folders.answer, parent);
           if (folder === null) return null;
           address = { ...address, folder };
           isChosen = true;
         }
-        return await servers.connect(writeServerAddress(address), login);
+        const id = writeServerAddress(address);
+        const connected = servers.connect(id, login);
+        const path = await orGivenUp(connected, connecting);
+        if (path) return path.answer;
+        // It is not wanted any more, should it still come.
+        connected
+          .then(() => servers.disconnect(id))
+          .catch((error: unknown) => {
+            console.warn("[places] a server that was given up:", errorText(error));
+          });
+        return null;
       } catch (error) {
         if (error instanceof YoreError && error.code === UNKNOWN_SERVER) {
           if (trust)

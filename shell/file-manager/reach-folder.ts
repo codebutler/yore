@@ -22,6 +22,30 @@ const pause = (ms: number) =>
     setTimeout(done, ms);
   });
 
+/** What `work` answers; null when the user gives it up. When it takes a while,
+ *  `opening` says so, as in `ReachView`. */
+export async function orGivenUp<T>(
+  work: Promise<T>,
+  opening: ReachView["opening"],
+  quiet = TIMES.quiet,
+): Promise<{ readonly answer: T } | null> {
+  let close = () => {};
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const givenUp = new Promise<null>((resolve) => {
+    timer = setTimeout(() => {
+      close = opening(() => {
+        resolve(null);
+      });
+    }, quiet);
+  });
+  try {
+    return await Promise.race([work.then((answer) => ({ answer })), givenUp]);
+  } finally {
+    clearTimeout(timer);
+    close();
+  }
+}
+
 /** Resolves with true once `answers` does, however long that takes; with false
  *  when the user gives it up. While it is not there, it is tried again behind
  *  the message. */

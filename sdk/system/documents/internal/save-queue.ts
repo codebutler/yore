@@ -53,7 +53,7 @@ export function isUndecidedSave(error: unknown): boolean {
   return codeOf(error) === UNDECIDED;
 }
 
-function codeOf(error: unknown): unknown {
+export function codeOf(error: unknown): unknown {
   return typeof error === "object" && error !== null && "code" in error ? error.code : undefined;
 }
 

@@ -68,6 +68,7 @@ import { notify, type Notification } from "./notify.ts";
 import {
   awaitsAnswer,
   hasFailedSave,
+  isUnaskedSave,
   lastSave,
   noteFailedSave,
   noteSave,
@@ -1238,6 +1239,7 @@ export function installDocumentClose(
         // (Not while whose version stays is open: the last save asks that.)
         unsaved: hasFailedSave(win) && !awaitsAnswer(win),
         confirmDiscard: () => mayCloseUnsaved(win, documentCfg),
+        asksAfter: isUnaskedSave,
         confirmDelete: () => mayCloseDraft(win, documentCfg),
         save: async () => {
           try {
@@ -1245,7 +1247,7 @@ export function installDocumentClose(
           } catch (error) {
             // Also when the app said nothing: the user has to know, and the
             // next close has to ask, or the window could never be closed.
-            documentSaveFailed(win, error);
+            if (!isUnaskedSave(error)) documentSaveFailed(win, error);
             throw error;
           }
         },

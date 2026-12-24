@@ -101,3 +101,26 @@ test("closing a window whose save failed asks first; Cancel keeps it", async () 
   expect(ran).toBe(true);
   expect(asked).toEqual(["discard", "discard"]);
 });
+
+test("a last save that could not ask is followed by the question whether to close", async () => {
+  const unasked = new Error("not asked");
+  const closed: unknown[] = [];
+  const close = (answer: boolean, failure: Error) =>
+    authorizeDocumentClose({
+      draft: false,
+      edited: false,
+      confirmDiscard: () => Promise.resolve(answer),
+      asksAfter: (error) => error === unasked,
+      confirmDelete: () => Promise.resolve(true),
+      save: () => Promise.reject(failure),
+      beforeClose: (closing) => {
+        closed.push(closing);
+      },
+    }).catch((error: unknown) => error);
+  expect(await close(true, unasked)).toBe(true);
+  expect(closed).toEqual([{ discards: true }]);
+  expect(await close(false, unasked)).toBe(unasked);
+  const other = new Error("no room");
+  expect(await close(true, other)).toBe(other);
+  expect(closed).toHaveLength(1);
+});

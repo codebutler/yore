@@ -3,8 +3,9 @@
 // first, so that what the others drew or typed until then is written too. Each
 // realm (the desktop, an app's worker) keeps its own record, so the save of an
 // app in a worker is judged where it ran. It shows nothing.
+import { YoreError } from "../../../std/errors.ts";
 import type { DocWin, DocumentCfg } from "../model.ts";
-import { isUndecidedSave } from "./save-queue.ts";
+import { codeOf, isUndecidedSave } from "./save-queue.ts";
 
 const failures = new WeakMap<DocWin, { readonly error: unknown }>();
 
@@ -22,9 +23,10 @@ export function awaitsAnswer(win: DocWin): boolean {
 /** Records a failed save; false when the one before it had failed too. (One
  *  that waits for the user's answer has failed at nothing yet.) */
 export function noteFailedSave(win: DocWin, error: unknown): boolean {
-  if (failures.has(win) && !(awaitsAnswer(win) && !isUndecidedSave(error))) return false;
+  const isFirst = !failures.has(win);
+  if (!isFirst && !awaitsAnswer(win)) return false;
   failures.set(win, { error });
-  return true;
+  return isFirst || !isUndecidedSave(error);
 }
 
 /** Records a save that succeeded; false when none had failed. */
@@ -55,9 +57,23 @@ export function isDocumentShared(win: DocWin): boolean {
 /** Writes what the window holds to its file. Rejects when that failed, also
  *  when the app only reported it (`documentSaveFailed`) and went on. */
 async function write(win: DocWin, cfg: Saving): Promise<void> {
+  const before = failures.get(win);
   await cfg.save?.(win);
   const failure = failures.get(win);
-  if (failure) throw failure.error;
+  if (!failure) return;
+  // The app cannot save just now (a symbol is being edited), and so asked
+  // nothing either.
+  if (failure === before && isUndecidedSave(failure.error))
+    throw new YoreError("The document was not saved", UNASKED);
+  throw failure.error;
+}
+
+const UNASKED = "EUNASKED";
+
+/** Whether a last save failed over a question that the user left open before,
+ *  and was not asked again. */
+export function isUnaskedSave(error: unknown): boolean {
+  return codeOf(error) === UNASKED;
 }
 
 /** Ends the window's sharing. A session that could not be left does not hold
@@ -91,8 +107,14 @@ export async function saveForQuit(windows: readonly DocWin[], cfg: Saving): Prom
       .map(async (win) => {
         const saved = write(win, cfg);
         if (!cfg.stopSharing) return saved;
-        // One that failed is tried once more below.
-        await saved.catch(() => {});
+        // One that failed is tried once more below, unless the user was asked and
+        // has not said whose version stays: the quit waits for that.
+        const failure = await saved.then(
+          () => null,
+          (error: unknown) => ({ error }),
+        );
+        if (failure && (isUndecidedSave(failure.error) || isUnaskedSave(failure.error)))
+          throw failure.error;
         await endSharing(win, cfg);
         return win.isClosed() ? saved : write(win, cfg);
       }),

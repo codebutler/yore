@@ -23,7 +23,11 @@ import {
   type CanvasDrawing,
 } from "../../sdk/gui/canvas-surface.ts";
 import { createHistory, type HistoryLabel } from "../../sdk/lib/history.ts";
-import { documentSaves, documentUnreadable } from "../../sdk/system/documents/saves.ts";
+import {
+  documentSaves,
+  documentUnreadable,
+  isUndecidedSave,
+} from "../../sdk/system/documents/saves.ts";
 import type { AppVfs } from "../../sdk/system/files.ts";
 import { createWindowInstanceKey } from "../../sdk/system/windows/state.ts";
 import {
@@ -531,7 +535,10 @@ export function createBrushDriver(
         if (saveFailure && saveFailure.revision <= revision) saveFailure = null;
       },
       (error: unknown) => {
-        recordSaveFailure(revision, error);
+        // The next save asks again whose version stays: it is still due.
+        if (isUndecidedSave(error))
+          acceptedSaveRevision = Math.min(acceptedSaveRevision, revision - 1);
+        else recordSaveFailure(revision, error);
         throw error;
       },
     );

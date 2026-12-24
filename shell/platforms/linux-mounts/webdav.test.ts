@@ -1,10 +1,10 @@
 import { afterEach, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createServer, type Server } from "node:http";
-import type { AddressInfo } from "node:net";
+import { type AddressInfo, createServer as createListener } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { openWebFolder } from "./webdav.ts";
+import { openWebFolder, webFolders } from "./webdav.ts";
 
 const signal = new AbortController().signal;
 let server: Server | null = null;
@@ -172,4 +172,30 @@ test("a file the server does not take is kept", async () => {
 test("a server that calls the folder something else is not connected to", async () => {
   const web = await serve({ "PROPFIND0 /dav": said(about("/files/", null)) });
   expect(web.check()).rejects.toThrow("/files/");
+});
+
+test("a server is asked for its certificate by its name, and by no name when it is a number", async () => {
+  let hello = "";
+  const listener = createListener((socket) => {
+    socket.on("error", () => {});
+    socket.once("data", (bytes) => {
+      hello = bytes.toString("latin1");
+      socket.destroy();
+    });
+  });
+  await new Promise<void>((ready) => listener.listen(0, "127.0.0.1", ready));
+  const { port } = listener.address() as AddressInfo;
+  const ask = async (host: string) => {
+    hello = "";
+    const address = () => Promise.resolve("127.0.0.1");
+    await expect(
+      webFolders({ secure: true, host, port, login: null, address }),
+    ).rejects.toBeInstanceOf(Error);
+    return hello;
+  };
+  expect(await ask("nas.local")).toContain("nas.local");
+  const byNumber = await ask("192.0.2.7");
+  expect(byNumber.length).toBeGreaterThan(0);
+  expect(byNumber).not.toContain("192.0.2.7");
+  listener.close();
 });

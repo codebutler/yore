@@ -111,8 +111,9 @@ export interface RealFileOperations {
    *  this realm has the Blob or a part of it; whoever hands a copy to a worker
    *  keeps its own for as long as the worker reads. */
   openBlob?(path: string, type: string): Promise<Blob>;
-  /** The space of the volume `path` is on, or will be on. */
-  space?(path: string): Promise<RealSpace>;
+  /** The space of the volume `path` is on, or will be on. Null where nobody
+   *  says, as a file server may not. */
+  space?(path: string): Promise<RealSpace | null>;
   /** Where `path` leads with every symbolic link followed, or null when it
    *  has no item. A link that leads nowhere rejects with `ENOENT`. */
   realPath?(path: string): Promise<string | null>;

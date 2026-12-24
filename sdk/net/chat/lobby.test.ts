@@ -20,7 +20,7 @@ test("lobby subscribers keep synchronous order and observe asynchronous rejectio
     const chatRoom = name => ({ ...room, leave: () => { left.push(name); return Promise.resolve(); } });
     await mock.module(${JSON.stringify(fabricUrl)}, () => ({ SELF: Symbol("self"), getTrystero: () => ({ selfId: "me", joinRoom: () => room }) }));
     await mock.module(${JSON.stringify(networkUrl)}, () => ({ ensureOnline: () => Promise.resolve(), noteActivity() {} }));
-    await mock.module(${JSON.stringify(presenceUrl)}, () => ({ start() {}, stop() {}, provenToBe: () => Promise.resolve(true) }));
+    await mock.module(${JSON.stringify(presenceUrl)}, () => ({ start() {}, stop() {}, provenToBe: () => Promise.resolve(true), lobbyLinkOf: () => 1 }));
     const keys = await import(${JSON.stringify(keysUrl)});
     await mock.module(${JSON.stringify(keysUrl)}, () => ({ ...keys, loadOrCreate: () => Promise.resolve({}) }));
     const { joinLobby, signOff, joinChatRoom, getJoinedRoom, leaveChatRoom } = await import(${JSON.stringify(moduleUrl)});

@@ -133,7 +133,14 @@ export function openDesktopLine(options: {
   const socket = createConnection(options.path);
   const listeners = new Set<() => void>();
   const held = createHeldPicture();
-  const waiting: ((frame: DesktopCaptureFrame | null) => void)[] = [];
+  type Wanted = (frame: DesktopCaptureFrame | null) => void;
+  const waiting: Wanted[] = [];
+  /** Who sees the desktop, by id; and those who want a picture since another
+   *  came: the one under way was taken before the desktop knew of them, when it
+   *  may have shown what is not theirs to see. */
+  let viewers: ReadonlySet<string> = new Set();
+  let another = false;
+  const next: Wanted[] = [];
   const questions = new Map<string, (answer: VisitAnswer | null) => void>();
   let lastQuestion = 0;
   let visiting: "yes" | "waits" | "no" = "no";
@@ -145,8 +152,13 @@ export function openDesktopLine(options: {
   const order = (message: VisitOrder) => {
     if (open) sendVisit(socket, message);
   };
-  const answer = (frame: DesktopCaptureFrame | null) => {
-    for (const each of waiting.splice(0)) each(frame);
+  const answer = (frame: (() => DesktopCaptureFrame) | null) => {
+    for (const each of waiting.splice(0)) each(frame?.() ?? null);
+    another = false;
+    if (!next.length) return;
+    waiting.push(...next.splice(0));
+    if (open && visiting !== "no") order({ type: "picture" });
+    else answer(null);
   };
   const changed = () => {
     for (const listener of Array.from(listeners)) listener();
@@ -167,7 +179,8 @@ export function openDesktopLine(options: {
             return;
           }
           // Several who look get the same picture.
-          if (waiting.push(resolve) === 1) order({ type: "picture" });
+          if (another) next.push(resolve);
+          else if (waiting.push(resolve) === 1) order({ type: "picture" });
         }),
       onChanged(listener) {
         listeners.add(listener);
@@ -203,6 +216,9 @@ export function openDesktopLine(options: {
     },
     visitors(visitors) {
       order({ type: "visitors", visitors });
+      const now = new Set(visitors.filter(({ shell }) => !shell).map(({ id }) => id));
+      if (waiting.length && [...now].some((id) => !viewers.has(id))) another = true;
+      viewers = now;
       clearInterval(alive);
       alive = undefined;
       if (visitors.some(({ control }) => control))
@@ -278,18 +294,17 @@ export function openDesktopLine(options: {
         case "picture": {
           const { width, height, logicalWidth, logicalHeight } = news;
           const { pixels, revision, changedSince } = held.take(news, bytes);
-          for (const each of waiting.splice(0))
-            each({
-              width,
-              height,
-              logicalWidth,
-              logicalHeight,
-              // Each has pixels of its own: they are given away to a worker.
-              pixels: { ...pixels, data: pixels.data.slice() },
-              revision,
-              changedSince,
-              encodePng: () => options.encodePng(pixels),
-            });
+          answer(() => ({
+            width,
+            height,
+            logicalWidth,
+            logicalHeight,
+            // Each has pixels of its own: they are given away to a worker.
+            pixels: { ...pixels, data: pixels.data.slice() },
+            revision,
+            changedSince,
+            encodePng: () => options.encodePng(pixels),
+          }));
           return;
         }
         case "no-picture":

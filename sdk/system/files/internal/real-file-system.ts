@@ -54,6 +54,7 @@ import type {
   WriteOptions,
 } from "../../files.ts";
 import type { FileEntry, FileRecord, WriteRecord } from "./entries.ts";
+import { forDesktop } from "../../program/internal/calling.ts";
 import type { Program } from "../../program/internal/program.ts";
 import { mayHaveThumbnail, type ThumbnailAsk } from "./file-thumbnail.ts";
 import type { FileSystemHost } from "./files-binding.ts";
@@ -2685,9 +2686,11 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     );
   }
 
-  /** Gives what was not meant for the Trash its place at `path` back. */
+  /** Gives what was not meant for the Trash its place at `path` back. (The
+   *  desktop does it, whoever asked: a program that may not open the Trash's
+   *  hidden folder is not asked about it, and nothing stays there for that.) */
   async function takeBack(trashed: string, path: string): Promise<void> {
-    await (options.trash ? restoreFromTrash(trashed) : move(trashed, path)).catch(
+    await forDesktop(() => (options.trash ? restoreFromTrash(trashed) : move(trashed, path))).catch(
       (error: unknown) => {
         console.warn(`[real-files] another item at ${path} is in the Trash:`, error);
       },

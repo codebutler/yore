@@ -38,6 +38,9 @@ import {
 import { bunSqliteFileHost } from "./backends/bun-sqlite-host.ts";
 import type { FileSystemHost } from "./files-binding.ts";
 import { followById } from "../follow.ts";
+import { bindCallingContext, forProgram } from "../../program/internal/calling.ts";
+import { makeProgram } from "../../program/internal/program.ts";
+import { createWorkContext } from "../../../platform/native/work-context.ts";
 import { brokenLinks } from "../../../platform/native/broken-links.fixture.ts";
 import { isWaiting, sleepingFiles } from "../../../platform/sleeping-files.fixture.ts";
 
@@ -728,28 +731,41 @@ test("another item that the host's Trash took by the name is given back", async 
   const { bindFilePanelHost } = await import("../../../platform/file-panels.ts");
   const trash = `${home}/.Trash`;
   await mkdir(trash, { recursive: true });
-  for (const kind of ["file", "folder"]) {
-    const path = `${home}/Documents/${kind}`;
-    if (kind === "file") await fs.writeText(path, "meant");
-    else await fs.mkdir(path);
-    const release = bindFilePanelHost({
-      embeddable: false,
-      pick: () => Promise.resolve(null),
-      trash: async (item) => {
-        // Another program is quicker.
-        await rename(item, `${item} moved`);
-        await writeFile(item, "another's");
-        await rename(item, `${trash}/${kind}`);
-        return `${trash}/${kind}`;
-      },
-    });
-    try {
-      expect((await failure(() => fs.moveToTrash(path)))?.code).toBe("EBUSY");
-    } finally {
-      release();
-    }
-    expect(await readFile(path, "utf8")).toBe("another's");
-    expect(await readdir(trash)).toEqual([]);
+  // (A script may not open the hidden Trash, and it is not asked about it.)
+  const script = makeProgram({ title: "Script", path: "/work", end() {} });
+  const whoAsks = {
+    desktop: <T>(call: () => T): T => call(),
+    script: <T>(call: () => T): T => forProgram(script, call),
+  };
+  const releaseContext = bindCallingContext(createWorkContext());
+  try {
+    for (const [who, asks] of Object.entries(whoAsks))
+      for (const kind of ["file", "folder"]) {
+        const name = `${kind} of the ${who}`;
+        const path = `${home}/Documents/${name}`;
+        if (kind === "file") await fs.writeText(path, "meant");
+        else await fs.mkdir(path);
+        const release = bindFilePanelHost({
+          embeddable: false,
+          pick: () => Promise.resolve(null),
+          trash: async (item) => {
+            // Another program is quicker.
+            await rename(item, `${item} moved`);
+            await writeFile(item, "another's");
+            await rename(item, `${trash}/${name}`);
+            return `${trash}/${name}`;
+          },
+        });
+        try {
+          expect((await failure(() => asks(() => fs.moveToTrash(path))))?.code).toBe("EBUSY");
+        } finally {
+          release();
+        }
+        expect(await readFile(path, "utf8")).toBe("another's");
+        expect(await readdir(trash)).toEqual([]);
+      }
+  } finally {
+    releaseContext();
   }
 });
 

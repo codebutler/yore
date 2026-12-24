@@ -26,6 +26,7 @@ import {
   ownPlace,
   sendTo,
   type Connection,
+  type Ends,
   type ListeningWorker,
 } from "../../../sdk/platform/native/linux/listening.ts";
 import { BRIDGE, isOwnBridge } from "../../../sdk/platform/native/linux/qemu/network.ts";
@@ -50,12 +51,18 @@ const WORKGROUP = "WORKGROUP";
 const [NAMES, BROWSING, SESSIONS] = [137, 138, 139];
 const MOST_CONNECTIONS = 64;
 const MOST_FROM_ONE = 16;
+/** Of them, those who have not said yet who they are. */
+const MOST_STRANGERS = 32;
+const STRANGERS_FROM_ONE = 8;
 /** How long one may take to say who it is. */
 const LOGIN_MS = 30_000;
+/** How long the last answer has to go out, and the other side to hang up. */
+const LAST_MS = 5000;
 const IDLE_MS = 10 * 60_000;
 const ANNOUNCE_MS = 60_000;
-/** How much waits to be sent before no more is asked for. */
-const FULL = 8 * 1024 * 1024;
+/** How much waits to be sent before no more is answered: to a stranger, and to
+ *  one who is in, who reads a megabyte at a time. */
+const [LITTLE, FULL] = [64 * 1024, 2 * 1024 * 1024];
 
 /** The same server at each start, told apart from others of this computer. */
 function serverGuid(kind: ShareKind): Uint8Array {
@@ -146,22 +153,24 @@ export async function serveShares(options: {
   };
   tell();
   let count = 0;
-  const welcome = ({ socket, from, to }: Connection) => {
+  const admits = ({ from: { address }, to }: Ends): boolean => {
+    if (!isOn) return false;
+    // Strangers, however many, leave room for who was in lately.
+    const room = wrong.isKnown(address) ? MOST_FROM_ONE : 0;
+    const same = Array.from(connections).filter(([, from]) => from === address);
+    if (same.length >= MOST_FROM_ONE || connections.size >= MOST_CONNECTIONS + room) return false;
     const bridge = bridgePlace()?.address;
-    const same = Array.from(connections.values()).filter((address) => address === from.address);
-    if (
-      !isOn ||
-      same.length >= MOST_FROM_ONE ||
-      connections.size >= MOST_CONNECTIONS + (wrong.isKnown(from.address) ? MOST_FROM_ONE : 0) ||
-      (isMachines
-        ? to.address !== bridge
-        : to.address === bridge ||
-          !isNear(from.address, networkInterfaces()) ||
-          wrong.isTurnedAway(from.address))
-    ) {
-      socket.destroy();
-      return;
-    }
+    // (Of the machines nobody says who they are.)
+    if (isMachines) return to.address === bridge;
+    return (
+      connections.size - inside.size < MOST_STRANGERS + room &&
+      same.filter(([socket]) => !inside.has(socket)).length < STRANGERS_FROM_ONE &&
+      to.address !== bridge &&
+      isNear(address, networkInterfaces()) &&
+      !wrong.isTurnedAway(address)
+    );
+  };
+  const welcome = ({ socket, from, to }: Connection) => {
     connections.set(socket, from.address);
     socket.setNoDelay(true);
     socket.setKeepAlive(true, 60_000);
@@ -177,15 +186,36 @@ export async function serveShares(options: {
           wrong.cameIn(from.address);
           tell();
         }
-        if (socket.writableLength > FULL) socket.pause();
+      },
+      sent: () =>
+        socket.destroyed || socket.writableLength <= (isMachines || mux.isIn ? FULL : LITTLE)
+          ? undefined
+          : new Promise((next) => {
+              const go = () => {
+                socket.off("drain", go);
+                socket.off("close", go);
+                next();
+              };
+              socket.on("drain", go);
+              socket.on("close", go);
+            }),
+      // The only reason to stop reading: answers that nobody takes stop the
+      // work, and then the questions pile up.
+      onFull: (isFull) => {
+        if (isFull) socket.pause();
+        else socket.resume();
       },
       // What was said last still goes out.
       onFatal: () => {
         socket.end();
+        clearTimeout(limit);
+        limit = setTimeout(() => {
+          socket.destroy();
+        }, LAST_MS);
       },
       ...(isMachines ? {} : { door: doorFor(from.address) }),
     });
-    const login = isMachines
+    let limit = isMachines
       ? undefined
       : setTimeout(() => {
           if (!mux.isIn) socket.destroy();
@@ -193,15 +223,12 @@ export async function serveShares(options: {
     socket.on("data", (bytes: Buffer) => {
       mux.pushBytes(new Uint8Array(bytes));
     });
-    socket.on("drain", () => {
-      socket.resume();
-    });
     socket.on("end", () => {
       socket.end();
     });
     socket.on("close", () => {
       connections.delete(socket);
-      clearTimeout(login);
+      clearTimeout(limit);
       if (inside.delete(socket)) tell();
       lately = performance.now();
       mux.close().catch((error: unknown) => {
@@ -240,6 +267,7 @@ export async function serveShares(options: {
     reject = failed;
   });
   const stop = listenOn(sockets, options.worker, {
+    admits,
     connection: welcome,
     datagram: ({ bytes, from, port, reply }) => {
       const self = identity();

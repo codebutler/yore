@@ -164,6 +164,7 @@ test("a folder to look at only stays as it is, and one no longer shared is gone"
 const openToDelete = (server: ReturnType<typeof backend>, name: string) =>
   server.open({
     ownerSession: "1",
+    serverName: null,
     shareName: "Papers",
     relativePath: name,
     desiredAccess: ACCESS_MASK.DELETE,

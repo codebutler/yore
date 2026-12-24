@@ -530,6 +530,24 @@ test("a document the program replaces is a step under the name it gave", () => {
   session.dispose();
 });
 
+test("the caret is not inside a character of a text the program shows", () => {
+  /** The caret's column in `after`, from its column in `before`. */
+  const columnIn = (before: string, col: number, after: string) => {
+    const session = new TextEditingSession(before);
+    const command = (action: CodeEditorAction) =>
+      session.apply({ input: { type: "command", action } }, false, { code: true });
+    command({ type: "set-selection", line: 1, col });
+    session.synchronize(after);
+    const { result } = command({ type: "read-selection" });
+    session.dispose();
+    return result?.type === "selection" ? result.value.col : null;
+  };
+  expect(columnIn("abcd", 3, "x😀y")).toBe(2);
+  expect(columnIn("abcdef", 4, "👨‍👩")).toBe(1);
+  // Beside one that only begins like the other it stays where it was.
+  expect(columnIn("a😀b", 4, "a😁b")).toBe(4);
+});
+
 test("texts the program shows one after the other under one name are one step", () => {
   const session = new TextEditingSession("one\n");
   const command = (action: CodeEditorAction) =>

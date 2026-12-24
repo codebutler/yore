@@ -145,18 +145,33 @@ export interface TextEditingCarry {
 }
 
 /** Where a place in `before` is in `after`: it stays beside the text it was
- *  beside, in what the two begin and end with alike. */
-function across(before: string, after: string): (offset: number) => number {
+ *  beside, in what the two begin and end with alike, and is never inside a
+ *  character of `after` (two emoji may begin alike). */
+function across(
+  before: string,
+  after: string,
+  graphemes: Intl.Segmenter,
+): (offset: number) => number {
   const shorter = Math.min(before.length, after.length);
   let head = 0;
   while (head < shorter && before[head] === after[head]) head++;
   let tail = 0;
   while (tail < shorter - head && before.at(-1 - tail) === after.at(-1 - tail)) tail++;
   const grown = after.length - before.length;
-  return (offset) => {
+  const beside = (offset: number) => {
     if (offset <= head) return offset;
     if (offset >= before.length - tail) return offset + grown;
     return Math.min(offset, after.length - tail);
+  };
+  let segments: Intl.Segments | null = null;
+  return (offset) => {
+    const at = beside(offset);
+    const [left, right] = [after.charCodeAt(at - 1), after.charCodeAt(at)];
+    // (Below the first combining mark only a line's end is two units long.)
+    const isEdge = left < 0x300 && right < 0x300 && !(left === 13 && right === 10);
+    if (at <= 0 || at >= after.length || isEdge) return at;
+    segments ??= graphemes.segment(after);
+    return segments.containing(at)?.index ?? at;
   };
 }
 
@@ -746,7 +761,7 @@ export class TextEditingSession {
   synchronize(text: string): void {
     if (this.#protocol.ended) throw new Error("Editing session ended");
     if (text === this.#document) return;
-    const at = across(this.#document, text);
+    const at = across(this.#document, text, this.#graphemes);
     this.apply(
       {
         input: {

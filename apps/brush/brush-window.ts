@@ -175,6 +175,10 @@ class BrushResizeRejectedError extends Error {
   }
 }
 
+function isSameBytes(a: Uint8Array, b: Uint8Array): boolean {
+  return a.length === b.length && a.every((byte, at) => byte === b[at]);
+}
+
 function isExpectedCanvasAllocationRejection(error: unknown): boolean {
   return (
     error instanceof Error &&
@@ -434,14 +438,16 @@ export function createBrushDriver(
   /** The file as this window last read or wrote it. */
   const saves = documentSaves(
     entry.win,
-    (bytes: Uint8Array, to) => {
+    async (bytes: Uint8Array, to) => {
       if (!entry.id) throw new TypeError("Brush document has no file id");
       const blob = new Blob([bytes.slice().buffer], { type: "image/png" });
-      return vfs.writeById(
+      const file = await vfs.writeById(
         entry.id,
         { type: "image", creator: "brush", blob, mime: "image/png", size: blob.size },
         to,
       );
+      inFile = bytes;
+      return file;
     },
     {
       file: entry.id,
@@ -451,6 +457,8 @@ export function createBrushDriver(
   );
   /** The file holds something Brush cannot show: it is left as it is. */
   let unreadable = false;
+  /** The picture's bytes as this window last read or wrote them. */
+  let inFile: Uint8Array | null = null;
 
   function encodeBoard(): Uint8Array {
     const encoded = encodeSave(currentBase());
@@ -503,6 +511,12 @@ export function createBrushDriver(
       setUnreadable(false);
       return;
     }
+    // Written again as it was, or only touched: nothing to show, and no step.
+    const isUnmoved = ifUnedited && !unreadable && saveRevision === revision;
+    if (isUnmoved && bytes && inFile && isSameBytes(bytes, inFile)) {
+      take();
+      return;
+    }
     const target = currentBase();
     let image;
     try {
@@ -531,6 +545,7 @@ export function createBrushDriver(
       setUnreadable(true, error);
       return;
     }
+    inFile = bytes;
     setUnreadable(false);
   }
 

@@ -38,6 +38,10 @@ constexpr char kOwn[] = "application/x-yore-files";
 /// A sandboxed program's files, by names of the portal's (SDL asks it).
 constexpr char kPortal[] = "application/vnd.portal.filetransfer";
 
+/// What SDL also takes, as text (`Wayland_GetTextMimeTypes`).
+constexpr const char* kTexts[] = {"text/plain;charset=utf-8", "text/plain", "TEXT", "UTF8_STRING",
+                                  "STRING"};
+
 /// `yore_wayland_drop_state`.
 constexpr int kWaiting = 0, kTold = 1, kNever = 2;
 
@@ -50,8 +54,9 @@ struct Told {
   bool portal = false;
 };
 
-/// A drag of files that is no longer over a window of this program: let go
-/// there (`told`), or gone on.
+/// A drag that is no longer over a window of this program: files let go there
+/// (`told`), or gone on, or no files. There is one for each time that SDL says
+/// so, and in that order, so the two are the same drag.
 struct Ended {
   const wl_surface* surface;
   std::shared_ptr<Told> told;
@@ -71,12 +76,18 @@ struct Drags {
   /// The source is being dragged now: not yet let go.
   bool dragging = false;
   wl_data_offer* offer = nullptr;
-  /// What the offer has: files, Yore's own, a portal's.
+  /// What the offer has: text, files, Yore's own, a portal's.
+  bool text = false;
   bool files = false;
   bool offered = false;
   bool portal = false;
-  /// The files over a window now, and that window.
+  /// The files over a window now.
   std::shared_ptr<Told> over;
+  /// Whether a drag is over one, of files or not, and whether SDL takes it.
+  bool is_over = false;
+  bool is_taken = false;
+  /// The window SDL names when it ends: of what SDL does not take, still the
+  /// one before.
   const wl_surface* under = nullptr;
   /// Those whose end SDL has not told of yet.
   std::deque<Ended> ended;
@@ -161,12 +172,15 @@ void ask(wl_data_offer* offer, const std::shared_ptr<Told>& told) {
   }).detach();
 }
 
-/// The files over a window were let go there, or went on.
+/// What was over a window was let go there, or went on. (Of what it does not
+/// take, SDL says only the latter.)
 void end_over(bool let_go) {
-  if (!drags.over) return;
-  if (drags.ended.size() >= kMostEnded) drags.ended.pop_front();
-  drags.ended.push_back({drags.under, let_go ? std::move(drags.over) : nullptr});
+  if (drags.is_over && drags.under && (!let_go || drags.is_taken)) {
+    if (drags.ended.size() >= kMostEnded) drags.ended.pop_front();
+    drags.ended.push_back({drags.under, let_go ? drags.over : nullptr});
+  }
   drags.over.reset();
+  drags.is_over = false;
 }
 
 void drop_source() {
@@ -207,6 +221,8 @@ const wl_data_offer_listener kOffer = {
           if (strcmp(mime, kFiles) == 0) drags.files = true;
           if (strcmp(mime, kOwn) == 0) drags.offered = true;
           if (strcmp(mime, kPortal) == 0) drags.portal = true;
+          for (const char* text : kTexts)
+            if (strcmp(mime, text) == 0) drags.text = true;
         },
     .source_actions = [](void*, wl_data_offer*, uint32_t) {},
     .action = [](void*, wl_data_offer*, uint32_t) {},
@@ -217,21 +233,28 @@ const wl_data_device_listener kDevice = {
         [](void*, wl_data_device*, wl_data_offer* offer) {
           drop_offer();
           drags.offer = offer;
-          drags.files = drags.offered = drags.portal = false;
+          drags.text = drags.files = drags.offered = drags.portal = false;
           wl_data_offer_add_listener(offer, &kOffer, nullptr);
         },
     .enter =
         [](void*, wl_data_device*, uint32_t, wl_surface* surface, wl_fixed_t, wl_fixed_t,
            wl_data_offer* offer) {
           end_over(false);
-          if (!offer || offer != drags.offer || !drags.files) return;
+          drags.is_over = offer && offer == drags.offer;
+          // (One that was closed meanwhile is no surface.)
+          if (!surface || !drags.is_over) {
+            drags.under = nullptr;
+            return;
+          }
+          drags.is_taken = drags.files || drags.portal || drags.text;
+          if (drags.is_taken) drags.under = surface;
+          if (!drags.files) return;
           const char* desktop = getenv("XDG_CURRENT_DESKTOP");
           const bool kept = desktop && strcmp(desktop, "Yore") == 0;
           auto told = std::make_shared<Told>();
           told->own = drags.offered && (kept || drags.dragging);
           told->portal = drags.portal;
           drags.over = told;
-          drags.under = surface;
           if (drags.offered && drags.dragging) {
             told->list = drags.list;
             told->state = kTold;
@@ -242,8 +265,8 @@ const wl_data_device_listener kDevice = {
     // SDL answers the drop; this one only lets go of its half.
     .leave =
         [](void*, wl_data_device*) {
-          drop_offer();
           end_over(false);
+          drop_offer();
         },
     .motion = [](void*, wl_data_device*, uint32_t, wl_fixed_t, wl_fixed_t) {},
     .drop = [](void*, wl_data_device*) { end_over(true); },
@@ -313,9 +336,20 @@ void yore_wayland_drags_pump() {
 /// Readable when a list came; -1 without a seat.
 int yore_wayland_drags_descriptor() { return drags.wake; }
 
-/// What came of the drag of files that first ended over `surface`: 2 with the
-/// `drop` it was (the caller's to end), 1 when it went on, 0 when none ended
-/// there yet, -1 when none is there either.
+/// The window of `surface` closes: nothing that was let go on it is another's,
+/// which may get the same address.
+void yore_wayland_drags_forget(const wl_surface* surface) {
+  if (drags.under == surface) {
+    drags.over.reset();
+    drags.under = nullptr;
+  }
+  std::erase_if(drags.ended, [surface](const Ended& each) { return each.surface == surface; });
+}
+
+/// What came of the first drag that ended over `surface`: 2 with the `drop` of
+/// files it was (the caller's to end), 1 when it went on or was of no files, 0
+/// when it did not end yet (SDL heard first), -1 when there is none. To be asked
+/// as SDL says of each that it ended, and in that order.
 int yore_wayland_drop_take(const wl_surface* surface, void** drop) {
   for (auto at = drags.ended.begin(); at != drags.ended.end(); ++at) {
     if (at->surface != surface) continue;
@@ -325,7 +359,7 @@ int yore_wayland_drop_take(const wl_surface* surface, void** drop) {
     *drop = new std::shared_ptr<Told>(told);
     return 2;
   }
-  return drags.over && drags.under == surface ? 0 : -1;
+  return drags.is_over && drags.under == surface ? 0 : -1;
 }
 
 /// 0 while its list is waited for, 1 once `list` is all of it, 2 when it will

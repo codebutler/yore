@@ -39,7 +39,7 @@ import {
   createNativeAccessibilityTree,
   type NativeAccessibleSource,
 } from "../accessibility-tree.ts";
-import type { ExternalDropFile } from "../../renderer/file-transfer-contract.ts";
+import type { HeldFileDrop } from "../../renderer/file-transfer-contract.ts";
 import { createNativeTextAccessibility } from "../text-accessibility.ts";
 import { skiaAccessibleRevision, skiaAccessibleRoot } from "../../renderer/skia-desktop-queries.ts";
 import type { PaintState } from "../../renderer/types.ts";
@@ -242,17 +242,17 @@ export interface SkiaWindowRendererOptions {
 /** Where files dropped onto one window go: its roots, in its points. */
 export interface NativeFileDropTarget {
   over(x: number, y: number): boolean;
-  accept(x: number, y: number): ((files: readonly ExternalDropFile[]) => boolean) | null;
+  /** What files let go at a point go to, now or once they are known. */
+  hold(x: number, y: number): HeldFileDrop;
   cancel(): void;
   onError(error: unknown): void;
-  /** Drops files by path; false where nothing takes them so. */
-  dropPaths(paths: readonly string[], x: number, y: number, copy: boolean): boolean;
 }
 
 /** One window's drop from Finder: SDL's 13 begin, 14 over, 15 a path, 16
- *  dropped; a file promise's 26 accepted and 27 its files. */
+ *  dropped, 43 dropped with its 15s and 16 to come, both of them with the same
+ *  `number`; a file promise's 26 accepted and 27 its files. */
 export interface NativeFileDrop {
-  event(kind: number, x: number, y: number, text: string, token: number): void;
+  event(kind: number, x: number, y: number, text: string, token: number, number?: number): void;
   cancel(): void;
   dispose(): Promise<void>;
 }
@@ -792,12 +792,11 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
       text: createNativeTextAccessibility(renderer, os),
       drop: options.fileDrop({
         over: (x, y) => renderer.externalFileOver(x, y),
-        accept: (x, y) => renderer.acceptExternalFileDrop(x, y),
+        hold: (x, y) => renderer.holdFileDrop(x, y),
         cancel: () => {
           renderer.cancelExternalFileDrag();
         },
         onError: options.onError,
-        dropPaths: (paths, x, y, copy) => renderer.dropPaths(paths, x, y, copy),
       }),
     };
     view = created;
@@ -1158,11 +1157,14 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
     const v = event.values;
     const kind = v[0];
     // Files from Finder: SDL's drop (13 begin, 14 over, 15 a path, 16
-    // dropped) and a file promise (26 accepted, 27 its files), at points in
-    // this window.
-    if (kind !== undefined && ((kind >= 13 && kind <= 16) || kind === 26 || kind === 27)) {
+    // dropped, 43 its files follow) and a file promise (26 accepted, 27 its
+    // files), at points in this window.
+    if (
+      kind !== undefined &&
+      ((kind >= 13 && kind <= 16) || kind === 26 || kind === 27 || kind === 43)
+    ) {
       inputView = view;
-      view.drop.event(kind, v[2] ?? 0, v[3] ?? 0, event.text, v[4] ?? 0);
+      view.drop.event(kind, v[2] ?? 0, v[3] ?? 0, event.text, v[4] ?? 0, v[5] ?? 0);
       return;
     }
     // VoiceOver: an edit in the field it reads (17–19), a press or focus

@@ -85,6 +85,9 @@ async function shown(path: string, viewMode: "icons" | "list" | "columns", count
   expect(sources).toHaveLength(count);
   return {
     sources,
+    view,
+    /** What takes files for the folder. */
+    target: () => all(win).find((node) => node.state.interactions.fileDropInto === path),
     async hoverAndDrag(source: WidgetNode) {
       const { id } = source;
       host.renderer.emit({ type: "file-drag-prepare", id });
@@ -132,6 +135,37 @@ test("a file here is still made ready to leave", async () => {
     view.close();
   }
 });
+
+for (const viewMode of ["icons", "list"] as const)
+  test(`${viewMode}: a folder takes files while it is listed anew`, async () => {
+    const shows = await shown("/Home/Documents/Near", viewMode, 1);
+    const real = vfs.list.bind(vfs);
+    let answer = () => {};
+    const isAsked = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    const list = spyOn(vfs, "list").mockImplementation(async (path) => {
+      await isAsked;
+      return real(path);
+    });
+    try {
+      const before = shows.target();
+      expect(before).toBeDefined();
+      shows.view.refresh();
+      await wait();
+      expect(list).toHaveBeenCalled();
+      expect(shows.target()).toBe(before);
+      answer();
+      for (let tries = 0; tries < 50 && shows.target() === before; tries++) await wait();
+      // Another widget has its place, for the same folder.
+      expect(shows.target()).toBeDefined();
+      expect(shows.target()).not.toBe(before);
+    } finally {
+      answer();
+      list.mockRestore();
+      shows.close();
+    }
+  });
 
 test("with a file elsewhere in the selection, none of it is read", async () => {
   asked = [];

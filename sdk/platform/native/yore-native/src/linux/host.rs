@@ -97,6 +97,17 @@ impl Event {
         file
     }
 
+    /// Says that a drop was let go here, its files and this still to come.
+    /// `number`, in both, says that they are the same one.
+    fn let_go(&mut self, number: u32) -> Self {
+        self.values[5] = f64::from(number);
+        let mut held = Self::new();
+        held.values = self.values;
+        held.values[0] = 43.0;
+        held.values[12] = 0.0;
+        held
+    }
+
     /// Whether a full queue may do without it: it only begins something, or
     /// the next of its kind says it anew. What ends something (a key or a
     /// button let go, the focus lost), a close, a size and a frame that may be
@@ -183,7 +194,9 @@ struct LinuxApp {
     /// The files SDL names of the drop it is telling of.
     named: RefCell<Vec<Event>>,
     /// Drops whose files are not known yet, in the order they were made.
-    drops: RefCell<VecDeque<PendingDrop>>,
+    drops: RefCell<Vec<PendingDrop>>,
+    /// The last one's number.
+    dropped: Cell<u32>,
     windows: RefCell<HashMap<SDL_WindowID, Weak<LinuxHost>>>,
     cursors: RefCell<CursorState>,
     gamepads: RefCell<HashMap<SDL_JoystickID, *mut SDL_Gamepad>>,
@@ -394,44 +407,57 @@ impl LinuxApp {
     fn let_go(&self, end: Event) {
         let surface = get_host(end.values[15] as u32)
             .map_or(ptr::null_mut(), |host| wayland_surface(host.window.get()));
-        self.drops.borrow_mut().push_back(PendingDrop {
-            dropped: Dropped::on(surface),
+        let mut drop = PendingDrop {
+            dropped: Dropped::Unheard(surface),
             named: self.named.take(),
             end,
-        });
+        };
         unsafe { yore_wayland_drags_pump() };
         self.hear_drops();
+        // (After those before it.)
+        drop.dropped.hear();
+        let answer = drop.dropped.answer();
+        if !matches!(answer, Answer::Waiting) {
+            return self.hand_on(drop, answer);
+        }
+        // What is there now gets them, whatever is there when they come. (0 is
+        // no number.)
+        let number = self.dropped.get() % u32::MAX + 1;
+        self.dropped.set(number);
+        self.push_event(drop.end.let_go(number));
+        self.drops.borrow_mut().push(drop);
     }
 
-    /// Hands on the drops whose files are known by now.
+    /// Hands on the drops whose files are known by now: one that waits holds up
+    /// no other.
     fn hear_drops(&self) {
-        loop {
-            let next = self.drops.borrow_mut().pop_front();
-            let Some(mut next) = next else {
-                return;
-            };
-            let answer = next.dropped.answer();
-            if matches!(answer, Answer::Waiting) {
-                self.drops.borrow_mut().push_front(next);
-                return;
+        let mut waiting = Vec::new();
+        for mut drop in self.drops.take() {
+            drop.dropped.hear();
+            match drop.dropped.answer() {
+                Answer::Waiting => waiting.push(drop),
+                answer => self.hand_on(drop, answer),
             }
-            let PendingDrop { named, mut end, .. } = next;
-            let mut files = named;
-            match answer {
-                Answer::Never if files.is_empty() => end.text = b"late".to_vec(),
-                Answer::Files { paths, own, portal } => {
-                    end.values[4] = f64::from(u8::from(own));
-                    // The names the portal gives them are the better ones.
-                    if !portal || files.is_empty() {
-                        files = paths.into_iter().map(|path| end.file(path)).collect();
-                    }
+        }
+        self.drops.replace(waiting);
+    }
+
+    fn hand_on(&self, PendingDrop { named, mut end, .. }: PendingDrop, answer: Answer) {
+        let mut files = named;
+        match answer {
+            Answer::Never if files.is_empty() => end.text = b"late".to_vec(),
+            Answer::Files { paths, own, portal } => {
+                end.values[4] = f64::from(u8::from(own));
+                // The names the portal gives them are the better ones.
+                if !portal || files.is_empty() {
+                    files = paths.into_iter().map(|path| end.file(path)).collect();
                 }
-                _ => {}
             }
-            for mut event in files.into_iter().chain([end]) {
-                event.values[12] = event.text.len() as f64;
-                self.push_event(event);
-            }
+            _ => {}
+        }
+        for mut event in files.into_iter().chain([end]) {
+            event.values[12] = event.text.len() as f64;
+            self.push_event(event);
         }
     }
 
@@ -1002,7 +1028,12 @@ impl LinuxHost {
                 .events
                 .borrow_mut()
                 .retain(|event| event.values[15] != gone);
+            self.app
+                .drops
+                .borrow_mut()
+                .retain(|drop| drop.end.values[15] != gone);
             unsafe {
+                yore_wayland_drags_forget(wayland_surface(window));
                 SDL_SetWindowHitTest(window, None, ptr::null_mut());
                 SDL_DestroyWindow(window);
             }
@@ -1161,6 +1192,7 @@ fn make_app(fail_stage: c_int, system_requests: bool) -> Result<Rc<LinuxApp>, St
         overflowed: Cell::new(false),
         named: RefCell::default(),
         drops: RefCell::default(),
+        dropped: Cell::default(),
         windows: RefCell::new(HashMap::new()),
         cursors: RefCell::new(CursorState::default()),
         gamepads: RefCell::new(HashMap::new()),
@@ -2663,6 +2695,7 @@ unsafe extern "C" {
 unsafe extern "C" {
     fn yore_wayland_drags_start(display: *mut c_void);
     fn yore_wayland_drags_pump();
+    fn yore_wayland_drags_forget(surface: *const c_void);
     fn yore_wayland_drags_descriptor() -> c_int;
     fn yore_wayland_drags_begin(surface: *mut c_void, list: *const u8, bytes: usize) -> c_int;
 }
@@ -2752,6 +2785,18 @@ mod tests {
         event.values[4] = state;
         event.text = text.as_bytes().to_vec();
         event
+    }
+
+    #[test]
+    fn a_drop_and_what_says_that_it_was_let_go_have_one_number() {
+        let mut end = event(16, 1.0, "late");
+        end.values[2] = 40.0;
+        end.values[15] = 3.0;
+        let held = end.let_go(7);
+        assert_eq!((held.values[0], held.values[5]), (43.0, 7.0));
+        assert_eq!((held.values[2], held.values[15]), (40.0, 3.0));
+        assert_eq!((end.values[0], end.values[5]), (16.0, 7.0));
+        assert!(held.text.is_empty() && !held.may_be_missed());
     }
 
     #[test]

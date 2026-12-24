@@ -684,11 +684,7 @@ export async function runStandaloneApp(
       createExternalFileDrop({
         ...drop,
         mimeOf: (path) => mimeForName(basename(path)),
-        ...(spec.sharesFiles
-          ? {
-              paths: (paths, x, y, own) => drop.dropPaths(paths, x, y, !own),
-            }
-          : {}),
+        byPath: spec.sharesFiles === true,
         unclaimed: (paths) => {
           for (const path of paths) spec.policy.open({ kind: "file", value: path });
         },

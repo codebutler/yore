@@ -3,7 +3,7 @@
 //! (`client-drag.cc`).
 
 use std::ffi::{c_char, c_int, c_void};
-use std::{ptr, slice};
+use std::slice;
 
 // client-drag.cc
 unsafe extern "C" {
@@ -36,33 +36,48 @@ pub enum Answer {
 }
 
 /// SDL said that the drag over a surface is over.
-pub struct Dropped {
-    surface: *const c_void,
-    drop: *mut c_void,
+pub enum Dropped {
+    /// SDL heard of it first.
+    Unheard(*const c_void),
+    Nothing,
+    /// The files let go (`yore_wayland_drop_take`).
+    Files(*mut c_void),
+}
+
+/// `yore_wayland_drop_take`.
+fn take(surface: *const c_void, drop: &mut *mut c_void) -> c_int {
+    unsafe { yore_wayland_drop_take(surface, drop) }
 }
 
 impl Dropped {
-    pub fn on(surface: *const c_void) -> Self {
-        Self {
-            surface,
-            drop: ptr::null_mut(),
+    /// Learns which drag it was. To be asked at once, and of each in the order
+    /// that SDL told of them: a later one over the same surface is another's.
+    pub fn hear(&mut self) {
+        self.hear_with(take);
+    }
+
+    fn hear_with(&mut self, take: impl FnOnce(*const c_void, &mut *mut c_void) -> c_int) {
+        let Self::Unheard(surface) = *self else {
+            return;
+        };
+        let mut drop = std::ptr::null_mut();
+        match take(surface, &mut drop) {
+            2 => *self = Self::Files(drop),
+            0 => {}
+            _ => *self = Self::Nothing,
         }
     }
 
-    pub fn answer(&mut self) -> Answer {
-        if self.drop.is_null() {
-            match unsafe { yore_wayland_drop_take(self.surface, &mut self.drop) } {
-                2 => {}
-                // SDL heard of the end first.
-                0 => return Answer::Waiting,
-                _ => return Answer::Nothing,
-            }
-        }
-        let (mut list, mut bytes) = (ptr::null(), 0);
-        let (mut own, mut portal) = (0, 0);
-        let state = unsafe {
-            yore_wayland_drop_state(self.drop, &mut list, &mut bytes, &mut own, &mut portal)
+    pub fn answer(&self) -> Answer {
+        let drop = match *self {
+            Self::Unheard(_) => return Answer::Waiting,
+            Self::Nothing => return Answer::Nothing,
+            Self::Files(drop) => drop,
         };
+        let (mut list, mut bytes) = (std::ptr::null(), 0);
+        let (mut own, mut portal) = (0, 0);
+        let state =
+            unsafe { yore_wayland_drop_state(drop, &mut list, &mut bytes, &mut own, &mut portal) };
         match state {
             0 => Answer::Waiting,
             // Safety: it is whole, and the drop's as long as that is held.
@@ -78,8 +93,8 @@ impl Dropped {
 
 impl Drop for Dropped {
     fn drop(&mut self) {
-        if !self.drop.is_null() {
-            unsafe { yore_wayland_drop_end(self.drop) };
+        if let Self::Files(drop) = *self {
+            unsafe { yore_wayland_drop_end(drop) };
         }
     }
 }
@@ -134,6 +149,41 @@ fn decoded(text: &[u8]) -> Vec<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::collections::VecDeque;
+
+    #[test]
+    fn a_drop_that_waits_does_not_take_a_later_one() {
+        let surface = 8 as *const c_void;
+        // What client-drag.cc knows of drags that ended there: a drop, by its
+        // number, or one that went on.
+        let mut ended = VecDeque::from([Some(16), None, Some(32)]);
+        let mut dropped: Vec<_> = (0..4).map(|_| Dropped::Unheard(surface)).collect();
+        for each in &mut dropped {
+            // (Asked again, one that knows takes nothing.)
+            for _ in 0..2 {
+                each.hear_with(|asked, drop| {
+                    assert_eq!(asked, surface);
+                    match ended.pop_front() {
+                        Some(Some(number)) => {
+                            *drop = number as *mut c_void;
+                            2
+                        }
+                        Some(None) => 1,
+                        None => 0,
+                    }
+                });
+            }
+        }
+        assert!(matches!(dropped[0], Dropped::Files(drop) if drop as usize == 16));
+        assert!(matches!(dropped[1], Dropped::Nothing));
+        assert!(matches!(dropped[2], Dropped::Files(drop) if drop as usize == 32));
+        // SDL heard of the last one first: it is asked about again.
+        assert!(matches!(dropped[3].answer(), Answer::Waiting));
+        dropped[3].hear_with(|_, _| -1);
+        assert!(matches!(dropped[3].answer(), Answer::Nothing));
+        // They are no real ones to end.
+        dropped.into_iter().for_each(std::mem::forget);
+    }
 
     #[test]
     fn a_list_names_this_computers_files() {

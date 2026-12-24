@@ -1022,11 +1022,18 @@ a line of a file that was found, the file is read once more.
   a Find, but not on battery. It reads the newest first, takes at most half of one processor, and waits
   on battery and while programs have to wait for a processor
   (`/proc/pressure/cpu`). It ends when there is nothing to do.
-- **Files are strangers.** They are read in a process of its own (`yore-search
-  read`), which is ended when a file takes over 20 seconds, and which can talk to
-  no network. It has the user's rights otherwise: it is no sandbox.
-- **What is gone** is no longer found, but its words can stay in the database's
-  pages until something else is written there.
+- **Files are strangers.** `yore-search` opens each file, after it looked that it
+  may be read, and gives its name and its bytes to a process of its own
+  (`yore-search read`), which takes the words out. That one is shut in by
+  `yore-keep`, as Butler's models are: it can open no file of the user's, write
+  none, and call nobody, on this computer or another. It is ended when a file takes
+  over 20 seconds. On a kernel without Landlock it does not start: Look inside
+  files cannot be switched on there, and says why.
+- **What is gone** is no longer found at once. Its words are erased from the disk
+  within a day of use on mains, since the whole list is written anew for that
+  (`PRAGMA secure_delete`, and FTS5's `merge`: FTS5's own `secure-delete` does
+  nothing for a list that keeps no text). Switched off, the whole list is deleted,
+  and switched on again it begins from nothing.
 
 ### Older versions of files
 

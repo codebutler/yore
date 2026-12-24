@@ -39,9 +39,10 @@ struct limits {
 /// computer, beside what is named; writes nothing.
 static bool few_files(int abi, const struct limits *limits, const char *program) {
   const uint64_t runs = SHUT_IN_READS | LANDLOCK_ACCESS_FS_EXECUTE;
-  char *own = strdup(program);
+  // (Of the program itself, not of a link to it.)
+  char *own = realpath(program, NULL);
   if (!own) return false;
-  enum { FIXED = 11 };
+  enum { FIXED = 12 };
   struct shut_in_path paths[FIXED + PATHS] = {
       {dirname(own), runs},
       // Every program starts with the loader of its libraries.
@@ -53,6 +54,8 @@ static bool few_files(int abi, const struct limits *limits, const char *program)
       // Not /proc: what other programs were started with is there.
       {"/proc/cpuinfo", SHUT_IN_READS},
       {"/proc/meminfo", SHUT_IN_READS},
+      // Where its own stack is: the C library reads it there.
+      {"/proc/self/maps", SHUT_IN_READS},
       {"/sys/devices/system/cpu", SHUT_IN_READS},
       {"/sys/devices/system/node", SHUT_IN_READS},
       {limits->sockets, LANDLOCK_ACCESS_FS_MAKE_SOCK | LANDLOCK_ACCESS_FS_REMOVE_FILE},

@@ -1,8 +1,11 @@
-import { afterEach, expect, test } from "bun:test";
+import { afterEach, expect, setSystemTime, test } from "bun:test";
 import {
   chmodSync,
+  closeSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
+  readFileSync,
   renameSync,
   rmSync,
   symlinkSync,
@@ -14,7 +17,8 @@ import { crc32, deflateRawSync } from "node:zlib";
 import { wordsAround } from "./around.ts";
 import { isBusy } from "./daemon.ts";
 import { createIndexer } from "./indexer.ts";
-import { bytesOf, createReader } from "./reader.ts";
+import { openToRead } from "./open-file.ts";
+import { createReader } from "./reader.ts";
 import { walkFiles, type SeenFile } from "./walk.ts";
 import { openWordsDb, wordsIn } from "./words-db.ts";
 import { fileKind, plainText, unmarked, wordsOf } from "./words-of.ts";
@@ -174,8 +178,11 @@ test("a file is not read when a folder above it leads somewhere else by now", ()
   const home = join(top, "home");
   symlinkSync(real, home);
   const read = (path: string) => {
-    const held = bytesOf(join(home, path), home);
-    return held && new TextDecoder().decode(held);
+    const held = openToRead(join(home, path), home);
+    if (!held) return null;
+    const text = readFileSync(held.file, "utf8");
+    closeSync(held.file);
+    return text;
   };
   expect(read("Documents/a.txt")).toBe("Documents");
   expect(read(".ssh/a.txt")).toBeNull();
@@ -184,7 +191,7 @@ test("a file is not read when a folder above it leads somewhere else by now", ()
   expect(read("Documents/a.txt")).toBeNull();
   symlinkSync(join(real, "Old/a.txt"), join(real, "b.txt"));
   expect(read("b.txt")).toBeNull();
-  expect(bytesOf(join(top, "real/Old/a.txt"), join(real, ".ssh"))).toBeNull();
+  expect(openToRead(join(top, "real/Old/a.txt"), join(real, ".ssh"))).toBeNull();
 });
 
 const program = (folder: string, script: string) => {
@@ -197,10 +204,12 @@ const program = (folder: string, script: string) => {
 test("no file is given the words of another, whatever is in them", async () => {
   const home = temporary();
   const reader = createReader(
-    program(
-      home,
-      `exec "${process.execPath}" -e 'import { runReader } from "${join(import.meta.dir, "reader.ts")}"; await runReader(process.env.HOME);'`,
-    ),
+    [
+      program(
+        home,
+        `exec "${process.execPath}" -e 'import { runReader } from "${join(import.meta.dir, "reader.ts")}"; await runReader();'`,
+      ),
+    ],
     home,
   );
   const long = `\u2028third \u2029${"more words ".repeat(80_000)}`;
@@ -214,10 +223,55 @@ test("no file is given the words of another, whatever is in them", async () => {
 test("a reader that answers something else is ended", async () => {
   const home = temporary();
   for (const said of ['[9,"no"]', "words", "[1]", '"words"']) {
-    const reader = createReader(program(home, `while read -r line; do echo '${said}'; done`), home);
+    const reader = createReader([program(home, `echo '[0,null]'; echo '${said}'; cat <&3`)], home);
+    writeFileSync(join(home, "a.txt"), "words ".repeat(200_000));
     expect(await reader.read(join(home, "a.txt"))).toBeNull();
     reader.close();
   }
+});
+
+test("where the reader cannot be shut in no file is taken for one without words", async () => {
+  const home = temporary();
+  writeFileSync(join(home, "a.txt"), "words");
+  for (const command of [[program(home, "exit 126")], [join(home, "nothing")]]) {
+    const reader = createReader(command, home);
+    const [began, read] = await Promise.allSettled([
+      reader.begin(),
+      reader.read(join(home, "a.txt")),
+    ]);
+    expect(String(began.status === "rejected" && began.reason)).toContain("cannot shut in");
+    expect(read.status).toBe("rejected");
+    // One that is closed only stops.
+    reader.close();
+    expect(await reader.read(join(home, "a.txt"))).toBeNull();
+  }
+});
+
+test("the words of what is gone are erased from the disk", () => {
+  const path = join(temporary(), "words.db");
+  const db = openWordsDb(path);
+  const has = (word: string) =>
+    ["", "-wal"].some((end) => {
+      const file = path + end;
+      // (The list writes only how a word differs from the one before it.)
+      return existsSync(file) && readFileSync(file).includes(word.slice(2));
+    });
+  for (let i = 0; i < 300; i++) {
+    const words = `common word${String(i)} ${i === 7 ? "zebrafinch" : ""}`;
+    db.put(`/h/${String(i)}`, { modified: i, size: 1 }, words);
+  }
+  db.drop("/h/7");
+  expect(db.find(["zebrafinch"], "/h", 9)).toEqual([]);
+  expect(has("zebrafinch")).toBe(true);
+  // Not at once: all of the list is written again for it.
+  expect(db.hasToErase()).toBe(false);
+  setSystemTime(Date.now() + 25 * 60 * 60 * 1000);
+  expect(db.hasToErase()).toBe(true);
+  while (db.erase());
+  setSystemTime();
+  expect([has("zebrafinch"), db.hasToErase()]).toEqual([false, false]);
+  expect(db.find(["common"], "/h", 999)).toHaveLength(299);
+  db.close();
 });
 
 test("what is new is read, what is gone forgotten, and nothing while it should wait", async () => {

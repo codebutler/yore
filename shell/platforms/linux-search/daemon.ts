@@ -19,7 +19,7 @@ import type { XdgFolders } from "../../../sdk/platform/native/linux/xdg.ts";
 import type { TextHit } from "../../../sdk/platform/text-index.ts";
 import { wordsAround } from "./around.ts";
 import { createIndexer, type Indexer } from "./indexer.ts";
-import { createReader, runReader, type Reader } from "./reader.ts";
+import { createReader, type Reader } from "./reader.ts";
 import { walkFiles } from "./walk.ts";
 import { deleteWords, openWordsDb, wordsIn, type WordsDb } from "./words-db.ts";
 
@@ -51,13 +51,13 @@ const pressure = (): string | null => {
 
 export interface SearchOptions {
   readonly folders: XdgFolders;
-  /** What runs `read` (reader.ts). */
-  readonly program: string;
+  /** What runs `read` (reader.ts), shut in. */
+  readonly reader: readonly string[];
   readonly ended: AbortSignal;
 }
 
 /** Runs until `ended` aborts, or there is nothing to do. */
-export async function runSearch({ folders, program, ended }: SearchOptions): Promise<void> {
+export async function runSearch({ folders, reader: command, ended }: SearchOptions): Promise<void> {
   const file = searchSwitchFile(folders.config);
   const words = join(folders.cache, "yore/search/words.db");
   const { home } = folders;
@@ -117,7 +117,7 @@ export async function runSearch({ folders, program, ended }: SearchOptions): Pro
   const begin = () => {
     if (open) return;
     const db = openWordsDb(words);
-    const reader = createReader(program, home);
+    const reader = createReader(command, home);
     open = {
       db,
       reader,
@@ -177,18 +177,27 @@ export async function runSearch({ folders, program, ended }: SearchOptions): Pro
           return hits;
         }),
       switchOn: (on) =>
-        counted(() => {
-          if (on) {
-            replaceFile(file, "");
-            begin();
-            look(true, true);
-          } else {
+        counted(async () => {
+          const off = () => {
             rmSync(file, { force: true });
             finish();
             deleteWords(words);
+          };
+          try {
+            if (!on) {
+              off();
+              return;
+            }
+            replaceFile(file, "");
+            begin();
+            await open?.reader.begin();
+            look(true, true);
+          } catch (error) {
+            off();
+            throw error;
+          } finally {
+            served?.changed();
           }
-          served?.changed();
-          return Promise.resolve();
         }),
       look: () => {
         look();
@@ -213,7 +222,7 @@ export async function runSearch({ folders, program, ended }: SearchOptions): Pro
 /** A found file's text, if it is there in time. */
 const shown = (reader: Reader, path: string, until: number): Promise<string | null> =>
   Promise.race([
-    reader.read(path),
+    reader.read(path).catch(() => null),
     new Promise<null>((late) =>
       setTimeout(() => {
         late(null);
@@ -221,12 +230,8 @@ const shown = (reader: Reader, path: string, until: number): Promise<string | nu
     ),
   ]);
 
-/** `yore-search`, and `yore-search read`, its reader. */
-export async function main(folders: XdgFolders, program: string): Promise<void> {
-  if (process.argv.includes("read")) {
-    await runReader(folders.home);
-    return;
-  }
+/** `yore-search`. (`yore-search read` is `runReader`.) */
+export async function main(folders: XdgFolders, reader: readonly string[]): Promise<void> {
   const ended = new AbortController();
   for (const signal of ["SIGTERM", "SIGINT", "SIGHUP"] as const)
     process.on(signal, () => {
@@ -234,7 +239,7 @@ export async function main(folders: XdgFolders, program: string): Promise<void> 
     });
   let status = 0;
   try {
-    await runSearch({ folders, program, ended: ended.signal });
+    await runSearch({ folders, reader, ended: ended.signal });
   } catch (error) {
     console.error("[yore-search]", error instanceof Error ? error.message : error);
     status = 1;

@@ -49,6 +49,7 @@ import {
 } from "../../neighbors/internal/folder-queues.ts";
 import {
   dataSize,
+  isInOneOf,
   MachineChanges,
   withBytes,
   type MachineRecord,
@@ -371,6 +372,7 @@ export class ShareHost {
           write: (path, record) => this.#vfs.write(path, record),
           removeById: (id) => this.#vfs.removeById(id),
           renameById: (id, to) => this.#vfs.renameById(id, to),
+          isInShare: isInOneOf(folders, this.#mayServe),
           isMachines: (entry, path) => this.#isMachines(entry, path),
           isOpen: (id) => this.#isOpen(id),
         },
@@ -823,7 +825,7 @@ export class ShareHost {
         "drop box: new files may only be placed directly inside the shared folder",
       );
     }
-    const leaf = parsed.segments[0] ?? "";
+    const leaf = parsed.segments.at(-1) ?? "";
     if (!isValidGuestCreateName(leaf)) {
       throw new SmbStatusError(NTSTATUS.ACCESS_DENIED, `invalid guest filename ${leaf}`);
     }
@@ -1306,6 +1308,7 @@ export class ShareHost {
       throw new SmbStatusError(NTSTATUS.ACCESS_DENIED, `${path}: its old contents can't be kept`);
     const has =
       id === h.vfsId && !isUsers ? await this.#machines.with(before, id, "data", h.buffer) : null;
+    await changes.mustBeInShare(path);
     const written = await this.#vfs.writeById(
       id,
       {

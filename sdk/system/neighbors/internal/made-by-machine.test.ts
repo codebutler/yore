@@ -26,7 +26,12 @@ import {
   SmbStatusError,
 } from "../../smb/internal/shares.ts";
 import { NTSTATUS } from "../../smb/internal/types.ts";
-import { isWithin, mayChangeIn, type ChangeableFolders } from "./machine-changes.ts";
+import {
+  isWithin,
+  MachineChanges,
+  mayChangeIn,
+  type ChangeableFolders,
+} from "./machine-changes.ts";
 import { MachineFiles } from "./made-by-machine.ts";
 
 const cleanup: (() => Promise<void> | void)[] = [];
@@ -138,14 +143,19 @@ async function desktop(folders?: Open) {
   };
   const names = async (path = "/Home/Shared") =>
     (await files.list(path)).map(({ name }) => name ?? "").sort();
-  return { files, vfs, history, has, styles, change, versions, restore, names };
+  /** The links that lead out of the shared folder. */
+  const out: string[] = [];
+  const mayServe = (root: string, path = root) =>
+    Promise.resolve(!out.some((link) => isWithin(path, link)));
+  return { files, vfs, history, has, styles, change, versions, restore, names, out, mayServe };
 }
 type Desktop = Awaited<ReturnType<typeof desktop>>;
 
 /** An old Mac at a file server that was just started. */
-function mac({ vfs }: Desktop, quietMs = 5000) {
+function mac({ vfs, mayServe }: Desktop, quietMs = 5000) {
   const host = new VolumeHost({
     vfs,
+    mayServe,
     volumes: volumeSpecs(["/Shared"], (p) => vfs.isWritablePath(p), "/Home"),
     storeTimes: { quietMs },
   });
@@ -194,9 +204,10 @@ function mac({ vfs }: Desktop, quietMs = 5000) {
 }
 
 /** A Windows guest at one. */
-function windows({ vfs }: Desktop, quietMs = 5000) {
+function windows({ vfs, mayServe }: Desktop, quietMs = 5000) {
   const host = new ShareHost({
     vfs,
+    mayServe,
     shares: shareSpecs(["/Shared"], (p) => vfs.isWritablePath(p), "/Home"),
     isShared: () => true,
     storeTimes: { quietMs },
@@ -863,5 +874,93 @@ describe("in a folder that machines may only add to", () => {
     here.folders.changeable.push("/Home/Shared");
     await guest.remove("Card");
     expect(await here.has("/Home/Trash/Card")).toBe("mine now");
+  });
+});
+
+describe("in a folder that machines may change, a link that leads out of it", () => {
+  const INSIDE = "/Home/Shared/Sub/Card";
+  const OUTSIDE = "/Home/Shared/docs/Card";
+  async function withLink() {
+    const here = await withOwn();
+    for (const path of [INSIDE, OUTSIDE]) {
+      await here.files.mkdir(path.slice(0, path.lastIndexOf("/")));
+      const blob = new Blob(["mine"]);
+      await here.files.write(path, { type: "file", blob, size: blob.size });
+    }
+    here.out.push("/Home/Shared/docs");
+    const isWhole = async () => {
+      expect(await here.has()).toBe("mine");
+      expect(await here.has(INSIDE)).toBe("mine");
+      expect(await here.has(OUTSIDE)).toBe("mine");
+      expect(await here.names("/Home/Shared/docs")).toEqual(["Card"]);
+      expect(await here.names("/Home/Trash")).toEqual([]);
+    };
+    return { ...here, isWhole };
+  }
+
+  test("lets an old Mac change nothing, also when a folder becomes one", async () => {
+    const here = await withLink();
+    const now = mac(here);
+    expect(await now.remove("docs\0Card")).toBe(AFP.objectNotFound);
+    expect(await now.rename("docs\0Card", "Post")).toBe(AFP.objectNotFound);
+    expect(await now.save("docs\0Card", "today")).toBe(AFP.objectNotFound);
+    // The name is taken, though no machine sees by what.
+    expect(await now.create("docs")).toBe(AFP.objectExists);
+
+    const { fork } = await now.open("Sub\0Card");
+    const { id } = await now.folder("New");
+    here.out.push("/Home/Shared/Sub", "/Home/Shared/New");
+    expect(await now.write(fork, "today")).toBe(AFP.objectNotFound);
+    expect(await now.move("Letter", id)).toBe(AFP.objectNotFound);
+    await now.stop();
+    await here.isWhole();
+  });
+
+  test("lets a Windows guest change nothing, also when a folder becomes one", async () => {
+    const here = await withLink();
+    const guest = windows(here);
+    const fails = (call: Promise<unknown>) => expect(call).rejects.toBeInstanceOf(SmbStatusError);
+    await fails(guest.remove("docs\\Card"));
+    await fails(guest.save("today", CREATE_DISP.OVERWRITE_IF, "docs\\Card"));
+    await fails(guest.save("today", CREATE_DISP.CREATE, "docs\\New"));
+    await fails(guest.rename("Letter", "docs\\Letter"));
+    await fails(guest.save("today", CREATE_DISP.CREATE, "docs"));
+
+    const { handleId } = await guest.open(CREATE_DISP.OPEN, 0, "Sub\\Card");
+    here.out.push("/Home/Shared/Sub");
+    await fails(guest.host.write(handleId, 0, encode("today")));
+    await fails(guest.host.rename(handleId, "Card", false));
+    await fails(guest.host.setDeleteOnClose(handleId, true));
+    await guest.host.closeHandle(handleId);
+    await here.isWhole();
+  });
+
+  test("is asked about right before each change", async () => {
+    const here = await withLink();
+    const card = await here.files.stat(INSIDE);
+    const sub = await here.files.stat("/Home/Shared/Sub");
+    if (!card || !sub) throw new Error("no file");
+    const changes = new MachineChanges(
+      {
+        write: (path, record) => here.files.write(path, record),
+        removeById: (id) => here.files.removeById(id),
+        renameById: (id, to) => here.files.renameById(id, to),
+        isInShare: () => Promise.resolve(false),
+        isMachines: () => Promise.resolve(false),
+        isOpen: () => false,
+      },
+      here.vfs.changes,
+      new MachineFiles(),
+    );
+    const calls = [
+      () => changes.create("/Home/Shared/Sub/New", { type: "file", size: 0 }),
+      () => changes.makeFolder("/Home/Shared/Sub/Folder"),
+      () => changes.remove(INSIDE, card),
+      () => changes.move(INSIDE, "/Home/Shared/Card", card),
+      () => changes.removeFolder("/Home/Shared/Sub", sub),
+    ];
+    for (const call of calls) await expect(call()).rejects.toMatchObject({ code: "ENOENT" });
+    await here.isWhole();
+    expect(await here.names("/Home/Shared/Sub")).toEqual(["Card"]);
   });
 });

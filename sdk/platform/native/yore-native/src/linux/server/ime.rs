@@ -15,7 +15,7 @@ use smithay::wayland::input_method::{
 };
 use smithay::wayland::text_input::TextInputSeat;
 
-use super::{Kind, Role, State, surfaces};
+use super::{Role, State, surfaces};
 
 /// The most text that is written at once, in bytes: more is left out.
 const LONGEST_TEXT: usize = 16 * 1024;

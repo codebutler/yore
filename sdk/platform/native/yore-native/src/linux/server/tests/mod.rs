@@ -263,11 +263,7 @@ fn a_menu_is_moved_into_the_room_the_desktop_gives_it() {
     wire.say(positioner, 3, &[Number(5)]);
     wire.say(positioner, 4, &[Number(8)]);
     wire.say(positioner, 5, &[Number(1 | 2)]);
-    wire.say(
-        xdg,
-        2,
-        &[Object(popup), Object(window), Object(positioner)],
-    );
+    wire.say(xdg, 2, &[Object(popup), Object(window), Object(positioner)]);
     server.state.events.clear();
     wire.say(surface, 6, &[]);
     wire.talk(&mut server);
@@ -291,7 +287,10 @@ fn a_menu_is_moved_into_the_room_the_desktop_gives_it() {
         .iter()
         .find(|heard| (heard.object, heard.opcode) == (popup, 0))
         .unwrap();
-    assert_eq!((0..4).map(|at| placed.number(at)).collect::<Vec<_>>(), [10, 25, 50, 60]);
+    assert_eq!(
+        (0..4).map(|at| placed.number(at)).collect::<Vec<_>>(),
+        [10, 25, 50, 60]
+    );
 }
 
 #[test]

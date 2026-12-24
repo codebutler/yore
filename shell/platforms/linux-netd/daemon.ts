@@ -312,7 +312,7 @@ export async function runYoreNetDaemon(options: {
       renameNew: bunRenameNew(),
       exchange: bunExchange(),
       within: withinFolders,
-      openBlob: createFileBlobs().open,
+      blobs: createFileBlobs(),
       watchPath: watchFolder,
     });
     push(bindSeam("bindRealFileOperations", () => bindRealFileOperations(ops)));

@@ -39,6 +39,7 @@ import { bindCopyRangeHost } from "../copy-range.ts";
 import { copySteps } from "../copy-steps.ts";
 import {
   isExchanged,
+  mayBeOf,
   nameToUser,
   type RealFileAttributes,
   type RealFileOperations,
@@ -489,6 +490,13 @@ test("what is not whole yet says at its end which file it is", async () => {
   expect(Buffer.byteLength(basename(temporaryFor(`/a/${long}`)))).toBeLessThanOrEqual(143);
   expect(says(`/a/${long}`)).toMatch(/^é+\.txt$/);
   expect(nameToUser("Letter.txt")).toBe("Letter.txt");
+  // Whose it can be: of a long name only the end is there.
+  const mayBe = (path: string, own: string) => mayBeOf(basename(temporaryFor(path)), own);
+  expect(mayBe("/a/Letter.txt", "Letter.txt")).toBe(true);
+  expect(mayBe("/a/Letter.txt", "My Letter.txt")).toBe(false);
+  expect(mayBe(`/a/${long}`, long)).toBe(true);
+  expect(mayBe(`/a/${long}`, `${long}x`)).toBe(false);
+  expect(mayBeOf("Letter.txt", "My Letter.txt")).toBe(false);
   // A copy has its own name in a folder of ours.
   await writeFile(at("a"), "a");
   let under = "";
@@ -955,6 +963,39 @@ describe("a file takes the place of the one that was looked at", () => {
       expect(await names()).toEqual(["Letter.txt", "came"]);
     });
   }
+
+  test("what it held is asked about before it is deleted, once it is not in the way", async () => {
+    const hears = async (tools: MoveTools, answer: boolean) => {
+      const was = await lstat(at("Letter.txt"));
+      const heard: string[] = [];
+      await writeFile(at("came"), "from elsewhere");
+      const replaced = replaceMeant(
+        at("came"),
+        at("Letter.txt"),
+        isLetter(was),
+        tools,
+        async (old) => {
+          heard.push(await old.text());
+          return answer;
+        },
+      );
+      return { failed: await code(replaced), heard, left: await besides() };
+    };
+    const swaps = { renameNew: bunRenameNew(), exchange: bunExchange() };
+    // It was saved in the moment between, with the size and the time it had: it
+    // has its name again.
+    expect(await hears(swaps, false)).toEqual({ failed: "EBUSY", heard: ["as it was"], left: [] });
+    expect(await text(at("Letter.txt"))).toBe("as it was");
+    expect(await hears(swaps, true)).toMatchObject({ heard: ["as it was"], left: [] });
+    expect(await text(at("Letter.txt"))).toBe("from elsewhere");
+    // Where two names cannot be exchanged it stays beside the new one.
+    await writeFile(at("Letter.txt"), "saved");
+    const { heard, left } = await hears({ renameNew: bunRenameNew() }, false);
+    expect(heard).toEqual(["saved"]);
+    expect(await text(at("Letter.txt"))).toBe("from elsewhere");
+    expect(await Promise.all(left.map((name) => text(at(name))))).toEqual(["saved"]);
+    expect((await hears({ renameNew: bunRenameNew() }, true)).left).toEqual(left);
+  });
 
   /** The name that what was set aside has by now. */
   const besides = async () =>

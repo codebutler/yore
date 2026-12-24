@@ -31,6 +31,7 @@ import type { CopyWatch } from "../../../platform/copy-steps.ts";
 import { filePanelHost } from "../../../platform/file-panels.ts";
 import {
   REAL_WRITE_TEMP_PREFIX,
+  type IsContent,
   type RealFileHold,
   type RealFileOperations,
   type RealMoving,
@@ -2226,6 +2227,8 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
   interface Seen {
     readonly item: RealStat | null;
     readonly folder: RealStat;
+    /** Whether a file holds what the item held. */
+    readonly isOld?: IsContent | undefined;
   }
 
   /** How a program writes `record`. */
@@ -2296,6 +2299,7 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
       made = await ops.write(path, bytes, {
         was: before && { ...before, exact: how.id !== undefined },
         unchanged: asSeen !== undefined,
+        isOld: asSeen?.isOld,
         // (A new file has only the folder to go by, where a link to nothing leads.)
         into:
           asSeen?.folder ??
@@ -3277,27 +3281,38 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
   }
 
   // ── What was seen before ─────────────────────────────────────────────
-  async function sightOf(path: string): Promise<Sight> {
+  async function sightOf(path: string, isOld?: IsContent): Promise<Sight> {
     path = normalize(path);
     const around = await ops.stat(dirname(path));
     // (That it cannot be looked into does not say that nothing is there.)
     if (around?.link?.broken === "closed")
       throw new YoreError(`EACCES: ${dirname(path)} cannot be looked into`, "EACCES");
     const folder = ledTo(around);
-    return sighted(path, folder, folder && (await ops.stat(path)));
+    return sighted(path, folder, folder && (await ops.stat(path)), isOld);
   }
 
-  function sighted(path: string, folder: RealStat | null, item: RealStat | null): Sight {
+  function sighted(
+    path: string,
+    folder: RealStat | null,
+    item: RealStat | null,
+    isOld?: IsContent,
+  ): Sight {
+    // A time in whole seconds may be FAT's, and two saves in one of its steps look
+    // alike. (Any other is as good as a number of its own.)
+    const isRough =
+      item?.kind === "file" && !item.link && Number.isInteger((item.modifiedAt ?? 0) / 1000);
     /** Runs `change` for what was seen. */
     const forSeen = <T>(change: (seen: Seen) => Promise<T>, other = path): Promise<T> =>
       inOrder(order, [path, other], async () => {
         if (!folder) throw notFound(`parent not found: ${dirname(path)}`);
-        return change({ item, folder });
+        return change({ item, folder, isOld });
       });
     const isAt = async (at: string): Promise<boolean> => {
       const now = item && (await ops.stat(at).catch(() => null));
       // (By its size and its time, too, where the system gives it another number.)
-      return now !== null && isSeen(own(now), item && own(item), true, true);
+      if (now === null || !isSeen(own(now), item && own(item), true, true)) return false;
+      if (!isRough || !isOld) return true;
+      return readBlob(at).then(isOld, () => false);
     };
     return {
       item: item && {
@@ -3335,7 +3350,7 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
         const to = join(dirname(path), name);
         return forSeen(async (seen) => {
           await move(path, to, {}, { asSeen: seen });
-          return { left: sighted(path, folder, null), there: sighted(to, folder, item) };
+          return { left: sighted(path, folder, null), there: sighted(to, folder, item, isOld) };
         }, to);
       },
       moveToTrash: (inside) =>

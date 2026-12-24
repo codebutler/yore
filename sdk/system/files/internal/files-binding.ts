@@ -1,5 +1,5 @@
 import type { FileChange } from "../../files.ts";
-import type { RealSpace } from "../../../platform/real-files.ts";
+import type { IsContent, RealSpace } from "../../../platform/real-files.ts";
 import type { AppVfs, VfsInstance } from "./vfs-instance.ts";
 import type { FileEntry } from "./entries.ts";
 import { YoreError } from "../../../std/errors.ts";
@@ -34,7 +34,7 @@ export type FileSystemHost = AppVfs &
     /** See `lastingId`. */
     readonly lastingId?: (path: string) => Promise<string | null>;
     /** See `sightOf`. */
-    readonly sightOf?: (path: string) => Promise<Sight>;
+    readonly sightOf?: (path: string, isOld?: IsContent) => Promise<Sight>;
   };
 let current: FileSystemHost | null = null;
 export function bindFileSystem(host: FileSystemHost): () => void {
@@ -140,11 +140,13 @@ export async function lastingId(path: string): Promise<string | null> {
   if (files.lastingId) return files.lastingId(path);
   return (await files.stat(path))?.id ?? null;
 }
-/** What is at `path` now, to change it only while it is still that. */
-export async function sightOf(path: string): Promise<Sight> {
+/** What is at `path` now, to change it only while it is still that. `isOld`
+ *  knows what a file there holds: storage that cannot be sure of a file by its
+ *  size and its time asks it before the file is replaced or thrown away. */
+export async function sightOf(path: string, isOld?: IsContent): Promise<Sight> {
   const files = boundFileSystem() as FileSystemHost;
   if (!files.sightOf) throw new YoreError("Filesystem does not support sightOf", "ENOTSUP");
-  return files.sightOf(path);
+  return files.sightOf(path, isOld);
 }
 /** Whether a path can lead elsewhere through a symbolic link: the files are the
  *  computer's own. */

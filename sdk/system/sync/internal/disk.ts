@@ -40,8 +40,9 @@ export const unseen = (why: ProblemReason): boolean => why === "unreadable" || w
 export async function lookAt(localRoot: string, rel: string): Promise<Look> {
   const path = joinRoot(localRoot, rel);
   try {
+    let hash = "";
     // First: what is read afterwards is this, or it is changed since.
-    const sight = await sightOf(path);
+    const sight = await sightOf(path, async (blob) => (await sha256Blob(blob)) === hash);
     const { item } = sight;
     // With the folder itself gone no way leads into it: that is no link.
     if (
@@ -57,10 +58,11 @@ export async function lookAt(localRoot: string, rel: string): Promise<Look> {
       return { at: "unknown", why: "large" };
     const blob = await readBlob(path);
     if (blob.size > MAX_FILE_BYTES) return { at: "unknown", why: "large" };
+    hash = await sha256Blob(blob);
     return {
       at: "there",
       type: "file",
-      hash: await sha256Blob(blob),
+      hash,
       size: blob.size,
       mtime,
       sight,

@@ -640,7 +640,7 @@ export function bunRealFileOperations(
         return null;
       }
     },
-    async write(path, content, holds = () => false, isMeant) {
+    async write(path, content, holds = () => false, isMeant, isOld) {
       const meant =
         isMeant &&
         ((item: Stats | null) => !item?.isSymbolicLink() && isMeant(item && realStat(item)));
@@ -679,7 +679,8 @@ export function bunRealFileOperations(
           await bytesOf(content),
           (file) => written(file, target, holds),
           undefined,
-          meant,
+          meant &&
+            (async (now, old) => meant(now) && (await (isOld?.(new Blob([old.slice()])) ?? true))),
           blobs?.keepOld,
         );
         return closed(target, made, content);
@@ -708,7 +709,7 @@ export function bunRealFileOperations(
         } finally {
           await file.close();
         }
-        if (meant) await replaceMeant(temp, target, meant, tools);
+        if (meant) await replaceMeant(temp, target, meant, tools, isOld);
         else await rename(temp, target);
         await folderOnDisk(dirname(target));
         return await closed(target, made, content);

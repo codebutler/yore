@@ -8,6 +8,10 @@
 // asked for it looks again then, and decides anew.
 import { YoreError } from "../../../std/errors.ts";
 
+//
+// Who knows what the file held says so (`IsContent`): that is read again before a
+// file is deleted for another in its place, for a size and a time do not always
+// tell of a save.
 export interface Sight {
   /** Null: nothing was there. */
   readonly item: {

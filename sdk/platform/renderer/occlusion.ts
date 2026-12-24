@@ -68,3 +68,13 @@ export function occludedFlags(entries: readonly OcclusionEntry[]): boolean[] {
     return visible.length === 0;
   });
 }
+
+/** What of `rect` no cover lies over, as rects that do not overlap. */
+export function uncoveredParts(
+  rect: OcclusionRect,
+  covers: readonly OcclusionRect[],
+): OcclusionRect[] {
+  let parts = [rect];
+  for (const cover of covers) parts = parts.flatMap((part) => subtract(part, cover));
+  return parts;
+}

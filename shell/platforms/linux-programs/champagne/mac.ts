@@ -56,23 +56,23 @@ export interface MacOptions {
   readonly home: string;
   /** `documentFolders`. */
   readonly documents: readonly GivenFolder[];
-  /** To open, by a path no part of which is a link. */
-  readonly document: string | null;
+  /** The document it opens, by a path no part of which is a link. */
+  readonly opens: string | null;
 }
 
 export async function macStart(options: MacOptions): Promise<ShelfStart> {
-  const { item, names, data, system, home, documents, document } = options;
+  const { item, names, data, system, home, documents, opens } = options;
   const disk = macFolder(data, item.id);
   await makeMac(disk, system.seed);
-  const shown = document === null ? null : documentOnMac(document, home, documents);
+  const shown = opens === null ? null : documentOnMac(opens, home, documents);
   const given = await homeInSandbox(homeFolder(data, item.id), HOME, home, documents);
   const folders: SandboxFolder[] = [
     { from: system.image, to: SYSTEM },
     { from: disk, to: DISK, writable: true },
     ...given.folders,
   ];
-  if (document !== null && shown?.isAlone)
-    folders.push({ from: holdAlone(document), to: `${ALONE}/${basename(document)}` });
+  if (opens !== null && shown?.isAlone)
+    folders.push({ from: holdAlone(opens), to: `${ALONE}/${basename(opens)}` });
   return startApart({
     app: APP,
     item,

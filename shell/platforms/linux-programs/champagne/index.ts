@@ -126,7 +126,7 @@ export function create(context: AppFactoryContext) {
         system,
         home,
         documents: await documentFolders(home, Object.values(user), hidden),
-        document: file === undefined ? null : await realpath(file),
+        opens: file === undefined ? null : await realpath(file),
       });
     },
   });

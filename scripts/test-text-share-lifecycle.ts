@@ -28,6 +28,7 @@ const share = await import("../apps/text/share.ts");
 const entry = {
   editor: {
     getValue: () => "document",
+    setValue: () => order.push("set"),
     collaboration: (id: unknown) => order.push(id ? "attach" : "detach"),
   },
 };

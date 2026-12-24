@@ -74,6 +74,7 @@ const collab = createYoreLink<BrushShareEntry>({
             if (entry.baseSurface) {
               try {
                 applyStroke(stroke, entry.baseSurface);
+                entry.driver?.remoteDrawn();
               } catch (error) {
                 console.error("[brush] shared stroke replay failed:", error);
               }
@@ -152,10 +153,8 @@ export function startCursorLoop(entry: BrushShareEntry, cursors: VectorCanvas): 
   if (!share || share.cancelFrame) return;
   const tick = () => {
     // Self-terminate if the session ended. stopSharing nulls entry.share
-    // before onStop runs stopCursorLoop (intentional, so scheduleSave's
-    // `if (entry.share) return` guard lets the post-leave save through),
-    // which means stopCursorLoop can't cancel this rAF — so the loop must
-    // stop itself once entry.share is gone.
+    // before onStop runs stopCursorLoop, which then can't cancel this rAF, so
+    // the loop must stop itself once entry.share is gone.
     const s = shareState(entry);
     if (!s) return;
     s.cancelFrame = nextFrame(cursors, tick);

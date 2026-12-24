@@ -48,6 +48,7 @@ import type * as Share from "./share.ts";
 import { getWindowInstance, setWindowInstance } from "../../sdk/system/windows/state.ts";
 import { setWindowHistory, setWindowRevert } from "../../sdk/system/windows/state.ts";
 import type { DocumentCfg } from "../../sdk/system/documents.ts";
+import { saveForQuit } from "../../sdk/system/documents/model.ts";
 import { DOC_MAX_SIZE, DOC_MIN_SIZE } from "./model.ts";
 
 // burst-window.ts's `BurstShareModule`/`BurstEntry` and share.ts's own
@@ -175,6 +176,13 @@ export function create() {
       const driver = getWindowInstance(win, burstWindowInstanceKey)?.driver;
       driver?.exitSymbolEdit();
       return driver?.flushSave();
+    },
+    stopSharing: (win) => {
+      const entry = getWindowInstance(win, burstWindowInstanceKey);
+      if (!entry?.share || !entry.shareMod) return;
+      // The others get the symbol that is still open, too.
+      entry.driver?.exitSymbolEdit();
+      return entry.shareMod.stopSharing(entry);
     },
     exporter: {
       formats: ["png", "svg"],
@@ -495,21 +503,8 @@ export function create() {
     return entry?.path ? show(entry.path) : Promise.resolve();
   }
 
-  function onQuit(): void {
-    for (const win of liveBursts()) {
-      const entry = getWindowInstance(win, burstWindowInstanceKey);
-      if (entry?.share && entry.shareMod) {
-        try {
-          entry.shareMod.stopSharing(entry);
-        } catch {
-          /* ignore */
-        }
-      }
-      if (entry?.saveTimer) {
-        clearTimeout(entry.saveTimer);
-        entry.saveTimer = null;
-      }
-    }
+  async function onQuit(): Promise<void> {
+    const saving = saveForQuit(liveBursts(), burstDocumentCfg);
     try {
       beforeCloseUnsub?.();
     } catch {
@@ -518,6 +513,7 @@ export function create() {
     beforeCloseUnsub = null;
     unbindPageHide?.();
     unbindPageHide = null;
+    await saving;
   }
 
   return { show, hide, isVisible, openFile, openUrl, onQuit };

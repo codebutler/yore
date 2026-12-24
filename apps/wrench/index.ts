@@ -80,6 +80,7 @@ import {
   type DocumentCfg,
   type DocumentSourceItem,
 } from "../../sdk/system/documents.ts";
+import { saveForQuit } from "../../sdk/system/documents/model.ts";
 import {
   alertDialog,
   confirmDialog,
@@ -473,6 +474,10 @@ export function create() {
     draftBody: { ...WRENCH_RECORD, body: "" },
     open: (p: string) => openProject(p),
     save: (win) => flushSave(entryOf(win)),
+    stopSharing: (win) => {
+      const entry = entryOf(win);
+      return entry && sharing(entry) ? shareMod?.stopSharing(shareEntryOf(entry)) : undefined;
+    },
     // The document dialog (New Project at a launch, the New… and Open…
     // document commands): its templates, the installed apps, Help.
     fileAccept: ".wrench,.wap",
@@ -2790,14 +2795,15 @@ export function create() {
     let failed = false;
     let primary: unknown;
     try {
-      retirement.own(import("./share.ts").then((m) => m.stopActive()));
+      retirement.own(
+        saveForQuit(liveWindows(), wrenchDocumentCfg).finally(() => shareMod?.stopActive()),
+      );
       for (const win of liveWindows()) {
         const entry = entryOf(win);
         if (!entry) continue;
         entry.run?.end();
         stopTests(entry);
         entry.diagnostics.dispose();
-        ownSave(entry);
         entry.unfollow?.();
         entry.unlistenEdit?.();
       }

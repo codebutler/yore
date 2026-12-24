@@ -40,6 +40,7 @@ import {
   type DocWin,
   type DocumentCfg,
 } from "../../sdk/system/documents.ts";
+import { saveForQuit } from "../../sdk/system/documents/model.ts";
 import { clearDocumentContext, setDocumentContext } from "../../sdk/system/awareness.ts";
 import { TOPIC_WINDOWS_CHANGED } from "../../sdk/system/windows/state.ts";
 import * as share from "./share.ts";
@@ -183,21 +184,18 @@ export function create() {
     draftBody: { type: "txt", creator: "text", body: "" },
     open: (p: string) => show(p),
     save: (win) => flushSave(entryOf(win)),
+    stopSharing: (win) => {
+      const entry = entryOf(win);
+      return entry && share.stopSharing(entry);
+    },
     beforeClose: async (win) => {
       const entry = entryOf(win);
       lifecycleTrace("before-close", { id: entry?.id, path: entry?.path });
-      await textRetirement([
-        async () => {
-          if (
-            entry === speakingSignal.get() ||
-            liveTexts().every((other) => other === win || other.isClosed())
-          )
-            await retireVoice();
-        },
-        async () => {
-          if (entry) await share.stopSharing(entry);
-        },
-      ])();
+      if (
+        entry === speakingSignal.get() ||
+        liveTexts().every((other) => other === win || other.isClosed())
+      )
+        await retireVoice();
       lifecycleTrace("before-close-complete", { id: entry?.id });
     },
     exporter: {
@@ -965,8 +963,17 @@ export function create() {
     lifecycleTrace("quit", {
       windows: liveTexts().map((win) => ({ id: entryOf(win)?.id, closed: win.isClosed() })),
     });
-    await Promise.all(liveTexts().map((win) => Promise.resolve(flushSave(entryOf(win)))));
-    await retire();
+    try {
+      // A closed window's save may still be under way.
+      const settled = Promise.all(
+        liveTexts()
+          .filter((win) => win.isClosed())
+          .map((win) => flushSave(entryOf(win))),
+      );
+      await Promise.all([saveForQuit(liveTexts(), textDocumentCfg), settled]);
+    } finally {
+      await retire();
+    }
     lifecycleTrace("quit-complete");
   }
 

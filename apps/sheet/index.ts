@@ -40,6 +40,7 @@ import {
 import { pathLabel, emptyBody, emptyBodyJson, toCsv } from "./sheet-model.ts";
 import type * as ShareModule from "./share.ts";
 import { type DocumentCfg } from "../../sdk/system/documents.ts";
+import { saveForQuit } from "../../sdk/system/documents/model.ts";
 
 // The yore-window handle this DOM-free lifecycle drives is sheet-window.ts's
 // `SheetWin` (itself the shared `DocWin` shape plus Sheet's own members) — no
@@ -156,6 +157,10 @@ export function create() {
     draftBody: () => ({ type: "sheet", creator: "sheet", body: emptyBodyJson() }),
     open: (p: string) => show(p),
     save: (win) => getWindowInstance(win, sheetWindowInstanceKey)?.driver?.flushSave(),
+    stopSharing: (win) => {
+      const entry = getWindowInstance(win, sheetWindowInstanceKey);
+      return entry?.shareMod?.isSharing(entry) ? entry.shareMod.stopSharing(entry) : undefined;
+    },
     exporter: {
       formats: ["pdf", "csv"],
       async build(win, format: string) {
@@ -479,13 +484,8 @@ export function create() {
     return entry?.path ? show(entry.path) : Promise.resolve();
   }
 
-  function onQuit(): Promise<void> | undefined {
-    let sharingRetired: Promise<void> | undefined;
-    try {
-      sharingRetired = _share?.stopActive();
-    } catch {
-      /* ignore */
-    }
+  async function onQuit(): Promise<void> {
+    const saving = saveForQuit(liveSheets(), sheetDocumentCfg);
     try {
       beforeCloseUnsub?.();
     } catch {
@@ -494,7 +494,11 @@ export function create() {
     beforeCloseUnsub = null;
     unbindSheetHide?.();
     unbindSheetHide = null;
-    return sharingRetired;
+    try {
+      await saving;
+    } finally {
+      await _share?.stopActive();
+    }
   }
 
   return { show, hide, isVisible, openFile, openUrl, onQuit };

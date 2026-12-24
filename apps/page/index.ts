@@ -50,6 +50,7 @@ import { pathLabel } from "./page-model.ts";
 import { importedBody } from "./document-storage.ts";
 import { clearDocumentContext } from "../../sdk/system/awareness.ts";
 import type { DocumentCfg } from "../../sdk/system/documents.ts";
+import { saveForQuit } from "../../sdk/system/documents/model.ts";
 import type * as ShareModule from "./share.ts";
 
 // The subset of yorelink-doc.ts's (unexported) YoreLinkStatus this file reads
@@ -176,6 +177,10 @@ export function create() {
     draftBody: { type: "page", creator: "page", body: "<p></p>" },
     open: (p: string) => show(p),
     save: (win) => getWindowInstance(win, pageWindowInstanceKey)?.driver?.flushSave(),
+    stopSharing: (win) => {
+      const entry = getWindowInstance(win, pageWindowInstanceKey);
+      return entry?.shareMod?.isSharing(entry) ? entry.shareMod.stopSharing(entry) : undefined;
+    },
     exporter: {
       formats: ["pdf", "html", "md"],
       // Page has no export that is a Page document: the web page is the
@@ -556,11 +561,13 @@ export function create() {
 
   async function onQuit(): Promise<void> {
     retired = true;
-    const saves = await Promise.allSettled(
-      livePages().map((win) =>
-        Promise.resolve(getWindowInstance(win, pageWindowInstanceKey)?.driver?.flushSave()),
-      ),
-    );
+    const saves = await Promise.allSettled([
+      saveForQuit(livePages(), pageDocumentCfg),
+      // A closed window's save may still be under way.
+      ...livePages()
+        .filter((win) => win.isClosed())
+        .map((win) => getWindowInstance(win, pageWindowInstanceKey)?.driver?.flushSave()),
+    ]);
     const failed = saves.find((result) => result.status === "rejected");
     const failures: unknown[] = [];
     if (failed?.status === "rejected") failures.push(failed.reason);

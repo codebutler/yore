@@ -16,6 +16,7 @@ import { SkiaText } from "../../sdk/platform/renderer/skia-text.ts";
 import { encodeBrushSurface, pickBrushColor, readBrushPixels } from "./strokes.ts";
 import { createBrushDriver, type BrushEntry } from "./brush-window.ts";
 import type { BrushViewHandle } from "./view.ts";
+import type { BrushShareState } from "./share.ts";
 import type { AppVfs } from "../../sdk/system/files.ts";
 
 const kit = await init({
@@ -522,6 +523,28 @@ test("the production Brush driver draws every tool on the CPU CanvasKit host", a
   writeHandler = () => fixturePromise(() => ({}));
   driver.scheduleSave();
   await driver.flushSave();
+
+  // While the board is shared, the host's file gets what the host draws and
+  // what the others draw; a guest's window writes and marks nothing.
+  let sharedWrites = 0;
+  writeHandler = () => fixturePromise(() => ({ write: ++sharedWrites }));
+  const edits = spyOn(entry, "markEdited");
+  entry.share = {} as BrushShareState;
+  entry.isPeer = false;
+  driver.scheduleSave();
+  await driver.flushSave();
+  expect([sharedWrites, edits.mock.calls.length]).toEqual([1, 1]);
+  driver.remoteDrawn();
+  await driver.flushSave();
+  expect([sharedWrites, edits.mock.calls.length]).toEqual([2, 1]);
+  entry.isPeer = true;
+  driver.scheduleSave();
+  driver.remoteDrawn();
+  await driver.flushSave();
+  expect([sharedWrites, edits.mock.calls.length]).toEqual([2, 1]);
+  entry.share = null;
+  edits.mockRestore();
+  writeHandler = () => fixturePromise(() => ({}));
 
   const beforeFailedResize = readBrushPixels(
     requiredFixtureValue(

@@ -51,6 +51,7 @@ import {
 import type { SlideShareEntry } from "./share.ts";
 import type * as ShareModule from "./share.ts";
 import { type DocumentCfg } from "../../sdk/system/documents.ts";
+import { saveForQuit } from "../../sdk/system/documents/model.ts";
 
 // The full status payload from share.ts's hooks.onStatus, forwarded
 // verbatim to the statusbar chip + share-info dialog (never destructure-
@@ -207,6 +208,13 @@ export function create() {
       const driver = getWindowInstance(win, slideWindowInstanceKey)?.driver;
       driver?.endEditing();
       return driver?.flushSave();
+    },
+    stopSharing: (win) => {
+      const entry = getWindowInstance(win, slideWindowInstanceKey);
+      if (!entry?.shareMod?.isSharing(entry)) return;
+      // The others get the edit that is still open, too.
+      entry.driver?.endEditing();
+      return entry.shareMod.stopSharing(entry);
     },
   };
 
@@ -600,20 +608,8 @@ export function create() {
     let failed = false;
     let primary: unknown;
     try {
-      try {
-        const stopping = _share?.stopActive();
-        if (stopping) retirement.own(stopping);
-      } catch {
-        /* ignore */
-      }
-      for (const win of windows) {
-        const entry = getWindowInstance(win, slideWindowInstanceKey);
-        if (entry?.saveTimer) {
-          clearTimeout(entry.saveTimer);
-          entry.saveTimer = null;
-        }
-        ownScripts(entry);
-      }
+      retirement.own(saveForQuit(windows, slideDocumentCfg).finally(() => _share?.stopActive()));
+      for (const win of windows) ownScripts(getWindowInstance(win, slideWindowInstanceKey));
       try {
         beforeCloseUnsub?.();
       } catch {

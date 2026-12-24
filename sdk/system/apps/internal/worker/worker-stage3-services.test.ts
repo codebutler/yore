@@ -815,7 +815,8 @@ test("settings-sync proxies sync.*, promptDialog, openFolderDialog, clipboard, a
       fixturePromise(() => {
         const input = {
           name: name as string,
-          localRoot: (opts as { localRoot?: string } | undefined)?.localRoot ?? "/Home/Sync",
+          localRoot:
+            (opts as { localRoot?: string } | undefined)?.localRoot ?? `/Home/Sync/${String(name)}`,
         };
         created.push(input);
         const entry = {
@@ -957,7 +958,7 @@ test("settings-sync proxies sync.*, promptDialog, openFolderDialog, clipboard, a
     expect(promptParents).toEqual([win, win]);
     expect(folderParents).toEqual([]);
     // No folder was chosen, so it gets one of its own.
-    expect(created).toEqual([{ name: "Project Sync", localRoot: "/Home/Sync" }]);
+    expect(created).toEqual([{ name: "Project Sync", localRoot: "/Home/Sync/Project Sync" }]);
 
     // Click "Copy invite" -> sync.invite -> clipboard.writeText.
     const copyBtn = required(

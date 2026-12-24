@@ -1,12 +1,13 @@
 import { propertyAt } from "../../../std/record.ts";
 // Walk a local sync root into SyncEntry records.
 
+import { isExchanged } from "../../../platform/real-files.ts";
 import { list, readBlob, stat } from "../../files.ts";
 import { folderPolicyForPath } from "../../files/policy.ts";
 import { sha256Blob } from "./hash.ts";
 import { MAX_FILE_BYTES, type SyncEntry } from "./protocol.ts";
 import { libraryRoot } from "./folders.ts";
-import { isOwnName, relFromRoot, sanitizeRelPath } from "./paths.ts";
+import { basename, isOwnName, relFromRoot, sanitizeRelPath } from "./paths.ts";
 import { EMPTY_SYNC_IGNORE, type SyncIgnoreMatcher } from "./ignore.ts";
 
 export interface LocalTreeScan {
@@ -18,6 +19,38 @@ export interface LocalTreeScan {
   /** Files over `MAX_FILE_BYTES`. */
   large: Set<string>;
   rootAvailable: boolean;
+}
+
+/** Whether what is in the folder at `abs` is looked at: never the Library's sync
+ *  sidecars, nor what is kept out of sync. */
+function isWalked(abs: string): boolean {
+  const library = libraryRoot();
+  if (abs === library || abs.startsWith(library + "/")) return false;
+  return folderPolicyForPath(abs).sync;
+}
+
+/** The files in the folder that had been exchanged for others, or were about to
+ *  be, when Yore was stopped (`isExchanged`), by their paths in it. */
+export async function leftExchanged(
+  localRoot: string,
+  ignore: SyncIgnoreMatcher,
+): Promise<string[]> {
+  const left: string[] = [];
+  async function walk(abs: string): Promise<void> {
+    if (!isWalked(abs)) return;
+    // (One that cannot be listed is told of by the look at all files.)
+    const entries = await list(abs, { hidden: true }).catch(() => []);
+    for (const entry of entries) {
+      const path = String(entry.path);
+      const rel = relFromRoot(localRoot, path);
+      if (!rel || !sanitizeRelPath(rel) || entry.linkTarget) continue;
+      if (entry.type !== "folder") {
+        if (isExchanged(basename(rel))) left.push(rel);
+      } else if (!ignore.isIgnored(rel, true)) await walk(path);
+    }
+  }
+  await walk(localRoot);
+  return left;
 }
 
 export async function walkLocalTree(
@@ -32,10 +65,7 @@ export async function walkLocalTree(
   const links = new Set<string>();
   const large = new Set<string>();
   async function walk(abs: string): Promise<void> {
-    // Never walk the Library sync sidecars or sync-excluded subtrees.
-    const library = libraryRoot();
-    if (abs === library || abs.startsWith(library + "/")) return;
-    if (!folderPolicyForPath(abs).sync) return;
+    if (!isWalked(abs)) return;
     let entries: Awaited<ReturnType<typeof list>>;
     try {
       entries = await list(abs);

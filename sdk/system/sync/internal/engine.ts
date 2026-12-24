@@ -3,6 +3,7 @@ import { propertyAt } from "../../../std/record.ts";
 // read-only role enforcement; `.syncignore`; same-account peers; idle synced state;
 // optional encrypted Blossom offline blob & manifest relay.
 
+import { nameToUser } from "../../../platform/real-files.ts";
 import { promiseFrom } from "../../../std/promise.ts";
 import { watch as vfsWatch, type FileWatch, folder } from "../../files.ts";
 import {
@@ -66,7 +67,7 @@ import {
   unseen,
 } from "./disk.ts";
 import { libraryRoot } from "./folders.ts";
-import { walkLocalTree } from "./manifest.ts";
+import { leftExchanged, walkLocalTree } from "./manifest.ts";
 import { joinShareRoom, type ShareRoom, type PeerInfo, type UnprovenPeer } from "./lobby.ts";
 import {
   listShares,
@@ -976,6 +977,45 @@ async function copyName(
     if (versionOf(look) === versionOf(entry)) return { path, free: null };
   }
   throw new Error(`no free name beside ${entry.path}`);
+}
+
+/** Gives what Yore was stopped with a name that the user sees: a file that was
+ *  exchanged for one that came, and may be a save from that very moment. One
+ *  that is known, the version that was in step or a second copy of what is
+ *  there, is deleted. */
+async function showLeft(share: ShareRecord, ignore: SyncIgnoreMatcher): Promise<void> {
+  const root = share.localRoot;
+  for (const left of await leftExchanged(root, ignore)) {
+    try {
+      const name = basename(left);
+      const path = left.slice(0, left.length - name.length) + nameToUser(name);
+      const at = joinRoot(root, left);
+      const look = await lookAt(root, left);
+      const its = look.at === "there" ? look : { hash: "", size: 0, mtime: 0, sight: null };
+      // (One too large to be sent is known by nothing, and stays.)
+      if (look.at === "gone" || (look.at === "unknown" && look.why !== "large")) continue;
+      const { hash, size, mtime } = its;
+      const entry: SyncEntry = { path, type: "file", hash, size, mtime, peer: me(), seq: 0 };
+      const there = await lookAt(root, path);
+      const known = [propertyAt(share.synced, path), there.at === "there" ? there : null];
+      const isKnown = known.some((one) => one && versionOf(one) === versionOf(entry));
+      const copy = isKnown ? null : await copyName(root, entry, hostnameCache);
+      if (!copy?.free) {
+        await vfsRemove(at);
+        continue;
+      }
+      await (its.sight ?? (await sightOf(at))).rename(basename(copy.path));
+      status.addConflict({
+        shareId: share.id,
+        path: copy.path,
+        absPath: joinRoot(root, copy.path),
+        at: Date.now(),
+        peerHostname: hostnameCache,
+      });
+    } catch (error) {
+      console.warn("[folder-sync] stays as it was left:", left, error);
+    }
+  }
 }
 
 /** A file or folder that goes to the Trash, as it was when that was decided. */
@@ -2178,6 +2218,7 @@ async function startSessionImpl(share: ShareRecord, answered?: Answered): Promis
     holdList(share, lastList, share.ignoreList ?? "");
     ignore = await loadIgnore(share);
   }
+  if (sameRoot) await showLeft(share, ignore);
   let changed: SyncEntry[] = [];
   let problems = new Map<string, ProblemReason>();
   let notSeen: string[] | undefined;

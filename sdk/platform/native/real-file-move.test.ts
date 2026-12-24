@@ -19,9 +19,11 @@ import {
   writeFile,
 } from "node:fs/promises";
 import {
+  appendFileSync,
   existsSync,
   mkdirSync,
   readdirSync,
+  readFileSync,
   renameSync,
   symlinkSync,
   writeFileSync,
@@ -31,6 +33,7 @@ import { tmpdir } from "node:os";
 import { execFileSync } from "node:child_process";
 import { basename, dirname, join } from "node:path";
 import {
+  isExchanged,
   nameToUser,
   type RealFileAttributes,
   type RealFileOperations,
@@ -47,6 +50,7 @@ import {
   replaceMeant,
   rewriteInPlace,
   temporaryFor,
+  type Exchange,
   type MoveTools,
   type RenameNew,
 } from "./real-file-move.ts";
@@ -712,24 +716,62 @@ describe("a file takes the place of the one that was looked at", () => {
     });
   }
 
-  test("what is saved into the new file, before it makes room again, stays", async () => {
+  /** The name that what was set aside has by now. */
+  const besides = async () =>
+    (await names()).filter((each) => /^Letter\.[0-9a-f]{8}\.txt$/.test(each));
+
+  // What a program that adds to a file had written is in the other one.
+  for (const [how, write, older, newer] of [
+    ["written anew", writeFileSync, " one", " two"],
+    ["added to", appendFileSync, "as it was one", "from elsewhere two"],
+  ] as const)
+    test(`a file ${how} after the look, and again in the new one's place, stays twice`, async () => {
+      const was = await lstat(at("Letter.txt"));
+      let looks = 0;
+      const isMeant = (now: Stats | null) => {
+        const known = isLetter(was)(now);
+        looks++;
+        if (looks === 1) write(at("Letter.txt"), " one");
+        // The new file has the name now.
+        if (looks === 2) write(at("Letter.txt"), " two");
+        return known;
+      };
+      const tools = { renameNew: bunRenameNew(), exchange: bunExchange() };
+      const replaced = replaceMeant(at("came"), at("Letter.txt"), isMeant, tools);
+      expect(await code(replaced)).toBe("EBUSY");
+      expect(await text(at("Letter.txt"))).toBe(newer);
+      const [aside = ""] = await besides();
+      expect(await text(at(aside))).toBe(older);
+      expect(await names()).toEqual([aside, "Letter.txt"].sort());
+    });
+
+  test("a save that cannot get its name back is where the user finds it", async () => {
     const was = await lstat(at("Letter.txt"));
-    let looks = 0;
     const isMeant = (now: Stats | null) => {
       const known = isLetter(was)(now);
-      looks++;
-      if (looks === 1) {
-        writeFileSync(at("saving"), "saved meanwhile");
-        renameSync(at("saving"), at("Letter.txt"));
-      }
-      // The new file has the name now.
-      if (looks === 2) writeFileSync(at("Letter.txt"), "and saved once more");
+      if (known) writeFileSync(at("Letter.txt"), "saved meanwhile");
       return known;
     };
-    const tools = { renameNew: bunRenameNew(), exchange: bunExchange() };
-    const replaced = replaceMeant(at("came"), at("Letter.txt"), isMeant, tools);
-    expect(await code(replaced)).toBe("EBUSY");
-    expect(await text(at("Letter.txt"))).toBe("and saved once more");
+    let exchanges = 0;
+    const exchange: Exchange = (one, other) =>
+      ++exchanges === 1 ? (bunExchange()?.(one, other) ?? null) : "EIO";
+    const replaced = replaceMeant(at("came"), at("Letter.txt"), isMeant, { exchange });
+    expect(await code(replaced)).toBe("EIO");
+    const [aside = ""] = await besides();
+    expect(await text(at(aside))).toBe("saved meanwhile");
+    expect(await names()).toEqual([aside, "Letter.txt"].sort());
+  });
+
+  test("what was exchanged says so by its name, until it is known what it is", async () => {
+    const was = await lstat(at("Letter.txt"));
+    const seen: string[][] = [];
+    const isMeant = (now: Stats | null) => {
+      const found = readdirSync(root).filter(isExchanged);
+      seen.push(found.map((name) => `${nameToUser(name)}: ${readFileSync(at(name), "utf8")}`));
+      return isLetter(was)(now);
+    };
+    await replaceMeant(at("came"), at("Letter.txt"), isMeant, { exchange: bunExchange() });
+    expect(seen).toEqual([[], ["Letter.txt: as it was"]]);
     expect(await names()).toEqual(["Letter.txt"]);
   });
 
@@ -756,8 +798,8 @@ describe("a file takes the place of the one that was looked at", () => {
       const replaced = replaceMeant(at("came"), at("Letter.txt"), isMeant, tools);
       expect(await code(replaced)).toBe("EBUSY");
       expect(await text(at("Letter.txt"))).toBe("a third");
-      const aside = (await names()).find((each) => /^Letter\.[0-9a-f]{8}\.txt$/.test(each));
-      expect(await text(at(aside ?? ""))).toBe("as it was");
+      const [aside = ""] = await besides();
+      expect(await text(at(aside))).toBe("as it was");
     } finally {
       warned.mockRestore();
     }

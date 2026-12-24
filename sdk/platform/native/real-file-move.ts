@@ -24,6 +24,7 @@ import { constants, type Stats } from "node:fs";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { YoreError } from "../../std/errors.ts";
 import {
+  EXCHANGED,
   REAL_WRITE_TEMP_PREFIX,
   type RealFileAttributes,
   type RealMoveOptions,
@@ -90,8 +91,8 @@ export function temporaryIn(folder: string, owner = ""): string {
 
 /** One beside `path` for its new bytes. It ends with the file's own name (see
  *  `nameToUser`), or with what there is room for of its end. */
-export function temporaryFor(path: string): string {
-  const temporary = temporaryIn(dirname(path));
+export function temporaryFor(path: string, owner = ""): string {
+  const temporary = temporaryIn(dirname(path), owner);
   const letters = Array.from(basename(path));
   const room = LONGEST_NAME - Buffer.byteLength(basename(temporary)) - 1;
   while (Buffer.byteLength(letters.join("")) > room) letters.shift();
@@ -212,6 +213,33 @@ export async function renameToNew(
 const isUntouched = (was: Stats, now: Stats): boolean =>
   sameInode(was, now) && was.size === now.size && was.mtimeMs === now.mtimeMs;
 
+/** Gives the item at `place` the name `to` back, which `own` was exchanged for:
+ *  it was saved after the look. What somebody gave that name meanwhile, or wrote
+ *  into `own` there, is newer: it has the name in the end, and the older one is
+ *  left at `place`. */
+async function putBack(
+  place: string,
+  to: string,
+  own: Stats,
+  exchange: Exchange,
+  give: (item: string) => Promise<boolean>,
+): Promise<void> {
+  const seen = [own];
+  for (;;) {
+    seen.push(await lstat(place));
+    const failed = exchange(place, to);
+    if (failed === "ENOENT") {
+      // Ours was deleted there. (Or it is taken again: once more.)
+      if (await give(place)) return;
+      seen.pop();
+      continue;
+    }
+    if (failed !== null) throw new YoreError(`${to} could not be put back: ${failed}`, "EIO");
+    const back = await lstat(place);
+    if (seen.some((one) => isUntouched(one, back))) return;
+  }
+}
+
 /** Has the file at `from`, one of our own names, take the place of the item at
  *  `to` that `isMeant` knows (null: of none). Another item that is there keeps
  *  its name, and this rejects with `EBUSY`.
@@ -254,40 +282,30 @@ export async function replaceMeant(
   const own = await lstat(from);
   // A program behind a folder (FUSE) may not know that it was asked for more
   // than a rename.
-  const canExchange = exchange && (await kindOf(dirname(to))) === "disk";
-  const refused = canExchange ? exchange(from, to) : "ENOSYS";
-  if (refused === "ENOENT") throw anotherByNow(to);
-  if (refused !== null && !NOT_KNOWN.has(refused))
-    throw new YoreError(`${refused}: cannot replace ${to}`, refused);
-  if (canExchange && refused === null) {
-    const had = await lstat(from);
-    if (isMeant(had)) return letGo(from);
-    // It was saved after the look: it gets its name back. What somebody else
-    // gave that name meanwhile is newer, and gets it back in turn.
-    const older = [had];
-    for (;;) {
-      const failed = exchange(from, to);
-      if (failed === "ENOENT") {
-        // Ours was deleted there. (Or it is taken again: once more.)
-        if (await give(from)) break;
-        continue;
+  if (exchange && (await kindOf(dirname(to))) === "disk") {
+    // What has this name when Yore is stopped is whole, and may be somebody's:
+    // Sync looks for it when it starts.
+    const place = temporaryFor(to, EXCHANGED);
+    await rename(from, place);
+    let isOver = false;
+    try {
+      const refused = exchange(place, to);
+      if (refused === "ENOENT") throw anotherByNow(to);
+      if (refused === null) {
+        if (isMeant(await lstat(place))) {
+          isOver = true;
+          return await letGo(place);
+        }
+        await putBack(place, to, own, exchange, give);
+        throw anotherByNow(to);
       }
-      if (failed !== null) {
-        const aside = beside();
-        await rename(from, aside);
-        throw new YoreError(`${to} could not be put back (${failed}); it is at ${aside}`, "EIO");
-      }
-      const back = await lstat(from);
-      if (isUntouched(own, back)) break;
-      // (One that was written into since, ours too, is a newer save.)
-      if (older.some((one) => isUntouched(one, back))) {
-        // What has the name now took the place of this one.
-        await letGo(from);
-        break;
-      }
-      older.push(back);
+      if (!NOT_KNOWN.has(refused)) throw new YoreError(`${refused}: cannot replace ${to}`, refused);
+    } finally {
+      // Only what was looked at is deleted. Anything else that could not have
+      // its name again gets one that the user sees.
+      const left = isOver ? null : await itemAt(place);
+      if (left) await rename(place, isUntouched(own, left) ? from : beside());
     }
-    throw anotherByNow(to);
   }
 
   const aside = beside();

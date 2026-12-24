@@ -721,7 +721,7 @@ async function staged<T>(to: string, make: (place: string) => Promise<T>): Promi
   const leftBehind = (error: unknown) => {
     console.warn(`[real-files] ${folder} was left behind:`, error);
   };
-  let isUsed = false;
+  let isUsed = false as boolean;
   try {
     return await withNewFolder(folder, async (inside) => {
       isUsed = true;

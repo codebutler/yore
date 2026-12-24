@@ -91,14 +91,12 @@ test("a package can be had again with its signature only", async () => {
   expect(await servedPackage("https://x/a", server(404, 404))).toBeNull();
   expect(await servedPackage("https://x/a", server(200, 404))).toBeNull();
   // Not known is not the same as gone.
-  const unsure = await servedPackage("https://x/a", server(503, 503)).catch((e: unknown) => e);
-  expect(String(unsure)).toContain("503");
-  for (const refused of [403, 429])
-    await expect(servedPackage("https://x/a", server(refused, refused))).rejects.toThrow(
-      String(refused),
-    );
+  const why = async (address: string, status: number) =>
+    String(await servedPackage(address, server(status, status)).catch((error: unknown) => error));
+  for (const refused of [403, 429, 503])
+    expect(await why("https://x/a", refused)).toContain(String(refused));
   expect(await servedPackage("https://x/a", server(410, 403))).toBeNull();
-  await expect(servedPackage("file:///x/a", server(200, 200))).rejects.toThrow("no web server");
+  expect(await why("file:///x/a", 200)).toContain("no web server");
 });
 
 test("how much of an earlier Yore is here is said with its size, where that is known", () => {

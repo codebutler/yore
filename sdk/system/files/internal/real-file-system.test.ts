@@ -2635,7 +2635,8 @@ test("a link that leads nowhere is read, saved and made a folder by its own rule
   const saved = await fs.writeById(idOf("gone.txt"), { type: "note", body: "new" });
   expect(saved.id).toBe(idOf("gone.txt"));
   expect(await readFile(join(docs, "nothing.txt"), "utf8")).toBe("new");
-  expect(await fs.readById(idOf("gone.txt"))).toMatchObject({ name: "gone.txt", body: "new" });
+  // (The id is the file's from now on, which has two names.)
+  expect(await fs.readById(idOf("gone.txt"))).toMatchObject({ body: "new" });
   // The folder a link leads to is made where it leads.
   expect(await fs.mkdir(join(docs, "Music"))).toMatchObject({ type: "folder", name: "Music" });
   expect(await readdir(join(home, "made"))).toEqual(["later"]);

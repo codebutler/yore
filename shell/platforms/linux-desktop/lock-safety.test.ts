@@ -69,7 +69,7 @@ beforeEach(() => {
     clients: {
       activeNow() {},
       keepAwake() {},
-      ask: () => false,
+      ask: () => null,
       freePointer() {},
       keyTaken() {},
       letGo() {},

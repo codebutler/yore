@@ -4,6 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DBusError } from "./dbus/connection.ts";
 import {
+  counted,
+  type Found,
   kernelReplaced,
   programReplaced,
   readFound,
@@ -89,6 +91,14 @@ test("a package can be had again with its signature only", async () => {
   // Not known is not the same as gone.
   await expect(servedPackage("https://x/a", server(503, 503))).rejects.toThrow("503");
   expect(await servedPackage("file:///x/a", server(200, 200))).toBeNull();
+});
+
+test("a count that was overtaken does not write over what is newer", () => {
+  const known: Found = { checked: 5, error: "", waiting: [], wayBack: null };
+  const next = { ...known, waiting: [{ name: "a", version: "2", from: "1", size: 3 }] };
+  expect(counted(known, known, next)).toBe(next);
+  expect(counted(known, known, { ...known })).toBeNull();
+  expect(counted(known, { ...known, checked: 6 }, next)).toBe("overtaken");
 });
 
 test("what there is to go back to is kept with what was found", () => {

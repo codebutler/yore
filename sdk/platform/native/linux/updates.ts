@@ -62,7 +62,7 @@ const ASK_MS = 15_000;
 const CHECK_MS = 5 * 60_000;
 
 /** What a look found, as it is kept (`found.json`). */
-interface Found {
+export interface Found {
   readonly checked: number;
   readonly error: string;
   readonly waiting: readonly PackageChange[];
@@ -107,6 +107,17 @@ export function readFound(text: string): Found | null {
       ];
     }),
   };
+}
+
+/** What a count that began when `known` was found leaves to keep: `next`, or null
+ *  when that is no news. It is "overtaken" when something else was found by its
+ *  end (`now`): that is newer, and is not written over. */
+export function counted(known: Found, now: Found | null, next: Found): Found | "overtaken" | null {
+  if (now !== known) return "overtaken";
+  const same = (["waiting", "wayBack"] as const).every(
+    (part) => JSON.stringify(next[part]) === JSON.stringify(known[part]),
+  );
+  return same ? null : next;
 }
 
 /** Whether the kernel that runs was taken away by an update: it can load no
@@ -370,13 +381,13 @@ export function linuxUpdates(options: {
   /** Packages were installed or removed, by whomever. */
   const recount = async () => {
     readKept();
-    if (found && !checking && existsSync(join(folder, "sync"))) {
+    const known = found;
+    if (known && !checking && existsSync(join(folder, "sync"))) {
       const waiting = await count();
-      const next = { ...found, waiting, wayBack: await wayBack(waiting) };
-      const same = (["waiting", "wayBack"] as const).every(
-        (part) => JSON.stringify(next[part]) === JSON.stringify(found?.[part]),
-      );
-      if (!same) keep(next);
+      // The server may take its time over this.
+      const next = counted(known, found, { ...known, waiting, wayBack: await wayBack(waiting) });
+      if (next === "overtaken") settle();
+      else if (next) keep(next);
     }
     await lookAtRestart();
   };

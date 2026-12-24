@@ -27,11 +27,34 @@ export interface PackageRowStatus {
   actions: PackageAction[];
 }
 
+/** The rows known without the package hosts, before those have answered:
+ *  what they said before still holds for a package whose state here is the
+ *  same, and the others are being looked up (`checking`). */
+export interface ListedPackage extends PackageInfo {
+  readonly checking?: boolean;
+}
+
+export function whileAsking(
+  known: readonly PackageInfo[],
+  before: readonly ListedPackage[],
+): ListedPackage[] {
+  const said = new Map(before.map((pkg) => [pkg.id, pkg]));
+  return known.map((pkg) => {
+    const was = said.get(pkg.id);
+    const same =
+      was !== undefined &&
+      was.installedVersion === pkg.installedVersion &&
+      // (Only the host knows of an update.)
+      (was.state === pkg.state || (was.state === "stale" && pkg.state === "current"));
+    return same ? { ...was, running: pkg.running } : { ...pkg, checking: true };
+  });
+}
+
 export function packageRowStatus(
   pkg: Pick<
     PackageInfo,
     "kind" | "state" | "published" | "bytes" | "ownerTitle" | "installedVersion"
-  >,
+  > & { readonly checking?: boolean },
 ): PackageRowStatus {
   const { state } = pkg;
   // Only a missing package can be unpublished or unknown: an installed one
@@ -50,7 +73,9 @@ export function packageRowStatus(
             : unpublished
               ? "Not published yet"
               : unreachable
-                ? "Can't reach the package host"
+                ? pkg.checking
+                  ? "Checking…"
+                  : "Can't reach the package host"
                 : "Not installed";
   // Show the INSTALLED version when present (the recorded pkgVersion) so the
   // currently-downloaded build is visible — the linux channel especially.

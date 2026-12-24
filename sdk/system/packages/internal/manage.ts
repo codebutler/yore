@@ -233,6 +233,7 @@ export async function removeById(
   id: string,
   told: RemovalTold | null,
 ): Promise<boolean | RemovalQuestion> {
-  const row = (await loadPackageRows()).find((r) => r.pkg.pkgId === id);
+  // (What is installed is known here: no host is asked.)
+  const row = (await loadPackageRows({ offline: true })).find((r) => r.pkg.pkgId === id);
   return !!row && row.state !== "missing" && removeTold(row, told);
 }

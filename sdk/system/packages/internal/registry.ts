@@ -30,7 +30,8 @@ export type PackageKind =
         | { unpublished: true }
         | { unreachable: true }
       >;
-      status(version?: number | string): Promise<PackageStatus>;
+      /** `fetchImpl` is for what it has to ask its host. */
+      status(version?: number | string, fetchImpl?: typeof fetch): Promise<PackageStatus>;
       makeOffline(): Promise<void>;
       remove(): Promise<void>;
       removalNote: string;
@@ -180,7 +181,8 @@ const PACKAGES: Record<string, PackageEntry> = {
           : { unreachable: true };
       }
     },
-    status: async (version) => (await import("./champagne-root.ts")).champagneRootStatus(version),
+    status: async (version, fetchImpl) =>
+      (await import("./champagne-root.ts")).champagneRootStatus(version, fetchImpl),
     makeOffline: async () => (await import("./champagne-root.ts")).makeChampagneRootOffline(),
     remove: async () => (await import("./champagne-root.ts")).removeChampagneRoot(),
     removalNote: "Your documents and settings stay.",

@@ -3,11 +3,11 @@
 // package registry/installer directly; inside a worker it forwards package
 // operations to main over the worker RPC channel.
 
-import type { PackageInfo, PackageOptions } from "../../packages.ts";
+import type { PackageInfo, PackageListOptions, PackageOptions } from "../../packages.ts";
 import type { RemovalQuestion, RemovalTold } from "./removal.ts";
 
 export interface PackagesWorkerTransport {
-  packages(): Promise<PackageInfo[]>;
+  packages(options?: PackageListOptions): Promise<PackageInfo[]>;
   install(id: string, options?: PackageOptions): Promise<boolean>;
   /** One try (`removeById`): the questions are asked where the caller is. */
   remove(id: string, told: RemovalTold | null): Promise<boolean | RemovalQuestion>;

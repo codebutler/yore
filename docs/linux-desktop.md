@@ -28,7 +28,8 @@ All of them run one shared Bun with one copy of the native libraries in
 `/usr/lib/yore`. `libyore-skia.so` holds the renderer, the input and the
 Wayland server (Smithay, in `yore-native/src/linux/`); `libyore-cast.so`
 (PipeWire) is opened when first needed. FFmpeg is in none of these processes, but
-in `yore-media`, started for each film and each sound.
+in `yore-media`, started for each film and each sound, and for the pictures of
+other programs.
 
 **Compiled ahead of time.** The desktop, `yore-netd` and the apps are one program
 in machine code, `/usr/lib/yore/yore.aot` (`build-program.ts`), which the shared
@@ -399,6 +400,17 @@ it is let have, so a large film takes the processor. The films of a neighbor hav
 no picture for an icon in any case: nobody asked to see them yet.
 `localStorage["yore.media.frameDebug"]="1"` says how many pictures of a film were
 shown.
+
+It reads the pictures of other programs, too: theme icons, the icon or the picture
+that a notification names, a tray icon's (`linux/pictures-apart.ts`,
+`ffmpeg/picture.c`). They come by the dozen, so one process reads them one after
+another and ends when none was asked for in two seconds; one that brings it down,
+or takes ten seconds, is the only one that is missing. It reads PNG, JPEG, WebP,
+GIF (the first picture) and BMP, no file larger than 16 MB and no picture larger
+than 4096 by 4096, and gives back no more pixels than are shown. Pixels that come
+over the bus have the same limit. SVG is still drawn by the desktop's own Skia, in
+a worker, up to 1 MB and the same size, and so are the pictures of the user's own
+files in Filer and on the desktop.
 
 **Files that may never answer** (`near-files.ts`). A server that is gone, or a
 program that serves files and hangs, keeps whoever asks for a file there waiting

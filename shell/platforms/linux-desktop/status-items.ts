@@ -10,6 +10,7 @@ import {
   type Properties,
 } from "../../../sdk/platform/native/linux/dbus/objects.ts";
 import { Variant, type DBusValue } from "../../../sdk/platform/native/linux/dbus/wire.ts";
+import { pngDataUrlFromRgba } from "../../../sdk/platform/pixels-png.ts";
 import { Menu, type CanvasPixels } from "../../../sdk/gui/toolkit.ts";
 import {
   iconById,
@@ -18,6 +19,7 @@ import {
   removeIcon,
   setHandler,
 } from "../../../sdk/system/tray/internal/model.ts";
+import { checkSvg, MOST_SIDE, pictureOf } from "./pictures.ts";
 
 const WATCHER = "org.kde.StatusNotifierWatcher";
 const WATCHER_PATH = "/StatusNotifierWatcher";
@@ -25,6 +27,8 @@ const ITEM = "org.kde.StatusNotifierItem";
 const MENU = "com.canonical.dbusmenu";
 /** The size a tray glyph is drawn from. */
 const GLYPH = 32;
+/** One sent larger than this is made smaller. */
+const MOST_SHOWN = 128;
 /** The changes a program says in one go are read together. */
 const MENU_MS = 50;
 
@@ -36,21 +40,18 @@ export function pickPixmap(value: DBusValue | undefined): CanvasPixels | null {
     const [w, h, argb] = list(each);
     const [width, height] = [number(w), number(h)];
     if (!(argb instanceof Uint8Array) || width <= 0 || height <= 0) continue;
+    if (width > MOST_SIDE || height > MOST_SIDE) continue;
     if (argb.length !== width * height * 4) continue;
     const nearer =
       !best || (best.width < GLYPH ? width > best.width : width >= GLYPH && width < best.width);
     if (nearer) best = { width, height, argb };
   }
   if (!best) return null;
-  const { width, height, argb } = best;
-  const data = new Uint8ClampedArray(argb.length);
-  for (let i = 0; i < argb.length; i += 4) {
-    data[i] = argb[i + 1] ?? 0;
-    data[i + 1] = argb[i + 2] ?? 0;
-    data[i + 2] = argb[i + 3] ?? 0;
-    data[i + 3] = argb[i] ?? 0;
-  }
-  return { width, height, data };
+  const { width, height, argb: data } = best;
+  return pictureOf(
+    { width, height, data, row: width * 4, each: 4, red: 1, green: 2, blue: 3, alpha: 0 },
+    MOST_SHOWN,
+  );
 }
 
 /** A menu layout `(ia{sv}av)` as Yore's menu; `activate` is told the row. */
@@ -101,9 +102,13 @@ export async function themePicture(
   decode: (bytes: Uint8Array) => Promise<CanvasPixels>,
 ): Promise<StatusPicture> {
   const type = /-symbolic(?:-ltr|-rtl)?\.(svg|png)$/.exec(file)?.[1];
-  if (!type) return { pixels: await decode(bytes) };
-  const mime = type === "svg" ? "image/svg+xml" : "image/png";
-  return { mask: `data:${mime};base64,${Buffer.from(bytes).toString("base64")}` };
+  if (type === "svg") {
+    checkSvg(bytes);
+    return { mask: `data:image/svg+xml;base64,${Buffer.from(bytes).toString("base64")}` };
+  }
+  const pixels = await decode(bytes);
+  // The desktop reads a mask itself, so it is given one of its own making.
+  return type ? { mask: pngDataUrlFromRgba(pixels.width, pixels.height, pixels.data) } : { pixels };
 }
 
 const drawnAs = (picture: StatusPicture | null) => ({

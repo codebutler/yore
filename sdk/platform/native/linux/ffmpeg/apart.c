@@ -1,13 +1,13 @@
-// `yore-media film|sound`: decodes one film, or one sound, for a program that
-// must not fall over what is in it (the desktop, and whatever makes the
-// pictures of icons). The kernel lets this process read and write what it was
-// given, and nothing else: it opens no file, starts no program, and has no
-// network. ../apart.ts talks to it.
+// `yore-media film|sound|pictures`: decodes one film, one sound, or one picture
+// after another, for a program that must not fall over what is in them (the
+// desktop, and whatever makes the pictures of icons). The kernel lets this process
+// read and write what it was given, and nothing else: it opens no file, starts no
+// program, and has no network. ../apart.ts and ../pictures-apart.ts talk to it.
 //
 //   0   what is asked: four doubles, the first of which says what
 //   1   what is answered: eight doubles, of which the first says what and the
 //       last how many bytes follow
-//   3   the file
+//   3   the file (a picture's bytes follow the question instead)
 #include <errno.h>
 #include <linux/audit.h>
 #include <linux/filter.h>
@@ -33,7 +33,10 @@
 // What it may fill with a film. Pictures of 8K, sixteen of them, fit.
 #define MOST_MEMORY ((rlim_t)2 << 30)
 
-enum asked { SHOWN = 1, SEEK = 2, FIT = 3, READ = 4 };
+// Of a picture's file.
+#define MOST_PICTURE_BYTES (16 << 20)
+
+enum asked { SHOWN = 1, SEEK = 2, FIT = 3, READ = 4, DRAW = 5 };
 enum told { OPEN = 1, PICTURE = 2, OVER = 3, FAILED = 4, SOUND = 5, DONE = 6 };
 
 struct question {
@@ -49,16 +52,18 @@ static void wait_for(int file, short what) {
   poll(&one, 1, -1);
 }
 
-static void hear(struct question *question) {
+static void take(void *into, size_t length) {
   size_t done = 0;
-  while (done < sizeof *question) {
-    ssize_t count = read(0, (char *)question + done, sizeof *question - done);
+  while (done < length) {
+    ssize_t count = read(0, (char *)into + done, length - done);
     if (count > 0) done += (size_t)count;
     else if (count < 0 && errno == EAGAIN) wait_for(0, POLLIN);
     else if (count < 0 && errno == EINTR) continue;
     else _exit(0); // Nobody asks any more.
   }
 }
+
+static void hear(struct question *question) { take(question, sizeof *question); }
 
 static void put(const void *bytes, size_t length) {
   size_t done = 0;
@@ -239,7 +244,8 @@ static void film(void) {
       case FIT:
         yore_film_fit(showing.film, (int)question.a, (int)question.b, question.c != 0);
         break;
-      case READ: break;
+      case READ:
+      case DRAW: break;
     }
     pthread_cond_broadcast(&showing.changed);
     pthread_mutex_unlock(&showing.lock);
@@ -271,15 +277,44 @@ static void sound(void) {
   }
 }
 
+// ── Pictures ───────────────────────────────────────────────────────────────
+
+/// One after another, until nobody asks any more. One that cannot be read is no
+/// reason to end.
+static void pictures(void) {
+  for (;;) {
+    struct question question;
+    hear(&question);
+    if (question.what != DRAW || !(question.a >= 1 && question.a <= MOST_PICTURE_BYTES))
+      give_up("No such picture is read");
+    size_t bytes = (size_t)question.a;
+    uint8_t *data = malloc(bytes);
+    if (!data) give_up("The picture cannot be read: out of memory");
+    take(data, bytes);
+    int width = 0, height = 0, size = question.b >= 1 && question.b <= 4096 ? (int)question.b : 1;
+    uint8_t *pixels = yore_picture(data, bytes, size, &width, &height);
+    free(data);
+    if (pixels) {
+      const double about[2] = {width, height};
+      tell(PICTURE, about, 2, pixels, (size_t)width * (size_t)height * 4);
+    } else {
+      tell_failure(yore_picture_error());
+    }
+    free(pixels);
+  }
+}
+
 int main(int count, char **words) {
-  int is_film = count == 2 && !strcmp(words[1], "film");
-  if (!is_film && (count != 2 || strcmp(words[1], "sound"))) {
-    fputs("usage: yore-media film|sound 3< file\n", stderr);
+  void (*work)(void) = NULL;
+  if (count == 2 && !strcmp(words[1], "film")) work = film;
+  if (count == 2 && !strcmp(words[1], "sound")) work = sound;
+  if (count == 2 && !strcmp(words[1], "pictures")) work = pictures;
+  if (!work) {
+    fputs("usage: yore-media film|sound 3< file, or yore-media pictures\n", stderr);
     return 2;
   }
   signal(SIGPIPE, SIG_IGN);
   end_with_who_asks();
   if (shut_in() < 0) give_up("The decoder could not be shut in");
-  if (is_film) film();
-  else sound();
+  work();
 }

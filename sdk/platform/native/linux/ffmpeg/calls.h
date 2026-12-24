@@ -39,3 +39,8 @@ void yore_film_clock(struct yore_film *film, double clock);
 /// whatever its time, and how many jumps were asked for before it. 0: none yet.
 /// 2: there is none left, after `out[5]` jumps. -1: it failed.
 int yore_film_next(struct yore_film *film, int ms, const uint8_t **pixels, double *out);
+
+/// The picture in `data`, straight RGBA, no more than `size` pixels a side; the
+/// caller frees it. NULL when it is none that is read (`yore_picture_error`).
+uint8_t *yore_picture(const uint8_t *data, size_t bytes, int size, int *width, int *height);
+const char *yore_picture_error(void);

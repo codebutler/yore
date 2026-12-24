@@ -417,6 +417,8 @@ export function createUserFs({
       return storage.write(async (tx) => {
         const existing = await tx.getRecord(id);
         if (!existing) throw new Error("ENOENT: id " + id);
+        if (ctx?.rewords && ctx.rewords.modifiedAt !== existing.modifiedAt)
+          throw new YoreError(`ECHANGED: id ${id} is not as it was read`, "ECHANGED");
         const next: UserRecord = {
           ...prepared,
           id: existing.id,
@@ -424,7 +426,7 @@ export function createUserFs({
           name: existing.name,
           modifiedAt: now(),
         } as UserRecord;
-        await accountWrite(tx, existing, next, ctx);
+        if (!ctx?.rewords) await accountWrite(tx, existing, next, ctx);
         await tx.putRecord(next);
         const result = await withPath(tx, next);
         if (!result) throw new Error("ENOENT: id " + id);

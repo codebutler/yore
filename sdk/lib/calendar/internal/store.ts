@@ -24,6 +24,7 @@ import {
   appFolderIcon,
   watch as vfsWatch,
 } from "../../../system/files.ts";
+import { rewordById } from "../../../system/files/internal/reword.ts";
 import { emit as busEmit, on as busOn } from "../../../system/bus.ts";
 import type { CalEvent } from "./event.ts";
 import { shouldAdvanceSequence, stampInvitationSequence } from "./invite-protocol.ts";
@@ -536,8 +537,8 @@ export async function updateEvent(
 
 /** Seals the room passwords that older files of My Calendar say outright
  *  (room-seal.ts). A shared calendar's files are not this desktop's alone. One
- *  that changes meanwhile is left for the next start; the versions kept of a
- *  file stay as they are. */
+ *  that changes meanwhile is left for the next start. No version is kept of what
+ *  is sealed, which would say the password again; those there are stay. */
 export async function sealOlderRooms(): Promise<void> {
   for (const slot of [...cache.values()].flat()) {
     if (slot.calendarId !== MINE || !slot.event.meeting) continue;
@@ -547,8 +548,9 @@ export async function sealOlderRooms(): Promise<void> {
       if (!file || !stored) continue;
       const event = stored as unknown as CalendarEventRecord;
       if (event.id !== slot.event.id || !tellsPassword(event)) continue;
-      await writeById(slot.inodeId, await recordFor(event), {
-        base: { modifiedAt: Number(file.modifiedAt), size: file.size },
+      await rewordById(slot.inodeId, await recordFor(event), {
+        modifiedAt: Number(file.modifiedAt),
+        size: file.size,
       });
     } catch (error) {
       traceCalendar("room not sealed", slot.path, String(error));

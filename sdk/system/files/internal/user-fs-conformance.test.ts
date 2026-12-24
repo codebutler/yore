@@ -266,6 +266,35 @@ export function defineUserFsConformance(
       }
     });
 
+    test("a file that is only put in another form keeps no version of the old one", async () => {
+      const fs = createBackend();
+      try {
+        await fs.init();
+        const file = await fs.write("/file", { type: "file", body: "plain" });
+        const rewords = { modifiedAt: file.modifiedAt };
+        await fs.writeById(file.id, { type: "file", body: "sealed" }, { rewords });
+        expect((await fs.readById(file.id)).body).toBe("sealed");
+        expect(await fs.listVersionsById(file.id)).toEqual([]);
+        // The next version kept is of the new form.
+        await fs.checkpointById(file.id);
+        const [kept] = await fs.listVersionsById(file.id);
+        expect((await fs.readVersionById(file.id, requireFixture(kept).vid))?.snapshot.body).toBe(
+          "sealed",
+        );
+        // Not over what the writer has not read.
+        const refused = await fs
+          .writeById(file.id, { type: "file", body: "old" }, { rewords: { modifiedAt: -1 } })
+          .then(
+            () => null,
+            (error: unknown) => (error as { code?: unknown }).code,
+          );
+        expect(refused).toBe("ECHANGED");
+        expect((await fs.readById(file.id)).body).toBe("sealed");
+      } finally {
+        await fs.dispose();
+      }
+    });
+
     test("does not version metadata-only or opted-out writes", async () => {
       const fs = createBackend();
       try {

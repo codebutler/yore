@@ -4,13 +4,19 @@
 // realm (the desktop, an app's worker) keeps its own record, so the save of an
 // app in a worker is judged where it ran. It shows nothing.
 import { YoreError } from "../../../std/errors.ts";
+import { withinTime } from "../../../std/internal/time-limit.ts";
 import type { DocWin, DocumentCfg } from "../model.ts";
 import { codeOf, isUndecidedSave } from "./save-queue.ts";
 
 const failures = new WeakMap<DocWin, { readonly error: unknown }>();
 
-/** Windows whose sharing the last save under way has ended. */
-const ended = new WeakSet<DocWin>();
+/** How long a closing window waits, at most: a session that cannot be left or a
+ *  disk that does not answer would hold it for ever. */
+const LIMITS = { leave: 12_000, save: 15_000 };
+
+/** Windows whose sharing the last save under way has ended, and whether the
+ *  user was told so. */
+const ended = new WeakMap<DocWin, { isTold: boolean }>();
 
 /** Whether the window's sharing ended for a last save that has not succeeded. */
 export function hasEndedSharing(win: DocWin): boolean {
@@ -19,7 +25,16 @@ export function hasEndedSharing(win: DocWin): boolean {
 
 /** Records that the window's sharing ended for its last save. */
 export function noteSharingEnded(win: DocWin): void {
-  ended.add(win);
+  ended.set(win, { isTold: false });
+}
+
+/** Whether the user is still to be told that the window's sharing ended for a
+ *  save that then failed. True once: whoever asks tells. */
+export function takeSharingEnd(win: DocWin): boolean {
+  const end = ended.get(win);
+  if (!end || end.isTold) return false;
+  end.isTold = true;
+  return true;
 }
 
 /** Whether the window holds edits a failed save left unsaved. */
@@ -68,11 +83,71 @@ export function isDocumentShared(win: DocWin): boolean {
   return savings.get(win)?.isSharing?.(win) ?? false;
 }
 
+/** The questions a save has put to the user, by the window they are about. */
+const questions = new WeakMap<DocWin, number>();
+
+/** Asks the user something that a save of `win` waits for: its time does not
+ *  run meanwhile. */
+export async function askForSave<T>(win: DocWin, ask: () => Promise<T>): Promise<T> {
+  questions.set(win, (questions.get(win) ?? 0) + 1);
+  try {
+    return await ask();
+  } finally {
+    questions.set(win, (questions.get(win) ?? 1) - 1);
+  }
+}
+
+/** Saves that are timed where they are made, in the realm of their app. */
+const timedThere = new WeakSet<NonNullable<Saving["save"]>>();
+
+export function noteTimedThere(save: NonNullable<Saving["save"]>): typeof save {
+  timedThere.add(save);
+  return save;
+}
+
+/** Saves that took too long and have not ended since. */
+const overdue = new WeakMap<DocWin, Error>();
+
+/** The app's save, for as long as it may take. One that is still under way from
+ *  before is not waited for again. */
+async function saveInTime(win: DocWin, { save }: Saving, ms: number): Promise<void> {
+  if (!save) return;
+  const late = overdue.get(win);
+  if (late) throw late;
+  const saving = Promise.resolve(save(win));
+  if (timedThere.has(save)) {
+    await saving;
+    return;
+  }
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const tooLate = new Promise<never>((_resolve, reject) => {
+    const wait = () => {
+      timer = setTimeout(() => {
+        if (questions.get(win)) {
+          wait();
+          return;
+        }
+        const error = new YoreError("The save did not end in time", "ETIMEDOUT");
+        overdue.set(win, error);
+        const over = () => overdue.delete(win);
+        saving.then(over, over);
+        reject(error);
+      }, ms);
+    };
+    wait();
+  });
+  try {
+    await Promise.race([saving, tooLate]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /** Writes what the window holds to its file. Rejects when that failed, also
  *  when the app only reported it (`documentSaveFailed`) and went on. */
-async function write(win: DocWin, cfg: Saving): Promise<void> {
+async function write(win: DocWin, cfg: Saving, ms = LIMITS.save): Promise<void> {
   const before = failures.get(win);
-  await cfg.save?.(win);
+  await saveInTime(win, cfg, ms);
   const failure = failures.get(win);
   if (!failure) {
     ended.delete(win);
@@ -93,22 +168,48 @@ export function isUnaskedSave(error: unknown): boolean {
   return codeOf(error) === UNASKED;
 }
 
-/** Ends the window's sharing. A session that could not be left does not hold
- *  the window: nothing of the user's is lost with it. */
-async function endSharing(win: DocWin, cfg: Saving): Promise<void> {
+/** Windows whose session has not been left in time. */
+const leaving = new WeakSet<DocWin>();
+
+/** Ends the window's sharing; true when it was shared. A session that cannot be
+ *  left, or not in time, does not hold the window: nothing of the user's is lost
+ *  with it. */
+async function endSharing(win: DocWin, cfg: Saving, ms = LIMITS.leave): Promise<boolean> {
+  if (leaving.has(win)) return false;
+  const wasShared = cfg.isSharing?.(win) ?? false;
   try {
     const ending = cfg.stopSharing?.(win);
-    if (ending && (await ending) !== false) noteSharingEnded(win);
+    if (!ending) return false;
+    const left = await withinTime(() => ending, {
+      ms,
+      late: () => {
+        leaving.add(win);
+        const over = () => leaving.delete(win);
+        ending.then(over, over);
+        return new YoreError("The session was not left in time", "ETIMEDOUT");
+      },
+      discard: () => {},
+    });
+    if (left === false) return false;
   } catch (error) {
     console.error("[documents] a window could not leave its session:", error);
+    // Nothing goes to the others any more once it is being left.
+    if (!wasShared || !leaving.has(win)) return false;
   }
+  noteSharingEnded(win);
+  return true;
 }
 
 /** The last save of a closing window: its sharing ends, then what it holds is
- *  written. Rejects when that failed; the window stays then. */
-export async function lastSave(win: DocWin, cfg: Saving): Promise<void> {
-  if (cfg.stopSharing) await endSharing(win, cfg);
-  await write(win, cfg);
+ *  written. Rejects when that failed, or takes too long; the window stays then.
+ *  `onLeft`: its sharing has ended, before it is saved. */
+export async function lastSave(
+  win: DocWin,
+  cfg: Saving,
+  { onLeft, limits = LIMITS }: { onLeft?: () => void; limits?: typeof LIMITS } = {},
+): Promise<void> {
+  if (cfg.stopSharing && (await endSharing(win, cfg, limits.leave))) onLeft?.();
+  await write(win, cfg, limits.save);
 }
 
 /**

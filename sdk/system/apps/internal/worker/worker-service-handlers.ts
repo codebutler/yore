@@ -39,7 +39,7 @@ import type {
 } from "../../../../gui/internal/app-worker-protocol.ts";
 import type { DocumentCfg } from "../../../documents/model.ts";
 import type { DocumentClosing } from "../../../documents/internal/document-close-lifecycle.ts";
-import { noteSharingEnded } from "../../../documents/internal/last-save.ts";
+import { noteSharingEnded, noteTimedThere } from "../../../documents/internal/last-save.ts";
 import type { SessionParticipant } from "../../../files.ts";
 import { EMPTY_HISTORY_TIMELINE } from "../../../../gui/internal/history-timeline.ts";
 import { windowSystem } from "../../../../gui/internal/widgets/window.ts";
@@ -176,7 +176,7 @@ export function rehydrateWorkerDocumentCfg(
       : {}),
     ...(raw.saveId !== undefined
       ? {
-          save: async (win: Window) => {
+          save: noteTimedThere(async (win: Window) => {
             const ref = ctx.resolveWindowRef(win);
             if (ref === null || raw.saveId === undefined) return;
             await ctx.invokeDocumentCallback({
@@ -184,7 +184,7 @@ export function rehydrateWorkerDocumentCfg(
               callbackId: raw.saveId,
               window: ref,
             });
-          },
+          }),
         }
       : {}),
     ...(raw.beforeCloseId !== undefined

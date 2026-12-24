@@ -80,7 +80,7 @@ import {
   DNS_TYPE_AAAA,
 } from "./vnet/internal/wan/dns.ts";
 import { dbg } from "./vnet/internal/wan/debug.ts";
-import { withinTime } from "./vnet/internal/time-limit.ts";
+import { withinTime } from "../std/internal/time-limit.ts";
 import { addressBytes, heldAddress, inOwnNetworks, linkLocalOf } from "./vnet/internal/own-side.ts";
 import type { Opener } from "./vnet/internal/reach.ts";
 import { attachYoreNetTun, type YoreNetTunHandle } from "./vnet/internal/yorenet-tun.ts";

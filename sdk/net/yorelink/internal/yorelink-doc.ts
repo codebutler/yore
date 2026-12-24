@@ -41,6 +41,7 @@ import { cursorColorForPubkey } from "../../../system/appearance/internal/cursor
 import { flagLog } from "../../../platform/perf-debug.ts";
 import { readPersistentValue } from "../../../platform/renderer/persistent-storage.ts";
 import { YoreError } from "../../../std/errors.ts";
+import { withinTime } from "../../../std/internal/time-limit.ts";
 import { folderPolicyForPath } from "../../../system/files/policy.ts";
 
 function currentIdentity(): { signingPubkey: string; screenName: string | null } | null {
@@ -59,6 +60,23 @@ async function loadIdentity(): Promise<void> {
     return;
   }
   await loadLocalIdentity();
+}
+
+/** How long each step of leaving a session may take: a room that never lets go
+ *  would hold the app that quits, and the next session. */
+const LEAVE_STEP_MS = 5000;
+
+function inTime(step: () => void | Promise<void>): Promise<void> {
+  return withinTime(
+    async () => {
+      await step();
+    },
+    {
+      ms: LEAVE_STEP_MS,
+      late: () => new YoreError("The session was not left in time", "ETIMEDOUT"),
+      discard: () => {},
+    },
+  );
 }
 
 /** Set in a side's presence as its session ends by a fault. Older Yore reads
@@ -430,12 +448,12 @@ export function createYoreLink<TEntry extends object>({
     current.leaving = true;
     current.retirement = (async () => {
       try {
-        await current.binding.unobserve?.();
+        await inTime(() => current.binding.unobserve?.());
       } catch (error) {
         console.error(`[${scheme}/collab] the last changes did not get in:`, error);
       }
       try {
-        await current.transport?.leave();
+        await inTime(() => current.transport?.leave());
       } catch {}
       try {
         current.awareness.destroy();

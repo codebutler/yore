@@ -74,6 +74,7 @@ import {
   noteFailedSave,
   noteSave,
   noteSaving,
+  takeSharingEnd,
 } from "./documents/internal/last-save.ts";
 import { readLocalStorage, writeLocalStorage } from "../platform/storage.ts";
 import {
@@ -95,7 +96,11 @@ import {
   moveToFreeName,
 } from "./documents/internal/document-move.ts";
 import { restoreOrAsk } from "./documents/internal/restore-version.ts";
-import { recoveryAction, saveFailureNotice } from "./documents/internal/save-failure.ts";
+import {
+  recoveryAction,
+  saveFailureNotice,
+  sharingEndedText,
+} from "./documents/internal/save-failure.ts";
 import { documentVersions } from "./documents/internal/version-availability.ts";
 import { documentsWorkerTransport } from "./documents/internal/transport.ts";
 import { windowSystem } from "../gui/internal/widgets/window.ts";
@@ -1257,6 +1262,7 @@ export function installDocumentClose(
     } catch (error) {
       // The window stays, as after Cancel.
       console.error("[documents] a window stays open: its last save failed:", error);
+      if (takeSharingEnd(win)) tellSharingEnded(win);
       return false;
     }
   });
@@ -1367,17 +1373,34 @@ export function installDocumentDirtyTracking(win: DocWin, documentCfg: DocumentC
 // the question was the notice, and the window shows that it is not saved.
 const saveNotices = new WeakMap<DocWin, Notification>();
 
+function tellSharingEnded(win: DocWin): void {
+  const shown = notify(sharingEndedText(win.label()), {
+    title: windowCfgs.get(win)?.appLabel ?? "Document",
+  });
+  win.own(() => {
+    shown.dismiss();
+  });
+}
+
 /** Reports that the window's latest edits could not be saved. Shown once
- *  until `documentSaved`; later failures are quiet. */
+ *  until `documentSaved`; later failures are quiet, but for one with which the
+ *  window's sharing has ended. */
 export function documentSaveFailed(win: DocWin, error: unknown): void {
-  if (win.isClosed() || !noteFailedSave(win, error)) return;
+  if (win.isClosed()) return;
+  const isNew = noteFailedSave(win, error);
+  const hasLeft = takeSharingEnd(win);
+  if (!isNew && !hasLeft) return;
   const remote = documentsWorkerTransport();
   if (remote) {
     remote.documentSaveFailed(win, error);
     return;
   }
   setWindowDirty(win, true);
-  if (awaitsAnswer(win)) return;
+  if (awaitsAnswer(win)) {
+    if (hasLeft) tellSharingEnded(win);
+    return;
+  }
+  saveNotices.get(win)?.dismiss();
   const cfg = windowCfgs.get(win);
   const recovery = cfg?.exporter?.recovery;
   const notice = saveFailureNotice(

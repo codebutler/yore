@@ -3,6 +3,7 @@
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { Window } from "../../../gui/internal/widgets/window.ts";
 import {
+  askForSave,
   awaitsAnswer,
   endDocumentSharing,
   hasEndedSharing,
@@ -13,6 +14,7 @@ import {
   noteSave,
   noteSaving,
   saveForQuit,
+  takeSharingEnd,
 } from "./last-save.ts";
 
 const quieten = () => spyOn(console, "error").mockImplementation(() => {});
@@ -105,6 +107,89 @@ test("a last save that failed knows whether the sharing ended with it", async ()
   const { win, cfg } = sharedDocument("saved");
   await lastSave(win, cfg);
   expect(hasEndedSharing(win)).toBe(false);
+});
+
+test("a session that is never left holds the window only so long", async () => {
+  const { win, cfg, order, document } = sharedDocument("never left");
+  let asked = 0;
+  const stuck = {
+    ...cfg,
+    isSharing: () => document.sharing,
+    stopSharing: () => {
+      asked++;
+      return new Promise<never>(() => {});
+    },
+  };
+  let left = 0;
+  const options = { limits: { leave: 5, save: 1000 }, onLeft: () => left++ };
+  const full = new Error("no space");
+  const refusing = { ...stuck, save: () => Promise.reject(full) };
+  expect(await failureOf(lastSave(win, refusing, options))).toBe(full);
+  // The others get nothing more.
+  expect([left, hasEndedSharing(win)]).toEqual([1, true]);
+  // It is not waited for again.
+  await lastSave(win, stuck, { limits: { leave: 60_000, save: 1000 } });
+  expect([asked, order]).toEqual([1, ["wrote mine"]]);
+});
+
+test("a save that never ends fails, and is not waited for again until it has ended", async () => {
+  const win = new Window({ frame: { name: "never saved" } });
+  const disk = Promise.withResolvers<undefined>();
+  let saves = 0;
+  const cfg = {
+    save: () => {
+      saves++;
+      return disk.promise;
+    },
+  };
+  const late = await failureOf(lastSave(win, cfg, { limits: { leave: 5, save: 5 } }));
+  expect(late).toMatchObject({ code: "ETIMEDOUT" });
+  const patient = { limits: { leave: 5, save: 60_000 } };
+  expect(await failureOf(lastSave(win, cfg, patient))).toBe(late);
+  expect(saves).toBe(1);
+  disk.resolve(undefined);
+  await disk.promise;
+  await lastSave(win, cfg, patient);
+  expect(saves).toBe(2);
+});
+
+test("a save that waits for the user's answer has time", async () => {
+  const win = new Window({ frame: { name: "asking" } });
+  const answer = Promise.withResolvers<string>();
+  const saving = lastSave(
+    win,
+    {
+      save: async () => {
+        await askForSave(win, () => answer.promise);
+      },
+    },
+    { limits: { leave: 5, save: 5 } },
+  );
+  setTimeout(() => {
+    answer.resolve("mine");
+  }, 40);
+  expect(await failureOf(saving)).toBeNull();
+});
+
+test("the user is told once that the sharing ended, also when a save failed before", async () => {
+  const { win, cfg, document } = sharedDocument("failed before");
+  const full = new Error("no space");
+  noteFailedSave(win, full);
+  expect(takeSharingEnd(win)).toBe(false);
+  const refusing = {
+    save: () => Promise.reject(full),
+    stopSharing: () => (document.sharing ? cfg.stopSharing() : undefined),
+  };
+  await failureOf(lastSave(win, refusing));
+  expect(noteFailedSave(win, full)).toBe(false);
+  expect([takeSharingEnd(win), takeSharingEnd(win)]).toEqual([true, false]);
+  // It is not shared any more: the next failure has nothing to add.
+  await failureOf(lastSave(win, refusing));
+  expect(takeSharingEnd(win)).toBe(false);
+  // Shared once more, it ends once more.
+  document.sharing = true;
+  await failureOf(lastSave(win, refusing));
+  expect(takeSharingEnd(win)).toBe(true);
 });
 
 test("a quit takes what each window holds at once, then what came in until the session ended", async () => {

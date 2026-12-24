@@ -21,7 +21,8 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { bunRealFileOperations, openHeld } from "./real-files.ts";
+import { brokenLinks } from "../sleeping-files.fixture.ts";
+import { brokenBy, bunRealFileOperations, openHeld } from "./real-files.ts";
 import { bunOpenHeld } from "./real-file-holds.ts";
 import { macInodePath } from "./macos/inode-path.ts";
 import { bindRealFileOperations, realFileOperations } from "../real-files.ts";
@@ -402,6 +403,29 @@ test("a file is cut to a length in place, and a volume says what is free", async
   const space = await ops().space?.(join(root, "not", "yet"));
   expect(space?.free).toBeGreaterThan(0);
   expect(space?.total).toBeGreaterThanOrEqual(space?.free ?? Infinity);
+});
+
+test("a link that cannot be followed is there, and says why", async () => {
+  const folder = join(root, "links");
+  await mkdir(folder);
+  const links = await brokenLinks(folder, root);
+  try {
+    const items = await ops().list(folder);
+    expect(items.map(({ name }) => name).sort()).toEqual(links.names);
+    const whys = items.map(({ name, stat }) => [name, stat.link?.broken]);
+    expect(Object.fromEntries(whys)).toMatchObject({ nowhere: "gone", round: "gone" });
+    // (Root may look into any folder, and finds nothing in this one.)
+    const shut = process.getuid?.() === 0 ? "gone" : "closed";
+    expect((await ops().stat(join(folder, "shut.txt")))?.link?.broken).toBe(shut);
+    expect(await ops().stat(join(folder, "never"))).toBeNull();
+    for (const name of links.names) await ops().remove(join(folder, name));
+    await ops().remove(folder);
+  } finally {
+    await links.open();
+  }
+  const by = (code: string) => brokenBy(Object.assign(new Error(code), { code }));
+  expect(["ENOENT", "ENOTDIR", "ELOOP"].map(by)).toEqual(["gone", "gone", "gone"]);
+  expect(["EACCES", "ENOTCONN", "EIO"].map(by)).toEqual(["closed", "closed", "closed"]);
 });
 
 test("the names in a folder come without asking what they lead to", async () => {

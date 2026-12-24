@@ -5,7 +5,11 @@ import { mkdir, mkdtemp, readdir, realpath, rm, symlink, writeFile } from "node:
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { bunRealFileOperations } from "../../sdk/platform/native/real-files.ts";
-import { isWaiting, sleepingFiles } from "../../sdk/platform/sleeping-files.fixture.ts";
+import {
+  brokenLinks,
+  isWaiting,
+  sleepingFiles,
+} from "../../sdk/platform/sleeping-files.fixture.ts";
 import { bindFileSystem } from "../../sdk/system/files/internal/files-binding.ts";
 import { createRealFileSystem } from "../../sdk/system/files/internal/real-file-system.ts";
 import { mirrorTree } from "./store.ts";
@@ -54,6 +58,17 @@ test("a link that answers late is waited for, and what it leads to is not publis
   files.wake(join(site, "far"));
   expect((await publishing).removed).toBe(1);
   expect(await published()).toEqual(["blog", "blog/one.md", "index.md"]);
+});
+
+test("links that cannot be followed are not published, and hold up nothing", async () => {
+  files.cut(join(site, "far"));
+  const links = await brokenLinks(site, root);
+  try {
+    expect((await mirrorTree(site, live)).removed).toBe(1);
+    expect(await published()).toEqual(["blog", "blog/one.md", "index.md"]);
+  } finally {
+    await links.open();
+  }
 });
 
 test("a page or folder that cannot be looked at is not taken off the site", async () => {

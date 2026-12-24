@@ -1006,8 +1006,9 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     }
     if (!seen.has(id)) track(id, path, stat);
     const name = basename(path);
-    const writable = await ops.isWritable(path);
     const { link } = stat;
+    // (Whether what a broken link leads to is writable cannot be asked.)
+    const writable = !link?.broken && (await ops.isWritable(path));
     const stored = {
       ...(await storedFields(path, stat)),
       ...receiptFields(path, stat),
@@ -1235,12 +1236,15 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
   async function classify(path: string): Promise<void> {
     const info = await ops.stat(path);
     const here = [...seen].filter(([, known]) => known.path === path).map(([id]) => id);
-    if (!info) {
+    // (What a link led to is gone with it, and the link is there.)
+    const isBroken = info?.link?.broken === "gone";
+    if (!info || isBroken) {
       // Every echo within the window is quiet: the host may report the path
       // once per change made to it.
       const echo = (vacated.get(path) ?? 0) > Date.now();
       if (!echo) vacated.delete(path);
-      if (here.length === 0 && !echo) notify(path, { kind: "remove" });
+      if (isBroken) notify(path);
+      else if (here.length === 0 && !echo) notify(path, { kind: "remove" });
       for (const id of here) {
         const now = await pathOfId(id);
         if (now === null) {
@@ -1577,13 +1581,6 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
   const listSessionsById = async (id: string) => (await historyOf(id)).sessions(id);
 
   // ── Reads ────────────────────────────────────────────────────────────
-  /** The entry at `path`, without its content. */
-  async function entryAt(path: string): Promise<FileEntry | null> {
-    path = normalize(path);
-    const info = await ops.stat(path);
-    return info ? entryFor(path, info) : null;
-  }
-
   /** The entry with its text as `body`, the shape the VFS gives a text
    *  record (Page, Slide and Calendar read their documents back that way).
    *  A file is text when its name says so, or — a document saved under a
@@ -1591,8 +1588,8 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
    *  nothing (no or an unknown extension) and its bytes are UTF-8 with no
    *  NUL. A listing never reads files: only a stat or read of one does.
    *  A larger one than `most` comes without. */
-  async function withBody(entry: FileEntry | null, most: number): Promise<FileEntry | null> {
-    if (!entry || entry.type !== "file" || typeof entry.path !== "string") return entry;
+  async function withBody(entry: FileEntry, most: number): Promise<FileEntry> {
+    if (entry.type !== "file" || typeof entry.path !== "string") return entry;
     const mime = typeof entry.mime === "string" ? entry.mime : "";
     const named = isTextMime(mime);
     if (!named && mime !== "application/octet-stream") return entry;
@@ -1610,20 +1607,26 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
   }
 
   async function stat(path: string): Promise<FileEntry | null> {
-    return withBody(await entryAt(path), STAT_BODY_MAX);
+    path = normalize(path);
+    const info = await ops.stat(path);
+    if (!info) return null;
+    const entry = await entryFor(path, info);
+    return info.link?.broken ? entry : withBody(entry, STAT_BODY_MAX);
   }
 
   async function read(path: string): Promise<FileEntry> {
-    const entry = await withBody(await entryAt(path), READ_BODY_MAX);
-    if (!entry) throw notFound(path);
-    return entry;
+    path = normalize(path);
+    const info = await ops.stat(path);
+    if (!info || info.link?.broken === "gone") throw notFound(path);
+    return withBody(await entryFor(path, info), READ_BODY_MAX);
   }
 
   /** `read` without the content, for a mutation's result. */
   async function readEntry(path: string): Promise<FileEntry> {
-    const entry = await entryAt(path);
-    if (!entry) throw notFound(path);
-    return entry;
+    path = normalize(path);
+    const info = await ops.stat(path);
+    if (!info) throw notFound(path);
+    return entryFor(path, info);
   }
 
   /** The item at `at`, as far as the folder it is in and what was seen of it
@@ -1677,8 +1680,10 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
         if (look && "entry" in look) return look.entry;
         if (late) return { ...asKnown(item), isLate: true };
         // That it is a folder is certain, and who lists it hears the rest.
-        // Nothing else is left out, or given for a file: that would be taken
-        // for deleted, and a link for what it leads to.
+        // Of anything else the disk did not say what it is (a link that cannot
+        // be followed is a link, see `RealLink.broken`). It is not left out, or
+        // given for a file: that would be taken for deleted, or for what a link
+        // leads to.
         if (item.kind === "directory") return asKnown(item);
         const cause = look?.failed;
         const said = errorCode(cause);
@@ -1796,7 +1801,9 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
 
   /** Writes `bytes` to `path`, keeping the id the file had (or `how`'s). */
   async function writeBytes(path: string, bytes: Uint8Array, how: WriteHow): Promise<FileEntry> {
-    const before = await ops.stat(path);
+    const there = await ops.stat(path);
+    // A broken link is written through: what it leads to is a new file.
+    const before = there?.link?.broken ? null : there;
     if (before?.kind === "directory") throw new YoreError(`EISDIR: ${path}`, "EISDIR");
     const id = how.id ?? (before ? idFor(before, path) : null);
     // The document keeps its id across the replacement, in this session and
@@ -1867,10 +1874,12 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     return entryFor(path, info);
   }
 
-  /** What `path` is, or what it leads to when it is a link. */
+  /** What `path` is, or what it leads to when it is a link; null when that is
+   *  nowhere. */
   async function resolveAlias(path: string): Promise<FileEntry | null> {
     path = normalize(path);
     const info = await ops.stat(path);
+    if (info?.link?.broken === "gone") return null;
     const real = info?.link ? await ops.realPath?.(path).catch(() => null) : null;
     return stat(real ?? path);
   }
@@ -1987,7 +1996,8 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     // the file, and is this backend's own change, not news of another file.
     let writerId: string | null = null;
     if (opts.append) {
-      const start = await ops.stat(path);
+      const there = await ops.stat(path);
+      const start = there?.link?.broken ? null : there;
       size = start?.size ?? 0;
       if (start) writerId = idFor(start, path);
     } else

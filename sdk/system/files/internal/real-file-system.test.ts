@@ -35,7 +35,7 @@ import {
 import { bunSqliteFileHost } from "./backends/bun-sqlite-host.ts";
 import type { FileSystemHost } from "./files-binding.ts";
 import { followById } from "../follow.ts";
-import { isWaiting, sleepingFiles } from "../../../platform/sleeping-files.fixture.ts";
+import { brokenLinks, isWaiting, sleepingFiles } from "../../../platform/sleeping-files.fixture.ts";
 
 let root = "";
 let home = "";
@@ -2430,7 +2430,9 @@ test("an item that cannot be looked at is not left out of a listing", async () =
   ]);
   expect((await failure(() => fs.list(join(docs, "sub"))))?.code).toBe("EIO");
   files.break(join(docs, "a.txt"));
-  expect((await failure(() => fs.list(docs)))?.code).toBe("EIO");
+  const failed = await failure(() => fs.list(docs));
+  expect(failed?.code).toBe("EIO");
+  expect(failed?.message).toContain(join(docs, "a.txt"));
   // A view shows the rest, and that it is there.
   expect((await fs.list(docs, { late: true })).map(({ name }) => name)).toEqual(["a.txt", "sub"]);
 });
@@ -2461,4 +2463,45 @@ test("a view has what a late item became, and lists no more once it says the sam
   files.wake(path);
   await told(path);
   expect(await size()).toBe(3);
+});
+
+test("a link that cannot be followed is listed as a link, for everyone", async () => {
+  const docs = join(home, "Documents");
+  writeFileSync(join(docs, "a.txt"), "a");
+  await mkdir(join(home, "elsewhere"));
+  await symlink("../elsewhere", join(docs, "far"));
+  const { fs, ...files } = sleepingHome();
+  files.cut(join(docs, "far"));
+  const links = await brokenLinks(docs, home);
+  try {
+    const targets = {
+      "a.txt": undefined,
+      far: join(home, "elsewhere"),
+      nowhere: join(docs, "not there"),
+      round: join(docs, "round"),
+      "shut.txt": join(home, "closed/key"),
+    };
+    for (const how of [{}, { late: true }]) {
+      const listed = await fs.list(docs, how);
+      expect(listed.some((entry) => "isLate" in entry)).toBe(false);
+      expect(Object.fromEntries(listed.map((each) => [each.name, each.linkTarget]))).toEqual(
+        targets,
+      );
+    }
+    // Its text is not to be had, and it is there all the same.
+    const shut = await fs.stat(join(docs, "shut.txt"));
+    expect(shut).toMatchObject({ type: "file", linkTarget: targets["shut.txt"] });
+    expect(shut).not.toHaveProperty("body");
+    expect((await failure(() => fs.read(join(docs, "nowhere"))))?.code).toBe("ENOENT");
+    expect(await fs.resolveAlias(join(docs, "nowhere"))).toBeNull();
+    // It can be deleted, and a name that is not there is still nothing.
+    await fs.remove(join(docs, "round"));
+    expect(await fs.stat(join(docs, "round"))).toBeNull();
+    // What is saved through one is a file of its own.
+    const saved = await fs.writeText(join(docs, "nowhere"), "new");
+    expect(await readFile(join(docs, "not there"), "utf8")).toBe("new");
+    expect(saved).toMatchObject({ linkTarget: targets.nowhere, size: 3 });
+  } finally {
+    await links.open();
+  }
 });

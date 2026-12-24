@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promis
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { bunRealFileOperations } from "../../../platform/native/real-files.ts";
-import { isWaiting, sleepingFiles } from "../../../platform/sleeping-files.fixture.ts";
+import { brokenLinks, isWaiting, sleepingFiles } from "../../../platform/sleeping-files.fixture.ts";
 import { bindFileSystem } from "../../files/internal/files-binding.ts";
 import { createRealFileSystem } from "../../files/internal/real-file-system.ts";
 import { listedPaths } from "./disk.ts";
@@ -50,6 +50,25 @@ test("a link that answers late is waited for, and what it leads to is not shared
   expect([...scan.entries.keys()].sort()).toEqual(["a.txt", "sub", "sub/b.txt"]);
   expect([...scan.links]).toEqual(["far"]);
   expect([...scan.unavailable]).toEqual([]);
+});
+
+test("links that cannot be followed are links, and hold up nothing", async () => {
+  files.cut(join(share, "far"));
+  const links = await brokenLinks(share, root);
+  try {
+    const scan = await walk();
+    expect(scan.rootAvailable).toBe(true);
+    expect([...scan.entries.keys()].sort()).toEqual(["a.txt", "sub", "sub/b.txt"]);
+    expect([...scan.links].sort()).toEqual(["far", ...links.names]);
+    expect([...scan.unavailable]).toEqual([]);
+    const at = listedPaths(share);
+    // None is taken for deleted, or for the file that had its name.
+    for (const name of ["far", "far/key", ...links.names]) expect(await at(name)).toBe("link");
+    expect(await at("a.txt")).toBe("there");
+    expect(await at("gone.txt")).toBe("gone");
+  } finally {
+    await links.open();
+  }
 });
 
 test("what cannot be looked at is not taken for deleted", async () => {

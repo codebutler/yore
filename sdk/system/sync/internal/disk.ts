@@ -56,6 +56,8 @@ export async function lookAt(localRoot: string, rel: string): Promise<Look> {
 interface Listing {
   readonly names: ReadonlySet<string>;
   readonly byId: ReadonlyMap<unknown, string>;
+  /** Those of the names that are links. */
+  readonly links: ReadonlySet<string>;
 }
 
 /** What is left free for everything else on a disk, at most this part of it. */
@@ -81,6 +83,9 @@ export function listOnce(): (dir: string) => Promise<Listing> {
     const listing = list(dir, { hidden: true }).then((entries) => ({
       names: new Set(entries.map((entry) => String(entry.name).normalize("NFC"))),
       byId: new Map(entries.map((entry) => [entry.id, String(entry.name)])),
+      links: new Set(
+        entries.flatMap((entry) => (entry.linkTarget ? [String(entry.name).normalize("NFC")] : [])),
+      ),
     }));
     listed.set(dir, listing);
     return listing;
@@ -116,24 +121,20 @@ export async function spelledHere(
 }
 
 /** Looks for paths in what their folders list, each folder listed once. A
- *  folder that cannot be listed says nothing of what is in it, and a link that
- *  leads nowhere just now is not listed, and is there. */
+ *  folder that cannot be listed says nothing of what is in it, and neither does
+ *  a link of what is behind it. */
 export function listedPaths(
   localRoot: string,
 ): (rel: string) => Promise<DiskState["at"] | "link" | null> {
   const listing = listOnce();
-  const namesIn = (dir: string) =>
-    listing(dir).then(
-      ({ names }) => names,
-      () => null,
-    );
   return async (rel) => {
     let dir = localRoot.replace(/\/+$/, "");
     for (const name of rel.split("/")) {
-      const names = await namesIn(dir);
-      if (!names) return null;
-      if (!names.has(name.normalize("NFC")))
-        return (await throughLink(joinRoot(localRoot, rel), localRoot)) ? "link" : "gone";
+      const listed = await listing(dir).catch(() => null);
+      if (!listed) return null;
+      const known = name.normalize("NFC");
+      if (listed.links.has(known)) return "link";
+      if (!listed.names.has(known)) return "gone";
       dir += `/${name}`;
     }
     return "there";

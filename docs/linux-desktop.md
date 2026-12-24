@@ -516,6 +516,9 @@ it was last seen, or as its folder has it (`isLate`), asked no more while it owe
 its answer, and told of as a change once that comes. Everyone else lists with
 `list`, which waits for it, and fails when an item cannot be looked at: what is
 left out would be taken for deleted by a sync, a copy or a site that is published.
+A link that cannot be followed (to nothing, round to itself, to a place that is
+closed or behind a server that is gone) is an item like any other, with its
+`linkTarget`: the disk did answer (`RealLink.broken`).
 A window whose picture memory is a file on such
 a mount can still hold the desktop up; ordinary programs use memory files.
 

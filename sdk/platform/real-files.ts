@@ -33,6 +33,10 @@ export interface RealStat {
 /** A symbolic link: where it leads (absolute), and the link's own inode. */
 export interface RealLink extends Pick<RealStat, "device" | "inode" | "createdAt"> {
   readonly target: string;
+  /** Why it cannot be followed: nothing is there, or it leads round to itself
+   *  (`gone`), or what is there may not or cannot be looked at (`closed`). The
+   *  link is there all the same, and all else is said of the link itself. */
+  readonly broken?: "gone" | "closed";
 }
 
 /** A volume's space, in bytes. */
@@ -135,8 +139,8 @@ export interface RealFileOperations {
    *  says each is: no item is asked, so one that does not answer (a server
    *  that is gone) holds nothing up. */
   names(path: string): Promise<RealName[]>;
-  /** A folder's items, in no particular order. A link that leads nowhere is
-   *  not one. Rejects when an item that is there cannot be looked at. */
+  /** A folder's items, in no particular order, its broken links with them.
+   *  Rejects when an item that is there cannot be looked at. */
   list(path: string): Promise<{ name: string; stat: RealStat }[]>;
   read(path: string): Promise<Uint8Array>;
   /** Up to `length` bytes from `offset`, without reading the rest: fewer only

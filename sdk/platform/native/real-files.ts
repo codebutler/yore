@@ -87,10 +87,13 @@ function code(error: unknown): unknown {
   return typeof error === "object" && error !== null ? (error as { code?: unknown }).code : null;
 }
 
-/** Whether nothing is there: it is gone, or a link that leads nowhere or round
+/** Whether nothing is there: it is gone, or a way that leads nowhere or round
  *  to itself. */
 const isGone = (error: unknown): boolean =>
   ["ENOENT", "ENOTDIR", "ELOOP"].includes(String(code(error)));
+
+/** Why a link is broken that `error` came of following. */
+export const brokenBy = (error: unknown): "gone" | "closed" => (isGone(error) ? "gone" : "closed");
 
 /** Where the link at `path` leads. What is there is not asked. */
 async function targetOf(path: string): Promise<string> {
@@ -106,17 +109,12 @@ async function statOf(path: string): Promise<RealStat> {
   if (!own.isSymbolicLink()) return realStat(own);
   const { device, inode, createdAt } = realStat(own);
   const target = await targetOf(path);
-  const found = await stat(path).catch((error: unknown) => {
-    // One that leads nowhere, or round to itself.
-    if (isGone(error)) throw error;
-    // What it leads to may not be looked at (a closed folder, a server that
-    // is gone). The link is there all the same.
-    return own;
-  });
-  return {
-    ...realStat(found),
-    link: { target, device, inode, ...(createdAt === undefined ? {} : { createdAt }) },
-  };
+  const link = { target, device, inode, ...(createdAt === undefined ? {} : { createdAt }) };
+  try {
+    return { ...realStat(await stat(path)), link };
+  } catch (error) {
+    return { ...realStat(own), link: { ...link, broken: brokenBy(error) } };
+  }
 }
 
 /** The names in the folder at `path`, and what it says each is. */
@@ -146,9 +144,8 @@ async function listOf(path: string): Promise<{ name: string; stat: RealStat }[]>
       try {
         return { name, stat: await statOf(join(path, name)) };
       } catch (error) {
-        // Gone between readdir and stat, or a link that leads nowhere
-        // or round to itself. Of anything else it is not said that it is not
-        // there: that would be taken for deleted.
+        // Gone between readdir and stat. Of anything else it is not said that
+        // it is not there: that would be taken for deleted.
         if (isGone(error)) return null;
         throw error;
       }
@@ -527,21 +524,7 @@ export function bunRealFileOperations(
     },
     async remove(path) {
       const info = await lstat(path);
-      if (info.isDirectory()) {
-        // Links that lead nowhere are in no listing, so all that is left of a
-        // folder that was emptied by one goes with it.
-        await withFolder(path, info, async (inside) => {
-          const left = await Promise.all(
-            (await readdir(inside)).map(async (name) => {
-              const item = join(inside, name);
-              const found = await statOf(item).catch(() => null);
-              return found === null && (await lstat(item)).isSymbolicLink() ? item : null;
-            }),
-          );
-          if (left.every((item) => item !== null)) for (const item of left) await unlink(item);
-        });
-        await rmdir(path);
-      } else await unlink(path);
+      await (info.isDirectory() ? rmdir(path) : unlink(path));
     },
     async hold(path): Promise<RealFileHold | null> {
       const exact = isExact(path);

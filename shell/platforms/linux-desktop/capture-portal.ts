@@ -7,7 +7,7 @@ import type {
 } from "../../../sdk/platform/native/linux/dbus/connection.ts";
 import { number, properties, text } from "../../../sdk/platform/native/linux/dbus/objects.ts";
 import { Variant, type DBusValue } from "../../../sdk/platform/native/linux/dbus/wire.ts";
-import type { Capture } from "./capture.ts";
+import type { Capture, Share } from "./capture.ts";
 import {
   CANCELLED,
   DONE,
@@ -16,8 +16,7 @@ import {
   runRequest,
   type PortalAnswer,
 } from "./portal-request.ts";
-
-const SESSION = "org.freedesktop.impl.portal.Session";
+import type { PortalSession, PortalSessions } from "./portal-session.ts";
 
 const SCREENS = 1;
 const WINDOWS = 2;
@@ -26,6 +25,7 @@ const POINTER_DRAWN = 2;
 
 export interface CapturePortalOptions {
   readonly capture: Pick<Capture, "picture" | "color" | "share">;
+  readonly sessions: PortalSessions;
   /** What the user knows program `app` as. */
   nameOf(app: string): string;
   confirm(options: {
@@ -38,12 +38,28 @@ export interface CapturePortalOptions {
   }): Promise<boolean>;
 }
 
-interface CastSession {
-  readonly path: string;
-  readonly ended: AbortController;
-  types: number;
-  pointer: number;
-  started: boolean;
+/** What a program would like to see in a session. */
+interface Wanted {
+  readonly types: number;
+  readonly pointer: number;
+}
+
+/** The part of a session that shows something of the screen. */
+export interface PortalCast {
+  /** Whether the program asked to see anything. */
+  wants(session: PortalSession): boolean;
+  /** Asks what it may see and shares that; null when nothing. */
+  start(
+    session: PortalSession,
+    options: {
+      /** The program, as the user knows it. */
+      readonly name: string;
+      /** Takes the question away. */
+      readonly closed: AbortSignal;
+      /** What was shared the last time: shared again unasked, if it is there. */
+      readonly again?: string;
+    },
+  ): Promise<{ readonly share: Share; readonly streams: Variant } | null>;
 }
 
 const uint = (value: number) => new Variant("u", value);
@@ -51,46 +67,46 @@ const uint = (value: number) => new Variant("u", value);
 export function capturePortal(
   bus: DBusConnection,
   options: CapturePortalOptions,
-): { readonly interfaces: readonly DBusInterface[]; dispose(): void } {
-  const sessions = new Map<string, CastSession>();
+): { readonly interfaces: readonly DBusInterface[]; readonly cast: PortalCast } {
+  const { sessions } = options;
+  const wanted = new WeakMap<PortalSession, Wanted>();
+  const started = new WeakSet<PortalSession>();
 
   const run = (
     handle: DBusValue | undefined,
     work: (closed: AbortSignal) => Promise<PortalAnswer>,
   ) => runRequest(bus, handle, "the screen", work);
 
-  function openSession(path: string): CastSession {
-    const session: CastSession = {
-      path,
-      ended: new AbortController(),
-      types: SCREENS,
-      pointer: POINTER_HIDDEN,
-      started: false,
-    };
-    const stop = bus.serve(path, [
-      {
-        name: SESSION,
-        properties: { version: { signature: "u", read: () => 1 } },
-        signals: { Closed: "" },
-        methods: {
-          Close: {
-            in: "",
-            out: "",
-            call() {
-              session.ended.abort();
-              return undefined;
-            },
-          },
+  const cast: PortalCast = {
+    wants: (session) => wanted.has(session),
+    async start(session, { name, closed, again }) {
+      const { types, pointer } = wanted.get(session) ?? {
+        types: SCREENS,
+        pointer: POINTER_HIDDEN,
+      };
+      const share = await options.capture.share({
+        app: name,
+        screens: (types & SCREENS) !== 0,
+        windows: (types & WINDOWS) !== 0,
+        pointer: pointer === POINTER_DRAWN,
+        ...(again ? { again } : {}),
+        // Either ends it while the user is asked; after that only the session
+        // does.
+        signal: AbortSignal.any([closed, session.ended]),
+        ended() {
+          session.close();
         },
-      },
-    ]);
-    session.ended.signal.addEventListener("abort", () => {
-      sessions.delete(path);
-      stop();
-    });
-    sessions.set(path, session);
-    return session;
-  }
+      });
+      if (!share) return null;
+      const { left, top, width, height } = share.area;
+      const about = new Map([
+        ["position", new Variant("(ii)", [Math.round(left), Math.round(top)])],
+        ["size", new Variant("(ii)", [Math.round(width), Math.round(height)])],
+        ["source_type", uint(share.kind === "screen" ? SCREENS : WINDOWS)],
+      ]);
+      return { share, streams: new Variant("a(ua{sv})", [[share.node, about]]) };
+    },
+  };
 
   const interfaces: readonly DBusInterface[] = [
     {
@@ -104,11 +120,9 @@ export function capturePortal(
         CreateSession: {
           in: "oosa{sv}",
           out: "ua{sv}",
-          call([, session]) {
-            const path = text(session);
-            if (sessions.has(path)) return [FAILED, NOTHING];
-            openSession(path);
-            return [DONE, new Map([["session_id", new Variant("s", path)]])];
+          call([, path, app]) {
+            if (!sessions.open(text(path), text(app))) return [FAILED, NOTHING];
+            return [DONE, new Map([["session_id", new Variant("s", text(path))]])];
           },
         },
         SelectSources: {
@@ -116,10 +130,12 @@ export function capturePortal(
           out: "ua{sv}",
           call([, path, , given]) {
             const session = sessions.get(text(path));
-            if (!session || session.started) return [FAILED, NOTHING];
+            if (!session || started.has(session)) return [FAILED, NOTHING];
             const asked = properties(given);
-            session.types = number(asked["types"]) & (SCREENS | WINDOWS) || SCREENS;
-            session.pointer = number(asked["cursor_mode"]) || POINTER_HIDDEN;
+            wanted.set(session, {
+              types: number(asked["types"]) & (SCREENS | WINDOWS) || SCREENS,
+              pointer: number(asked["cursor_mode"]) || POINTER_HIDDEN,
+            });
             return [DONE, NOTHING];
           },
         },
@@ -128,35 +144,15 @@ export function capturePortal(
           out: "ua{sv}",
           call([handle, path, app]) {
             const session = sessions.get(text(path));
-            if (!session || session.started) return [FAILED, NOTHING];
-            session.started = true;
+            if (!session || started.has(session)) return [FAILED, NOTHING];
+            started.add(session);
             return run(handle, async (closed) => {
-              // Either ends it while the user is asked; after that only the
-              // session does.
-              const asking = AbortSignal.any([closed, session.ended.signal]);
-              const share = await options.capture.share({
-                app: options.nameOf(text(app)),
-                screens: (session.types & SCREENS) !== 0,
-                windows: (session.types & WINDOWS) !== 0,
-                pointer: session.pointer === POINTER_DRAWN,
-                signal: asking,
-                ended() {
-                  if (session.ended.signal.aborted) return;
-                  bus.emit(session.path, SESSION, "Closed");
-                  session.ended.abort();
-                },
-              });
-              if (!share) return [CANCELLED, NOTHING];
-              const { left, top, width, height } = share.area;
-              const about = new Map([
-                ["position", new Variant("(ii)", [Math.round(left), Math.round(top)])],
-                ["size", new Variant("(ii)", [Math.round(width), Math.round(height)])],
-                ["source_type", uint(share.kind === "screen" ? SCREENS : WINDOWS)],
-              ]);
+              const shown = await cast.start(session, { name: options.nameOf(text(app)), closed });
+              if (!shown) return [CANCELLED, NOTHING];
               return [
                 DONE,
                 new Map([
-                  ["streams", new Variant("a(ua{sv})", [[share.node, about]])],
+                  ["streams", shown.streams],
                   // Asked again each time.
                   ["persist_mode", uint(0)],
                 ]),
@@ -222,10 +218,5 @@ export function capturePortal(
       },
     },
   ];
-  return {
-    interfaces,
-    dispose() {
-      for (const session of sessions.values()) session.ended.abort();
-    },
-  };
+  return { interfaces, cast };
 }

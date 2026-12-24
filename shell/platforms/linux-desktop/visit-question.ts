@@ -10,6 +10,8 @@ import { customDialog } from "../../../sdk/system/dialog.ts";
 export interface Shown {
   readonly title: string;
   readonly message: string;
+  /** What may be remembered; both when it is not said. */
+  readonly lasting?: { readonly always: boolean; readonly block: boolean };
 }
 
 const ALWAYS = "Always Allow";
@@ -24,7 +26,10 @@ export interface AskedVisit {
   readonly gone: Promise<void>;
 }
 
-export function askAboutVisit({ title, message }: Shown, signal: AbortSignal): AskedVisit {
+export function askAboutVisit(
+  { title, message, lasting = { always: true, block: true } }: Shown,
+  signal: AbortSignal,
+): AskedVisit {
   const body = new Text(message).preWrap().maxW(452);
   const gone = new Promise<void>((resolve) => {
     body.own(resolve);
@@ -36,11 +41,11 @@ export function askAboutVisit({ title, message }: Shown, signal: AbortSignal): A
     okLabel: "Deny",
     cancel: false,
     extraButtons: [
-      { label: "Block", value: "block", leading: true },
-      { label: ALWAYS, value: "always" },
+      ...(lasting.block ? [{ label: "Block", value: "block", leading: true }] : []),
+      ...(lasting.always ? [{ label: ALWAYS, value: "always" }] : []),
       { label: ONCE, value: "once" },
     ],
-    agree: [ALWAYS, ONCE],
+    agree: lasting.always ? [ALWAYS, ONCE] : [ONCE],
     modal: false,
     signal,
   });

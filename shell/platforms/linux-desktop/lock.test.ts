@@ -35,6 +35,8 @@ function open(
     open: () => {
       screens += 1;
       return {
+        root: 1,
+        control: () => null,
         show: (state) => void shown.push(state),
         // Sleep is at 10, OK at 20, the keyboard's layout at 30.
         at: (x) =>

@@ -12,11 +12,16 @@ import {
   limitSaverWait,
   previewSaver,
 } from "../../../sdk/system/screensaver/internal/policy.ts";
+import { screenReaderOn, setScreenReader } from "../../../sdk/system/screen-reader.ts";
+import { latinKey } from "../../../sdk/platform/native/latin-keys.ts";
 import { POWER_KEY } from "../../../sdk/platform/native/linux/power-key.ts";
+import { nativeShortcutModifiers } from "../../../sdk/platform/native/native-sdl-shortcut-key.ts";
+import type { KeyMonitor } from "./key-monitor.ts";
 import type { ScreenHolder } from "../../../sdk/platform/screen-holders.ts";
 import type { DesktopScreen } from "./desktop-service.ts";
 import type { ScreenLock } from "./lock.ts";
 import type { ObservedInput } from "../observed-input.ts";
+import { isOfReader } from "./reader.ts";
 import { createRest, type RestOptions } from "./rest.ts";
 import type { StayAwake } from "./stay-awake.ts";
 import { createTouches, FINGER } from "./touches.ts";
@@ -27,6 +32,20 @@ const LOCKED_WAIT_SEC = 30;
 /** How often clients that wait for idleness are told of activity. */
 const TELL_MS = 500;
 const LOOK_MS = 1000;
+/** Where a US keyboard has the S. */
+const KEY_S = 22;
+/** Super+Alt+S, wherever the layout has the S: other desktops' too. */
+const isReaderToggle = (values: NativeSkiaEvent["values"]): boolean => {
+  const { shift, ctrl, alt, meta } = nativeShortcutModifiers(values[8] ?? 0);
+  if (!alt || !meta || ctrl || shift) return false;
+  const code = values[6] ?? 0;
+  const key = values[7] ?? 0;
+  return (
+    code <= 0x10ffff &&
+    latinKey(String.fromCodePoint(code), key, key === KEY_S ? "KeyS" : "").toLowerCase() === "s"
+  );
+};
+
 /** How long after it slept the power key may be the one that woke it. */
 const WOKEN_MS = 2000;
 /** The longest logind waits for the programs before it sleeps, and then some. */
@@ -48,9 +67,14 @@ export interface ScreenOptions {
     keyTaken(evdev: number, down: boolean, time: number): void;
     /** What they hold, they let go of. */
     letGo(): void;
+    /** Nobody has the keyboard until it opens again. */
+    lockChanged(locked: boolean): void;
   };
   /** The computer's screens and sleep, where they are this desktop's. */
   readonly rest?: Omit<RestOptions, "isHeld" | "lock" | "now">;
+  /** The screen reader's keys, where one runs on this desktop: Super+Alt+S
+   *  switches it there. */
+  readonly readerKeys?: Pick<KeyMonitor, "take">;
   /** The power key was pressed, over a locked screen or the desktop. */
   readonly power?: (locked: boolean) => void;
   readonly now?: () => number;
@@ -170,6 +194,10 @@ export function createScreen(options: ScreenOptions): Screen {
   const isTaken: Screen["take"] = (event) => {
     const { values } = event;
     const kind = values[0] ?? 0;
+    // Nobody asks for what is under a saver, or on a dark screen: not to light
+    // it either.
+    if (isOfReader(kind) && (screensaverActive.get() || options.rest?.isLit() === false))
+      return true;
     const touched = touches.is(values);
     if (touched && now() - toldAt > TELL_MS) {
       toldAt = now();
@@ -217,6 +245,20 @@ export function createScreen(options: ScreenOptions): Screen {
       if (kind === 6 && !values[9] && now() >= wokenUntil) options.power?.(lock.locked());
       return true;
     }
+    // It is read to at the lock and over a saver too, and hears what goes up
+    // whatever covers the screen by then.
+    if (options.readerKeys && (kind === 7 || !screensaverActive.get())) {
+      const toggles = kind === 6 && isReaderToggle(values);
+      if (toggles) {
+        spentKey = values[13] ?? -1;
+        setScreenReader(!screenReaderOn());
+      }
+      if (toggles || options.readerKeys.take(event)) {
+        observed.touched();
+        spent = kind === 6;
+        return true;
+      }
+    }
     if (!lock.locked()) {
       observed.event(event);
       return lock.take(event);
@@ -261,8 +303,10 @@ export function createScreen(options: ScreenOptions): Screen {
         if (!stale) pressed.add(evdev);
       } else if (kind === 7) pressed.delete(evdev);
       if (stale && (kind === 6 || kind === 8)) return true;
-      const taken = isTaken(event);
-      if (taken && (kind === 6 || kind === 7) && !repeat && evdev > 0)
+      // The reader's own key changed nothing here, so it does for nobody.
+      const forReader = (kind === 6 || kind === 7) && event.values[5] === 1;
+      const taken = isTaken(event) || forReader;
+      if (taken && !forReader && (kind === 6 || kind === 7) && !repeat && evdev > 0)
         clients.keyTaken(evdev, kind === 6, time);
       return taken;
     },
@@ -272,6 +316,7 @@ export function createScreen(options: ScreenOptions): Screen {
         clients.freePointer();
         clients.letGo();
       }
+      clients.lockChanged(locked);
       limitSaverWait(locked ? LOCKED_WAIT_SEC : null);
     },
     here,

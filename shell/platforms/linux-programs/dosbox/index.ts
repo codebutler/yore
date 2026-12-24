@@ -5,7 +5,8 @@ import { mkdir, realpath } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { signal } from "../../../../sdk/std/signal.ts";
 import type { AppFactoryContext } from "../../../../sdk/system/apps.ts";
-import { confirmDialog, openFileDialog, openFolderDialog } from "../../../../sdk/system/dialog.ts";
+import { openFileDialog, openFolderDialog } from "../../../../sdk/system/dialog.ts";
+import { confirmPermission } from "../../../../sdk/system/dialog/internal/open-dialog.ts";
 import { appDataFolder, folder as userFolder } from "../../../../sdk/system/files.ts";
 import { folderKind } from "../../../../sdk/system/files/internal/files-binding.ts";
 import { toolkitApp } from "../../../../sdk/system/windows/toolkit-app.ts";
@@ -110,7 +111,7 @@ export function create(context: AppFactoryContext) {
       .find((item) => join(item.place, String(item.values[PROGRAM] ?? "")) === file);
     if (known) return known.id;
     const found = await diskOf(file, games(), (folder) =>
-      confirmDialog(
+      confirmPermission(
         `It can read and change what is in the folder it is in, ${folder}, and nothing else.`,
         { title: `Run ${name}?`, okLabel: "Run", ...(win ? { parent: win } : {}) },
       ),

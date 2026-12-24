@@ -9,6 +9,7 @@ import {
   type DBusValue,
 } from "../../../sdk/platform/native/linux/dbus/wire.ts";
 import { capturePortal, type CapturePortalOptions } from "./capture-portal.ts";
+import { createPortalSessions } from "./portal-session.ts";
 
 type Share = CapturePortalOptions["capture"]["share"];
 
@@ -27,6 +28,7 @@ function setUp(
   } as unknown as DBusConnection;
   const confirmed: unknown[] = [];
   const portal = capturePortal(bus, {
+    sessions: createPortalSessions(bus),
     capture: {
       picture: () => Promise.resolve("/home/ada/a b.png"),
       color: () => Promise.resolve([1, 0.5, 0]),
@@ -59,9 +61,11 @@ test("what the user picks is shared, until either side ends it", async () => {
     share(options) {
       asked.push(options);
       return Promise.resolve({
+        id: "window:1",
         node: 57,
         kind: "window",
         area: { left: 1.4, top: 2, width: 300, height: 200 },
+        place: () => null,
         stop() {},
       });
     },

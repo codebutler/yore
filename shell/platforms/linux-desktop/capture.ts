@@ -57,10 +57,14 @@ export interface CaptureOptions {
 
 /** A screen or window a program reads. */
 export interface Share {
+  /** What it is of, by a name that a screen keeps. */
+  readonly id: string;
   readonly node: number;
   readonly kind: "screen" | "window";
   /** Its size, and place on the desktop, in the desktop's pixels. */
   readonly area: DesktopRect;
+  /** Where that is now; null while it is nowhere. */
+  place(): DesktopRect | null;
   stop(): void;
 }
 
@@ -85,6 +89,8 @@ export interface Capture {
     readonly screens: boolean;
     readonly windows: boolean;
     readonly pointer: boolean;
+    /** The `id` of what is shared without asking, if it is there. */
+    readonly again?: string;
     readonly signal: AbortSignal;
     readonly ended: () => void;
   }): Promise<Share | null>;
@@ -275,16 +281,19 @@ export function createCapture(options: CaptureOptions): Capture {
         ? null
         : [red / 255, green / 255, blue / 255];
     },
-    async share({ app, screens, windows, pointer, signal, ended }) {
+    async share({ app, screens, windows, pointer, again: last, signal, ended }) {
       if (options.locked()) return null;
       const found = offers(screens, windows);
-      const id = await options.ask({
-        title: "Share the Screen",
-        message: `${app} wants to see your screen. What may it see?`,
-        okLabel: "Share",
-        offered: [...found.values()].map((each) => each.offered),
-        signal,
-      });
+      const id =
+        last !== undefined && found.has(last)
+          ? last
+          : await options.ask({
+              title: "Share the Screen",
+              message: `${app} wants to see your screen. What may it see?`,
+              okLabel: "Share",
+              offered: [...found.values()].map((each) => each.offered),
+              signal,
+            });
       const picked = id === null || signal.aborted ? undefined : found.get(id);
       if (!picked) return null;
       const { source, win } = picked;
@@ -319,9 +328,11 @@ export function createCapture(options: CaptureOptions): Capture {
         }
       }, LOOK_MS);
       const share: Share = {
+        id: picked.offered.id,
         node: cast.node,
         kind: win ? "window" : "screen",
         area,
+        place: () => picked.area(),
         stop() {
           if (over) return;
           over = true;

@@ -94,10 +94,19 @@ export function openLockScreen(
         ),
       );
   const field = ringed(logOnFrame(), "answer")
-    .role("group")
     .bindAriaLabel(computed(() => state.get().question?.text ?? "Password"))
     .bindOpacity(computed(() => (isBusy.get() ? 0.6 : 1)))
     .children([text(0), caret(true), text(1).background(accent(0.3)), caret(false), text(2)]);
+  // The dots are drawn, and no reader's business: how many there are neither.
+  field.own(
+    effect(() => {
+      const isSecret = state.get().question?.secret !== false;
+      widgetKernel(field).semantics({
+        role: isSecret ? "textbox" : "group",
+        protected: isSecret,
+      });
+    }),
+  );
   const press = (button: Button, control: LockControl): Button => {
     ringed(button, control);
     const held = computed(() => state.get().pressed === control);
@@ -145,11 +154,17 @@ export function openLockScreen(
     ],
     actions: [sleep],
     ok,
+    active: computed(
+      () => controls.find(([control]) => control === state.get().focus)?.[2] ?? null,
+    ),
   });
   return {
+    root: screen.root,
     show(next) {
       state.set(next);
     },
+    control: (id) =>
+      controls.find(([, shown, { id: its }]) => its === id && shown.get())?.[0] ?? null,
     at(x, y) {
       for (const [control, shown, widget] of controls) {
         if (!shown.get()) continue;

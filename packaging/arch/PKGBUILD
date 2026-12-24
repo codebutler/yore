@@ -90,6 +90,8 @@ optdepends=(
   'bluez: Bluetooth in the taskbar'
   'upower: the battery in the taskbar'
   'fcitx5: input methods'
+  'orca: the screen reader'
+  'espeak-ng: a voice for the screen reader'
   'openssh: file servers over SSH'
   'noto-fonts-cjk: Chinese, Japanese and Korean in other programs'
   'qemu-system-x86: PCs in Machines, with the next six'

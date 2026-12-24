@@ -1194,6 +1194,105 @@ after 400 ms repeat one. (With six endless loops beside it, a thread of realtime
 priority woke no sooner than an ordinary one, so it has the priority of any
 other.)
 
+### Keys for other programs
+
+A program that wants a key whatever has the keyboard (push to talk, a recorder)
+asks through the portal (`org.freedesktop.portal.GlobalShortcuts`,
+`global-shortcuts.ts`). The desktop shows what the program says each does, with
+the keys it would like, and the user keeps them, chooses others or gives none.
+Remembered by program in `sdk/system/program-shortcuts.ts`; Settings ▸ Keyboard
+lists them and takes them away. A program without a name of its own on the
+portal is asked about each time.
+
+It hears those keys alone, down and up, and nobody else hears them. None are
+given that the desktop has, that are another program's, that would be typing
+(Ctrl, Alt or Super has to be with them, or it is F13 or beyond), or Ctrl with
+one key, which every program has a use for. On a locked screen, and while a
+password is typed into the desktop, no program hears any, and none is asked about.
+
+### Programs that use the desktop
+
+A program that wants the mouse, the keyboard or the touch screen (help from afar,
+one that types for its user) asks through the portal
+(`org.freedesktop.portal.RemoteDesktop`, `remote-portal.ts`). The desktop asks the
+user by the program's name, and next what of the screen it may see, when it wants
+to see some. An icon stands in the tray while it lasts, which ends it; so does
+Ctrl+Alt+Home, whatever the program does meanwhile.
+
+What it does comes in where a visitor's input does, by the visitors' gate
+(`visitor-gate.ts`): it ends when the screen locks or the saver starts, and waits
+while the desktop asks for a password or whether another program may do this. A
+press or a key at the computer takes from it what it holds, and does not end it.
+One program at a time, and none is asked about while someone uses the desktop from
+another computer.
+
+Neither a visitor nor a program answers a question that gives a permission: to
+share the screen, the portal's own ones, a new Bluetooth keyboard, what a script
+may do, the folder a program for another system gets. Such a question is marked
+where it is made (`permissionDialog`, `confirmPermission`, `openDialog`'s `grants`,
+and each dialog with `agree`), and `sent-input.ts` lets nothing that was sent
+through to a window with the mark: no press, no key, and not the pointer either. A
+Yore app that asks in a window of its own says so to the desktop first
+(`AskPermission`). Everything else is reached. A visitor's Escape takes such a
+question away, as it does the desktop's question for a password: that is a no for
+this once, and nothing of it is kept. A program's Escape does not. Not marked are
+the panels of Settings, the choice of a file, and what a screen reader presses:
+the mark keeps a permission from being given by one press, and does not hold back
+a program that has the keyboard and can type in a terminal.
+
+Always Allow is offered only to a program that asks for it and that the portal
+knows by a name. What makes it so is a secret the portal keeps for that program:
+another that says the same name is asked about. Settings ▸ Security lists it and
+takes it back for the next time; the icon ends the one that lasts. For more than
+was allowed then, the user is asked again, and each time for a window: only a
+whole screen has a name that stays.
+
+Keys go by the layout in use. What a program types by its sign goes to the key
+that has it, with Shift or AltGr, and is written where no key has it. What this
+does not do: input over `libei` (`ConnectToEIS`), the clipboard of the session,
+accents that wait for their letter, and keys held in the desktop's own fields do
+not repeat. The pointer a game holds still stops at the edge of the screens. A
+program can not take the keyboard and mouse of this computer for another
+(`InputCapture`).
+
+## Screen reader
+
+Orca, from the system's packages, with a voice for speech-dispatcher
+(`espeak-ng`). Settings ▸ Displays switches it, and installs both; so does
+Super+Alt+S, at the lock too (`sdk/system/screen-reader.ts`), without installing; the desktop runs it as the user's
+`orca.service` and starts it anew when it starts itself.
+
+**What it reads.** The desktop and every Yore app publish the tree that the
+renderer already has for assistive technology (`accessibility-tree.ts`): roles,
+names, states, values, text and what can be done. AccessKit's Unix adapter
+carries it to the accessibility bus (`yore-native`, `accessibility.rs`), and
+nothing is built while nobody reads (`org.a11y.Status`). A menu is in the tree of
+the window it belongs to. A password field says that it is one, and neither its
+text nor how long that is. Other programs publish their own; the desktop passes
+none on.
+
+**The keys** (`key-monitor.ts`). Orca asks for them over D-Bus, as it does in
+GNOME (`org.freedesktop.a11y.KeyboardMonitor`): it has a key of its own (Insert or
+Caps Lock), hears what is typed, and is quiet at any key. Only the owner of
+Orca's bus name can ask, only while the user has it on, and what is typed goes to
+that connection alone. Its own key does nothing here (`input.rs`); pressed twice
+it is the key itself.
+
+**Behind the lock** the desktop tells of nothing and does nothing. The lock
+screen is the only tree it has left, and the earlier ones are taken back. No
+program has the keyboard, so Orca reads the lock screen as the window in use; the
+trees that programs publish themselves, Yore's apps included, stay on the bus,
+and a program of the user's could still read them there. What was asked on one side of the lock
+is not done on the other (`reader.ts`), and the lock takes every kind of event it
+does not know. While a password is typed, there or in a field of the desktop's,
+Orca hears its own key and what is pressed with it, and no letter.
+
+What this does not do: in a password field of another window, a Yore app's
+included, Orca hears the keys, as in GNOME (it does not say them). Characters have
+no places on the screen, so nothing can follow the caret. The login screen has no
+reader. Orca cannot say what is under the pointer. With Yore in another desktop's
+window the reader is that desktop's.
+
 ## Updates
 
 Yore and the rest of the computer are updated together, by pacman, from Arch's
@@ -1794,8 +1893,7 @@ they saved with what was typed.
   the identity key, sync invites, a TURN password and the like are in its own
   files, which only the user can read. The identity key stays there: YoreNet
   works with a locked keyring.
-- A screen reader's view of Yore's windows (AT-SPI), zoom, sticky keys, high
-  contrast. Global shortcuts and remote control for other programs.
+- Zoom, sticky keys, high contrast. Global shortcuts and remote control for other programs.
 
 **Known faults**
 - A panel of a Yore app's (its Command Palette, a sheet) takes the presses on

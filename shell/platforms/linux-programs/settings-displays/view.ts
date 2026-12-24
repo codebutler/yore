@@ -27,6 +27,7 @@ import { note } from "../panel-parts.ts";
 import { arrangement } from "./arrangement.ts";
 import { askToKeep } from "./keep-question.ts";
 import { monitorTrial } from "./monitor-trial.ts";
+import { screenReaderSwitch } from "./screen-reader-switch.ts";
 
 const ROTATIONS: Readonly<Record<MonitorRotation, string>> = {
   0: "None",
@@ -238,7 +239,8 @@ function displaysView(cx: ViewCx): { root: Window } {
             note("This computer's graphics cannot turn the picture.").bindVisible(
               computed(() => current.get()?.cannotTurn === true),
             ),
-          ),
+          )
+          .child(screenReaderSwitch(cx.window)),
       ),
   };
 }

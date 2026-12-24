@@ -50,6 +50,8 @@ import { useComputerFormats } from "../../../sdk/platform/native/linux/formats.t
 import { useComputerCalendar } from "../../../sdk/std/internal/calendar.ts";
 import { bindPrivateContentHost } from "../../../sdk/platform/private-content.ts";
 import { linuxPrivateContent } from "./private-content.ts";
+import { bindPermissionQuestionHost } from "../../../sdk/platform/permission-questions.ts";
+import { linuxPermissionQuestions } from "./permission-questions.ts";
 import { bindProcessHost } from "../../../sdk/platform/processes.ts";
 import { bindPtyHost } from "../../../sdk/platform/pty.ts";
 import { propertyAt } from "../../../sdk/std/record.ts";
@@ -446,6 +448,9 @@ export function bindLinuxAppSeams(options: {
     ),
     bindSeam("bindPrivateContentHost", () =>
       bindPrivateContentHost(linuxPrivateContent(sessionBus)),
+    ),
+    bindSeam("bindPermissionQuestionHost", () =>
+      bindPermissionQuestionHost(linuxPermissionQuestions(sessionBus)),
     ),
     bindSeam("bindPtyHost", () => bindPtyHost(linuxPtyHost)),
     bindSeam("bindDesktopEffectsHost", () =>

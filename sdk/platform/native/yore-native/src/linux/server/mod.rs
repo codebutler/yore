@@ -213,6 +213,8 @@ mod command {
     pub const ZONED: i32 = 25;
     /// The desktop's frame around a window: top, bottom, left, right.
     pub const FRAMED: i32 = 26;
+    /// The screen is locked, or open again.
+    pub const SHUT: i32 = 27;
 }
 
 struct Event {
@@ -326,6 +328,8 @@ pub struct State {
     grabs: Vec<u32>,
     /// The surface with the keyboard when no popup holds it.
     active: Option<u32>,
+    /// The screen is locked: nobody has the keyboard, nor gets it.
+    shut: bool,
     /// The last presses and keys sent to clients: what a request made in
     /// answer to the user's input names.
     input: VecDeque<(Serial, u32)>,
@@ -396,6 +400,15 @@ thread_local! {
 /// `ys_wl_dispatch`; none while there is no server.
 pub fn descriptor() -> Option<RawFd> {
     SERVER.with_borrow(|server| server.as_ref().map(|server| server.events.as_raw_fd()))
+}
+
+/// Whether a program has the keyboard, and not the desktop itself.
+pub fn has_keyboard() -> bool {
+    SERVER.with_borrow(|server| {
+        server
+            .as_ref()
+            .is_some_and(|server| server.state.keyboard.current_focus().is_some())
+    })
 }
 
 fn output_mode(width: i32, height: i32, scale: f64) -> (Mode, Scale) {
@@ -514,6 +527,7 @@ impl Server {
             next_picture: 1,
             grabs: Vec::new(),
             active: None,
+            shut: false,
             input: VecDeque::new(),
             last_input: None,
             pressed: HashMap::new(),
@@ -768,6 +782,16 @@ impl State {
                 && Some(state.opened_from(menu)) != id
                 && !client.is_some_and(|client| state.has_panel(client))
         });
+    }
+
+    /// Takes the keyboard from everyone, a panel's menu too, until the screen
+    /// is open again and the desktop says who is to have it.
+    fn shut(&mut self, shut: bool) {
+        self.shut = shut;
+        if shut {
+            self.activate(None);
+            self.end_grabs(|_, _| true);
+        }
     }
 
     fn sent_input(&mut self, serial: Serial, to: Option<WlSurface>) {
@@ -1191,6 +1215,7 @@ impl State {
             command::LET_GO => self.let_go(),
             command::ACTIVATE => self.activate(Some(id)),
             command::DEACTIVATE => self.activate(None),
+            command::SHUT => self.shut(a != 0.0),
             command::SIZE => self.resize(id, (a as i32, b as i32), c != 0.0),
             command::CLOSE => self.close(id),
             command::FRAME => self.presented(id),

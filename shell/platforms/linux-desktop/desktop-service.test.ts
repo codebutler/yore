@@ -13,6 +13,7 @@ async function desktop(focused: number) {
   const said: unknown[] = [];
   const forgotten: number[] = [];
   const kept: string[] = [];
+  const asking: string[] = [];
   let gone = (_name: string) => {};
   const bus = {
     call: ({ body }: { body?: readonly unknown[] }) =>
@@ -41,6 +42,10 @@ async function desktop(focused: number) {
       activationToken: () => tokens.make(),
       focusedPid: () => focused,
       raise: (pid) => void raised.push(pid),
+      askingPermission(pid) {
+        asking.push(`${String(pid)} asks`);
+        return () => void asking.push(`${String(pid)} is done`);
+      },
       programs: () => ["text", "firefox", "text"],
       run: () => void runs++,
       forgetCopied: (ms) => void forgotten.push(ms),
@@ -81,6 +86,7 @@ async function desktop(focused: number) {
     raised,
     said,
     forgotten,
+    asking,
     runs: () => runs,
   };
 }
@@ -141,6 +147,20 @@ test("only YoreNet's own process may say it is the one at the visit's line", asy
   expect(await it.call("ClaimVisit", 5, "said on the line")).toEqual([true]);
   expect(await it.call("ClaimVisit", 5, "made up")).toEqual([false]);
   expect(await it.call("ClaimVisit", 7, "said on the line")).toEqual([false]);
+});
+
+test("a program's question is known before it shows, once, and until it is gone", async () => {
+  const it = await desktop(7);
+  await it.call("AskPermission", 7, true);
+  await it.call("AskPermission", 7, true);
+  expect(it.asking).toEqual(["7 asks"]);
+  it.gone(":1.8");
+  await it.call("AskPermission", 7, false);
+  await it.call("AskPermission", 7, false);
+  expect(it.asking).toEqual(["7 asks", "7 is done"]);
+  await it.call("AskPermission", 8, true);
+  it.gone(":1.8");
+  expect(it.asking.slice(2)).toEqual(["8 asks", "8 is done"]);
 });
 
 test("a program keeps visitors from its secret until it says so, or is gone", async () => {

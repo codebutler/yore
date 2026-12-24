@@ -62,6 +62,7 @@ export async function requestActivationToken(bus: DBusConnection): Promise<strin
 export async function askDesktop(
   bus: DBusConnection,
   member:
+    | "AskPermission"
     | "ClaimVisit"
     | "ForgetCopied"
     | "GroupWindow"

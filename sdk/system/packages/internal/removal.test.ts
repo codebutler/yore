@@ -120,7 +120,8 @@ async function startPlayer(): Promise<void> {
 
 const running = () => runtime.listRunningProcesses().map((process) => process.id);
 
-const PLAIN = "Remove Disk? Its files will be deleted. [Remove]";
+// The size is said where nothing runs: with an app to name, the question is long enough.
+const PLAIN = "Remove Disk (512 B)? Its files will be deleted. [Remove]";
 const RUNNING = "Remove Disk? Its files will be deleted. Player is running. [Quit & Remove]";
 
 test("asks what runs at the moment of the click, not what the row showed", async () => {

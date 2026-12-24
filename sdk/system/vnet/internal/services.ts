@@ -34,7 +34,15 @@ export interface TcpConn {
    * local-service pairs omit them. */
   readonly local?: { address: string; port: number };
   readonly remote?: { address: string; port: number };
+  /** Breaks the connection off: what was not sent yet is dropped. */
+  abort?(): void;
 }
+
+/** How long the other end of a closed connection may take nothing of what was
+ *  written before, until the connection is broken off. */
+const LAST_WRITES_MS = 30_000;
+/** Written at a time, so that a long answer is seen to move. */
+const WRITE_BYTES = 16_384;
 
 /** What the stack's listener yields: closing it ends the connection at once. */
 interface AcceptedConn extends TcpConn {
@@ -545,13 +553,19 @@ export function detachAll() {
  * the 9P frame splitter) binds to either unchanged.
  * @param {TcpConn} conn
  */
-export function connSurface(conn: TcpConn) {
+export function connSurface(conn: TcpConn, lastWritesMs = LAST_WRITES_MS) {
   const writer = conn.writable.getWriter();
   /** @type {((b: Uint8Array) => void) | null} */
   let onData: ((b: Uint8Array) => void) | null = null;
   /** @type {(() => void) | null} */
   let onClose: (() => void) | null = null;
   let closed = false;
+  let leaving: ReturnType<typeof setTimeout> | undefined;
+  /** Closed by this end: from now on the other end has to take something. */
+  const waitForLastWrites = () => {
+    clearTimeout(leaving);
+    leaving = setTimeout(() => conn.abort?.(), lastWritesMs);
+  };
   const fireClose = () => {
     if (closed) return;
     closed = true;
@@ -588,7 +602,14 @@ export function connSurface(conn: TcpConn) {
     /** @param {Uint8Array} bytes */
     write(bytes: Uint8Array) {
       if (closed) return;
-      writer.write(bytes).then(
+      const written = () => {
+        if (leaving) waitForLastWrites();
+      };
+      const pieces: Promise<void>[] = [];
+      for (let at = 0; at < bytes.length; at += WRITE_BYTES) {
+        pieces.push(writer.write(bytes.subarray(at, at + WRITE_BYTES)).then(written));
+      }
+      Promise.all(pieces).then(
         () => {
           if (readLocalStorage("yore.guestCtl.debug") === "1")
             console.debug("[guest-ctl] tcp-written", bytes.length);
@@ -602,7 +623,9 @@ export function connSurface(conn: TcpConn) {
     },
     close() {
       fireClose();
-      writer.close().catch(() => {});
+      waitForLastWrites();
+      // The stack still holds the last of it then, until the other end reads it.
+      writer.close().then(waitForLastWrites, () => {});
       conn.readable.cancel().catch(() => {});
     },
   };

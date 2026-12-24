@@ -5,7 +5,14 @@ import { required } from "../../../std/testing/required.ts";
 import { adaptByteStream } from "./host-socket.ts";
 import { heldAddress } from "./own-side.ts";
 import type { Opener } from "./reach.ts";
-import { attachAll, detachAll, registerService, trackOpener, type TcpConn } from "./services.ts";
+import {
+  attachAll,
+  connSurface,
+  detachAll,
+  registerService,
+  trackOpener,
+  type TcpConn,
+} from "./services.ts";
 import { loadTcpipTestModule, type NetworkStack, type TcpipTestModule } from "./tcpip-test.ts";
 
 const HOST = "127.0.0.1";
@@ -159,4 +166,56 @@ test("attempts that nobody answers leave room for other connections", async () =
 
   giveUp.abort(new Error("enough"));
   expect(new Set(await Promise.all(attempts))).toEqual(new Set(["Error: enough"]));
+});
+
+describe("a service that closes", () => {
+  test("keeps no connection for an answer nobody reads", async () => {
+    const { client, server } = await connected();
+    const surface = connSurface(server, 50);
+    surface.write(new Uint8Array(1_000_000));
+    await soon();
+    surface.close();
+    await soon();
+
+    // The other end reads what came before that, and hears that it is over.
+    const { heard } = listen(client);
+    await soon();
+    expect(heard.ended).toBe(true);
+    expect(heard.data.length).toBeLessThan(1_000_000);
+  });
+
+  test("keeps no connection for the end of an answer nobody reads", async () => {
+    const { client, server } = await connected();
+    const surface = connSurface(server, 50);
+    // More than the other end takes unread, and little enough for the stack to
+    // hold the rest: the write is over, and the connection is not.
+    surface.write(new Uint8Array(10_000));
+    surface.close();
+    await soon();
+    await soon();
+
+    const { heard } = listen(client);
+    await soon();
+    expect(heard.ended).toBe(true);
+    expect(heard.data.length).toBeLessThan(10_000);
+  });
+
+  test("lets its answer go out first, however long that takes", async () => {
+    const { client, server } = await connected();
+    const surface = connSurface(server, 2000);
+    surface.write(new Uint8Array(400_000));
+    surface.close();
+
+    // At most one segment every 10 ms: longer than the limit in all, and never
+    // without anything for as long as that.
+    const reader = client.readable.getReader();
+    let received = 0;
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      received += value.length;
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    expect(received).toBe(400_000);
+  });
 });

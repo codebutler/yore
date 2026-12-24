@@ -18,7 +18,9 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
+import { temporaryFor } from "../../../platform/native/real-file-move.ts";
+import { EXCHANGED, isExchanged } from "../../../platform/real-files.ts";
 import type { SyncEntry } from "./protocol.ts";
 import { stopWords } from "./stop-words.ts";
 import type { ShareRecord } from "./store.ts";
@@ -381,6 +383,41 @@ test(
     expect(Object.keys(files)).toContain("Letter.txt");
     expect(await a.files()).toEqual(files);
     expect((await b.status()).shares[0]?.problems).toEqual([]);
+  },
+  LIMIT,
+);
+
+test(
+  "what Yore was stopped with in that moment has a name again at the next start",
+  async () => {
+    for (const role of [undefined, "read-only"] as const) {
+      const pair = await together({ ...letter, "Trip/plan.txt": "plan" }, { role });
+      const { a, b } = pair;
+      await b.ask("stop");
+      await pair.part();
+      const left = (path: string) => temporaryFor(join(b.root, path), EXCHANGED);
+      // A save, and the version that was in step.
+      await writeFile(left("Trip/plan.txt"), "saved here in that moment");
+      await writeFile(left("Trip/plan.txt"), "plan");
+      if (!role) {
+        // One that is there already.
+        await writeFile(join(b.root, "Letter.txt"), "Dear all, hello");
+        await writeFile(left("Letter.txt"), "Dear all, hello");
+      }
+      // One that was not whole yet is nobody's.
+      await writeFile(temporaryFor(join(b.root, "Letter.txt")), "from the");
+      await b.ask("start");
+      await pair.connect();
+      await pair.rest();
+      const copy = "Trip/plan (from Laptop).txt";
+      const files = await b.files();
+      expect(files).toMatchObject({ "Trip/plan.txt": "plan", [copy]: "saved here in that moment" });
+      expect(Object.keys(files)).toHaveLength(3);
+      const names = await readdir(b.root, { recursive: true });
+      expect(names.filter((name) => isExchanged(basename(name)))).toEqual([]);
+      expect((await b.status()).conflicts.map(({ path }) => path)).toEqual([copy]);
+      if (!role) expect(await a.files()).toEqual(files);
+    }
   },
   LIMIT,
 );

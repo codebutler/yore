@@ -30,8 +30,11 @@ function files(count: number): string {
 export function stopWords(stop: ShareStop, role?: ShareRole): StopWords {
   const of = `${String(stop.files)} of ${files(stop.known)}`;
   if (stop.from !== undefined) {
+    const more = stop.trashed
+      ? ` ${String(stop.trashed)} more ${stop.trashed === 1 ? "is" : "are"} in the Trash already.`
+      : "";
     return {
-      text: `${stop.from} deleted ${of}. They are still here.`,
+      text: `${stop.from} deleted ${of}. They are still here.${more}`,
       choices: [
         { answer: "keep", label: "Keep Them" },
         { answer: "delete", label: "Delete Here Too" },

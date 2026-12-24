@@ -788,6 +788,8 @@ links to Yore's own pages that the user presses, and the page's console.
   content goes to by itself is asked for, and its answer never shown. That holds
   for a page of the web in one, too: one that sends its visitors on by a script
   or a refresh stays, where a browser's frame would follow.
+  A link to a place in the content itself scrolls there, unless the page answers
+  the press.
 - *YoreNet's sites.* `yore://` and the system's pages are schemes the app
   answers (`addresses.ts`); a site is its key, so its storage stays its own
   under any name. A page of the web gets nothing of a site and leads to one only

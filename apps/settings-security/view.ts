@@ -52,7 +52,10 @@ function securityView(cx: ViewCx): { root: Window } & Omit<SecurityView, "dispos
   const programs = computed(() => inOrder([...kept.get(), ...portalKept.get()]));
   const activeTab = signal<SecurityTab>("permissions");
   const profileTab = buildProfileTransferTab(cx.window);
-  const historyTab = buildFileHistoryTab(cx.window);
+  const historyTab = buildFileHistoryTab(
+    cx.window,
+    computed(() => activeTab.get() === "history"),
+  );
 
   // ── shared recipes (the Sharing redesign's header/panel language) ──
   function iconTile(name: string, size: number, iconSize: number): Box {

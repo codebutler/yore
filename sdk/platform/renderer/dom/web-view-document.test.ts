@@ -70,30 +70,49 @@ test("only a well-formed report is a navigation", () => {
     expect(reportedNavigation(message)).toBeNull();
 });
 
+// Where a link to a place in the page goes is tried in sdk/lib/gecko's
+// web-content-policy.test.ts, beside the other engines' own.
 test("a link of any kind is reported and not followed", () => {
+  class Element {
+    constructor(
+      readonly selector: string,
+      readonly attributes: Record<string, string>,
+    ) {}
+    matches(asked: string) {
+      return asked.split(", ").includes(this.selector);
+    }
+    getAttribute(name: string) {
+      return this.attributes[name] ?? null;
+    }
+  }
   const heard: Record<string, (event: unknown) => void> = {};
   const reports: unknown[] = [];
-  reportNavigation(
-    {
-      addEventListener: (type: string, listener: (event: unknown) => void) => {
-        heard[type] = listener;
-      },
-    } as unknown as Document,
-    (navigation) => reports.push(navigation),
+  const window = {
+    document: {},
+    Element,
+    addEventListener: (type: string, listener: (event: unknown) => void) => {
+      heard[type] = listener;
+    },
+  };
+  reportNavigation(window as unknown as Window & typeof globalThis, (navigation) =>
+    reports.push(navigation),
   );
   /** Whether a press in what matches `selector` is still the browser's. */
   const press = (selector: string, attributes: Record<string, string>) => {
     let followed = true;
-    const link = {
-      matches: (asked: string) => asked.split(", ").includes(selector),
-      getAttribute: (name: string) => attributes[name] ?? null,
-    };
     // Pressed in what a link holds, inside a shadow root: from outside, the
-    // target is the root's host. The window may know an element as `matches`.
-    const host = { matches: () => false };
+    // target is the root's host.
+    const host = new Element("div", {});
     heard.click?.({
       target: host,
-      composedPath: () => [{ matches: () => false }, link, {}, host, {}, { matches: link }],
+      composedPath: () => [
+        new Element("b", {}),
+        new Element(selector, attributes),
+        {},
+        host,
+        window.document,
+        window,
+      ],
       preventDefault: () => {
         followed = false;
       },
@@ -106,39 +125,8 @@ test("a link of any kind is reported and not followed", () => {
   expect(press("svg a", {})).toBe(false);
   expect(press("math [*|href]", { href: "/d" })).toBe(false);
   expect(press("p", {})).toBe(true);
+  // The window shows another document, which is listened to by itself.
+  window.document = {};
+  expect(press("a[href]", { href: "/e" })).toBe(true);
   expect(reports).toEqual(["/a", "/b", "/c", "/d"].map((href) => ({ type: "link", href })));
-});
-
-test("a link to a place in the page itself scrolls to it", () => {
-  let press: ((event: unknown) => void) | undefined;
-  const scrolled: unknown[] = [];
-  const place = (top: number) => ({ getBoundingClientRect: () => ({ top }) });
-  reportNavigation(
-    {
-      addEventListener: (type: string, listener: (event: unknown) => void) => {
-        if (type === "click") press = listener;
-      },
-      getElementById: (id: string) => (id === "the end" ? place(300) : null),
-      getElementsByName: (name: string) => (name === "old" ? [place(-40)] : []),
-      defaultView: {
-        scrollBy: (x: number, y: number) => scrolled.push(["by", x, y]),
-        scrollTo: (x: number, y: number) => scrolled.push(["to", x, y]),
-      },
-    } as unknown as Document,
-    () => {},
-  );
-  const click = (href: string, defaultPrevented = false) =>
-    press?.({
-      composedPath: () => [{ matches: () => true, getAttribute: () => href }],
-      defaultPrevented,
-      preventDefault: () => {},
-    });
-  for (const href of ["#the%20end", "#old", "#", "#nowhere", "#100%", "/a"]) click(href);
-  // A button written as a link, which the page answers itself.
-  click("#", true);
-  expect(scrolled).toEqual([
-    ["by", 0, 300],
-    ["by", 0, -40],
-    ["to", 0, 0],
-  ]);
 });

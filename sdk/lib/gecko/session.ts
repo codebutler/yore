@@ -34,6 +34,7 @@ import { mountedEnvironmentOf } from "../../gui/environment.ts";
 import { displayScale } from "../../gui/internal/display-scale.ts";
 import { postCanvasToWorker } from "../engine-worker.ts";
 import { bindLegacyWorkerInput } from "../legacy-worker-input.ts";
+import { byDesktop } from "../../system/program/internal/calling.ts";
 import { readLocalStorage } from "../../platform/storage.ts";
 import { connectGeckoTheme, type GeckoTheme } from "../../platform/vendors/gecko-theme.ts";
 import type {
@@ -194,9 +195,19 @@ const CURSORS: Partial<Record<string, CanvasCursor>> = {
 
 /** The profile's files in the desktop's VFS, for a worker without OPFS. */
 async function profileOp(op: string, args: unknown[]): Promise<unknown> {
-  const files = await import("../../system/files.ts");
+  const { appDataFolder, ...own } = await import("../../system/files.ts");
+  // The engine's own files, whichever program shows the page.
+  const files = {
+    stat: byDesktop(own.stat),
+    list: byDesktop(own.list),
+    readBlob: byDesktop(own.readBlob),
+    mkdir: byDesktop(own.mkdir),
+    write: byDesktop(own.write),
+    remove: byDesktop(own.remove),
+    move: byDesktop(own.move),
+  };
   // Where a profile lives when the worker has no OPFS of its own.
-  const profileDir = `${files.appDataFolder("gecko")}/Profile`;
+  const profileDir = `${appDataFolder("gecko")}/Profile`;
   // Paths are relative to the profile; one that would leave it is refused.
   const at = (path: unknown) => {
     const parts = String(path).split("/").filter(Boolean);

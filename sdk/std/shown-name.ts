@@ -22,3 +22,10 @@ export function shownName(name: string | null | undefined, longest = 64): string
   );
   return line.length > longest ? `${line.slice(0, longest).join("").trimEnd()}…` : line.join("");
 }
+
+/** `shownName` in quotation marks, which the name cannot end. "" when nothing is
+ *  left of it. */
+export function quotedName(name: string | null | undefined, longest?: number): string {
+  const shown = shownName(name?.replace(/["“”„‟«»〝〞〟＂]/g, ""), longest);
+  return shown && `“${shown}”`;
+}

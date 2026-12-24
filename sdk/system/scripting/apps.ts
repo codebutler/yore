@@ -256,7 +256,8 @@ export async function tell(
     return json(await remote(id, verb, args ?? null, wireOpts));
   }
   const d = await dispatcher(options);
-  return json(await d.tell(id, verb, args ?? null, wireOpts));
+  const caller = options.program && programSpec(options.program).title;
+  return json(await d.tell(id, verb, args ?? null, wireOpts, caller));
 }
 
 /**

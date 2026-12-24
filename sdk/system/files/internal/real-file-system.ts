@@ -30,14 +30,18 @@ import {
   REAL_WRITE_TEMP_PREFIX,
   type RealFileHold,
   type RealFileOperations,
+  type RealMoving,
   type RealStat,
 } from "../../../platform/real-files.ts";
 import { createReadUrl } from "../../../platform/read-url.ts";
 import type { FolderName, MkdirOptions, MoveOptions, FileBase, WriteOptions } from "../../files.ts";
 import type { FileEntry, FileRecord, WriteRecord } from "./entries.ts";
+import type { Program } from "../../program/internal/program.ts";
 import type { FileSystemHost } from "./files-binding.ts";
 import { vfsWatch, type WatchOptions } from "./file-watch.ts";
 import { asBlob, type FileWriter, type OpenWriteOpts } from "./open-write.ts";
+import { SERVICE_RECORDS } from "./closed-records.ts";
+import { keepYoreFiles, type KeptPlaces } from "./kept-files.ts";
 import { mimeForName } from "./mime.ts";
 import { driveHost } from "../../../platform/drives.ts";
 import { withRemovableMounts } from "./removable-mounts.ts";
@@ -53,8 +57,12 @@ import {
 
 export interface RealFileSystemOptions {
   readonly ops: RealFileOperations;
-  /** The folder app data folders are in (`~/Library/Application Support/Yore`). */
+  /** The folder app data folders are in (`~/Library/Application Support/Yore`).
+   *  Yore's own databases beside them are closed (kept-files.ts). */
   readonly appDataRoot: string;
+  /** What else this host has that a program may not reach, or is asked about:
+   *  said by each, so that none is forgotten. */
+  readonly closed: Pick<KeptPlaces, "yore" | "asked" | "open">;
   /** Yore's private records of real files: persisted ids, and display fields
    *  on volumes without attributes. Without them, both last for the
    *  session. */
@@ -86,8 +94,9 @@ export type RealLauncher = {
 
 /** A host's Trash, beside `FilePanelHost.trash`, which moves items to it. */
 export interface RealTrash {
-  /** Moves a trashed item back; resolves with where it is. */
-  restore(trashed: string): Promise<string>;
+  /** Moves a trashed item back, by way of `moving`; resolves with where it
+   *  is. */
+  restore(trashed: string, moving: RealMoving): Promise<string>;
   empty(): Promise<void>;
   /** The trashed items that are not in the Trash folder: each is in the trash
    *  of the volume it was on. */
@@ -381,7 +390,17 @@ export function createRealFileSystem(options: RealFileSystemOptions): FileSystem
 }
 
 function realFiles(options: RealFileSystemOptions): FileSystemHost {
-  const { ops, appDataRoot } = options;
+  const { appDataRoot } = options;
+  const guard = keepYoreFiles(options.ops, {
+    ...options.closed,
+    appDataRoot,
+    open: [
+      ...(options.folders?.trash === undefined ? [] : [options.folders.trash]),
+      ...(options.closed.open ?? []),
+    ],
+    records: SERVICE_RECORDS.map((id) => join(appDataRoot, id)),
+  });
+  const { ops } = guard;
   const store = options.records ?? createMemoryRealFileRecords();
   // Identity is best effort: records that cannot be read or written (a busy,
   // full or damaged store) leave ids to last for the session, as they did
@@ -1628,6 +1647,7 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     path = normalize(path);
     const info = await ops.stat(path);
     if (!info) throw notFound(path);
+    await guard.whole(path);
     if (info.link) {
       await removeTree(path, info);
       vacate(path);
@@ -1706,7 +1726,7 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     const info = await ops.stat(path);
     if (!info) throw notFound(path);
     const id = idFor(info, path);
-    const trashed = await panels.trash(path);
+    const trashed = await guard.taking(path, (at) => panels.trash(at));
     // It keeps its inode (and so its id) in the Trash.
     records.movePaths(path, normalize(trashed));
     if (options.trash) trashChanged(normalize(trashed));
@@ -1728,7 +1748,7 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     const info = await ops.stat(path);
     if (!info) throw notFound(path);
     const id = idFor(info, path);
-    const restored = normalize(await options.trash.restore(path));
+    const restored = normalize(await options.trash.restore(path, guard.moving));
     records.movePaths(path, restored);
     notifyMove(path, restored, id, (await ops.stat(restored)) ?? info);
     trashChanged(path);
@@ -1885,6 +1905,8 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     folder,
     appDataFolder,
     appDataRoot: () => appDataRoot,
+    mayGive: (path: string) => guard.give(normalize(path)),
+    picked: (program: Program, paths: readonly string[]) => guard.picked(program, paths),
     listVersions: noVersions,
     listVersionsById: noVersions,
     readVersionById: noVersions,

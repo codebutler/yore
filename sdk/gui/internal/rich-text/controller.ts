@@ -497,7 +497,9 @@ export class RichEditingController {
     };
     try {
       if (at.state.composing) await step({ type: "cancel-composition" });
-      await step({ type: "receive-tree", root: shown.current.root });
+      // The refused document can have the same HTML and be another tree.
+      const { root } = shown.current;
+      await step({ type: "receive-tree", root, adoptEquivalentStructure: true });
       const { anchor, focus } = shown.state.selection;
       await step({ type: "select", selection: { anchor, focus } });
       if (this.#isAborted()) return false;

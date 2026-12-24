@@ -39,7 +39,8 @@ test("an invite that comes by link joins nothing until the user says so", async 
       alert: () => Promise.resolve(),
     } as unknown as DialogWorkerTransport),
     bindFileSystem({
-      folder: () => "/Home/Sync",
+      folder: (name: string) => (name === "sync" ? "/Home/Sync" : `/Home/${name}`),
+      appDataFolder: (id: string) => `/Home/Library/${id}`,
       exists: (path: string) => Promise.resolve(path === "/Home/Sync/Shared Sync 2"),
     } as unknown as FileSystemHost),
     setSyncWorkerTransport({

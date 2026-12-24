@@ -230,10 +230,13 @@ import {
 import type { ResolvedLibraries } from "../../sdk/wren/runtime/libraries.ts";
 import {
   createLivePreview,
+  hasCode,
+  NOT_AGREED,
   previewNeeded,
   samePreview,
   staleBindings,
   type LivePreviewOptions,
+  type PreviewAnswer,
   type PreviewFailures,
 } from "./live-preview.ts";
 import { editorWindowTearOff } from "../../sdk/system/windows/toolkit-app.ts";
@@ -393,6 +396,11 @@ export interface WrenchViewOpts {
   /** The headless preview of a form's bound values (the designer paints
    *  them in place of the formulas; sdk/wren/runtime/design-preview.ts). */
   previewBoundValues: NonNullable<LivePreviewOptions["preview"]>;
+  /** What a design preview may run now. It never asks: a preview nobody said
+   *  yes to is off, and Output says why. */
+  mayPreview: () => PreviewAnswer | Promise<PreviewAnswer>;
+  /** Changes when a preview that was off should look again. */
+  previewAgain: ReadSignal<number>;
   /** The project file's path, for resolving its libraries in a preview. */
   projectPath?: ReadSignal<string>;
   /** The preview's debounce timer (default: setTimeout); a seam for tests. */
@@ -2019,6 +2027,57 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     lastPreviewError = message;
     output.appendEntries({ kind: "error", text: `Design preview: ${message}` });
   }
+  // ── What a preview may run ───────────────────────────────────────────
+  /** Previews that were off build again when this changes. */
+  const previewTurn = signal(0);
+  let previewsOff = false;
+  let saidOff = false;
+  /** Which look a preview's answer belongs to. */
+  const previewLook = () => untrack(() => opts.previewAgain.get());
+  const lookAgain = () => {
+    if (!previewsOff) return;
+    previewsOff = false;
+    previewTurn.set(untrack(() => previewTurn.get()) + 1);
+  };
+  effect(() => {
+    opts.previewAgain.get();
+    untrack(lookAgain);
+  });
+  /** What a preview may boot, or null while previews are off. */
+  function previewAnswer(look: number, answer: PreviewAnswer) {
+    if (typeof answer !== "string") {
+      saidOff = false;
+      return answer;
+    }
+    previewsOff = true;
+    // Something was said while the answer was on its way.
+    if (look !== previewLook()) lookAgain();
+    else if (answer === "no" && !saidOff) {
+      saidOff = true;
+      output.appendEntries({ kind: "info", text: `// Design previews are off. ${NOT_AGREED}` });
+    }
+    return null;
+  }
+  const mayPaintPreview = async (code: readonly string[]): Promise<boolean> => {
+    const look = previewLook();
+    const may = previewAnswer(look, await untrack(() => opts.mayPreview()));
+    // A control of a pack or of a library's older file is not in the answer:
+    // it is painted once it is.
+    return may !== null && hasCode(may, code);
+  };
+  const boundPreview: WrenchViewOpts["previewBoundValues"] = (_project, formName, options) => {
+    const look = previewLook();
+    const boot = (answer: PreviewAnswer) => {
+      const may = previewAnswer(look, answer);
+      if (!may) return Promise.resolve({ values: new Map() });
+      return opts.previewBoundValues(may.project, formName, {
+        ...options,
+        ...(may.libraries ? { libraries: may.libraries } : {}),
+      });
+    };
+    const answer = opts.mayPreview();
+    return answer instanceof Promise ? answer.then(boot) : boot(answer);
+  };
   function buildDesigner(formId: string, form: WrenchStore): Box {
     const resizing = signal<DesignSize | null>(null);
     // ── The live preview (headless; sdk/wren/runtime/design-preview.ts): the
@@ -2062,7 +2121,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
         if (!samePreview(previewed.get(), values)) previewed.set(values);
       },
       onError: reportPreviewError,
-      preview: opts.previewBoundValues,
+      preview: boundPreview,
       ...(opts.previewTimers ? { timers: opts.previewTimers } : {}),
     });
     // A form with nothing bound has nothing to read: it never boots.
@@ -2074,6 +2133,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     );
     let askedDoc: ProjectDoc | null = null;
     let askedLibraries: ResolvedLibraries | null = null;
+    let askedTurn = 0;
     effect(() => {
       // Any change to the project (the document, a module's or the form's
       // code) or to its libraries asks again; leaving the tab, or a Run
@@ -2082,11 +2142,14 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       const doc = project.project.get();
       const resolved = libraries.get();
       const wanted = previewWanted.get();
+      const turn = previewTurn.get();
       untrack(() => {
         if (!wanted) {
           livePreview.cancel();
           return;
         }
+        if (turn !== askedTurn) askedDoc = null;
+        askedTurn = turn;
         if (doc === askedDoc && resolved === askedLibraries && !livePreview.stale()) return;
         // Moving or resizing a control cannot change what the preview reads
         // (unless code reads geometry): keep the values, skip the ~0.5 s boot.
@@ -2161,12 +2224,15 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
           .widthSizing("fill")
           .heightSizing("fill")
           .child(instance.widget);
+        previewTurn.get();
+        libraries.get();
         const preview = instance.preview?.(
           untrack(() => project.project.get()),
           (message) => {
             output.appendEntries({ kind: "error", text: message });
             dock.show("output").activatePanel("output");
           },
+          mayPaintPreview,
         );
         if (preview) {
           const stopScheme = effect(() => {
@@ -2409,6 +2475,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
             effect(() => {
               const doc = form.doc.get();
               const unit = { id: formId, doc };
+              previewTurn.get();
               const handle = paintControlPreview(
                 untrack(() => project.project.get()),
                 unit,
@@ -2420,6 +2487,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
                   dock.show("output").activatePanel("output");
                 },
                 untrack(() => types.get()),
+                mayPaintPreview,
               );
               const stopScheme = effect(() => {
                 handle.colorScheme(designScheme.get());

@@ -559,6 +559,24 @@ test("tell validates input and output on verb() records in scripting.verbs", asy
   expect(badResultErr).toMatchObject({ code: "BAD_RESULT" });
 });
 
+test("a verb hears who calls it, when that is known", async () => {
+  const { z } = await import("../../../../vendor/zod/zod.mjs");
+  const { verb } = await import("../verb.ts");
+  const callers: unknown[] = [];
+  const run = verb(z.object({}), z.void(), (_args, caller) => {
+    callers.push(caller);
+  });
+  const { dispatch } = makeFixture({
+    apps: {
+      calc: { label: "Calc", kind: "app", scripting: () => Promise.resolve({ verbs: { run } }) },
+    },
+    instances: { calc: {} },
+  });
+  await dispatch.tell("calc", "run", null, null, "Tidy");
+  await dispatch.tell("calc", "run", null);
+  expect(callers).toEqual(["Tidy", undefined]);
+});
+
 test("tell falls back to the instance when the scripting module lacks the verb", async () => {
   const { dispatch } = makeFixture({
     apps: {

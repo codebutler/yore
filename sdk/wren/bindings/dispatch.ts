@@ -18,7 +18,13 @@ import { YoreError } from "../../std/errors.ts";
 import { promiseFrom } from "../../std/promise.ts";
 import { wrenString } from "../../std/wren-literal.ts";
 import { typeMatches, validateArgs } from "../../system/scripting/dictionary.ts";
-import { makeProgram, programSpec, type Program } from "../../system/program/internal/program.ts";
+import { forProgram, noteStranger } from "../../system/program/internal/calling.ts";
+import {
+  cameWithYore,
+  makeProgram,
+  programSpec,
+  type Program,
+} from "../../system/program/internal/program.ts";
 import { desktopEnvironment } from "../../system/environment.ts";
 import {
   ctorList,
@@ -1443,6 +1449,12 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
       throw new Error(`wren bindings: two bindings claim host method ${wire}.`);
     const bindingRefusal = refusing;
     const body = (raw: Record<string, unknown>, a: Record<string, unknown>) => {
+      // What the member goes on to do is done for the calling program.
+      const asks = suppliedCaller()?.program ?? program;
+      if (!cameWithYore(asks)) noteStranger();
+      return forProgram(asks, () => answer(raw, a));
+    };
+    const answer = (raw: Record<string, unknown>, a: Record<string, unknown>) => {
       const refused = bindingRefusal ?? memberRefusal(wire);
       if (refused)
         throw new Error(

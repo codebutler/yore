@@ -57,6 +57,16 @@ function sanitizeName(s: unknown) {
   return out || "(no subject)";
 }
 
+/** Where the letter `id` is; null when that is no letter in mail's own folders.
+ *  A program gives the id, and every file has one. */
+export async function letterPath(id: string): Promise<string | null> {
+  const path = await pathFor(id);
+  const isLetter = FOLDERS.some(
+    (folder) => path?.slice(0, path.lastIndexOf("/")) === folderPath(folder),
+  );
+  return isLetter ? path : null;
+}
+
 async function uniquePath(path: string) {
   const existing = await vfsStat(path).catch(() => null);
   if (!existing) return path;
@@ -122,6 +132,7 @@ export async function writeMessage(folder: string, envelope: StoredEnvelope) {
 }
 
 export async function readEnvelope(id: string) {
+  if (!(await letterPath(id))) throw new Error(`ENOENT: no letter ${id}`);
   const rec = await readById(id);
   return envelopeFromRecord(rec);
 }
@@ -136,7 +147,7 @@ export async function updateEnvelope(id: string, patch: StoredEnvelope) {
 
 export async function moveMessage(id: string, toFolder: string) {
   await ensureFolder(toFolder);
-  const srcPath = await pathFor(id);
+  const srcPath = await letterPath(id);
   if (!srcPath) return null;
   const env = await readEnvelope(id);
   const name = sanitizeName(env?.subject);
@@ -145,7 +156,7 @@ export async function moveMessage(id: string, toFolder: string) {
 }
 
 export async function deleteMessage(id: string) {
-  await removeById(id);
+  if (await letterPath(id)) await removeById(id);
 }
 
 export async function markRead(id: string, ts = Date.now()) {

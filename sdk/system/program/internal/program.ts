@@ -161,6 +161,13 @@ export function programSpec(program: Program): ProgramSpec {
   return read(program).spec;
 }
 
+/** Whether `program` is the desktop's own code or came with it: not asked, and
+ *  not kept from what only Yore's programs open. */
+export function cameWithYore(program: Program): boolean {
+  const { trusted, shipped } = read(program).spec;
+  return trusted === true || shipped === true;
+}
+
 /** Whether the user answers for the program's use of the network: not for the
  *  desktop's own, what comes with it, or an app built to run alone. */
 export function answersAboutNetwork(program: Program): boolean {

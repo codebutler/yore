@@ -170,6 +170,9 @@ await mock.module("../../neighbors/identity.ts", () => ({
   getIdentity: () => fixturePromise(() => ({ hostname: "pc" })),
 }));
 
+// Whether a folder may be shared is asked of the bound file system.
+(await import("../../testing/internal/folders.ts")).bindVfsFolders();
+
 const { reloadShare, stopSession } = await import("./engine.ts");
 await reloadShare(share.id);
 if (mode === "missing-root") {

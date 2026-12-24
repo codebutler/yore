@@ -1,6 +1,6 @@
 import { fixturePromise } from "../sdk/std/testing/promise.ts";
 import { required as requiredFixtureValue } from "../sdk/std/testing/required.ts";
-import { expect, test } from "bun:test";
+import { afterAll, expect, test } from "bun:test";
 import { mkdir, mkdtemp, readFile, readdir, readlink, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -20,6 +20,8 @@ import {
   type NetFsIdentity,
 } from "../sdk/system/neighbors/identity.ts";
 import { bunRealFileOperations } from "../sdk/platform/native/real-files.ts";
+import { createWorkContext } from "../sdk/platform/native/work-context.ts";
+import { bindCallingContext } from "../sdk/system/program/internal/calling.ts";
 import { createRealFileSystem } from "../sdk/system/files/internal/real-file-system.ts";
 import { recordingEnvironment } from "../sdk/gui/test-environment.ts";
 import { createDesktopRuntime } from "./desktop-runtime.ts";
@@ -30,6 +32,8 @@ import { registerPageVmFactory, renderPage } from "../sdk/system/web/render.ts";
 import { createVM } from "../sdk/wren/index.ts";
 
 registerPageVmFactory(createVM);
+// Seeding a home is the desktop's own work.
+afterAll(bindCallingContext(createWorkContext()));
 
 function store(): KeyValueStorage {
   const values = new Map<string, string>();
@@ -344,6 +348,7 @@ test("a home that is the user's own is added to once, and nothing in it replaced
     createRealFileSystem({
       ops: { ...bunRealFileOperations(), homeDirectory: () => home },
       appDataRoot: join(home, ".data"),
+      closed: { yore: [] },
       folders: {
         games: join(home, "Games"),
         shared: join(home, "Public"),

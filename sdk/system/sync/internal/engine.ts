@@ -4,9 +4,8 @@ import { propertyAt } from "../../../std/record.ts";
 // optional encrypted Blossom offline blob & manifest relay.
 
 import { promiseFrom } from "../../../std/promise.ts";
+import { watch as vfsWatch, type FileWatch, folder } from "../../files.ts";
 import {
-  watch as vfsWatch,
-  type FileWatch,
   write as vfsWrite,
   mkdir as vfsMkdir,
   moveToTrash,
@@ -16,8 +15,7 @@ import {
   readBlob,
   openWrite,
   stat,
-  folder,
-} from "../../files.ts";
+} from "./own-files.ts";
 import { throughLink } from "../../files/links.ts";
 import { folderPolicyForPath } from "../../files/policy.ts";
 import { loadOrCreate, current } from "../../identity/internal/keys.ts";

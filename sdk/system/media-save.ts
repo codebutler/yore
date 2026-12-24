@@ -18,6 +18,7 @@
 
 import { saveFileDialog } from "./dialog.ts";
 import { writeBlob } from "./files.ts";
+import { webFetch } from "../platform/web-fetch.ts";
 import type { MediaPlayer } from "../gui/toolkit.ts";
 import { isWebAddress } from "../platform/web-address.ts";
 import type { Program } from "./program/internal/program.ts";
@@ -44,7 +45,7 @@ export async function saveMediaSource(
   if (isWebAddress(source)) await checkMayUseNetwork(options.program);
   const path = await saveFileDialog({ name: suggestedName, title: "Save Media" });
   if (!path) return;
-  const response = await fetch(source);
+  const response = await webFetch(source);
   if (!response.ok) throw new Error(`Could not read media (${String(response.status)})`);
   await writeBlob(path, new Uint8Array(await response.arrayBuffer()));
 }

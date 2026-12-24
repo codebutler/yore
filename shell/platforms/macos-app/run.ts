@@ -26,6 +26,7 @@ import type { StorageHost } from "../../../sdk/platform/storage-host.ts";
 import type { RealFileAttributes } from "../../../sdk/platform/real-files.ts";
 import type { RenameNew } from "../../../sdk/platform/native/real-file-move.ts";
 import type { SqliteFileHost } from "../../../sdk/system/files/internal/backends/sqlite-host.ts";
+import type { RealFileSystemOptions } from "../../../sdk/system/files/internal/real-file-system.ts";
 import {
   createSqliteRealFileRecords,
   type RealFileRecords,
@@ -85,6 +86,8 @@ export interface PackagedAppRoot {
   readonly appData: string;
   /** The folder of the settings every app shares (`appData` when absent). */
   readonly settings?: string;
+  /** What else is Yore's own there (`RealFileSystemOptions.closed`). */
+  readonly closed: RealFileSystemOptions["closed"];
   readonly platformName: StandalonePlatform;
   /** What it presents the package as (the macOS app when absent). */
   readonly present?: StandaloneRoot;
@@ -101,6 +104,7 @@ export async function runPackagedAppOn(
   bindings: readonly SingleAppBinding[],
   root: PackagedAppRoot = {
     appData: join(homedir(), "Library", "Application Support", "Yore"),
+    closed: { yore: [] },
     platformName: "macos-app",
   },
 ) {
@@ -142,7 +146,7 @@ export async function runPackagedAppOn(
               native,
               platform.layout,
               assetReader(platform),
-              { appDataRoot, records: files },
+              { appDataRoot, closed: root.closed, records: files },
               bindings,
               undefined,
               audio ? () => audio.open() : null,

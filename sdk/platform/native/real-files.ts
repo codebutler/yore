@@ -23,7 +23,7 @@ import {
 } from "node:fs/promises";
 import type { Stats } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import {
   type RealFileAttributes,
   type RealFileHold,
@@ -83,6 +83,34 @@ async function statOf(path: string): Promise<RealStat> {
     ...realStat(found),
     link: { target, device, inode, ...(createdAt === undefined ? {} : { createdAt }) },
   };
+}
+
+/** How many links a path may lead through (macOS' and Linux' own limit is
+ *  less): a ring of them ends here. */
+const MAX_LINKS = 64;
+
+/** See `RealFileOperations.placeOf`. */
+async function placeOf(path: string, itself = false, links = 0): Promise<string> {
+  const link = await lstat(path).then(
+    (info) => info.isSymbolicLink(),
+    (error: unknown) => {
+      if (code(error) === "ENOENT" || code(error) === "ENOTDIR") return false;
+      throw error;
+    },
+  );
+  if (!(link && itself))
+    try {
+      return await realpath(path);
+    } catch (error) {
+      if (code(error) !== "ENOENT" && code(error) !== "ENOTDIR") throw error;
+    }
+  const parent = dirname(path);
+  if (parent === path) return path;
+  const folder = await placeOf(parent, false, links);
+  if (!link || itself) return join(folder, basename(path));
+  if (links >= MAX_LINKS)
+    throw Object.assign(new Error(`ELOOP: too many links: ${path}`), { code: "ELOOP" });
+  return placeOf(resolve(folder, await readlink(path)), false, links + 1);
 }
 
 /** What watching a folder hands back (node:fs's FSWatcher is one). */
@@ -362,6 +390,7 @@ export function bunRealFileOperations(
         },
       };
     },
+    placeOf: (path, itself) => placeOf(path, itself),
     pathOfInode: inodePath,
     ...(options.inodePathNeedsHold ? { pathNeedsHold: true } : {}),
     async isWritable(path) {

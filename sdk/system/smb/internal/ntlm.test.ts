@@ -18,6 +18,11 @@ import {
 import { decodeUtf16Le } from "./types.ts";
 
 describe("SPNEGO + NTLMSSP handshake codec", () => {
+  test("a length of four gigabytes is not read as a step back", () => {
+    const token = Uint8Array.from([0x60, 6, 1, 0x84, 0xff, 0xff, 0xff, 0xfa]);
+    expect(unwrapSpnegoOrRawNtlm(token).ntlm).toBeNull();
+  });
+
   test("full Type 1 -> Type 2 -> Type 3 round-trip inside SPNEGO wrapper", () => {
     // Server init hint (SMB2 NEGOTIATE SecurityBuffer)
     const serverInit = encodeSpnegoServerInit();

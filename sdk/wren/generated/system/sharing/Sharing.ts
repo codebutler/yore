@@ -20,9 +20,11 @@ export const Sharing = defineService("Sharing", {
       "Whether neighbors see this desktop's shared folders under `/Neighbors`.",
       { readOnly: true },
     ),
-    sharedFolders: prop(t.list(t.string), "The folders this desktop shares with its neighbors.", {
-      readOnly: true,
-    }),
+    sharedFolders: prop(
+      t.list(t.string),
+      "The folders this desktop shares with its neighbors, each as a path from the home folder (`/Pictures`).",
+      { readOnly: true },
+    ),
     webServing: prop(
       t.bool,
       "Whether neighbors can browse this desktop's web site (the site folder).",
@@ -36,7 +38,7 @@ export const Sharing = defineService("Sharing", {
     isReserved: method(
       { path: t.string },
       t.bool,
-      "Whether `path` may never be shared (the Trash, the Desktop, the programs' data folders).",
+      "Whether the folder `path`, from the root or from the home folder, may never be shared (the Trash, the Desktop, the programs' data folders, the home folder that holds them).",
     ),
     computerName: method({}, t.string, "This desktop's name as its neighbors see it."),
     setComputerName: method(
@@ -55,7 +57,9 @@ export const Sharing = defineService("Sharing", {
       { path: t.string },
       t.enum(["added", "reserved", "duplicate"]),
       'Shares the folder `path` with neighbors: "added", "reserved" (one that may never be shared) or "duplicate".',
-      { docs: "A program is asked once whether it may change what this desktop shares." },
+      {
+        docs: '`path` names a folder in the home folder, from the root (`Files.folder("pictures")`)\nor from the home folder (`/Pictures`, as `sharedFolders` lists it).\nA program is asked once whether it may change what this desktop shares.',
+      },
     ),
     unshareFolder: method(
       { path: t.string },

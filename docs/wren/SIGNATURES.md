@@ -9758,10 +9758,10 @@ One thing the user has answered for this program.
 What this desktop shares with its neighbors on YoreNet: its name, its folders, its site and its shell.
 
 - `static fileSharing` → `system/sharing.Sharing.fileSharing` — `fileSharing as Bool (read-only)`. Whether neighbors see this desktop's shared folders under `/Neighbors`.
-- `static sharedFolders` → `system/sharing.Sharing.sharedFolders` — `sharedFolders as List(of String) (read-only)`. The folders this desktop shares with its neighbors.
+- `static sharedFolders` → `system/sharing.Sharing.sharedFolders` — `sharedFolders as List(of String) (read-only)`. The folders this desktop shares with its neighbors, each as a path from the home folder (`/Pictures`).
 - `static webServing` → `system/sharing.Sharing.webServing` — `webServing as Bool (read-only)`. Whether neighbors can browse this desktop's web site (the site folder).
 - `static shellServing` → `system/sharing.Sharing.shellServing` — `shellServing as Bool (read-only)`. Whether neighbors can open this desktop's shell.
-- `static isReserved(_)` → `system/sharing.Sharing.isReserved` — `isReserved(path as String) as Bool`. Whether `path` may never be shared (the Trash, the Desktop, the programs' data folders).
+- `static isReserved(_)` → `system/sharing.Sharing.isReserved` — `isReserved(path as String) as Bool`. Whether the folder `path`, from the root or from the home folder, may never be shared (the Trash, the Desktop, the programs' data folders, the home folder that holds them).
 - `static computerName()` → `system/sharing.Sharing.computerName` — `computerName() as String`. This desktop's name as its neighbors see it.
 - `static setComputerName(_)` → `system/sharing.Sharing.setComputerName` — `setComputerName(name as String) as "saved" or "empty"`. Renames this desktop for its neighbors; "empty" when `name` is blank.
 - `static setFileSharing(_)` → `system/sharing.Sharing.setFileSharing` — `setFileSharing(on as Bool)`. Turns file sharing on or off: whether neighbors see this desktop's shared folders.

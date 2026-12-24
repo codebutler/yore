@@ -76,7 +76,8 @@ const RENEW = question({
 });
 
 /** Shows a question about a locked keyring until it is answered, or the keyring
- *  was opened by another way: the screen's password opens it too. */
+ *  was opened by another way: the screen's password opens it too. `show` has to
+ *  answer once it is gone. */
 export async function whileLocked<T>(
   isLocked: () => Promise<boolean>,
   show: (gone: AbortSignal) => Promise<T>,

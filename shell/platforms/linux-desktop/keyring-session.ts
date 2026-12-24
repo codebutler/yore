@@ -23,7 +23,7 @@ import { errorText } from "../../../sdk/std/errors.ts";
 import { alertDialog } from "../../../sdk/system/dialog.ts";
 import { notify } from "../../../sdk/system/notify.ts";
 import { storage } from "../../../sdk/system/prefs/app-state.ts";
-import { askSecret, firstPassword } from "./keyring-dialog.ts";
+import { askPrivately, firstPassword } from "./keyring-dialog.ts";
 import { askAtLogin, whileLocked, type KeyringLogin } from "./keyring-login.ts";
 
 /** How long a program's own question may have waited behind ours, and is
@@ -88,26 +88,12 @@ export async function serveKeyring(
   /** What has just unlocked the login keyring, wiped once it was used. */
   let opened: { readonly password: Uint8Array; forget(): void } | null = null;
 
-  const ask = async (question: SecretQuestion, given: AbortSignal) => {
-    const cancelled = new AbortController();
-    const letGo = session.keepPrivate(() => {
-      cancelled.abort();
+  const ask = (question: SecretQuestion, gone?: AbortSignal) =>
+    askPrivately(question, {
+      signal,
+      ...(gone ? { gone } : {}),
+      keepPrivate: (cancel) => session.keepPrivate(cancel),
     });
-    // Never with what a listener is called with: letting go takes a promise of
-    // the question's leaving, and an event is none.
-    const release = () => {
-      letGo();
-    };
-    // A dialog that is taken away never answers.
-    given.addEventListener("abort", release, { once: true });
-    if (given.aborted) release();
-    try {
-      return await askSecret(question, given, cancelled.signal);
-    } finally {
-      given.removeEventListener("abort", release);
-      release();
-    }
-  };
   const unlocks = ({ asker, kind, choosing }: SecretQuestion) =>
     asker.keyring && kind === "password" && !choosing;
   const answerOf = async (
@@ -156,9 +142,9 @@ export async function serveKeyring(
           onlyLocked
             ? whileLocked(
                 async () => (await lockedLogin(secrets)) !== null,
-                (gone) => ask(question, AbortSignal.any([signal, gone])),
+                (gone) => ask(question, gone),
               )
-            : ask(question, signal),
+            : ask(question),
         checkLogin: (typed) => session.checkLogin(new TextDecoder().decode(typed), signal),
         tell(message) {
           if (!signal.aborted) void alertDialog(message, { title: "Password Keyring", signal });

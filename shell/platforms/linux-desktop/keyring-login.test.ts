@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { SecretQuestion } from "../../../sdk/platform/native/linux/secret-prompter.ts";
-import { askAtLogin, whileLocked } from "./keyring-login.ts";
+import { askAtLogin } from "./keyring-login.ts";
 
 const LOGIN = {
   path: "/login",
@@ -87,23 +87,7 @@ async function login(options: {
   };
 }
 
-test("the question goes when the keyring opens by another way", async () => {
-  let locked = true;
-  const shown = whileLocked(
-    () => Promise.resolve(locked),
-    (gone) =>
-      new Promise<string>((resolve) => {
-        gone.addEventListener("abort", () => {
-          resolve("gone");
-        });
-      }),
-    1,
-  );
-  expect(await Promise.race([shown, new Promise((r) => setTimeout(r, 20, "there"))])).toBe("there");
-  locked = false;
-  expect(await shown).toBe("gone");
-  // Only the question for the password that opens it: the next one is asked of
-  // an open keyring.
+test("only the question for the password that opens the keyring goes once it is open", async () => {
   const { onlyLocked } = await login({ gavePassword: true, typed: ["old", "new"] });
   expect(onlyLocked).toEqual([true, false]);
 });

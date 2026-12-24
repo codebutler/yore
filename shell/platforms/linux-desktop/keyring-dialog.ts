@@ -55,11 +55,11 @@ export const firstPassword = (question: SecretQuestion): SecretQuestion => ({
   continueLabel: "Create",
 });
 
-export async function askSecret(
+async function askSecret(
   question: SecretQuestion,
   signal: AbortSignal,
   /** Takes it away as Cancel does. */
-  cancelled?: AbortSignal,
+  cancelled: AbortSignal,
 ): Promise<SecretAnswer | null> {
   let problem = "";
   let warned = false;
@@ -117,14 +117,51 @@ export async function askSecret(
     const dismiss = () => {
       dialog.dismiss();
     };
-    cancelled?.addEventListener("abort", dismiss, { once: true });
-    if (cancelled?.aborted) dismiss();
+    cancelled.addEventListener("abort", dismiss, { once: true });
+    if (cancelled.aborted) dismiss();
     const yes = await dialog.result().finally(fields.length ? keepOutOfDumps() : null);
-    cancelled?.removeEventListener("abort", dismiss);
+    cancelled.removeEventListener("abort", dismiss);
     const [first = "", second = first] = fields.map(({ input }) => input.getValue());
     if (!yes) return null;
     problem = question.choosing ? newPasswordProblem(first, second, warned) : "";
     if (!problem) return { password: new TextEncoder().encode(first), chosen };
     warned = first === second;
+  }
+}
+
+/** Asks while nobody looks on from another computer. */
+export async function askPrivately(
+  question: SecretQuestion,
+  session: {
+    /** The desktop's life. At its end the question goes and never answers. */
+    readonly signal: AbortSignal;
+    /** Nobody needs the answer any more: the question goes as Cancel takes it
+     *  away, and answers null. Whoever waits for it goes on. */
+    readonly gone?: AbortSignal;
+    /** Keeps those who look on out of it; `cancel` takes it away. */
+    keepPrivate(cancel: () => void): () => void;
+  },
+): Promise<SecretAnswer | null> {
+  const { signal, gone } = session;
+  const cancelled = new AbortController();
+  const cancel = () => {
+    cancelled.abort();
+  };
+  const letGo = session.keepPrivate(cancel);
+  // Never with what a listener is called with: letting go takes a promise of
+  // the question's leaving, and an event is none.
+  const release = () => {
+    letGo();
+  };
+  signal.addEventListener("abort", release, { once: true });
+  if (signal.aborted) release();
+  gone?.addEventListener("abort", cancel, { once: true });
+  if (gone?.aborted) cancel();
+  try {
+    return await askSecret(question, signal, cancelled.signal);
+  } finally {
+    signal.removeEventListener("abort", release);
+    gone?.removeEventListener("abort", cancel);
+    release();
   }
 }

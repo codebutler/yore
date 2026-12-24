@@ -4,7 +4,7 @@
 // The programs are the few of Apple's system that Yore offers, so none is asked
 // whether it may see the user's files. It finds a home folder on a disk of the
 // Mac's: its own, with the user's folders for documents in it (shelf/home.ts),
-// and saves where its own panels say. A document from elsewhere is there alone,
+// but none that neighbors see, and saves where its own panels say. A document from elsewhere is there alone,
 // to read. What it could be made to do with one is held to that. Its Mac disk is
 // the program's: nothing here writes into it once it is made (system.ts).
 import { basename, join } from "node:path";

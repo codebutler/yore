@@ -67,13 +67,39 @@ test("the folder the neighbors see is given by no name", async () => {
   await symlink(shared, join(home, "Public"));
   await symlink(shared, join(home, "Music"));
   const named = [documents, join(home, "Public"), join(home, "Music"), join(shared, "Letters")];
-  const hidden = await withShared(home, join(home, "Public"), []);
+  const hidden = await withShared(home, join(home, "Public"), [], []);
   expect(await documentFolders(home, named, hidden)).toEqual([
     { path: documents, empty: [shared] },
   ]);
   // None is set, or it is not there.
-  expect(await withShared(home, `${home}/`, ["/x"])).toEqual(["/x"]);
-  expect(await withShared(home, join(home, "None"), ["/x"])).toEqual(["/x"]);
+  expect(await withShared(home, `${home}/`, [], ["/x"])).toEqual(["/x"]);
+  expect(await withShared(home, join(home, "None"), [], ["/x"])).toEqual(["/x"]);
+});
+
+test("a folder that is listed as shared is not given, there or not, nor one with it in it", async () => {
+  const home = newHome("Documents/Work/Plans", "Pictures", "Music", "Videos");
+  await symlink(join(home, "Pictures"), join(home, "Holiday"));
+  const named = ["Documents", "Pictures", "Music", "Videos"].map((it) => join(home, it));
+  const givenWith = async (...listed: string[]) => {
+    const paths = listed.map((it) => join(home, it));
+    return documentFolders(home, named, await withShared(home, join(home, "Public"), paths, []));
+  };
+  const all = named.map((path) => ({ path, empty: [] as string[] }));
+  expect(await givenWith()).toEqual(all);
+  expect(await givenWith("Documents")).toEqual(all.slice(1));
+  // By another name, and by one the program could make anew.
+  expect(await givenWith("Holiday", "Music/Mixes", "Elsewhere")).toEqual(
+    all.filter(({ path }) => !/Pictures|Music/.test(path)),
+  );
+  // What is around a shared one in Documents is empty for the program.
+  for (const it of ["Documents/Work", "Documents/Work/Plans", "Documents/Work/New"])
+    expect(await givenWith(it)).toEqual([
+      { path: join(home, "Documents"), empty: [join(home, "Documents/Work")] },
+      ...all.slice(1),
+    ]);
+  // A name that leads to all of the home folder.
+  await symlink(home, join(home, "Everything"));
+  expect(await givenWith("Everything")).toEqual([]);
 });
 
 // An open folder is asked where it is through /proc.

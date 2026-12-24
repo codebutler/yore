@@ -4,7 +4,7 @@
 // it, stays in its own: nothing reads a `.bash_profile` from there.
 import { randomBytes } from "node:crypto";
 import { lstat, mkdir, realpath, rename } from "node:fs/promises";
-import { join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import type {
   SandboxCover,
   SandboxFolder,
@@ -47,16 +47,30 @@ export async function documentFolders(
   return given.filter(({ path }) => !given.some((it) => it.path !== path && isIn(it.path, path)));
 }
 
-/** What is hidden from a program that is to have no way out: `hidden`, and the
- *  folder `shared` with the neighbors, by where it really is, whatever else is
- *  called by it. One that is the home folder is none, as in `user-dirs.dirs`. */
+/** Where `path` is, or would be once somebody makes it. */
+async function realPlace(path: string): Promise<string> {
+  const real = await realpath(path).catch(() => null);
+  if (real !== null || path === "/") return real ?? path;
+  return join(await realPlace(dirname(path)), basename(path));
+}
+
+/** What is hidden from a program that is to have no way out: `hidden`, and what
+ *  goes to the neighbors, by where it really is, whatever else is called by it.
+ *  That is the user's `open` folder (Public), but none if it is the home folder,
+ *  as in `user-dirs.dirs`; and the folders that are `listed` as shared. One of
+ *  those that is not there counts too, for the program could make it. */
 export async function withShared(
   home: string,
-  shared: string,
+  open: string,
+  listed: readonly string[],
   hidden: readonly string[],
 ): Promise<string[]> {
-  const real = await realpath(shared).catch(() => null);
-  return real === null || isIn(real, home) ? [...hidden] : [...hidden, real];
+  const real = await realpath(open).catch(() => null);
+  return [
+    ...hidden,
+    ...(real === null || isIn(real, home) ? [] : [real]),
+    ...(await Promise.all(listed.map(realPlace))),
+  ];
 }
 
 /** Where the program finds `path` below its home folder, or null. */

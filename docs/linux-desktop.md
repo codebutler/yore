@@ -1782,8 +1782,10 @@ but for Executor's "with my files":
 
 - A Mac OS X program has a Mac disk of its own and, as a second one, a home folder
   (below). It is not asked about: it is one of the few of Apple's system that the
-  app offers. The Public folder is not given to it, whatever else leads there: what
-  is in it goes to the neighbors, and the program is to have no network. A document
+  app offers. The Public folder and those the user shares are not given to it,
+  whatever else leads there: what is in them goes to the neighbors, and the program
+  is to have no network. The list is read as it is when the program starts
+  (`neighbors/internal/shared-list.ts`), without the user's keys. A document
   from anywhere else is on a third disk, alone and only to read. Text it copies goes
   to the clipboard, and comes from it, as with any program kept apart; the engine
   hands it to Apple's own pasteboard (its `docs/pasteboard.md`).
@@ -1875,7 +1877,9 @@ they saved with what was typed.
 - Champagne: no sound and no network. Only text is copied from and to other
   programs, and it is pasted with Ctrl+V, not from the program's own menu. Input methods do not reach a Mac program, and the pointer stays an arrow. A
   document given to a program that runs is refused. Mac OS X, once downloaded, is
-  not looked after: no newer one is fetched. Each program has its own Mac disk, so
+  not looked after: no newer one is fetched. A folder that is shared while a program
+  runs stays the program's until it ends, and one that is synced with other computers
+  is given like any other. Each program has its own Mac disk, so
   what one saves on it another does not see.
 - Windows programs: Windows draws their title bars, not Yore. One that was told
   "Run" has no sound and no network. The 16-bit colours, the code page and the

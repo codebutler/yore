@@ -18,6 +18,7 @@ import {
   type DialogParent,
 } from "../../../../sdk/system/dialog.ts";
 import { appDataFolder } from "../../../../sdk/system/files.ts";
+import { listedShares } from "../../../../sdk/system/neighbors/internal/shared-list.ts";
 import {
   ChampagneRootUnavailableError,
   resolveChampagneRoot,
@@ -112,7 +113,12 @@ export function create(context: AppFactoryContext) {
       const system = await installedSystem(systemFolder);
       if (!system) throw new Error("Mac OS X is not there.");
       if (!runtime) throw new Error("There is no session to show its windows in.");
-      const hidden = await withShared(home, user.shared, privatePlaces(linuxUserPlaces(folders)));
+      const hidden = await withShared(
+        home,
+        user.shared,
+        await listedShares(),
+        privatePlaces(linuxUserPlaces(folders)),
+      );
       return macStart({
         item,
         names,

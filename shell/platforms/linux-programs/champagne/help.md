@@ -28,6 +28,13 @@ nothing else of the computer. It has no network. **Save into one of these
 folders.** What you save beside them stays with the program, in
 `~/.local/share/yore/champagne/Homes`.
 
+A folder that you share with neighbors is missing there, so that nothing a
+program writes reaches them. If the shared one is inside another, such as
+Documents, the folder in Documents that leads to it is empty for the program.
+What you share while a program runs, it still sees until you start it again. A
+shared folder that you have since deleted still counts, and can hide the whole
+folder it was in: take it off the list of shared folders.
+
 To open a document in TextEdit, choose **Open With ▸ Champagne** in Filer. One
 from another folder can be read and not changed: save it under Home to work on
 it.

@@ -7,5 +7,6 @@ test("an installer's names fit the Start menu", () => {
   expect(menuName(`${"a".repeat(200)}.lnk`)).toBe(`${"a".repeat(60)}…`);
   // Neither lines of its own nor letters that turn the others around.
   expect(menuName("Settings\n\u202Eexe.lnk")).toBe("Settings exe");
-  expect(menuName(" \t.lnk")).toBe("Program");
+  expect(menuName("a\u200Fb.lnk")).toBe("ab");
+  expect(menuName(" \t\u200B.lnk")).toBe("Program");
 });

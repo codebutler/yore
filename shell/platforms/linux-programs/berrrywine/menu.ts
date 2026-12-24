@@ -36,10 +36,11 @@ export function menuName(file: string): string {
   const letters = [
     ...file
       .replace(/\.lnk$/i, "")
-      .replace(/[\p{Cc}\p{Bidi_Control}\s]+/gu, " ")
+      .replace(/\p{Bidi_Control}/gu, "")
+      .replace(/[\p{Cc}\s]+/gu, " ")
       .trim(),
   ];
-  if (!letters.length) return "Program";
+  if (!letters.some((letter) => /[\p{L}\p{N}\p{P}\p{S}]/u.test(letter))) return "Program";
   return letters.length > MOST_LETTERS
     ? `${letters.slice(0, MOST_LETTERS).join("").trimEnd()}…`
     : letters.join("");

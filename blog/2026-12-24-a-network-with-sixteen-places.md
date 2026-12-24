@@ -91,6 +91,25 @@ reading lwIP, not by running anything. The test now starts the loss at five
 places next to each other, notes the length of each segment by its sequence
 number, and fails if none came back longer.
 
+## Taken, but not sent
+
+Reading on turned up a quieter mistake, and this one could change data. To send,
+our layer hands bytes to lwIP and then asks it to put them on the wire. When the
+second step failed, we reported that nothing had been taken. The bytes were in
+lwIP's queue all the same, so our loop handed them over again, and the other end
+got them twice. It takes a moment without a route or without memory, right after
+a write, and we know of no case where it happened. The test makes one: it takes
+the only route away while a connection writes. On the old code 3,000 bytes
+arrived as 5,000.
+
+Closing had the opposite mistake. A program that sent a lot and closed at once
+lost whatever lwIP had no room for yet. Now what was sent goes out first, with
+the same 30 seconds for an end that takes nothing.
+
+And a port, once listened on, stayed listened on until the network was switched
+off. Telnet knew that and worked around it: switched off, it went on accepting
+connections and ended each one. Listeners close now, and Telnet simply stops.
+
 ## What to keep
 
 - **Pools come in pairs.** When you raise one limit, look for the one that
@@ -98,5 +117,7 @@ number, and fails if none came back longer.
 - **An error should say what happened.** "No route" sent us to look at routes.
 - **Giving up has to reach the bottom.** A time limit that only answers the
   caller leaves the work running.
+- **"It failed" is two answers.** Whoever has to try again needs to know what
+  was done before the failure.
 - **A test for a rare case should prove that it met the case.** Otherwise it
   tests that nothing happened.

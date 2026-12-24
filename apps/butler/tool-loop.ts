@@ -90,7 +90,13 @@ export interface ToolTurnDeps {
   runningApps?: string;
   extra?: object;
   log?: (msg: string, ...a: unknown[]) => void;
+  /** Whether the log has what the tools answered, or only how long it was. */
+  logResults?: boolean;
 }
+
+/** A tool's result may be the text of a document: the log has it only on demand. */
+const resultInLog = ({ logResults }: ToolTurnDeps, result: string): string =>
+  logResults ? result : `${String(result.length)} characters`;
 
 /**
  * GRAMMAR strategy — two-phase: (1) a decision loop constrained by an XGrammar
@@ -143,7 +149,7 @@ export async function runGrammarToolTurn(
       const results: { name: string; result: string }[] = [];
       for (const call of calls) {
         const r = await execToolCall(call);
-        log("tool:", call.name, call.arguments, "→", r.result);
+        log("tool:", call.name, call.arguments, "→", resultInLog(deps, r.result));
         results.push(r);
         lastToolResult = r.result;
       }
@@ -218,7 +224,7 @@ export async function runNativeToolTurn(
         const name = tc.function?.name ?? "";
         const callArgs = typeof args === "object" && args !== null ? args : {};
         const r = await execToolCall({ name, arguments: callArgs });
-        log("tool (native):", name, callArgs, "→", r.result);
+        log("tool (native):", name, callArgs, "→", resultInLog(deps, r.result));
         lastToolResult = r.result;
         messages.push({ role: "tool", tool_call_id: tc.id, content: r.result });
       }

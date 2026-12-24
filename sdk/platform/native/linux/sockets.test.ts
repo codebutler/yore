@@ -3,6 +3,10 @@ import { bindSocketHost } from "../../sockets.ts";
 import { linuxSocketHost } from "./sockets.ts";
 import { makeProgram } from "../../../system/program/internal/program.ts";
 import { connect, connectUdp, listen, listenUdp } from "../../../net/socket.ts";
+import {
+  programActionKey,
+  setPermissionsWorkerTransport,
+} from "../../../system/scripting/internal/permissions.ts";
 
 const text = (bytes: Uint8Array) => new TextDecoder().decode(bytes);
 const bytes = (value: string) => new TextEncoder().encode(value);
@@ -76,6 +80,16 @@ test("a datagram is answered through the port it was sent to", async () => {
 
 test("a program is asked before it reaches this computer, and refused stays out", async () => {
   const release = bindSocketHost(linuxSocketHost);
+  // It may use the network, which is another question, and this computer not.
+  const caller = { title: "Caller", path: "/Home/Scripts" };
+  const forget = setPermissionsWorkerTransport({
+    loadPermissions: () =>
+      Promise.resolve([
+        { appId: programActionKey("internet", caller), value: "always" },
+        { appId: programActionKey("local-network", caller), value: "never" },
+      ]),
+    setPermission: () => Promise.resolve(),
+  });
   const lifetime = new AbortController();
   try {
     const at = port();
@@ -83,14 +97,13 @@ test("a program is asked before it reaches this computer, and refused stays out"
     listen(at, { signal: lifetime.signal }).onConnection(() => {
       reached += 1;
     });
-    // One with no name cannot be asked about, so it is refused.
-    const nameless = makeProgram({ title: "", path: "" });
+    const refused = makeProgram(caller);
     for (const host of ["127.0.0.1", "localhost"]) {
-      const answer = await connect(host, at, { program: nameless }).then(
+      const answer = await connect(host, at, { program: refused }).then(
         () => "connected",
         (error: unknown) => String(error),
       );
-      expect(answer).toContain("cannot be allowed to connect to programs on this computer");
+      expect(answer).toContain("is not allowed to connect to programs on this computer");
     }
     await Bun.sleep(30);
     expect(reached).toBe(0);
@@ -100,6 +113,7 @@ test("a program is asked before it reaches this computer, and refused stays out"
     expect(reached).toBe(1);
   } finally {
     lifetime.abort();
+    forget();
     release();
   }
 });

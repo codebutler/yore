@@ -57,7 +57,9 @@ second, and a connection that arrives after the race is closed, not dropped.
 Closing had the same shape. A service that writes an answer and closes has done
 its part, but the stack has to keep what was not taken yet, for as long as the
 other end is there and does not read. A connection can now be broken off as
-well as closed, and a service does that when nothing has moved for 30 seconds.
+well as closed, and a service does that when nothing has moved for ten minutes.
+It was 30 seconds at first, until somebody asked about a film that is paused for
+a minute.
 
 The number of connections still has a limit. An attempt past it now hears that
 too many connections are open, and not that there is no route.
@@ -104,7 +106,19 @@ arrived as 5,000.
 
 Closing had the opposite mistake. A program that sent a lot and closed at once
 lost whatever lwIP had no room for yet. Now what was sent goes out first, with
-the same 30 seconds for an end that takes nothing.
+the same ten minutes for an end that takes nothing.
+
+The first version of that repair made something else worse, and the review found
+it. To see whether a long answer still moves, we write it in pieces of 16 KB. But
+when the other end was done sending, our layer ended our side as well, and only
+the piece on its way survived. A connection has two directions, and a client that
+closes its own after the request is still waiting for the answer. Of 100,000
+bytes it got 16,384. Now the end of one direction ends only that one, which also
+mends an older fault: an answer that began after the client was done never
+arrived at all. The same review of every service turned up those that had never
+closed their own end when a client left. File sharing, mail and chat only noted
+it, and each such client kept one of the 256 places. The proxy for guests had a loss of its own kind. When the far
+side closed, it dropped what it had not passed on yet.
 
 And a port, once listened on, stayed listened on until the network was switched
 off. Telnet knew that and worked around it: switched off, it went on accepting

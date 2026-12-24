@@ -3,10 +3,14 @@
 // while is not waited for: the stack has room for a limited number of
 // connections, and would keep this one.
 
-/** How long the other end of a closed connection may take nothing of it. */
-export const LAST_WRITES_MS = 30_000;
-/** Written at a time, so that a long answer is seen to move. */
-const WRITE_BYTES = 16_384;
+/** How long the other end of a closed connection may take nothing of it. Long
+ *  enough for somebody who pauses a player or a pager. An end that is gone does
+ *  not take this long: the stack itself gives up sending to it. */
+export const LAST_WRITES_MS = 10 * 60_000;
+/** Written at a time, so that an answer is seen to move also when it is read
+ *  slowly. What the stack holds at the end (5,840 bytes) has to go in one such
+ *  time, so no other end is given up that takes 6 KB in it. */
+const WRITE_BYTES = 4096;
 
 export class LastWrites {
   readonly #writer: WritableStreamDefaultWriter<Uint8Array>;

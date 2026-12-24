@@ -594,11 +594,27 @@ export function connSurface(conn: TcpConn, lastWritesMs?: number) {
     closed = true;
     onClose?.();
   };
+  let left = false;
+  /** Close this end once all that was written is with the stack. The stack still
+   *  holds the last of it then, until the other end reads it. */
+  const leave = () => {
+    if (left) return;
+    left = true;
+    last.wait();
+    writer.close().then(
+      () => {
+        last.wait();
+      },
+      () => {},
+    );
+  };
   void (async () => {
     const reader = conn.readable.getReader();
+    let ended = false;
     try {
       for (;;) {
         const { value, done } = await reader.read();
+        ended = done;
         if (done) break;
         if (value.length)
           (onData as ((b: Uint8Array) => void) | null)?.(
@@ -607,8 +623,13 @@ export function connSurface(conn: TcpConn, lastWritesMs?: number) {
       }
     } catch {
       // peer reset — treated as close
-    } finally {
+    }
+    try {
       fireClose();
+    } finally {
+      // The other end is done sending, and may still read what was written. A
+      // service that only hears of it would leave this end open for good.
+      if (ended) leave();
     }
   })().catch((error: unknown) => {
     console.warn("vnet: connection close callback failed:", error);
@@ -639,14 +660,7 @@ export function connSurface(conn: TcpConn, lastWritesMs?: number) {
     },
     close() {
       fireClose();
-      last.wait();
-      // The stack still holds the last of it then, until the other end reads it.
-      writer.close().then(
-        () => {
-          last.wait();
-        },
-        () => {},
-      );
+      leave();
       conn.readable.cancel().catch(() => {});
     },
   };

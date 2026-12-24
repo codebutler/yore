@@ -260,8 +260,9 @@ export async function handleSocks5Connection(
     })();
 
     await Promise.race([pumpClient, upstreamClosed]);
+    // What came from upstream goes to the client first
+    await writeChain;
     closed = true;
-    await writeChain.catch(() => {});
     await closeAll();
   } catch {
     await closeAll();

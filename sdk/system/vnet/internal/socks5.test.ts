@@ -134,6 +134,21 @@ describe("SOCKS5 gateway proxy (M8.4)", () => {
     await client.close();
   });
 
+  test("hands over all that came before the other side closed", async () => {
+    const echo = makeEchoHostSocket();
+    const client = makeClientPair(() => Promise.resolve(echo.socket));
+    client.write(Uint8Array.of(0x05, 0x01, 0x00));
+    await client.readBytes(2);
+    client.write(Uint8Array.of(0x05, 0x01, 0x00, 0x01, 10, 0, 2, 1, 0, 80));
+    await client.readBytes(10);
+
+    for (let i = 0; i < 50; i++) echo.socket.onData?.(new Uint8Array(1000).fill(i));
+    echo.socket.onClose?.();
+    const received = await client.readBytes(50_000);
+    expect(received[49_999]).toBe(49);
+    await client.done;
+  });
+
   test("supports IPv4 and IPv6 (yore6) destinations even with 1-byte chunk splits", async () => {
     const dials: { host: string; port: number }[] = [];
     const v6Addr = toIpv6(IDENTITY_YORE, KEY_ALICE);

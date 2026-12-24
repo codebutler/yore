@@ -220,6 +220,59 @@ describe("a service that closes", () => {
   });
 });
 
+describe("an end that is done sending", () => {
+  const LENGTH = 100_000;
+
+  /** Closes the client's sending side while an answer is on its way, and counts
+   *  what of the answer arrives. */
+  async function countAnswer(client: TcpConn) {
+    const reader = client.readable.getReader();
+    const first = required((await reader.read()).value, "The answer has begun");
+    await client.writable.close();
+    let received = first.length;
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) return received;
+      received += value.length;
+    }
+  }
+
+  // The answer's end is heard, too: a service that was only told that the other
+  // end is done keeps no connection.
+  test("gets all of a service's answer", async () => {
+    const { client, server } = await connected();
+    const surface = connSurface(server);
+    surface.write(new Uint8Array(LENGTH));
+    expect(await countAnswer(client)).toBe(LENGTH);
+  });
+
+  test("gets all that a socket sent, closed or not", async () => {
+    for (const close of [false, true]) {
+      const { client, server } = await connected();
+      const socket = adaptByteStream(server);
+      socket.send(new Uint8Array(LENGTH));
+      if (close) socket.close();
+      expect(await countAnswer(client)).toBe(LENGTH);
+    }
+  });
+
+  test("gets an answer to what it sent last", async () => {
+    const { client, server } = await connected();
+    const surface = connSurface(server);
+    surface.onData(() => {
+      surface.write(new Uint8Array(LENGTH));
+    });
+    const writer = client.writable.getWriter();
+    void writer.write(bytes("all of it, please"));
+    void writer.close();
+    writer.releaseLock();
+    const { heard } = listen(client);
+    for (let i = 0; i < 50 && !heard.ended; i++) await soon();
+    expect(heard.data.length).toBe(LENGTH);
+    expect(heard.ended).toBe(true);
+  });
+});
+
 describe("a socket that closes", () => {
   test("lets what it sent go out first", async () => {
     const { client, server } = await connected();

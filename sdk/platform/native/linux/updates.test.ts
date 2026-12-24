@@ -11,6 +11,7 @@ import {
   programReplaced,
   readFound,
   servedPackage,
+  sized,
   serviceError,
 } from "./updates.ts";
 
@@ -92,7 +93,33 @@ test("a package can be had again with its signature only", async () => {
   // Not known is not the same as gone.
   const unsure = await servedPackage("https://x/a", server(503, 503)).catch((e: unknown) => e);
   expect(String(unsure)).toContain("503");
-  expect(await servedPackage("file:///x/a", server(200, 200))).toBeNull();
+  for (const refused of [403, 429])
+    await expect(servedPackage("https://x/a", server(refused, refused))).rejects.toThrow(
+      String(refused),
+    );
+  expect(await servedPackage("https://x/a", server(410, 403))).toBeNull();
+  await expect(servedPackage("file:///x/a", server(200, 200))).rejects.toThrow("no web server");
+});
+
+test("how much of an earlier Yore is here is said with its size, where that is known", () => {
+  const wayBack = { version: "2-1", from: "repository", older: null, size: 90 } as const;
+  const run = {
+    kind: "update",
+    phase: "downloading",
+    step: "downloading yore-desktop-2-1-aarch64",
+    done: 30,
+    total: 0,
+    packages: [],
+    question: null,
+    outcome: null,
+    error: "",
+  } as const;
+  expect(sized(run, wayBack)).toEqual({ ...run, total: 90 });
+  expect(sized(run, null)).toBe(run);
+  const others = { ...run, step: "downloading mesa-2-1-aarch64", total: 0 };
+  expect(sized(others, wayBack)).toBe(others);
+  const known = { ...run, total: 40 };
+  expect(sized(known, wayBack)).toBe(known);
 });
 
 test("a count that was overtaken does not write over what is newer", () => {

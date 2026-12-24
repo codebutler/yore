@@ -86,6 +86,9 @@ test("a run is said before what waits, its end until the user has seen it", () =
   expect(updateLook(state({ waiting, run: downloading }), true, NOW).headline).toBe("Downloading…");
   expect(progressOf(downloading)).toBe(0.5);
   expect(progressOf(run({ phase: "checking", total: 3 }))).toBeNull();
+  const unsized = run({ phase: "downloading", done: 1500 });
+  expect(updateLook(state({ run: unsized }), true, NOW).detail).not.toContain(" of ");
+  expect(progressOf(unsized)).toBeNull();
   const failed = run({ outcome: "failed", error: "no" });
   expect(updateLook(state({ waiting, run: failed }), false, NOW).headline).toBe(
     "The update failed",

@@ -199,19 +199,31 @@ const run = (command: string, args: readonly string[]) =>
     ).stdin?.end();
   });
 
+/** What a server says of a file that is not there. Any other refusal may be of
+ *  who asks, or how often. */
+const GONE: readonly number[] = [404, 410];
+
 /** Whether the package at `address` can be had with its signature, and its size;
- *  rejects when the server gave no answer to that. */
+ *  rejects when the server gave no answer to that, or cannot be asked. */
 export async function servedPackage(
   address: string,
   ask: (address: string) => Promise<Response> = (each) =>
     fetch(each, { method: "HEAD", signal: AbortSignal.timeout(ASK_MS) }),
 ): Promise<{ readonly size: number } | null> {
-  if (!/^https?:/.test(address)) return null;
+  if (!/^https?:/.test(address)) throw new Error(`${address} is on no web server`);
   const answers = await Promise.all([ask(address), ask(`${address}.sig`)]);
-  const broken = answers.find(({ status }) => status >= 500);
-  if (broken) throw new Error(`The server answered ${String(broken.status)}`);
-  if (!answers.every(({ ok }) => ok)) return null;
+  if (answers.some(({ status }) => GONE.includes(status))) return null;
+  const refused = answers.find(({ ok }) => !ok);
+  if (refused) throw new Error(`The server answered ${String(refused.status)}`);
   return { size: Number(answers[0].headers.get("content-length")) || 0 };
+}
+
+/** `run`, with the size of the earlier Yore while that is downloaded again:
+ *  pacman says none, and the look for it did. */
+export function sized(run: UpdateRun | null, wayBack: WayBack | null): UpdateRun | null {
+  if (run?.phase !== "downloading" || run.total || !wayBack?.size) return run;
+  if (!run.step.startsWith(`downloading ${YORE_PACKAGE}-${wayBack.version}-`)) return run;
+  return { ...run, done: Math.min(run.done, wayBack.size), total: wayBack.size };
 }
 
 /** Null where there is no pacman. */
@@ -248,7 +260,7 @@ export function linuxUpdates(options: {
       checkError: found?.error ?? "",
       waiting: found?.waiting ?? [],
       passedOver: past,
-      run: running,
+      run: sized(running, found?.wayBack ?? null),
       installed,
       previous,
       wayBack: found?.wayBack?.version === installed ? found.wayBack : null,

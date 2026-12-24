@@ -40,8 +40,8 @@ function runLook(run: UpdateRun, previous: string | null): UpdateLook {
   if (run.outcome === null) {
     if (run.question) return { headline: "Waiting for your answer", detail: "" };
     const far =
-      run.phase === "downloading" && run.total
-        ? `${byteSize(run.done)} of ${byteSize(run.total)}`
+      run.phase === "downloading" && (run.total || run.done)
+        ? byteSize(run.done) + (run.total ? ` of ${byteSize(run.total)}` : "")
         : run.phase === "installing" && run.total
           ? `${String(run.done)} of ${count(run.total, "package")}`
           : "";

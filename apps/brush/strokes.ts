@@ -39,10 +39,13 @@ export interface StrokeEnvelope extends BrushDraft {
 }
 
 /** What a stroke is drawn on: a picture, or the part of one that is shared. */
-type StrokeTarget = Pick<
+interface StrokeTarget extends Pick<
   CanvasDrawing,
-  "width" | "height" | "paint" | "readPixels" | "writePixels" | "decodeImage"
->;
+  "width" | "height" | "paint" | "writePixels" | "decodeImage"
+> {
+  /** Its pixels, all of them unless a part is named. */
+  readPixels(x?: number, y?: number, width?: number, height?: number): CanvasPixels;
+}
 
 export interface BoardSize {
   readonly width: number;

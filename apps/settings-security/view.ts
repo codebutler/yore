@@ -120,15 +120,9 @@ function securityView(cx: ViewCx): { root: Window } & Omit<SecurityView, "dispos
 
   // ── header band ──
   const summaryLine = computed(() => {
-    const n = perms.get().length + programs.get().length;
     const pending = profileTab.pendingCount.get();
-    const base = !n
-      ? "No saved script decisions"
-      : n === 1
-        ? "1 saved script decision"
-        : `${String(n)} saved script decisions`;
-    if (!pending) return base;
-    return `${base} · ${String(pending)} folder grant${pending === 1 ? "" : "s"} awaiting reauthorization`;
+    if (!pending) return "";
+    return `${String(pending)} imported ${pending === 1 ? "folder" : "folders"} to choose again`;
   });
 
   const header = new Box()
@@ -143,7 +137,13 @@ function securityView(cx: ViewCx): { root: Window } & Omit<SecurityView, "dispos
         .minW(0)
         .child(new Text().style("bold").size(19).letterSpacing(0.04).text("Security"))
         .child(
-          new Text().style("inline").size(13).foreground(fg(0.6)).ellipsis().bindText(summaryLine),
+          new Text()
+            .style("inline")
+            .size(13)
+            .foreground(fg(0.6))
+            .ellipsis()
+            .bindText(summaryLine)
+            .bindVisible(computed(() => summaryLine.get() !== "")),
         ),
     );
 

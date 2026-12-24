@@ -263,7 +263,8 @@ function led(on: ReadSignal<boolean>): Badge {
     );
 }
 
-/** The AppleTalk file server's line under the shared folders. */
+/** The AppleTalk file server's line under the shared folders; "" when it is
+ *  off and there is nothing to say about it. */
 export function appleTalkLine(status: AppleTalkStatus): string {
   const name = status.serverName ? `“${status.serverName}”` : "this computer";
   switch (status.state) {
@@ -280,9 +281,7 @@ export function appleTalkLine(status: AppleTalkStatus): string {
     case "unavailable":
       return `Macs on the Yore LAN: unavailable — ${status.reason ?? "no AppleTalk here"}`;
     case "off":
-      return status.reason
-        ? `Macs on the Yore LAN: off — ${status.reason}`
-        : "Macs on the Yore LAN: off";
+      return status.reason ? `Macs on the Yore LAN: off — ${status.reason}` : "";
   }
 }
 
@@ -294,7 +293,7 @@ export function appleTalkMacsLine(status: AppleTalkStatus, timeOf: (ms: number) 
   return `Connected: ${status.macs.map((m) => `${m.address} (since ${timeOf(m.since)})`).join(", ")}`;
 }
 
-/** The SMB file server's status line under the shared folders. */
+/** The SMB file server's status line under the shared folders; "" as above. */
 export function smbLine(status: SmbStatus): string {
   const name = status.serverName ? `\\\\${status.serverName}` : "this computer";
   switch (status.state) {
@@ -312,9 +311,7 @@ export function smbLine(status: SmbStatus): string {
     case "unavailable":
       return `Windows / SMB on the Yore LAN: unavailable — ${status.reason ?? "no SMB here"}`;
     case "off":
-      return status.reason
-        ? `Windows / SMB on the Yore LAN: off — ${status.reason}`
-        : "Windows / SMB on the Yore LAN: off";
+      return status.reason ? `Windows / SMB on the Yore LAN: off — ${status.reason}` : "";
   }
 }
 
@@ -747,7 +744,9 @@ export function buildSharingTabs(): SharingTabsHandle {
     }),
   );
   const macsLine = computed(() => appleTalkMacsLine(appleTalk.get(), timeText));
+  const appleTalkText = computed(() => appleTalkLine(appleTalk.get()));
   const appleTalkRow = new Box()
+    .bindVisible(computed(() => appleTalkText.get() !== ""))
     .flexNone()
     .flexRow()
     .gap(6)
@@ -759,7 +758,7 @@ export function buildSharingTabs(): SharingTabsHandle {
         .flexCol()
         .grow()
         .minW(0)
-        .child(hint("").bindText(computed(() => appleTalkLine(appleTalk.get()))))
+        .child(hint("").bindText(appleTalkText))
         .child(
           hint("")
             .bindText(macsLine)
@@ -774,7 +773,9 @@ export function buildSharingTabs(): SharingTabsHandle {
     }),
   );
   const smbConnsLine = computed(() => smbClientsLine(smb.get(), timeText));
+  const smbText = computed(() => smbLine(smb.get()));
   const smbRow = new Box()
+    .bindVisible(computed(() => smbText.get() !== ""))
     .flexNone()
     .flexRow()
     .gap(6)
@@ -786,7 +787,7 @@ export function buildSharingTabs(): SharingTabsHandle {
         .flexCol()
         .grow()
         .minW(0)
-        .child(hint("").bindText(computed(() => smbLine(smb.get()))))
+        .child(hint("").bindText(smbText))
         .child(
           hint("")
             .bindText(smbConnsLine)

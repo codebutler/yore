@@ -454,10 +454,7 @@ test("settings-security mirrors APPS metadata, loads permissions, and edits via 
     await requiredProperty(app, "show", "security show").show();
 
     await until(
-      () =>
-        desktop.windows.length === 1 &&
-        textOf(desktop.windows[0]).includes("1 saved script decision") &&
-        textOf(desktop.windows[0]).includes("Glyphs"),
+      () => desktop.windows.length === 1 && textOf(desktop.windows[0]).includes("Glyphs"),
     );
 
     // Click the "Always" Select trigger to open the floating menu overlay.
@@ -483,9 +480,7 @@ test("settings-security mirrors APPS metadata, loads permissions, and edits via 
     // Overlay disposes and permission is forgotten through permissions.set RPC.
     await until(
       () =>
-        desktop.overlays.length === 0 &&
-        !saved.has("glyphs") &&
-        textOf(win).includes("No saved script decisions"),
+        desktop.overlays.length === 0 && !saved.has("glyphs") && !textOf(win).includes("Glyphs"),
     );
     expect(saved.size).toBe(0);
   } finally {

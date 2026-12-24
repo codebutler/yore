@@ -43,12 +43,12 @@ const messageOf = (error: unknown) => (error instanceof Error ? error.message : 
 const nameOf = (path: string) => path.slice(path.lastIndexOf("/") + 1);
 const folderOf = (path: string) => path.slice(0, path.lastIndexOf("/")) || "/";
 
-/** "312 MB of 2.1 GB, and 40 MB of named versions". */
+/** "312 MB of 2.1 GB used, and 40 MB of named versions". */
 export function usageLine(usage: HistoryUsage | null): string {
   if (!usage) return "No versions";
   if (usage.files.length === 0) return "No older versions";
   const space = byteSize(usage.bytes);
-  const of = usage.limit === null ? space : `${space} of ${byteSize(usage.limit)}`;
+  const of = `${usage.limit === null ? space : `${space} of ${byteSize(usage.limit)}`} used`;
   return usage.namedBytes ? `${of}, and ${byteSize(usage.namedBytes)} of named versions` : of;
 }
 

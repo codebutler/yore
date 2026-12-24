@@ -232,8 +232,8 @@ export function create(context: AppFactoryContext) {
         pkgTitle = appTitle;
         setupTitle = appTitle;
         view.retitle(`${appTitle} Setup`);
-        const warning = (await persisted()) === true ? "" : `\n${STORAGE_WARNING}`;
-        view.showComponents("Choose Components", `${appTitle}${warning}`, request, request.appIcon);
+        const text = (await persisted()) === true ? appTitle : STORAGE_WARNING;
+        view.showComponents("Choose Components", text, request, request.appIcon);
         view.setFooter({
           back: { enabled: false },
           next: { enabled: true, label: "Install" },

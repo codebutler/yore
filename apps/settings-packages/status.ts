@@ -55,7 +55,9 @@ export function packageRowStatus(
   // Show the INSTALLED version when present (the recorded pkgVersion) so the
   // currently-downloaded build is visible — the linux channel especially.
   const installed = pkg.installedVersion ? `v${fmtVersion(pkg.installedVersion)}` : "";
-  const line = [pkg.ownerTitle, unpublished ? "" : fmtSize(pkg.bytes), status, installed]
+  // (A package no app owns has a dash for a name.)
+  const owner = pkg.ownerTitle === "—" ? "" : pkg.ownerTitle;
+  const line = [owner, unpublished ? "" : fmtSize(pkg.bytes), status, installed]
     .filter(Boolean)
     .join(" · ");
   // An unavailable package offers no button (its status line says why on

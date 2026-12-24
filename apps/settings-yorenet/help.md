@@ -143,8 +143,8 @@ it; then they may also change, move and delete what is in it.
 
 The same shared folders are offered to classic Macs running in Machines: this
 computer shows up in the Mac's **Chooser ▸ AppleShare** under its computer
-name, and each shared folder mounts on the Mac as a volume. The line under the
-folder list says whether that server is running. It starts by itself once a
+name, and each shared folder mounts on the Mac as a volume. While that server runs, a line under the
+folder list says so. It starts by itself once a
 virtual machine joins the Yore LAN (and File Sharing is on with at least one
 shared folder), and stops when either goes away.
 

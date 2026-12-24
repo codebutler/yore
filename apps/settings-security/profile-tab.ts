@@ -44,12 +44,6 @@ export interface ProfileTransferTab {
   readonly pendingCount: ReturnType<typeof computed<number>>;
 }
 
-function backendLabel(backend: ProfileMigrationStatus["homeBackend"]): string {
-  if (backend === "opfs") return "OPFS (yorefs)";
-  if (backend === "indexeddb") return "IndexedDB (yore-vfs fallback)";
-  return "Native SQLite";
-}
-
 function flushPanel(title: string): Frame {
   const panel = new Frame(title).look("panel").padX(0).padB(8).gap(6);
   panel.titleWidget?.padX(10);
@@ -218,7 +212,7 @@ export function buildProfileTransferTab(window: Window): ProfileTransferTab {
     mountNotice.set(null);
     try {
       await dismissImportedHostMount(key);
-      mountNotice.set("Imported folder grant dismissed.");
+      mountNotice.set("Folder dismissed.");
       await refresh();
     } catch (error) {
       mountError.set(error instanceof Error ? error.message : String(error));
@@ -230,15 +224,18 @@ export function buildProfileTransferTab(window: Window): ProfileTransferTab {
   // ── Profile Storage Summary Panel ──
   const summaryMeta = computed(() => {
     const s = status.get();
-    if (!s) return loading.get() ? "Inspecting profile storage…" : "Profile status unavailable.";
-    if (!s.canExport) {
-      const auth = s.authorizedHostMounts.length;
+    if (!s) return loading.get() ? "Checking…" : "Not available";
+    if (s.canReauthorizeHostMounts) {
       const pend = s.pendingHostMounts.length;
-      return `Home: ${backendLabel(s.homeBackend)} · ${String(auth)} mounted · ${String(pend)} awaiting reauthorization`;
+      const all = s.authorizedHostMounts.length + pend;
+      if (!all) return "No imported folders";
+      const folders = `${String(all)} imported ${all === 1 ? "folder" : "folders"}`;
+      return pend ? `${folders} · ${String(pend)} to choose again` : folders;
     }
-    const ownerWord = s.owners.length === 1 ? "owner" : "owners";
+    if (!s.canExport) return "Not available on this computer";
+    const ownerWord = s.owners.length === 1 ? "data store" : "data stores";
     const settingWord = s.localSettingCount === 1 ? "setting" : "settings";
-    return `Home: ${backendLabel(s.homeBackend)} · ${String(s.owners.length)} storage ${ownerWord} · ${String(s.localSettingCount)} ${settingWord}`;
+    return `${String(s.owners.length)} ${ownerWord} · ${String(s.localSettingCount)} ${settingWord}`;
   });
 
   const hostMountWarning = computed(() => {
@@ -308,7 +305,7 @@ export function buildProfileTransferTab(window: Window): ProfileTransferTab {
   const receiptHeadline = computed(() => {
     const r = receipt.get();
     if (!r) return "";
-    return `Saved ${r.filename} (${formatBytes(r.totalBytes)}) · ${backendLabel(r.homeBackend)}`;
+    return `Saved ${r.filename} (${formatBytes(r.totalBytes)})`;
   });
 
   const receiptDetail = computed(() => {
@@ -418,10 +415,7 @@ export function buildProfileTransferTab(window: Window): ProfileTransferTab {
                 .minW(0)
                 .child(new Text().style("inline").foreground(fg(0.95)).ellipsis().text(grant.name))
                 .child(
-                  new Badge()
-                    .text("Needs reauthorization")
-                    .background(warn(0.2))
-                    .foreground(warn(0.95)),
+                  new Badge().text("Not chosen yet").background(warn(0.2)).foreground(warn(0.95)),
                 ),
             )
             .child(
@@ -487,7 +481,7 @@ export function buildProfileTransferTab(window: Window): ProfileTransferTab {
     .maxH(140)
     .scrollY();
 
-  const nativeMountsPanel = flushPanel("Imported Folder Grants")
+  const nativeMountsPanel = flushPanel("Imported Folders")
     .bindVisible(computed(() => status.get()?.canReauthorizeHostMounts === true))
     .child(pendingRows)
     .child(
@@ -506,9 +500,7 @@ export function buildProfileTransferTab(window: Window): ProfileTransferTab {
         .bindText(computed(() => mountError.get() ?? ""))
         .bindVisible(computed(() => Boolean(mountError.get()))),
     )
-    .child(
-      new Text().style("bold").size(13).padX(10).foreground(fg(0.7)).text("Authorized Folders"),
-    )
+    .child(new Text().style("bold").size(13).padX(10).foreground(fg(0.7)).text("Allowed Folders"))
     .child(authorizedRows);
 
   const widget = new Box()

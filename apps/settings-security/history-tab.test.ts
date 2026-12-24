@@ -13,8 +13,8 @@ const file: HistoryFile = {
 
 test("the space says what counts to the limit, and what has a name beside it", () => {
   const usage = { bytes: 312e6, limit: 2e9, namedBytes: 40e6, files: [file] };
-  expect(usageLine(usage)).toBe("312 MB of 2 GB, and 40 MB of named versions");
-  expect(usageLine({ ...usage, limit: null, namedBytes: 0 })).toBe("312 MB");
+  expect(usageLine(usage)).toBe("312 MB of 2 GB used, and 40 MB of named versions");
+  expect(usageLine({ ...usage, limit: null, namedBytes: 0 })).toBe("312 MB used");
   expect(usageLine({ ...usage, files: [] })).toBe("No older versions");
   expect(usageLine(null)).toBe("No versions");
 });

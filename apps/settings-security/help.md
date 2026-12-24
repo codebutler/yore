@@ -1,6 +1,6 @@
 # Security
 
-Manage script permissions, see and clear the history kept of files, choose whether Find looks inside files, export a browser profile for the native desktop, and reauthorize imported host folder grants.
+Manage script permissions, see and clear the history kept of files, choose whether Find looks inside files, export a browser profile for the native desktop, and choose imported folders again.
 
 ## Permissions
 
@@ -79,4 +79,4 @@ Choose a unique passphrase of 16 to 1024 characters to encrypt your identity key
 
 The whole archive is signed with your identity, so that an import can tell that nothing in it was changed. An archive that was changed is refused. One from an older Yore has no signature, so nothing proves that it is yours: a new export brings more.
 
-A browser’s right to a folder of the computer cannot be carried to another computer. On the native desktop, imported browser folder grants (`yore-host-mounts`) appear under **Imported Folder Grants**. Choose the matching local folder to reauthorize and mount it, or dismiss it.
+A browser’s right to a folder of the computer cannot be carried to another computer. On the native desktop, those folders appear under **Imported Folders**. Choose the matching folder on this computer, or dismiss it.

@@ -1359,8 +1359,8 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
               group: (pid, title, place, covered) => {
                 made.group(pid, title, place, covered);
               },
-              raise: (pid) => {
-                made.raise(pid);
+              raise: (pid, since) => {
+                made.raise(pid, since);
               },
               run: () => {
                 surface.environment.retirement.own(openRunDialog());

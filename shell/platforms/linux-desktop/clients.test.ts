@@ -499,10 +499,10 @@ test("a program that is let forward comes with the window it asks for", async ()
   // It has no right to it by itself.
   asks(2);
   expect(forward()).toEqual([]);
-  clients.raise(7);
+  clients.raise(7, performance.now());
   expect(forward()).toEqual(["active wayland-2"]);
   // It may ask after the word, too, and no other window comes before.
-  clients.raise(7);
+  clients.raise(7, performance.now());
   asks(3);
   expect(forward()).toEqual(["active wayland-2", "active wayland-3"]);
   await Bun.sleep(700);
@@ -514,10 +514,63 @@ test("a program that is let forward comes with the window it asks for", async ()
 
 test("a program that is let forward and asks for no window comes with its last used one", async () => {
   const { clients, forward } = await severalWindows();
-  clients.raise(7);
+  clients.raise(7, performance.now());
   expect(forward()).toEqual([]);
   await Bun.sleep(700);
   expect(forward()).toEqual(["active wayland-1"]);
+});
+
+test("the leave to come forward is for one window", async () => {
+  const { clients, asks, forward, say, appear, make } = await severalWindows();
+  clients.raise(7, performance.now());
+  asks(2);
+  asks(3);
+  expect(forward()).toEqual(["active wayland-2"]);
+  // Its last used one came by itself: that was not its choice yet.
+  say({ type: "focus-requested", id: 4, earned: true });
+  clients.raise(7, performance.now());
+  await Bun.sleep(700);
+  expect(forward().slice(2)).toEqual(["active wayland-2"]);
+  appear(5, 7);
+  await make();
+  asks(3);
+  expect(forward().slice(3)).toEqual(["active wayland-5"]);
+});
+
+test("the leave to come forward ends when the user goes on elsewhere", async () => {
+  const after = async (go: (d: Awaited<ReturnType<typeof severalWindows>>) => void) => {
+    const d = await severalWindows();
+    d.clients.raise(7, performance.now());
+    await Bun.sleep(2);
+    go(d);
+    d.asks(2);
+    await Bun.sleep(700);
+    return d.forward();
+  };
+  expect(
+    await after((d) => {
+      d.pressOn(4);
+    }),
+  ).toEqual([]);
+  expect(
+    await after((d) => {
+      d.typeInto(4);
+    }),
+  ).toEqual([]);
+  // One more press on the icon it was opened with changes nothing.
+  expect(
+    await after((d) => {
+      d.clients.press(() => {});
+    }),
+  ).toEqual(["active wayland-2"]);
+  // Nor is it given for what they did before they went on.
+  const d = await severalWindows();
+  const since = performance.now();
+  await Bun.sleep(2);
+  d.pressOn(4);
+  d.clients.raise(7, since);
+  await Bun.sleep(700);
+  expect(d.forward()).toEqual([]);
 });
 
 test("what a program asked of its window meanwhile is done in the order it asked", async () => {

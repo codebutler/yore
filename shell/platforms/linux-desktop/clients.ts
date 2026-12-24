@@ -411,8 +411,9 @@ export interface LinuxClients {
   /** Whether `root` is a window of such a program. */
   asksPermission(root: WidgetId): boolean;
   /** Lets process `pid` bring a window of its own forward: the one it asks
-   *  for, or one it opens soon. Its last used one comes when it does neither. */
-  raise(pid: number): void;
+   *  for, or one it opens soon. Its last used one comes when it does neither.
+   *  Not once the user went on elsewhere, `since` it was asked for included. */
+  raise(pid: number, since: number): void;
   dispose(): void;
 }
 
@@ -449,11 +450,26 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     readonly input: number;
     readonly until: number;
   } | null = null;
-  /** The program that may bring its next window forward. */
+  /** The program that may bring its next window forward: one, and only while
+   *  the user does nothing elsewhere. */
   let granted: { readonly pid: number; readonly until: number } | null = null;
   const isGranted = (pid: number) => granted?.pid === pid && performance.now() < granted.until;
   /** Until the program brought forward last has chosen its window. */
   let choosing: ReturnType<typeof setTimeout> | undefined;
+  /** Its window comes forward by the desktop's choice, not by its own. */
+  let isGuess = false;
+  /** When the user last went on with something: with the program `pid`, or 0,
+   *  typing at the desktop itself. A press on the desktop is not that: it may
+   *  be one more on the icon whose window is slow to come. */
+  let busy = { pid: 0, at: 0 };
+  function withdraw() {
+    granted = null;
+    clearTimeout(choosing);
+  }
+  function goesOn(pid: number) {
+    busy = { pid, at: lastInput };
+    if (granted?.pid !== pid) withdraw();
+  }
   let pressed = 0;
   /** Something is dragged between programs, wherever the pointer goes:
    *  `files` it may leave here, `own` those of the desktop. */
@@ -1115,7 +1131,11 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
       if (on) {
         top.fronted = performance.now();
         delete top.wished;
-        if (byUser) turnedTo(top.id);
+        if (byUser) {
+          turnedTo(top.id);
+          goesOn(top.pid);
+        }
+        if (granted?.pid === top.pid && !isGuess) withdraw();
         // The keyboard is no use to it: the dialog has it.
         const dialog = waitsFor(top)?.win;
         if (dialog)
@@ -1744,8 +1764,10 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
         zone(top, event);
         return;
       case "focus-requested":
-        if (event.earned || isGranted(top.pid)) top.win?.activate();
-        else top.wished = performance.now();
+        if (event.earned || isGranted(top.pid)) {
+          top.win?.activate();
+          if (granted?.pid === top.pid) withdraw();
+        } else top.wished = performance.now();
         return;
       case "move":
       case "resize": {
@@ -1890,6 +1912,7 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
       asUser(route);
       const on = toplevels.get(windowOf(pressed));
       inputOf = on ? programOf(on) : 0;
+      if (on) goesOn(on.pid);
       if (keyed && pressed !== keyed && layers.get(keyed)?.asked?.keys !== "always") giveKeys(0);
       if (popups.size) server.dismissPopups(pressed);
     },
@@ -1967,7 +1990,10 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
       if (down) lastInput = performance.now();
       unheard();
       if (keyed) {
-        if (down) inputOf = 0;
+        if (down) {
+          inputOf = 0;
+          if (!repeat) goesOn(0);
+        }
         if (down && !repeat) freePointer();
         hand(true);
         return;
@@ -1975,7 +2001,11 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
       const before = mayHold;
       const to = [...toplevels.values()].find((top) => top.win && host.frameState(top.win).active);
       asUser(route);
-      if (down) inputOf = heard && to ? programOf(to) : 0;
+      if (down) {
+        inputOf = heard && to ? programOf(to) : 0;
+        // (The key that opened something may still be held.)
+        if (!repeat) goesOn(heard && to ? to.pid : 0);
+      }
       // On the bare desktop its picture hears them too.
       const its = options.bare() && wallpaper() !== undefined;
       hand(heard || its);
@@ -2056,11 +2086,11 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
           host.rootOf(top.win) === root &&
           [...permissions].some(({ pid }) => pid === top.pid),
       ),
-    raise(pid) {
-      if (pid <= 0) return;
+    raise(pid, since) {
+      if (pid <= 0 || (busy.at > since && busy.pid !== pid)) return;
       const now = performance.now();
+      withdraw();
       granted = { pid, until: now + RAISE_MS };
-      clearTimeout(choosing);
       const latest = (of: (top: Toplevel) => number) =>
         [...toplevels.values()]
           .filter((top) => top.pid === pid && top.win)
@@ -2068,11 +2098,18 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
       const wished = latest((top) => top.wished ?? 0);
       if (wished?.wished !== undefined && now - wished.wished < WISH_MS) {
         wished.win?.activate();
+        withdraw();
         return;
       }
       choosing = setTimeout(() => {
         const used = latest((top) => top.fronted ?? 0);
-        if ((used?.fronted ?? 0) < now) used?.win?.activate();
+        if ((used?.fronted ?? 0) >= now) return;
+        isGuess = true;
+        try {
+          used?.win?.activate();
+        } finally {
+          isGuess = false;
+        }
       }, CHOICE_MS);
     },
     dispose() {

@@ -189,7 +189,7 @@ export function defineUserFsConformance(
       }
     });
 
-    test("a folder that is replaced goes with all that is in it, but never with what replaces it", async () => {
+    test("a folder is replaced only while it is empty", async () => {
       const fs = createBackend();
       try {
         await fs.init();
@@ -197,24 +197,60 @@ export function defineUserFsConformance(
         const inside = await fs.write("/A/file", { type: "file", body: "old" });
         await fs.mkdir("/new");
         const next = await fs.write("/new/file", { type: "file", body: "new" });
-        await fs.move("/new", "/A", { overwrite: true });
-        expect(await fs.statById(inside.id)).toBeNull();
-        expect((await fs.statById(next.id))?.path).toBe("/A/file");
-        // One that is in the folder it would replace stays where it is.
-        await fs.mkdir("/A/A");
-        const own = await fs.write("/A/A/own", { type: "file", body: "own" });
         const codeOf = (call: Promise<unknown>) =>
           call.then(
             () => "done",
             (error: unknown) => (error as { code?: unknown }).code,
           );
-        expect(await codeOf(fs.move("/A/A", "/A", { overwrite: true }))).toBe("EINVAL");
-        const inner = requireFixture(await fs.stat("/A/A"));
-        expect(
-          await codeOf(fs.renameById(inner.id, { parentId: fs.rootId, overwrite: true })),
-        ).toBe("EINVAL");
+        const taking = requireFixture(await fs.stat("/new"));
+        expect(await codeOf(fs.move("/new", "/A", { overwrite: true }))).toBe("ENOTEMPTY");
+        expect(await codeOf(fs.renameById(taking.id, { name: "A", overwrite: true }))).toBe(
+          "ENOTEMPTY",
+        );
+        expect((await fs.statById(inside.id))?.path).toBe("/A/file");
+        expect((await fs.statById(next.id))?.path).toBe("/new/file");
+        // Nor one that holds nothing but what is to replace it.
+        await fs.move("/A/file", "/kept");
+        await fs.mkdir("/A/A");
+        const own = await fs.write("/A/A/own", { type: "file", body: "own" });
+        expect(await codeOf(fs.move("/A/A", "/A", { overwrite: true }))).toBe("ENOTEMPTY");
         expect((await fs.statById(own.id))?.path).toBe("/A/A/own");
+        await fs.remove("/A/A");
+        await fs.move("/new", "/A", { overwrite: true });
         expect((await fs.statById(next.id))?.path).toBe("/A/file");
+        expect((await fs.stat("/A"))?.id).toBe(taking.id);
+        expect((await fs.read("/kept")).body).toBe("old");
+      } finally {
+        await fs.dispose();
+      }
+    });
+
+    test("no write makes a file of a folder", async () => {
+      const fs = createBackend();
+      try {
+        await fs.init();
+        const folder = await fs.mkdir("/A");
+        const codeOf = (call: Promise<unknown>) =>
+          call.then(
+            () => "done",
+            (error: unknown) => (error as { code?: unknown }).code,
+          );
+        const file = { type: "file", body: "text" };
+        expect(await codeOf(fs.write("/A", file))).toBe("EISDIR");
+        const inside = await fs.write("/A/file", file);
+        expect(await codeOf(fs.write("/A", file))).toBe("EISDIR");
+        expect(await codeOf(fs.writeById(folder.id, file))).toBe("EISDIR");
+        expect(await codeOf(fs.patch("/A", file))).toBe("EISDIR");
+        expect(await codeOf(fs.patchById(folder.id, file))).toBe("EISDIR");
+        expect(await codeOf(fs.write("/", file))).toBe("EISDIR");
+        // What a folder says of itself is still written.
+        await fs.patchById(folder.id, { icon: "px-star" });
+        expect(await fs.stat("/A")).toMatchObject({
+          id: folder.id,
+          type: "folder",
+          icon: "px-star",
+        });
+        expect((await fs.statById(inside.id))?.path).toBe("/A/file");
       } finally {
         await fs.dispose();
       }

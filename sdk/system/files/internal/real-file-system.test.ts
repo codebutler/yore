@@ -103,6 +103,11 @@ test("named folders are the Mac's; Yore-only ones are unsupported", async () => 
   expect((await failure(() => fs.appDataFolder("../x")))?.code).toBe("EINVAL");
 });
 
+test("all of it is operations: an app's own copy of it is made of nothing else", () => {
+  const others = Object.entries(fs).filter(([, member]) => typeof member !== "function");
+  expect(others).toEqual([]);
+});
+
 test("text written is UTF-8 on disk and reads back", async () => {
   const path = `${home}/Documents/a.txt`;
   await fs.writeText(path, "hé");

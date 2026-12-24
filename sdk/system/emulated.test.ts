@@ -40,7 +40,7 @@ const releases: (() => void)[] = [];
 beforeAll(() => {
   releases.push(
     // What a Linux computer has beside the apps' data.
-    bindVfsFolders({ yoreFolders: ["/Home/.config/yore"] }),
+    bindVfsFolders({ yoreFolders: () => ["/Home/.config/yore"] }),
     permissions.setPermissionsWorkerTransport({
       loadPermissions: () =>
         Promise.resolve([...saved].map(([appId, value]) => ({ appId, value }))),

@@ -2392,7 +2392,7 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     folder,
     appDataFolder,
     appDataRoot: () => appDataRoot,
-    yoreFolders: options.yoreFolders ?? [],
+    yoreFolders: () => options.yoreFolders ?? [],
     listVersions: async (path: string) => listVersionsById(await idOf(path)),
     listVersionsById,
     readVersionById,

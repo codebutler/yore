@@ -630,10 +630,16 @@ test("settings-packages proxies packages.list/install/remove, storage persistenc
           id: "sample-disc",
           title: "Sample Disc",
           icon: "disc",
-          sizeBytes: 60_000,
-          status: installed ? "installed" : "not-installed",
-          available: true,
-          cachedBytes: installed ? 60_000 : 0,
+          kind: "iso",
+          bytes: 60_000,
+          version: "1",
+          state: installed ? "current" : "missing",
+          unavailableReason: null,
+          published: true,
+          installedVersion: installed ? "1" : null,
+          owner: null,
+          ownerTitle: "—",
+          running: false,
         },
       ]),
     "packages.install": () =>
@@ -693,8 +699,16 @@ test("settings-packages proxies packages.list/install/remove, storage persistenc
       ),
       "storage protection button",
     );
+    const storageBand = required(
+      find(win, (n) => n.childNodes.includes(keepBtn)),
+      "storage protection lines",
+    );
+    const bandHidden = () => widgetKernel(storageBand).state.layout.hidden === true;
+    await until(() => !bandHidden());
     desktop.pressWidget(keepBtn);
     await until(() => persistRequested === 1);
+    // Protected files, like all files on a real disk, leave nothing to say.
+    await until(bandHidden);
 
     // Click "Remove" to trigger parented confirmDialog + packages.remove RPC.
     const removeBtn = required(

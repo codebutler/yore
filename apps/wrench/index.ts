@@ -600,7 +600,7 @@ export function create() {
         await vfsMkdir(wrenchDocuments);
         const selectedPath = await saveFileDialog({
           title: "Save a Copy",
-          description: `Apps are read only. Choose where to save an editable copy of ${title}.`,
+          description: "Apps are read only. Edit a copy.",
           folder: wrenchDocuments,
           name: `${title}.wrench`,
           okLabel: "Save Copy",
@@ -2692,11 +2692,7 @@ export function create() {
         }
         const choice = await customDialog({
           title: "Edit and Continue",
-          body: new Text(
-            `This edit ${result.reason}.\n\nThis edit requires restarting the program.`,
-          )
-            .preWrap()
-            .maxW(420),
+          body: new Text(`Restart the program? This edit ${result.reason}.`).preWrap().maxW(420),
           okLabel: "Restart",
           cancelLabel: "Keep Editing",
           parent: entry.win,

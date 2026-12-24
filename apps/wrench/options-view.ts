@@ -78,10 +78,7 @@ export function optionsDialogBody(initial: WrenchSettings, onResetLayout: () => 
         .flexRow()
         .items("center")
         .gap(8)
-        .children([
-          new Button("Reset Layout").onClick(onResetLayout),
-          new Text("Put the panels back where they started.").foreground(fg(0.7)).size(12),
-        ]),
+        .children([new Button("Reset Layout").onClick(onResetLayout)]),
     ]);
   return { body, value: () => current };
 }

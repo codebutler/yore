@@ -60,10 +60,7 @@ export function printDialogBody(initial: PrintWhat, page: PageSetup): DialogBody
       box("Window Image", "formImage"),
       box("Code", "code"),
       box("Window As Text", "formAsText"),
-      new Text(`Page: ${pageSetupSummary(page)} (Print Setup… changes it)`)
-        .foreground(fg(0.7))
-        .size(12)
-        .mT(4),
+      new Text(`Page: ${pageSetupSummary(page)}`).foreground(fg(0.7)).size(12).mT(4),
     ]);
   return { body, value: () => current };
 }
@@ -91,13 +88,6 @@ export function printSetupBody(initial: PageSetup): DialogBody<PageSetup> {
     .flexCol()
     .gap(8)
     .minW(300)
-    .children([
-      row("Orientation", orientation),
-      row("Margins", margin),
-      new Text("Paper size is the printer's own; choose it in the print dialog.")
-        .foreground(fg(0.7))
-        .size(12)
-        .mT(4),
-    ]);
+    .children([row("Orientation", orientation), row("Margins", margin)]);
   return { body, value: () => current };
 }

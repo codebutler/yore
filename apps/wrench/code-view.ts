@@ -568,7 +568,6 @@ export function buildCodeView(store: CodeSource, opts: CodeViewOpts): CodeView {
             }),
           { labelWidth: 60 },
         ),
-        new Text("Wren method names start with a lowercase letter.").size(12).foreground(fg(0.6)),
       ]);
     const ok = await customDialog({
       title: "Add Procedure",

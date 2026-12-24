@@ -7,6 +7,7 @@ import { bindDomInputOwner } from "./input-owner.ts";
 
 import { Z_LAYERS } from "../../z-bands.ts";
 import {
+  canvasPagesChanged,
   captureWindow,
   disposeWindowHost,
   setWindowHostAlpha,
@@ -241,6 +242,8 @@ export function hostModal(
         failures.push(error);
       }
     }
+    // A page opened under the dialog is on no list above.
+    canvasPagesChanged();
     if (mode === "rollback") {
       try {
         remove();

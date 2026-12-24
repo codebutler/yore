@@ -1848,7 +1848,11 @@ export function canvasPagesChanged(): void {
 }
 
 /** Puts `frame` over the desktop's canvas and tells `shape` with each
- *  composite where `place` is seen. Returns the end of it. */
+ *  composite where `place` is seen. Returns the end of it.
+ *
+ *  Known limit: what the window itself draws over `place` (a box over a web
+ *  view, a panel that slides out) lies under the frame, which also takes the
+ *  presses there. A sheet hides the frame, and `place` is empty meanwhile. */
 export function showCanvasPage(
   frame: HTMLElement,
   place: HTMLElement,
@@ -1864,9 +1868,8 @@ export function showCanvasPage(
   };
 }
 
-/** Measured in the paint, told after it: hiding a page with an origin of its
- *  own, or making it inert, inside a canvas's paint event ends the browser's
- *  tab. */
+/** Measured in the paint, told after it. Told inside a canvas's paint event,
+ *  rolling a window up ended the browser's tab every time (Chrome 158). */
 function placeCanvasPages(layers: readonly { el: HTMLElement; alpha: number }[]) {
   if (!_canvasPages.size) return;
   if (!_canvasShapes.size) setTimeout(tellCanvasPages);
@@ -1910,7 +1913,8 @@ function canvasPageShape(
   // What the window's frame has beside its content: the corner to resize by
   // lies over the page.
   const beside = new Set(frame?.children);
-  let inert = false;
+  // A modal dialog makes the desktop inert as a whole.
+  let inert = !!_screenHost?.inert;
   for (let node: Element | null = place; node; node = parentOrHost(node, layer)) {
     inert ||= node instanceof HTMLElement && node.inert;
     beside.delete(node);

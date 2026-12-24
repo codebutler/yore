@@ -95,10 +95,15 @@ export function saveQueue<T = string>(
   const written = (file: FileBase | null | undefined) => {
     isOpen = false;
     writes++;
-    base = file ? { modifiedAt: file.modifiedAt, size: file.size } : null;
+    base = file
+      ? { modifiedAt: file.modifiedAt, size: file.size, generation: file.generation }
+      : null;
   };
   const isBase = (file: FileBase) =>
-    base !== null && file.modifiedAt === base.modifiedAt && file.size === base.size;
+    base !== null &&
+    file.modifiedAt === base.modifiedAt &&
+    file.size === base.size &&
+    file.generation === base.generation;
 
   /** Writes `content`, or does what the user says when another program has
    *  changed the file. False: the window shows the file instead. */

@@ -1020,7 +1020,16 @@ export function createVfsInstance(options: VfsInstanceOptions) {
    *  own. The actual payload (body, type, creator, icon, etc.) stays. */
   function copyFields(record: FileEntry): FileEntry {
     const payload = { ...record };
-    for (const k of ["id", "path", "parent", "parentId", "writable", "modifiedAt", "name"]) {
+    for (const k of [
+      "id",
+      "path",
+      "parent",
+      "parentId",
+      "writable",
+      "modifiedAt",
+      "generation",
+      "name",
+    ]) {
       Reflect.deleteProperty(payload, k);
     }
     return payload;

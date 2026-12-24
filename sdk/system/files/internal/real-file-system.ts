@@ -1081,9 +1081,17 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     });
   }
 
-  /** Open documents whose place another program put a file in that looks as they
-   *  did (as large, and changed at the same time), until they are read anew. */
-  const disguised = new Set<string>();
+  /** The files that other programs put in the place of open documents, as they
+   *  were then. One may look as the document did (as large, and changed at the
+   *  same time): whoever read it has its number, see `FileBase`. */
+  const successors = new Map<string, { readonly generation: number; readonly signature: string }>();
+  let generations = 0;
+
+  /** The number of the file that `stat` describes, if it is still such a one. */
+  function generationOf(id: string, stat: RealStat): number | undefined {
+    const it = successors.get(id);
+    return it?.signature === signatureOf(stat) ? it.generation : undefined;
+  }
 
   /** The names open documents have, and the places these led to when a window
    *  opened them or they got that name. */
@@ -1135,6 +1143,7 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
   function noteClosed(id: string): void {
     if (windowSessions.isOpen(id)) return;
     openedBy.delete(id);
+    successors.delete(id);
   }
 
   /** The document `id`, open in a window, is the file `stat` describes from now
@@ -1148,7 +1157,7 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     const other = idFor(stat, path);
     if (other === id) return true;
     if (windowSessions.isOpen(other)) return false;
-    const known = seen.get(id);
+    const isKnown = seen.has(id);
     const was = current.get(id) ?? inodeOfId(id);
     const record = records.byId(id) ?? (was && records.at(was.device, was.inode));
     const fields = recordOf(path, stat)?.fields ?? record?.fields ?? null;
@@ -1164,8 +1173,11 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     unclaimed.delete(path);
     unsettled.delete(id);
     rebased.delete(id);
-    if (known?.signature === signatureOf(stat)) disguised.add(id);
-    if (!known) track(id, path, stat);
+    successors.set(id, { generation: ++generations, signature: signatureOf(stat) });
+    history()?.replaced(id);
+    // (Its watchers are told, also where it looks the same.)
+    if (isKnown) seen.set(id, { path, signature: "", folder: false });
+    else track(id, path, stat);
     return true;
   }
 
@@ -1231,6 +1243,7 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
         modifiedAt: stat.modifiedAt,
         writable,
       };
+    const generation = generationOf(id, stat);
     return {
       ...stored,
       id,
@@ -1241,6 +1254,7 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
       mime: mimeForName(name),
       size: stat.size,
       modifiedAt: stat.modifiedAt,
+      ...(generation === undefined ? {} : { generation }),
       writable,
     };
   }
@@ -1574,7 +1588,7 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     }
     // A known folder's modified time moves with its children, which report
     // themselves.
-    const isSame = before.signature === signatureOf(info) && !disguised.has(id);
+    const isSame = before.signature === signatureOf(info);
     if (isSame || info.kind === "directory") return;
     seen.set(id, { path, signature: signatureOf(info), folder: false });
     dropUrl(id);
@@ -1885,7 +1899,6 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     onItsItem(async () => {
       const path = await requirePath(id);
       const info = await documentAt(id, path);
-      if (isRead) disguised.delete(id);
       return textOfItem(path, { ...info, exact: true }, most, isRead);
     });
 
@@ -2169,7 +2182,6 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
       throw error;
     }
     how.did?.();
-    if (how.id !== undefined) disguised.delete(how.id);
     const { hold } = made;
     const after = through(before, made.stat);
     unclaimed.delete(path);
@@ -2253,7 +2265,8 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     if (base?.modifiedAt === undefined || base.size === undefined) return null;
     const now = await documentAt(id, path);
     const changed = new YoreError(`${path} was changed by another program`, "ECHANGED");
-    if (disguised.has(id)) return changed;
+    const generation = generationOf(id, now);
+    if (generation !== undefined && generation !== base.generation) return changed;
     const known = `${String(base.modifiedAt)}:${String(base.size)}`;
     const moved = rebased.get(id);
     if (signatureOf(now) === (moved?.was === known ? moved.now : known)) return null;
@@ -2274,9 +2287,7 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
   ): Promise<FileEntry | null> {
     const answer = answerOf(opts);
     if (answer === "theirs" || answer === "open") {
-      const left = await keepMine(id, path, record, opts);
-      if (answer === "theirs") disguised.delete(id);
-      return left;
+      return keepMine(id, path, record, opts);
     }
     if (answer === undefined) {
       const contested = await contestedSince(opts?.base, path, id);
@@ -2318,8 +2329,7 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
   async function keepTheirs(id: string, path: string, stat: RealStat): Promise<void> {
     const past = history();
     try {
-      // (The history would take a file that looks the same for the one it has.)
-      if (past && !disguised.has(id) && (await past.keeps(path, stat))) {
+      if (past && (await past.keeps(path, stat))) {
         persistIdentity(path, stat, id);
         await past.secure(await past.moment(id, path, stat));
         return;
@@ -2680,6 +2690,9 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
         if (signatureOf(copy.was) === signatureOf(stat))
           rebased.set(id, { was: signatureOf(stat), now: signatureOf(after) });
         else changed.push(at);
+        const generation = generationOf(id, stat);
+        if (generation !== undefined)
+          successors.set(id, { generation, signature: signatureOf(after) });
         if (Object.keys(fields).length && !Object.keys(await storedFields(at, after)).length)
           await storeFields(at, after, fields as FileRecord, true);
         if (path !== from) await notifyMove(path, at, id, after);

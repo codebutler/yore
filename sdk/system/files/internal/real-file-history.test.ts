@@ -542,38 +542,61 @@ test("a document opened by a link is still the file there when a program replace
   await close();
 });
 
-test("a file that looks the same is asked about too, and stays beside what replaces it", async () => {
+/** Another program puts a file in the place of the one at `path` that is as
+ *  long, and was changed at the same time. */
+async function disguise(path: string, text: string): Promise<void> {
+  const { atime, mtime, size } = await stat(path);
+  expect(text.length).toBe(size);
+  await writeFile(`${path}.new`, text);
+  await utimes(`${path}.new`, atime, mtime);
+  await rename(`${path}.new`, path);
+}
+
+test("a file that looks the same is asked about too, and kept", async () => {
   const path = join(docs, "a.txt");
   await fs.writeText(path, "mine 1");
   const { save, close } = await showing(path);
-  const { atime, mtime } = await stat(path);
-  await writeFile(`${path}.new`, "theirs");
-  await utimes(`${path}.new`, atime, mtime);
-  await rename(`${path}.new`, path);
+  await disguise(path, "theirs");
   expect(await refusal(save("mine 2"))).toBe("ECHANGED");
   await save("mine 3", "mine");
   expect(await readFile(path, "utf8")).toBe("mine 3");
-  expect(await readFile(join(docs, "a (other version).txt"), "utf8")).toBe("theirs");
+  expect(await kept(path)).toContain("theirs");
   await save("mine 4");
+  expect(await readdir(docs)).toEqual(["a.txt"]);
   await close();
 });
 
-test("the file beside a private one is as private", async () => {
+test("who has read the file that looks the same may write it, and nobody else", async () => {
   const path = join(docs, "a.txt");
-  await fs.writeText(path, "start");
-  await chmod(path, 0o600);
-  // Too little room for versions.
-  await restart({ free: 1 });
-  const { save, close } = await showing(path);
-  await writeFile(path, "theirs");
-  expect(await refusal(save("mine 1"))).toBe("ECHANGED");
-  const modeOf = async (name: string) => (await stat(join(docs, name))).mode & 0o777;
-  expect(await modeOf("a (your version).txt")).toBe(0o600);
-  await save("mine 2", "open");
-  expect(await modeOf("a (your version).txt")).toBe(0o600);
-  await save("mine 3", "mine");
-  expect(await modeOf("a (other version).txt")).toBe(0o600);
-  expect(await modeOf("a.txt")).toBe(0o600);
+  await fs.writeText(path, "mine 1");
+  const first = await showing(path);
+  await disguise(path, "theirs");
+  // Read by others meanwhile.
+  await fs.readById(first.id);
+  await fs.readText(path);
+  const second = await showing(path);
+  expect(await refusal(first.save("mine 2"))).toBe("ECHANGED");
+  expect(await readFile(path, "utf8")).toBe("theirs");
+  await second.save("theirs, and more");
+  expect(await kept(path)).toContain("theirs");
+  await disguise(path, "their new text !");
+  expect(await refusal(second.save("again"))).toBe("ECHANGED");
+  await first.close();
+  await second.close();
+});
+
+test("putting a version back keeps what another program put there, however alike", async () => {
+  const path = join(docs, "a.txt");
+  await fs.writeText(path, "first");
+  await fs.checkpoint(path, { label: "First" });
+  await fs.writeText(path, "mine 1");
+  await fs.checkpoint(path);
+  const { id, close } = await showing(path);
+  const version = (await fs.listVersionsById(id)).find(({ label }) => label === "First");
+  await disguise(path, "theirs");
+  await fs.restoreVersionById(id, version?.vid ?? 0);
+  expect(await readFile(path, "utf8")).toBe("first");
+  expect(await kept(path)).toEqual(expect.arrayContaining(["theirs", "mine 1"]));
   await close();
 });
 
@@ -610,6 +633,25 @@ test("a window that opens a document whose place is a link by now does not make 
   expect(await refusal(fs.beginSessionById(id, { app: "text", window: late }))).toBe("ENOENT");
   expect(await refusal(save("mine"))).toBe("ENOENT");
   expect(await readFile(path, "utf8")).toBe("nobody opened this");
+  await close();
+});
+
+test("the file beside a private one is as private", async () => {
+  const path = join(docs, "a.txt");
+  await fs.writeText(path, "start");
+  await chmod(path, 0o600);
+  // Too little room for versions.
+  await restart({ free: 1 });
+  const { save, close } = await showing(path);
+  await writeFile(path, "theirs");
+  expect(await refusal(save("mine 1"))).toBe("ECHANGED");
+  const modeOf = async (name: string) => (await stat(join(docs, name))).mode & 0o777;
+  expect(await modeOf("a (your version).txt")).toBe(0o600);
+  await save("mine 2", "open");
+  expect(await modeOf("a (your version).txt")).toBe(0o600);
+  await save("mine 3", "mine");
+  expect(await modeOf("a (other version).txt")).toBe(0o600);
+  expect(await modeOf("a.txt")).toBe(0o600);
   await close();
 });
 

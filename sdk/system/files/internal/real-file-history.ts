@@ -1045,6 +1045,14 @@ export function createRealFileVersions(options: RealFileHistoryOptions): RealFil
         }),
       );
     },
+    replaced(id) {
+      enqueue(() =>
+        store.run((tx) => {
+          const known = tx.file(id);
+          if (known) tx.putFile({ ...known, signature: "" });
+        }),
+      );
+    },
     removed(ids) {
       enqueue(async () => {
         if (await store.run((tx) => tx.forget(ids))) await store.giveBack();

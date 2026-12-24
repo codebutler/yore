@@ -120,6 +120,9 @@ export interface RealFileHistory {
   moved(from: string, to: string, file?: FileMoment): void;
   /** The file `id` is at `path` now, as `stat` says. */
   carried(id: string, path: string, stat: RealStat): void;
+  /** Another program put a new file in the place of `id`, which goes on as that:
+   *  what is there now is not what was kept, however alike the two look. */
+  replaced(id: string): void;
   /** These files were deleted for good. */
   removed(ids: readonly string[]): void;
   /** The file at `path` was changed, but not by a save: by another program,

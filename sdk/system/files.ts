@@ -453,6 +453,10 @@ export interface FileBase {
   readonly modifiedAt?: number | undefined;
   /** How long it is. */
   readonly size?: number | undefined;
+  /** Which of the files that had its place it is, where another program put a
+   *  new one there while a window had it open: that one may be as long, and
+   *  changed at the same time. */
+  readonly generation?: number | undefined;
 }
 
 /** How `Files.patch` records a change. */

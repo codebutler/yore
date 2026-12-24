@@ -64,6 +64,8 @@ export interface FileRecord {
   mime?: string;
   /** Its size in bytes. */
   size?: number;
+  /** Which of the files that had its place it is (see FileBase). */
+  generation?: number;
   /** An app entry's kind ("app", "wallpaper", "saver"), or null for
    * imported files without an application kind. */
   kind?: string | null;

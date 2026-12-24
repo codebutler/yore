@@ -412,7 +412,7 @@ async function copyItem(
         // Another computer's folder may say only when a file is closed that it
         // did not take it, and the runtime does not pass that on.
         const least = Math.min(was.size, (await lstat(path)).size);
-        if ((await copy.stat()).size < least)
+        if ((await copy.stat()).size < least && !(await hasAll(copy, path, was)))
           throw new YoreError(`EIO: not all of ${path} arrived at ${to}`, "EIO");
         if (options.whole) await handleOnDisk(copy);
         await openUp(copy, was, options.whole);
@@ -426,6 +426,26 @@ async function copyItem(
 
   await copy(from, root, to);
   return copied;
+}
+
+/** Whether `copy` has as many bytes as the file at `path`, by reading both: a
+ *  file of the system says 4096 and has three, and some servers say no length. */
+async function hasAll(copy: FileHandle, path: string, was: Stats): Promise<boolean> {
+  const original = await openAsSeen(path, was);
+  try {
+    return (await bytesIn(copy)) >= (await bytesIn(original));
+  } finally {
+    await original.close();
+  }
+}
+
+async function bytesIn(file: FileHandle): Promise<number> {
+  const part = new Uint8Array(1 << 20);
+  for (let length = 0; ; ) {
+    const { bytesRead } = await file.read(part, 0, part.length, length);
+    if (!bytesRead) return length;
+    length += bytesRead;
+  }
 }
 
 /** Gives a copy the permissions of the original, and its dates when it was

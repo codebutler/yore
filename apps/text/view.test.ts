@@ -111,7 +111,10 @@ test("Text retains its editor, sandboxed preview, status, and collaboration chro
   view.handle.setPreviewToggleVisible(true);
   view.handle.setStatus({ line: 2, col: 3, words: 1, chars: 5 });
   view.handle.setShareStatus({ state: "connected", memberCount: 2 });
-  expect(preview?.state.content.webDocument).toBe("<p>hello</p>");
+  // The page, under a policy that keeps its scripts and foreign pictures out.
+  expect(preview?.state.content.webDocument).toMatch(
+    /^<meta http-equiv="Content-Security-Policy" content="script-src 'none';.*><p>hello<\/p>$/,
+  );
   expect(nodes.some((node) => node.state.content.text === "Line 2, Col 3")).toBe(true);
 
   view.handle.setPreview({

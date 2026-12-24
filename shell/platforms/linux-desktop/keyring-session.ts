@@ -178,12 +178,11 @@ export async function serveKeyring(
   };
   /** Kept for a moment, for a question that waits behind ours. */
   const keep = (password: Uint8Array) => {
-    const release = keepOutOfDumps();
+    keepOutOfDumps();
     const forget = () => {
       clearTimeout(timer);
       password.fill(0);
       opened = null;
-      release();
     };
     const timer = setTimeout(forget, JUST_NOW_MS);
     opened = { password, forget };
@@ -193,7 +192,7 @@ export async function serveKeyring(
     const keyring = await lockedAfterLogin(bus, secrets, wait);
     if (!keyring) return;
     const done = await turns();
-    const release = keepOutOfDumps();
+    keepOutOfDumps();
     try {
       const password = await askAtLogin({
         locked: async () =>
@@ -217,7 +216,6 @@ export async function serveKeyring(
       });
       if (password) keep(password);
     } finally {
-      release();
       done();
     }
   };

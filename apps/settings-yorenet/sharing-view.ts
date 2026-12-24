@@ -7,7 +7,7 @@
 // broadcasts hello + invalidates /Neighbors exactly like the retired app.
 // Model ops live in sdk/system/sharing.ts; this file is widgets + signals only.
 
-import { errorText } from "../../sdk/std/errors.ts";
+import { errorText, YoreError } from "../../sdk/std/errors.ts";
 import { signal, computed, type ReadSignal } from "../../sdk/std/signal.ts";
 import {
   Box,
@@ -28,6 +28,7 @@ import {
 } from "../../sdk/gui/toolkit.ts";
 import { folderSharing } from "../../sdk/system/folder-sharing.ts";
 import { networkFolders } from "./network-folders.ts";
+import { HIDDEN_FOLDER, shareRefusal } from "./store.ts";
 import { canOffer } from "../../sdk/system/yorenet-connection.ts";
 import { onCleanup } from "../../sdk/gui/view.ts";
 import {
@@ -52,7 +53,7 @@ import {
   shareFolder as addSharedFolder,
   unshareFolder as removeSharedFolder,
 } from "../../sdk/system/sharing.ts";
-import { openFolderDialog } from "../../sdk/system/dialog.ts";
+import { alertDialog, openFolderDialog } from "../../sdk/system/dialog.ts";
 import {
   appleTalkStatus,
   confirmMacWritesStop,
@@ -649,24 +650,31 @@ export function buildSharingTabs(): SharingTabsHandle {
     if (!picked) return;
     // Neighbors see the home folder's folders and nothing else.
     if (picked !== folder("home") && !picked.startsWith(`${folder("home")}/`)) {
-      notify("Only a folder in your home folder can be shared.");
+      await alertDialog("Only a folder in your home folder can be shared.", {
+        title: "Folder Not Shared",
+      });
       return;
     }
     // A new folder restarts the AppleShare server (Macs see the new volume
     // list only then): ask first if a Mac is copying a file here.
     if (!(await confirmMacWritesStop("Share Folder"))) return;
     if (!(await confirmSmbWritesStop("Share Folder"))) return;
-    const result = await addSharedFolder(picked);
-    if (result === "reserved") {
-      notify("Can't share " + picked + ".");
-      return;
+    const path = picked.slice(folder("home").length);
+    let refusal: string | null;
+    try {
+      const answer = await addSharedFolder(picked);
+      await refreshFolders();
+      refusal = shareRefusal(answer, path, [...folders.get(), ...silent.get()]);
+    } catch (error) {
+      console.warn("[sharing] the folder was not shared:", error);
+      // It is, or leads to, one that nobody may give away.
+      refusal =
+        error instanceof YoreError && error.code === "EACCES"
+          ? HIDDEN_FOLDER
+          : `Couldn’t share “${path.slice(path.lastIndexOf("/") + 1)}”. Try again.`;
     }
-    if (result === "duplicate") {
-      notify("Already on the list.");
-      return;
-    }
-    await refreshFolders();
-    notify(result === "added" ? `Added ${picked}.` : `Sharing ${picked} was stopped meanwhile.`);
+    if (refusal === null) notify(`Added ${picked}.`);
+    else await alertDialog(refusal, { title: "Folder Not Shared" });
   }
 
   async function removeFolder(path: string): Promise<void> {

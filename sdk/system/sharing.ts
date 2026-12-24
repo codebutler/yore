@@ -29,7 +29,7 @@ import type { Program } from "./program/internal/program.ts";
 import { checkProgramMay } from "./scripting/internal/permissions.ts";
 import { appDataFolder, folder } from "./files.ts";
 import { checkMayGive } from "./files/internal/files-binding.ts";
-import { isReservedIn, sharedPathIn } from "./sharing/internal/reserved.ts";
+import { isHiddenIn, isReservedIn, overlapOf, sharedPathIn } from "./sharing/internal/reserved.ts";
 import {
   addSharedPath,
   getIdentity,
@@ -67,7 +67,7 @@ export interface SharingOptions {
   readonly program?: Program;
 }
 
-/** Whether the folder `path`, from the root or from the home folder, may never be shared (the Trash, the Desktop, the programs' data folders, the home folder that holds them). */
+/** Whether the folder `path`, from the root or from the home folder, may never be shared (the Trash, the Desktop, a hidden folder, the programs' data folders, the home folder that holds them). */
 export function isReserved(path: string): boolean {
   return isReservedIn(path, { folder, appDataFolder });
 }
@@ -81,6 +81,18 @@ async function announce(paths: readonly string[]): Promise<void> {
   for (const path of paths) invalidate(path);
   if (announcement) await announcement;
 }
+
+/** What became of a folder that was to be shared. */
+export type ShareAnswer =
+  | "added"
+  | "reserved"
+  | "hidden"
+  | "inside"
+  | "holds"
+  | "duplicate"
+  | "unshared";
+
+const refusalOf = (path: string) => (isHiddenIn(path, { folder }) ? "hidden" : "reserved");
 
 /** This desktop's name as its neighbors see it. */
 export async function computerName(): Promise<string> {
@@ -135,7 +147,13 @@ export async function setFileSharing(on: boolean, options: SharingOptions = {}):
 }
 
 /**
- * Shares the folder `path` with neighbors: "added", "reserved" (one that may never be shared), "duplicate" or "unshared" (somebody stopped sharing it before its disk had answered).
+ * Shares the folder `path` with neighbors: "added", or why not.
+ *
+ * It is "reserved" (one that may never be shared), "hidden" (it is in a folder
+ * whose name starts with a dot, where programs keep passwords and keys),
+ * "inside" (in a folder that is shared already), "holds" (a folder in it is
+ * shared already), "duplicate", or "unshared" (somebody stopped sharing it
+ * before its disk had answered).
  *
  * `path` names a folder in the home folder, from the root (`Files.folder("pictures")`)
  * or from the home folder (`/Pictures`, as `sharedFolders` lists it).
@@ -144,20 +162,22 @@ export async function setFileSharing(on: boolean, options: SharingOptions = {}):
 export async function shareFolder(
   path: string,
   options: SharingOptions = {},
-): Promise<"added" | "reserved" | "duplicate" | "unshared"> {
+): Promise<ShareAnswer> {
   const remote = sharingWorkerTransport();
   if (remote) {
     // Both are asked here: the program does not cross to the main thread.
     await checkProgramMay(options.program, "network");
     const given = sharedPathIn(path, { folder, appDataFolder });
-    if (given === null) return "reserved";
+    if (given === null) return refusalOf(path);
     await checkMayGive(folder("home") + given);
     return remote.shareFolder(path);
   }
   const shared = sharedPathIn(path, { folder, appDataFolder });
-  if (shared === null) return "reserved";
-  const current = await getSharedPaths();
-  if (current.includes(shared) || silentPathsProp.get().includes(shared)) return "duplicate";
+  if (shared === null) return refusalOf(path);
+  const listed = [...(await getSharedPaths()), ...silentPathsProp.get()];
+  if (listed.includes(shared)) return "duplicate";
+  const overlap = overlapOf(shared, listed);
+  if (overlap) return overlap;
   await checkProgramMay(options.program, "network");
   const result = await addSharedPath(shared, () => checkMayGive(folder("home") + shared));
   if (result === "added") await announce([folder("home"), folder("desktop"), "/Neighbors"]);

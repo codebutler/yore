@@ -17,6 +17,9 @@ export interface Seen {
   /** No screen shows it, and somebody sees it all the same. */
   isInTheDark(status: SeenStatus): boolean;
   isSeen(status: SeenStatus): boolean;
+  /** Somebody looks from elsewhere, and sees what is drawn whether the screens are
+   *  on, off, or lit and without a picture yet. */
+  isWatched(): boolean;
   /** Whether a frame drawn now would be taken. */
   canDraw(status: SeenStatus): boolean;
 }
@@ -28,8 +31,8 @@ export function createSeen(options: {
   changed(): void;
 }): Seen {
   let watchers = 0;
-  const isInTheDark: Seen["isInTheDark"] = ({ hidden }) =>
-    hidden && watchers > 0 && options.inTheDark();
+  const isWatched = () => watchers > 0 && options.inTheDark();
+  const isInTheDark: Seen["isInTheDark"] = ({ hidden }) => hidden && isWatched();
   return {
     watch() {
       watchers++;
@@ -42,6 +45,7 @@ export function createSeen(options: {
         options.changed();
       };
     },
+    isWatched,
     isInTheDark,
     isSeen: (status) => !status.hidden || isInTheDark(status),
     // (In the dark no screen says when it had the last frame.)

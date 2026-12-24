@@ -9,6 +9,7 @@ import {
   realpath,
   rm,
   symlink,
+  unlink,
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -19,7 +20,13 @@ import * as files from "../../files.ts";
 import { bindFileSystem, fileOperation } from "../../files/internal/files-binding.ts";
 import { createRealFileSystem } from "../../files/internal/real-file-system.ts";
 import { Arrivals } from "./arrivals.ts";
-import { answerFiles, normalizeRemote, sanitizeEntry, type Sender } from "./host-files.ts";
+import {
+  answerFiles,
+  isVisible,
+  normalizeRemote,
+  sanitizeEntry,
+  type Sender,
+} from "./host-files.ts";
 import { MAX_LABEL, MAX_PART_BYTES } from "./protocol.ts";
 
 let home = "";
@@ -95,6 +102,68 @@ test("an entry's own icon goes with it: its two glyphs and nothing else", () => 
   expect(icon({ base: "px-note", owner: "me" })).toEqual({ base: "px-note" });
   expect(icon({ base: "px-note", inside: { secret: 1 } })).toEqual({ base: "px-note" });
   for (const none of [undefined, null, {}, { base: 3 }, 7]) expect(icon(none)).toBeUndefined();
+});
+
+test("a shared folder that is a link is not served once it leads to a hidden folder", async () => {
+  await mkdir(join(home, ".keys/Sub"), { recursive: true });
+  await writeFile(join(home, ".keys/id"), "secret");
+  await writeFile(join(home, ".keys/Sub/id"), "secret");
+  const link = join(home, "Given");
+  const shared = ["/Given"];
+  const given = async (kind: string, path: string, payload?: unknown) =>
+    (await answerFiles(kind, path, payload, shared, friend)) ?? { ok: false };
+  try {
+    await symlink("Public", link);
+    expect(await given("stat", "/Given/note.txt")).toMatchObject({ ok: true });
+    expect(await given("list", "/")).toMatchObject({ data: [{ name: "Given" }] });
+    for (const place of [".keys", ".keys/Sub", "nowhere"]) {
+      await unlink(link);
+      await symlink(place, link);
+      for (const kind of ["list", "stat"])
+        expect(await given(kind, "/Given")).toMatchObject({ ok: false, error: "ENOENT" });
+      expect(await given("read", "/Given/id")).toMatchObject({ error: "ENOENT" });
+      expect(await given("bytes", "/Given/id", { at: 0, count: 9 })).toMatchObject({
+        error: "ENOENT",
+      });
+      expect(await given("list", "/")).toMatchObject({ data: [] });
+      expect(await given("write", "/Given/new", { type: "page", body: "x" })).toMatchObject({
+        error: "EROFS",
+      });
+    }
+    expect((await readdir(join(home, ".keys"))).sort()).toEqual(["Sub", "id"]);
+  } finally {
+    await rm(link, { force: true });
+    await rm(join(home, ".keys"), { recursive: true });
+  }
+});
+
+test("a neighbor sees and gets no hidden file, by its name or by a link to it", async () => {
+  const pub = join(home, "Public");
+  await mkdir(join(pub, ".git"));
+  await writeFile(join(pub, ".git/config"), "secret");
+  await writeFile(join(pub, ".env"), "secret");
+  await symlink(".env", join(pub, "settings"));
+  await symlink(".git", join(pub, "history"));
+  try {
+    const names = ((await ask("list", "/Public")).data as { name: string }[]).map((e) => e.name);
+    expect(names.sort()).toEqual(["Sub", "note.txt", "pic.png"]);
+    for (const path of [".env", ".git", ".git/config", "settings", "history", "history/config"]) {
+      for (const kind of ["list", "stat", "read"])
+        expect(await ask(kind, `/Public/${path}`)).toMatchObject({ ok: false, error: "ENOENT" });
+      expect(await ask("bytes", `/Public/${path}`, { at: 0, count: 9 })).toMatchObject({
+        error: "ENOENT",
+      });
+      expect(isVisible(`/Public/${path}`, ["/Public"])).toBe(!path.startsWith("."));
+    }
+    // Nor do they leave one that nobody here would see.
+    expect(await ask("write", "/Public/.new", { type: "page", body: "x" })).toMatchObject({
+      error: "EROFS",
+    });
+    expect(await readdir(pub)).not.toContain(".new");
+  } finally {
+    for (const name of [".git", ".env", "settings", "history"])
+      await rm(join(pub, name), { recursive: true });
+  }
 });
 
 test("a link out of the shared folder leads nowhere", async () => {

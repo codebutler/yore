@@ -162,7 +162,7 @@ export function realShares(options: RealSharesOptions): SmbServerBackend {
     if (parsed.stream !== null)
       throw refuse(NTSTATUS.OBJECT_NAME_NOT_FOUND, "files have no streams here");
     let path = share.path;
-    let info: Stats | null = await lstat(path);
+    let info: Stats | null = await at(share, path, infoOf);
     if (!info.isDirectory()) throw refuse(NTSTATUS.OBJECT_PATH_NOT_FOUND, "the folder is gone");
     for (const part of parsed.segments) {
       if (!info) throw refuse(NTSTATUS.OBJECT_PATH_NOT_FOUND, "no such folder");

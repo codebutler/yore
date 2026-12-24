@@ -196,16 +196,16 @@ for (const [name, give] of GIVEN) {
         appDataFolder: (id: string) => `/home/ada/.local/share/yore/apps/${id}`,
         mayGive: (path: string) => {
           looked.push(path);
-          return path.includes("/.")
+          return path.endsWith("/Keys")
             ? Promise.reject(new PermissionError("no"))
             : Promise.resolve();
         },
       } as never),
     );
-    expect(await give("/home/ada/.ssh").catch((e: unknown) => e)).toBeInstanceOf(PermissionError);
+    expect(await give("/home/ada/Keys").catch((e: unknown) => e)).toBeInstanceOf(PermissionError);
     expect(realm.forwarded).toEqual([]);
     await give("/home/ada/Photos");
     expect(realm.forwarded).toEqual([name]);
-    expect(looked).toEqual(["/home/ada/.ssh", "/home/ada/Photos"]);
+    expect(looked).toEqual(["/home/ada/Keys", "/home/ada/Photos"]);
   });
 }

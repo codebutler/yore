@@ -269,7 +269,7 @@ export class EditingBuffer {
     if (
       event &&
       group?.event === event &&
-      now - group.time < TYPING_GROUP_MS &&
+      now - group.time < GROUP_MS.typing &&
       last &&
       last.ranges.length === selection.ranges.length &&
       last.ranges.every((range, index) => range.empty === selection.ranges[index]?.empty)

@@ -157,6 +157,8 @@ export interface ServiceDeps {
     onChange(fn: () => void): () => void;
   };
   vfs: VolumeVfs;
+  /** See VolumeHostOptions. */
+  mayServe?: (path: string) => Promise<boolean>;
   /** Persistent Desktop database (FPOpenDT / dt* calls 0x50–0x57). */
   desktopDb?: DesktopDb;
   /** A station worker client; throws when this host binds no workers. */
@@ -586,6 +588,7 @@ export class AppleTalkService {
     const host = new VolumeHost({
       vfs: this.#deps.vfs,
       volumes,
+      mayServe: this.#deps.mayServe,
       desktopDb: this.#deps.desktopDb,
       log: (line) => {
         dbg("volume", line);

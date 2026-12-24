@@ -20,8 +20,8 @@ class Sharing {
   static shellServing as Bool // read-only
 
   // Whether the folder `path`, from the root or from the home folder, may
-  // never be shared (the Trash, the Desktop, the programs' data folders, the
-  // home folder that holds them).
+  // never be shared (the Trash, the Desktop, a hidden folder, the programs'
+  // data folders, the home folder that holds them).
   static isReserved(path as String) as Bool
 
   // This desktop's name as its neighbors see it.
@@ -34,10 +34,8 @@ class Sharing {
   // folders.
   static setFileSharing(on as Bool)
 
-  // Shares the folder `path` with neighbors: "added", "reserved" (one that
-  // may never be shared), "duplicate" or "unshared" (somebody stopped sharing
-  // it before its disk had answered).
-  static shareFolder(path as String) as "added" or "reserved" or "duplicate" or "unshared"
+  // Shares the folder `path` with neighbors: "added", or why not.
+  static shareFolder(path as String) as "added" or "reserved" or "hidden" or "inside" or "holds" or "duplicate" or "unshared"
 
   // Stops sharing the folder `path` (its files stay).
   static unshareFolder(path as String)

@@ -54,7 +54,8 @@ import { requiredValue as checkedInvariant } from "../../../platform/required-va
 //   round-trip to Macs and never touch the VFS's own `hidden`: a file a Mac
 //   marks invisible is invisible on the Mac and an ordinary file in Filer;
 //   a Mac can neither hide a file from Yore nor reveal one Yore hides
-//   (hidden records are never listed to it).
+//   (hidden records are never listed to it). A name with a dot at its start,
+//   which programs hide a file by, is Invisible to a Mac.
 // - Desktop database: when a `DesktopDb` store is attached, serverStart sets
 //   VOLUME_FLAG.hostsDesktop and dt* calls (0x50–0x57) persist Finder icons,
 //   APPL bindings and Get Info comments keyed by VFS record id in the app
@@ -380,6 +381,7 @@ const USED_MAX_ENTRIES = 20_000;
 const FIRST_CNID = 16;
 /** Finder flags: placed by the Finder (we keep no location); invisible. */
 const HAS_BEEN_INITED = 0x0100;
+const IS_INVISIBLE = 0x4000;
 /** volumeSetInfo bitmap bits (AFP's file and directory bitmaps agree). */
 const SET_FINDER_INFO = 1 << 5;
 
@@ -493,6 +495,9 @@ export interface VolumeHostOptions {
   /** Whether the folder at this VFS path is still shared (asked at every
    *  call). Absent: the volumes are fixed for the run. */
   isShared?: (path: string) => boolean;
+  /** Whether what that folder leads to now may be given to others (asked at each
+   *  use). Absent: it always may. */
+  mayServe?: ((path: string) => Promise<boolean>) | undefined;
   /** Persistent AFP Desktop database (FPOpenDT / dt* calls 0x50–0x57). Absent:
    *  the host declines dt calls and the engine keeps an in-memory database. */
   desktopDb?: DesktopDb;
@@ -517,6 +522,7 @@ export class VolumeHost {
   readonly #limits: Limits;
   readonly #callTimeout: number;
   readonly #isShared: (path: string) => boolean;
+  readonly #mayServe: (path: string) => Promise<boolean>;
   readonly #desktopDb: DesktopDb | null;
   #queue: Promise<void> = Promise.resolve();
   /** Set by stopping()/close(): only fork calls for forks already open are taken. */
@@ -542,6 +548,7 @@ export class VolumeHost {
     };
     this.#callTimeout = options.callTimeoutMs ?? CALL_TIMEOUT_MS;
     this.#isShared = options.isShared ?? (() => true);
+    this.#mayServe = options.mayServe ?? (() => Promise.resolve(true));
     this.#desktopDb = options.desktopDb ?? null;
     this.#vfs = options.vfs;
     for (const spec of options.volumes) this.#volumes.set(spec.volumeID, new Volume(spec));
@@ -1706,6 +1713,7 @@ export class VolumeHost {
     const root = volume.spec.path;
     if (!taken && !this.#isShared(root))
       return fail(AFP.accessDenied, `${volume.spec.name} is no longer shared`);
+    if (!(await this.#mayServe(root))) return fail(AFP.objectNotFound, `${root} leads elsewhere`);
     if (write && (volume.spec.readOnly || !this.#vfs.isWritablePath(node.path)))
       return fail(AFP.accessDenied, `${node.path} is not writable`);
     let path = node.path;
@@ -1886,7 +1894,8 @@ function finderInfo(entry: FileEntry): Uint8Array {
       : null,
     entry.type ?? "",
   );
-  const flags = (typeof entry.finderFlags === "number" ? entry.finderFlags : 0) & ~HAS_BEEN_INITED;
+  const kept = (typeof entry.finderFlags === "number" ? entry.finderFlags : 0) & ~HAS_BEEN_INITED;
+  const flags = entry.name?.startsWith(".") ? kept | IS_INVISIBLE : kept;
   const out = new Uint8Array(32);
   for (let i = 0; i < 4; i++) {
     out[i] = macType.charCodeAt(i) & 0xff;

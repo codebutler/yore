@@ -65,6 +65,37 @@ export function pictureOf(rows: Rows, most: number): CanvasPixels | null {
   return { width: across, height: down, data: out };
 }
 
+/** How many pictures of one program, and of all, are under way at once. */
+const OF_ONE = 4;
+const OF_ALL = 16;
+
+/** Reads the pictures that programs send word of, as they like: one too many is
+ *  null, so none fills the desktop's memory or keeps the others waiting. */
+export function picturesAtOnce(): <T>(
+  program: string,
+  read: () => Promise<T | null>,
+) => Promise<T | null> {
+  const under = new Map<string, number>();
+  let all = 0;
+  return async (program, read) => {
+    const own = under.get(program) ?? 0;
+    if (own >= OF_ONE || all >= OF_ALL) {
+      console.warn(`[linux-desktop] ${program} shows too many pictures at once`);
+      return null;
+    }
+    under.set(program, own + 1);
+    all++;
+    try {
+      return await read();
+    } finally {
+      all--;
+      const left = (under.get(program) ?? 1) - 1;
+      if (left) under.set(program, left);
+      else under.delete(program);
+    }
+  };
+}
+
 /** SVG, which may open with a comment or an XML line. */
 const isSvg = (bytes: Uint8Array): boolean =>
   /<svg|<\?xml/i.test(new TextDecoder().decode(bytes.subarray(0, 1024)));

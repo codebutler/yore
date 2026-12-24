@@ -14,8 +14,10 @@ import { answerWords, decodeApart, FAILED, PICTURE, type ApartOptions } from "./
 const MOST_FILE_BYTES = 16 << 20;
 /** How large one is shown at most, each way (ffmpeg/picture.c). */
 const MOST_SHOWN = 1024;
+/** Of all the pictures that wait for their turn. */
+const MOST_WAITING_BYTES = 64 << 20;
 const DRAW = 5;
-const LIMIT_MS = 10_000;
+const LIMIT_MS = 5000;
 const IDLE_MS = 2000;
 
 /** The file of a picture that another program names. It names what it likes: a
@@ -50,12 +52,16 @@ export function createPictureReader(
 ): PictureReader {
   const { limitMs = LIMIT_MS, idleMs = IDLE_MS } = options;
   interface Wanted {
+    readonly bytes: Uint8Array;
     readonly size: number;
     resolve(picture: CanvasPixels): void;
     reject(error: Error): void;
   }
   let wanted: Wanted | null = null;
   let helper: ReturnType<typeof decodeApart> | null = null;
+  /** The helper has read something. */
+  let used = false;
+  let waiting = 0;
   let idle: ReturnType<typeof setTimeout> | undefined;
   let last: Promise<unknown> = Promise.resolve();
   let closed = false;
@@ -63,10 +69,27 @@ export function createPictureReader(
   const end = (error: Error) => {
     helper?.close();
     helper = null;
+    used = false;
     wanted?.reject(error);
     wanted = null;
   };
-  const start = () =>
+  const ask = ({ bytes, size }: Wanted) => {
+    helper ??= start();
+    helper.ask(DRAW, bytes.length, size);
+    helper.send(bytes);
+  };
+  const fell = (error: Error) => {
+    // It may be the picture before that broke it: a new one is asked once more.
+    const again = used ? wanted : null;
+    if (!again) {
+      end(error);
+      return;
+    }
+    helper = null;
+    used = false;
+    ask(again);
+  };
+  const start = (): ReturnType<typeof decodeApart> =>
     decodeApart(
       "pictures",
       null,
@@ -84,10 +107,11 @@ export function createPictureReader(
         const one = wanted;
         if (!one) throw new Error("The decoder says what nobody asked for");
         wanted = null;
+        used = true;
         if (what === FAILED) one.reject(new Error(answerWords(bytes)));
         else one.resolve({ width, height, data: new Uint8ClampedArray(bytes.buffer) });
       },
-      end,
+      fell,
     );
   const draw = async (bytes: Uint8Array, size: number): Promise<CanvasPixels> => {
     if (closed) throw new Error("No pictures are read any more");
@@ -95,13 +119,11 @@ export function createPictureReader(
     let limit: ReturnType<typeof setTimeout> | undefined;
     try {
       return await new Promise<CanvasPixels>((resolve, reject) => {
-        wanted = { size, resolve, reject };
+        wanted = { bytes, size, resolve, reject };
         limit = setTimeout(() => {
           end(new Error("The picture took too long"));
         }, limitMs);
-        helper ??= start();
-        helper.ask(DRAW, bytes.length, size);
-        helper.send(bytes);
+        ask(wanted);
       });
     } finally {
       clearTimeout(limit);
@@ -115,8 +137,15 @@ export function createPictureReader(
     read(bytes, size) {
       if (!bytes.length || bytes.length > MOST_FILE_BYTES)
         return Promise.reject(new Error("The picture is empty, or too large"));
+      if (waiting + bytes.length > MOST_WAITING_BYTES)
+        return Promise.reject(new Error("Too many pictures are waiting"));
+      waiting += bytes.length;
       const across = Math.min(MOST_SHOWN, Math.max(1, Math.round(size)));
-      const drawn = last.then(() => draw(bytes, across));
+      const drawn = last
+        .then(() => draw(bytes, across))
+        .finally(() => {
+          waiting -= bytes.length;
+        });
       last = drawn.catch(() => {});
       return drawn;
     },

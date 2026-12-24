@@ -11,7 +11,6 @@
 #include <string.h>
 
 #include <libavcodec/avcodec.h>
-#include <libavutil/display.h>
 #include <libswscale/swscale.h>
 
 #include "calls.h"
@@ -88,19 +87,31 @@ static uint8_t *whole(const AVFrame *frame) {
   return pixels;
 }
 
-/// How the camera was held: quarter turns, clockwise.
-static int quarter_turns(const AVFrame *frame) {
-  const AVFrameSideData *matrix = av_frame_get_side_data(frame, AV_FRAME_DATA_DISPLAYMATRIX);
-  if (!matrix || matrix->size < 9 * sizeof(int32_t)) return 0;
-  double angle = av_display_rotation_get((const int32_t *)(const void *)matrix->data);
-  return isnan(angle) ? 0 : (((int)lround(-angle / 90) % 4) + 4) % 4;
+/// How the camera was held, and whether the picture is mirrored.
+struct held {
+  int sideways;             // Its rows are shown as columns.
+  int from_right, from_end; // What is shown at the left, or at the top, comes last in it.
+};
+
+static struct held held_of(const AVFrame *frame) {
+  struct held held = {0};
+  const AVFrameSideData *side = av_frame_get_side_data(frame, AV_FRAME_DATA_DISPLAYMATRIX);
+  if (!side || side->size < 9 * sizeof(int32_t)) return held;
+  // Across is a * column + c * row, and down is b * column + d * row.
+  int32_t matrix[9];
+  memcpy(matrix, side->data, sizeof matrix);
+  int64_t a = matrix[0], b = matrix[1], c = matrix[3], d = matrix[4];
+  held.sideways = llabs(b) > llabs(a);
+  held.from_right = (held.sideways ? c : a) < 0;
+  held.from_end = (held.sideways ? b : d) < 0;
+  return held;
 }
 
-/// Turns `from` clockwise and makes it smaller: each pixel is the mean of those
-/// it stands for, by how much of each is seen.
-static uint8_t *smaller(const uint8_t *from, int wide, int high, int turns, int size, int *width,
-                        int *height) {
-  int across = turns % 2 ? high : wide, down = turns % 2 ? wide : high;
+/// Turns `from` as it was held and makes it smaller: each pixel is the mean of
+/// those it stands for, by how much of each is seen.
+static uint8_t *smaller(const uint8_t *from, int wide, int high, struct held held, int size,
+                        int *width, int *height) {
+  int across = held.sideways ? high : wide, down = held.sideways ? wide : high;
   double by = fmin(1, (double)size / (across > down ? across : down));
   *width = (int)fmax(1, (double)lround(across * by));
   *height = (int)fmax(1, (double)lround(down * by));
@@ -115,10 +126,9 @@ static uint8_t *smaller(const uint8_t *from, int wide, int high, int turns, int 
   }
   for (int row = 0; row < high; row++) {
     for (int column = 0; column < wide; column++, from += 4) {
-      int x = column, y = row;
-      if (turns == 1) x = high - 1 - row, y = column;
-      if (turns == 2) x = wide - 1 - column, y = high - 1 - row;
-      if (turns == 3) x = row, y = wide - 1 - column;
+      int x = held.sideways ? row : column, y = held.sideways ? column : row;
+      if (held.from_right) x = across - 1 - x;
+      if (held.from_end) y = down - 1 - y;
       int64_t into = (int64_t)y * *height / down * *width + (int64_t)x * *width / across;
       uint64_t *sum = sums + into * 5;
       for (int part = 0; part < 3; part++) sum[part] += (uint64_t)from[part] * from[3];
@@ -150,7 +160,7 @@ uint8_t *yore_picture(const uint8_t *data, size_t bytes, int size, int *width, i
   } else {
     uint8_t *all = whole(frame);
     if (all)
-      pixels = smaller(all, frame->width, frame->height, quarter_turns(frame), size, width, height);
+      pixels = smaller(all, frame->width, frame->height, held_of(frame), size, width, height);
     av_free(all);
     if (!pixels) failed("Show the picture", AVERROR(ENOMEM));
   }

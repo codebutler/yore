@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { pictureDecoder, pictureOf } from "./pictures.ts";
+import { pictureDecoder, pictureOf, picturesAtOnce } from "./pictures.ts";
 
 const bytes = (words: string) => new TextEncoder().encode(words);
 const refusal = (work: Promise<unknown>) =>
@@ -54,4 +54,17 @@ test("pixels are none when they are fewer than they say, or too many", () => {
   expect(rows(4, 4, 63)).toBeNull();
   expect(rows(0, 4, 64)).toBeNull();
   expect(rows(1.5, 1, 64)).toBeNull();
+});
+
+test("a program that shows many pictures at once does not keep the others waiting", async () => {
+  const limited = picturesAtOnce();
+  const ends: (() => void)[] = [];
+  const slow = () => new Promise<string>((resolve) => ends.push(() => resolve("read")));
+  const many = Array.from({ length: 5 }, () => limited("a", slow));
+  expect(await many[4]).toBeNull();
+  const other = limited("b", () => Promise.resolve("read"));
+  expect(await other).toBe("read");
+  for (const end of ends) end();
+  expect(await Promise.all(many.slice(0, 4))).toEqual(["read", "read", "read", "read"]);
+  expect(await limited("a", () => Promise.resolve("read"))).toBe("read");
 });

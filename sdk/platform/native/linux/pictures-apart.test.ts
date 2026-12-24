@@ -20,7 +20,8 @@ const refusal = (work: Promise<unknown>) =>
 
 /** A reader whose helper does what the first byte of a picture says, and says
  *  which process it is: 1 draws one pixel, 2 fails, 3 falls over, 4 is silent,
- *  5 makes a picture that is larger than was asked for. */
+ *  5 makes a picture that is larger than was asked for, 6 draws one and falls
+ *  over after it. */
 function reader(name: string, options: { limitMs?: number; idleMs?: number } = {}) {
   const file = join(folder, `${name}.js`);
   writeFileSync(
@@ -45,9 +46,10 @@ function reader(name: string, options: { limitMs?: number; idleMs?: number } = {
       const [what, length] = new Float64Array(take(32).buffer);
       const [kind] = take(length);
       if (what !== 5 || kind === 3) process.exit(1);
-      if (kind === 1) tell(2, [1, 1], new Uint8Array([pid & 255, (pid >> 8) & 255, (pid >> 16) & 255, 255]));
+      if (kind === 1 || kind === 6) tell(2, [1, 1], new Uint8Array([pid & 255, (pid >> 8) & 255, (pid >> 16) & 255, 255]));
       if (kind === 2) tell(4, [0, 0], new TextEncoder().encode("none"));
       if (kind === 5) tell(2, [9, 1], new Uint8Array(36));
+      if (kind === 6) process.exit(1);
     }`,
   );
   const made = createPictureReader({ helper: [process.execPath, file], ...options });
@@ -75,6 +77,22 @@ test("a picture that brings the helper down is the only one that is lost", async
   expect(after).not.toBe(before);
   expect(await refusal(drawn(5))).toBe("The decoder made a picture of no possible size");
   expect(await refusal(drawn(1))).toBe("");
+});
+
+test("a picture that comes after the one that broke the helper is asked for again", async () => {
+  const { drawn } = reader("breaks");
+  const [first, second] = await Promise.all([drawn(6), drawn(1)]);
+  expect(second).not.toBe(first);
+});
+
+test("no more pictures wait than there is memory for", async () => {
+  const { made, drawn } = reader("waiting", { limitMs: 300 });
+  const large = new Uint8Array(16 << 20).fill(4);
+  const all = Array.from({ length: 5 }, () => refusal(made.read(large, 8)));
+  expect(await all[4]).toBe("Too many pictures are waiting");
+  made.close();
+  await Promise.all(all);
+  expect(await refusal(drawn(1))).toBe("No pictures are read any more");
 });
 
 test("a picture that takes too long is not waited for", async () => {

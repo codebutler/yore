@@ -405,7 +405,8 @@ It reads the pictures of other programs, too: theme icons, the icon or the pictu
 that a notification names, a tray icon's (`linux/pictures-apart.ts`,
 `ffmpeg/picture.c`). They come by the dozen, so one process reads them one after
 another and ends when none was asked for in two seconds; one that brings it down,
-or takes ten seconds, is the only one that is missing. It reads PNG, JPEG, WebP,
+or takes five seconds, is the only one that is missing. A program has four under
+way at once at most, and all of them sixteen. It reads PNG, JPEG, WebP,
 GIF (the first picture) and BMP, no file larger than 16 MB and no picture larger
 than 4096 by 4096, and gives back no more pixels than are shown. Pixels that come
 over the bus have the same limit. SVG is still drawn by the desktop's own Skia, in

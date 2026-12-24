@@ -26,7 +26,7 @@ import { isPressTarget } from "./interaction-tracker.ts";
 import { prepareCopiedText, prepareCopiedRichText, preparePastedText } from "../clipboard.ts";
 import { interactionKeyIsLocal } from "../local-keys.ts";
 import type { TypographyState } from "./types.ts";
-import { SkiaDrawingSurface } from "../drawing/skia-surface.ts";
+import { SkiaDrawingSurface, pixelsWithin } from "../drawing/skia-surface.ts";
 import {
   hasLayerMutation,
   replayLayerMutations,
@@ -39,6 +39,7 @@ import {
   joinedChange,
   pictureChange,
   type CanvasChange,
+  type ChangedBox,
 } from "../drawing/picture-change.ts";
 import { heldMouseButton } from "../terminal/term-protocol.ts";
 import { continuesClickSequence, withinClickSlop } from "./click-sequence.ts";
@@ -324,6 +325,7 @@ import {
 import {
   installOutputDamageDebug,
   noteOutputDamageFrame,
+  leftBehind,
   noteCanvasCheck,
   pictureDelta,
   outputDamageDebug,
@@ -1204,6 +1206,8 @@ interface SkiaDrawingCanvas {
   stale: CanvasChange | null;
   /** What came since the last commit. */
   news: CanvasChange | null | undefined;
+  /** What `image` shows, kept for the check of its parts alone (verify). */
+  shown: DrawingPicture | null;
 }
 
 /** A worker-owned Canvas surface (see `SkiaTree.workerCanvases`). */
@@ -6689,13 +6693,21 @@ export class SkiaTree {
     drawing.image?.delete();
     drawing.image = next;
     drawing.stale = { width: across, height: down, boxes: [] };
-    if (within && outputDamageDebug().verify) this.#verifyDrawing(id, next, value);
+    const { verify } = outputDamageDebug();
+    if (within && verify) this.#verifyDrawing(id, next, value, drawing.shown, within);
+    drawing.shown = verify ? value : null;
     return next;
   }
 
-  /** Compares `drawn`, a picture whose changed part alone was drawn, with it
-   *  drawn whole. */
-  #verifyDrawing(id: WidgetId, drawn: Image, value: DrawingPicture): void {
+  /** Compares `drawn`, a picture of which `within` alone was drawn, with it drawn
+   *  whole, and what is around that with the picture there was, `before`. */
+  #verifyDrawing(
+    id: WidgetId,
+    drawn: Image,
+    value: DrawingPicture,
+    before: DrawingPicture | null,
+    within: ChangedBox,
+  ): void {
     const { kit } = this.target;
     const make = (width: number, height: number) =>
       this.target.surface.getCanvas().makeSurface({
@@ -6705,40 +6717,49 @@ export class SkiaTree {
         alphaType: kit.AlphaType.Premul,
         colorSpace: kit.ColorSpace.SRGB,
       });
-    const whole = this.#drawingSurface(value.size, value.appearance, make);
-    try {
-      replayPicture(whole.begin(value.frame), value.picture);
-      whole.flush();
-      const expected = whole.image();
+    const pixels = (image: Image): Uint8Array | null => {
+      const surface = make(image.width(), image.height());
+      if (!surface) return null;
       try {
-        const [ours, theirs] = [drawn, expected].map((image) => {
-          const surface = make(image.width(), image.height());
-          if (!surface) return null;
-          try {
-            const canvas = surface.getCanvas();
-            canvas.drawImage(image, 0, 0);
-            return canvas.readPixels(0, 0, {
-              width: image.width(),
-              height: image.height(),
-              colorType: kit.ColorType.RGBA_8888,
-              alphaType: kit.AlphaType.Premul,
-              colorSpace: kit.ColorSpace.SRGB,
-            });
-          } finally {
-            surface.dispose();
-          }
+        const canvas = surface.getCanvas();
+        canvas.drawImage(image, 0, 0);
+        const read = canvas.readPixels(0, 0, {
+          width: image.width(),
+          height: image.height(),
+          colorType: kit.ColorType.RGBA_8888,
+          alphaType: kit.AlphaType.Premul,
+          colorSpace: kit.ColorSpace.SRGB,
         });
-        if (ours && theirs)
-          noteCanvasCheck(
-            id,
-            pictureDelta(Uint8Array.from(ours), Uint8Array.from(theirs), expected.width()),
-          );
+        return read && Uint8Array.from(read);
       } finally {
-        expected.delete();
+        surface.dispose();
       }
-    } finally {
-      whole.dispose();
-    }
+    };
+    const whole = ({ frame, size, appearance, picture }: DrawingPicture): Uint8Array | null => {
+      const surface = this.#drawingSurface(size, appearance, make);
+      try {
+        replayPicture(surface.begin(frame), picture);
+        surface.flush();
+        const image = surface.image();
+        try {
+          return pixels(image);
+        } finally {
+          image.delete();
+        }
+      } finally {
+        surface.dispose();
+      }
+    };
+    const [ours, theirs, old] = [pixels(drawn), whole(value), before && whole(before)];
+    if (!ours || !theirs) return;
+    const across = drawn.width();
+    noteCanvasCheck(
+      id,
+      Math.max(
+        pictureDelta(ours, theirs, across),
+        old ? leftBehind(old, theirs, across, pixelsWithin(within, value.size.density)) : 0,
+      ),
+    );
   }
 
   /** What `after` changes where a canvas shows `before`; null: all of it. */
@@ -11341,6 +11362,7 @@ export class SkiaWidgetRenderer
             last: null,
             stale: null,
             news: undefined,
+            shown: null,
           });
           return {
             type: "canvas-drawing",

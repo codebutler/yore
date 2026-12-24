@@ -243,21 +243,24 @@ export async function runMounts(options: {
   /** A hidden name would hide it from the user, too. */
   const keep = (path: string, name: string) =>
     copyInto(folders.user.downloads, basename(path).replace(/^\.+/, "") || "File", name);
-  const unsent: KeepUnsent = async (path, name, error) => {
-    console.warn("[yore-mounts] a file was not taken:", path, String(error));
-    // Nobody would see the notice. The next start keeps it, and says so.
-    if (ended.aborted) throw new Error("the session is over");
-    const title = `“${basename(path)}” could not be put where it was to go`;
+  /** Puts it into Downloads, and tells the user where it is either way. */
+  const keepAndTell = async (path: string, name: string, title: string, what: string) => {
     try {
-      notices.show(`It is kept as ${await keep(path, name)}.`, { title, timeout: 0 });
+      notices.show(`${what} is kept as ${await keep(path, name)}.`, { title, timeout: 0 });
     } catch (why) {
       const said = why instanceof Error ? why.message : String(why);
       notices.show(
-        `Nor could it be put into Downloads (${said}). It is kept as ${name}, and Yore tries again when it starts the next time.`,
+        `${what} could not be put into Downloads (${said}). It is kept as ${name}, and Yore tries again when it starts the next time.`,
         { title, timeout: 0 },
       );
       throw why;
     }
+  };
+  const unsent: KeepUnsent = async (path, name, error) => {
+    console.warn("[yore-mounts] a file was not taken:", path, String(error));
+    // Nobody would see the notice. The next start keeps it, and says so.
+    if (ended.aborted) throw new Error("the session is over");
+    await keepAndTell(path, name, `“${basename(path)}” could not be put where it was to go`, "It");
   };
   const devices = pluggedDevices(options.usb, scratch, unsent, () => {
     void servers.lookForDevices().catch(() => {});
@@ -317,13 +320,14 @@ export async function runMounts(options: {
     if (left.length)
       void counted(
         whenOnBus(bus, "org.freedesktop.Notifications", DESKTOP_MS).then(() =>
-          keepLeft(scratch, left, async (path, name) => {
-            const kept = await keep(path, name);
-            notices.show(
-              `Yore or the computer stopped before it was. What there was of it is kept as ${kept}.`,
-              { title: `“${basename(path)}” was not sent to its server`, timeout: 0 },
-            );
-          }),
+          keepLeft(scratch, left, (path, name) =>
+            keepAndTell(
+              path,
+              name,
+              `“${basename(path)}” was not sent to its server`,
+              "Yore or the computer stopped before it was. What there was of it",
+            ),
+          ),
         ),
       ).catch((error: unknown) => {
         console.warn("[yore-mounts] unsent files wait in", scratch, String(error));

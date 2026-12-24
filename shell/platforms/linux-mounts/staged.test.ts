@@ -88,6 +88,21 @@ test("what cannot be kept waits for the next start, and the one after it", async
   expect(await nextStart()).toEqual({});
 });
 
+test("what cannot be kept at a start waits for the next, and what was kept does not", async () => {
+  const scratch = temporary();
+  for (const [name, path] of [
+    ["1", "/a"],
+    ["2", "/b"],
+  ] as const) {
+    writeFileSync(join(scratch, name), path);
+    writeFileSync(join(scratch, `${name}.unsent`), path);
+  }
+  await keepLeft(scratch, leftIn(scratch), (path) =>
+    path === "/a" ? Promise.resolve() : Promise.reject(new Error("full")),
+  );
+  expect(readdirSync(scratch).sort()).toEqual(["2", "2.unsent"]);
+});
+
 test("a kept file takes no other's name", async () => {
   const [from, folder] = [join(temporary(), "x"), temporary()];
   writeFileSync(from, "new");

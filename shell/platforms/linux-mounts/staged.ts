@@ -10,6 +10,7 @@ import { readdirSync } from "node:fs";
 import {
   copyFile,
   constants,
+  link,
   mkdir,
   open as openFile,
   readFile,
@@ -60,6 +61,9 @@ export interface ToSend {
  *  after this, unless it could not be kept. */
 export type KeepUnsent = (path: string, name: string, error: unknown) => Promise<void>;
 
+const asError = (error: unknown): Error =>
+  error instanceof Error ? error : new Error(String(error));
+
 /** Writes all of `bytes`: a disk that is nearly full takes a part. */
 export async function writeAll(file: FileHandle, bytes: Uint8Array, at: number): Promise<void> {
   for (let done = 0; done < bytes.length; ) {
@@ -69,23 +73,34 @@ export async function writeAll(file: FileHandle, bytes: Uint8Array, at: number):
   }
 }
 
-/** Copies the file `from` into `folder` as `name`, or the next name that is
- *  free there; resolves with its path. */
+/** Puts the file `from`, which nobody writes to any more, into `folder` too, as
+ *  `name` or the next name that is free there; resolves with its path. All of
+ *  it is there, or nothing. */
 export async function copyInto(folder: string, name: string, from: string): Promise<string> {
   await mkdir(folder, { recursive: true });
   const { name: stem, ext } = parse(name);
   for (let nth = 1; ; nth++) {
     const path = join(folder, nth === 1 ? name : `${stem} ${String(nth)}${ext}`);
+    // On the same disk it needs no room.
+    const isLinked = await link(from, path).then(
+      () => true,
+      () => false,
+    );
+    let file: FileHandle;
     try {
-      await copyFile(from, path, constants.COPYFILE_EXCL | constants.COPYFILE_FICLONE);
+      file = await openFile(path, isLinked ? "r" : "wx", 0o600);
     } catch (error) {
       if ((error as { code?: string }).code === "EEXIST" && nth <= 999) continue;
       throw error;
     }
-    // On the disk before the other goes.
-    const file = await openFile(path, "r");
     try {
+      if (!isLinked) await copyFile(from, path, constants.COPYFILE_FICLONE);
+      // On the disk before the other goes.
       await file.sync();
+    } catch (error) {
+      // The disk is full, say. A part of it would pass for the whole.
+      await rm(path, { force: true }).catch(() => {});
+      throw error;
     } finally {
       await file.close();
     }
@@ -99,7 +114,7 @@ const NOTE = ".unsent";
 export const leftIn = (scratch: string): readonly string[] => readdirSync(scratch);
 
 /** Hands to `keep` what `left` has that was not sent, and clears the rest away.
- *  What cannot be kept stays, for the next time. */
+ *  What cannot be kept, which `keep` tells the user, stays for the next time. */
 export async function keepLeft(
   scratch: string,
   left: readonly string[],
@@ -111,6 +126,8 @@ export async function keepLeft(
     if (!each.endsWith(NOTE) || !left.includes(file)) continue;
     try {
       await keep(await readFile(join(scratch, each), "utf8"), join(scratch, file));
+      // At once: stopped before the last one, the next start would keep it again.
+      for (const done of [file, each]) await rm(join(scratch, done), { force: true });
     } catch (error) {
       console.warn("[yore-mounts] an unsent file waits in", join(scratch, file), String(error));
       stays.add(each).add(file);
@@ -185,7 +202,12 @@ export function stageFiles(options: {
   const change = async (held: Held, work: () => Promise<void>): Promise<void> => {
     held.writing++;
     try {
-      await note(held);
+      try {
+        await note(held);
+      } catch (error) {
+        held.spoilt = asError(error);
+        throw error;
+      }
       await work();
       held.time = null;
       held.changes++;
@@ -265,7 +287,7 @@ export function stageFiles(options: {
             try {
               await writeAll(mine.file, bytes, at);
             } catch (error) {
-              mine.spoilt = error instanceof Error ? error : new Error(String(error));
+              mine.spoilt = asError(error);
               throw error;
             }
             mine.size = Math.max(mine.size ?? 0, at + bytes.length);

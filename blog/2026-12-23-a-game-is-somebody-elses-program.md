@@ -101,18 +101,34 @@ A state saved in the middle of a game is the emulator's own private notes, and
 does not. Games for the Famicom Disk System save to their disk, and that is not
 kept yet.
 
+## What running them said
+
+All of the above passed its type checks before most of it had run once. Then the
+packaged build was played in a container, each engine alone, by a check that
+crashes them, hands them hostile cartridges and lets them try, from inside,
+everything they must not be able to do. The first time, eight of its 37 lines
+failed. The box held; the faults were elsewhere.
+
+- **Doom died before its first picture.** It compares a folder with the one its
+  program is in, and nobody had told it that one.
+- **Doom played without music.** It writes every song to `/tmp` and reads it back
+  at once, and it may not write to `/tmp`. The box was right and the game was
+  quiet about it. Its temporary files are in its own folder now, where another
+  Doom does not write its song over this one's.
+- **Flash movies stood on black.** The host had set a black background, and that
+  wins over the movie's own. The browser's Flash had the same mistake.
+- **A computer without a sound card could not play at all.** The sound could not
+  be opened, and that error ended the game. It goes on in silence now.
+
+The last of these was found by accident: a container has no sound card.
+
 ## What is not known yet
 
-Most of this has been written and not yet seen. Retro's five consoles have
-played in a container, as programs without a window: five games, five right
-pictures, and each ended when it was told to. That was before the box was
-mended. Doom, WASM-4, Flash and MilkDrop have passed a type check on the
-TypeScript side, and nothing more. No engine has been seen in its app's window on
-Linux, and nobody has held a real controller.
-
-The check that will tell is written. It plays each engine alone, crashes it,
-hands it hostile cartridges, and lets it try, from inside, everything it must not
-be able to do.
+The next build passed all but one of those lines; the one was Doom's music. The
+cures for the music and for the missing sound card have not been played since.
+WASM-4, Flash and MilkDrop have not been seen in their apps' windows on Linux,
+only alone, and Doom's window has been seen as far as its first page. Nobody has
+held a real controller.
 
 ## Worth keeping
 

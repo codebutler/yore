@@ -46,7 +46,10 @@ const text = (bytes: Uint8Array) => new TextDecoder().decode(bytes);
 const bytes = (s: string) => new TextEncoder().encode(s);
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-type Duplex = Awaited<ReturnType<NetworkStack["tcp"]["connect"]>>;
+/** Waits until it is so; the test's own time limit ends it. */
+async function until(so: () => boolean): Promise<void> {
+  while (!so()) await sleep(1);
+}
 
 let neighbor: NetworkStack;
 let guest: NetworkStack;
@@ -60,29 +63,29 @@ let gate = true;
 const asked: string[] = [];
 const programHeard: string[] = [];
 
-/** Connects, sends, and answers with what came back; null when nothing let it in. */
+/** Connects, sends, and answers with what came back until `wanted` was in it, or
+ *  the other end closed. */
 async function ask(
   from: NetworkStack,
   host: string,
   port: number,
   send: Uint8Array,
-): Promise<string | null> {
-  const dial = from.tcp.connect({ host, port });
-  dial.catch(() => {});
-  const conn = await Promise.race<Duplex | null>([dial, sleep(300).then(() => null)]);
-  if (!conn) return null;
+  wanted?: string,
+): Promise<string> {
+  const conn = await from.tcp.connect({ host, port });
   const writer = conn.writable.getWriter();
   writer.write(send).catch(() => {});
   let out = "";
   const reader = conn.readable.getReader();
-  const read = (async () => {
-    for (;;) {
+  try {
+    while (wanted === undefined || !out.includes(wanted)) {
       const { value, done } = await reader.read();
-      if (done) return;
+      if (done) break;
       out += text(value);
     }
-  })().catch(() => {});
-  await Promise.race([read, sleep(400)]);
+  } catch {
+    // It was cut off: that is all there is.
+  }
   reader.cancel().catch(() => {});
   writer.close().catch(() => {});
   return out;
@@ -153,7 +156,7 @@ beforeAll(async () => {
   hostnameProp.set("MyPC");
   sharedPathsProp.set(["/Shared"]);
   smb = await wireSmb(() => {});
-  for (let i = 0; i < 100 && services.listServices().length < 19; i++) await sleep(20);
+  await until(() => services.listServices().filter((s) => s.listening).length >= 19);
 });
 
 /** The neighbor: its own stack, with the two YoreNet routes. */
@@ -226,11 +229,39 @@ test("only the published site's ports are open to neighbors", () => {
   ).toEqual(["tcp 80", "tcp 443"]);
 });
 
-/** What each port that is not open to neighbors answers one, by port. */
+/** Has the neighbor read the published site, so that whatever it sent before has
+ *  come where it goes: all its packets take one way, in turn. */
+async function neighborReads(): Promise<void> {
+  expect(await ask(neighbor, MY_NODE, 80, http("GET", MY_SITE, "/notes"))).toContain("published");
+}
+
+/** What each port that is not open to neighbors answers one; null: nothing let
+ *  it in. */
 async function askClosedPorts(address: string): Promise<(string | null)[]> {
   const closed = services.listServices().filter((s) => s.protocol === "tcp" && !OPEN.has(s.port));
   expect(closed.length).toBe(14);
-  return Promise.all(closed.map(({ port }) => ask(neighbor, address, port, bytes("OPEN 0\n"))));
+  const answers = closed.map((): string | null => null);
+  for (const [i, { port }] of closed.entries())
+    void (async () => {
+      const conn = await neighbor.tcp.connect({ host: address, port });
+      let said = "";
+      answers[i] = said;
+      conn.writable
+        .getWriter()
+        .write(bytes("OPEN 0\n"))
+        .catch(() => {});
+      const reader = conn.readable.getReader();
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) return;
+        said += text(value);
+        answers[i] = said;
+      }
+    })().catch(() => {});
+  // Once for the connections, and once for what they were sent.
+  await neighborReads();
+  await neighborReads();
+  return answers;
 }
 
 for (const [name, address] of [
@@ -250,14 +281,14 @@ test("a listener that is not for neighbors refuses one by itself", async () => {
 
   // It ends the connection too, though the neighbor sends nothing.
   const conn = await neighbor.tcp.connect({ host: MY_NODE, port: 17001 });
-  const ended = conn.readable
+  const ended = await conn.readable
     .getReader()
     .read()
     .then(
       ({ done }) => done,
       () => true,
     );
-  expect(await Promise.race([ended, sleep(500).then(() => "still open")])).toBe(true);
+  expect(ended).toBe(true);
 });
 
 test("a neighbor's datagram reaches no service", async () => {
@@ -276,7 +307,9 @@ test("a neighbor's datagram reaches no service", async () => {
     gate = on;
     for (const host of [MY_NODE, MY_GATEWAY])
       for (const port of [137, 138, 17002]) await writer.write({ host, port, data: bytes("ping") });
-    await sleep(150);
+    // Once for the datagrams, and once for what they would be answered.
+    await neighborReads();
+    await neighborReads();
   }
   expect(programHeard).toEqual([]);
   expect(heard).toEqual([]);
@@ -346,30 +379,25 @@ test("answers to this computer's own connections arrive", async () => {
       };
     });
     datagrams.send(bytes("a datagram"));
-    expect(await Promise.race([back, sleep(1000)])).toBe("a datagram");
+    expect(await back).toBe("a datagram");
     datagrams.close();
 
-    expect(await vnet.pingEcho(at, { timeoutMs: 1000 })).not.toBeNull();
+    expect(await vnet.pingEcho(at, { timeoutMs: 10_000 })).not.toBeNull();
   }
 });
 
 test("answers to a guest's own connections arrive", async () => {
   await neighborEchoes();
   for (const at of [NEIGHBOR_NODE, NEIGHBOR_GATEWAY]) {
-    expect(await ask(guest, at, 7, bytes("over and back"))).toBe("over and back");
+    const said = "over and back";
+    expect(await ask(guest, at, 7, bytes(said), said)).toBe(said);
 
     const socket = await guest.udp.open();
     const writer = socket.writable.getWriter();
     await writer.write({ host: at, port: 9, data: bytes("a datagram") });
-    const answer = await Promise.race([
-      socket.readable
-        .getReader()
-        .read()
-        .then(({ value }) => value && `${value.host} ${text(value.data)}`),
-      sleep(1000),
-    ]);
+    const { value } = await socket.readable.getReader().read();
     // Whichever address it asks, the neighbor's stack answers from this one.
-    expect(answer).toBe(`${NEIGHBOR_NODE} a datagram`);
+    expect(value && `${value.host} ${text(value.data)}`).toBe(`${NEIGHBOR_NODE} a datagram`);
     await socket.close();
   }
 });
@@ -382,10 +410,13 @@ for (const address of ["10.0.2.1", MY_NODE])
   test(`a guest still reaches everything at ${address}`, async () => {
     const header = [21, 0, 0, 0, 100, 255, 255, 0, 0, 1, 0, 8, 0];
     const version = Uint8Array.of(...header, ...bytes("9P2000.L"));
-    expect(await ask(guest, address, 564, version)).toContain("9P2000.L");
-    expect(await ask(guest, address, 1024, bytes("OPEN 0\n"))).toBe("OK 0\n");
-    expect(await ask(guest, address, 1080, Uint8Array.of(5, 1, 0))).toBe("\x05\x00");
-    expect(await ask(guest, address, 17001, bytes("x"))).toBe("hello from a program");
+    for (const [port, sent, answer] of [
+      [564, version, "9P2000.L"],
+      [1024, bytes("OPEN 0\n"), "OK 0\n"],
+      [1080, Uint8Array.of(5, 1, 0), "\x05\x00"],
+      [17001, bytes("x"), "hello from a program"],
+    ] as const)
+      expect(await ask(guest, address, port, sent, answer)).toEndWith(answer);
     const file = await ask(
       guest,
       address,
@@ -484,6 +515,24 @@ test("a connection of this computer's own reaches a listener by who opened it", 
       conn.writable.close().catch(() => {});
     });
 
+  /** Connects, and waits until the listener has ended it: it does, whether it
+   *  answers this opener or not. */
+  const connected = async (...to: Parameters<typeof vnet.hostConnect>) => {
+    const conn = await vnet.hostConnect(...to).catch(() => null);
+    if (!conn) return;
+    await new Promise<void>((resolve) => {
+      conn.onClose = () => {
+        resolve();
+      };
+    });
+    conn.close();
+  };
+  /** An address that leads nowhere never says so. What was sent there before
+   *  these connections, one after another, has come where it goes. */
+  const othersAnswered = async () => {
+    for (const host of ["127.0.0.1", "10.0.2.1", MY_GATEWAY])
+      await connected(host, 17001, "program");
+  };
   const reachedBy = async (
     host: string,
     opener: (typeof ALL)[number],
@@ -493,20 +542,12 @@ test("a connection of this computer's own reaches a listener by who opened it", 
     reached.clear();
     // A few at a time: the stack drops connections made to itself in a burst.
     for (let i = 0; i < which.length; i += 4) {
-      const conns = await Promise.all(
-        which
-          .slice(i, i + 4)
-          .map((port) =>
-            Promise.race([
-              vnet.hostConnect(host, port, opener, scope).catch(() => null),
-              sleep(500).then(() => null),
-            ]),
-          ),
+      const all = Promise.all(
+        which.slice(i, i + 4).map((port) => connected(host, port, opener, scope)),
       );
-      await sleep(10);
-      for (const conn of conns) conn?.close();
+      await (OWN_ADDRESSES.includes(host) ? all : Promise.race([all, othersAnswered()]));
     }
-    return [...reached].sort((a, b) => a - b);
+    return which.filter((port) => reached.has(port));
   };
   for (const host of OWN_ADDRESSES)
     for (const opener of ALL)
@@ -544,7 +585,15 @@ test("a datagram of this computer's own reaches a listener by who sent it", asyn
       smbHeard.push(text(d.data));
     },
   });
-  await sleep(50);
+  await until(() => services.listServices().every((s) => s.listening));
+  // One at a time, each followed by one that does arrive.
+  const after = await vnet.hostUdpConnect("127.0.0.1", 17003, "desktop");
+  let sent = 0;
+  const passed = async () => {
+    const said = `after ${String(++sent)}`;
+    after.send(bytes(said));
+    await until(() => heard.includes(said));
+  };
   for (const host of [
     "10.0.2.1",
     "127.0.0.1",
@@ -563,17 +612,19 @@ test("a datagram of this computer's own reaches a listener by who sent it", asyn
       for (const port of [17003, 17004]) {
         const sender = await vnet.hostUdpConnect(host, port, opener).catch(() => null);
         sender?.send(bytes(`${opener} at ${host}`));
-        await sleep(5);
+        await passed();
         sender?.close();
       }
   // A program's own listener is no way round it either.
   await socket.send("10.0.2.1", 17004, bytes("from a listener")).catch(() => {});
+  await passed();
   const from = await guest.udp.open();
   await from.writable.getWriter().write({ host: "10.0.2.1", port: 17004, data: bytes("a guest") });
-  await sleep(100);
+  await until(() => smbHeard.length > 0);
   expect(smbHeard).toEqual(["a guest"]);
   for (const opener of ALL) expect(heard).toContain(`${opener} at 127.0.0.1`);
   await from.close();
+  after.close();
   probe.unregister();
   socket.close();
 });

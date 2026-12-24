@@ -44,6 +44,7 @@ import { firstDeliveredRelay, probeRelayDelivery } from "./relay-probe.ts";
 import { createRelayAnswers } from "./relay-answers.ts";
 import { countRelaysWith } from "./relay-count.ts";
 import { createRelayObserver, type RelaySocket } from "./relay-observer.ts";
+import { notOnline } from "./not-online.ts";
 import { yoreNetWorkerTransport } from "./transport.ts";
 
 // ── State ───────────────────────────────────────────────────────────────
@@ -239,7 +240,7 @@ export function getLastError(): ConnectError | null {
 }
 
 export function getTrystero() {
-  if (!trysteroMod) throw new Error("network: not online — call ensureOnline() first");
+  if (!trysteroMod) throw notOnline();
   return (trysteroProxy ||= makeTrysteroProxy(trysteroMod));
 }
 
@@ -366,7 +367,7 @@ function instrumentedJoinRoom(...args: JoinRoomArgs) {
   // the Internals app's Network tab can label connections + messages.
   const roomId = typeof args[1] === "string" ? args[1] : "(unknown)";
   const mod = trysteroMod;
-  if (!mod) throw new Error("network: not online — call ensureOnline() first");
+  if (!mod) throw notOnline();
   discoveryDebug("room-join", {
     appId: (args[0] as { appId?: unknown } | null | undefined)?.appId,
     roomId,

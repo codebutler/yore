@@ -2,21 +2,22 @@
 
 import { getState, networkState } from "../../yorenet.ts";
 import { registerService, notifyServicesChanged } from "../../apps.ts";
-import { listShares, inviteUrlFor, readOnlyInviteUrlFor, shareRoleOf } from "./store.ts";
+import { inviteUrlFor } from "./store.ts";
 import {
   createShare,
   joinShareFromDevice,
   setShareOfflineRelay,
   setSharePaused,
 } from "./shares.ts";
-import { agreeToList, answerStop, startAllSessions, stopAllSessions } from "./engine.ts";
+import {
+  agreeToList,
+  answerStop,
+  refreshPublishedShares,
+  startAllSessions,
+  stopAllSessions,
+} from "./engine.ts";
 import { startDeviceRoster, stopDeviceRoster } from "./device-roster.ts";
 import * as status from "./status.ts";
-
-async function refreshEnabled(): Promise<void> {
-  const shares = await listShares();
-  status.setEnabled(shares.length > 0);
-}
 
 let booted = false;
 let _unsubNetwork: (() => unknown) | null = null;
@@ -74,7 +75,6 @@ export async function startSync(): Promise<void> {
           console.warn("[folder-sync] device roster start failed:", e);
         }),
       ])
-        .then(() => refreshEnabled())
         .catch((e: unknown) => {
           console.warn("[folder-sync] start sessions failed:", e);
         })
@@ -84,7 +84,8 @@ export async function startSync(): Promise<void> {
     }
     if (prev === "online" && next !== "online") {
       Promise.all([stopAllSessions(), stopDeviceRoster()])
-        .then(() => refreshEnabled())
+        // They stay the shares there are, and go on when it is back.
+        .then(() => refreshPublishedShares())
         .catch(() => {})
         .finally(() => {
           servicesChanged();
@@ -93,29 +94,13 @@ export async function startSync(): Promise<void> {
   });
 
   // Show tray if shares exist even while offline.
-  const shares = await listShares();
-  status.setEnabled(shares.length > 0);
-  status.setShares(
-    shares.map((s) => ({
-      id: s.id,
-      name: s.name,
-      localRoot: s.localRoot,
-      inviteUrl: inviteUrlFor(s),
-      readOnlyInviteUrl: readOnlyInviteUrlFor(s),
-      role: shareRoleOf(s),
-      peers: [],
-      lastSyncAt: s.lastSyncAt,
-      paused: !!s.paused,
-      offlineRelay: !!s.offlineRelay,
-      ignoreRuleCount: 0,
-    })),
-  );
+  await refreshPublishedShares();
 
   if (getState() === "online") {
     await startDeviceRoster().catch((e: unknown) => {
       console.warn("[folder-sync] device roster start failed:", e);
     });
-    if (shares.length) {
+    if (status.getSnapshot().enabled) {
       await startAllSessions();
       servicesChanged();
     }

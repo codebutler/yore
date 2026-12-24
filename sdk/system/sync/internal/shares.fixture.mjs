@@ -36,7 +36,10 @@ await mock.module("../../files.ts", () => ({
     ),
 }));
 await mock.module("../../files/policy.ts", () => ({ folderPolicyForPath: () => ({ sync: true }) }));
-await mock.module("../../yorenet.ts", () => ({ ensureOnline: () => Promise.resolve() }));
+await mock.module("../../yorenet.ts", () => ({
+  ensureOnline: () => Promise.resolve(),
+  getState: () => "online",
+}));
 /** @type {Map<string, string>} The shares being synced, and where. */
 const syncing = new Map();
 await mock.module("./engine.ts", () => ({
@@ -46,6 +49,7 @@ await mock.module("./engine.ts", () => ({
     const share = await loadShare(id);
     if (share) syncing.set(id, share.localRoot);
   },
+  refreshPublishedShares: () => Promise.resolve(),
   // What it noted last is stored as it ends.
   /** @param {string} id */
   async stopSession(id) {

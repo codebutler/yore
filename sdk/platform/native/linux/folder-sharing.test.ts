@@ -59,7 +59,7 @@ test("refused leave to switch it on leaves it off; to switch it off, off all the
   expect(sharing.read().network).toBe(false);
 });
 
-test("two users of one computer do not share at one port", async () => {
+test("two users of one computer do not share at one port", () => {
   const other = "/etc/systemd/system/yore-share@1001.socket";
   const { sharing } = host((member) =>
     member === "ListUnitFilesByPatterns" ? [[[other, "enabled"]]] : [[]],

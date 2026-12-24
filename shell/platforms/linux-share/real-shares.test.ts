@@ -116,7 +116,7 @@ test("one who knows the password reads and changes the real files", async () => 
   await session.close();
 });
 
-test("a wrong password, a guest and somebody unknown stay out", async () => {
+test("a wrong password, a guest and somebody unknown stay out", () => {
   expect(enter({ ...ADA, password: "wrong" })).rejects.toThrow();
   expect(enter({ ...ADA, user: "Bob" })).rejects.toThrow();
   expect(enter({ kind: "guest" })).rejects.toThrow();

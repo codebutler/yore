@@ -269,8 +269,12 @@ export const nativeBackend: Backend = {
           lastText = text;
           lifetime.own(writeSystemClipboardRaw(text));
         },
-        monitor: (bytes) => monitor.deliver(bytes),
-        helper: (bytes) => helper.deliver(bytes),
+        monitor: (bytes) => {
+          monitor.deliver(bytes);
+        },
+        helper: (bytes) => {
+          helper.deliver(bytes);
+        },
         ended(error) {
           over = error === null ? { reason: "shut down" } : { reason: error, error: true };
           onPowerOff?.(over);
@@ -303,7 +307,9 @@ export const nativeBackend: Backend = {
     const handle: VmHandle = {
       display: screen,
       devices,
-      onActivity: (cb) => activity.onActivity(cb),
+      onActivity: (cb) => {
+        activity.onActivity(cb);
+      },
       onPowerOff(cb) {
         onPowerOff = cb;
         if (over) cb(over);

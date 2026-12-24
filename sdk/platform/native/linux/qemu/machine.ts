@@ -286,7 +286,7 @@ async function startMachine(
   const finished = gone.then((status) => {
     const error = new Error(said.trim() || `QEMU ended with ${String(status)}`);
     over = true;
-    for (const role of [...theirs.keys()]) handOver(role);
+    for (const role of theirs.keys()) handOver(role);
     // The thread that listens ends with its sockets, and says so.
     for (const file of ours.values()) hangUp(file);
     control.close(error);

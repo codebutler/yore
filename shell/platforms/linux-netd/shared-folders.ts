@@ -42,10 +42,17 @@ export function describeSharing(
   };
 }
 
-/** One that was killed left what it shared, and the file server goes by it. */
-export const shareNothing = (runtime: string): void => {
+/** Withdraws what one that was killed left shared: the file server goes by it.
+ *  False while another runs, whose folders these are. */
+export async function withdrawShares(
+  runtime: string,
+  another: () => Promise<boolean>,
+): Promise<boolean> {
+  // When nobody can say, nothing stays shared.
+  if (await another().catch(() => false)) return false;
   writePrivately(descriptionFile(runtime), NOTHING_SHARED);
-};
+  return true;
+}
 
 /** Keeps `$XDG_RUNTIME_DIR/yore/sharing.json` as things are; nothing is shared
  *  once it stops. */

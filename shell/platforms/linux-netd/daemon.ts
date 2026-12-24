@@ -31,8 +31,9 @@ import {
   readPresence,
   type Presence,
 } from "../../../sdk/platform/native/linux/user-presence.ts";
+import { isOnBus } from "../../../sdk/platform/native/linux/desktop-bus.ts";
 import { goesOnAway } from "../../../sdk/platform/native/linux/yorenet-away.ts";
-import { serveYoreNet } from "../../../sdk/platform/native/linux/yorenet-bus.ts";
+import { serveYoreNet, YORENET_BUS_NAME } from "../../../sdk/platform/native/linux/yorenet-bus.ts";
 import { createFileBlobs } from "../../../sdk/platform/native/real-file-blobs.ts";
 import { bunRenameNew } from "../../../sdk/platform/native/real-file-rename.ts";
 import { bunRealFileOperations } from "../../../sdk/platform/native/real-files.ts";
@@ -71,7 +72,7 @@ import { followOtherProcesses, openSharedYoreStore } from "../macos-app/shared-s
 import { bindSeam } from "../seams.ts";
 import { startSyncService } from "./sync.ts";
 import { startRemoteDesktop } from "./remote-desktop.ts";
-import { publishSharing, shareNothing } from "./shared-folders.ts";
+import { publishSharing, withdrawShares } from "./shared-folders.ts";
 import { startAgain } from "./starting-again.ts";
 import { neighborFolders, neighborsVolume, type NeighborFiles } from "./volume.ts";
 
@@ -224,6 +225,8 @@ export function dutyOf(now: {
 type DaemonEnd = "told" | "again" | "nothing";
 const END_STATUS: Readonly<Record<DaemonEnd, number>> = { told: 0, again: 75, nothing: 76 };
 
+const ANOTHER_RUNS = "Another yore-netd runs in this session";
+
 /** Runs until `ended` aborts, or the user comes or goes. */
 export async function runYoreNetDaemon(options: {
   readonly folders: XdgFolders;
@@ -240,8 +243,19 @@ export async function runYoreNetDaemon(options: {
   const own = linuxYoreFolders(folders);
   const releases: (() => void | Promise<void>)[] = [];
   const push = (release: () => void | Promise<void>) => releases.push(release);
-  if (folders.runtime) shareNothing(folders.runtime);
   try {
+    // One that is started by hand beside the session's ends here, before it
+    // clears anything away.
+    const connected = connectDBus(sessionBusAddress());
+    const another = async () => isOnBus(await connected, YORENET_BUS_NAME);
+    const alone = folders.runtime
+      ? await withdrawShares(folders.runtime, another)
+      : !(await another());
+    const bus = await connected;
+    push(() => {
+      bus.close();
+    });
+    if (!alone) throw new Error(ANOTHER_RUNS);
     const store = openSharedYoreStore(own.appData, bunSqliteFileHost, own.settings);
     push(() => {
       store.dispose();
@@ -254,10 +268,6 @@ export async function runYoreNetDaemon(options: {
     const system = connectDBus(systemBusAddress());
     const login = await system.catch(() => null);
     const uid = process.getuid?.() ?? -1;
-    const bus = await connectDBus(sessionBusAddress());
-    push(() => {
-      bus.close();
-    });
     const presence = login ? await readPresence(login, uid) : "unknown";
     const duty = dutyOf({
       away: options.away,
@@ -307,8 +317,7 @@ export async function runYoreNetDaemon(options: {
     push(bindSeam("bindNetworkHost", () => bindNetworkHost(linuxNetwork(peerConnection))));
     push(bindSeam("bindPeerConnectionProvider", () => bindPeerConnectionProvider(peerConnection)));
 
-    // Before anything of an earlier run is cleared away: one that is started by
-    // hand beside the session's ends here.
+    // Of two that were started at once, one ends here.
     const connecting = Promise.withResolvers<ReturnType<typeof stayConnected>>();
     const served = await serveYoreNet(bus, {
       read: () => {
@@ -326,7 +335,7 @@ export async function runYoreNetDaemon(options: {
       connect: async () => (await connecting.promise).connect(),
       disconnect: async () => (await connecting.promise).disconnect(),
     });
-    if (!served) throw new Error("Another yore-netd runs in this session");
+    if (!served) throw new Error(ANOTHER_RUNS);
     push(() => {
       served.stop();
     });

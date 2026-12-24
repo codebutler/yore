@@ -88,6 +88,24 @@ export function converse(
  *  count as a failed one, of which three lock an account (pam_faillock). */
 export const uncounted = (helper: string): readonly [string, string] => [helper, "check"];
 
+/** That an account is locked, where PAM `said` so, for the user; "" where it did
+ *  not. pam_faillock says it in two lines: "The account is locked due to 3
+ *  failed logins." and "(10 minutes left to unlock)". */
+export function lockedMessage(said: readonly string[]): string {
+  const minutes = said
+    .map((line) => /\((\d+) minutes? left to unlock\)/.exec(line)?.[1])
+    .find(Boolean);
+  if (minutes)
+    return `Too many wrong passwords. Try again in ${minutes === "1" ? "a minute" : `${minutes} minutes`}.`;
+  return said.some((line) => /account is locked due to \d+ failed login/.test(line))
+    ? "Too many wrong passwords. This account is locked."
+    : "";
+}
+
+/** What PAM `said`, for the user. */
+export const pamMessage = (said: readonly string[]): string =>
+  lockedMessage(said) || (said.at(-1) ?? "");
+
 /** Whether `password` is that of the user this runs as. The first secret asked
  *  for is it, unless it is empty; the rest goes to `help`. `message` is what
  *  the system says about it (an account locked after too many tries). */
@@ -104,7 +122,7 @@ export async function checkPassword(
   const missing = new Promise<never>((_, reject) => {
     child.on("error", reject);
   });
-  let message = "";
+  const heard: string[] = [];
   let given = password;
   const right = await Promise.race([
     missing,
@@ -135,11 +153,12 @@ export async function checkPassword(
           return Promise.resolve(first);
         },
         say: (said) => {
-          message = said;
-          help.say?.(said);
+          heard.push(said);
+          help.say?.(pamMessage(heard));
         },
       },
     ),
   ]);
+  const message = pamMessage(heard);
   return message && !right ? { right, message } : { right };
 }

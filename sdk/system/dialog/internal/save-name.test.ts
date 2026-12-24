@@ -3,8 +3,7 @@
 import { expect, test } from "bun:test";
 import { memoryWidgetState } from "../../../gui/internal/host-services.ts";
 import { recordingWindowEnvironment } from "../../../gui/test-environment.ts";
-import { Box, Button, type Window } from "../../../gui/toolkit.ts";
-import type { WidgetNode } from "../../../gui/widget-kernel.ts";
+import { Box, Button, type Widget, type Window } from "../../../gui/toolkit.ts";
 import { bindAppRuntime } from "../../apps.ts";
 import type { AppRuntime } from "../../apps/internal/app-runtime.ts";
 import { installDesktopEnvironment } from "../../environment/internal/ui-environment.ts";
@@ -17,7 +16,10 @@ import { bindWindowMounts } from "../../windows/mount.ts";
 import { providePickerBrowseView } from "./file-picker-browse.ts";
 import { yoreFilePanelHost } from "./file-picker.ts";
 
-const all = (node: WidgetNode): WidgetNode[] => [node, ...node.childNodes.flatMap(all)];
+const all = (node: Widget): Widget[] => [
+  node,
+  ...node.childNodes.flatMap((child) => all(child as Widget)),
+];
 
 /** Opens Save As with `name` in the field, and has `look` at the window. */
 async function saveAs(name: string, look: (win: Window) => void): Promise<string[] | null> {

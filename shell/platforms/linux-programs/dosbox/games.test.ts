@@ -82,9 +82,7 @@ linux("a program among documents gets a folder of its own, whatever links lead t
     expect(await isAsItWas(from, undefined)).toBe(true);
     // One that can't be copied leaves no folder.
     const games = readdirSync(join(disk, "Play"));
-    await expect(
-      diskOf(join(disk, "Papers/GONE.EXE"), join(home, "games"), agrees),
-    ).rejects.toThrow();
+    expect(diskOf(join(disk, "Papers/GONE.EXE"), join(home, "games"), agrees)).rejects.toThrow();
     expect(readdirSync(join(disk, "Play"))).toEqual(games);
     expect(readdirSync(join(disk, "Play/GAME"))).toEqual(["GAME.EXE"]);
     expect(asked).toEqual([]);

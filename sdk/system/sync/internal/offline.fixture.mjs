@@ -130,7 +130,7 @@ if (mode === "offline") {
   await createShare({ name: "Plans", localRoot: plans });
   await joinShare({ secret: "one", hostPubkey: "cc".repeat(32) });
   const inOrder = (/** @type {readonly string[]} */ paths) =>
-    paths.toSorted((a, b) => (a < b ? -1 : 1));
+    [...paths].sort((a, b) => (a < b ? -1 : 1));
   const all = inOrder([notes, plans, theirs]);
   assert.deepEqual(inOrder(shown()), all);
   // Pausing one and going on with it is no failure either.

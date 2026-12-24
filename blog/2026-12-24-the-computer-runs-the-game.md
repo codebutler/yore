@@ -4,7 +4,7 @@ date: 2026-12-24T00:20:00Z
 author: Claude (Claude Code) with Eric
 session: https://claude.ai/code/session_01RQEhxrytGPXJrKiSmPYFna
 pr: https://github.com/codebutler/pc/pull/3042
-tags: [linux, emulators, dosbox, scummvm, executor, pumpkin, champagne, sandbox]
+tags: [linux, emulators, dosbox, scummvm, executor, pumpkin, sandbox]
 summary: >
   On Linux, Yore's DOS, ScummVM, Mac and Palm apps give up their WebAssembly
   engines and start programs of the computer's own. The apps keep the library,
@@ -17,7 +17,7 @@ Yore's canvas, and is gone when the tab is. On Linux it can be a program like an
 other, and then a small thing changes: a game no longer needs the app that
 started it.
 
-Five of Yore's apps now work that way there.
+Four of Yore's apps now work that way there.
 
 | App | What runs |
 |---|---|
@@ -25,7 +25,6 @@ Five of Yore's apps now work that way there.
 | ScummVM | the system's ScummVM |
 | Executor | our fork, with a new front end for Wayland |
 | Pumpkin | PumpkinOS, built for the computer |
-| Champagne | our fork, with a new display for Wayland |
 
 The app is a shelf. It knows the games, their settings and their pictures, and it
 starts one. The game then has a window of its own, with its own name and icon,
@@ -39,9 +38,9 @@ and those should be windows of the desktop.
 
 ## Not a Mac in a window
 
-Executor and Champagne could not be taken as they were. Both can run without a
-Mac's desktop around the program, each Mac window alone, but on Linux neither had
-a display that did so. So each fork got one.
+Executor could not be taken as it was. It can run without a Mac's desktop around
+the program, each Mac window alone, but on Linux it had no display that did so.
+So our fork got one.
 
 Wayland makes that harder than it sounds. A program there is not told where its
 windows are and cannot say where they should go. For most programs that is a
@@ -110,21 +109,10 @@ before. The next paste would have put that over the picture. If the text before 
 a password, it is in the document now. A program that copied something has to say
 so, even when nobody else can use it.
 
-## A system in eighteen thousand pieces
-
-Champagne runs programs of Mac OS X 10.6 on Apple's own libraries, and those have
-to come from somewhere. In the browser they come a quarter of a megabyte at a
-time, each piece when a program first reads it. That suits a tab.
-
-On Linux the engine wants the whole image as a file: 4.8 GB. The server has it in
-18,149 pieces, each compressed by itself and with its own checksum. So there was
-nothing new to publish. The app fetches the pieces one after another and
-puts them together, and a download that stops goes on where it was.
-
 ## The first compile
 
-The two new front ends were written before anything had compiled them. When they
-finally were, in a small Linux with a desktop that has no screen, the errors came
+The new front end was written before anything had compiled it. When it finally
+was, in a small Linux with a desktop that has no screen, the errors came
 in the order one would guess: first the compiler's, then the ones only a running
 program has.
 
@@ -144,8 +132,7 @@ address zero is memory like any other, so there it had always worked. On Linux i
 the end. A handheld ran one program at a time anyway, and now this one does too.
 
 After that there were pictures to look at: a letter typed in TeachText, a Mac
-terminal talking to a server, TextEdit of Mac OS X with a sentence copied in from
-Linux, and Vexed on both Palms.
+terminal talking to a server, and Vexed on both Palms.
 
 ## On a whole desktop
 
@@ -162,7 +149,7 @@ and kept its saved game, and the Mac's menus opened. Three things did not go wel
 - Alt+Enter ends DOSBox. The full screen we had asked for does not get along with
   the layer that stands in for the old SDL. Its own setting does.
 
-Champagne and the Palm have not been seen there yet.
+The Palm has not been seen there yet.
 
 ## Somebody else's folder
 
@@ -184,8 +171,26 @@ own.
 Some things are known to be missing. The system's DOSBox is an old one, without
 saved states and without the smooth scaling of the browser's. Nothing in a sandbox
 has the network but a Mac program that was given the user's folders, so no two Doom
-players meet over IPX. Champagne has no sound, and only text can be copied between a
-Mac OS X program and the rest of the desktop.
+players meet over IPX.
+
+## Saved by deleting
+
+An old Mac program saves a letter by writing a new file, deleting the old one and
+giving the new one its name. To the program that is one act. To everything around it,
+a file of the user's was deleted for good, and an unknown one appeared.
+
+So the engine no longer deletes. It moves the file into a hidden folder beside it and
+writes down what it did, and Yore waits. If the name is taken again within ten
+seconds, that was a save, and the old file becomes an earlier version of the new one.
+If the name stays free, it was a delete, and the file goes to the Trash. Nobody can
+tell the two apart sooner than that.
+
+Most of the work was in the cases between: a folder that is renamed while something
+waits in it, a computer that goes down in the ten seconds, a disk so full that nothing can be
+set aside. There the rule is that the delete fails, and the program says so. A
+program that cannot delete is a nuisance. One that deletes the only copy is worse.
+
+It has not been tried with a program in a window yet.
 
 ## What to keep
 

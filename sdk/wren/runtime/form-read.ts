@@ -28,7 +28,7 @@ import { CLASS_NAME_RE, CONTROL_NAME_RE, FormParseError, OBJECT_ID_RE } from "./
 import type { AppParam, ParamType } from "./params.ts";
 import { PARAM_TYPES } from "./params.ts";
 import type { StateLooks, StateName } from "./state-looks.ts";
-import { isStateName, stateDebug, stateField, stateValueFits } from "./state-looks.ts";
+import { isStateName, stateField, stateValueFits } from "./state-looks.ts";
 import type { TrayItemSpec } from "./tray-model.ts";
 import { parseTrayItem } from "./tray-model.ts";
 
@@ -192,23 +192,28 @@ export function parseSurface(
   return out;
 }
 
-/** A colour read from the file, as its stored text. Anything that is not a
- *  colour in the file's form is the default (null), so paint never sees a
- *  bad string and a hand-edited file still opens. */
+/** A { light, dark } mapping as a colour, or null when it is not one. */
+function colorPair(value: Record<string, unknown>): Color | null {
+  const light = typeof value.light === "string" ? normalizeHex(value.light) : null;
+  const dark = typeof value.dark === "string" ? normalizeHex(value.dark) : null;
+  if (!light || !dark) return null;
+  const pair = Color.adaptive(light, dark);
+  if (value.opacity === undefined) return pair;
+  const opacity = value.opacity;
+  if (typeof opacity !== "number" || !Number.isFinite(opacity) || opacity < 0 || opacity > 1)
+    return null;
+  return pair.withOpacity(opacity);
+}
+
+/** A colour read from the file, as its stored text (null: not set). What is
+ *  no colour is kept as it was written, a mapping as its JSON text (form-model's
+ *  colorYaml writes it back): whatever draws a colour takes such a text as
+ *  not set, and the project's problems name it (stored-value.ts). */
 export function colorFromYaml(value: unknown): string | null {
-  if (isRecord(value)) {
-    const light = typeof value.light === "string" ? normalizeHex(value.light) : null;
-    const dark = typeof value.dark === "string" ? normalizeHex(value.dark) : null;
-    if (!light || !dark) return null;
-    const pair = Color.adaptive(light, dark);
-    if (value.opacity === undefined) return pair.toString();
-    const opacity = value.opacity;
-    if (typeof opacity !== "number" || !Number.isFinite(opacity) || opacity < 0 || opacity > 1)
-      return null;
-    return pair.withOpacity(opacity).toString();
-  }
-  if (typeof value !== "string" || value.includes("/")) return null;
-  return Color.parse(value)?.toString() ?? null;
+  if (value === null || value === undefined) return null;
+  const text = typeof value === "string" ? value : JSON.stringify(value);
+  if (text.trim() === "") return null;
+  return ((isRecord(value) ? colorPair(value) : Color.parse(text)) ?? text).toString();
 }
 
 /** The keys of a control type's colour props. */
@@ -304,11 +309,9 @@ export function parseStates(raw: unknown, what: string): { states?: StateLooks }
       if (!field) throw new FormParseError(`${what}.${name}.${key} is not a state field.`);
       if (rawValue === null || rawValue === undefined) continue;
       if (field.kind === "color") {
-        // Like every colour in the file, a bad one is the default, not a
-        // refusal: the field is dropped so a hand-edited file still opens.
+        // Like every colour in the file, a bad one is kept, not refused.
         const color = colorFromYaml(rawValue);
-        if (color === null) stateDebug(`${what}.${name}.${key} is not a colour; dropped.`);
-        else fields[key] = color;
+        if (color !== null) fields[key] = color;
         continue;
       }
       if (!stateValueFits(field, rawValue as PropValue))

@@ -9,7 +9,6 @@ import { itemAt } from "../../sdk/std/array.ts";
 // written, and the projects it imports (F12: each library module a unit of
 // another module, and a problem with an import marked on its line).
 
-import { Font } from "../../sdk/std/font.ts";
 import { parseSpecFormulaKey, specFormulaText } from "../../sdk/wren/runtime/spec-model.ts";
 import {
   type Definition,
@@ -47,7 +46,10 @@ import {
   validateClassName,
   validateControlName,
   type ControlSpec,
+  type PropValue,
 } from "../../sdk/wren/runtime/form-model.ts";
+import { STATE_LABELS, STATE_NAMES, stateField } from "../../sdk/wren/runtime/state-looks.ts";
+import { unreadHint } from "../../sdk/wren/runtime/stored-value.ts";
 import {
   bindingCycles,
   formulaForm,
@@ -793,7 +795,7 @@ export function wrenchLanguageProvider(
       ...unansweredExports(project(), unit),
       ...libraryImportProblems(project(), libraries(), unit),
       ...unknownControlTypes(project(), unit, types()),
-      ...refusedFonts(project(), unit, types()),
+      ...unreadValues(project(), unit, types()),
       ...userControlProblems(project(), unit, types()),
       ...formulaProblems(project(), unit, types(), options.service?.() ?? null),
     ],
@@ -1054,40 +1056,52 @@ export function unknownControlTypes(
   );
 }
 
-/** A form's font rows (and their mobile values) whose stored text is no
- *  font, marked on the form class's name in its code. Such a row shows the
- *  default font, so a misspelt one would otherwise go unnoticed. */
-export function refusedFonts(
+/** The rows of a form's window and controls, their mobile values and their
+ *  state looks included, whose stored text cannot be read as a colour, a
+ *  font…, marked on the form class's name in its code. Such a row is drawn as
+ *  if it were not set, so a misspelt one would otherwise go unnoticed. */
+export function unreadValues(
   project: ProjectDoc,
   unit: string,
   types: ControlRegistry = projectControls(project),
 ): LangDiagnostic[] {
-  const form = designed(project).find((f) => f.id === unit);
-  if (!form) return [];
-  const messages = form.doc.controls.flatMap((c) =>
-    types
-      .type(c.type)
-      .props.filter((row) => row.kind === "font")
-      .flatMap((row) =>
-        [
-          { label: row.label, value: c.props[row.key] },
-          { label: `mobile ${row.label}`, value: c.mobile?.[row.key] },
-        ]
-          .filter(({ value }) => typeof value === "string" && !Font.parse(value))
-          .map(
-            ({ label, value }) =>
-              `${c.name}'s ${label} is ${JSON.stringify(value)}, which is not a font. Write the face, the size, then the styles: "default 14px bold".`,
-          ),
-      ),
-  );
+  const doc = designed(project).find((f) => f.id === unit)?.doc;
+  if (!doc) return [];
+  const messages: string[] = [];
+  const check = (
+    owner: string,
+    label: string,
+    kind: string | undefined,
+    value: PropValue | undefined,
+  ): void => {
+    const hint = unreadHint(kind, value);
+    if (hint)
+      messages.push(
+        `${owner}'s ${label} is ${JSON.stringify(value)}, which cannot be read. ${hint}`,
+      );
+  };
+  const { form } = doc;
+  check(form.name, "Background", "color", form.backColor);
+  check(form.name, "mobile Background", "color", form.mobile?.backColor);
+  for (const c of doc.controls) {
+    for (const row of types.type(c.type).props) {
+      check(c.name, row.label, row.kind, c.props[row.key]);
+      check(c.name, `mobile ${row.label}`, row.kind, c.mobile?.[row.key]);
+    }
+    for (const state of STATE_NAMES)
+      for (const [key, value] of Object.entries(c.states?.[state] ?? {})) {
+        const field = stateField(key);
+        check(c.name, `${STATE_LABELS[state]} ${field?.label ?? key}`, field?.kind, value);
+      }
+  }
   if (!messages.length) return [];
-  const at = classMark(form.doc.code, form.doc.form.name);
+  const at = classMark(doc.code, form.name);
   return messages.map(
     (message): LangDiagnostic => ({
       unit,
       ...at,
       severity: "warning",
-      code: "refused-font",
+      code: "unread-value",
       message,
     }),
   );

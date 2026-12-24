@@ -127,7 +127,7 @@ export function sameStateLooks(a: StateLooks, b: StateLooks): boolean {
 
 /** Whether `value` is something `field` can hold. A colour is only known to
  *  be a string here: the file parser and the form model check it with
- *  `Color` (a bad colour in a file drops the field rather than refusing it). */
+ *  `Color` (a file keeps a bad colour, and lowerStateLook leaves it out). */
 export function stateValueFits(field: StateField, value: PropValue): boolean {
   switch (field.kind) {
     case "color":

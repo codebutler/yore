@@ -144,6 +144,9 @@ test("a value the program sets while text is composed for nobody stays", () => {
     p.end("かな");
     expect(p.heard).toEqual([]);
     expect([p.field.value, p.field.selectionStart, p.field.selectionEnd]).toEqual(["new", 3, 3]);
+    // Firefox's last event is told where the field shows what it did not lose.
+    p.send("input", { inputType: "insertCompositionText" });
+    expect(p.heard).toEqual(goesOn ? [] : ["input"]);
     p.stop();
   }
 });

@@ -97,7 +97,6 @@ export function installHeldText(
     event.stopImmediatePropagation();
     const { field, value, caret, made } = dropped;
     dropped = null;
-    ended = field;
     // The last of it may be in the field before the browser says so (`input`).
     const { data } = event as Partial<CompositionEvent>;
     const [before, after] = caret ? [value.slice(0, caret[0]), value.slice(caret[1])] : ["", ""];
@@ -105,6 +104,7 @@ export function installHeldText(
     const ends = caret && before + text + after;
     // Any other value is one the program set meanwhile, and stays.
     if (field.value !== made && field.value !== ends) return;
+    ended = field;
     field.value = value;
     if (caret) field.setSelectionRange(...caret);
   };

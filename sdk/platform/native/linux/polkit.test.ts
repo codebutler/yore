@@ -106,6 +106,22 @@ test("the right password allows it, and a wrong one is asked for again", async (
   expect(it.calls.at(-1)?.member).toBe("UnregisterAuthenticationAgent");
 });
 
+test("a locked account is said to be as soon as its password is asked for", async () => {
+  helper.removeAllListeners("connection");
+  helper.on("connection", (socket) => {
+    socket.on("error", () => {});
+    socket.once("data", () => {
+      socket.write("PAM_TEXT_INFO The account is locked due to 3 failed logins.\n");
+      socket.write("PAM_TEXT_INFO (10 minutes left to unlock)\nPAM_PROMPT_ECHO_OFF Password: \n");
+      socket.once("data", () => socket.end("FAILURE\n"));
+    });
+  });
+  const it = await agent(["right", null]);
+  expect(await it.begin("c1", [1000])).toBe("org.freedesktop.PolicyKit1.Error.Cancelled");
+  const locked = "Too many wrong passwords. Try again in 10 minutes.";
+  expect(it.refusals).toEqual([locked, locked]);
+});
+
 test("no is an answer, and so is the program giving up", async () => {
   const it = await agent([null]);
   expect(await it.begin("c1", [1000])).toBe("org.freedesktop.PolicyKit1.Error.Cancelled");

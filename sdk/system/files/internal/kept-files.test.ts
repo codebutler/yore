@@ -1,5 +1,6 @@
 import { afterAll, afterEach, beforeEach, expect, test } from "bun:test";
 import {
+  link,
   lstat,
   mkdir,
   mkdtemp,
@@ -10,6 +11,7 @@ import {
   rm,
   stat,
   symlink,
+  utimes,
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -752,6 +754,46 @@ test("what was saved after it was seen is not replaced, moved or thrown away", a
     await renamed?.there.moveToTrash(new Map());
     expect(thrown.all).toEqual(["saved meanwhile"]);
     expect(await readdir(dirname(file))).toEqual(["settings"]);
+  } finally {
+    thrown.stop();
+  }
+});
+
+test("a save that the size and the time do not tell of is noticed by what the file holds", async () => {
+  const { files, file } = await exchanged();
+  const thrown = throwsAway();
+  try {
+    // As on FAT, where two saves in two seconds have one time.
+    const save = async (text: string) => {
+      await writeFile(file, text);
+      await utimes(file, 1_700_000_000, 1_700_000_000);
+    };
+    await save("one");
+    const sight = await files.sightOf?.(file, async (blob) => (await blob.text()) === "one");
+    await save("two");
+    for (const change of [() => sight?.write(came()), () => sight?.moveToTrash(new Map())]) {
+      const failed = await change()?.then(
+        () => null,
+        (error: unknown) => error,
+      );
+      expect(codeOf(failed)).toBe("EBUSY");
+      expect(await readFile(file, "utf8")).toBe("two");
+    }
+    expect(await readdir(dirname(file))).toEqual(["settings"]);
+    await save("one");
+    await sight?.write(came());
+    expect(await readFile(file, "utf8")).toBe("came");
+    // One with other names is written over where it is.
+    await save("one");
+    await link(file, join(home, "again"));
+    const linked = await files.sightOf?.(file, async (blob) => (await blob.text()) === "one");
+    await save("two");
+    const failed = await linked?.write(came()).then(
+      () => null,
+      (error: unknown) => error,
+    );
+    expect(codeOf(failed)).toBe("EBUSY");
+    expect(await readFile(join(home, "again"), "utf8")).toBe("two");
   } finally {
     thrown.stop();
   }

@@ -24,6 +24,7 @@ import {
 } from "../../../sdk/platform/native/real-files.ts";
 import type { StorageHost } from "../../../sdk/platform/storage-host.ts";
 import type { RealFileAttributes, RealFileOperations } from "../../../sdk/platform/real-files.ts";
+import type { FileBlobs } from "../../../sdk/platform/native/real-file-blobs.ts";
 import type { Exchange, RenameNew } from "../../../sdk/platform/native/real-file-move.ts";
 import type { SqliteFileHost } from "../../../sdk/system/files/internal/backends/sqlite-host.ts";
 import type { RealFileSystemOptions } from "../../../sdk/system/files/internal/real-file-system.ts";
@@ -74,7 +75,7 @@ export interface PackagedAppPlatform {
    *  thread-pool `bunOpenHeld`): non-blocking, regular files only. */
   openHeld: (path: string) => Promise<HeldDescriptor | null>;
   /** Large files as Blobs that read them (Linux: `createFileBlobs`). */
-  readonly openBlob?: (path: string, type: string) => Promise<Blob>;
+  readonly blobs?: FileBlobs;
   /** Starts a painter worker, for a canvas's painter program
    *  (`canvasPainterWorker`), where the toolchain built one for the app's
    *  programs; without it, starting one fails saying so (`noPainterWorker`). */
@@ -129,7 +130,7 @@ export async function runPackagedAppOn(
         exchange: platform.exchange ?? null,
         within: platform.within ?? null,
         openHeld: platform.openHeld,
-        ...(platform.openBlob ? { openBlob: platform.openBlob } : {}),
+        blobs: platform.blobs ?? null,
         ...(platform.inodePathNeedsHold ? { inodePathNeedsHold: true } : {}),
       }),
       identity,

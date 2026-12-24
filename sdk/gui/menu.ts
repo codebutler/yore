@@ -36,9 +36,6 @@ export interface MenuOpenOpts {
   /** Be at least as wide as the anchor. */
   readonly matchWidth?: boolean;
   readonly band?: ZBand;
-  /** Extra px between the menu's near edge and the point (the taskbar's
-   *  flip-up menu keeps clear of the cursor). */
-  readonly cursorGap?: number;
   /** The widget it opens from. A menu opened inside a system question needs it
    *  to show over that question. */
   readonly opener?: Widget;

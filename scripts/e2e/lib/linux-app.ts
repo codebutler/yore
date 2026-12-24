@@ -10,10 +10,10 @@ export async function loadLinuxApp(): Promise<ReturnType<typeof create>> {
     throw new Error("The Linux app registry entry is not an instance");
   for (const name of [
     "openConsole",
+    "ensureTray",
     "shutDownLinux",
     "resetLinux",
     "rollbackLinux",
-    "openTrayMenu",
   ]) {
     const method: unknown = Reflect.get(instance, name);
     if (typeof method !== "function") throw new Error(`The Linux app has no ${name} method`);

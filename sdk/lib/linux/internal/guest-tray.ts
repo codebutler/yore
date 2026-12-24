@@ -7,8 +7,6 @@
 
 import * as tray from "../../../system/tray.ts";
 import { Menu } from "../../../gui/toolkit.ts";
-import { openContextMenu } from "../../../gui/menu.ts";
-import { desktopEnvironment } from "../../../system/environment/internal/ui-environment.ts";
 import { notifyGuest, type GuestNotification } from "../../../system/notify/internal/guest.ts";
 
 export const GUEST_TRAY_PORT = 1026;
@@ -79,9 +77,6 @@ export function serveGuestTray(
   device: GuestTrayDevice,
   sink: GuestTraySink = tray,
   showNotice: typeof notifyGuest = notifyGuest,
-  openGuestMenu: (menu: Menu, x: number, y: number) => void = (menu, x, y) => {
-    openContextMenu(x, y, menu, desktopEnvironment());
-  },
   onX11ContextMenu?: (x: number, y: number) => void,
 ): () => void {
   const connections = new Map<GuestTrayConnection, () => void>();
@@ -97,6 +92,8 @@ export function serveGuestTray(
     const items = new Map<string, GuestItem>();
     const menus = new Map<string, { tree: Menu; menuOnly: boolean; revision: number }>();
     const notices = new Map<number, { handle: GuestNotification | null; active: boolean }>();
+    /** What each item's icon passes on to the guest, until it is another. */
+    const passing = new Map<string, AbortController>();
     let closed = false;
     let pending = new Uint8Array();
     const release = (): void => {
@@ -147,6 +144,20 @@ export function serveGuestTray(
       write32(packet, 0, body.length);
       packet.set(body, 4);
       conn.write(packet);
+    };
+    /** The tray opens the item's menu, if it has one; the other presses are
+     *  the guest's. */
+    const passOn = (id: string, opaqueId: string): void => {
+      const menu = menus.get(id);
+      passing.get(id)?.abort();
+      const passed = new AbortController();
+      const { signal } = passed;
+      passing.set(id, passed);
+      const press = (action: number) => (sample: { x: number; y: number }) => {
+        sendItemAction(opaqueId, action, sample.x, sample.y);
+      };
+      if (!menu?.menuOnly) sink.onClick(id, press(1), { signal });
+      if (!menu) sink.onContextMenu(id, press(3), { signal });
     };
     const sendNoticeReply = (noticeId: number, reason: number, key = ""): void => {
       if (closed || stopped) return;
@@ -263,10 +274,10 @@ export function serveGuestTray(
           if (offset !== bytes.length) return;
           if (count) {
             menus.set(id, { tree: root, menuOnly: !!menuOnly, revision });
-            if (ids.has(id)) sink.update(id, { menu: root });
-          } else {
-            menus.delete(id);
-            if (ids.has(id)) sink.update(id, { menu: null });
+          } else menus.delete(id);
+          if (ids.has(id)) {
+            sink.update(id, { menu: count ? root : null });
+            passOn(id, opaqueId);
           }
           return;
         }
@@ -437,16 +448,7 @@ export function serveGuestTray(
         if (!fresh) return;
         ids.add(id);
         owners.set(id, conn);
-        sink.onClick(id, (sample) => {
-          const menu = menus.get(id);
-          if (menu?.menuOnly) openGuestMenu(menu.tree, sample.x, sample.y);
-          else sendItemAction(opaqueId, 1, sample.x, sample.y);
-        });
-        sink.onContextMenu(id, (sample) => {
-          const menu = menus.get(id);
-          if (menu) openGuestMenu(menu.tree, sample.x, sample.y);
-          else sendItemAction(opaqueId, 3, sample.x, sample.y);
-        });
+        passOn(id, opaqueId);
         return;
       }
       if (kind === 82 && bytes.length === 5) {

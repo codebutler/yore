@@ -1,7 +1,6 @@
 import { AsyncRetirement } from "../../sdk/std/async-retirement.ts";
 import { Menu } from "../../sdk/gui/toolkit.ts";
 import type { AppFactoryContext } from "../../sdk/system/apps.ts";
-import { desktopEnvironment } from "../../sdk/system/environment.ts";
 // Wire — P2P file sharing (Napster/LimeWire-style). DOM-free lifecycle over the
 // sdk/gui toolkit: view.ts builds the widgets, store.ts owns the reactive domain
 // model bridging the sibling `apps/wire/*.js` services, browse-window.ts is
@@ -60,23 +59,10 @@ export function create(context: AppFactoryContext) {
       id: TRAY_ID,
       label: "Wire",
       icon: "px-lime",
+      menu: new Menu().add(new Menu("Quit").onClick(() => quitApp(APP_ID))),
     });
     tray.onClick(TRAY_ID, () => {
       if (isLive()) retirement.own(show());
-    });
-    tray.onContextMenu(TRAY_ID, (e) => {
-      if (!isLive()) return;
-      retirement.own(
-        import("../../sdk/gui/menu.ts").then(({ openContextMenu }) => {
-          if (!isLive()) return;
-          return openContextMenu(
-            e.x,
-            e.y,
-            new Menu().add(new Menu("Quit").onClick(() => quitApp(APP_ID))),
-            desktopEnvironment(),
-          );
-        }),
-      );
     });
   }
 

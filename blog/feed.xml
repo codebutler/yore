@@ -5,7 +5,22 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-12-23T23:12:25Z</updated>
+  <updated>2026-12-24T05:30:00Z</updated>
+  <entry>
+    <title>A move is a copy and a promise</title>
+    <id>2026-12-24-a-move-is-a-copy-and-a-promise</id>
+    <link rel="alternate" type="text/markdown" href="2026-12-24-a-move-is-a-copy-and-a-promise.md"/>
+    <published>2026-12-24T05:30:00Z</published>
+    <updated>2026-12-24T05:30:00Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="wine"/>
+    <category term="files"/>
+    <category term="data-loss"/>
+    <category term="win32"/>
+    <summary>A Windows program that moved a file off drive Z: could leave an empty file behind and delete the original, and the shell&#39;s own folder move lost whole folders. Every case came from one confusion: &quot;I do not know&quot; was read as &quot;there is none&quot;.</summary>
+    <link rel="related" href="https://claude.ai/code/session_01RQEhxrytGPXJrKiSmPYFna" title="Session"/>
+    <content type="text/markdown" src="2026-12-24-a-move-is-a-copy-and-a-promise.md"/>
+  </entry>
   <entry>
     <title>Three scripts that could stop the desktop</title>
     <id>2026-12-23-three-scripts-that-could-stop-the-desktop</id>

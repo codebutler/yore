@@ -5224,12 +5224,17 @@ A one-line text field.
 - `static new(_)` (Wren) — `new(opts as InputOptions)`. Makes a text field; `bare` leaves off its border and background.
 - `password` (Wren) — `password as Bool`. Hides what is typed (or, given false, shows it again).
 - `password=(_)` (Wren) — `password=(value as Bool)`. Hides what is typed (or, given false, shows it again).
+- `secret` (Wren) — `secret as Bool`. Marks what is typed as a secret, which a design note's picture leaves out.
+- `secret=(_)` (Wren) — `secret=(value as Bool)`. Marks what is typed as a secret, which a design note's picture leaves out.
 - `numericBounds` (Wren) — `numericBounds as NumericBounds or Null`. Sets the smallest and largest number the field takes, and its step.
 - `numericBounds=(_)` (Wren) — `numericBounds=(value as NumericBounds)`. Sets the smallest and largest number the field takes, and its step.
 - `numeric(_)` → `gui/toolkit.Input.numeric` — `numeric(opts as NumericRange)`. Makes the field take numbers between min and max (in steps of step).
 - `password()` → `gui/toolkit.Input.password` — `password()`. Hides what is typed (or, given false, shows it again).
 - `password(_)` → `gui/toolkit.Input.password` — `password(value as Bool)`. Hides what is typed (or, given false, shows it again).
 - `isPassword()` → `gui/toolkit.Input.isPassword` — `isPassword() as Bool`. Whether what is typed is hidden.
+- `secret()` → `gui/toolkit.Input.secret` — `secret()`. Marks what is typed as a secret, which a design note's picture leaves out.
+- `secret(_)` → `gui/toolkit.Input.secret` — `secret(value as Bool)`. Marks what is typed as a secret, which a design note's picture leaves out.
+- `isSecret()` → `gui/toolkit.Input.isSecret` — `isSecret() as Bool`. Whether what is typed is marked as a secret.
 - `type()` → `gui/toolkit.Input.type` — `type()`. Date and time fields edit ISO-shaped text on Skia, validated when the draft commits; DOM uses its native segmented controls. `"color"` is deliberately absent — use `ColorPicker` — and so is `"search"`: use `SearchField`, whose clear button every renderer draws.
 - `type(_)` → `gui/toolkit.Input.type` — `type(value as "text" or "url" or "date" or "time" or "number" or "password")`. Date and time fields edit ISO-shaped text on Skia, validated when the draft commits; DOM uses its native segmented controls. `"color"` is deliberately absent — use `ColorPicker` — and so is `"search"`: use `SearchField`, whose clear button every renderer draws.
 - `getType()` → `gui/toolkit.Input.getType` — `getType() as "text" or "url" or "date" or "time" or "number" or "password" or Null`. The field's type, or null for a plain text field that was never given one.

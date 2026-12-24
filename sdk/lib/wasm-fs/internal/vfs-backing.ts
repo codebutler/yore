@@ -52,6 +52,8 @@ export interface AsyncSyncVfs {
   mkdir(path: string): Promise<void>;
   remove(path: string): Promise<void>;
   move(src: string, dst: string): Promise<void>;
+  /** Saves what was written; only with `deferred`. */
+  sync?(): Promise<void>;
 }
 
 /** `vfsSyncBacking`'s return: the async SyncVfs ops plus read-cache eviction
@@ -100,8 +102,17 @@ const baseName = (p: string) => normPath(p).split("/").pop() || "";
  * such as `folder("games")`). Guest paths are mount-relative; every op joins them
  * under `rootDir`, and `normPath` collapses any `..` so a guest can never
  * escape the mount.
+ *
+ * With `deferred`, `write` and `truncate` change the file in memory and `sync`
+ * saves it in one `vfs.write`. A file that takes several rounds is then never
+ * half written: until `sync` is done the old one is there. A caller syncs a file
+ * before it does anything else with it.
  */
-export function vfsSyncBacking(vfs: VfsBackingApi, rootDir: string): VfsSyncBacking {
+export function vfsSyncBacking(
+  vfs: VfsBackingApi,
+  rootDir: string,
+  { deferred = false }: { deferred?: boolean } = {},
+): VfsSyncBacking {
   const root = rootDir === "/" ? "" : rootDir.replace(/\/+$/, "");
   const full = (p: string) => {
     const sub = normPath(p); // absolute, "/"-anchored, ".." collapsed
@@ -113,6 +124,7 @@ export function vfsSyncBacking(vfs: VfsBackingApi, rootDir: string): VfsSyncBack
   // guest-op key and the reverse-mapped `invalidatePath` key always agree.
   const cache = new Map<string, Uint8Array>();
   const keyFor = (p: string) => normPath(p);
+  const unsaved = new Map<string, Uint8Array>(); // by the same key, until `sync`
 
   // Drop `key`'s cached bytes plus every cached descendant, so evicting a folder
   // (a rename/remove reported on the folder path) also clears the files under it.
@@ -140,7 +152,7 @@ export function vfsSyncBacking(vfs: VfsBackingApi, rootDir: string): VfsSyncBack
   // Cache-first: a hit skips the readBlob entirely.
   async function readBytes(path: string): Promise<Uint8Array> {
     const key = keyFor(path);
-    const hit = cache.get(key);
+    const hit = unsaved.get(key) ?? cache.get(key);
     if (hit) return hit;
     let blob: Blob;
     try {
@@ -154,6 +166,11 @@ export function vfsSyncBacking(vfs: VfsBackingApi, rootDir: string): VfsSyncBack
   }
 
   async function writeBytes(path: string, bytes: Uint8Array): Promise<void> {
+    if (deferred) unsaved.set(keyFor(path), bytes);
+    else await save(path, bytes);
+  }
+
+  async function save(path: string, bytes: Uint8Array): Promise<void> {
     const blob = new Blob([bytes as BlobPart], { type: "application/octet-stream" });
     try {
       await vfs.write(full(path), {
@@ -174,6 +191,8 @@ export function vfsSyncBacking(vfs: VfsBackingApi, rootDir: string): VfsSyncBack
 
   return {
     async stat(path) {
+      const held = unsaved.get(keyFor(path));
+      if (held) return { type: "file", size: held.length };
       let entry: { type?: string; size?: number } | null;
       try {
         entry = await vfs.stat(full(path));
@@ -218,10 +237,15 @@ export function vfsSyncBacking(vfs: VfsBackingApi, rootDir: string): VfsSyncBack
       const start = Math.max(0, offset | 0);
       let existing: Uint8Array;
       try {
-        existing = await readBytes(path); // read-modify-write; missing → create
-      } catch {
+        existing = await readBytes(path); // read-modify-write
+      } catch (e) {
+        // Missing → create. One that is there and cannot be read would be
+        // written over with this piece alone.
+        const there = await vfs.stat(full(path)).catch((error: unknown) => wrap(error, path));
+        if (there) throw e;
         existing = new Uint8Array(0);
       }
+      unsaved.delete(keyFor(path)); // a round that fails leaves nothing to save
       const out = new Uint8Array(Math.max(existing.length, start + bytes.length));
       out.set(existing);
       out.set(bytes, start);
@@ -232,6 +256,7 @@ export function vfsSyncBacking(vfs: VfsBackingApi, rootDir: string): VfsSyncBack
     async truncate(path, size) {
       const n = Math.max(0, size | 0);
       const existing = await readBytes(path); // truncate of a missing file → ENOENT
+      unsaved.delete(keyFor(path));
       const out = new Uint8Array(n);
       out.set(existing.subarray(0, Math.min(existing.length, n)));
       await writeBytes(path, out);
@@ -263,6 +288,14 @@ export function vfsSyncBacking(vfs: VfsBackingApi, rootDir: string): VfsSyncBack
       evictUnder(keyFor(src));
       evictUnder(keyFor(dst));
     },
+
+    ...(deferred && {
+      async sync() {
+        const files = [...unsaved];
+        unsaved.clear(); // what cannot be saved is the caller's to write again
+        for (const [path, bytes] of files) await save(path, bytes);
+      },
+    }),
 
     invalidatePath(absPath) {
       const key = absToKey(absPath);

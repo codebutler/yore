@@ -5863,6 +5863,49 @@ function remoteDomHit(x: number, y: number): RemoteDomHit | null {
   return null;
 }
 
+/** `DesktopProbe.at` over the mounted trees. Unlike a press it looks past the
+ *  roots in `skip`: the mode asking covers the screen with its own. */
+export function domDesktopProbe(
+  x: number,
+  y: number,
+  skip: ReadonlySet<WidgetId> = new Set(),
+): { root: WidgetId; path: WidgetId[] } | null {
+  const owner = (element: Element): { tree: DomTree; id: WidgetId } | null => {
+    for (const tree of mountedTrees) {
+      if (tree.stopped) continue;
+      const id = tree.elements.get(domInputOwner(element));
+      if (id !== undefined && tree.attachments.has(id)) return { tree, id };
+    }
+    return null;
+  };
+  const inShadow = (element: Element): Element[] => {
+    // A shadow root also answers with what lies over it from outside.
+    const inner = element.shadowRoot
+      ?.elementsFromPoint(x, y)
+      .find((candidate) => candidate.getRootNode() === element.shadowRoot);
+    return inner ? [...inShadow(inner), element] : [element];
+  };
+  for (const top of document.elementsFromPoint(x, y)) {
+    for (const deepest of inShadow(top)) {
+      for (let node: Element | null = deepest; node; ) {
+        const hit = owner(node);
+        if (hit) {
+          if (skip.has(hit.tree.rootId)) break;
+          const path: WidgetId[] = [];
+          for (let id: WidgetId | null = hit.id; id !== null; ) {
+            path.unshift(id);
+            id = hit.tree.attachments.get(id)?.parent ?? null;
+          }
+          return { root: hit.tree.rootId, path };
+        }
+        const parent: Node | null = node.parentNode;
+        node = parent instanceof ShadowRoot ? parent.host : node.parentElement;
+      }
+    }
+  }
+  return null;
+}
+
 /** Native pointerenter/leave target every widget boundary, including menu
  * rows above their text children. Remote samples have coordinates but no DOM
  * event, so derive the same retained transitions from the hit paths. */

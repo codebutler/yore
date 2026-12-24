@@ -40,7 +40,7 @@ export class Input extends TextControl {
   #typePlaceholder: string | undefined;
   #dateFocusInstalled = false;
   /** Once a password's, it holds one, however it shows it now. */
-  #secret = false;
+  #wasPassword = false;
   #hasFocus = false;
   #letSee: (() => void) | null = null;
 
@@ -58,7 +58,7 @@ export class Input extends TextControl {
 
   /** A password is its user's alone while it is typed, and while it shows. */
   #keepPrivate(): void {
-    if (!this.#secret) return;
+    if (!this.#wasPassword) return;
     const shows = this.state.control.inputType !== "password";
     const wanted = this.lifecycle === "mounted" && (this.#hasFocus || shows);
     if (wanted === (this.#letSee !== null)) return;
@@ -74,8 +74,8 @@ export class Input extends TextControl {
   }
 
   #holdsPassword(): void {
-    if (!this.#secret) {
-      this.#secret = true;
+    if (!this.#wasPassword) {
+      this.#wasPassword = true;
       this.onFocusEvent(({ focused }) => {
         this.#hasFocus = focused;
         this.#keepPrivate();
@@ -118,7 +118,11 @@ export class Input extends TextControl {
    * @wren-design
    */
   password(value = true): this {
-    this.control({ inputType: value ? "password" : "text" });
+    // Shown again, it is still the same password.
+    this.control({
+      inputType: value ? "password" : "text",
+      ...(value ? { secret: true } : {}),
+    });
     textEditsChanged(this);
     if (value) this.#holdsPassword();
     else this.#keepPrivate();
@@ -128,6 +132,24 @@ export class Input extends TextControl {
   /** Whether what is typed is hidden. */
   isPassword(): boolean {
     return this.state.control.inputType === "password";
+  }
+
+  /**
+   * Marks what is typed as a secret, which a design note's picture leaves out.
+   *
+   * It can still be read in the field. A password field is marked already, also
+   * while its text is shown; use this for a key or an invite link the user has
+   * to see.
+   *
+   * @wren-design
+   */
+  secret(value = true): this {
+    return this.control({ secret: value });
+  }
+
+  /** Whether what is typed is marked as a secret. */
+  isSecret(): boolean {
+    return this.state.control.secret === true;
   }
 
   /** Date and time fields edit ISO-shaped text on Skia, validated when the
@@ -158,6 +180,7 @@ export class Input extends TextControl {
     const current = this.state.control.placeholder;
     this.control({
       inputType: value,
+      ...(value === "password" ? { secret: true } : {}),
       ...(current === this.#typePlaceholder ? { placeholder } : {}),
     });
     this.#typePlaceholder = placeholder;

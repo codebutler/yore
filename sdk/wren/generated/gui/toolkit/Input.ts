@@ -24,6 +24,15 @@ export const Input = defineClass("Input", {
       wren: { get: "return this.isPassword()", set: "this.password(value)" },
       reads: t.bool,
     }),
+    secret: prop(
+      t.bool,
+      "Marks what is typed as a secret, which a design note's picture leaves out.",
+      {
+        wren: { get: "return this.isSecret()", set: "this.secret(value)" },
+        reads: t.bool,
+        docs: "It can still be read in the field. A password field is marked already, also\nwhile its text is shown; use this for a key or an invite link the user has\nto see.",
+      },
+    ),
     numericBounds: prop(
       t.record(
         { min: t.optional(t.num), max: t.optional(t.num), step: t.optional(t.num) },
@@ -50,6 +59,17 @@ export const Input = defineClass("Input", {
       { fluent: true, nowait: true },
     ),
     isPassword: method({}, t.bool, "Whether what is typed is hidden."),
+    secret: method(
+      { value: t.optional(t.bool) },
+      t.void,
+      "Marks what is typed as a secret, which a design note's picture leaves out.",
+      {
+        fluent: true,
+        nowait: true,
+        docs: "It can still be read in the field. A password field is marked already, also\nwhile its text is shown; use this for a key or an invite link the user has\nto see.",
+      },
+    ),
+    isSecret: method({}, t.bool, "Whether what is typed is marked as a secret."),
     type: method(
       { value: t.optional(t.enum(["text", "url", "date", "time", "number", "password"])) },
       t.void,

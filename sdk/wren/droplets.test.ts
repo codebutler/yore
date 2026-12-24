@@ -14,6 +14,7 @@ import {
   dropletIdForEntry,
   isDropletEntry,
 } from "../system/scripting/internal/droplet-manifest.ts";
+import { runFileAction } from "../system/files/internal/file-actions.ts";
 import { openEntry } from "../system/files/internal/file-opener.ts";
 import {
   checkMayStart,
@@ -79,6 +80,8 @@ let alerts: string[];
 let saved: Record<string, "always" | "never">;
 let questions: string[];
 let answer: unknown;
+/** The window each question is a sheet on. */
+let askedIn: unknown[];
 let quits: string[];
 let spies: Array<{ mockRestore(): void }> = [];
 let releases: Array<() => void> = [];
@@ -109,6 +112,7 @@ beforeEach(() => {
   modules = new Map();
   saved = {};
   questions = [];
+  askedIn = [];
   answer = "once";
   quits = [];
   runs = [];
@@ -222,6 +226,7 @@ beforeEach(() => {
     spyOn(permissions, "askPermission").mockImplementation(
       (_title, lead, subject, tail, detail) => {
         questions.push(`${lead}${subject}${tail}\n${detail?.path ?? ""}`);
+        askedIn.push(detail?.parent ?? null);
         return Promise.resolve(answer);
       },
     ),
@@ -331,6 +336,40 @@ test("a script not written here is asked about, by name and place", async () => 
     expect(questions).toEqual([
       `Allow Tidy to run? It may not have been written on this computer.\n${path}`,
     ]);
+  }
+});
+
+test("the question is a sheet on the window the start came from", async () => {
+  const droplet = put(`${DROPLETS}/Sort.wren`, OPENER, { creator: "droplet:Sort" });
+  const made = put(`${DROPLETS}/Made.wrench`, PROJECT, {
+    creator: "droplet:Made",
+    type: "wrench",
+  });
+  const elsewhere = put("/Home/Downloads/Tidy.wren", OPENER);
+  put(FILE.path, "", { type: "text" });
+  stop = await restoreDroplets();
+  const folder = new Window({ frame: { name: "folder" } });
+  const appId = (entry: Rec) => required(dropletIdForEntry(entry), entry.path);
+  const open = (entry: Rec) => (parent: Window | null) =>
+    openEntry({ type: "app", appId: appId(entry), path: `/Apps/${entry.name}` }, parent);
+  const starts: Record<string, (parent: Window | null) => Promise<unknown>> = {
+    "a script opened": open(droplet),
+    "a made app opened": open(made),
+    "Run on a droplet": (parent) => runWrenEntry(droplet, parent),
+    "Run on another script": (parent) => runWrenEntry(elsewhere, parent),
+    "a file dropped on a droplet": (parent) => openPathsWithDroplet(droplet, [FILE.path], parent),
+    "a file dropped on a made app": (parent) => openPathsWithDroplet(made, [FILE.path], parent),
+    "a made app's file action": (parent) => runFileAction(appId(made), "go", FILE, parent),
+  };
+  answer = "never";
+  for (const [name, start] of Object.entries(starts)) {
+    askedIn = [];
+    for (const parent of [folder, null]) {
+      // Refused, so the same start asks again.
+      saved = {};
+      await start(parent).catch(() => {});
+    }
+    expect([name, ...askedIn]).toEqual([name, folder, null]);
   }
 });
 

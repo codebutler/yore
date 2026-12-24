@@ -2,7 +2,7 @@
 // programs. A program wrote all of it: names and pictures are data here, and
 // no link on its drive is followed.
 import { mkdir, readdir, writeFile } from "node:fs/promises";
-import { basename, join } from "node:path";
+import { join } from "node:path";
 import { createHash } from "node:crypto";
 import { DRIVE_C, driveParts, onDrive } from "../../../../sdk/platform/native/linux/wine/drive.ts";
 import { parseShortcut } from "../../../../sdk/platform/native/linux/wine/shortcuts.ts";
@@ -21,13 +21,29 @@ const MENUS = [
   ["users", USER, "AppData", "Roaming", ...MENU],
 ];
 /** More than an installer brings, and more than a menu can show. */
-const [MOST_PROGRAMS, DEEPEST] = [64, 6];
+const [MOST_PROGRAMS, MOST_ENTRIES, DEEPEST] = [64, 4096, 6];
+const MOST_LETTERS = 60;
 const [SHORTCUT_BYTES, PICTURE_BYTES] = [64 * 1024, 64 * 1024 * 1024];
 
 /** What takes a program away again. That is Remove here, or the place's own
  *  list of programs. */
 const isUninstaller = (target: string) =>
   /^(?:msiexec|un(?:ins(?:t(?:all)?)?|wise)[^\\]*)\.exe$/i.test(target);
+
+/** What the Start menu calls a shortcut's file. An installer chose the name: it
+ *  is one line, reads in the direction it is written in, and fits a menu. */
+export function menuName(file: string): string {
+  const letters = [
+    ...file
+      .replace(/\.lnk$/i, "")
+      .replace(/[\p{Cc}\p{Bidi_Control}\s]+/gu, " ")
+      .trim(),
+  ];
+  if (!letters.length) return "Program";
+  return letters.length > MOST_LETTERS
+    ? `${letters.slice(0, MOST_LETTERS).join("").trimEnd()}…`
+    : letters.join("");
+}
 
 const read = async (path: string, most: number) => {
   const file = await holdFile(path);
@@ -72,9 +88,10 @@ export async function menuPrograms(
 ): Promise<{ readonly programs: readonly MenuProgram[] }> {
   const drives = [join(place.at, "changes"), base];
   const programs = new Map<string, MenuProgram>();
+  let seen = 0;
   const walk = async (folder: string, on: readonly string[], deep: number): Promise<void> => {
     for (const entry of await readdir(folder, { withFileTypes: true })) {
-      if (programs.size >= MOST_PROGRAMS) return;
+      if (programs.size >= MOST_PROGRAMS || ++seen > MOST_ENTRIES) return;
       const [path, parts] = [join(folder, entry.name), [...on, entry.name]];
       if (entry.isDirectory() && deep < DEEPEST) await walk(path, parts, deep + 1);
       if (!entry.isFile() || !/\.lnk$/i.test(entry.name)) continue;
@@ -88,7 +105,7 @@ export async function menuPrograms(
       const id = createHash("sha256").update(where.toLowerCase()).digest("hex").slice(0, 12);
       programs.set(id, {
         id,
-        name: basename(entry.name).replace(/\.lnk$/i, ""),
+        name: menuName(entry.name),
         shortcut: where,
         // How Wine calls the windows of a program.
         windowId: target.toLowerCase(),

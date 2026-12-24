@@ -99,6 +99,7 @@ import {
 import { bindWebDocumentHost } from "../../sdk/platform/web-document-host.ts";
 import { createNativeWebDocumentHost } from "../../sdk/platform/native/web-document-host.ts";
 import { createPresentRetryBackoff } from "./native-desktop-present-retry.ts";
+import { endingStep, letGo } from "./native-ending.ts";
 
 /** How often the native desktop pumps its window, ms. */
 const NATIVE_PUMP_INTERVAL_MS = 4;
@@ -139,7 +140,7 @@ export function createNativeDesktopLifetime(
       suspendListeners.clear();
       for (const cleanup of cleanups.splice(0).reverse())
         try {
-          await cleanup();
+          await endingStep(cleanup);
         } catch (error) {
           cleanupFailures.push(error);
         }
@@ -810,10 +811,12 @@ export async function startNativeDesktop(options: {
     cleanups.push(() => {
       storage.dispose();
     });
-    cleanups.push(bindWorkerHost(nativeWorkerHost));
+    cleanups.push(letGo("the workers", bindWorkerHost(nativeWorkerHost)));
     cleanups.push(bindMeshHost(createMeshHost));
     if (!hasDesktopWorkerFactories())
-      cleanups.push(bindDesktopWorkerFactories(nativeWorkerFactories));
+      cleanups.push(
+        letGo("the services' workers", bindDesktopWorkerFactories(nativeWorkerFactories)),
+      );
     // Bun's own WebAssembly; a scriptc build binds Wasmtime (sdk/platform/wasm.ts).
     // A test realm bound it already (its preload), and keeps that binding.
     if (!hasWasmHost()) cleanups.push(bindWasmHost(engineWasmHost));
@@ -828,7 +831,7 @@ export async function startNativeDesktop(options: {
     ]);
     const pdf = createPdfiumEngine();
     cleanups.push(bindPdfEngine(pdf.engine));
-    cleanups.push(() => pdf.dispose());
+    cleanups.push(letGo("the PDF worker", () => pdf.dispose()));
     const [{ bindCameraHost }, { createNativeCameraHost }] = await Promise.all([
       import("../../sdk/platform/camera.ts"),
       import("../../sdk/platform/native/camera.ts"),
@@ -858,7 +861,7 @@ export async function startNativeDesktop(options: {
     });
     cleanups.push(bindNativeNostrCache(nostrCache));
     const { disposeNostrSession } = await import("../../sdk/system/nostr/internal/ensure.ts");
-    cleanups.push(disposeNostrSession);
+    cleanups.push(letGo("the Nostr session", disposeNostrSession));
     const identity = createNativeIdentity(options.profile);
     cleanups.push(() => {
       identity.dispose();
@@ -1153,7 +1156,7 @@ export async function startNativeDesktop(options: {
       "file://" + repository.replace(/\/+$/, "").split("/").map(encodeURIComponent).join("/") + "/",
     ).href;
     const audioTasks = nativeAudioTasks(audio, repositoryUrl);
-    cleanups.push(() => audioTasks.dispose());
+    cleanups.push(letGo("the audio workers", () => audioTasks.dispose()));
     cleanups.push(bindAudioTasks(audioTasks.create));
     const bundleReader = nativeAudioAssets(repositoryUrl);
     cleanups.push(bindAudioAssets(bundleReader));

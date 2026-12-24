@@ -1,11 +1,12 @@
 import { promiseFrom } from "../../sdk/std/promise.ts";
+import { rejection } from "../../sdk/std/testing/promise.ts";
 import { expect, test } from "bun:test";
 import { mkdtemp, readFile, writeFile, rm, symlink, readdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createNativeIdentity, createNativeStorage } from "./desktop.ts";
 import { resetNativeProfile, SESSION_DATABASES } from "./session-profile.ts";
-import { superviseNativeSessions } from "./session-supervisor.ts";
+import { launchNativeSession, superviseNativeSessions } from "./session-supervisor.ts";
 
 test("repeated logout/restart retains SQLite preferences; reset begins empty and preserves unrelated files", async () => {
   const profile = await mkdtemp(join(tmpdir(), "yore-sessions-"));
@@ -72,6 +73,20 @@ test("failed session never resets or restarts, and profile exclusion rejects a s
   } finally {
     await rm(profile, { recursive: true, force: true });
   }
+});
+
+test("a session that has saved everything but cannot end is stopped, and what it asked for is done", async () => {
+  const config = { library: "", profile: "", repository: "", loggedOut: false };
+  const launch = (program: string, endedWithin: number) =>
+    launchNativeSession(config, [process.execPath, "-e", program], endedWithin);
+  const receipt = `process.send({ kind: "session-ended", action: "restart" });`;
+  // Its own thread never comes back: no timer in it could end it.
+  const stuck = `setTimeout(() => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0), 50);`;
+  expect(await launch(receipt + stuck, 500)).toBe("restart");
+  expect(await launch(`${receipt} process.disconnect();`, 60_000)).toBe("restart");
+  // A session that failed after its receipt is no success.
+  const failed = launch(`${receipt} setTimeout(() => process.exit(3), 50);`, 60_000);
+  expect((await rejection(failed)).message).toContain("exit 3");
 });
 
 test("reset preflight rejects symlinks before erasing any database", async () => {

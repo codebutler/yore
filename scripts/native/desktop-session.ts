@@ -5,6 +5,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { startNativeDesktop, type NativeTrace } from "./desktop.ts";
 import type { SessionAction } from "../../sdk/platform/session.ts";
+import { watchExit } from "./native-ending.ts";
 
 export type NativeSessionConfig = {
   library: string;
@@ -38,6 +39,7 @@ export async function runNativeSession(config: NativeSessionConfig): Promise<voi
   const records: NativeTrace[] = [];
   let dropped = 0;
   let action: SessionAction | null = null;
+  let status = 1;
   try {
     const failures: unknown[] = [];
     let desktop: Awaited<ReturnType<typeof startNativeDesktop>> | null = null;
@@ -91,10 +93,12 @@ export async function runNativeSession(config: NativeSessionConfig): Promise<voi
     if (failures.length === 1) throw failures[0];
     if (failures.length) throw new AggregateError(failures, "Native session failed");
     process.send?.({ kind: "session-ended", action });
+    status = 0;
   } finally {
-    // Release only our IPC channel. The launcher still waits for natural exit;
-    // remaining timers/resources cannot be hidden by this receipt.
+    // Release only our IPC channel. The process should end by itself now; what
+    // still keeps it is named before it is ended.
     process.disconnect?.();
+    watchExit(status);
   }
 }
 

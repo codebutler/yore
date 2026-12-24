@@ -493,6 +493,50 @@ nativeTest("a read-only document ignores editing input without errors", async ()
   }
 });
 
+nativeTest("others' changes leave a reader who has scrolled away where they read", async () => {
+  const fixture = await mountEditor(undefined, true);
+  const { editor, host } = fixture;
+  try {
+    fixture.draw();
+    await editor.loadHtml(
+      Array.from({ length: 60 }, (_, n) => `<p>Paragraph ${String(n)}</p>`).join(""),
+    );
+    editor.focus();
+    const tree = host.renderer.tree(fixture.rootId);
+    const box = tree.rect(editor.id);
+    const caretTop = () =>
+      requireFixture(
+        requireFixture(host.renderer.editingTarget(), "expected an editing target").caret,
+        "expected a caret",
+      ).top;
+    const { at } = await editor.checkpointState();
+    const letters = (text: string) =>
+      [{ type: "text", path: [59, 0], from: 0, to: 0, text }] as const;
+    // With the caret on screen it stays there.
+    const seen = caretTop();
+    const first = await editor.applyChange({ at, edits: letters("One ") });
+    expect(caretTop()).toBeCloseTo(seen, 3);
+    host.renderer.wheel(tree, {
+      x: box.left + 20,
+      y: box.top + 20,
+      deltaX: 0,
+      deltaY: box.height + 60,
+      unit: "pixel",
+      lineStep: 16,
+    });
+    const away = caretTop();
+    expect(away).toBeLessThan(box.top);
+    await editor.applyChange({ at: first?.at ?? at, edits: letters("Two ") });
+    expect(caretTop()).toBeCloseTo(away, 3);
+    // What the user does brings the caret back.
+    editor.select({ from: 0, to: 0 });
+    await editor.checkpointHtml();
+    expect(caretTop()).toBeGreaterThanOrEqual(box.top);
+  } finally {
+    await fixture.dispose();
+  }
+});
+
 nativeTest("the wheel scrolls a long document and the caret stays in the editor", async () => {
   const fixture = await mountEditor(undefined, true);
   const { editor, host } = fixture;

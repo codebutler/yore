@@ -122,7 +122,7 @@ export class RichEditingController {
 
   /** What others changed, taken in after the input already accepted. */
   receive(content: RichTextReceipt): Promise<RichWorkerSnapshot> {
-    return this.#afterOpen(() => this.#receiveNow(content));
+    return this.#afterOpen(() => this.#receiveNow(content), true);
   }
 
   /** `content` was made from `over`: anything typed since would be lost under
@@ -136,7 +136,7 @@ export class RichEditingController {
         return Promise.resolve(current);
       }
       return this.#receiveNow(content);
-    });
+    }, true);
     return receipt.isTaken ? snapshot : null;
   }
 
@@ -164,7 +164,7 @@ export class RichEditingController {
         },
         true,
       );
-    });
+    }, true);
     return receipt.isTaken ? snapshot : null;
   }
 
@@ -453,14 +453,18 @@ export class RichEditingController {
     );
   }
 
-  #afterOpen(operation: () => Promise<RichWorkerSnapshot>): Promise<RichWorkerSnapshot> {
+  #afterOpen(
+    operation: () => Promise<RichWorkerSnapshot>,
+    fromOthers = false,
+  ): Promise<RichWorkerSnapshot> {
     if (!this.#tail) return Promise.reject(new Error("Rich controller has not been opened"));
-    return this.#enqueue(operation);
+    return this.#enqueue(operation, false, fromOthers);
   }
 
   #enqueue(
     operation: () => Promise<RichWorkerSnapshot>,
     refresh = false,
+    fromOthers = false,
   ): Promise<RichWorkerSnapshot> {
     const seq = ++this.#queueSeq;
     this.trace?.("controller:enqueue", {
@@ -491,7 +495,7 @@ export class RichEditingController {
         return snapshot;
       }
       try {
-        await this.#present(snapshot, seq);
+        await this.#present(snapshot, seq, fromOthers);
         return snapshot;
       } catch (error) {
         const back = !refresh && !this.#isAborted() && (await this.#goBack(snapshot, seq));
@@ -524,7 +528,7 @@ export class RichEditingController {
   }
 
   /** Prepare and install one state's presentation, then own it. */
-  async #present(snapshot: RichWorkerSnapshot, seq: number): Promise<void> {
+  async #present(snapshot: RichWorkerSnapshot, seq: number, fromOthers = false): Promise<void> {
     const projection = new AbortController();
     this.#preparing = projection;
     try {
@@ -533,6 +537,7 @@ export class RichEditingController {
           root: snapshot.presentation.root,
           selection: snapshot.selection,
           revision: snapshot.state.revision,
+          ...(fromOthers ? { fromOthers } : {}),
         },
         projection.signal,
       );

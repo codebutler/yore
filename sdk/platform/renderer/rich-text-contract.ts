@@ -97,6 +97,9 @@ export interface RichTextTreePresentation {
   readonly root: RichTextTreeNode;
   readonly selection: RichTextTreeSelection;
   readonly revision: number;
+  /** What changed came from others: who has scrolled away from the caret is
+   * left where they read. */
+  readonly fromOthers?: true;
 }
 
 /** An editor's look and commands: `word-processor` (Page's page) or

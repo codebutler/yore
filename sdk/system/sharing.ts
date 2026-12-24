@@ -12,7 +12,8 @@
  * the folders it shares; they may also browse its web site (the site folder)
  * and open its shell when those are served. Each of these exposes the
  * user's files or machine, so a program is asked once whether it may change
- * them; reading is free.
+ * them, and one that did not come with Yore cannot turn file sharing, the site
+ * or the shell on; reading is free.
  *
  * @example
  * ```wren
@@ -27,6 +28,7 @@
 import type { Program } from "./program/internal/program.ts";
 import { checkProgramMay } from "./scripting/internal/permissions.ts";
 import { appDataFolder, folder } from "./files.ts";
+import { checkMayReach } from "./files/internal/files-binding.ts";
 import { isReservedIn, sharedPathIn } from "./sharing/internal/reserved.ts";
 import {
   getIdentity,
@@ -45,6 +47,7 @@ import {
   servingEnabledProp as shellServingProp,
   setServingEnabled as setShellServingNow,
 } from "./shell-server/config.ts";
+import { mustBeTurnedOnByUser } from "./sharing/internal/letting-in.ts";
 import { sharingWorkerTransport } from "./sharing/internal/transport.ts";
 
 /** Whether neighbors see this desktop's shared folders under `/Neighbors`. */
@@ -113,9 +116,12 @@ export async function setComputerName(
 /**
  * Turns file sharing on or off: whether neighbors see this desktop's shared folders.
  *
- * A program is asked once whether it may change what this desktop shares.
+ * A program is asked once whether it may change what this desktop shares. One
+ * that did not come with Yore can only turn it off: letting others in is for
+ * the user to turn on, in Settings.
  */
 export async function setFileSharing(on: boolean, options: SharingOptions = {}): Promise<void> {
+  if (on) mustBeTurnedOnByUser(options.program, "file sharing");
   const remote = sharingWorkerTransport();
   if (remote) {
     // The program is checked here: it does not cross to the main thread.
@@ -148,6 +154,7 @@ export async function shareFolder(
   const current = await getSharedPaths();
   if (current.includes(shared)) return "duplicate";
   await checkProgramMay(options.program, "network");
+  await checkMayReach(folder("home") + shared);
   await setSharedPaths([...current, shared]);
   await announce([folder("home"), folder("desktop"), "/Neighbors"]);
   return "added";
@@ -175,9 +182,12 @@ export async function unshareFolder(path: string, options: SharingOptions = {}):
 /**
  * Serves this desktop's web site to neighbors, or stops.
  *
- * A program is asked once whether it may change what this desktop shares.
+ * A program is asked once whether it may change what this desktop shares. One
+ * that did not come with Yore can only turn it off: letting others in is for
+ * the user to turn on, in Settings.
  */
 export async function setWebServing(on: boolean, options: SharingOptions = {}): Promise<void> {
+  if (on) mustBeTurnedOnByUser(options.program, "the web site");
   const remote = sharingWorkerTransport();
   if (remote) {
     // The program is checked here: it does not cross to the main thread.
@@ -191,9 +201,12 @@ export async function setWebServing(on: boolean, options: SharingOptions = {}): 
 /**
  * Lets neighbors open this desktop's shell, or stops.
  *
- * A program is asked once whether it may change what this desktop shares.
+ * A program is asked once whether it may change what this desktop shares. One
+ * that did not come with Yore can only turn it off: letting others in is for
+ * the user to turn on, in Settings.
  */
 export async function setShellServing(on: boolean, options: SharingOptions = {}): Promise<void> {
+  if (on) mustBeTurnedOnByUser(options.program, "the shell for others");
   const remote = sharingWorkerTransport();
   if (remote) {
     // The program is checked here: it does not cross to the main thread.

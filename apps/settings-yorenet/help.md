@@ -79,6 +79,10 @@ are blocked if you try to add them. Only share folders you're comfortable
 letting other people see and write to. While off, peers can't browse your
 shared folders and you won't see yourself under Neighbors either.
 
+A script or an app that did not come with Yore can turn file sharing, the web
+site and the remote shell off, once you have said it may change what this
+computer shares. It can never turn one on: that is only done here.
+
 ### Other computers and machines (Yore on Linux)
 
 Under the list are two switches that give the same folders to more than

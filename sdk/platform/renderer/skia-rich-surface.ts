@@ -109,6 +109,7 @@ export class SkiaRichSurface {
       const install = await this.#presentation.prepare(value, signal);
       return () => {
         this.#check();
+        const reveals = !value.fromOthers || this.#caretInView();
         install();
         const navigation = this.#navigation;
         const navigated =
@@ -119,7 +120,8 @@ export class SkiaRichSurface {
         if (!navigated || !navigation.vertical) this.#stickyX = null;
         this.#navigation = null;
         this.#geometry++;
-        this.#revealCaret();
+        if (reveals) this.#revealCaret();
+        else this.#clampScroll();
         this.invalidate();
         const currentView = this.#presentation.view;
         if (!currentView) throw new Error("Rich surface has no committed presentation");
@@ -178,6 +180,24 @@ export class SkiaRichSurface {
     if (this.#widths.get(view.layout) !== this.#viewport.width)
       throw new Error("Native rich surface resize is pending");
     return view;
+  }
+
+  /** Whether any of the caret is on screen, or its place is not known yet. */
+  #caretInView(): boolean {
+    const view = this.#presentation.view;
+    if (!view) return true;
+    const caret = this.paintGeometry(
+      () => view.layout.treeCaret(view.selection.focus, this.#affinity),
+      null,
+    );
+    if (!caret) return true;
+    const { x, y } = this.#scroll;
+    return (
+      caret.right >= x &&
+      caret.left <= x + this.#viewport.width &&
+      caret.bottom > y &&
+      caret.top < y + this.#viewport.height
+    );
   }
 
   #revealCaret(): void {

@@ -248,21 +248,26 @@ export function tokenSplices(prev: string, next: string, maxEdits = 2000): TextS
  *  places grows with their square. */
 const WORD_EDITS = 500;
 
-/** Apply the edit from `prev` to `next` to a Y.Text in as many places as it was
- *  made: what others write between two of them stays where it is. */
-export function applyWordDiff(yText: YTextLike, prev: string, next: string): void {
+/** The splices of an edit in a text of words, in as many places as it was made.
+ *  Ordered by offset; none lies inside a word that only grew or shrank. */
+export function wordSplices(prev: string, next: string): TextSplice[] {
   const whole = computeTextDiff(prev, next);
-  if (!whole) return;
+  if (!whole) return [];
   const { start, delLen, insStr } = whole;
   const splices =
     delLen && insStr
       ? tokenSplices(prev.slice(start, start + delLen), insStr, WORD_EDITS)
       : [{ at: 0, del: delLen, ins: insStr }];
+  return splices.map((splice) => ({ ...splice, at: splice.at + start }));
+}
+
+/** Apply the edit from `prev` to `next` to a Y.Text in as many places as it was
+ *  made: what others write between two of them stays where it is. */
+export function applyWordDiff(yText: YTextLike, prev: string, next: string): void {
+  const splices = wordSplices(prev, next);
+  if (!splices.length) return;
   yText.doc?.transact(() => {
-    applyTokenSplices(
-      yText,
-      splices.map((splice) => ({ ...splice, at: splice.at + start })),
-    );
+    applyTokenSplices(yText, splices);
   }, "local");
 }
 

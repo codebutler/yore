@@ -96,8 +96,10 @@ interface YoreLinkStatus {
 }
 
 /** Why a session ended: it was left, a change from the others could not be
- *  shown here, or the network is gone. */
-export type YoreLinkEnd = "left" | "fault" | "offline";
+ *  shown here, the document has become too large to share, or the network is
+ *  gone. */
+export type YoreLinkEnd = "left" | YoreLinkFault | "offline";
+export type YoreLinkFault = "fault" | "too-large";
 
 interface YoreLinkHooks {
   onStart?: (link: string) => void;
@@ -145,9 +147,9 @@ export function createYoreLink<TEntry extends object>({
     /** `localStorage["yore.yorelink.debug"]="1"` traces the binding's local
      *  and remote changes as `[<scheme>-collab]` lines. */
     trace: (...values: unknown[]) => void;
-    /** The binding can show no more changes: the session ends, and the others
-     *  hear why. */
-    fault: () => void;
+    /** The binding can send or show no more changes: the session ends, and the
+     *  others hear that it did. */
+    fault: (why?: YoreLinkFault) => void;
   }) => DocBinding;
 }) {
   // At most one window may collaborate at a time within this app module.
@@ -288,11 +290,11 @@ export function createYoreLink<TEntry extends object>({
   }
 
   /** Ends the session of `ydoc` once its binding says that it cannot go on. */
-  function endByFault(ydoc: Y.Doc): () => void {
-    return () => {
+  function endByFault(ydoc: Y.Doc): (why?: YoreLinkFault) => void {
+    return (why = "fault") => {
       if (session?.ydoc !== ydoc || session.leaving || !sharedEntry) return;
       session.awareness.setLocalStateField(FAULT, true);
-      endSharing(sharedEntry, "fault").catch(reportTeardown);
+      endSharing(sharedEntry, why).catch(reportTeardown);
     };
   }
 

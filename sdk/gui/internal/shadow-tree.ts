@@ -171,6 +171,7 @@ const ASYNC_RICH_TEXT_ACTIONS: ReadonlySet<RichTextAction["type"]> = new Set([
   "load-tree",
   "receive-html",
   "receive-over",
+  "apply-change",
   "history-action",
   "insert-inline",
   "set-link",
@@ -1979,6 +1980,7 @@ export class ShadowTree {
               result.result.type === "nullable-string-task" ||
               result.result.type === "tree-task" ||
               result.result.type === "document-snapshot-task" ||
+              result.result.type === "nullable-state-task" ||
               result.result.type === "bytes-task")
           ) {
             void (result.result.value as Promise<unknown>).then(

@@ -72,7 +72,7 @@ import type {
   CodeEditorResult,
 } from "../../platform/renderer/code-editor-contract.ts";
 import type {
-  RichTextDocumentSnapshot,
+  RichTextState,
   RichTextTreeNode,
 } from "../../platform/renderer/rich-text-contract.ts";
 import {
@@ -1326,7 +1326,15 @@ export class RemoteRoot implements WidgetRoot {
           type: "rich-text",
           result: {
             type: "document-snapshot-task",
-            value: this.#richTextTask<RichTextDocumentSnapshot>(command),
+            value: this.#richTextTask<RichTextState>(command),
+          },
+        };
+      case "apply-change":
+        return {
+          type: "rich-text",
+          result: {
+            type: "nullable-state-task",
+            value: this.#richTextTask<RichTextState | null>(command),
           },
         };
       case "checkpoint-tree":

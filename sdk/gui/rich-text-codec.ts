@@ -5,16 +5,27 @@ import type {
   RichTextTreeNode,
 } from "../platform/renderer/rich-text-contract.ts";
 export type {
+  RichTextChange,
+  RichTextEdit,
   RichTextHtmlPolicy,
   RichTextReceipt,
+  RichTextState,
   RichTextTreeNode,
+  RichTextTreePoint,
+  RichTextTreeSelection,
 } from "../platform/renderer/rich-text-contract.ts";
 export { RICH_TEXT_TREE_HEADER } from "../platform/page-text.ts";
+/** Makes one edit in a tree, as the editor does. */
+export { editRichTree } from "./internal/rich-text/change.ts";
 import { RICH_TEXT_TREE_HEADER as HEADER } from "../platform/page-text.ts";
 import { admitRichHtmlTree, parseRichHtml } from "../platform/renderer/rich-text-html.ts";
 import { wordProcessorPolicy } from "../platform/renderer/rich-text-policy.ts";
 
-export { richOuterHtml } from "../platform/renderer/rich-text-html.ts";
+export {
+  admitRichHtmlTree,
+  richInnerHtml,
+  richOuterHtml,
+} from "../platform/renderer/rich-text-html.ts";
 export { compactRichTree, wholeRichText } from "../platform/renderer/rich-text-compact.ts";
 
 /** Public document policy for Page and other word-processing consumers. */
@@ -59,9 +70,9 @@ function strings(value: unknown, label: string): Readonly<Record<string, string>
 }
 
 /** Validate a JSON tree before policy admission or serialization. This also
- * bounds nesting and node count for untrusted files and rejects extra fields
+ * bounds nesting and node count for untrusted input and rejects extra fields
  * that would otherwise be silently lost on a future write. */
-function documentTree(value: unknown): RichTextTreeNode {
+export function checkedRichTextTree(value: unknown): RichTextTreeNode {
   let count = 0;
   const active = new WeakSet();
   const read = (candidate: unknown, depth: number): RichTextTreeNode => {
@@ -147,7 +158,7 @@ function documentTree(value: unknown): RichTextTreeNode {
 /** Persist a confirmed tree in a versioned format. Policy admission still
  * runs here so untrusted programmatic nodes cannot bypass the HTML boundary. */
 export function encodeRichTextDocument(root: RichTextTreeNode, policy: RichTextHtmlPolicy): string {
-  const admitted = admitRichHtmlTree(documentTree(root), policy);
+  const admitted = admitRichHtmlTree(checkedRichTextTree(root), policy);
   return HEADER + JSON.stringify({ format: FORMAT, version: VERSION, root: admitted.root });
 }
 
@@ -166,6 +177,6 @@ export function decodeRichTextDocument(
   if (record.format !== FORMAT) throw new Error("Unknown rich-text document format");
   if (record.version !== VERSION)
     throw new Error(`Unsupported rich-text document version: ${String(record.version)}`);
-  const admitted = admitRichHtmlTree(documentTree(record.root), policy);
+  const admitted = admitRichHtmlTree(checkedRichTextTree(record.root), policy);
   return Object.freeze({ source: "tree-v1", ...admitted });
 }

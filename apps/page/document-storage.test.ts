@@ -7,9 +7,9 @@ import type { RichTextTreeNode } from "../../sdk/platform/renderer/rich-text-con
 import { saveQueue } from "../../sdk/system/documents/saves.ts";
 import {
   checkpointPageDocument,
-  checkpointPagePeerSnapshot,
   importedBody,
   loadPageDocument,
+  writtenPage,
 } from "./document-storage.ts";
 import { admittedPagePeerTree } from "./peer-snapshot.ts";
 
@@ -186,25 +186,18 @@ test("text typed in bold, however long, is written and sent as one bold text", a
   // Opened and closed again, it is the same file.
   expect(await loadPageDocument(body, surface, policy)).toBe(body);
 
-  const sent = await checkpointPagePeerSnapshot(
-    { checkpointDocument: () => fixturePromise(() => ({ html, tree: root })) },
-    policy,
-  );
+  const sent = writtenPage({ source: html, tree: root }, policy);
   expect(sent.html).toBe(flat);
-  expect(sent.source).toBe(html);
   if (sent.treeBody === undefined) throw new Error("The tree was not sent");
   expect(admittedPagePeerTree({ ...sent, treeBody: sent.treeBody }, flat, policy)).not.toBeNull();
 });
 
-test("spans in spans that fit are sent as they are, so that nothing the others type is replaced", async () => {
+test("spans in spans that fit are sent as they are, so that nothing the others type is replaced", () => {
   const { html, root } = parseRichHtml(
     nested(100, () => "font-weight:bold"),
     policy,
   );
-  const sent = await checkpointPagePeerSnapshot(
-    { checkpointDocument: () => fixturePromise(() => ({ html, tree: root })) },
-    policy,
-  );
+  const sent = writtenPage({ source: html, tree: root }, policy);
   expect(sent.html).toBe(html);
   if (sent.treeBody === undefined) throw new Error("The tree was not sent");
   expect(admittedPagePeerTree({ ...sent, treeBody: sent.treeBody }, html, policy)).not.toBeNull();
@@ -228,10 +221,5 @@ test("a document that is still too deep fails to be written, and is sent as HTML
   );
   expect(refusal).toMatchObject({ code: "EFBIG" });
   expect(told).toEqual([refusal]);
-  expect(
-    await checkpointPagePeerSnapshot(
-      { checkpointDocument: () => fixturePromise(() => ({ html, tree: root })) },
-      policy,
-    ),
-  ).toEqual({ source: html, html });
+  expect(writtenPage({ source: html, tree: root }, policy)).toEqual({ html });
 });

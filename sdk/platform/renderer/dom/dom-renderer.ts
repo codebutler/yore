@@ -3415,6 +3415,11 @@ function richTextCommand(
           value: surface.receiveOver(action.content, action.over),
         },
       };
+    case "apply-change":
+      return {
+        type: "rich-text",
+        result: { type: "nullable-state-task", value: surface.applyChange(action.change) },
+      };
     case "set-html":
       surface.setHtml(action.html);
       return { type: "none" };

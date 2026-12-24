@@ -7,7 +7,10 @@ import type {
 import { richFormatInput } from "./format-command.ts";
 import type { RichTextFormatCommand } from "../../../platform/renderer/rich-text-contract.ts";
 import type { RichSelectionFragment } from "../../../platform/renderer/rich-editing-contract.ts";
+import { isRichEmbed } from "../../../platform/renderer/rich-text-embeds.ts";
+import { reachesSelection } from "./change.ts";
 import type {
+  RichTextChange,
   RichTextReceipt,
   RichTextTreeNode,
   RichTextTreePresentation,
@@ -119,7 +122,7 @@ export class RichEditingController {
 
   /** What others changed, taken in after the input already accepted. */
   receive(content: RichTextReceipt): Promise<RichWorkerSnapshot> {
-    return this.#afterOpen(() => this.#receiveNow(content));
+    return this.#afterOpen(() => this.#receiveNow(content), true);
   }
 
   /** `content` was made from `over`: anything typed since would be lost under
@@ -133,7 +136,35 @@ export class RichEditingController {
         return Promise.resolve(current);
       }
       return this.#receiveNow(content);
-    });
+    }, true);
+    return receipt.isTaken ? snapshot : null;
+  }
+
+  /** Others' changes, made where they are and after the input already accepted.
+   * Null, and nothing changed, when the document is another tree than theirs by
+   * then, or when they reach a paragraph that text is being composed in. */
+  async applyChange(change: RichTextChange): Promise<RichWorkerSnapshot | null> {
+    const receipt = { isTaken: true };
+    const snapshot = await this.#afterOpen(() => {
+      const current = this.#current;
+      if (!current) throw new Error("Rich change requires a presented document");
+      if (
+        current.at !== change.at ||
+        (current.state.composing &&
+          reachesSelection(current.current, change.edits, { isEmbed: isRichEmbed }))
+      ) {
+        receipt.isTaken = false;
+        return Promise.resolve(current);
+      }
+      return this.#worker.apply(
+        {
+          session: this.session,
+          baseRevision: current.state.revision,
+          command: { type: "receive-change", ...change },
+        },
+        true,
+      );
+    }, true);
     return receipt.isTaken ? snapshot : null;
   }
 
@@ -422,14 +453,18 @@ export class RichEditingController {
     );
   }
 
-  #afterOpen(operation: () => Promise<RichWorkerSnapshot>): Promise<RichWorkerSnapshot> {
+  #afterOpen(
+    operation: () => Promise<RichWorkerSnapshot>,
+    fromOthers = false,
+  ): Promise<RichWorkerSnapshot> {
     if (!this.#tail) return Promise.reject(new Error("Rich controller has not been opened"));
-    return this.#enqueue(operation);
+    return this.#enqueue(operation, false, fromOthers);
   }
 
   #enqueue(
     operation: () => Promise<RichWorkerSnapshot>,
     refresh = false,
+    fromOthers = false,
   ): Promise<RichWorkerSnapshot> {
     const seq = ++this.#queueSeq;
     this.trace?.("controller:enqueue", {
@@ -460,7 +495,7 @@ export class RichEditingController {
         return snapshot;
       }
       try {
-        await this.#present(snapshot, seq);
+        await this.#present(snapshot, seq, fromOthers);
         return snapshot;
       } catch (error) {
         const back = !refresh && !this.#isAborted() && (await this.#goBack(snapshot, seq));
@@ -493,7 +528,7 @@ export class RichEditingController {
   }
 
   /** Prepare and install one state's presentation, then own it. */
-  async #present(snapshot: RichWorkerSnapshot, seq: number): Promise<void> {
+  async #present(snapshot: RichWorkerSnapshot, seq: number, fromOthers = false): Promise<void> {
     const projection = new AbortController();
     this.#preparing = projection;
     try {
@@ -502,6 +537,7 @@ export class RichEditingController {
           root: snapshot.presentation.root,
           selection: snapshot.selection,
           revision: snapshot.state.revision,
+          ...(fromOthers ? { fromOthers } : {}),
         },
         projection.signal,
       );

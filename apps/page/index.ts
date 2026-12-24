@@ -54,6 +54,7 @@ import { clearDocumentContext } from "../../sdk/system/awareness.ts";
 import type { DocumentCfg } from "../../sdk/system/documents.ts";
 import { saveForQuit } from "../../sdk/system/documents/model.ts";
 import type * as ShareModule from "./share.ts";
+import { isTooLarge, TOO_LARGE } from "./share-size.ts";
 
 // The subset of yorelink-doc.ts's (unexported) YoreLinkStatus this file reads
 // off a share-status callback.
@@ -97,6 +98,10 @@ function isWinVisible(win: PageWin): boolean {
   return !win.isMinimized() && !win.isClosed();
 }
 
+function notReady(): never {
+  throw new Error("Page editor is not ready");
+}
+
 function newEntry(path: string | null | undefined, win: PageWin, view: PageViewHandle): PageEntry {
   return {
     win,
@@ -113,16 +118,10 @@ function newEntry(path: string | null | undefined, win: PageWin, view: PageViewH
     shareInfo: null,
     unfollow: null,
     collabRead: () => "",
-    collabCheckpointDocument: () => {
-      return promiseFrom(() => {
-        throw new Error("Page editor is not ready");
-      });
-    },
-    collabReceive: () => {
-      return promiseFrom(() => {
-        throw new Error("Page editor is not ready");
-      });
-    },
+    collabCheckpointDocument: () => promiseFrom(notReady),
+    collabReceive: () => promiseFrom(notReady),
+    collabAdmit: notReady,
+    collabWritten: notReady,
   };
 }
 
@@ -251,15 +250,22 @@ export function create() {
       await mod.stopSharing(entry);
       return;
     }
-    const link = await mod.startHost(entry, {
-      onStatus: (s: CollabStatus) => {
-        onShareStatus(entry, s);
-      },
-      onStop: (why) => {
-        onShareStopped(entry, why);
-      },
-      onFaultElsewhere: sayFaultElsewhere,
-    });
+    let link: string | null;
+    try {
+      link = await mod.startHost(entry, {
+        onStatus: (s: CollabStatus) => {
+          onShareStatus(entry, s);
+        },
+        onStop: (why) => {
+          onShareStopped(entry, why);
+        },
+        onFaultElsewhere: sayFaultElsewhere,
+      });
+    } catch (error) {
+      if (!isTooLarge(error) || isRetired() || entry.win.isClosed()) throw error;
+      await alertDialog(TOO_LARGE, { title: "YoreLink", parent: entry.win });
+      return;
+    }
     if (isRetired() || entry.win.isClosed()) {
       await mod.stopSharing(entry);
       return;
@@ -312,6 +318,7 @@ export function create() {
       notify("Sharing stopped after an error. Your text is safe. Share it again to continue.", {
         title: "Page",
       });
+    if (why === "too-large") notify(TOO_LARGE, { title: "Page" });
     if (why === "offline") notify("You are offline. Sharing stopped.", { title: "Page" });
   }
 
@@ -325,16 +332,16 @@ export function create() {
       entry.win.visible(false);
       hideWindowGroup(entry.win);
     };
-    if (why !== "fault" || entry.win.isClosed()) {
+    if ((why !== "fault" && why !== "too-large") || entry.win.isClosed()) {
       close();
       return;
     }
     entry.view.clearShareStatus();
     entry.view.setEditable(false);
-    alertDialog("Page could not show a change from another computer.", {
-      title: "YoreLink Stopped",
-      parent: entry.win,
-    })
+    alertDialog(
+      why === "too-large" ? TOO_LARGE : "Page could not show a change from another computer.",
+      { title: "YoreLink Stopped", parent: entry.win },
+    )
       .catch((error: unknown) => console.error("[page] dialog failed:", error))
       .finally(close);
   }

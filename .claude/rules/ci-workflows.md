@@ -11,7 +11,7 @@ runs were cancelled by the next merge.
 | Push to a **draft** PR | nothing (a preview, with the label `preview`) |
 | Push to a **ready** PR, or making one ready | `ci.yml` with a selection of the unit tests; the preview |
 | Merge to `main` | catalogs, bindings and preview base where their paths changed; both deployments. **No tests, no E2E** |
-| Night, 09:07 UTC, if main changed since the last green night | `nightly.yml`: all of `ci.yml`, then every `e2e.yml` scenario |
+| Night, 09:07 UTC, if main changed since the last green night | `nightly.yml`: all of `ci.yml`, then every `e2e.yml` scenario, then `linux-debian-e2e.yml` and `linux-persistence-e2e.yml`, each only if something it covers changed (`GUEST_PATHS` in `scripts/nightly.mjs`) |
 | `gh workflow run nightly.yml\|ci.yml\|e2e.yml --ref <ref>` | that one, in full |
 
 - **Keep a PR a draft until it should be checked.** A push to a ready PR costs

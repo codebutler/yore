@@ -33,8 +33,10 @@ export function realFileClones(
       try {
         privateFolder(folder);
         await clone(path, pathOf(name));
+        const { size } = await lstat(pathOf(name));
         unlock?.(pathOf(name));
         await chmod(pathOf(name), 0o600);
+        if ((await lstat(pathOf(name))).size !== size) throw new Error("the copy changed");
         return name;
       } catch {
         // Another volume, or one that cannot.

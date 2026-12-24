@@ -21,10 +21,12 @@ import {
   truncate,
   writeFile,
 } from "node:fs/promises";
+import { truncateSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import type { RealFileClones } from "../../../platform/real-file-clones.ts";
 import { realFileClones } from "../../../platform/native/real-file-clones.ts";
+import { bunFileSpace, bunFileUnlock } from "../../../platform/native/real-file-space.ts";
 import { bunRealFileAttributes } from "../../../platform/native/real-file-attributes.ts";
 import { linuxInodePath } from "../../../platform/native/linux/inode-path.ts";
 import { bunRealFileOperations, openHeld } from "../../../platform/native/real-files.ts";
@@ -1442,6 +1444,57 @@ test("what a large file was before stays when its window closes, or it is rename
   now = renamed;
   expect(await startsOf(renamed)).toEqual(["two", "one"]);
 });
+
+test("a clone is unlocked, and is none when that changes what it holds", async () => {
+  const path = join(docs, "disk.img");
+  await writeFile(path, "locked");
+  const unlocked: string[] = [];
+  const clonesWith = (unlock: (at: string) => void) =>
+    realFileClones(CLONES(), {
+      clone: (from, to) => copyFile(from, to),
+      space: () => Promise.resolve(null),
+      unlock,
+    });
+  const name = await clonesWith((at) => unlocked.push(at)).take(path);
+  expect(unlocked).toEqual([join(CLONES(), name ?? "")]);
+  expect(await cloned()).toEqual([name ?? ""]);
+  expect(
+    await clonesWith((at) => {
+      truncateSync(at, 0);
+    }).take(path),
+  ).toBeNull();
+  expect(await cloned()).toEqual([name ?? ""]);
+});
+
+test.if(process.platform === "darwin")(
+  "the clone of a locked file is not locked, and keeps its other flags",
+  async () => {
+    // (Without the flag of a compressed file, its clone would be empty.)
+    const path = join(docs, "a.txt");
+    await writeFile(path, "text");
+    const run = (...command: string[]) => Bun.spawnSync(command).stdout.toString().trim();
+    const flags = (at: string) => run("stat", "-f", "%Sf", at);
+    run("chflags", "uchg,hidden", path);
+    try {
+      expect(flags(path)).toBe("uchg,hidden");
+      const clones = realFileClones(CLONES(), {
+        clone: async (from, to) => {
+          await copyFile(from, to);
+          run("chflags", "uchg,hidden", to);
+        },
+        space: bunFileSpace(),
+        unlock: bunFileUnlock(),
+      });
+      const name = (await clones.take(path)) ?? "";
+      expect(flags(clones.pathOf(name))).toBe("hidden");
+      expect(await readFile(clones.pathOf(name), "utf8")).toBe("text");
+      await clones.remove(name);
+      expect(await cloned()).toEqual([]);
+    } finally {
+      run("chflags", "nouchg", path);
+    }
+  },
+);
 
 test("a clone that cannot be deleted does not end the look after all files", async () => {
   const real = copying(0);

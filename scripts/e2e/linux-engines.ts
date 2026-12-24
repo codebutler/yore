@@ -171,7 +171,7 @@ async function consoles(): Promise<void> {
   hold("a core that is not there is said", !!wrong.trouble, String(wrong.trouble));
 }
 
-const ENTER = 40;
+const SPACE = 44;
 const UP = 82;
 const press = async ({ engine }: Seen, usage: number, ms = 60) => {
   const key = { again: false, character: 0, shift: false, ctrl: false, alt: false, meta: false };
@@ -251,7 +251,8 @@ async function doom(): Promise<void> {
     player.keep = `doom-wait-${String(at)}`;
   });
   await sleep(500);
-  for (const player of players) await press(player, ENTER);
+  // The one who has the match begins it.
+  if (players[0]) await press(players[0], SPACE);
   await sleep(5000);
   players.forEach((player, at) => {
     player.keep = `doom-match-${String(at)}`;

@@ -855,6 +855,56 @@ describe("a control whose type nothing provides (F15.1)", () => {
   });
 });
 
+describe("a font row whose text is no font", () => {
+  test("is a warning on the form's class line, the mobile value too", async () => {
+    const { refusedFonts } = await import("./language-provider.ts");
+    const pm = await import("../../sdk/wren/runtime/project-model.ts");
+    const p = pm.blankProject();
+    const form = p.forms[0];
+    const label = (font: string, mobile: string) => ({
+      ...p,
+      forms: [
+        {
+          ...form,
+          doc: {
+            ...form.doc,
+            controls: [
+              {
+                id: "c_t",
+                type: "Text",
+                name: "title",
+                x: 0,
+                y: 0,
+                width: 40,
+                height: 20,
+                tabIndex: 0,
+                props: { text: "Title", font },
+                mobile: { font: mobile },
+              },
+            ],
+          },
+        },
+      ],
+    });
+    expect(refusedFonts(p, form.id)).toEqual([]);
+    expect(refusedFonts(label("default 16px bold", "serif 12px"), form.id)).toEqual([]);
+    const found = refusedFonts(label("default bold 16px", "nope 12px"), form.id);
+    const how = 'Write the face, the size, then the styles: "default 14px bold".';
+    expect(found.map((d) => [d.code, d.severity, d.message])).toEqual([
+      [
+        "refused-font",
+        "warning",
+        `title's Font is "default bold 16px", which is not a font. ${how}`,
+      ],
+      [
+        "refused-font",
+        "warning",
+        `title's mobile Font is "nope 12px", which is not a font. ${how}`,
+      ],
+    ]);
+  });
+});
+
 describe("Star Rating: a UserControl (F15.2)", () => {
   test("its code is a unit; its controls are its members; a placed one is its class", async () => {
     const p = await fixture("star-rating.wrench");

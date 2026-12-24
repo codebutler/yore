@@ -2,6 +2,7 @@
 // meant for something else agrees to none of it.
 import { afterEach, beforeEach, describe, expect, jest, spyOn, test } from "bun:test";
 import { memoryWidgetState } from "../../../sdk/gui/internal/host-services.ts";
+import { windowSystem } from "../../../sdk/gui/internal/window-system.ts";
 import { recordingWindowEnvironment } from "../../../sdk/gui/test-environment.ts";
 import { Button, Window } from "../../../sdk/gui/toolkit.ts";
 import type { WidgetNode } from "../../../sdk/gui/widget-kernel.ts";
@@ -11,6 +12,10 @@ import { bindAppRuntime } from "../../../sdk/system/apps.ts";
 import type { AppRuntime } from "../../../sdk/system/apps/internal/app-runtime.ts";
 import { askToAllow } from "../../../sdk/system/dialog/internal/ask-to-allow.ts";
 import { READ_MS } from "../../../sdk/system/dialog/internal/in-front.ts";
+import {
+  asksPermission,
+  takeQuestionAway,
+} from "../../../sdk/system/dialog/internal/permission-questions.ts";
 import {
   desktopEnvironment,
   installDesktopEnvironment,
@@ -201,6 +206,42 @@ test("Don't Ask Again is a no that is kept, and is offered only when it is given
   await settle();
   expect(await answered).toBe(false);
   expect(chosen).toBe(1);
+});
+
+test("a question that a visitor takes away has no answer, where whoever asked wants to know", async () => {
+  const question = {
+    title: "Camera",
+    body: "Meet wants it.",
+    agree: "Allow",
+    refuse: "Don't Allow",
+  };
+  const away = new AbortController();
+  let answer: unknown;
+  void askToAllow({
+    ...question,
+    signal: away.signal,
+    takenAway() {
+      away.abort();
+    },
+  }).then((said) => {
+    answer = said;
+  });
+  await settle();
+  const root = mounted && windowSystem(mounted).frameId();
+  if (!root) throw new Error("The question does not show");
+  expect(takeQuestionAway(root)).toBe(true);
+  await settle();
+  jest.advanceTimersByTime(5000);
+  await settle();
+  expect(asksPermission(root)).toBe(false);
+  expect(answer).toBeUndefined();
+
+  // To another the Escape goes as it is, and is a no.
+  void askToAllow(question);
+  await settle();
+  const other = windowSystem(mounted ?? new Window()).frameId();
+  expect(other).not.toBe(root);
+  expect([asksPermission(other), takeQuestionAway(other)]).toEqual([true, false]);
 });
 
 test("the screen can be locked while a program has the user pick a place on it", async () => {

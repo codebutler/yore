@@ -5,7 +5,6 @@ import { createNativeVfs } from "../../sdk/system/apps/internal/native-app-vfs.t
 import { bindFileSystem } from "../../sdk/system/files/internal/files-binding.ts";
 import { recordingEnvironment } from "../../sdk/gui/test-environment.ts";
 import { installDesktopEnvironment } from "../../sdk/system/environment/internal/ui-environment.ts";
-import { FileTile } from "../../sdk/gui/internal/widgets/file-tile.ts";
 import * as files from "../../sdk/system/files.ts";
 import * as binding from "../../sdk/system/files/internal/files-binding.ts";
 import * as apps from "../../sdk/system/apps.ts";
@@ -15,6 +14,7 @@ import {
   Box,
   ColumnBrowser,
   DataTable,
+  FileTile,
   IconGrid,
   Input,
   Text,

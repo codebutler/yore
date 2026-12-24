@@ -1265,8 +1265,10 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
    *  back: only those that are somewhere else are news. */
   async function lookAgain(dir: string, recursive: boolean): Promise<void> {
     const there = await ops.stat(dir).catch(() => null);
-    for (const [id, { path }] of [...seen]) {
-      if (!(recursive ? path.startsWith(`${dir}/`) : dirname(path) === dir)) continue;
+    const known = [...seen].filter(([, { path }]) =>
+      recursive ? path.startsWith(`${dir}/`) : dirname(path) === dir,
+    );
+    for (const [id, { path }] of known) {
       const device = (current.get(id) ?? inodeOfId(id))?.device;
       if (there && there.device === device) {
         diskChanged(path);

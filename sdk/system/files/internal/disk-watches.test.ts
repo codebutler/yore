@@ -48,7 +48,7 @@ function disk(...folders: string[]) {
     watches,
     live: () => [...live].map(([path, { recursive }]) => `${path}${recursive ? "/**" : ""}`).sort(),
     at: (path: string) => live.get(path) as Watched,
-    want(next: Record<string, boolean>) {
+    want: (next: Record<string, boolean>) => {
       wanted = next;
       watches.sync();
     },

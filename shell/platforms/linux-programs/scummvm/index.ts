@@ -51,7 +51,7 @@ export function create(context: AppFactoryContext) {
     fixed: [{ id: LAUNCHER, name: "ScummVM Launcher", place: "", menu: false, values: {} }],
     async start(item, names) {
       const home = userFolder("home");
-      const { shown, besides } = await roomIn(home, libraryFolders());
+      const { shown, besides } = await roomIn(home, libraryFolders(), userFolder("pictures"));
       const elsewhere = async (place: string) => (await besides(place)) ?? [];
       const others = [shipped, ...shelf.items.get().flatMap(({ place }) => place || [])];
       if (item.place && !(await besides(item.place)))

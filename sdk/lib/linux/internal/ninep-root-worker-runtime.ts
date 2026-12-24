@@ -135,11 +135,10 @@ export function serveNinePRootWorker(
     subPath: string,
     deleteRoot: boolean,
     preserveNames: readonly string[],
+    before: readonly Promise<void>[],
   ): Promise<void> {
     if (!backing || !rootFs) throw new Error("9P root worker is not initialized");
-    if (inFlightFrames.size > 0) {
-      await Promise.allSettled(inFlightFrames);
-    }
+    await Promise.allSettled(before);
     const baseSegs = rootSubPath.split("/").filter(Boolean);
     const subSegs = subPath.split("/").filter((s) => s && s !== "." && s !== "..");
     const treePath = `${HOME_DIR}/${[...baseSegs, ...subSegs].join("/")}`;
@@ -361,7 +360,11 @@ export function serveNinePRootWorker(
     return entry;
   }
 
-  async function processControl(req: NinePRootWorkerRequest): Promise<void> {
+  /** `before`: the frames that came before it. A later one waits for it. */
+  async function processControl(
+    req: NinePRootWorkerRequest,
+    before: readonly Promise<void>[],
+  ): Promise<void> {
     try {
       switch (req.op) {
         case "init": {
@@ -433,7 +436,7 @@ export function serveNinePRootWorker(
           return;
         }
         case "purge": {
-          await purgeSubtree(req.subPath, req.deleteRoot ?? true, req.preserveNames ?? []);
+          await purgeSubtree(req.subPath, req.deleteRoot ?? true, req.preserveNames ?? [], before);
           scope.postMessage({ id: req.id, ok: true, op: "purge" });
           return;
         }
@@ -450,9 +453,7 @@ export function serveNinePRootWorker(
           return;
         }
         case "dispose": {
-          if (inFlightFrames.size > 0) {
-            await Promise.allSettled(inFlightFrames);
-          }
+          await Promise.allSettled(before);
           for (const entry of Array.from(attachedPorts.values())) {
             await entry.close();
           }
@@ -518,9 +519,10 @@ export function serveNinePRootWorker(
       return;
     }
     if (msg.op === "dispose") closing.abort();
+    const before = [...inFlightFrames];
     controlQueue = controlQueue.then(
-      () => processControl(msg),
-      () => processControl(msg),
+      () => processControl(msg, before),
+      () => processControl(msg, before),
     );
   });
 }

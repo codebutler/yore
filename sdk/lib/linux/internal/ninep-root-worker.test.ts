@@ -158,6 +158,27 @@ describe("9P root worker client & runtime", () => {
     await disposing;
   });
 
+  test("a purge that still waits does not wait for the frames after it", async () => {
+    const opening = Promise.withResolvers<void>();
+    const { worker } = createInProcessWorkerBridge(async () => {
+      await opening.promise;
+      return { tree: createMemoryByteTree(), meta: createMemoryMetaStore() };
+    });
+    const client = createNinePRootClient({ createWorker: () => worker });
+    const starting = client.init();
+    const purging = client.purge({ subPath: "/debian", deleteRoot: true });
+    const after = client.handle(
+      encodeP9({ type: P9.Tversion, tag: 1, msize: 262144, version: P9_DOTL_VERSION }),
+    );
+    // All three are there before the first is through.
+    await Bun.sleep(1);
+    opening.resolve();
+    await starting;
+    await purging;
+    expect(decodeP9(await after).type).toBe(P9.Rversion);
+    await client.dispose();
+  });
+
   test("rejects in-flight calls cleanly if the worker crashes", async () => {
     let release!: () => void;
     const stall = new Promise<void>((resolve) => {

@@ -326,6 +326,28 @@ test("a cold full Reset checks support without spawning a probe worker before er
   expect(f.service.isBooted()).toBe(true);
   await f.service.shutdown();
 });
+test("a stop during a Reset says stopped, and the Reset is done", async () => {
+  const stages: string[] = [];
+  const f = setup(false, false, "ok", false, {
+    onBootProgress(p) {
+      stages.push(p.stage);
+    },
+  });
+  let stopping: Promise<void> | undefined;
+  f.erase.mockImplementation(() => {
+    stopping = f.service.shutdown();
+    return Promise.resolve();
+  });
+  await f.service.reset({ deleteHome: true });
+  await stopping;
+  expect(stages).toEqual(["stopped"]);
+  expect(f.service.isBooted()).toBe(false);
+  expect(f.startCount()).toBe(0);
+  expect(f.release).toHaveBeenCalledTimes(1);
+  // One that finds nothing under way says nothing.
+  await f.service.shutdown();
+  expect(stages).toEqual(["stopped"]);
+});
 test("an unsupported cold Reset leaves both the changes disk and system untouched without spawning a worker", async () => {
   for (const deleteHome of [true, false]) {
     const f = setup(true);

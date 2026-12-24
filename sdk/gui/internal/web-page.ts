@@ -23,8 +23,13 @@ const DOCTYPE = /^[\t\n\f\r ]*<!doctype[^>]*>/i;
 const ASKS_FOR_MORE =
   /(<link rel="stylesheet" href="[\w-][\w./-]*">)|<(?:link|meta|base|iframe|frame|frameset|fencedframe|object|embed)(?=[\s/>])/gi;
 
+/** What a held page may load. An engine that keeps a policy of its own on a page
+ *  has to be given this one too: the page's is then not looked at
+ *  (sdk/lib/webkit/web-content.ts). */
+export const HELD_POLICY = `script-src 'none'; frame-src 'none'; object-src 'none'; form-action 'none'; default-src data: blob: 'unsafe-inline' ${FILES.join(" ")}`;
+
 /** What a held page begins with, after its doctype. */
-const POLICY = `<meta http-equiv="Content-Security-Policy" content="script-src 'none'; frame-src 'none'; object-src 'none'; form-action 'none'; default-src data: blob: 'unsafe-inline' ${FILES.join(" ")}">`;
+const POLICY = `<meta http-equiv="Content-Security-Policy" content="${HELD_POLICY}">`;
 
 /** Whether a page begins as `heldPage` makes one. Anybody can write one that
  *  does: it says that nothing in it is to be loaded, not that nothing would be. */

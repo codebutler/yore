@@ -23,8 +23,12 @@ import type { ShareRecord } from "./store.ts";
 import type { statusProp } from "./status.ts";
 
 const PEER = new URL("./pair-peer.fixture.mjs", import.meta.url).pathname;
-/** Nothing sent for this long: both have come to rest. */
+/** Nothing under way for this long: both have come to rest. Only what a disk
+ *  reports late is left to the clock. */
 const QUIET_MS = 450;
+/** The second look at a deletion: as the fixture has it, and not by itself. */
+const SOON = { deletionConfirmMs: 250 };
+const NOT_YET = { deletionConfirmMs: 60_000 };
 
 interface Said {
   id?: number;
@@ -91,10 +95,6 @@ class Desktop {
     return said.value as T;
   }
 
-  tell(command: string, args: Record<string, unknown>): void {
-    this.#child.send({ command, args });
-  }
-
   /** Writes a file as its user does, and lets sync hear of it. */
   async write(path: string, text: string): Promise<void> {
     await mkdir(dirname(join(this.root, path)), { recursive: true });
@@ -105,6 +105,16 @@ class Desktop {
   async remove(path: string): Promise<void> {
     await rm(join(this.root, path), { recursive: true });
     await this.ask("changed", { paths: [path] });
+  }
+
+  /** Takes files away, or tells of it, as one deletion however long it takes:
+   *  sync looks the second time when `work` is done. */
+  async asOneDeletion(work: () => Promise<void>): Promise<void> {
+    await this.ask("times", { times: NOT_YET });
+    await work();
+    await this.ask("looked");
+    await this.ask("times", { times: SOON });
+    await this.ask("lookAgain");
   }
 
   /** Every file in the folder and its text, but the ones Yore hides there. */
@@ -135,7 +145,9 @@ class Desktop {
 
 class Pair {
   connected = false;
-  #last = 0;
+  /** What one said and the other has not done with yet. */
+  readonly #onTheWay = new Set<Promise<void>>();
+  #carried = 0;
   readonly a: Desktop;
   readonly b: Desktop;
 
@@ -152,8 +164,15 @@ class Pair {
     if (!this.connected || !to.inRoom) return;
     const shown = from.outgoing(kind, payload);
     if (!shown) return;
-    this.#last = Date.now();
-    to.tell("wire", { kind, payload: shown, bytes });
+    this.#carried++;
+    const done = to.ask("wire", { kind, payload: shown, bytes }).then(
+      () => {},
+      (error: unknown) => {
+        console.error(error);
+      },
+    );
+    this.#onTheWay.add(done);
+    void done.then(() => this.#onTheWay.delete(done));
   }
 
   /** The two find each other. */
@@ -170,20 +189,27 @@ class Pair {
     await Promise.all([this.a.ask("lost"), this.b.ask("lost")]);
   }
 
-  /** Both have nothing more to say. */
+  /** Both have nothing more to do or to say. */
   async rest(): Promise<void> {
-    this.#last = Date.now();
-    while (Date.now() - this.#last < QUIET_MS) {
+    let quietSince = Date.now();
+    let carried = this.#carried;
+    while (Date.now() - quietSince < QUIET_MS) {
       await Bun.sleep(20);
+      while (this.#onTheWay.size) await Promise.all(this.#onTheWay);
       const idle = await Promise.all([this.a.ask("idle"), this.b.ask("idle")]);
-      if (!idle.every(Boolean)) this.#last = Date.now();
+      // What one says comes here before it says that it is idle.
+      if (idle.every(Boolean) && !this.#onTheWay.size && carried === this.#carried) continue;
+      carried = this.#carried;
+      quietSince = Date.now();
     }
   }
 }
 
 const pairs: Pair[] = [];
 afterEach(async () => {
-  for (const { a, b, folder } of pairs.splice(0)) {
+  for (const pair of pairs.splice(0)) {
+    const { a, b, folder } = pair;
+    pair.connected = false;
     await Promise.all([a.end(), b.end()]);
     await rm(folder, { recursive: true, force: true });
   }
@@ -407,9 +433,12 @@ test(
   async () => {
     const pair = await together({ ...letter, "keep.txt": "keep" });
     const { a, b } = pair;
-    await a.remove("Letter.txt");
-    // As a program does that saves by taking the old file away first.
-    writeFileSync(join(a.root, "Letter.txt"), "Dear all");
+    await a.asOneDeletion(async () => {
+      await a.remove("Letter.txt");
+      await a.ask("looked");
+      // As a program does that saves by taking the old file away first.
+      writeFileSync(join(a.root, "Letter.txt"), "Dear all");
+    });
     await pair.rest();
     expect(b.sent.concat(a.sent).filter(({ kind }) => kind === "chg")).toEqual([]);
     expect(await b.files()).toEqual({ ...letter, "keep.txt": "keep" });
@@ -529,6 +558,8 @@ test(
     const pair = await together(letter);
     const { a, b } = pair;
     const away = join(a.home, "away");
+    // Always as soon: how long this takes does not lengthen the next wait.
+    await a.ask("times", { times: { stoppedRetryMs: 300, stoppedRetryMaxMs: 300 } });
     await rename(a.root, away);
     await a.ask("changed", { paths: ["Letter.txt"] });
     await until(() => !a.inRoom);
@@ -663,14 +694,18 @@ test(
     const pair = await together(files);
     const { a, b } = pair;
     const names = Object.keys(files);
-    for (const name of names.slice(0, 19)) await rm(join(a.root, name));
-    await a.ask("changed", { paths: names.slice(0, 19) });
+    await a.asOneDeletion(async () => {
+      for (const name of names.slice(0, 19)) await rm(join(a.root, name));
+      await a.ask("changed", { paths: names.slice(0, 19) });
+    });
     await pair.rest();
     expect(await stopOf(a)).toBeUndefined();
     expect(Object.keys(await b.files())).toEqual(names.slice(19));
     await a.write("new.txt", "new");
-    for (const name of names.slice(19, 39)) await rm(join(a.root, name));
-    await a.ask("changed", { paths: names.slice(19, 39) });
+    await a.asOneDeletion(async () => {
+      for (const name of names.slice(19, 39)) await rm(join(a.root, name));
+      await a.ask("changed", { paths: names.slice(19, 39) });
+    });
     await pair.rest();
     expect(await stopOf(a)).toMatchObject({ why: "many", files: 20, known: 22 });
     expect(Object.keys(await b.files())).toEqual([...names.slice(19), "new.txt"]);
@@ -961,8 +996,10 @@ test(
       const { rev: _, past: __, ...rest } = entry;
       return { ...rest, deleted: true, deletedAt: Date.now(), peer: "b", seq: 9 };
     });
-    for (let from = 0; from < 24; from += 8)
-      await a.ask("wire", { kind: "chg", payload: told(share, entries.slice(from, from + 8)) });
+    await a.asOneDeletion(async () => {
+      for (let from = 0; from < 24; from += 8)
+        await a.ask("wire", { kind: "chg", payload: told(share, entries.slice(from, from + 8)) });
+    });
     await pair.rest();
     expect(await a.files()).toEqual(files);
     expect(await stopOf(a)).toMatchObject({ why: "many", files: 24, known: 30, from: "Laptop" });
@@ -994,10 +1031,12 @@ test(
     const pair = await together(letter);
     const { a, b } = pair;
     a.outgoing = (kind, payload) => (kind === "chunk" ? null : payload);
+    await b.ask("times", { times: { answerMs: 900 } });
     await a.write("Letter.txt", "newer");
     await pair.rest();
     expect((await b.status()).transfers).toEqual([]);
     a.outgoing = (_kind, payload) => payload;
+    await b.ask("times", { times: { answerMs: 5_000 } });
     await pair.part();
     await pair.connect();
     expect(await b.files()).toEqual({ "Letter.txt": "newer" });

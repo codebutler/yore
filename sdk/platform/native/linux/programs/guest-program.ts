@@ -101,6 +101,11 @@ if grep -q '^oom_kill [1-9]' "$group/memory.events" 2>/dev/null; then echo "$0" 
 exit "$code"
 `;
 
+/** The code a program ended with; null when a signal ended it, as when it is
+ *  stopped. The shell around it (`TELL`) says 128 and the signal's number. */
+export const endCode = (code: number | null): number | null =>
+  code !== null && code > 128 && code <= 128 + 64 ? null : code;
+
 /** Which limit a scope hit, by the kernel's `memory.events` and `pids.events`. */
 export function limitIn(memory: string, pids: string): GuestLimit | null {
   if (/^oom_kill [1-9]/m.test(memory)) return "memory";
@@ -164,7 +169,7 @@ export async function startGuest(guest: GuestStart): Promise<Guest> {
       // What it said last may still be on its way.
       setTimeout(() => {
         if (limits && said.includes(OUT_OF_MEMORY)) limit ??= "memory";
-        resolve({ code, said: said.trim(), limit });
+        resolve({ code: limits ? endCode(code) : code, said: said.trim(), limit });
       }, 100);
     });
   });

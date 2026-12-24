@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { scopeName } from "../scopes.ts";
-import { guestPrefix, guestUnit, limitIn, roomyLimits } from "./guest-program.ts";
+import { endCode, guestPrefix, guestUnit, limitIn, roomyLimits } from "./guest-program.ts";
 
 test("a guest is told from the app that starts it, under the same entry of the Start menu", () => {
   const id = "executor.browser";
@@ -26,4 +26,11 @@ test("a program leaves the desktop some memory, and has half of it at least", ()
   const GB = 1024 ** 3;
   expect(roomyLimits(16 * GB).memoryBytes).toBe(14 * GB);
   expect(roomyLimits(2 * GB).memoryBytes).toBe(GB);
+});
+
+test("a program that was stopped has no code, whatever the shell around it says", () => {
+  expect(endCode(143)).toBeNull(); // SIGTERM
+  expect(endCode(137)).toBeNull(); // SIGKILL
+  expect(endCode(null)).toBeNull();
+  for (const code of [0, 1, 53, 127, 255]) expect(endCode(code)).toBe(code);
 });

@@ -117,12 +117,32 @@ bytes it got 16,384. Now the end of one direction ends only that one, which also
 mends an older fault: an answer that began after the client was done never
 arrived at all. The same review of every service turned up those that had never
 closed their own end when a client left. File sharing, mail and chat only noted
-it, and each such client kept one of the 256 places. The proxy for guests had a loss of its own kind. When the far
-side closed, it dropped what it had not passed on yet.
+it, and each such client kept one of the 256 places. The proxy for guests had a
+loss of its own kind. When the far side closed, it dropped what it had not
+passed on yet.
 
 And a port, once listened on, stayed listened on until the network was switched
 off. Telnet knew that and worked around it: switched off, it went on accepting
 connections and ended each one. Listeners close now, and Telnet simply stops.
+
+## The ping that stayed home
+
+Then the whole suite ran for the first time, and an old test of six lines was
+red: a guest that pings the gateway got no answer. Nothing about pings had
+changed.
+
+One of the first repairs had given every incoming frame a buffer of the stack's
+own, because lwIP may keep a frame longer than we do. lwIP answers a ping in the
+buffer it came in, if there is room for the headers. Our old buffers had none,
+so it had always taken a new one. Now there was room. But a buffer also
+remembers the port of the bridge it came in by, and a bridge never sends a frame
+back out where it came from. That is how a bridge avoids loops, and an answer to
+a ping goes exactly there.
+
+The new tests had sent pings of every size, in fragments and through a router,
+and none across a bridge. What the stack itself sends now counts as coming from
+no port. Pings, ARP, errors such as "port unreachable" and routed packets all
+have a test on a bridge.
 
 ## What to keep
 
@@ -133,5 +153,7 @@ connections and ended each one. Listeners close now, and Telnet simply stops.
   caller leaves the work running.
 - **"It failed" is two answers.** Whoever has to try again needs to know what
   was done before the failure.
+- **A buffer carries more than its bytes.** Who owns it, how much room it has
+  and where it came from can all decide what happens next.
 - **A test for a rare case should prove that it met the case.** Otherwise it
   tests that nothing happened.

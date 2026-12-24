@@ -238,6 +238,13 @@ export interface ClipboardHostMessage {
   text: string;
 }
 
+/** Something in the folder that is C:\ was changed on the desktop, by the program
+ *  itself or by others. `rel`: where, "" for all of it. */
+export interface FilesChangedMessage {
+  type: "files-changed";
+  rel: string;
+}
+
 export interface DebugHangMessage {
   type: "debug-hang";
 }
@@ -312,6 +319,7 @@ export type MainToWorker =
   | AudioEndedMessage
   | AudioDecodedMessage
   | ClipboardHostMessage
+  | FilesChangedMessage
   | PickedFileMessage
   | UplinkEventMessage
   | HostFocusMessage

@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
 import { bindGamepadHost, type GamepadSnapshot } from "../../platform/gamepads.ts";
-import { enginePads, fitPicture } from "./engine-view.ts";
+import { createEngineSound, enginePads, fitPicture } from "./engine-view.ts";
 
 let release = () => {};
 afterEach(() => {
@@ -27,4 +27,28 @@ test("the keyboard plays beside the first controller, or as one", () => {
 test("a trigger that is an axis is a button too", () => {
   pads({ index: 1, buttons: [], axes: [0, 0, 0, 0, 1, 0.2] });
   expect(enginePads(0)[0]?.buttons).toBe(1 << 6);
+});
+
+test("an engine goes on where there is no sound card", () => {
+  let tried = 0;
+  let closed = 0;
+  const sound = createEngineSound(() => ({
+    play() {
+      tried++;
+      throw new Error("Couldn't open audio device");
+    },
+    close() {
+      closed++;
+    },
+  }));
+  const { error } = console;
+  console.error = () => {};
+  try {
+    for (let at = 0; at < 3; at++) sound.play(44100, 2, new Int16Array(882));
+  } finally {
+    console.error = error;
+  }
+  // Nor is it looked for with every sound.
+  expect([tried, closed]).toEqual([1, 1]);
+  sound.close();
 });

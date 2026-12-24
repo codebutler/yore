@@ -22,6 +22,8 @@ export async function moveDocumentFile(
     await files.move(from, to, { acrossVolumes: true });
     return true;
   } catch (error) {
+    // (Where `to` may be the document itself under another spelling, it is not
+    // EEXIST: that is never replaced.)
     if (codeOf(error) !== "EEXIST") throw error;
   }
   if (!(await confirmReplace(to))) return false;

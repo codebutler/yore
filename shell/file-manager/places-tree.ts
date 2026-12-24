@@ -44,7 +44,7 @@ import {
   type NeighborMountedVolume,
 } from "../../sdk/system/neighbors/internal/service.ts";
 import { effect, untrack } from "../../sdk/std/signal.ts";
-import { openFileDevice, openFileServer } from "./file-server.ts";
+import { openFileDevice, openFileServer, reachFileServer, statInTime } from "./file-server.ts";
 import { fileServersHost, type FileServer } from "../../sdk/platform/file-servers.ts";
 
 // localStorage["yore.files.placesDebug"]="1" traces every load, reveal,
@@ -58,6 +58,8 @@ export interface TreeNodeData {
   label: string;
   icon?: string;
   glyph?: TreeNodeGlyph;
+  /** Dim words at the row's end, which stay when the label is cut off. */
+  detail?: string;
   children?: TreeNodeData[];
 }
 
@@ -86,10 +88,15 @@ export { connectServer, connectsServers } from "./file-server.ts";
 
 /** A file server's row while it is no folder here: choosing it connects. */
 const SERVER_PREFIX = "places:server:";
-/** What its row says while it is none. */
-const UNDER_WAY: Readonly<Partial<Record<FileServer["state"], string>>> = {
-  connecting: " (connecting…)",
-  closing: " (sending what was open…)",
+/** What its row says beside its name. */
+const STATE_WORDS: Readonly<Partial<Record<FileServer["state"], string>>> = {
+  connecting: "connecting…",
+  closing: "sending…",
+  lost: "offline",
+};
+const detailOfServer = ({ state }: FileServer): Pick<TreeNodeData, "detail"> => {
+  const detail = STATE_WORDS[state];
+  return detail === undefined ? {} : { detail };
 };
 const iconOfServer = ({ what }: FileServer) => (what === "device" ? "px-smartphone" : "px-server");
 
@@ -98,6 +105,14 @@ const serverOf = (id: string): FileServer | undefined =>
   id.startsWith(SERVER_PREFIX)
     ? fileServers().find((each) => SERVER_PREFIX + each.id === id)
     : undefined;
+
+type HeldServer = FileServer & { readonly path: string };
+const isHeld = (server: FileServer): server is HeldServer => server.path !== null;
+/** The file server whose folder here `path` is, or is in. */
+const serverHolding = (path: string): HeldServer | undefined =>
+  fileServers()
+    .filter(isHeld)
+    .find((each) => path === each.path || path.startsWith(`${each.path}/`));
 
 /** The canonical path a sidebar volume row stands for, or null. */
 export function neighborVolumePathOf(id: string): string | null {
@@ -234,6 +249,7 @@ export function createTreeStore(opts: {
   const expanded = new Set<string>(["/"]);
   let currentRoots: TreeNodeData[] = [rootNode];
   let destroyed = false;
+  const closed = new AbortController();
 
   // Loads, reveals, expands and rebuilds run ONE AT A TIME. They all mutate
   // the same node map, and a rebuild throws it away and refills it with fresh
@@ -321,12 +337,12 @@ export function createTreeStore(opts: {
     const server = fileServers().find((each) => each.path === path);
     if (server) {
       // Not asked: one that does not answer would hold up the whole tree.
-      const isLost = server.state === "lost";
       return {
         id: path,
-        label: isLost ? `${label} (not there)` : label,
+        label,
         icon: iconOfServer(server),
-        ...(isLost ? {} : { children: [] }),
+        ...detailOfServer(server),
+        ...(server.state === "lost" ? {} : { children: [] }),
       };
     }
     let icon: GlyphSpec = "px-folder";
@@ -433,8 +449,9 @@ export function createTreeStore(opts: {
       if (server.path !== null) continue;
       const node: TreeNodeData = {
         id: SERVER_PREFIX + server.id,
-        label: server.label + (UNDER_WAY[server.state] ?? ""),
+        label: server.label,
         icon: iconOfServer(server),
+        ...detailOfServer(server),
       };
       nodesById.set(node.id, node);
       roots.push(node);
@@ -472,6 +489,19 @@ export function createTreeStore(opts: {
     if (!destroyed) opts.onChange();
   }
 
+  /** Whoever asks for a server while it is being asked waits for the same. */
+  const reaching = new Map<string, Promise<boolean>>();
+  function reaches(server: HeldServer): Promise<boolean> {
+    let asked = reaching.get(server.id);
+    if (!asked) {
+      asked = reachFileServer(server, connectParent(), closed.signal).finally(() => {
+        reaching.delete(server.id);
+      });
+      reaching.set(server.id, asked);
+    }
+    return asked;
+  }
+
   async function activate(id: string): Promise<string | null> {
     if (id === HOST_SLOT_ID) {
       try {
@@ -497,6 +527,8 @@ export function createTreeStore(opts: {
     // mount (the folder view shows "Connecting…" meanwhile). Reveal and
     // rebuild never do.
     if (needsOpening(id)) void ensureMounted(id, { parent: connectParent() });
+    const held = serverHolding(id);
+    if (held && !(await reaches(held))) return null;
     return id;
   }
 
@@ -546,11 +578,31 @@ export function createTreeStore(opts: {
       openMenu({ menu, x, y }, desktopEnvironment());
       return;
     }
+    const held = serverHolding(id);
     let entry: unknown = null;
     try {
-      entry = await vfsStat(neighborVolumePathOf(id) ?? id);
+      if (!held) entry = await vfsStat(neighborVolumePathOf(id) ?? id);
+      else if (held.state !== "lost") entry = await statInTime(id);
     } catch {
       /* ignore */
+    }
+    if (!entry && held?.path === id) {
+      const [{ openMenu }, { ejectRow }] = await Promise.all([
+        import("../../sdk/gui/menu.ts"),
+        import("./icon-menu.ts"),
+      ]);
+      const menu = new Menu()
+        .add(
+          new Menu("Open").icon(iconOfServer(held)).onClick(() =>
+            activate(id).then((path) => {
+              if (path) return onOpen(path);
+              return;
+            }),
+          ),
+        )
+        .add(ejectRow(id, connectParent()));
+      openMenu({ menu, x, y }, desktopEnvironment());
+      return;
     }
     if (!entry) return;
     const { openIconMenu } = await import("./icon-menu.ts");
@@ -621,6 +673,7 @@ export function createTreeStore(opts: {
 
   function destroy(): void {
     destroyed = true;
+    closed.abort();
     stopServersWatch?.();
     stopMountedWatch();
     if (reloadTimer) {

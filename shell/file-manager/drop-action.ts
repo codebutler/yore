@@ -20,6 +20,7 @@ import {
   uniqueName,
 } from "../../sdk/system/files.ts";
 import { notify } from "../../sdk/system/notify.ts";
+import { failureText } from "./file-operations.ts";
 
 /** The file operations a drop uses (the desktop's filesystem by default). */
 export interface DropFiles {
@@ -100,7 +101,7 @@ export async function dropOnFolder(
       if (finalName !== name) notify(`Copied as “${finalName}”.`);
       return dst;
     } catch (copyErr) {
-      notify(`Couldn’t copy “${name}”: ${describe(copyErr)}`);
+      notify(`Couldn’t copy “${name}”: ${describe(copyErr)}`, { timeout: 0 });
       return null;
     }
   };
@@ -112,13 +113,14 @@ export async function dropOnFolder(
   } catch (err) {
     const code = (err as { code?: string } | null)?.code;
     if (err && (code === "EXDEV" || code === "EROFS")) return copy();
-    notify(`Couldn’t move “${name}”: ${describe(err)}`);
+    notify(`Couldn’t move “${name}”: ${describe(err)}`, { timeout: 0 });
     return null;
   }
 }
 
 function describe(err: unknown) {
   if (!err) return "unknown error";
+  if (err instanceof Error && err.message) return failureText(err);
   const e = err as { message?: string; code?: string };
   // Preserve diagnostic coercion for legacy thrown values, including custom toString.
   // oxlint-disable-next-line typescript/no-base-to-string

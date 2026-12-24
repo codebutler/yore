@@ -1,6 +1,5 @@
 // A phone's or a camera's files as files of this computer. They can be copied
 // off, and new ones on; what was there before is neither changed nor deleted.
-import { randomUUID } from "node:crypto";
 import { createReadStream } from "node:fs";
 import { extname } from "node:path";
 import type {
@@ -14,6 +13,7 @@ import { plainName } from "../../../sdk/std/plain-name.ts";
 import { MtpClient, OP, type MtpObject, type MtpStorage, type Pipes } from "./mtp-client.ts";
 import type { RemoteFolder } from "./servers.ts";
 import { writeAll } from "../../../sdk/platform/native/write-all.ts";
+import { asideOf, replaceInSteps, type SayAside, type Steps } from "./replace.ts";
 import { stageFiles, type KeepUnsent } from "./staged.ts";
 
 /** Sending and fetching whole files; the client ends one that stands still. */
@@ -66,18 +66,12 @@ function named(objects: readonly MtpObject[]): Entry[] {
   });
 }
 
-/** Another name for a while, with the same end: a phone tells by it what a file
- *  is. */
-const asideOf = (name: string) => {
-  const end = extname(name).slice(0, 20);
-  return `${name.slice(0, name.length - end.length).slice(0, 200)}.${randomUUID().slice(0, 8)}${end}`;
-};
-
-/** `scratch` and `keepUnsent`: as for a web folder. */
+/** `scratch`, `keepUnsent` and `sayAside`: as for a web folder. */
 export function openMtpDevice(
   connect: () => Pipes,
   scratch: string,
   keepUnsent: KeepUnsent,
+  sayAside: SayAside,
 ): RemoteFolder {
   let opening: Promise<{ client: MtpClient; storages: ReadonlyMap<string, MtpStorage> }> | null =
     null;
@@ -276,10 +270,22 @@ export function openMtpDevice(
     },
   });
 
+  const look = async (path: string): Promise<FileFacts | null> => {
+    const found = await find(path);
+    return found && (found.is === "file" ? fileFacts(found.entry) : FOLDER_FACTS);
+  };
+  const move = async (from: string, to: string) => {
+    if (await find(to)) throw refuse("EEXIST", to);
+    const { client, handle } = await own(from);
+    await renameTo(client, handle, nameOf(to));
+  };
+  // (The listings go with each change.)
+  const steps: Steps = { move, look, remove: removeOwn };
+
   const volume: FileVolume = {
     async stat(path) {
-      const found = await find(path);
-      if (found) return found.is === "file" ? fileFacts(found.entry) : FOLDER_FACTS;
+      const found = await look(path);
+      if (found) return found;
       // (How long it is by now, whoever writes to it is told.)
       return staged.has(path) ? { kind: "file", size: 0, modifiedAt: Date.now() } : null;
     },
@@ -367,27 +373,11 @@ export function openMtpDevice(
       const there = await find(to);
       if (there && !replace) throw refuse("EEXIST", to);
       if (there && there.is !== "file") throw refuse("EISDIR", to);
-      const old = there && (await own(to)).handle;
+      if (there) await own(to);
       if (await find(from)) {
-        const { client, handle } = await own(from);
-        // The one that is there stays until this one has its name.
-        if (old !== null) await renameTo(client, old, asideOf(nameOf(to)));
-        try {
-          await renameTo(client, handle, nameOf(to));
-        } catch (error) {
-          if (old !== null && !client.isOver)
-            await renameTo(client, old, nameOf(to)).catch(() => {});
-          throw error;
-        }
-        if (old !== null)
-          await client.remove(old).then(
-            () => {
-              forget(old);
-            },
-            (error: unknown) => {
-              console.warn("[yore-mounts] a file that was replaced stays:", String(error));
-            },
-          );
+        await own(from);
+        if (there) await replaceInSteps(steps, from, to, sayAside);
+        else await move(from, to);
       }
       // (One that is still here takes the other's place when it is sent.)
       else if (!staged.has(from)) throw refuse("ENOENT", from);

@@ -60,7 +60,8 @@ export function sshFailure(said: string): YoreError {
 
 /** What ssh asks, and for whom. */
 export type SshQuestion =
-  /** Whether a server it was never on is the right one. */
+  /** Whether a server it was never on is the right one. "": it can't be told
+   *  which key it has. */
   | { readonly is: "key"; readonly fingerprint: string }
   | { readonly is: "password" }
   /** The same of another computer: one on the way there. */
@@ -101,6 +102,8 @@ export function readQuestion(
   const key = /^The authenticity of host '(.+?) \(/.exec(asked);
   if (key?.[1] || /continue connecting/i.test(asked)) {
     const name = key?.[1] ?? "";
+    // (One that names nobody shows no key either: it gets no yes.)
+    if (!name) return { is: "key", fingerprint: "" };
     return same(name, known)
       ? { is: "key", fingerprint: /\b(SHA256:[A-Za-z0-9+/=]+)/.exec(asked)?.[1] ?? "" }
       : { is: "another", wants: "key", name };
@@ -116,10 +119,25 @@ export function readQuestion(
     : { is: "another", wants: "password", name };
 }
 
-const ASKPASS = `#!/bin/sh
-printf '%s' "$1" > "$YORE_ASK/question" || exit 1
+/** Has a question and its answer go through the two pipes. The question ends
+ *  with a NUL, which no argument can hold: a shell may write each of its lines
+ *  by itself. */
+export const ASKPASS = `#!/bin/sh
+printf '%s\\000' "$1" > "$YORE_ASK/question" || exit 1
 IFS= read -r answer < "$YORE_ASK/answer" && printf '%s\\n' "$answer"
 `;
+
+/** Puts the script's questions together, in however many pieces they come:
+ *  given the next piece, those that are whole now. */
+export function questionReader(): (piece: Uint8Array) => readonly string[] {
+  const decoder = new TextDecoder();
+  let begun = "";
+  return (piece) => {
+    const parts = (begun + decoder.decode(piece, { stream: true })).split("\0");
+    begun = parts.pop() ?? "";
+    return parts;
+  };
+}
 
 /** `folder`: where only this user can enter (the runtime folder). */
 export async function connectSsh(server: SshServer, folder: string): Promise<ByteStream> {
@@ -147,6 +165,8 @@ export async function connectSsh(server: SshServer, folder: string): Promise<Byt
       PermitLocalCommand: "no",
       ControlMaster: "no",
       ControlPath: "none",
+      // The kind the user is shown, whatever the settings say.
+      FingerprintHash: "sha256",
       // A key's own password would be asked for each time: keys that are
       // open already count.
       PreferredAuthentications:
@@ -215,36 +235,44 @@ export async function connectSsh(server: SshServer, folder: string): Promise<Byt
     stopAsking();
     rmSync(mine, { recursive: true, force: true });
   };
+  /** What `asked` gets. */
+  const replyTo = (asked: string): string => {
+    const wanted = readQuestion(asked, names);
+    if (wanted.is === "password") return password ?? "";
+    if (wanted.is === "key") {
+      const { fingerprint } = wanted;
+      if (fingerprint && fingerprint === trust) return "yes";
+      refusal ??= fingerprint
+        ? new YoreError(fingerprint, UNKNOWN_SERVER)
+        : new YoreError(
+            `Couldn’t read the key of ${host}. Connect to it with ssh in Terminal first`,
+            "EPROTO",
+          );
+      return "no";
+    }
+    if (wanted.is === "another") {
+      // The password, and the yes to a key, are the named server's alone.
+      const name = plainName(wanted.name);
+      refusal ??= new YoreError(
+        wanted.wants === "key"
+          ? `This server is reached through “${name}”. Connect to that one with ssh in Terminal first`
+          : `${host} is reached through “${name}”, which needs its own password. Set up an SSH key for it`,
+        "EPROTO",
+      );
+      // (Nobody waits for an answer then, and ssh ends by itself.)
+      return wanted.wants === "key" ? "no" : "";
+    }
+    return "";
+  };
   /** Answers what ssh asks, until it has nothing more to ask. */
   const answerAll = async () => {
     const heard = new Uint8Array(8192);
+    const wholeOf = questionReader();
     for (;;) {
       const { bytesRead } = await asks.read(heard, 0, heard.length, null);
       if (!isAsking) return;
-      const asked = new TextDecoder().decode(heard.subarray(0, bytesRead));
-      const wanted = readQuestion(asked, names);
-      let reply = "";
-      if (wanted.is === "password") reply = password ?? "";
-      else if (wanted.is === "key") {
-        const { fingerprint } = wanted;
-        if (fingerprint && fingerprint === trust) reply = "yes";
-        else {
-          refusal ??= new YoreError(fingerprint || "unknown", UNKNOWN_SERVER);
-          reply = "no";
-        }
-      } else if (wanted.is === "another") {
-        // The password, and the yes to a key, are the named server's alone.
-        const name = plainName(wanted.name);
-        refusal ??= new YoreError(
-          wanted.wants === "key"
-            ? `This server is reached through “${name}”. Connect to that one with ssh in Terminal first`
-            : `${host} is reached through “${name}”, which needs its own password. Set up an SSH key for it`,
-          "EPROTO",
-        );
-        // (Nobody waits for an answer then, and ssh ends by itself.)
-        reply = wanted.wants === "key" ? "no" : "";
-      }
-      await tells.write(`${reply}\n`);
+      for (const asked of wholeOf(heard.subarray(0, bytesRead)))
+        await tells.write(`${replyTo(asked)}\n`);
     }
   };
   answerAll()

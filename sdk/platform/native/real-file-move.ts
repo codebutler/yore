@@ -30,6 +30,7 @@ import {
 } from "../real-files.ts";
 import { anotherByNow, sameInode, withFolder } from "./open-folders.ts";
 import { copyYoreAttributes } from "./real-file-attribute-copy.ts";
+import { areTwoEntries } from "./two-entries.ts";
 import { volumeKind, type VolumeKind } from "./volume-kind.ts";
 import { writeAll } from "./write-all.ts";
 
@@ -85,17 +86,48 @@ async function itemAt(path: string): Promise<Stats | null> {
   }
 }
 
-/** Whether `to` is `from` itself, found under another spelling of its name (a
- *  volume that does not tell capitals apart). Two hard links are two items. */
-async function isRespelling(from: string, to: string): Promise<boolean> {
+/** What there is at `to`, seen from `from`: nothing or another item; `from`
+ *  itself, which a disk gives the other spelling of its name; perhaps `from`
+ *  itself, where a rename could lose it; or it can't be told. */
+type Meant = "another" | "itself" | "perhaps" | "unknown";
+
+async function whatIsAt(from: string, to: string, kindOf = volumeKind): Promise<Meant> {
   const [a, b] = [await itemAt(from), await itemAt(to)];
-  return (
-    a !== null &&
-    b !== null &&
-    sameInode(a, b) &&
-    !(await readdir(dirname(to))).includes(basename(to))
-  );
+  if (a === null || b === null) return "another";
+  const isDisk = (await kindOf(dirname(to))) === "disk";
+  const isSame = sameInode(a, b);
+  if (isDisk && !isSame) return "another";
+  const [old, now] = [basename(from), basename(to)];
+  try {
+    // (The folders may be known by a way through them that says no names.)
+    const [around, folder] = [await realpath(dirname(from)), await realpath(dirname(to))];
+    // (A Mac's own rename is for a Mac's volumes to do right.)
+    if (isSame && old !== now && around === folder && (isDisk || process.platform === "darwin"))
+      // Two hard links are two items.
+      return (await readdir(folder)).includes(now) ? "another" : "itself";
+    // Their sizes and times would not do: the system keeps what a server said
+    // of them for a while, of each name by itself.
+    return (await areTwoEntries(join(around, old), join(folder, now), readdir))
+      ? "another"
+      : "perhaps";
+  } catch {
+    // The folder can't be listed. Two that look alike are taken for one.
+    const looks = (item: Stats) => [item.isDirectory(), item.size, item.mtimeMs].join();
+    return isSame || looks(a) === looks(b) ? "perhaps" : "unknown";
+  }
 }
+
+// (Neither is EEXIST: that is another item, which may be replaced.)
+const onlyRespelled = () =>
+  new YoreError(
+    "Only the spelling would change, which doesn’t work in this folder. Choose another name first.",
+    "ENOTSUP",
+  );
+const cannotList = () =>
+  new YoreError(
+    "This folder can’t be read, so nothing in it was replaced. Choose another name.",
+    "ENOTSUP",
+  );
 
 /** What a volume says that has no such rename. */
 const NOT_KNOWN = new Set(["EINVAL", "ENOSYS", "ENOTSUP"]);
@@ -106,12 +138,15 @@ export async function renameToNew(
   from: string,
   to: string,
   renameNew: RenameNew | null | undefined,
+  kindOf?: MoveTools["volumeKind"],
 ): Promise<void> {
   const refused = renameNew ? renameNew(from, to) : "ENOSYS";
   if (refused === null) return;
   if (refused !== "EEXIST" && refused !== "ENOTEMPTY" && !NOT_KNOWN.has(refused))
     throw new YoreError(`${refused}: cannot move ${from} to ${to}`, refused);
-  if (await isRespelling(from, to)) {
+  const there = await whatIsAt(from, to, kindOf);
+  if (there === "perhaps") throw onlyRespelled();
+  if (there === "itself") {
     await rename(from, to);
     // Linux takes the two spellings on a FAT volume for one name, and does
     // nothing: it goes by way of a name of our own.
@@ -634,8 +669,20 @@ export async function moveRealItem(
     return;
   }
   try {
-    if (options.overwrite) await rename(from, to);
-    else await renameToNew(from, to, tools.renameNew);
+    if (options.overwrite) {
+      // (Before it is asked for: a server might replace the item with itself.)
+      const there = await whatIsAt(from, to, tools.volumeKind);
+      if (there === "perhaps") throw onlyRespelled();
+      if (there === "unknown") throw cannotList();
+      try {
+        await rename(from, to);
+      } catch (error) {
+        // Told to replace a file, no system says that there is one: it is what
+        // our own mounts say of two spellings.
+        if (codeOf(error) !== "EEXIST" || (await itemAt(from))?.isDirectory()) throw error;
+        throw onlyRespelled();
+      }
+    } else await renameToNew(from, to, tools.renameNew, tools.volumeKind);
   } catch (error) {
     if (codeOf(error) !== "EXDEV" || !options.acrossVolumes) throw error;
     await moveAcross(from, to, options.overwrite === true, tools);

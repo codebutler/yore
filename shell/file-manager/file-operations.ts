@@ -1,12 +1,33 @@
 // File-management policy shared by desktop icons and every Filer view.
 import { boundFileSystem } from "../../sdk/system/files/internal/files-binding.ts";
 import { confirmDialog, type DialogParent } from "../../sdk/system/dialog.ts";
+import { errorText } from "../../sdk/std/errors.ts";
 import { notify } from "../../sdk/system/notify.ts";
 import { isInTrash } from "../../sdk/system/files/internal/trash-path.ts";
 import type { AppVfs } from "../../sdk/system/files/internal/vfs-instance.ts";
 
-function describe(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
+const AWAY = "The other computer isn’t responding. Try again when it is back.";
+const REFUSED = "You don’t have permission.";
+/** What the system's own errors say to a user. */
+const SYSTEM_ERRORS: ReadonlyMap<string, string> = new Map([
+  ["EHOSTUNREACH", AWAY],
+  ["ENETUNREACH", AWAY],
+  ["ETIMEDOUT", AWAY],
+  ["ENOTCONN", AWAY],
+  ["EACCES", REFUSED],
+  ["EPERM", REFUSED],
+  ["ENOSPC", "The disk is full. Make room, then try again."],
+  ["ENOENT", "It is no longer there."],
+  ["EROFS", "It is read-only."],
+  ["EIO", "It couldn’t be read or written. Try again."],
+  ["EEXIST", "Another item has this name."],
+]);
+
+/** What to say of a file operation that failed. An error with words of its own
+ *  keeps them ("EIO: i/o error, read" has none). */
+export function failureText(error: unknown): string {
+  const text = errorText(error);
+  return SYSTEM_ERRORS.get(/^(E[A-Z0-9]+): /.exec(text)?.[1] ?? "") ?? text;
 }
 
 export async function reportFileOperation<T>(
@@ -16,7 +37,7 @@ export async function reportFileOperation<T>(
   try {
     return await operation();
   } catch (error) {
-    notify(`${label}: ${describe(error)}`);
+    notify(`${label}: ${failureText(error)}`);
     throw error;
   }
 }

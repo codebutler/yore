@@ -43,6 +43,7 @@ import { serversFolder } from "../linux-app/folders.ts";
 import { busNotices } from "../linux-app/notices.ts";
 import { keyringPasswords } from "./passwords.ts";
 import { createServers, type Login, type Protocol, type RemoteFolder } from "./servers.ts";
+import type { SayAside } from "./replace.ts";
 import { openSftpFolder, sftpFolders, type SftpServer } from "./sftp.ts";
 import { openSmbShare, smbShares, type ConnectTcp } from "./smb.ts";
 import { copyInto, keepLeft, leftIn, type KeepUnsent } from "./staged.ts";
@@ -77,11 +78,11 @@ const findName =
     }
   };
 
-const smb = (find: FindName): Protocol => {
+const smb = (sayAside: SayAside, find: FindName): Protocol => {
   const tcp: ConnectTcp = async (host, port) => connectTcp((await find(host)) ?? host, port);
   return {
     open: ({ host, port, folder }, login) =>
-      openSmbShare({ host: hostOf(host), port, login }, folder, tcp),
+      openSmbShare({ host: hostOf(host), port, login }, folder, tcp, sayAside),
     folders: ({ host, port }, login) => smbShares({ host: hostOf(host), port, login }, tcp),
   };
 };
@@ -106,7 +107,7 @@ const sftp = (asks: string, find: FindName): Protocol => {
 };
 
 /** `scratch`: where a file that is written to is until it is sent. */
-const web = (scratch: string, unsent: KeepUnsent, find: FindName): Protocol => {
+const web = (scratch: string, unsent: KeepUnsent, sayAside: SayAside, find: FindName): Protocol => {
   const server = ({ kind, host, port }: ServerAddress, login: Login): WebServer => ({
     secure: kind === "davs",
     host: hostOf(host),
@@ -117,7 +118,7 @@ const web = (scratch: string, unsent: KeepUnsent, find: FindName): Protocol => {
   return {
     hasTop: true,
     open: (address, login) =>
-      openWebFolder(server(address, login), address.folder, scratch, unsent),
+      openWebFolder(server(address, login), address.folder, scratch, unsent, sayAside),
     folders: (address, login) => webFolders(server(address, login)),
   };
 };
@@ -148,7 +149,13 @@ function pipesOf(socket: Socket): Pipes {
 }
 
 /** The phones and cameras that are plugged in; `gone` when one is no more. */
-function pluggedDevices(library: string, scratch: string, unsent: KeepUnsent, gone: () => void) {
+function pluggedDevices(
+  library: string,
+  scratch: string,
+  unsent: KeepUnsent,
+  sayAside: SayAside,
+  gone: () => void,
+) {
   let devices: readonly FileDevice[] = [];
   const watches = new Map<string, FSWatcher>();
   const forget = (node: string) => {
@@ -179,7 +186,7 @@ function pluggedDevices(library: string, scratch: string, unsent: KeepUnsent, go
     open(id: string): RemoteFolder {
       const device = devices.find((each) => each.id === id);
       if (!device) throw new YoreError("It was unplugged", "ENODEV");
-      return openMtpDevice(() => pipesOf(openPipes(device, library)), scratch, unsent);
+      return openMtpDevice(() => pipesOf(openPipes(device, library)), scratch, unsent, sayAside);
     },
     dispose() {
       for (const node of watches.keys()) forget(node);
@@ -272,16 +279,22 @@ export async function runMounts(options: {
     if (ended.aborted) throw new Error("the session is over");
     await keepAndTell(path, name, `Couldn’t save “${called(path)}”`, true);
   };
-  const devices = pluggedDevices(options.usb, scratch, unsent, () => {
+  const sayAside: SayAside = (path, aside) => {
+    notices.show(`The earlier file is now called “${called(aside)}”.`, {
+      title: `“${called(path)}” was renamed`,
+      timeout: 0,
+    });
+  };
+  const devices = pluggedDevices(options.usb, scratch, unsent, sayAside, () => {
     void servers.lookForDevices().catch(() => {});
   });
   const servers = createServers({
     devices,
     protocols: {
-      smb: smb(find),
+      smb: smb(sayAside, find),
       sftp: sftp(folder, find),
-      davs: web(scratch, unsent, find),
-      dav: web(scratch, unsent, find),
+      davs: web(scratch, unsent, sayAside, find),
+      dav: web(scratch, unsent, sayAside, find),
     },
     passwords: keyringPasswords(() => Promise.resolve((secrets ??= openSecretService(bus)))),
     folder,

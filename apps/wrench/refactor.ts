@@ -197,7 +197,7 @@ export function createWrenchRefactor(opts: WrenchRefactorOptions): WrenchRefacto
   function apply(given: RenamePlan): string | null {
     if (!given.ok) return given.error;
     const plan = withEventClasses(given);
-    if (project.readOnly.get()) return "This copy is read only until the host is back.";
+    if (project.readOnly.get()) return "This copy is read-only until the host is back.";
     const designer = designerHalf(plan.symbol, plan.newName);
     if (designer && project.running.get())
       return `The program is running. End it to rename ${plan.oldName}.`;

@@ -35,7 +35,8 @@ import type { GlyphSpec } from "../../sdk/platform/renderer/glyph-contract.ts";
 import { dropletsDir } from "../../sdk/system/scripting/internal/droplet-folder.ts";
 import { openContextMenu } from "../../sdk/gui/menu.ts";
 // The Start menu is its own panel, built on the menu engine's pieces.
-import { SafeZone, jumpToLetter, isMenuTarget } from "../../sdk/gui/internal/menu-engine.ts";
+import { SafeZone, isMenuTarget } from "../../sdk/gui/internal/menu-engine.ts";
+import { ListTypeAhead } from "../../sdk/gui/internal/list-typeahead.ts";
 import { MOBILE_TASKBAR_HEIGHT, StartMenuSurface } from "./surface.ts";
 import { createMobileQuickLaunchGridFor } from "./quick-launch-instance.ts";
 import { closeOtherTaskbarOverlays, registerTaskbarOverlay } from "./overlay-coordinator.ts";
@@ -170,6 +171,7 @@ export function createStartMenu(dependencies: StartMenuDependencies) {
   ): Dispose {
     if (!items.length) return () => {};
     let active = isMobile() ? -1 : 0;
+    const typeAhead = new ListTypeAhead();
     const highlight = () => {
       items.forEach((item, index) => {
         item.setHighlighted(index === active);
@@ -216,12 +218,8 @@ export function createStartMenu(dependencies: StartMenuDependencies) {
             onClose();
             return true;
           } else if (event.key.length === 1 && !event.meta && !event.ctrl && !event.alt) {
-            const jump = jumpToLetter(
-              items.map((item) => item.label),
-              active,
-              event.key,
-            );
-            if (jump == null) return false;
+            const jump = typeAhead.find(event.key, items, active, (item) => item.label);
+            if (jump < 0) return false;
             active = jump;
           } else return false;
           highlight();

@@ -11,7 +11,6 @@ import {
   clampToViewport,
   pointInTriangle,
   SafeZone,
-  jumpToLetter,
   MenuStack,
   openMenu,
   type Viewport,
@@ -312,29 +311,6 @@ test("SafeZone.end() clears the active zone and notifies onActive(false)", () =>
   let ran = false;
   expect(zone.open(150, 200, () => (ran = true))).toBe(true);
   expect(ran).toBe(true);
-});
-
-// ── jumpToLetter (typeahead, parity item #6) ──
-
-test("jumpToLetter finds the next matching item, wrapping around", () => {
-  const labels = ["Apple", "Banana", "Cherry", "Avocado"];
-  // active=0 (Apple); next 'a' match wrapping past the end is Avocado (i=3).
-  expect(jumpToLetter(labels, 0, "a")).toBe(3);
-});
-
-test("jumpToLetter is case-insensitive", () => {
-  const labels = ["Apple", "Banana"];
-  expect(jumpToLetter(labels, 0, "B")).toBe(1);
-});
-
-test("jumpToLetter returns null when nothing matches — caller must not consume the key", () => {
-  const labels = ["Apple", "Banana"];
-  expect(jumpToLetter(labels, 0, "z")).toBeNull();
-});
-
-test("jumpToLetter wraps to find a match before the active index", () => {
-  const labels = ["Apple", "Banana", "Avocado"];
-  expect(jumpToLetter(labels, 2, "a")).toBe(0);
 });
 
 // ── MenuStack (pure stack controller, parity items #14/#15) ──

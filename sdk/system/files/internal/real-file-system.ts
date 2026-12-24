@@ -1085,7 +1085,8 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
    *  did (as large, and changed at the same time), until they are read anew. */
   const disguised = new Set<string>();
 
-  /** The names open documents were opened by, and the places these led to. */
+  /** The names open documents have, and the places these led to when a window
+   *  opened them or they got that name. */
   const openedBy = new Map<string, { readonly path: string; readonly place: string }>();
 
   /** Whether `path` leads to the place it led to when `id` was opened by it. A
@@ -1093,18 +1094,47 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
    *  that nobody opened. */
   async function leadsAsBefore(id: string, path: string, stat: RealStat): Promise<boolean> {
     const before = openedBy.get(id);
-    // (It was given another name since: by that it is no link's.)
-    if (before?.path !== path) return !stat.link;
+    if (before?.path !== path) return false;
     if (stat.link?.broken || (await ops.placeOf(path)) !== before.place) return false;
     // (It may have led somewhere else as it was looked at.)
-    const there = await ops.stat(before.place);
+    return isAt(before.place, stat);
+  }
+
+  /** Whether the file that `stat` describes is itself at `place`. */
+  async function isAt(place: string, stat: RealStat): Promise<boolean> {
+    const there = await ops.stat(place);
     return there !== null && !there.link && inodeKey(there) === inodeKey(stat);
+  }
+
+  /** The document `id`, which `stat` describes, has the name `path`. Where that
+   *  does not lead to it any more, what was known of it stays. */
+  async function noteName(id: string, path: string, stat: RealStat): Promise<boolean> {
+    try {
+      const place = await ops.placeOf(path);
+      if (!(await isAt(place, stat))) return false;
+      openedBy.set(id, { path, place });
+      return true;
+    } catch (error) {
+      console.warn("[real-files] not known where it leads:", path, error);
+      return false;
+    }
   }
 
   async function noteOpened(id: string): Promise<void> {
     const path = await resolvePath(id);
-    const name = seen.get(id)?.path ?? path;
-    if (name !== null) openedBy.set(id, { path: name, place: await ops.placeOf(name) });
+    if (path === null) return;
+    const its = current.get(id) ?? inodeOfId(id);
+    for (const name of new Set([seen.get(id)?.path ?? path, path])) {
+      const stat = await ops.stat(name).catch(() => null);
+      if (!stat || !its || inodeKey(stat) !== inodeKey(its) || !stillHolds(id, stat)) continue;
+      if (await noteName(id, name, stat)) return;
+    }
+  }
+
+  /** The last window that had `id` open is gone. */
+  function noteClosed(id: string): void {
+    if (windowSessions.isOpen(id)) return;
+    openedBy.delete(id);
   }
 
   /** The document `id`, open in a window, is the file `stat` describes from now
@@ -1258,12 +1288,13 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     }
   }
 
-  function notifyMove(from: string, to: string, id: string, stat: RealStat): void {
+  async function notifyMove(from: string, to: string, id: string, stat: RealStat): Promise<void> {
     track(id, to, stat);
     vacate(from);
     const event = { kind: "move", from, to, id, fromId: id, toId: id };
     notify(from, event);
     notify(to, event);
+    if (windowSessions.isOpen(id)) await noteName(id, to, stat);
   }
 
   function watch(prefix: string, fn: VfsListener, watchOptions: WatchOptions = {}) {
@@ -1427,21 +1458,23 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
 
   /** The open documents whose names are not theirs now, and whether that was so
    *  a moment ago too. */
-  const unsettled = new Map<string, boolean>();
+  const unsettled = new Map<string, { isLate: boolean }>();
 
   /** Whether the document `id` has left `path` for good. One that a window has
    *  open is looked at again first: programs that save take the old file away,
    *  and give the new one its name after that. */
   function settled(id: string, path: string): boolean {
-    if (unsettled.get(id) || !windowSessions.isOpen(id)) {
+    if (unsettled.get(id)?.isLate || !windowSessions.isOpen(id)) {
       unsettled.delete(id);
       return true;
     }
     if (!unsettled.has(id)) {
-      unsettled.set(id, false);
+      const look = { isLate: false };
+      unsettled.set(id, look);
       setTimeout(() => {
-        if (!unsettled.has(id)) return;
-        unsettled.set(id, true);
+        // (It is back, or went and came and is gone again.)
+        if (unsettled.get(id) !== look) return;
+        look.isLate = true;
         diskChanged(path);
       }, SETTLES_MS);
     }
@@ -1451,7 +1484,7 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
   async function wentTo(id: string, from: string, to: string): Promise<void> {
     const moved = await ops.stat(to);
     if (!moved) return;
-    notifyMove(from, to, id, moved);
+    await notifyMove(from, to, id, moved);
     history()?.moved(from, to);
   }
 
@@ -1496,6 +1529,7 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
       if (settled(other, path)) await wentTo(other, path, now);
     }
     const known = seen.get(id);
+    if (known?.path === path) unsettled.delete(id);
     if (known && known.path !== path) {
       // (What a link leads to is where it was.)
       if (info.link) {
@@ -1503,7 +1537,7 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
         return;
       }
       history()?.moved(known.path, path);
-      notifyMove(known.path, path, id, info);
+      await notifyMove(known.path, path, id, info);
       return;
     }
     if (!known && identityOf(path, info) === null) {
@@ -1740,7 +1774,13 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
 
   async function openSession(id: string, opts?: SessionOptions): Promise<FileSession> {
     const win = opts?.window ?? null;
-    const closed = win && windowSessions.opens(id);
+    const left = win && windowSessions.opens(id);
+    const closed =
+      left &&
+      (() => {
+        left();
+        noteClosed(id);
+      });
     let sid: string;
     try {
       if (win) await noteOpened(id);
@@ -2642,7 +2682,7 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
         else changed.push(at);
         if (Object.keys(fields).length && !Object.keys(await storedFields(at, after)).length)
           await storeFields(at, after, fields as FileRecord, true);
-        if (path !== from) notifyMove(path, at, id, after);
+        if (path !== from) await notifyMove(path, at, id, after);
       }
     if (moved.link) {
       // The document it leads to has not moved.
@@ -2656,7 +2696,7 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
         const kept = await past.keeps(to, moved);
         past.moved(from, to, kept ? await past.moment(id, to, moved) : undefined);
       }
-      notifyMove(from, to, id, moved);
+      await notifyMove(from, to, id, moved);
       for (const at of changed) {
         const now = at === to ? moved : there.copies.get(at.slice(to.length))?.made;
         if (!now) continue;
@@ -2982,7 +3022,7 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     );
     records.movePaths(path, restored);
     if (!info.link) history()?.moved(path, restored);
-    notifyMove(path, restored, id, there.stat ?? info);
+    await notifyMove(path, restored, id, there.stat ?? info);
     trashChanged(path);
     return restored;
   }

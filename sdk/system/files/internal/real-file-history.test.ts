@@ -577,6 +577,70 @@ test("the file beside a private one is as private", async () => {
   await close();
 });
 
+test("a document that got another name is not what a link in the way leads to", async () => {
+  const [folder, foreign] = [join(docs, "mine"), join(docs, "foreign")];
+  for (const at of [folder, foreign]) await mkdir(at);
+  await writeFile(join(foreign, "b.txt"), "nobody opened this");
+  await fs.writeText(join(folder, "a.txt"), "start");
+  const { id, save, close } = await showing(join(folder, "a.txt"));
+  await fs.renameById(id, { name: "b.txt" });
+  // It goes on by its new name …
+  const path = join(folder, "b.txt");
+  await saveElsewhere(path, "theirs");
+  expect(await refusal(save("mine 1"))).toBe("ECHANGED");
+  await save("mine 2", "mine");
+  // … and not through a link.
+  await rm(folder, { recursive: true });
+  await symlink(foreign, folder);
+  expect(await refusal(save("mine 3"))).toBe("ENOENT");
+  expect(await readFile(path, "utf8")).toBe("nobody opened this");
+  await close();
+});
+
+test("a window that opens a document whose place is a link by now does not make it that", async () => {
+  const [folder, foreign] = [join(docs, "mine"), join(docs, "foreign")];
+  for (const at of [folder, foreign]) await mkdir(at);
+  await writeFile(join(foreign, "a.txt"), "nobody opened this");
+  const path = join(folder, "a.txt");
+  await fs.writeText(path, "start");
+  const { id, save, close } = await showing(path);
+  await rm(folder, { recursive: true });
+  await symlink(foreign, folder);
+  const late = new Window({ frame: { name: "late" } });
+  expect(await refusal(fs.beginSessionById(id, { app: "text", window: late }))).toBe("ENOENT");
+  expect(await refusal(save("mine"))).toBe("ENOENT");
+  expect(await readFile(path, "utf8")).toBe("nobody opened this");
+  await close();
+});
+
+test("a document that was away for a moment gets a second look the next time too", async () => {
+  const path = join(docs, "a.txt");
+  await fs.writeText(path, "start");
+  const { id, close } = await showing(path);
+  const events: unknown[] = [];
+  const watching = fs.watch(docs, (event) => {
+    if (event.id === id && event.kind) events.push(event.kind);
+  });
+  try {
+    for (const [from, to] of [
+      [path, `${path}~`],
+      [`${path}~`, path],
+    ] as const) {
+      await rename(from, to);
+      heard("a.txt");
+      await Bun.sleep(100);
+    }
+    await Bun.sleep(1200);
+    await rename(path, `${path}~`);
+    heard("a.txt");
+    await Bun.sleep(100);
+    expect(events).toEqual([]);
+  } finally {
+    watching.cancel();
+    await close();
+  }
+}, 15_000);
+
 test("a named version stays when the others go", async () => {
   const path = join(docs, "a.txt");
   await fs.writeText(path, "draft");

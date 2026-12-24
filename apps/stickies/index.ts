@@ -154,13 +154,13 @@ async function readStickyBody(entryStat: FileEntry, rec: FileEntry | null): Prom
   if (typeof entryStat.body === "string") return entryStat.body;
   if (rec?.type === "note" || entryStat.type === "note") return "";
   const blob = await vfsReadBlob(entryPath(entryStat)).catch(() => null);
-  if (!blob) throw new Error("Only plain text files can be opened as sticky notes.");
+  if (!blob) throw new Error("Only text files can be opened as stickies.");
   const bytes = new Uint8Array(await blob.arrayBuffer());
-  if (bytes.includes(0)) throw new Error("Only plain text files can be opened as sticky notes.");
+  if (bytes.includes(0)) throw new Error("Only text files can be opened as stickies.");
   try {
     return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
   } catch {
-    throw new Error("Only plain text files can be opened as sticky notes.");
+    throw new Error("Only text files can be opened as stickies.");
   }
 }
 

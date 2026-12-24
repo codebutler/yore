@@ -804,8 +804,8 @@ map can show.
   - **Businesses**, named with the map's year: the Businesses disc's
     listings (see **Businesses**, above).
   - **History**: the six history layers (see **History layers**, below).
-  - **Terrain**: the terrain overlay, with how strongly it shows. Right-click
-    the row to choose another strength.
+  - **Terrain** and **Historical topo**: each with how strongly it shows.
+    Right-click the row to choose another strength.
   - **City names**: Cities (the major ones), and Towns as well.
   - **Pushpins**, **Route** and **Scale bar**.
 - A disc that is not installed is one grey row, "Terrain — not installed".

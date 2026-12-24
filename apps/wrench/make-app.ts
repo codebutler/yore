@@ -36,7 +36,7 @@ export async function takeOneState<T>(steps: {
     steps.take(state, prepared);
     return { state, prepared };
   }
-  throw new Error("The project keeps changing. Try again when nobody else is changing it.");
+  throw new Error("Somebody is changing the project. Try again later.");
 }
 
 /** The project as it is installed: named and entered as `choice` says. */
@@ -53,9 +53,7 @@ export function packagedProject(
   const { app } = project.project;
   const selected = app.entries.find((item) => item.id === choice.target);
   if (!selected && opts.targetLabel !== undefined)
-    throw new Error(
-      `“${opts.targetLabel}” is no longer in the project. Choose Make App again to pick another target.`,
-    );
+    throw new Error(`“${opts.targetLabel}” is no longer in the project. Choose Make App again.`);
   let id = selected?.id;
   if (!id || opts.taken(id)) {
     const stem =
@@ -68,8 +66,7 @@ export function packagedProject(
     for (let suffix = 2; opts.taken(id); suffix++) id = `${stem}-${String(suffix)}`;
   }
   const kind = selected?.kind ?? app.kind;
-  if (kind === "terminal")
-    throw new Error("Terminal projects cannot be installed as a window app yet.");
+  if (kind === "terminal") throw new Error("Terminal projects can’t be made into an app yet.");
   const category = selected?.category ?? (kind === "app" ? "app" : kind);
   const startup = selected?.startup ?? project.project.startup;
   const entry: AppEntry = {

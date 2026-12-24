@@ -374,10 +374,10 @@ export function createPageDriver(entry: PageEntry, initial?: PageFile): PageDriv
     label: string,
   ): Promise<void> {
     if (surface.getHtml() !== original) {
-      notify(
-        "The document changed while the picker was open. Select the insertion location again.",
-        { title: "Page", timeout: 5000 },
-      );
+      notify("The document changed. Click where it should go, and try again.", {
+        title: "Page",
+        timeout: 5000,
+      });
       return;
     }
     try {
@@ -528,7 +528,7 @@ export function createPageDriver(entry: PageEntry, initial?: PageFile): PageDriv
     // same reason.
     const range = anchor ? { from: anchor.from, to: anchor.to } : (saved ?? { from: end, to: end });
     if (surface.getHtml() !== original) {
-      notify("The document changed while the link dialog was open. Select the link again.", {
+      notify("The document changed. Select the link again.", {
         title: "Page",
         timeout: 5000,
       });
@@ -717,7 +717,7 @@ export function createPageDriver(entry: PageEntry, initial?: PageFile): PageDriv
       const markup = renderFancyTextMarkup(result.text, result.styleId);
       if (!markup) return;
       if (surface.getHtml() !== original) {
-        notify("The document changed while the picker was open. Select the object again.", {
+        notify("The document changed. Select the object again.", {
           title: "Page",
           timeout: 5000,
         });
@@ -784,10 +784,9 @@ export function createPageDriver(entry: PageEntry, initial?: PageFile): PageDriv
     } catch (error) {
       if (active() && !refusalSaid) {
         refusalSaid = true;
-        notify(
-          "A change from the other side could not be shown. Your text is kept, but no longer shared. Share it again to go on together.",
-          { title: "Page" },
-        );
+        notify("Sharing stopped after an error. Your text is safe. Share it again to continue.", {
+          title: "Page",
+        });
       }
       throw error;
     }

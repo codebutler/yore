@@ -414,7 +414,7 @@ if (!isolated) {
       await flush();
       expect(guest.taken).toEqual([]);
       expect(guest.notices).toEqual([
-        "Somebody else in this room says they host it. Waiting for the real host.",
+        "Somebody else says they host this room. Waiting for the real host.",
       ]);
       // The host proves its key, and is asked again for what it said before.
       waiting.delete(hostPeer);
@@ -442,7 +442,7 @@ if (!isolated) {
   test("a code that names another computer is not hosted here", async () => {
     const { game } = player(1);
     const refused = await game.host("aaaaaa-bbbbbbbbbb").then(() => "hosted", String);
-    expect(refused).toContain("another computer's");
+    expect(refused).toContain("another computer");
     expect(game.status().active).toBe(false);
   });
 

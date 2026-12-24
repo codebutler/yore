@@ -305,7 +305,7 @@ function wasm4View(cx: ViewCx): Wasm4View {
   const leaveNetplay = () => {
     const guest = netplay.status().role === "guest";
     netplay.leave();
-    showNotice(guest ? "Left netplay room. Restart for your own saved disk." : "Left netplay room");
+    showNotice(guest ? "Left the room. Restart to use your own saved game." : "Left the room");
   };
   // Save/Load/Restart were text buttons: no glyph, so the toolbar shows their
   // label as before. They (and the disk commands) need a running cartridge.

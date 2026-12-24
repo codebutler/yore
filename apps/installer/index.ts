@@ -111,10 +111,10 @@ export function create(context: AppFactoryContext) {
         const running = busy.get(owner.id);
         if (running) {
           running.activate();
-          void alertDialog(
-            `Setup is already installing ${owner.label}. Wait for it, or cancel it first.`,
-            { title: "Setup", parent: running },
-          );
+          void alertDialog(`Setup is installing ${owner.label}. Wait for it, or cancel it.`, {
+            title: "Setup",
+            parent: running,
+          });
           throw new CancelError(owner.id);
         }
       }

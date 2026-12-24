@@ -966,7 +966,7 @@ test("settings-sync proxies sync.*, promptDialog, openFolderDialog, clipboard, a
     // Why main could not join crosses to the app, which says so.
     await app.openUrl?.(invite.replace("s=abc", "s=overlaps"));
     expect(alerts).toEqual([
-      "The synced folder could not be joined. The folder on this computer is in another synced folder, or holds one.",
+      "Couldn’t join the folder. This folder is in another synced folder, or has one in it.",
     ]);
   } finally {
     await end();

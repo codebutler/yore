@@ -370,7 +370,7 @@ export function createSheetDriver(sheet: Sheet, formula: Input, entry: SheetEntr
     const result = applyStructureEdit(entry.state, edit);
     if (!result.ok) {
       notify(
-        `There is no room to insert ${axis === "row" ? "rows" : "columns"}: it would push data off the sheet.`,
+        `Not enough room for new ${axis === "row" ? "rows" : "columns"}. Clear the last ones first.`,
         { title: "Sheet", timeout: 5000 },
       );
       return;

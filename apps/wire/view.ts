@@ -487,7 +487,7 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
   const removeRootButton = (path: string) =>
     smallBtn("Remove", async () => {
       if (store.rootCount() <= 1) {
-        await alertDialog("Wire needs one shared folder. Add another one first.", {
+        await alertDialog("Wire needs a shared folder. Add another one first.", {
           parent: cx.window,
           title: "Wire",
         });

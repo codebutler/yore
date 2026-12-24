@@ -103,9 +103,7 @@ export function createCatalog<P extends ListedProgram = never>(options: CatalogO
     );
     view.handle.setRows([...(own?.rows() ?? []), ...demos]);
     const installed = demos.filter((row) => row.installed).length;
-    view.handle.setStatus(
-      `${String(demos.length)} programs · ${String(installed)} installed — double-click to run, or Open…`,
-    );
+    view.handle.setStatus(`${String(demos.length)} programs · ${String(installed)} installed`);
   }
 
   async function run(view: View, program: Listed, from: Window): Promise<void> {

@@ -1135,7 +1135,7 @@ export function create() {
           if (!entry.run.debug.breakNow())
             entry.view.output({
               kind: "info",
-              text: "// Break: nothing is running — the program is waiting for an event.",
+              text: "// Break: the program is waiting for an event.",
             });
         },
         runToCursor: (unit, line) => {
@@ -1156,9 +1156,9 @@ export function create() {
             if (result === "moved") return;
             const why =
               result === "out-of-scope"
-                ? "that line is inside a block or loop the stopped procedure is not in"
+                ? "that line is in another block"
                 : result === "no-statement"
-                  ? "no statement starts on that line of the stopped procedure"
+                  ? "that line has no statement in this procedure"
                   : "the program is not stopped";
             entry.view.output({ kind: "info", text: `// Set Next Statement: ${why}.` });
             entry.view.dock.show("output");
@@ -1443,7 +1443,6 @@ export function create() {
         target: project.project.defaultTarget || null,
       },
       {
-        updating: installed,
         validate: (name) => madeAppNameProblem(name, taken),
         targets: project.project.app.entries,
       },
@@ -1490,9 +1489,7 @@ export function create() {
           });
           const { kind } = packaged.project.app;
           if (installer && kind !== "app")
-            throw new Error(
-              "Only apps can be installed here: a wallpaper or a screen saver needs Yore’s own desktop to run it.",
-            );
+            throw new Error("A wallpaper or screen saver can’t be installed here.");
           const path = installer ? null : `${appFolder(category)}/${picked.name}.wap`;
           if (path) {
             if (!path.startsWith("/Apps/"))
@@ -1644,14 +1641,14 @@ export function create() {
       : 0;
     const ok = await confirmDialog(
       form
-        ? `Remove the form ${name} and its code from the project?`
+        ? `Remove the form ${name} and its code?`
         : control
-          ? `Remove the UserControl ${name} and its code from the project?${
+          ? `Remove the UserControl ${name} and its code?${
               placed
-                ? ` Forms still use it in ${String(placed)} ${placed === 1 ? "place" : "places"}.`
+                ? ` Forms use it in ${String(placed)} ${placed === 1 ? "place" : "places"}.`
                 : ""
             }`
-          : `Remove the module ${name} and its code from the project?`,
+          : `Remove the module ${name} and its code?`,
       { title: "Remove", okLabel: "Remove", parent: entry.win },
     );
     if (!ok) return;
@@ -1748,7 +1745,7 @@ export function create() {
         onSyncError: (error) => {
           entry.view.output({
             kind: "error",
-            text: `YoreLink: a change from the session could not be read and was not applied — ${
+            text: `YoreLink: couldn’t read a change from the session: ${
               error instanceof Error ? error.message : String(error)
             }`,
           });
@@ -2097,7 +2094,7 @@ export function create() {
       // never ask.
       const made = await (how.onSave ? unaskedRunText(entry) : allowedRunText(entry));
       if (!made) {
-        show({ kind: "info", text: `// The tests did not run on save. ${NOT_AGREED}` });
+        show({ kind: "info", text: `// The tests did not run. ${NOT_AGREED}` });
         return;
       }
       const { project: snapshot } = made;
@@ -2214,7 +2211,7 @@ export function create() {
       if (error instanceof YoreError && error.code === "CANCELLED") return;
       show({
         kind: "error",
-        text: `// The tests could not run: ${error instanceof Error ? error.message : String(error)}`,
+        text: `// Couldn’t run the tests: ${error instanceof Error ? error.message : String(error)}`,
       });
     } finally {
       // Never leave the panel saying "Running…".
@@ -2675,7 +2672,7 @@ export function create() {
         const name = entry.store.storeOf(unit)?.formName.get() ?? "";
         entry.view.output({
           kind: "error",
-          text: `Compile error${line !== null ? ` (${name}, line ${String(line)})` : ""}: ${message} — the program keeps running the old code.`,
+          text: `Compile error${line !== null ? ` (${name}, line ${String(line)})` : ""}: ${message}. The old code keeps running.`,
           ...(line !== null ? { unit, line } : {}),
         });
         if (line !== null) entry.view.showCode(unit, line);

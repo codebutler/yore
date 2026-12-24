@@ -586,8 +586,8 @@ export function buildCodeView(store: CodeSource, opts: CodeViewOpts): CodeView {
         title: "Add Procedure",
         body: new Text(
           control
-            ? `"${text}" is a control on this form; name the procedure something else.`
-            : `"${text}" is not a procedure name: start it with a lowercase letter.`,
+            ? `“${text}” is a control on this form. Choose another name.`
+            : `“${text}” can’t be a name. Start with a lowercase letter, and use letters, digits and _.`,
         ),
         okLabel: "OK",
         cancel: false,

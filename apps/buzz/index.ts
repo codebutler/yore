@@ -128,9 +128,10 @@ type WinHandle = Window;
 
 const SIGNON_PHASE_FLOOR_MS = { contacting: 800, authing: 900, buddyList: 700, done: 400 };
 const ERROR_MESSAGES: Record<string, string> = {
-  "network-unavailable": "YoreNet is offline — could not sign on.",
-  "storage-unavailable": "Could not sign on — local storage unavailable (private browsing?).",
-  "relays-unreachable": "Could not reach the Buzz lobby.",
+  "network-unavailable": "Couldn’t sign on. YoreNet is offline.",
+  "storage-unavailable":
+    "Couldn’t sign on. The browser does not let Yore keep data; a private window may be why.",
+  "relays-unreachable": "Couldn’t reach Buzz. Try again.",
   cancelled: "Sign-on cancelled.",
 };
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -699,7 +700,7 @@ export function create() {
       JSON.stringify(sanitizeMessageBody(signedBody)) !== JSON.stringify(message.body)
     ) {
       const { alertDialog } = await import("../../sdk/system/dialog.ts");
-      await alertDialog("This proof does not match the selected room line.", {
+      await alertDialog("This signature belongs to another message.", {
         title: "Signature Inspector",
       });
       return;
@@ -1537,7 +1538,7 @@ export function create() {
         })
         .catch(() => {
           void handleSignOff({
-            reason: "Lost connection to the chat network. Sign on again to reconnect.",
+            reason: "Connection lost. Sign on again.",
           });
         });
     }
@@ -1582,7 +1583,7 @@ export function create() {
         return;
       const description = meetingText(meeting.until, null, now());
       notify(
-        `Buzz is showing everyone on YoreNet that you're ${description.replace(/^In a meeting/, "in a meeting")}.`,
+        `Everyone on YoreNet can see that you're ${description.replace(/^In a meeting/, "in a meeting")}.`,
         { title: "Buzz", timeout: 0, actions: ["OK", "Stop Sharing"] },
         (action) => {
           setAppValue("buzz", "meetingNoticeShown", true);

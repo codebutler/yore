@@ -722,10 +722,7 @@ export function createMachines(context: AppFactoryContext) {
           if (ctl.signal.aborted) return; // the close handler resolved it
           console.error("[machines] image download failed", err);
           const msg = (err as { message?: string } | undefined)?.message ?? String(err);
-          dlView.handle.setError(
-            `Download failed: ${msg}. Everything fetched so far is kept — ` +
-              `Download resumes from there.`,
-          );
+          dlView.handle.setError(`The download stopped: ${msg}. Click Download to continue.`);
         });
     }
     const result = await win.showDialog(

@@ -32,8 +32,7 @@ import { propertyAt } from "../../sdk/std/record.ts";
 export const PREVIEW_DEBOUNCE_MS = 300;
 
 /** Why something that starts by itself did not, on its line in Output. */
-export const NOT_AGREED =
-  "You have not allowed this project to run. Start it or run its tests to be asked.";
+export const NOT_AGREED = "Start the project once to allow it to run.";
 
 /** What a preview may boot, or that nobody said it may run ("later": not known
  *  yet, as the window opens). */

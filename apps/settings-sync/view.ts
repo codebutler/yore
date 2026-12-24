@@ -324,7 +324,7 @@ function syncView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<SyncView, "
                   status.set(`Started syncing “${rec.name}” from ${dev.hostname}.`);
                 } catch (e) {
                   console.warn("[settings-sync] device sync failed", e);
-                  status.set(failureText(`Could not sync “${ds.name}” from ${dev.hostname}.`, e));
+                  status.set(failureText(`Couldn’t sync “${ds.name}” from ${dev.hostname}.`, e));
                 }
               }),
             );

@@ -390,7 +390,7 @@ export function create() {
   function openConsole() {
     ensureTray();
     if (kernel.isBooted() && !kernel.hasFreeConsole()) {
-      throw new Error(`all ${String(HVC_CONSOLES)} Linux consoles are in use — close one first`);
+      throw new Error(`${String(HVC_CONSOLES)} consoles are open. Close one first.`);
     }
     return withBootFallback(() => kernel.openConsole());
   }

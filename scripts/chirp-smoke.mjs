@@ -69,7 +69,7 @@ const body = await chirpBodyText();
 if (!/Msgs/i.test(body)) throw new Error("FAIL: Msgs tab missing from Chirp UI");
 console.log("PASS: Msgs tab present");
 // Bookmarks moved to the titlebar menu; its view is still in the window.
-if (!/No bookmarks yet/i.test(body)) throw new Error("FAIL: Bookmarks view missing");
+if (!/No bookmarks/i.test(body)) throw new Error("FAIL: Bookmarks view missing");
 console.log("PASS: Bookmarks view present");
 if (!/Home/i.test(body) || !/Network/i.test(body) || !/Mentions/i.test(body)) {
   throw new Error("FAIL: Home/Network/Mentions tabs missing");

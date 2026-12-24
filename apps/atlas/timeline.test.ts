@@ -230,16 +230,14 @@ test("supports lines", () => {
   expect(supportsLine(e, false)).toBe("Streets; directions use the built-in highways");
 });
 
-test("before the first edition the card says what History shows for the year", () => {
+test("before the first edition the card offers History", () => {
   const history =
     (state: DiscStatus["state"]) =>
     (id: string): DiscStatus | null =>
       id === "atlas-history" ? { state, bytes: 1, published: true } : missingAll();
-  expect(editionCard({ map: "year", year: 1850 }, history("current")).overlays).toBe(
-    "History shows railroads, canals, rivers, county lines and Interstates as they were in 1850.",
-  );
+  expect(editionCard({ map: "year", year: 1850 }, history("current")).overlays).toBeNull();
   expect(editionCard({ map: "year", year: 1850 }, history("missing")).overlays).toBe(
-    "Install History in Overlays to see railroads, canals and county lines for 1850.",
+    "Install History in Overlays for a map of 1850.",
   );
   // From the first edition on there is a road map: no line.
   expect(editionCard({ map: "year", year: 1992 }, history("current")).overlays).toBeNull();
@@ -250,10 +248,10 @@ test("before the first edition the card says what History shows for the year", (
 test("past the railroad data the card says railroads are shown as of 1916", () => {
   const current = (id: string): DiscStatus | null =>
     id === "atlas-history" ? { state: "current", bytes: 1, published: true } : missingAll();
-  const rail = "Railroads are shown as of 1916, the last year of the data.";
-  expect(editionCard({ map: "year", year: 1916 }, current).overlays).not.toContain(rail);
+  const rail = "Railroads as of 1916.";
+  expect(editionCard({ map: "year", year: 1916 }, current).overlays).toBeNull();
   for (const year of [1917, 1930, 1979])
-    expect(editionCard({ map: "year", year }, current).overlays).toEndWith(rail);
+    expect(editionCard({ map: "year", year }, current).overlays).toBe(rail);
   // History not installed: its layers are not there, so no rail sentence.
   for (const state of ["missing", "unavailable"])
     expect(

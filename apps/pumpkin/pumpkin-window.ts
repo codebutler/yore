@@ -208,7 +208,7 @@ export function createPumpkinDriver(
         console.warn("[pumpkin] boot failed:", error);
         loadingOverlay.display("none");
         errorText.text(
-          `PumpkinOS failed to start: ${error instanceof Error ? error.message : String(error)}`,
+          `PumpkinOS couldn’t start: ${error instanceof Error ? error.message : String(error)}`,
         );
         errorOverlay.display("flex");
         canvas.opacity(0);

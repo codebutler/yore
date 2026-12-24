@@ -64,7 +64,7 @@ gpu(
       journey.key("Enter");
       await journey.until(
         "the retry prompt",
-        () => !!journey.find((content) => !!content.text?.startsWith("Incorrect password")),
+        () => !!journey.find((content) => !!content.text?.startsWith("Wrong password")),
       );
       journey.focusWindow();
       journey.text(0x303, "secret");

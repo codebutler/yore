@@ -1,13 +1,7 @@
 // The texts are pacman 7.1.0's own, recorded from a repository of made-up
 // packages with its input held open.
 import { expect, test } from "bun:test";
-import {
-  cannotResume,
-  followPacman,
-  readChanges,
-  signatureRefused,
-  wasShown,
-} from "./pacman.ts";
+import { cannotResume, followPacman, readChanges, signatureRefused, wasShown } from "./pacman.ts";
 
 const BEFORE = `:: Synchronizing package databases...
  yore downloading...
@@ -219,7 +213,8 @@ test("a signature that is not taken is told from a server that cannot be reached
 });
 
 test("a download no server goes on with is told from one that broke off", () => {
-  const from = "error: failed retrieving file 'yore-desktop-1-1-any.pkg.tar.zst' from one.example : ";
+  const from =
+    "error: failed retrieving file 'yore-desktop-1-1-any.pkg.tar.zst' from one.example : ";
   const name = "yore-desktop-1-1-any.pkg.tar.zst";
   const ranges = "HTTP server does not seem to support byte ranges. Cannot resume.";
   expect(cannotResume(`${from}${ranges}\n${from}${ranges}\n`)).toEqual([name]);

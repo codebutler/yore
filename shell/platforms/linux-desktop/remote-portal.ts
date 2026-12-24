@@ -88,6 +88,8 @@ interface Session {
   lasts: boolean;
   before: Remembered | null;
   started: boolean;
+  /** What stands for it in Settings, when it was allowed for good. */
+  kept: string | null;
   /** What it sees, by the number of the stream. */
   readonly streams: Map<number, Share>;
 }
@@ -147,6 +149,7 @@ export function createProgramControl(options: {
     get(digest: string): Promise<"always" | "never" | null>;
     /** `instead`: the one it takes the place of. */
     allow(digest: string, name: string, instead: string | null): Promise<void>;
+    onChange(listener: () => void): () => void;
   };
   readonly tray: { add(icon: TrayIconSpec): void; remove(id: string): void };
   notify(text: string): void;
@@ -188,6 +191,19 @@ export function createProgramControl(options: {
     createHash("sha256")
       .update(JSON.stringify([secret, devices, seen]))
       .digest("hex");
+  // Never, in Settings, is for the one that uses the desktop now too.
+  const unfollow = options.saved.onChange(() => {
+    const session = current;
+    if (!session?.kept) return;
+    options.saved.get(session.kept).then(
+      (saved) => {
+        if (saved === "never") session.opened.close();
+      },
+      (error: unknown) => {
+        console.warn("[portal] what is allowed for good:", String(error));
+      },
+    );
+  });
   /** Without a name of its own a program cannot be told from another. */
   const canLast = (session: Session) => session.lasts && session.opened.app !== "";
 
@@ -307,6 +323,7 @@ export function createProgramControl(options: {
       // (Another screen may have been chosen, though it was known.)
       if (!known || digest !== brought)
         await options.saved.allow(digest, name, saved ? brought : null);
+      session.kept = digest;
       if (over()) return null;
     }
     if (shown) session.streams.set(shown.share.node, shown.share);
@@ -414,6 +431,7 @@ export function createProgramControl(options: {
                   lasts: false,
                   before: null,
                   started: false,
+                  kept: null,
                   streams: new Map(),
                 });
                 opened.ended.addEventListener("abort", () => {
@@ -511,6 +529,7 @@ export function createProgramControl(options: {
       ];
     },
     dispose() {
+      unfollow();
       remote.dispose();
     },
   };

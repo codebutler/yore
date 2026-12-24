@@ -152,6 +152,7 @@ import {
   allowControl,
   askingKey,
   mayNotAsk,
+  onPermissionsChange,
   savedControl,
   setPermission,
 } from "../../../sdk/system/scripting/internal/permissions.ts";
@@ -1239,6 +1240,7 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
             saved: {
               get: savedControl,
               allow: allowControl,
+              onChange: onPermissionsChange,
             },
             tray,
             notify(text) {

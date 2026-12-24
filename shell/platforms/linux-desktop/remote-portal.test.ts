@@ -27,6 +27,7 @@ let asked: Shown[];
 let answer: VisitAnswer;
 let answers: () => Promise<VisitAnswer>;
 let saved: Map<string, "always" | "never">;
+let savedChanged: () => void;
 let tray: string[];
 let told: string[];
 let closed: string[];
@@ -109,6 +110,10 @@ beforeEach(async () => {
         if (instead !== null) saved.delete(instead);
         saved.set(digest, "always");
         return Promise.resolve();
+      },
+      onChange(listener) {
+        savedChanged = listener;
+        return () => {};
       },
     },
     tray: {
@@ -436,4 +441,17 @@ test("what a program brings back is good only as it was given", async () => {
     expect(status).toBe(1);
   }
   expect(asked).toHaveLength(3);
+});
+
+test("Never in Settings ends the one that uses the desktop now", async () => {
+  answer = "always";
+  await begin("helper", "/s", { persist_mode: new Variant("u", 2) });
+  savedChanged();
+  await Bun.sleep(0);
+  expect(closed).toEqual([]);
+  for (const digest of saved.keys()) saved.set(digest, "never");
+  savedChanged();
+  await Bun.sleep(0);
+  expect(closed).toEqual(["/s"]);
+  expect(tray.at(-1)).toBe("no program-control");
 });

@@ -505,6 +505,20 @@ export async function loadPermissions(): Promise<Array<{ appId: string; value: S
     });
 }
 
+/** Hears that a saved choice may have changed, in Settings for one. (Not in an
+ *  app worker, which owns none.) */
+export function onPermissionsChange(listener: () => void): () => void {
+  let stop = () => {};
+  let over = false;
+  void import("../../identity/internal/keys.ts").then(({ onPrefsChange }) => {
+    if (!over) stop = onPrefsChange(listener);
+  });
+  return () => {
+    over = true;
+    stop();
+  };
+}
+
 /** Saves one app's choice; "ask" forgets the saved one. */
 export async function setPermission(appId: string, value: SavedPermission | "ask"): Promise<void> {
   if (permissionsTransport) return permissionsTransport.setPermission(appId, value);

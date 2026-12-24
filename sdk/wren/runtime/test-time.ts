@@ -9,7 +9,7 @@ import { clockText, type TimeReader } from "../../system/time-format/internal/cl
 
 export interface TestTime {
   readonly binding: ServiceBinding<typeof TimeFormat>;
-  /** The hours it began with (between tests). Who listens goes with its VM. */
+  /** The hours it began with and no one listening (between tests). */
   reset(): void;
 }
 
@@ -49,6 +49,7 @@ export function createTestTime(reader: TimeReader = ENGLISH): TestTime {
     }),
     reset() {
       chosen = null;
+      handlers.clear();
     },
   };
 }

@@ -16,6 +16,8 @@ export function windowSystemDouble(overrides: Partial<WindowSystem>): WindowSyst
     isGroupLead: overrides.isGroupLead ?? missing("isGroupLead"),
     showsInTaskbar: overrides.showsInTaskbar ?? missing("showsInTaskbar"),
     isAlwaysOnTop: overrides.isAlwaysOnTop ?? missing("isAlwaysOnTop"),
+    isQuestion: overrides.isQuestion ?? (() => false),
+    markQuestion: overrides.markQuestion ?? missing("markQuestion"),
     usesIndependentStack: overrides.usesIndependentStack ?? missing("usesIndependentStack"),
     isGroupDetached: overrides.isGroupDetached ?? missing("isGroupDetached"),
     isDocument: overrides.isDocument ?? missing("isDocument"),

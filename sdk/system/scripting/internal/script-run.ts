@@ -34,6 +34,7 @@ import {
   scriptRunKey,
   setPermission,
 } from "./permissions.ts";
+import type { DialogParent } from "../../dialog.ts";
 import type { ProgramSource } from "../../program/internal/program.ts";
 import { dropletWorkerTransport } from "./droplet-transport.ts";
 
@@ -54,6 +55,8 @@ export interface FileProgram {
   /** The programs that changed it since the user last saved it, by name ("":
    *  not known), for the question. */
   readonly changedBy?: readonly string[];
+  /** The window the user starts it in, which the question is a sheet on. */
+  readonly parent?: DialogParent;
 }
 
 /** Why the user is asked, as the question ends. */
@@ -240,7 +243,7 @@ export function noteAppMade(
  * user has just said so, with a message for a saved Never.
  */
 export async function checkMayStart(program: FileProgram, ask = askPermission): Promise<void> {
-  const { name, path, text, libraries } = program;
+  const { name, path, text, libraries, parent } = program;
   const hash = await programDigest(text, libraries);
   onceWithNetwork.delete(hash);
   const answer = await mayStart(program);
@@ -268,7 +271,7 @@ export async function checkMayStart(program: FileProgram, ask = askPermission): 
         "Allow ",
         name,
         ` to run? ${whyAsked(program)}${network ? " It can also use the network." : ""}`,
-        { path },
+        { path, parent },
       );
       if (network && answer === "always") await setPermission(networkKey, answer);
       if (network && answer === "once") onceWithNetwork.add(hash);

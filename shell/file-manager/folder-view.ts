@@ -952,7 +952,7 @@ export function createFolderView(opts: {
       });
       return;
     }
-    const openDropped = dropOpener(entry);
+    const openDropped = dropOpener(entry, sheetParent);
     if (openDropped) {
       // Droplet tiles (a stamped .wren script) accept file drops — each
       // dropped path dispatches to the droplet's Main.onOpen(path)

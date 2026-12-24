@@ -6,6 +6,7 @@ import { loadOrCreate } from "../../identity/internal/keys.ts";
 import { signSystem, verifySystem } from "../../identity/internal/system-signature.ts";
 import type { PeerAnswer, PeerRequest } from "../../yorenet/internal/peer-request.ts";
 import { UNPROVEN } from "../../yorenet/internal/peer-proof.ts";
+import { access } from "./access.ts";
 import { getActions, isProven, provenKey } from "./lobby.ts";
 import { acceptConnection } from "./sessions.ts";
 import { getServingEnabledSync } from "../config.ts";
@@ -159,9 +160,12 @@ async function handleOffer(payload: unknown, peerId: string | typeof SELF) {
     return;
   }
   seenOffers.set(seen, now + 120_000);
+  // Trusted and blocked callers are answered without a question, so no crowd
+  // of others keeps them waiting.
   if (
-    hostAsking.size >= QUESTIONS ||
-    [...hostAsking].some((each) => each.peerId === from || each.pubkey === payload.pubkey)
+    access.decide(payload.pubkey, "shell") === "ask" &&
+    (hostAsking.size >= QUESTIONS ||
+      [...hostAsking].some((each) => each.peerId === from || each.pubkey === payload.pubkey))
   ) {
     dbg("offer reject", peerId, "asked already");
     await reject("EBUSY");

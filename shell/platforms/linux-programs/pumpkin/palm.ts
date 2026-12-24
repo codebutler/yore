@@ -77,7 +77,9 @@ export const settingsOf = (id: string): readonly PropertySection[] => [
 
 /** The script PumpkinOS starts with. */
 export function startScript(id: string, values: ShelfItem["values"]): string {
-  const screen = SCREENS[String(values["screen"] ?? DEFAULTS.screen)] ?? SCREENS["small"];
+  const wanted = String(values["screen"] ?? DEFAULTS.screen);
+  // (Every object has a "constructor".)
+  const screen = SCREENS[Object.hasOwn(SCREENS, wanted) ? wanted : "small"];
   const scale = Math.min(
     3,
     Math.max(1, Math.trunc(Number(values["scale"] ?? DEFAULTS.scale)) || 1),

@@ -92,6 +92,8 @@ function syncView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<SyncView, "
     .padY(4)
     .padX(6)
     .placeholder("sync:join?s=…&k=…")
+    // The link carries the folder's key.
+    .secret()
     .spellcheck(false)
     .onInput((value) => {
       joinDraft.set(value);

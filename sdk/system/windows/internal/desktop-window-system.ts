@@ -105,6 +105,7 @@ export class DesktopWindowSystem {
   #nextWindowZ: number = WINDOW_Z.windowBase;
   #nextStickyZ: number = WINDOW_Z.sticky;
   #nextAlwaysOnTopZ: number = WINDOW_Z.alwaysOnTop;
+  #frontQuestion: Window | null = null;
   #disposed = false;
   #presentationRevision = 0;
   get presentationRevision(): number {
@@ -1284,6 +1285,26 @@ export class DesktopWindowSystem {
     );
   }
 
+  /** Of the open questions about permission the one that can be answered now
+   *  (dialog/internal/in-front.ts) lies over the others. */
+  frontQuestion(win: Window | null): void {
+    const before = this.#frontQuestion;
+    this.#frontQuestion = win;
+    for (const each of [before, win])
+      if (each && this.#isRegistered(each)) each.setGeometry({ zIndex: this.#nextZ(each) });
+  }
+
+  /** A question lies over every window, wherever its parent is. */
+  #questionZ(win: Window): number {
+    return WINDOW_Z.question + (win === this.#frontQuestion ? 50 : 1);
+  }
+
+  /** A sheet lies on its parent. */
+  #sheetZ(sheet: Window, parentZ: number): number {
+    const onParent = parentZ + 2;
+    return windowSystem(sheet).isQuestion() ? Math.max(onParent, this.#questionZ(sheet)) : onParent;
+  }
+
   #nextZ(win: Window): number {
     const transient = this.#transients.find((item) => item.win === win);
     if (transient) {
@@ -1297,7 +1318,7 @@ export class DesktopWindowSystem {
               windowSystem(transient.parent).authoredGeometry().zIndex ?? WINDOW_Z.windowBase;
           }
         }
-        return parentZ + 2;
+        return this.#sheetZ(win, parentZ);
       }
       return (
         WINDOW_Z.dialog +
@@ -1305,6 +1326,7 @@ export class DesktopWindowSystem {
         1
       );
     }
+    if (windowSystem(win).isQuestion()) return this.#questionZ(win);
     if (windowSystem(win).frameState().pinned) {
       this.#nextStickyZ++;
       if (this.#nextStickyZ >= WINDOW_Z.windowBase) this.#nextStickyZ = WINDOW_Z.sticky + 1;
@@ -1340,7 +1362,8 @@ export class DesktopWindowSystem {
           item !== pending &&
           !this.#transients.some((transient) => transient.win === item && transient.current()) &&
           !windowSystem(item).frameState().pinned &&
-          !windowSystem(item).isAlwaysOnTop(),
+          !windowSystem(item).isAlwaysOnTop() &&
+          !windowSystem(item).isQuestion(),
       )
       .sort(
         (a, b) =>
@@ -1353,9 +1376,9 @@ export class DesktopWindowSystem {
         if (sheet.parent !== parent || !sheet.current() || sheet.win === pending) continue;
         if (seen.has(sheet.win)) continue;
         seen.add(sheet.win);
-        const sheetZ = parentZ + 2;
+        const sheetZ = this.#sheetZ(sheet.win, parentZ);
         sheet.win.setGeometry({ zIndex: sheetZ });
-        this.#nextWindowZ = Math.max(this.#nextWindowZ, sheetZ);
+        if (sheetZ < WINDOW_Z.alwaysOnTop) this.#nextWindowZ = Math.max(this.#nextWindowZ, sheetZ);
         placeSheets(sheet.win, sheetZ, seen);
       }
     };

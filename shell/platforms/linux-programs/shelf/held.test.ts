@@ -27,7 +27,7 @@ linux("a folder that became a link is not given to a sandbox", () =>
     closeSync(holdFolder(join(guest, "real/deep")));
     await symlink(ours, join(guest, "game"));
     await mkdir(join(ours, "deep"));
-    expect(() => holdFolder(join(guest, "game"))).toThrow();
+    expect(() => holdFolder(join(guest, "game"))).toThrow("link");
     expect(() => holdFolder(join(guest, "game/deep"))).toThrow("link");
   }),
 );

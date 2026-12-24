@@ -70,7 +70,7 @@ function setUp(
       )) ?? [];
     return { code, results: properties(results) };
   };
-  const print = async (text: string, token?: DBusValue, app = "org.x.Editor") => {
+  const print = async (text: string, token?: DBusValue, app = "org.x.Editor", handle = "/r/2") => {
     const folder = mkdtempSync(join(tmpdir(), "print-"));
     writeFileSync(join(folder, "a"), text);
     const file = openSync(join(folder, "a"), "r");
@@ -78,7 +78,7 @@ function setUp(
     const files = [file];
     try {
       const [code] =
-        (await methods["Print"]?.call(["/r/2", app, "", "Print", 0, options], {
+        (await methods["Print"]?.call([handle, app, "", "Print", 0, options], {
           files,
         } as unknown as DBusMessage)) ?? [];
       return code;
@@ -231,7 +231,10 @@ test("a document the user agreed to is printed though its program is gone", asyn
 test("only some dialogs are open at once", async () => {
   const answers: ((answer: null) => void)[] = [];
   const { asked, log, print } = setUp(null, () => new Promise((resolve) => answers.push(resolve)));
-  const many = Array.from({ length: 10 }, () => print("%PDF-1"));
+  const many = Array.from({ length: 10 }, (_, i) =>
+    // The portal gives each request a path of its own.
+    print("%PDF-1", undefined, undefined, `/r/many/${String(i)}`),
+  );
   for (let tries = 0; tries < 2000 && log.length < 2; tries++) await Bun.sleep(5);
   for (let tries = 0; tries < 2000 && answers.length < 8; tries++) await Bun.sleep(5);
   expect([asked.length, log.length]).toEqual([8, 2]);

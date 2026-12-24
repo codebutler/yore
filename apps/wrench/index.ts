@@ -2323,6 +2323,7 @@ export function create() {
             : path.slice(path.lastIndexOf("/") + 1).replace(/\.wrench$/i, ""),
         path: path ?? entry.path,
         ...(path === null ? { changedBy: entry.scripts } : {}),
+        parent: entry.win,
       }),
     );
     agreeTo(entry, made, entry.store.serialize());

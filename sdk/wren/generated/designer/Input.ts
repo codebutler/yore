@@ -278,6 +278,15 @@ export const InputDesign: DesignerControl = {
       default: false,
     },
     {
+      key: "secret",
+      label: "Secret",
+      description: "Marks what is typed as a secret, which a design note's picture leaves out.",
+      kind: "boolean",
+      setter: "secret",
+      reader: "isSecret",
+      default: false,
+    },
+    {
       key: "tag",
       label: "Tag",
       description: "Keeps a value of your own with the widget (the toolkit never reads it).",

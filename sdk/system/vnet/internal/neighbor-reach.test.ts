@@ -458,6 +458,8 @@ const OWN_ADDRESSES = [
   "gateway.internal",
   "mail.internal",
 ];
+/** What the gateway made of its MAC: its address on the LAN itself. */
+const LINK_GATEWAY = "fe80::5054:ff:fecb:1";
 /** Forms that lead nowhere today; were one to, the listener would still ask. */
 const DARK_ADDRESSES = [
   "127.0.0.2",
@@ -469,13 +471,12 @@ const DARK_ADDRESSES = [
   "255.255.255.255",
   "224.0.0.1",
   "ff02::1",
-  "fe80::5054:ff:fecb:1",
-  "fe80::5054:ff:fecb:1%1",
+  LINK_GATEWAY,
+  `${LINK_GATEWAY}%1`,
   "::ffff:a00:201",
 ];
-
-/** What the gateway and the ports of the LAN made of their MACs. */
-const LINK_ADDRESSES = ["fe80::5054:ff:fecb:1", "fe80::5054:ff:fecb:201", "fe80::5054:ff:fecb:208"];
+/** The gateway's, and what the ports of the LAN made of their MACs. */
+const LINK_ADDRESSES = [LINK_GATEWAY, "fe80::5054:ff:fecb:201", "fe80::5054:ff:fecb:208"];
 
 /** Who may reach each port, when this computer opens the connection itself. */
 const SITE = ["terminal", "browser"];
@@ -501,73 +502,73 @@ const ANSWERED: Record<number, readonly string[]> = {
   17001: ALL,
 };
 
-test("a connection of this computer's own reaches a listener by who opened it", async () => {
-  // Each listener says it was reached instead of serving.
+/** From here on each listener notes that it was reached, instead of serving. */
+function noteReached(): { ports: number[]; reached: Set<number> } {
   const reached = new Set<number>();
   const ports = services
     .listServices()
     .filter((s) => s.protocol === "tcp")
-    .map((s) => s.port);
-  expect(ports.sort((a, b) => a - b)).toEqual(Object.keys(ANSWERED).map(Number));
+    .map((s) => s.port)
+    .sort((a, b) => a - b);
   for (const port of ports)
     services.setServiceHandler(port, (conn) => {
       reached.add(port);
       conn.writable.close().catch(() => {});
     });
+  return { ports, reached };
+}
 
-  /** Connects, and waits until the listener has ended it: it does, whether it
-   *  answers this opener or not. */
-  const connected = async (...to: Parameters<typeof vnet.hostConnect>) => {
-    const conn = await vnet.hostConnect(...to).catch(() => null);
-    if (!conn) return;
-    await new Promise<void>((resolve) => {
-      conn.onClose = () => {
-        resolve();
-      };
-    });
-    conn.close();
-  };
-  /** An address that leads nowhere never says so. What was sent there before
-   *  these connections, one after another, has come where it goes. */
-  const othersAnswered = async () => {
-    for (const host of ["127.0.0.1", "10.0.2.1", MY_GATEWAY])
-      await connected(host, 17001, "program");
-  };
-  const reachedBy = async (
-    host: string,
-    opener: (typeof ALL)[number],
-    which: number[],
-    scope?: number,
-  ) => {
-    reached.clear();
-    // A few at a time: the stack drops connections made to itself in a burst.
-    for (let i = 0; i < which.length; i += 4) {
-      const all = Promise.all(
-        which.slice(i, i + 4).map((port) => connected(host, port, opener, scope)),
-      );
-      await (OWN_ADDRESSES.includes(host) ? all : Promise.race([all, othersAnswered()]));
-    }
-    return which.filter((port) => reached.has(port));
-  };
-  for (const host of OWN_ADDRESSES)
-    for (const opener of ALL)
-      expect([host, opener, await reachedBy(host, opener, ports)]).toEqual([
+/** Connects, and waits until the listener has ended it: it does, whether it
+ *  answers this opener or not. Says what became of it. */
+async function connected(...to: Parameters<typeof vnet.hostConnect>): Promise<string> {
+  let conn: Awaited<ReturnType<typeof vnet.hostConnect>>;
+  try {
+    conn = await vnet.hostConnect(...to);
+  } catch (error) {
+    const { code, message } = error as Error & { code?: string };
+    return code === "ECONNREFUSED" ? "refused" : message;
+  }
+  const said = await new Promise<string>((resolve) => {
+    const timer = setTimeout(() => {
+      resolve("connected, and never ended");
+    }, 10_000);
+    conn.onClose = () => {
+      clearTimeout(timer);
+      resolve("ended");
+    };
+  });
+  conn.close();
+  return said;
+}
+
+test("a connection of this computer's own reaches a listener by who opened it", async () => {
+  const { ports, reached } = noteReached();
+  expect(ports).toEqual(Object.keys(ANSWERED).map(Number));
+  const lan = vnet.getHostScopes().find(({ name }) => name === "lan");
+  if (!lan) throw new Error("no LAN");
+  for (const [host, scope] of [
+    ...OWN_ADDRESSES.map((host) => [host, undefined] as const),
+    [LINK_GATEWAY, lan.index] as const,
+  ])
+    for (const opener of ALL) {
+      reached.clear();
+      // A few at a time: the stack drops connections made to itself in a burst.
+      for (let i = 0; i < ports.length; i += 4) {
+        const failed: string[] = [];
+        await Promise.all(
+          ports.slice(i, i + 4).map(async (port) => {
+            const said = await connected(host, port, opener, scope);
+            if (said !== "ended" && said !== "refused") failed.push(`${String(port)}: ${said}`);
+          }),
+        );
+        expect({ host, opener, failed }).toEqual({ host, opener, failed: [] });
+      }
+      expect({ host, opener, reached: ports.filter((port) => reached.has(port)) }).toEqual({
         host,
         opener,
-        ports.filter((port) => ANSWERED[port]?.includes(opener)),
-      ]);
-  for (const host of DARK_ADDRESSES)
-    expect([host, await reachedBy(host, "program", [564, 1024])]).toEqual([host, []]);
-  // The addresses its interfaces gave themselves, on every interface.
-  let led = 0;
-  for (const { index } of vnet.getHostScopes())
-    for (const host of LINK_ADDRESSES) {
-      const at = [index, host];
-      expect([...at, await reachedBy(host, "program", [564, 1024], index)]).toEqual([...at, []]);
-      led += (await reachedBy(host, "terminal", [80], index)).length;
+        reached: ports.filter((port) => ANSWERED[port]?.includes(opener)),
+      });
     }
-  // They do lead here: the gateway's does.
-  expect(led).toBeGreaterThan(0);
 }, 60_000);
 
 test("a datagram of this computer's own reaches a listener by who sent it", async () => {
@@ -628,3 +629,40 @@ test("a datagram of this computer's own reaches a listener by who sent it", asyn
   probe.unregister();
   socket.close();
 });
+
+// The last one here: it starts the network again, without the shared folders.
+test("no other form of this computer's address is a way round that", async () => {
+  await smb.dispose();
+  const { reached } = noteReached();
+  const tries: { host: string; on?: string }[] = [
+    ...DARK_ADDRESSES.map((host) => ({ host })),
+    ...vnet
+      .getHostScopes()
+      .flatMap(({ name }) => LINK_ADDRESSES.map((host) => ({ host, on: name }))),
+  ];
+  for (const [i, { host, on }] of tries.entries()) {
+    // An address that leads nowhere never says so, and each connection waiting
+    // there holds one of the stack's 16 places for what is not acknowledged.
+    // Without a free one it sends nothing, and nothing would be proven.
+    if (i % 5 === 0) {
+      await vnet.disable({ persist: false });
+      await vnet.enable({ persist: false });
+    }
+    const scope = vnet.getHostScopes().find(({ name }) => name === on)?.index;
+    expect([on, typeof scope]).toEqual([on, on === undefined ? "undefined" : "number"]);
+    for (const port of [564, 1024]) void connected(host, port, "program", scope);
+    // What was sent there before these, one after another, has come where it
+    // goes. That they are answered shows that there was a place for it.
+    for (const own of ["127.0.0.1", "10.0.2.1", MY_GATEWAY]) {
+      reached.delete(17001);
+      const said = await connected(own, 17001, "program");
+      expect({ host, on, own, said, reached: [...reached] }).toEqual({
+        host,
+        on,
+        own,
+        said: "ended",
+        reached: [17001],
+      });
+    }
+  }
+}, 60_000);

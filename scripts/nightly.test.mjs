@@ -1,5 +1,7 @@
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 import { expect, test } from "bun:test";
-import { failingFiles, issueBody, shouldRun } from "./nightly.mjs";
+import { covers, failingFiles, GUEST_PATHS, issueBody, shouldRun } from "./nightly.mjs";
 
 test("a night runs only when main moved past the last green one", () => {
   expect(shouldRun({ event: "schedule", head: "b", lastGreen: "a" })).toBe(true);
@@ -53,4 +55,20 @@ test("the issue names jobs, files and commits, and mentions nobody", () => {
   expect(body).toContain("- `sdk/two.test.ts`");
   expect(body).toContain("- ccc `fix: 'x' for @someone (#12)`");
   expect(body).toContain("and 3 more");
+});
+
+test("a guest runs when something it covers changed, or when nobody knows", () => {
+  const { debian, persistence } = GUEST_PATHS;
+  expect(covers(debian, ["apps/linux/view.ts"])).toBe(true);
+  expect(covers(debian, ["vendor/unkernel/kernel.wasm"])).toBe(true);
+  expect(covers(persistence, ["vendor/unkernel/kernel.wasm"])).toBe(false);
+  expect(covers(persistence, ["sdk/lib/linux.ts.bak", "apps/linux-notes.md"])).toBe(false);
+  expect(covers(debian, [])).toBe(false);
+  expect(covers(debian, null)).toBe(true);
+});
+
+test("every path a guest run watches exists", () => {
+  const root = join(import.meta.dir, "..");
+  for (const path of Object.values(GUEST_PATHS).flat())
+    expect(existsSync(join(root, path)), path).toBe(true);
 });

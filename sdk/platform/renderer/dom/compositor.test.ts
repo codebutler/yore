@@ -1,8 +1,9 @@
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
 import {
   desktopLayerRect,
   hostsEnabled,
   invalidateHostedDescendant,
+  paintScreenHost,
   paintShadowsInCssOrder,
   setScreenHostSaverMode,
   windowEffectsCompositor,
@@ -330,4 +331,93 @@ test("installing the screen host lifts hosts made before it to the screen host",
   expect(wrap).toContain("_screenHost.appendChild(existing);");
   const install = source.slice(source.indexOf("export function installDesktopHost("));
   expect(install).toContain('for (const win of content.querySelectorAll(".yore-window")) {');
+});
+
+/** Paint a desktop of plain layers three times, lowest first, as Chrome does:
+ *  drawing an element with no box, or not painted yet, throws. Answers what
+ *  the last frame drew. */
+function paintLayers(layers: { name: string; hidden?: boolean; unpainted?: boolean }[]) {
+  class FakeElement {
+    hidden = false;
+    unpainted = false;
+    id = "";
+    className = "";
+    tagName = "DIV";
+    style: Record<string, string | ((name: string) => string)> = {
+      getPropertyValue: () => "0",
+    };
+    classList = { contains: () => false };
+    getAttribute() {
+      return null;
+    }
+    hasAttribute() {
+      return true;
+    }
+  }
+  class FakeCanvas extends FakeElement {}
+  let drawn: string[] = [];
+  const context = {
+    canvas: {},
+    globalAlpha: 1,
+    reset() {
+      drawn = [];
+    },
+    drawElementImage(layer: FakeElement) {
+      if (layer.hidden || layer.unpainted) throw new Error("No cached paint record for element.");
+      drawn.push(layer.id);
+    },
+  };
+  const host = {
+    width: 800,
+    height: 600,
+    getContext: () => context,
+    children: layers.map(({ name, hidden = false, unpainted = false }, index) => {
+      const layer = Object.assign(new FakeElement(), { id: name, hidden, unpainted });
+      layer.style["zIndex"] = String(index);
+      return layer;
+    }),
+  };
+  const fakes: Record<string, unknown> = {
+    HTMLElement: FakeElement,
+    HTMLCanvasElement: FakeCanvas,
+    window: { innerWidth: 800, innerHeight: 600, devicePixelRatio: 1 },
+    document: { body: new FakeElement(), querySelectorAll: () => [] },
+    getComputedStyle: () => ({ left: "0px", top: "0px" }),
+  };
+  const before = Object.keys(fakes).map(
+    (name) => [name, Object.getOwnPropertyDescriptor(globalThis, name)] as const,
+  );
+  const warned = spyOn(console, "warn").mockImplementation(() => {});
+  try {
+    for (const [name, value] of Object.entries(fakes))
+      Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
+    for (let frame = 0; frame < 3; frame++)
+      paintScreenHost(host as unknown as Parameters<typeof paintScreenHost>[0]);
+    return { drawn, warnings: warned.mock.calls.length };
+  } finally {
+    warned.mockRestore();
+    for (const [name, descriptor] of before) {
+      if (descriptor) Object.defineProperty(globalThis, name, descriptor);
+      else Reflect.deleteProperty(globalThis, name);
+    }
+  }
+}
+
+test("a hidden sheet dim does not take the windows above it off the desktop", () => {
+  // Buzz minimized with a sheet on it: its dim stays in the tree, hidden.
+  const painted = paintLayers([
+    { name: "content" },
+    { name: "dim", hidden: true },
+    { name: "top" },
+  ]);
+  expect(painted).toEqual({ drawn: ["content", "top"], warnings: 0 });
+});
+
+test("a layer that cannot be drawn is the only one missing, and is logged once", () => {
+  const painted = paintLayers([
+    { name: "content" },
+    { name: "new", unpainted: true },
+    { name: "top" },
+  ]);
+  expect(painted).toEqual({ drawn: ["content", "top"], warnings: 1 });
 });

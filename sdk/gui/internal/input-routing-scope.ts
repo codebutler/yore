@@ -10,6 +10,7 @@ import type {
   WidgetEventResponse,
   WidgetId,
 } from "../../platform/renderer/types.ts";
+import { desktopInputGrab } from "../../platform/desktop-input-grab.ts";
 import { keyDbg, keyDebugEnabled } from "../../platform/tab-routing-debug.ts";
 import { windowBudget } from "../../platform/window-budget.ts";
 import { FocusScope, type FocusOwner, type FocusReceipt } from "./focus-scope.ts";
@@ -249,6 +250,8 @@ export class InputRoutingScope {
   pointerDown(report: PointerDownReport): WidgetEventResponse {
     if (report.press === this.#lastPress) return { type: "ignored" };
     this.#lastPress = report.press;
+    // A press on a mode over the desktop is not outside what the mode is over.
+    if (desktopInputGrab()) return { type: "ignored" };
     return deliverOutsidePress(this.#outsidePress, report);
   }
 

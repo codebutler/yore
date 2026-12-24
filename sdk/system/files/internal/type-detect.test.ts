@@ -67,6 +67,7 @@ test("where the start cannot be had, nothing is told and nothing else read", asy
 test("a file here is read as before", async () => {
   far = false;
   await detectEntry(file("local"));
-  expect(asked).toEqual(["whole /Far/local"]);
+  // It has no extension: a Mac program's other half may be beside it.
+  expect(asked).toEqual(["whole /Far/%local", "whole /Far/._local", "whole /Far/local"]);
   expect(sniffed.map((bytes) => bytes.length)).toEqual([200_000]);
 });

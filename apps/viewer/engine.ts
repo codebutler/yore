@@ -129,10 +129,10 @@ export function mountViewerEngine(window: Window, view: ViewerViewHandle): Viewe
   });
 
   pages.onPasswordRequest((request) => {
-    const msg = request.retry
-      ? "Wrong password. Try again:"
-      : "Enter the password of this document:";
-    void promptDialog(msg, { parent: window, title: "Password Required" }).then((pw) => {
+    void promptDialog(
+      request.retry ? "Wrong password. Try again:" : `Password for ${basename(path)}:`,
+      { parent: window, title: "Password", okLabel: "Open", password: true },
+    ).then((pw) => {
       if (pw == null) pages.cancelPassword();
       else pages.password(pw);
     });

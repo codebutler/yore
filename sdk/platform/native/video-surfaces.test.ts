@@ -131,6 +131,11 @@ function player(film: Film, sound?: AudioMedia) {
     await until(() => commits > before);
     surface.presented(40, 20);
   };
+  /** Its first picture, and the same again as large as it is shown. */
+  const begun = async () => {
+    await seen();
+    await seen();
+  };
   const play = (requestId: number) => {
     surface.command({ type: "play", requestId });
     return until(() =>
@@ -143,6 +148,7 @@ function player(film: Film, sound?: AudioMedia) {
     clock,
     until,
     seen,
+    begun,
     play,
     commits: () => commits,
     result: (requestId: number) =>
@@ -178,7 +184,7 @@ test("it ends where it ends, and begins again when played after that", async () 
   open();
   const p = player(film);
   p.surface.sync({ mediaSource: "blob:film" });
-  await p.seen();
+  await p.begun();
   await p.play(1);
   p.clock.now = 950;
   await p.seen();
@@ -197,7 +203,7 @@ test("the sound is the clock, until it is over", async () => {
   const sound = fakeSound(1);
   const p = player(film, sound.media);
   p.surface.sync({ mediaSource: "blob:film", mediaVolume: 0.5, mediaPlaybackRate: 2 });
-  await p.seen();
+  await p.begun();
   expect(sound.calls).toEqual(["source blob:film"]);
   expect(sound.media).toMatchObject({ volume: 0.5, playbackRate: 2 });
   p.surface.sync({ mediaSource: "blob:film", mediaMuted: true });
@@ -231,7 +237,7 @@ test("past the end of its sound it goes on silently, and before it with it", asy
   const sound = fakeSound(5);
   const p = player(film, sound.media);
   p.surface.sync({ mediaSource: "blob:film" });
-  await p.seen();
+  await p.begun();
   await p.play(1);
   sound.calls.length = 0;
   p.surface.command({ type: "seek", seconds: 7 });
@@ -248,7 +254,7 @@ test("a film seen again after a while goes on where the clock is", async () => {
   open();
   const p = player(film);
   p.surface.sync({ mediaSource: "blob:film" });
-  await p.seen();
+  await p.begun();
   await p.play(1);
   p.clock.now = 200;
   const before = p.commits();
@@ -286,7 +292,7 @@ test("a film that fails while it is drawn, or moved along, ends alone", async ()
     open();
     const p = player(film);
     p.surface.sync({ mediaSource: "blob:film" });
-    await p.seen();
+    await p.begun();
     await p.play(1);
     p.clock.now = 200;
     const before = p.commits();

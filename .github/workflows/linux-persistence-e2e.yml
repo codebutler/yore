@@ -2,8 +2,9 @@ name: Linux persistence E2E
 
 # This is the release acceptance lane for nix-wasm#177. It uses the live Linux
 # channel and performs two real first installs, so it is intentionally separate
-# from the fast/hermetic PR suite. Relevant changes run after merging to main;
-# the release acceptance can also be started manually.
+# from the fast/hermetic PR suite. The nightly run calls it when something it
+# covers changed since the last green night (GUEST_PATHS in
+# scripts/nightly.mjs), and it can be started by hand.
 on:
   workflow_dispatch:
     inputs:
@@ -14,23 +15,15 @@ on:
           - full
           - reset
         default: full
-  push:
-    branches:
-      - main
-    paths:
-      - ".github/workflows/linux-persistence-e2e.yml"
-      - "scripts/e2e/linux-persistence.mjs"
-      - "apps/linux/**"
-      - "sdk/lib/linux.ts"
-      - "sdk/lib/linux/internal/**"
-      - "sdk/system/packages/internal/linux-channel.ts"
-      - "vendor/linux-wasm/**"
+  workflow_call:
 
 permissions:
   contents: read
 
 concurrency:
-  group: linux-persistence-${{ github.ref }}
+  # The night calls this too; `github.workflow` keeps the two from cancelling
+  # each other.
+  group: linux-persistence-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:

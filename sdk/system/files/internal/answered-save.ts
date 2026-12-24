@@ -32,14 +32,17 @@ export function answerOf(options: WriteOptions | undefined): AskedSave | undefin
   return answer === "mine" || answer === "theirs" || answer === "open" ? answer : undefined;
 }
 
-/** What a write's context says of it. Only a window has read a file and gone on
- *  working with it, and can ask. */
+/** What a write's context says of it. Only a window can ask whose version stays:
+ *  a write that no window makes is refused, and what it was to write is its
+ *  program's to keep. */
 export function changeContext(options: WriteOptions): Pick<WriteCtx, "base" | "answer"> {
   const answer = answerOf(options);
-  const modifiedAt = options.window ? options.base?.modifiedAt : undefined;
+  const modifiedAt = options.base?.modifiedAt;
   return {
     ...(answer ? { answer } : {}),
-    ...(modifiedAt === undefined ? {} : { base: { modifiedAt } }),
+    ...(modifiedAt === undefined
+      ? {}
+      : { base: { modifiedAt, ...(options.window ? {} : { isProgram: true }) } }),
   };
 }
 

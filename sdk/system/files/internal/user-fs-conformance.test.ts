@@ -455,6 +455,63 @@ export function defineUserFsConformance(
       }
     });
 
+    test("a program's late save never goes over what was saved meanwhile", async () => {
+      const fs = createBackend();
+      const later = () => new Promise((done) => setTimeout(done, 3));
+      const codeOf = (asked: Promise<unknown>) =>
+        asked.then(
+          () => null,
+          (error: unknown) => (error as { code?: unknown }).code,
+        );
+      try {
+        await fs.init();
+        const read = await fs.write("/file", { type: "file", body: "start" });
+        const late = (file: { modifiedAt: number }) => ({
+          base: { modifiedAt: file.modifiedAt, isProgram: true },
+        });
+
+        // Its first try failed. A new name, place or icon changes no content.
+        await later();
+        await fs.patchById(read.id, { x: 3 });
+        await fs.move("/file", "/letter");
+        await fs.patchById(read.id, { body: "late" }, late(read));
+        const saved = await fs.readById(read.id);
+        expect(saved.body).toBe("late");
+
+        // Another program's, or what the user saved in a window: both stay, and
+        // the bytes that were refused are the caller's to keep.
+        for (const [body, by] of [
+          ["another program's", {}],
+          ["a window's", { sessionFor: () => "a window" }],
+        ] as const) {
+          const before = await fs.readById(read.id);
+          await later();
+          await fs.patchById(read.id, { body }, by);
+          const kept = (await fs.listVersionsById(read.id)).length;
+          const write = { type: "file", body: "too late" };
+          expect(await codeOf(fs.patchById(read.id, write, late(before)))).toBe("ECHANGED");
+          expect(await codeOf(fs.writeById(read.id, write, late(before)))).toBe("ECHANGED");
+          expect((await fs.readById(read.id)).body).toBe(body);
+          expect((await fs.listVersionsById(read.id)).length).toBe(kept);
+        }
+        // What is no content is no save of it; and one read again may be saved.
+        await fs.patchById(read.id, { x: 5 }, late(read));
+        await fs.patchById(read.id, { body: "seen" }, late(await fs.readById(read.id)));
+        expect(await fs.readById(read.id)).toMatchObject({ body: "seen", x: 5 });
+
+        // Of a file that keeps no versions too.
+        const plain = await fs.write("/plain", { type: "file", body: "start", versioning: false });
+        await later();
+        await fs.patchById(plain.id, { body: "newer" });
+        expect(await codeOf(fs.patchById(plain.id, { body: "too late" }, late(plain)))).toBe(
+          "ECHANGED",
+        );
+        expect((await fs.readById(plain.id)).body).toBe("newer");
+      } finally {
+        await fs.dispose();
+      }
+    });
+
     test("does not version metadata-only or opted-out writes", async () => {
       const fs = createBackend();
       try {

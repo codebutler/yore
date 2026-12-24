@@ -225,7 +225,8 @@ impl Movie {
     fn turn(&mut self, seconds: f64) {
         if !self.loaded {
             let mut limit = ExecutionLimit::with_max_ops_and_time(10_000, Duration::from_millis(8));
-            self.loaded = self.player().preload(&mut limit);
+            let loaded = self.player().preload(&mut limit);
+            self.loaded = loaded;
         }
         self.player().tick(FloatDuration::from_secs(seconds));
         self.futures.run();

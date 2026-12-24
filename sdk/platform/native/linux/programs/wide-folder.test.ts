@@ -77,3 +77,12 @@ test.if(process.platform === "linux")("the top of a drive is one, with no list o
   expect(folderKind("/dev", places)).toBe("wide");
   expect(folderKind("/proc", places)).toBe("wide");
 });
+
+// Every folder of `/proc` is on a mount of its own, below what is said to hold
+// the session's sockets.
+test.if(process.platform === "linux")("what another computer shares is not one program's", () => {
+  const session = { ...places, runtime: "/" };
+  expect(folderKind("/proc/sys", session)).toBe("wide");
+  expect(folderKind("/proc/sys/net", session)).toBe("wide");
+  expect(folderKind("/proc/sys/net/ipv4", session)).toBeNull();
+});

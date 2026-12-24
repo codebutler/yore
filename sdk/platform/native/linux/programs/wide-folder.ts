@@ -65,12 +65,21 @@ function isDisc(path: string): boolean {
   }
 }
 
+/** How far `path` is below the top of what is mounted there. */
+function depthOnMount(path: string): number {
+  const { dev } = statSync(path);
+  let depth = 0;
+  for (let at = path; at !== "/" && statSync(dirname(at)).dev === dev; at = dirname(at)) depth++;
+  return depth;
+}
+
 /** What the folder at `path` is besides a folder with a program in it.
  *  - `disc`: the top of a disc, which is one thing that nobody adds to.
  *  - `wide`: it holds other things, or cannot be told. The top of any other
  *    drive; the home folder, a folder for documents, or one around them; one
  *    where everybody puts things (`/tmp`); one that is private, has something
- *    private in it, or has the session's sockets.
+ *    private in it, or has the session's sockets; what another computer shares,
+ *    whole.
  *  Null: neither. */
 export function folderKind(path: string, places: UserPlaces): "disc" | "wide" | null {
   try {
@@ -86,8 +95,10 @@ export function folderKind(path: string, places: UserPlaces): "disc" | "wide" | 
     const runtime = places.runtime === null ? null : realOf(places.runtime);
     if (runtime !== null) {
       if (isIn(real, runtime)) return "wide";
-      // The neighbors' folders are mounted among the sockets.
-      if (isIn(runtime, real) && about.dev === statSync(runtime).dev) return "wide";
+      // Other computers' folders are mounted among the sockets: what a neighbor
+      // shares two below the top (`<neighbor>/<share>`), a server's nearer to it.
+      if (isIn(runtime, real) && (about.dev === statSync(runtime).dev || depthOnMount(real) <= 2))
+        return "wide";
     }
     return privatePlaces(places).some((it) => isIn(it, real) || isIn(real, it)) ? "wide" : null;
   } catch {

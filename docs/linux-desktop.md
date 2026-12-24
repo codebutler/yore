@@ -1631,7 +1631,8 @@ folder it is in only if that is one program's. One question says so for every
 engine (`folderKind`, asked by `ownFolder`), by what is there and not by names: the
 home folder, a folder for documents and all around them, `/tmp` and others where
 everybody writes, the top of a drive (it is on another device than the folder
-above it, so no list of drives is needed), Yore's folders, and one that is hidden,
+above it, so no list of drives is needed), what a neighbor or a file server
+shares, whole, Yore's folders, and one that is hidden,
 is a hidden one's target or has such a thing in it, are too wide. The program is
 then copied to a folder of its own, with the libraries beside it. The top of a
 disc is not: a CD is one thing. It is asked again at every start, where the folder is

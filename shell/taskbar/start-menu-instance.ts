@@ -184,6 +184,7 @@ export function createStartMenu(dependencies: StartMenuDependencies) {
     ownAction(() =>
       Promise.resolve().then(() => {
         if (cancelled) return;
+        // Every key is the open menu's, as in the menu engine.
         unregister = desktopEnvironment().services.keyboard.push("start-menu", (event) => {
           if (event.kind !== "down") return;
           if (event.key === "Escape") {
@@ -195,15 +196,13 @@ export function createStartMenu(dependencies: StartMenuDependencies) {
             active = active < 0 ? items.length - 1 : (active - 1 + items.length) % items.length;
           else if (event.key === "Home") active = 0;
           else if (event.key === "End") active = items.length - 1;
-          else if (event.key === "ArrowRight" && active >= 0 && items[active]?.expand) {
-            const activeItem = items[active];
-            activeItem?.expand?.();
+          else if (event.key === "ArrowRight") {
+            items[active]?.expand?.();
             return true;
-          } else if (event.key === "ArrowLeft" && opts.onLeft) {
-            opts.onLeft();
+          } else if (event.key === "ArrowLeft") {
+            opts.onLeft?.();
             return true;
           } else if (event.key === "Enter" || event.key === " ") {
-            if (active < 0) return false;
             items[active]?.activate();
             return true;
           } else if (event.key === "Tab") {
@@ -215,9 +214,9 @@ export function createStartMenu(dependencies: StartMenuDependencies) {
               active,
               event.key,
             );
-            if (jump == null) return false;
+            if (jump == null) return true;
             active = jump;
-          } else return false;
+          } else return true;
           highlight();
           return true;
         });

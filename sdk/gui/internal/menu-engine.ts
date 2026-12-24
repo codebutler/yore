@@ -393,9 +393,7 @@ export class SafeZone {
 
 /** First-letter jump: the index of the next item (wrapping from `active`)
  *  whose label starts with `ch` (case-insensitive), or null if nothing
- *  matches. Ported from context-menu-keyboard.js's jumpToLetter. Consumes a
- *  printable key ONLY on a match — the caller must let a non-match fall
- *  through to any other handler. */
+ *  matches. */
 export function jumpToLetter(
   labels: ReadonlyArray<string | undefined>,
   active: number,
@@ -535,7 +533,7 @@ function wireMenuKeyboard(
   initial: KbRow[],
   onClose: () => void,
   opts: {
-    onLeft?: () => boolean;
+    onLeft?: () => void;
     onEscape?: () => void;
     onActivateClose?: () => void;
   } = {},
@@ -571,93 +569,93 @@ function wireMenuKeyboard(
   };
   adopt(initial, null);
 
-  const unregisterBroker = environment.services.keyboard.push("context-menu", (e) => {
-    if (e.kind !== "down" || items.length === 0) return;
-    keyed = true;
-    if (e.key === "Escape") {
-      (opts.onEscape ?? onClose)();
-      return true;
-    }
-    if (e.key === "ArrowDown") {
-      active = (active + 1) % items.length;
-      applyHighlight(items, active);
-      return true;
-    }
-    if (e.key === "ArrowUp") {
-      active = (active - 1 + items.length) % items.length;
-      applyHighlight(items, active);
-      return true;
-    }
-    if (e.key === "Home") {
-      active = 0;
-      applyHighlight(items, active);
-      return true;
-    }
-    if (e.key === "End") {
-      active = items.length - 1;
-      applyHighlight(items, active);
-      return true;
-    }
-    if (e.key === "ArrowRight") {
-      const it = items[active];
-      if (it?.expand) {
-        it.expand();
+  // An open menu has the keyboard: a key it has no use for goes nowhere, so it
+  // cannot change the text behind the menu.
+  const unregisterBroker = environment.services.keyboard.push(
+    "context-menu",
+    (e) => {
+      if (e.kind !== "down") return;
+      keyed = true;
+      if (e.key === "Escape") {
+        (opts.onEscape ?? onClose)();
         return true;
       }
-      return false;
-    }
-    if (e.key === "ArrowLeft") {
-      if (opts.onLeft) {
-        return opts.onLeft();
+      if (e.key === "Tab") {
+        onClose();
+        return true;
       }
-      return false;
-    }
-    if (e.key === "Enter" || e.key === " ") {
-      const item = items[active];
-      if (!item) return false;
-      const ret = item.activate();
-      // A selected leaf dismisses the whole menu stack, just like the
-      // pointer path in buildRow. Escape/ArrowLeft still close only the
-      // current submenu level so keyboard users can walk back up.
-      if (ret !== false) (opts.onActivateClose ?? onClose)();
-      return true;
-    }
-    if (e.key === "Tab") {
-      onClose();
-      return true;
-    }
-    if (e.key.length === 1 && !e.meta && !e.ctrl && !e.alt) {
-      // A row whose label marks the key (`&Open`): the only one is chosen;
-      // several take turns being highlighted.
-      const marked = items
-        .map((it, i) => (it.accessKey === e.key.toLowerCase() ? i : -1))
-        .filter((i) => i >= 0);
-      if (marked.length === 1) {
-        const index = marked[0];
-        const it = index === undefined ? undefined : items[index];
-        if (index === undefined || !it) return false;
-        active = index;
+      if (items.length === 0) return true;
+      if (e.key === "ArrowDown") {
+        active = (active + 1) % items.length;
         applyHighlight(items, active);
-        const ret = it.activate();
+        return true;
+      }
+      if (e.key === "ArrowUp") {
+        active = (active - 1 + items.length) % items.length;
+        applyHighlight(items, active);
+        return true;
+      }
+      if (e.key === "Home") {
+        active = 0;
+        applyHighlight(items, active);
+        return true;
+      }
+      if (e.key === "End") {
+        active = items.length - 1;
+        applyHighlight(items, active);
+        return true;
+      }
+      if (e.key === "ArrowRight") {
+        items[active]?.expand?.();
+        return true;
+      }
+      if (e.key === "ArrowLeft") {
+        opts.onLeft?.();
+        return true;
+      }
+      if (e.key === "Enter" || e.key === " ") {
+        const item = items[active];
+        if (!item) return true;
+        const ret = item.activate();
+        // A selected leaf dismisses the whole menu stack, just like the
+        // pointer path in buildRow. Escape/ArrowLeft still close only the
+        // current submenu level so keyboard users can walk back up.
         if (ret !== false) (opts.onActivateClose ?? onClose)();
         return true;
       }
-      if (marked.length > 1) {
-        const next = marked.find((i) => i > active) ?? marked[0];
-        if (next === undefined) return false;
-        active = next;
+      if (e.key.length === 1 && !e.meta && !e.ctrl && !e.alt) {
+        // A row whose label marks the key (`&Open`): the only one is chosen;
+        // several take turns being highlighted.
+        const marked = items
+          .map((it, i) => (it.accessKey === e.key.toLowerCase() ? i : -1))
+          .filter((i) => i >= 0);
+        if (marked.length === 1) {
+          const index = marked[0];
+          const it = index === undefined ? undefined : items[index];
+          if (index === undefined || !it) return true;
+          active = index;
+          applyHighlight(items, active);
+          const ret = it.activate();
+          if (ret !== false) (opts.onActivateClose ?? onClose)();
+          return true;
+        }
+        if (marked.length > 1) {
+          const next = marked.find((i) => i > active) ?? marked[0];
+          if (next === undefined) return true;
+          active = next;
+          applyHighlight(items, active);
+          return true;
+        }
+        const labels = items.map((it) => it.label);
+        const jump = jumpToLetter(labels, active, e.key);
+        if (jump == null) return true;
+        active = jump;
         applyHighlight(items, active);
-        return true;
       }
-      const labels = items.map((it) => it.label);
-      const jump = jumpToLetter(labels, active, e.key);
-      if (jump == null) return false;
-      active = jump;
-      applyHighlight(items, active);
       return true;
-    }
-    return false;
-  });
+    },
+    { keys: "all" },
+  );
 
   return {
     replace: (next, selectIndex) => {
@@ -838,13 +836,9 @@ function mountLevel(opts: MountOpts): void {
       onLeft: () => {
         if (ctrl.drillDown && ctrl.drillStack.length > 1) {
           popDrillFrame(ctrl);
-          return true;
+          return;
         }
-        if (ctrl.depth > 0) {
-          stack.closeFrom(ctrl.depth);
-          return true;
-        }
-        return false;
+        if (ctrl.depth > 0) stack.closeFrom(ctrl.depth);
       },
       onActivateClose: () => {
         closeAllMenus(ctrl.environment);

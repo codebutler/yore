@@ -85,7 +85,7 @@ export type KeySequenceRouteFactory = (
 export interface KeyboardRegistrationOptions {
   readonly tier?: KeyboardTier;
   /** Optional explicit key allowlist this handler claims (used by worker grabs). */
-  readonly keys?: readonly string[];
+  readonly keys?: readonly string[] | "all";
 }
 export type KeyboardBroker = (
   name: string,

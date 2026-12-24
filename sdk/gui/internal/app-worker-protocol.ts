@@ -336,7 +336,7 @@ export type WorkerMessage =
       readonly kind: "keyboard-grab";
       readonly active: boolean;
       /** Keys main should consume and forward; omitted means the legacy nav set. */
-      readonly keys?: readonly string[];
+      readonly keys?: readonly string[] | "all";
     }
   /** Retry a growable synchronous read with a larger SharedArrayBuffer. */
   | {

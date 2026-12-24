@@ -19,6 +19,7 @@ import { shellViewport } from "../../../../platform/viewport.ts";
 import { bindAppWorkers } from "./worker-factories.ts";
 import { loadAppEntry } from "./app-entry-loader.ts";
 import { keysForGrab } from "./keyboard-grab.ts";
+import type { KeyboardRegistrationOptions } from "../../../../platform/keyboard.ts";
 // app-worker.ts — the module worker an app's program runs in (#1973 § 2.1).
 //
 // The page spawns one per worker app (app-worker-client.ts), posts `init`,
@@ -438,7 +439,7 @@ function createWorkerEnvironment(
   const activeGrabs: Array<{
     readonly id: number;
     readonly name: string;
-    readonly keys?: readonly string[];
+    readonly keys?: KeyboardRegistrationOptions["keys"];
   }> = [];
   let lastGrabSignature = "";
   const syncGrab = (): void => {
@@ -449,17 +450,18 @@ function createWorkerEnvironment(
       }
       return;
     }
-    const keys = new Set<string>();
-    for (const grab of activeGrabs) {
-      for (const key of keysForGrab(grab.name, grab.keys)) keys.add(key);
-    }
-    const sorted = [...keys].sort();
-    const signature = sorted.join("\0");
+    const claims = activeGrabs.map((grab) => keysForGrab(grab.name, grab.keys));
+    const keys = claims.includes("all") ? "all" : [...new Set(claims.flat())].sort();
+    const signature = keys === "all" ? keys : keys.join("\0");
     if (signature === lastGrabSignature) return;
     lastGrabSignature = signature;
-    post({ kind: "keyboard-grab", active: true, keys: sorted });
+    post({ kind: "keyboard-grab", active: true, keys });
   };
-  const trackGrab = (name: string, dispose: () => void, keys?: readonly string[]): (() => void) => {
+  const trackGrab = (
+    name: string,
+    dispose: () => void,
+    keys?: KeyboardRegistrationOptions["keys"],
+  ): (() => void) => {
     const id = ++nextGrabId;
     activeGrabs.push({ id, name, ...(keys ? { keys } : {}) });
     syncGrab();

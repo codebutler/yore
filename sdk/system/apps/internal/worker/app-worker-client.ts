@@ -402,7 +402,7 @@ export function spawnAppWorker(
     "End",
   ];
   let keyboardGrabDispose: (() => void) | null = null;
-  let keyboardGrabKeys = new Set<string>(DEFAULT_GRAB_KEYS);
+  let keyboardGrabKeys: ReadonlySet<string> | "all" = new Set(DEFAULT_GRAB_KEYS);
   let nextSyncRetryId = 0;
   const syncRetries = new Map<
     number,
@@ -1534,12 +1534,13 @@ export function spawnAppWorker(
       }
       case "keyboard-grab": {
         if (message.active) {
-          keyboardGrabKeys = new Set(message.keys ?? DEFAULT_GRAB_KEYS);
+          keyboardGrabKeys =
+            message.keys === "all" ? "all" : new Set(message.keys ?? DEFAULT_GRAB_KEYS);
           if (keyboardGrabDispose) return;
           const env = resolveDesktopEnv();
           if (!env || env.disposed) return;
           keyboardGrabDispose = env.services.keyboard.push("worker-overlay", (sample) => {
-            if (!keyboardGrabKeys.has(sample.key)) return false;
+            if (keyboardGrabKeys !== "all" && !keyboardGrabKeys.has(sample.key)) return false;
             post({
               kind: "keyboard-event",
               sample: {

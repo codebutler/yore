@@ -926,7 +926,7 @@ export function createFolderView(opts: {
         accepts: (paths) => paths.every((path) => path !== entry.path),
         onDrop: async (srcPaths) => {
           const { openPathsWithDroplet } = await import("../../sdk/wren/droplets.ts");
-          await openPathsWithDroplet(entry, [...srcPaths]);
+          await openPathsWithDroplet(entry, [...srcPaths], sheetParent());
         },
       });
     }

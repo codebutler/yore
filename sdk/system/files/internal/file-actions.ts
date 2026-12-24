@@ -22,6 +22,8 @@
 import { propertyAt } from "../../../std/record.ts";
 import { APPS, loadAppModule } from "../../apps.ts";
 import { reportLaunchFailure } from "../../apps/internal/launch-alert.ts";
+import { startFrom } from "../../apps/internal/start-window.ts";
+import type { DialogParent } from "../../dialog.ts";
 import { appFileActions } from "./file-handlers.ts";
 
 // One offered action, flattened across every contributing app. `appId`
@@ -63,11 +65,13 @@ export function collectFileActions(entry: ActionEntry | null | undefined): FileA
 // Run a contributed action — loads the owning app's module and dispatches
 // through its runFileAction(id, ctx) hook. A no-op (with a warning) if the
 // app doesn't implement the hook, so a stale manifest declaration can't
-// throw into the menu click.
+// throw into the menu click. `parent` is the window the menu was opened in (a
+// Filer folder), which a question about the start is a sheet on.
 export async function runFileAction(
   appId: string,
   actionId: string,
   entry: ActionEntry,
+  parent: DialogParent = null,
 ): Promise<unknown> {
   let mod;
   try {
@@ -83,5 +87,5 @@ export async function runFileAction(
     console.warn(`[file-actions] ${appId} declares actions but has no runFileAction hook`);
     return;
   }
-  return mod.runFileAction(actionId, { entry });
+  return startFrom(parent, appId, () => mod.runFileAction?.(actionId, { entry }));
 }

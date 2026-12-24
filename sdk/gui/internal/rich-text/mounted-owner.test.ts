@@ -397,8 +397,9 @@ test("host selection resolves after prior input and before following typing", as
       expect(value.current.html).toBe("Xabc");
       entered();
       await held;
-      const path = [value.presentation.root.childNodes.findIndex((node) => node.data === "abc")];
-      return { anchor: { path, offset: 1 }, focus: { path, offset: 1 } };
+      // The typed letter is part of the text it went into.
+      const path = [value.presentation.root.childNodes.findIndex((node) => node.data === "Xabc")];
+      return { anchor: { path, offset: 2 }, focus: { path, offset: 2 } };
     });
     const typed = port.input({ type: "insert-text", text: "Y" });
     void typed.catch(() => {});

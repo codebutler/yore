@@ -68,6 +68,7 @@ import { desktopEnvironment } from "./environment/internal/ui-environment.ts";
 import { notify, type Notification } from "./notify.ts";
 import {
   awaitsAnswer,
+  closesUnfound,
   hasEndedSharing,
   hasFailedSave,
   isUnaskedSave,
@@ -76,6 +77,7 @@ import {
   noteFailedSave,
   noteSave,
   noteSaving,
+  pathForClose,
   pathInTime,
   takeSharingEnd,
 } from "./documents/internal/last-save.ts";
@@ -1241,7 +1243,7 @@ export function installDocumentClose(
   const vfs = documentVfs(documentCfg);
   setWindowClosePrompt(win, async () => {
     // (Null: a draft that is not found in time stays one.)
-    const path = await pathInTime(win, () => currentPath(win, vfs));
+    const path = await pathForClose(win, () => currentPath(win, vfs));
     try {
       return await authorizeDocumentClose({
         draft: isDraftPath(documentCfg, path) && !isSessionEnding(),
@@ -1285,6 +1287,7 @@ export function installDocumentClose(
 
 /** Removes the draft of a window that closes, for as long as that may take. */
 async function removeClosedDraft(win: DocWin, documentCfg: DocumentCfg): Promise<void> {
+  if (closesUnfound(win)) return;
   const vfs = documentVfs(documentCfg);
   try {
     if ((await pathInTime(win, () => currentPath(win, vfs))) === null) return;

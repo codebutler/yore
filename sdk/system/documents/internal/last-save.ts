@@ -150,8 +150,27 @@ async function saveInTime(win: DocWin, { save }: Saving, ms: number): Promise<vo
   }
 }
 
-/** Windows whose file has not been found in time. */
+/** Windows whose file is still being looked for, past the time for it. */
 const searching = new WeakSet<DocWin>();
+
+/** Windows whose close was decided without knowing where their file is: nobody
+ *  was asked whether a draft may go, so it stays. */
+const unfound = new WeakSet<DocWin>();
+
+/** `pathInTime`, for the question whether `win` may close. */
+export async function pathForClose(
+  win: DocWin,
+  look: () => Promise<string | null>,
+): Promise<string | null> {
+  const path = await pathInTime(win, look);
+  if (path === null) unfound.add(win);
+  else unfound.delete(win);
+  return path;
+}
+
+export function closesUnfound(win: DocWin): boolean {
+  return unfound.has(win);
+}
 
 /** Where the file of a closing window is, as `look` finds it. Null when that
  *  takes too long; a look that is still under way is not waited for again. */
@@ -180,12 +199,15 @@ export async function pathInTime(
   }
 }
 
-/** Windows of an app that quits whose last save is over; the user has been told
- *  if it failed. */
+/** Windows of an app that quits whose last save is over or given up; the user
+ *  has been told what there was to tell. */
 const lastSaved = new WeakSet<DocWin>();
 
-export function noteLastSaved(win: DocWin): void {
+/** False when it was noted before. */
+export function noteLastSaved(win: DocWin): boolean {
+  if (lastSaved.has(win)) return false;
   lastSaved.add(win);
+  return true;
 }
 
 /** Whether `win`, which goes with its app before the app has answered, may hold

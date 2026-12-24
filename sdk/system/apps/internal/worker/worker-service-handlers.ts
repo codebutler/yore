@@ -1170,9 +1170,9 @@ export function createWorkerServiceHandlers(
     // The notice is the desktop's, not the app's: that one's go with it.
     "documents.lastSaveOver": async (ref, name, outcome) => {
       const win = ref === null ? null : ctx.resolveWindow(ref as WindowRef);
-      // (Told below: the end of the app's time adds nothing.)
-      if (win) noteLastSaved(win);
-      if (outcome === "saved") return;
+      // (Not told twice, when the app's time was over before this came.)
+      const isNews = !win || noteLastSaved(win);
+      if (outcome === "saved" || !isNews) return;
       const { tellNotSaved } = await import("../../../documents/internal/not-saved.ts");
       tellNotSaved(name as string, outcome as "failed" | "late");
     },

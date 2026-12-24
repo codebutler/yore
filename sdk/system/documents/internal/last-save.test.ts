@@ -252,8 +252,9 @@ test("only a window that was edited and has not made its last save may be unsave
   expect(mayBeUnsaved(win)).toBe(false);
   setWindowDocumentEdited(win, true);
   expect(mayBeUnsaved(win)).toBe(true);
-  noteLastSaved(win);
+  expect(noteLastSaved(win)).toBe(true);
   expect(mayBeUnsaved(win)).toBe(false);
+  expect(noteLastSaved(win)).toBe(false);
 });
 
 test("a window does not wait for ever to hear where its file is, nor twice", async () => {

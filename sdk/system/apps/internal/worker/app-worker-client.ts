@@ -109,7 +109,7 @@ import {
 import { OrderedWorkerMessages } from "./ordered-worker-messages.ts";
 import { namedFolderTable } from "./worker-folders.ts";
 import { noteStranger } from "../../../program/internal/calling.ts";
-import { mayBeUnsaved } from "../../../documents/internal/last-save.ts";
+import { mayBeUnsaved, noteLastSaved } from "../../../documents/internal/last-save.ts";
 import { mainTellHandler } from "../../../scripting/internal/tell-transport.ts";
 import {
   createWorkerServiceHandlers,
@@ -2006,17 +2006,17 @@ export function spawnAppWorker(
   };
 
   /** Its windows go now: the user hears which documents may not be saved. */
-  const tellGivenUp = (): void => {
-    const names = [...shadowsByWindow.keys()].filter(mayBeUnsaved).map((win) => win.label());
-    if (!names.length) return;
-    import("../../../documents/internal/not-saved.ts").then(
-      ({ tellNotSaved }) => {
-        for (const name of names) tellNotSaved(name, "late");
-      },
-      (error: unknown) => {
-        console.error("[app-worker] nobody is told what was not saved:", names, error);
-      },
-    );
+  const tellGivenUp = async (): Promise<void> => {
+    const unsaved = [...shadowsByWindow.keys()].filter(mayBeUnsaved);
+    if (!unsaved.length) return;
+    const names = unsaved.map((win) => win.label());
+    for (const win of unsaved) noteLastSaved(win);
+    try {
+      const { tellNotSaved } = await import("../../../documents/internal/not-saved.ts");
+      for (const name of names) tellNotSaved(name, "late");
+    } catch (error) {
+      console.error("[app-worker] nobody is told what was not saved:", names, error);
+    }
   };
 
   const instance: AppInstance = {
@@ -2038,8 +2038,8 @@ export function spawnAppWorker(
         createdPromise.then(() => rpc<undefined>("onQuit")),
         new Promise<void>((resolve) => {
           deadline = setTimeout(() => {
-            tellGivenUp();
-            resolve();
+            // Told first: a process of its own may end with the quit.
+            resolve(tellGivenUp());
           }, budget);
         }),
       ])

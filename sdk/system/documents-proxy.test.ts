@@ -1,6 +1,6 @@
 import { fixturePromise } from "../std/testing/promise.ts";
 import { required as requireFixture } from "../std/testing/required.ts";
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
 import { Command } from "../gui/commands.ts";
 import { Window } from "../gui/toolkit.ts";
 import { windowSystem } from "../gui/internal/window-system.ts";
@@ -17,6 +17,7 @@ import {
   installDocumentRename,
   type DocumentCfg,
 } from "./documents.ts";
+import { LIMITS } from "./documents/internal/last-save.ts";
 import type { AppVfs } from "./files/internal/vfs-instance.ts";
 import { vfsAppDataFolder, vfsFolder } from "./files/internal/vfs-folders.ts";
 import {
@@ -222,6 +223,41 @@ test("the end of the session keeps a draft with something in it, and does not as
     expect(await quitForSessionEnd(close)).toBe(true);
     expect(files.removed).toEqual([draft]);
   } finally {
+    host.environment.dispose();
+  }
+});
+
+test("a draft nobody was asked about, because it was not found in time, is kept", async () => {
+  const draft = "/Home/Library/text/Drafts/Draft";
+  const { host, win, cfg, files } = fixture(draft);
+  const warned = spyOn(console, "warn").mockImplementation(() => {});
+  const limit = LIMITS.save;
+  let looks = 0;
+  const disk = Promise.withResolvers<string>();
+  const pathFor = () => {
+    looks++;
+    return disk.promise;
+  };
+  try {
+    installDocumentClose(win, {
+      ...cfg,
+      vfs: { ...files.vfs, pathFor } as AppVfs,
+      // The disk answers again while the last save is made.
+      save: async () => {
+        LIMITS.save = limit;
+        disk.resolve(draft);
+        await disk.promise;
+      },
+    });
+    setWindowDocumentEdited(win, true);
+    LIMITS.save = 5;
+    expect(await getWindowClosePrompt(win)?.(win)).toBe(true);
+    await getWindowCloseAction(win)?.(win);
+    expect(looks).toBe(1);
+    expect(files.removed).toEqual([]);
+  } finally {
+    LIMITS.save = limit;
+    warned.mockRestore();
     host.environment.dispose();
   }
 });

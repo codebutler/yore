@@ -91,6 +91,7 @@ import {
   controlImports,
   rowBuilderName,
 } from "./control-source.ts";
+import { unreadHint } from "./stored-value.ts";
 import { CONTAINER_DESIGN, containerNames } from "./controls/catalog.ts";
 import { codeProperties } from "./controls/code-properties.ts";
 import type { ControlRegistry } from "./controls/registry.ts";
@@ -1564,7 +1565,9 @@ function chromeClass(forms: readonly PreludeForm[], opts: PreludeOptions): strin
       allowDrop: chrome.allowDrop,
       remember: chrome.remember,
       layerKeys: !!f.formWires?.KeyDown || !!f.formWires?.KeyUp,
-      layerBackground: f.frame?.backColor ?? null,
+      layerBackground: unreadHint("color", f.frame?.backColor)
+        ? null
+        : (f.frame?.backColor ?? null),
     });
   };
   return [

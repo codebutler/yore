@@ -50,6 +50,7 @@ import {
 } from "./form-model.ts";
 import { controlTypes } from "./controls/registry.ts";
 import { writeYaml, type YamlRecord } from "./project-yaml.ts";
+import { lowerStateLook } from "./state-looks.ts";
 import { readFixtureYaml as readFile, yamlRecord, yamlRecords } from "./testing/yaml-values.ts";
 
 /** One form record's text back into a form (a project's `forms` entry). */
@@ -231,11 +232,41 @@ describe("blankForm / parse / serialize", () => {
       opacity: 0.25,
     });
     expect(parseForm(serializeForm(doc))).toEqual(doc);
-    // A bad opacity is a bad colour: the default.
-    const bad = parseForm(
-      writeYaml({ window: { backColor: { light: "#336699", dark: "#88AADD", opacity: 3 } } }),
-    );
-    expect(bad.form.backColor).toBeNull();
+    // A bad opacity is a bad colour: kept, and written back as it was.
+    const written = { light: "#336699", dark: "#88AADD", opacity: 3 };
+    const bad = parseForm(writeYaml({ window: { backColor: written } }));
+    expect(bad.form.backColor).toBe(JSON.stringify(written));
+    expect(yamlRecord(readFile(serializeForm(bad)).window).backColor).toEqual(written);
+  });
+
+  test("text that is no colour, font or padding survives a save, and draws as not set", () => {
+    const doc = twoControls();
+    const misspelt = {
+      ...doc,
+      form: { ...doc.form, backColor: "acent", mobile: { backColor: "#12" } },
+      controls: doc.controls.map((c) =>
+        c.id === "c_b"
+          ? {
+              ...c,
+              props: { ...c.props, background: "acent", font: "default bold 16px", padding: "4,8" },
+              mobile: { background: "#33669", foreground: "accent" },
+              states: { hover: { background: "acent" } },
+            }
+          : c,
+      ),
+    };
+    const text = serializeForm(misspelt);
+    const read = parseForm(text);
+    expect(read).toEqual(misspelt);
+    expect(serializeForm(read)).toBe(text);
+    // A mobile value that cannot be read leaves the desktop's.
+    const mobile = withMobileOverrides(read);
+    expect(mobile.form.backColor).toBe("acent");
+    expect(controlById(mobile, "c_b")?.props).toMatchObject({
+      background: "acent",
+      foreground: "accent",
+    });
+    expect(lowerStateLook({ background: "acent" })).toEqual({});
   });
 
   test("a form's Text left out is its name; a Text that differs is written", () => {
@@ -324,12 +355,12 @@ describe("blankForm / parse / serialize", () => {
     expect(tiny.form.width).toBe(FORM_MIN.width);
     expect(tiny.form.height).toBe(FORM_MIN.height);
     const foreign = parseForm(writeYaml({ window: { backColor: "red" }, controls: [] }));
-    expect(foreign.form.backColor).toBeNull();
+    expect(foreign.form.backColor).toBe("red");
     const painted = parseForm(writeYaml({ window: { backColor: "#112233" }, controls: [] }));
     expect(painted.form.backColor).toBe("#112233");
     // Theme colours and light/dark pairs survive the round trip as written.
     // A theme colour is its name; a pair is a { light, dark } mapping in the
-    // file and its text in memory. The slash form never reaches a file.
+    // file and its text in memory. The slash form is read, never written.
     const accent = serializeForm(parseForm(writeYaml({ window: { backColor: "accent" } })));
     expect(accent).toContain("backColor: accent");
     const pair = parseForm(
@@ -341,7 +372,7 @@ describe("blankForm / parse / serialize", () => {
     expect(written).not.toContain("#336699/#88aadd");
     expect(parseForm(written).form.backColor).toBe("#336699/#88aadd");
     const slash = parseForm(writeYaml({ window: { backColor: "#336699/#88aadd" }, controls: [] }));
-    expect(slash.form.backColor).toBeNull();
+    expect(serializeForm(slash)).toBe(written);
   });
 
   test("the window switches default on; a bad start position is Center", () => {
@@ -1389,17 +1420,19 @@ describe("state looks (the `states` map)", () => {
     bad("hover: 3", "states.hover");
   });
 
-  test("a bad colour drops that field and the file still opens; a null value is ignored", () => {
+  test("a bad colour is kept and the file still opens; a null value is ignored", () => {
     const doc = withStates(
       "hover:\n  background: not-a-colour\n  foreground: accent\n  border: null\nfocus:\n  shadow: 7\n  cursor: null",
     );
-    // Focus lost its only field but is still a look (an empty one).
     expect(
       requireFixture(
         controlById(doc, "c_a"),
         'form-model.test.ts:1171: expected controlById(doc, "c_a")',
       ).states,
-    ).toEqual({ hover: { foreground: "accent" }, focus: {} });
+    ).toEqual({
+      hover: { background: "not-a-colour", foreground: "accent" },
+      focus: { shadow: "7" },
+    });
   });
 
   test("setStateLook / setStateValue refuse what the file would refuse", () => {

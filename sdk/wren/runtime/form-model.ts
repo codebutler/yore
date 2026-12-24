@@ -78,6 +78,7 @@ import { CLASS_NAME_RE, CONTROL_NAME_RE, FormParseError } from "./names.ts";
 export { COMMAND_BIND_KEYS } from "./names.ts";
 import { type AppParam } from "./params.ts";
 import { writeYaml, type YamlRecord, type YamlValue } from "./project-yaml.ts";
+import { unreadHint } from "./stored-value.ts";
 import {
   isStateName,
   STATE_NAMES,
@@ -1191,7 +1192,14 @@ export function setStateValue(
 
 /** The concrete form and control values for the desktop's mobile mode. */
 export function withMobileOverrides(doc: WindowDoc): WindowDoc {
-  const formValues = doc.form.mobile ?? {};
+  // An override that cannot be read is not set: the desktop's value stands.
+  const readable = (
+    values: Readonly<Record<string, PropValue>>,
+    kind: (key: string) => string | undefined,
+  ) => Object.fromEntries(Object.entries(values).filter(([k, v]) => !unreadHint(kind(k), v)));
+  const formValues = readable(doc.form.mobile ?? {}, (key) =>
+    key === "backColor" ? "color" : undefined,
+  );
   const form = { ...doc.form, ...formValues };
   const controls = doc.controls.map((control) => {
     const values = control.mobile;
@@ -1203,7 +1211,13 @@ export function withMobileOverrides(doc: WindowDoc): WindowDoc {
       ...(typeof top === "number" ? { y: top } : {}),
       ...(typeof width === "number" ? { width } : {}),
       ...(typeof height === "number" ? { height } : {}),
-      props: { ...control.props, ...props },
+      props: {
+        ...control.props,
+        ...readable(
+          props,
+          (key) => builtinControlType(control.type)?.props.find((p) => p.key === key)?.kind,
+        ),
+      },
     };
   });
   return { ...doc, form, controls };
@@ -1528,9 +1542,17 @@ export function surfaceRecord(form: WindowSpec): Record<string, YamlValue> {
 // translucent). In memory it is the Color's text (`#336699/#88aadd@0.5`); the
 // slash form never reaches a file.
 
-/** A stored colour as the file writes it. */
+/** A stored colour as the file writes it; text that is no colour as it was
+ *  read (colorFromYaml). */
 function colorYaml(value: PropValue): YamlValue {
   const color = typeof value === "string" ? Color.parse(value) : null;
+  if (!color && typeof value === "string" && /^[[{]/.test(value)) {
+    try {
+      return JSON.parse(value) as YamlValue;
+    } catch {
+      return value;
+    }
+  }
   if (!color?.isAdaptive) return value;
   return color.opacity === 1
     ? { light: color.light, dark: color.dark }

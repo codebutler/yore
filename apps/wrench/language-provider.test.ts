@@ -855,19 +855,20 @@ describe("a control whose type nothing provides (F15.1)", () => {
   });
 });
 
-describe("a font row whose text is no font", () => {
-  test("is a warning on the form's class line, the mobile value too", async () => {
-    const { refusedFonts } = await import("./language-provider.ts");
+describe("a design row whose text cannot be read", () => {
+  test("is a warning on the form's class line, mobile values and state looks too", async () => {
+    const { unreadValues } = await import("./language-provider.ts");
     const pm = await import("../../sdk/wren/runtime/project-model.ts");
     const p = pm.blankProject();
     const form = p.forms[0];
-    const label = (font: string, mobile: string) => ({
+    const styled = (font: string, padding: string, colour: string) => ({
       ...p,
       forms: [
         {
           ...form,
           doc: {
             ...form.doc,
+            form: { ...form.doc.form, backColor: colour },
             controls: [
               {
                 id: "c_t",
@@ -878,30 +879,32 @@ describe("a font row whose text is no font", () => {
                 width: 40,
                 height: 20,
                 tabIndex: 0,
-                props: { text: "Title", font },
-                mobile: { font: mobile },
+                props: { text: "Title", font, foreground: colour },
+                mobile: { padding },
+                states: { hover: { background: colour } },
               },
             ],
           },
         },
       ],
     });
-    expect(refusedFonts(p, form.id)).toEqual([]);
-    expect(refusedFonts(label("default 16px bold", "serif 12px"), form.id)).toEqual([]);
-    const found = refusedFonts(label("default bold 16px", "nope 12px"), form.id);
-    const how = 'Write the face, the size, then the styles: "default 14px bold".';
-    expect(found.map((d) => [d.code, d.severity, d.message])).toEqual([
+    expect(unreadValues(p, form.id)).toEqual([]);
+    expect(unreadValues(styled("default 16px bold", "4 8", "accent@0.5"), form.id)).toEqual([]);
+    const found = unreadValues(styled("default bold 16px", "4,8", "acent"), form.id);
+    expect(new Set(found.map((d) => `${d.code} ${d.severity}`))).toEqual(
+      new Set(["unread-value warning"]),
+    );
+    const colour =
+      'is "acent", which cannot be read. Write a theme colour ("accent") or a hex ("#336699").';
+    expect(found.map((d) => d.message).toSorted()).toEqual(
       [
-        "refused-font",
-        "warning",
-        `title's Font is "default bold 16px", which is not a font. ${how}`,
-      ],
-      [
-        "refused-font",
-        "warning",
-        `title's mobile Font is "nope 12px", which is not a font. ${how}`,
-      ],
-    ]);
+        `${form.doc.form.name}'s Background ${colour}`,
+        `title's Foreground ${colour}`,
+        `title's Hover Background ${colour}`,
+        'title\'s Font is "default bold 16px", which cannot be read. Write the face, the size, then the styles: "default 14px bold".',
+        'title\'s mobile Padding is "4,8", which cannot be read. Write one to four numbers of pixels: "12 14".',
+      ].toSorted(),
+    );
   });
 });
 

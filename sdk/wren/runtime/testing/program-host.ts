@@ -111,6 +111,7 @@ import {
   type WindowShowRequest,
 } from "../../../gui/internal/window-presenter.ts";
 import { endSandbox, runSandbox } from "./sandbox.ts";
+import { unreadHint } from "../stored-value.ts";
 import type { UiEnvironment } from "../../../platform/ui-environment.ts";
 import { answeringMeasures } from "../../../gui/internal/sandbox-environment.ts";
 import { windowFrameNode } from "../../../gui/internal/window-frame/frame-node.ts";
@@ -1856,7 +1857,8 @@ export async function startProgramHost(
     const b = surface.begin(1);
     // The form's own colour, as the desktop paints it (a theme colour stays
     // a token, resolved when the frame is drawn).
-    b.clear(doc.form.backColor ?? "window");
+    const back = doc.form.backColor;
+    b.clear(back === null || unreadHint("color", back) ? "window" : back);
     for (const at of placed) {
       const shown = surfaces.get(at);
       if (!shown) continue;

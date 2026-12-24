@@ -466,9 +466,9 @@ export type DiagnosticCode =
    *  Toolbox control, a UserControl of the project, or one of an imported
    *  library (Wrench's rule, F15). */
   | "unknown-control-type"
-  /** A control's font row whose stored text is no font, so the control shows
-   *  the default one (Wrench's rule). */
-  | "refused-font"
+  /** A design row whose stored text cannot be read as its colour, font…, so
+   *  it is drawn as if it were not set (Wrench's rule). */
+  | "unread-value"
   /** A UserControl's getter/setter pair whose setter's parameter is not
    *  annotated with a type a Properties row edits, so a form cannot set it
    *  (Wrench's rule, F15.3). */

@@ -9,6 +9,7 @@ import { rewordContext } from "./reword.ts";
 
 export function createWindowSessions() {
   const tables = new WeakMap<Window, Map<string, string>>();
+  const opened = new Map<string, number>();
   return {
     /** Who a write is from. */
     context(opts?: WriteOptions): WriteCtx | undefined {
@@ -24,6 +25,19 @@ export function createWindowSessions() {
         ...changeContext(opts),
       };
     },
+    /** A window has the file `id` open, until what this answers is called. */
+    opens(id: string): () => void {
+      opened.set(id, (opened.get(id) ?? 0) + 1);
+      let isOpen = true;
+      return () => {
+        if (!isOpen) return;
+        isOpen = false;
+        const left = (opened.get(id) ?? 1) - 1;
+        if (left) opened.set(id, left);
+        else opened.delete(id);
+      };
+    },
+    isOpen: (id: string): boolean => opened.has(id),
     begin(win: Window, id: string, sid: string): void {
       let table = tables.get(win);
       if (!table) tables.set(win, (table = new Map<string, string>()));

@@ -34,6 +34,9 @@ export interface VersionedFiles {
   /** Whether the file is, or may be, at a path known for it. Fails when it
    *  cannot be looked at. */
   mayBeWhereItWas(file: Pick<VersionedFile, "id" | "path">): Promise<boolean>;
+  /** Whether a window has the file `id` open: it stays that file whatever
+   *  another program puts in its place. */
+  isOpen(id: string): boolean;
   /** Whether the file `stat` describes took the place of the file `id` in one
    *  step: a save that writes a new file and gives it the old one's name. */
   replaced(id: string, stat: RealStat): boolean;
@@ -281,3 +284,9 @@ export async function bringVersion(id: string, version: BroughtVersion): Promise
   const file = await fileOf(id);
   return file && attached ? attached.history.bring(file, version) : false;
 }
+
+/** What editors add to a file's name when they put a new one in its place. */
+const BACKUPS = ["~", ".bak", ".orig"];
+
+/** The names a file at `path` has as the backup of a new one there. */
+export const backupsOf = (path: string): string[] => BACKUPS.map((ending) => path + ending);

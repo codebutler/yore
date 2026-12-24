@@ -12,12 +12,14 @@ import {
   mkdtemp,
   readFile,
   readdir,
+  readlink,
   realpath,
   rename,
   rm,
   stat,
   symlink,
   truncate,
+  utimes,
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -398,6 +400,160 @@ test("where no version can be kept, the one that loses is a file beside it", asy
   expect((await readdir(docs)).sort()).toEqual(["a (other version).txt", "a.txt"]);
   expect(await readFile(path, "utf8")).toBe("mine 3");
   expect(await readFile(join(docs, "a (other version).txt"), "utf8")).toBe("theirs 1");
+  await close();
+});
+
+/** How a program saves `text` to `path`: a new file in the old one's place, or
+ *  one that keeps the old one beside it. */
+const REPLACED = {
+  "in one step": saveElsewhere,
+  "with a backup": async (path: string, text: string) => {
+    await rename(path, `${path}~`);
+    await writeFile(path, text);
+  },
+};
+
+for (const [how, replace] of Object.entries(REPLACED))
+  test(`an open document that a program replaces ${how} is still the same one`, async () => {
+    const path = join(docs, "a.txt");
+    await fs.writeText(path, "start");
+    const { id, save, close } = await showing(path);
+    await save("mine 1");
+    await replace(path, "theirs");
+    expect(await refusal(save("mine 2"))).toBe("ECHANGED");
+    expect(await readFile(path, "utf8")).toBe("theirs");
+    expect([await idOf(path), await fs.pathFor(id)]).toEqual([id, path]);
+    expect(await kept(path)).toContain("mine 2");
+    await save("mine 3", "mine");
+    expect(await readFile(path, "utf8")).toBe("mine 3");
+    expect(await kept(path)).toEqual(expect.arrayContaining(["theirs", "mine 1"]));
+    await save("mine 4");
+    await close();
+    // It is known by that id from now on.
+    await restart();
+    expect(await idOf(path)).toBe(id);
+  });
+
+test("a window is told of the file that takes its document's place, not that it went", async () => {
+  const path = join(docs, "a.txt");
+  await fs.writeText(path, "start");
+  const { id, close } = await showing(path);
+  const events: unknown[] = [];
+  const watching = fs.watch(docs, (event) => {
+    if (event.id === id || event.fromId === id) events.push(event.kind ?? "change");
+  });
+  try {
+    await rename(path, `${path}~`);
+    heard("a.txt");
+    await Bun.sleep(100);
+    expect(events).toEqual([]);
+    await writeFile(path, "theirs");
+    heard("a.txt");
+    await Bun.sleep(100);
+    expect(events).toEqual(["change"]);
+    await rm(path);
+    heard("a.txt");
+    const until = Date.now() + 10_000;
+    while (events.length < 2 && Date.now() < until) await Bun.sleep(50);
+    expect(events).toEqual(["change", "remove"]);
+  } finally {
+    watching.cancel();
+    await close();
+  }
+}, 15_000);
+
+test("an open document that was moved is not the new file under its old name", async () => {
+  const [path, moved] = [join(docs, "a.txt"), join(docs, "moved.txt")];
+  await fs.writeText(path, "start");
+  const { save, close } = await showing(path);
+  await rename(path, moved);
+  await writeFile(path, "new");
+  await save("mine");
+  expect([await readFile(path, "utf8"), await readFile(moved, "utf8")]).toEqual(["new", "mine"]);
+  await close();
+});
+
+test("an open document whose place a link takes is not what that leads to", async () => {
+  const [path, target] = [join(docs, "a.txt"), join(docs, "target.txt")];
+  await fs.writeText(path, "start");
+  await writeFile(target, "nobody opened this");
+  const known = await idOf(target);
+  const { id, save, close } = await showing(path);
+  await rm(path);
+  await symlink(target, path);
+  const moves: unknown[] = [];
+  const watching = fs.watch(docs, (event) => {
+    if (event.kind === "move") moves.push(event);
+  });
+  try {
+    for (const isTold of [false, true]) {
+      if (isTold) {
+        heard("a.txt");
+        await Bun.sleep(100);
+      }
+      expect(await refusal(save("mine"))).toBe("ENOENT");
+      expect(await refusal(save("mine", "mine"))).toBe("ENOENT");
+      expect(await refusal(fs.renameById(id, { name: "b.txt" }))).toBe("ENOENT");
+      await fs.removeById(id);
+      expect((await readdir(docs)).sort()).toEqual(["a.txt", "target.txt"]);
+      expect(await readlink(path)).toBe(target);
+      expect(await readFile(target, "utf8")).toBe("nobody opened this");
+      expect(await idOf(target)).toBe(known);
+    }
+    expect(moves).toEqual([]);
+  } finally {
+    watching.cancel();
+    await close();
+  }
+});
+
+test("nor is what a link in the place of its folder leads to", async () => {
+  const [folder, foreign] = [join(docs, "mine"), join(docs, "foreign")];
+  for (const at of [folder, foreign]) await mkdir(at);
+  await writeFile(join(foreign, "a.txt"), "nobody opened this");
+  const path = join(folder, "a.txt");
+  await fs.writeText(path, "start");
+  const { save, close } = await showing(path);
+  await rm(folder, { recursive: true });
+  await symlink(foreign, folder);
+  expect(await refusal(save("mine"))).toBe("ENOENT");
+  expect(await readFile(path, "utf8")).toBe("nobody opened this");
+  await close();
+});
+
+test("a document opened by a link is still the file there when a program replaces that", async () => {
+  const [path, target] = [join(docs, "link.txt"), join(docs, "target.txt")];
+  await writeFile(target, "start");
+  await symlink(target, path);
+  const { save, close } = await showing(path);
+  await saveElsewhere(target, "theirs");
+  expect(await refusal(save("mine 1"))).toBe("ECHANGED");
+  await save("mine 2", "mine");
+  expect([await readlink(path), await readFile(target, "utf8")]).toEqual([target, "mine 2"]);
+  // The same link to another file is another matter.
+  const other = join(docs, "other.txt");
+  await writeFile(other, "nobody opened this");
+  await rm(target);
+  await rm(path);
+  await symlink(other, path);
+  expect(await refusal(save("mine 3"))).toBe("ENOENT");
+  expect(await readFile(other, "utf8")).toBe("nobody opened this");
+  await close();
+});
+
+test("a file that looks the same is asked about too, and stays beside what replaces it", async () => {
+  const path = join(docs, "a.txt");
+  await fs.writeText(path, "mine 1");
+  const { save, close } = await showing(path);
+  const { atime, mtime } = await stat(path);
+  await writeFile(`${path}.new`, "theirs");
+  await utimes(`${path}.new`, atime, mtime);
+  await rename(`${path}.new`, path);
+  expect(await refusal(save("mine 2"))).toBe("ECHANGED");
+  await save("mine 3", "mine");
+  expect(await readFile(path, "utf8")).toBe("mine 3");
+  expect(await readFile(join(docs, "a (other version).txt"), "utf8")).toBe("theirs");
+  await save("mine 4");
   await close();
 });
 

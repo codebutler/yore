@@ -38,16 +38,17 @@ import type {
 import { usageOf } from "./history-usage.ts";
 import { isNamedKey, isPrivateKey, isSecret, keepsSecrets, KEY_LINE } from "./kept-paths.ts";
 import { mimeForName } from "./mime.ts";
-import type {
-  FileAt,
-  FileContent,
-  FileMoment,
-  FileSave,
-  FolderLists,
-  RealFileHistory,
-  RealFileVersions,
-  VersionedFiles,
-  Whereabouts,
+import {
+  backupsOf,
+  type FileAt,
+  type FileContent,
+  type FileMoment,
+  type FileSave,
+  type FolderLists,
+  type RealFileHistory,
+  type RealFileVersions,
+  type VersionedFiles,
+  type Whereabouts,
 } from "./real-file-versions.ts";
 import {
   addParticipants,
@@ -104,8 +105,6 @@ const LOOK_START = 4096;
 const GONE_KEPT_MS = 30 * 24 * 60 * 60 * 1000;
 /** … and on how many days after that Yore ran: a clock may jump. */
 const GONE_KEPT_DAYS = 3;
-/** What editors add to a file's name when they put a new one in its place. */
-const BACKUPS = ["~", ".bak", ".orig"];
 /** No new version is kept with less than this part of the volume free, … */
 const LEAST_FREE_PART = 0.05;
 /** … which on a large one is no more than this, and on a small one no less. */
@@ -477,13 +476,13 @@ export function createRealFileVersions(options: RealFileHistoryOptions): RealFil
         : [
             ...tx.filesAt(path),
             // (Seen as it was renamed; its last version has the name it had.)
-            ...BACKUPS.flatMap((ending) => tx.filesAt(path + ending)).filter(
-              (other) => newestOf(tx, other.id)?.snapshot.name === nameOf(path),
-            ),
+            ...backupsOf(path)
+              .flatMap((backup) => tx.filesAt(backup))
+              .filter((other) => newestOf(tx, other.id)?.snapshot.name === nameOf(path)),
           ],
     );
     for (const other of others) {
-      if (other.device !== volumeOf(stat)) continue;
+      if (other.device !== volumeOf(stat) || filesOf().isOpen(other.id)) continue;
       const found = await whereIs(other);
       if (found.state === "away") continue;
       if (found.state === "here") {
@@ -491,7 +490,7 @@ export function createRealFileVersions(options: RealFileHistoryOptions): RealFil
           await store.run((tx) => {
             tx.setPath(other.id, found.path);
           });
-        if (!BACKUPS.some((ending) => found.path === path + ending)) continue;
+        if (!backupsOf(path).includes(found.path)) continue;
       } else if (!filesOf().replaced(other.id, stat)) continue;
       await store.run((tx) => {
         tx.rename(other.id, id);

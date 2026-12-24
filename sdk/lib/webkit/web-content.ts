@@ -10,6 +10,7 @@ import type {
   WebContentSession,
 } from "../../gui/internal/engine-sessions.ts";
 import type { Canvas, Window } from "../../gui/toolkit.ts";
+import { beginsHeld, HELD_POLICY } from "../../gui/internal/web-page.ts";
 import type { WebPage, WebPageEvent } from "../../platform/native/linux/webkit/engine.ts";
 import type { WebViewSandbox } from "../../platform/renderer/types.ts";
 import {
@@ -48,6 +49,14 @@ export function sandboxPolicy(sandbox: WebViewSandbox | undefined): {
   return { policy: ["sandbox", ...allowed].join(" "), noScripts };
 }
 
+/** The policy on a page with this sandbox. `held`: it loads nothing from the web
+ *  (web-page.ts). WebKit looks at no policy of a page's own, in its text or
+ *  sent with it, once it is given one for the page, so all go in the one it is
+ *  given: each after a comma, and each has to allow a thing. */
+export function pagePolicy(sandbox: WebViewSandbox | undefined, held: boolean): string {
+  return [sandboxPolicy(sandbox).policy, held ? HELD_POLICY : ""].filter(Boolean).join(", ");
+}
+
 /** The app's side of a page: what it reports goes to the app as it happens. */
 export function contentBridge(sandbox: WebViewSandbox | undefined): string {
   return `${bridgeScript(formsAllowed(sandbox))};
@@ -64,7 +73,7 @@ export interface WebContentLaunch {
 }
 
 type Shown =
-  | { readonly html: string }
+  | { readonly html: string; readonly held: boolean }
   | { readonly address: string }
   | { readonly refused: string };
 
@@ -75,14 +84,20 @@ const escaped = (text: string) =>
  *  data:) is read here, since the engine's processes cannot. */
 async function resolve(page: WebContentPage, chrome: (html: string) => string): Promise<Shown> {
   if ("document" in page)
-    return { html: page.desktopChrome ? chrome(page.document) : page.document };
+    return {
+      html: page.desktopChrome ? chrome(page.document) : page.document,
+      held: beginsHeld(page.document),
+    };
   if (!/^(blob|data):/i.test(page.url)) return { address: engineAddressByKey(page.url) };
   const response = await fetch(page.url);
   const type = response.headers.get("content-type") ?? "";
   if (!/^text\/(html|plain)/i.test(type) && !/^data:text\//i.test(page.url))
     return { refused: `Can't show ${type || "this content"} here.` };
   const body = await response.text();
-  return { html: /^text\/plain/i.test(type) ? `<pre>${escaped(body)}</pre>` : body };
+  return {
+    html: /^text\/plain/i.test(type) ? `<pre>${escaped(body)}</pre>` : body,
+    held: beginsHeld(body),
+  };
 }
 
 export async function startWebContent(
@@ -97,8 +112,8 @@ export async function startWebContent(
   let current = first;
   let turn = 0;
   const place = pageCanvas(host, canvas, owner);
-  /** The page on it, and the sandbox it was opened with: another sandbox is
-   *  another page. */
+  /** The page on it, and what it was opened with: its policy is as it was made,
+   *  so another sandbox is another page, and so is one no longer held. */
   let on: { readonly key: string; readonly page: WebPage } | null = null;
 
   function heard(mine: WebContentPage["sandbox"], event: WebPageEvent): void {
@@ -175,17 +190,20 @@ export async function startWebContent(
     });
   }
 
-  /** The page for `sandbox`, on the canvas. */
-  function pageFor(sandbox: WebViewSandbox | undefined) {
-    const { policy, noScripts } = sandboxPolicy(sandbox);
+  /** The page for `sandbox`, on the canvas. One that is `held` has no way to
+   *  another computer either, whatever its engine makes of the policy. */
+  function pageFor(sandbox: WebViewSandbox | undefined, held: boolean) {
+    const { noScripts } = sandboxPolicy(sandbox);
+    const policy = pagePolicy(sandbox, held);
     const bridge = bridged(sandbox) ? contentBridge(sandbox) : "";
-    const key = `${String(noScripts)} ${policy} ${bridge}`;
+    const key = `${String(held)} ${String(noScripts)} ${policy} ${bridge}`;
     if (on?.key === key) return on.page;
     const page = engine.open({
       ...pageSize(canvas),
       private: true,
       content: true,
       noScripts,
+      offline: held,
       policy,
       bridge,
     });
@@ -210,7 +228,7 @@ export async function startWebContent(
       events.overlay(what.refused);
       return;
     }
-    const shown = pageFor(page.sandbox);
+    const shown = pageFor(page.sandbox, "html" in what && what.held);
     if ("address" in what) shown.load(what.address);
     else shown.html(what.html, bridged(page.sandbox) ? OWN_ORIGIN : "");
   }

@@ -8,7 +8,9 @@ import { mkdtempSync, readdirSync, readFileSync, renameSync, writeFileSync } fro
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { refused } from "../../sdk/lib/webkit/addresses.ts";
+import { heldPage } from "../../sdk/gui/internal/web-page.ts";
 import { failurePage, RELOAD } from "../../sdk/lib/webkit/failure-page.ts";
+import { pagePolicy } from "../../sdk/lib/webkit/web-content.ts";
 import {
   startWebEngine,
   type WebAnswer,
@@ -93,6 +95,10 @@ const server = Bun.serve({
     const { pathname, searchParams } = new URL(request.url);
     seen.push({ path: pathname, cookie: request.headers.get("cookie") ?? "" });
     if (pathname === "/to") return new Response("", { status: 302, headers: { location: PIXEL } });
+    if (pathname === "/strict")
+      return new Response(`<!doctype html><img src="/letter/strict">`, {
+        headers: { "content-type": "text/html", "content-security-policy": "img-src 'none'" },
+      });
     if (pathname === "/on")
       return new Response("", { status: 302, headers: { location: "/?do=on" } });
     if (pathname === "/broken") {
@@ -783,6 +789,79 @@ cases["private"] = async () => {
   holds("what one WebView keeps no other has", cookies, ["", "", "who=me"]);
   one.close();
   two.close();
+};
+/** A letter that asks for things in every way there is. */
+const letter = (door: number) => `<!doctype html><html><head><title>Letter</title>
+<link rel="dns-prefetch" href="http://named.invalid"><link rel="preconnect" href="http://localhost:${String(door)}">
+<link rel="prefetch" href="${WEB}/letter/prefetch"><link rel="preload" as="image" href="${WEB}/letter/preload">
+<link rel="stylesheet" href="${WEB}/letter/sheet"><link rel="icon" href="${WEB}/letter/icon">
+<meta http-equiv="refresh" content="1;url=${WEB}/letter/refresh">
+<style>@import "${WEB}/letter/import"; @font-face { font-family: f; src: url(${WEB}/letter/font) }
+body { font-family: f; background: url(${WEB}/letter/back) } p { cursor: url(${WEB}/letter/cursor), auto }</style></head>
+<body background="${WEB}/letter/background"><p>Dear reader</p><img src="${WEB}/letter/picture">
+<img srcset="${WEB}/letter/set 1x"><picture><source srcset="${WEB}/letter/source"><img></picture>
+<svg><image href="${WEB}/letter/drawn" width="9" height="9"/><use href="${WEB}/letter/use#a"/></svg>
+<video poster="${WEB}/letter/poster" src="${WEB}/letter/film" preload="auto"></video><audio src="${WEB}/letter/sound" preload="auto"></audio>
+<iframe src="${WEB}/letter/frame"></iframe><object data="${WEB}/letter/object"></object><embed src="${WEB}/letter/embed">
+<input type="image" src="${WEB}/letter/button"></body></html>`;
+cases["held"] = async () => {
+  let knocks = 0;
+  const door = Bun.listen({
+    hostname: "127.0.0.1",
+    port: 0,
+    socket: {
+      open() {
+        knocks++;
+      },
+      data() {},
+    },
+  });
+  const shown = async (html: string, options: Partial<WebPageOptions>) => {
+    seen.length = knocks = 0;
+    const tab = new Tab({ private: true, content: true, noScripts: true, ...options });
+    tab.page.html(html);
+    await wait(3000);
+    tab.close();
+    const paths = seen.map(({ path }) => path.replace("/letter/", ""));
+    return [...new Set([...paths, ...(knocks ? ["a connection"] : [])])].sort();
+  };
+  const plain = letter(door.port);
+  const held = heldPage(plain);
+  const policy = pagePolicy({}, true);
+  // Each of the two that keep it is enough.
+  holds("a letter that is held asks for nothing", await shown(held, { policy, offline: true }), []);
+  holds("by its policy alone", await shown(held, { policy }), []);
+  holds("and offline whatever is in it", await shown(plain, { offline: true }), []);
+  const app = pagePolicy({ sameOrigin: true }, true);
+  holds("one the app reaches into too", await shown(held, { policy: app }), []);
+  const all = await shown(plain, { policy: pagePolicy({}, false) });
+  console.log(`     once it is not: ${all.join(" ")}`);
+  const pictures = ["picture", "set", "poster", "sheet", "import", "font", "back"];
+  holds(
+    "and once it is not, for its pictures",
+    pictures.filter((it) => !all.includes(it)),
+    [],
+  );
+  door.stop(true);
+  // A link in it leads nowhere by itself: the app is told, and decides.
+  seen.length = 0;
+  const cover = `<title>held</title><a href="${WEB}/letter/pressed" style="position:fixed;inset:0">x</a>`;
+  const linked = new Tab({ private: true, content: true, noScripts: true, offline: true, policy });
+  await linked.shows(heldPage(cover));
+  await linked.press();
+  await wait(1500);
+  holds("a link pressed in it is not followed", [await linked.title(), seen.length], ["held", 0]);
+  linked.close();
+  // Why it has to be in the policy that the app gives.
+  const strict = async (options: Partial<WebPageOptions>) => {
+    seen.length = 0;
+    const tab = await new Tab({ private: true, content: true, ...options }).to(`${WEB}/strict`);
+    await wait(500);
+    tab.close();
+    return seen.some(({ path }) => path === "/letter/strict");
+  };
+  const asks = [await strict({}), await strict({ policy: pagePolicy({}, false) })];
+  holds("beside the app's policy a page's own counts for nothing", asks, [false, true]);
 };
 // The last: what its page began goes on for a while.
 cases["race"] = async () => {

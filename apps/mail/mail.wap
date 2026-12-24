@@ -240,7 +240,7 @@ windows:
           text: MailView.fromText(item, folder.value)
         props:
           ellipsis: true
-          font: default 14px
+          font: default 15px bold
           widthSizing: fill
       - id: c_phoneWhen
         type: Text
@@ -323,7 +323,7 @@ windows:
         tabIndex: 8
         parent: c_fromRow
         props:
-          font: default 14px
+          font: default 14px bold
           foreground: foreground@0.7
           text: "From:"
           widthSizing: hug
@@ -366,7 +366,7 @@ windows:
         tabIndex: 11
         parent: c_toRow
         props:
-          font: default 14px
+          font: default 14px bold
           foreground: foreground@0.7
           text: "To:"
           widthSizing: hug
@@ -405,7 +405,7 @@ windows:
         tabIndex: 14
         parent: c_subjectRow
         props:
-          font: default 14px
+          font: default 14px bold
           foreground: foreground@0.7
           text: "Subject:"
           widthSizing: hug

@@ -727,7 +727,8 @@ is still its own, and shows its picture over it again: the console is there for 
 frame or two. The kernel also shows it when nobody has the graphics card open any
 more. So a `sleep` of 15 seconds has the card as its input, which outlives the
 login; a desktop opens the card long before that. The console is back after it
-where the session shows nothing at all.
+where the session shows nothing at all, and before that where `yore-session` has
+to ask something on it: it has logind turn the console once more (`show_console`).
 
 **The start-up picture** is a theme of plymouth (`scripts/native/linux/start-up/`):
 the ground of the Log On screen and its window, rolled up to the banner, from the

@@ -1,16 +1,26 @@
-// Yore's own settings, key and records, closed to the file system.
+// What a program may not reach, or is asked about, on a computer of its own.
 //
-// A standalone app and its programs reach the computer's real files through
-// one file system (real-file-system.ts). Yore's own databases lie beside the
-// apps' data folders there: the system preferences with every switch that lets
-// somebody in, the identity's private key, the answers the user gave to
-// permission questions, and the settings of each app. A program that could
-// write or read them would need none of the questions the services ask. So no
-// one reads or changes them as files, whoever asks; Yore opens them itself,
-// and not through here.
+// There one file system leads to the computer's real files
+// (real-file-system.ts), for Yore's apps and for a stranger's script alike.
+// Two kinds of file there are more than their bytes:
 //
-// A path is judged by the real place it leads to, not by how it is spelled. A
-// listing may still show that the files are there.
+// - Yore's own: the settings with every switch that lets somebody in, the
+//   identity's private key, the answers the user gave to permission questions,
+//   the services' records, the kept versions of the user's files. A program
+//   that could write or read them would need none of the questions the services
+//   ask. No one reaches them as files, whoever asks; Yore opens them itself,
+//   and not through here.
+// - The records a service keeps as files of the app data (the keys of the
+//   synced folders): the service reads and writes them through here, a program
+//   does not, whoever wrote it.
+// - The hidden ones at the top of the home folder (the Mac's Library is the
+//   same): they start programs when the user logs in, and hold the keys and
+//   passwords of other programs. A program that did not come with Yore is asked
+//   once whether it may open them, for reading as for writing. A file the user
+//   picks in a dialog is not asked about.
+//
+// A path is judged by the real place it leads to, not by how it is spelled.
+// Listing the folder they are in may still show that they are there.
 //
 // Judging a path and using it are two steps, and a program can do other work
 // between them. So an operation runs on the place that was judged, and while
@@ -19,6 +29,9 @@
 // that takes a host that opens each folder of a path in turn.)
 import { YoreError } from "../../../std/errors.ts";
 import type { RealFileOperations, RealMoving } from "../../../platform/real-files.ts";
+import { caller } from "../../program/internal/calling.ts";
+import type { Program } from "../../program/internal/program.ts";
+import { checkProgramMay } from "../../scripting/internal/permissions.ts";
 
 /** Two spellings of one name (a volume may not tell case, nor how an accent
  *  is written) as one text. */
@@ -30,41 +43,69 @@ const holds = (folder: string, place: string): boolean =>
 
 /** The places a file system judges by, each a real one. */
 export interface KeptPlaces {
+  /** The user's home folder. */
+  readonly home: string;
   /** The folder of the apps' data folders, open but for what Yore keeps
-   *  beside those: its databases and what SQLite writes beside them, and the
-   *  settings of each app. */
+   *  beside those: its databases, the settings of each app (`Profiles`) and
+   *  the versions of the user's files (`History`). */
   readonly appDataRoot: string;
   /** Other folders of Yore's own. */
   readonly yore: readonly string[];
-  /** Folders in one of those that hold only the user's own files. */
+  /** Folders asked about like the hidden ones, wherever they are. */
+  readonly asked?: readonly string[];
+  /** Folders in any of these that hold only the user's own files. */
   readonly open?: readonly string[];
+  /** The services' records in the app data. */
+  readonly records?: readonly string[];
 }
 
-/** What of `place` Yore keeps for itself: `kept` is one of its own files or
- *  folders (or in one), `holds` a folder they are in, and null neither. */
-export function keptPlace(places: KeptPlaces, place: string): "kept" | "holds" | null {
-  const root = folded(places.appDataRoot);
+/** The app data folders that are no app's, but hold a service's keys. */
+export const SERVICE_RECORDS: readonly string[] = ["sync"];
+
+type PlaceKind = "kept" | "records" | "hidden";
+
+/** What `place` is to a program: `kept`, Yore's own (or in it), `records`, a
+ *  service's, `hidden`, one it is asked about, and null, any other. */
+export function placeKind(places: KeptPlaces, place: string): PlaceKind | null {
   const at = folded(place);
-  if (holds(at, root)) return "holds";
-  if (holds(root, at)) {
+  const root = folded(places.appDataRoot);
+  if (at !== root && holds(root, at)) {
     const first = at.slice(root.length + 1).split("/", 1)[0] ?? "";
-    return first === "profiles" || first.includes(".sqlite3") ? "kept" : null;
+    if (first === "profiles" || first === "history" || first.includes(".sqlite3")) return "kept";
+    const isIn = (folder: string) => holds(folded(folder), at);
+    if (places.records?.some(isIn)) return "records";
+    // Said of a folder in here by name; one around all of it says nothing of it.
+    const said = places.asked?.filter((folder) => holds(root, folded(folder)));
+    return said?.some(isIn) ? "hidden" : null;
   }
-  if (places.open?.some((folder) => holds(folded(folder), at))) return null;
+  if (at === root || places.open?.some((folder) => holds(folded(folder), at))) return null;
   if (places.yore.some((folder) => holds(folded(folder), at))) return "kept";
   // A process of the user's, seen as files: its memory, what it was started
   // with, and its own way to every file it has open.
   if (/^\/proc\/\d+(\/|$)/.test(at)) return "kept";
-  return places.yore.some((folder) => holds(at, folded(folder))) ? "holds" : null;
+  if (places.asked?.some((folder) => holds(folded(folder), at))) return "hidden";
+  const home = folded(places.home);
+  if (at === home || !holds(home, at)) return null;
+  const top = at.slice(home.length + 1).split("/", 1)[0] ?? "";
+  // The top folder Yore's own data is in is where every program has its own.
+  return top.startsWith(".") || holds(`${home}/${top}`, root) ? "hidden" : null;
+}
+
+/** What the folder `place` has in it, somewhere: the more closed of the two. */
+export function placeHolds(places: KeptPlaces, place: string): "kept" | "hidden" | null {
+  const at = folded(place);
+  const inside = (folder: string) => holds(at, folded(folder));
+  if (inside(places.appDataRoot) || places.yore.some(inside)) return "kept";
+  return inside(places.home) || places.asked?.some(inside) ? "hidden" : null;
 }
 
 /** An item an operation uses. */
 interface Use {
   readonly path: string;
-  /** `open`: what is at the path, a link followed. `itself`: the item at the
-   *  path with all that is in it, a link not followed. `new`: an item gets
-   *  this name. */
-  readonly as: "open" | "itself" | "new";
+  /** `open`: what is at the path, a link followed; `whole`: that with all that
+   *  is in it. `itself`: the item at the path with all that is in it, a link
+   *  not followed. `new`: an item gets this name. */
+  readonly as: "open" | "whole" | "itself" | "new";
   /** The path may lead to another item afterwards: nobody else uses the place
    *  meanwhile. */
   readonly alone?: boolean;
@@ -92,15 +133,23 @@ const hinders = (one: Held, other: Held): boolean =>
   one.alone && (holds(one.at, other.at) || (other.whole && holds(other.at, one.at)));
 
 export interface KeptFiles {
-  /** The operations, refusing what would read or change what Yore keeps. */
+  /** The operations, refusing what would reach what Yore keeps, and asking
+   *  before a program reaches what is hidden. */
   readonly ops: RealFileOperations;
-  /** Refuses `path` when it is one of the kept files, or a folder with them
-   *  in it: before a whole folder is removed. */
+  /** Whether all that is at and in `path` may be reached now, before a whole
+   *  folder is removed: rejects when it may not. */
   whole(path: string): Promise<void>;
+  /** The same before the folder at `path` leaves the computer with all that is
+   *  in it, shared or synced: nothing of Yore's own goes, whoever asks. */
+  give(path: string): Promise<void>;
   /** Runs `take`, which moves the item at `path` away, on its real place. */
   taking<T>(path: string, take: (at: string) => Promise<T>): Promise<T>;
   /** For who moves an item by other ways than the operations. */
   readonly moving: RealMoving;
+  /** The user picked `paths` for `program`: these are not asked about. A
+   *  hidden folder counts with all that is in it; who picks the home folder
+   *  has not picked what is hidden there. */
+  picked(program: Program, paths: readonly string[]): Promise<void>;
 }
 
 /** What of the operations is passed on as it is: it says that an item is there
@@ -119,47 +168,92 @@ type Judged = {
   [Name in Exclude<keyof RealFileOperations, Untouched>]: RealFileOperations[Name];
 };
 
+const PLACES_MS = 1000;
+
 const dirname = (path: string) => path.slice(0, path.lastIndexOf("/")) || "/";
 /** The name of `path`, in `folder`. */
 const inFolder = (folder: string, path: string) =>
   `${folder === "/" ? "" : folder}${path.slice(path.lastIndexOf("/"))}`;
 
-export function keepYoreFiles(ops: RealFileOperations, given: KeptPlaces): KeptFiles {
-  const real = (folders: readonly string[] = []) =>
-    Promise.all(folders.map((folder) => ops.placeOf(folder)));
-  const kindOf = async (place: string) => {
-    // Each time: they may be links, or be made later.
-    const [appDataRoot, yore, open] = await Promise.all([
+export function keepYoreFiles(ops: RealFileOperations, given: Omit<KeptPlaces, "home">): KeptFiles {
+  /** Where the folders really are: they may be links, or be made later. Looked
+   *  up anew after a while, and after an item got another name through here;
+   *  not for each of a folder's files. */
+  let known: { readonly until: number; readonly places: Promise<KeptPlaces> } | null = null;
+  const places = (): Promise<KeptPlaces> => {
+    const now = performance.now();
+    if (!known || now > known.until) known = { until: now + PLACES_MS, places: look() };
+    return known.places;
+  };
+  const look = async (): Promise<KeptPlaces> => {
+    const real = (folders: readonly string[] = []) =>
+      Promise.all(folders.map((folder) => ops.placeOf(folder)));
+    const [home, appDataRoot, yore, asked, open, records] = await Promise.all([
+      ops.placeOf(ops.homeDirectory()),
       ops.placeOf(given.appDataRoot),
       real(given.yore),
+      real(given.asked),
       real(given.open),
+      real(given.records),
     ]);
-    return keptPlace({ appDataRoot, yore, open }, place);
+    return { home, appDataRoot, yore, asked, open, records };
   };
+  const chosen = new WeakMap<Program, Set<string>>();
   const refused = (path: string) =>
     new YoreError(`EACCES: ${path} is Yore's own, and not open to programs`, "EACCES");
 
-  /** The real places of `use`, the one to work on first; refuses Yore's own. */
+  /** The real places of `use`, the one to work on first. */
   async function placesOf({ path, as }: Use): Promise<readonly [string, ...string[]]> {
     const leads = await ops.placeOf(path, as === "itself");
     // By the name that is given (`placeOf` gives the one that is stored).
-    const places: readonly [string, ...string[]] =
-      as === "new" ? [inFolder(await ops.placeOf(dirname(path)), path), leads] : [leads];
-    for (const place of places) {
-      const kind = await kindOf(place);
-      if (kind === "kept" || (kind !== null && as === "itself")) throw refused(path);
-    }
-    return places;
+    return as === "new" ? [inFolder(await ops.placeOf(dirname(path)), path), leads] : [leads];
   }
+
+  /** Refuses the places of `use` that are closed to `program`, and asks about
+   *  the hidden ones. */
+  async function admit(
+    { path, as }: Use,
+    found: readonly string[],
+    program: Program | null | undefined,
+    give = false,
+  ): Promise<void> {
+    const all = await places();
+    for (const place of found) {
+      const inside = as === "itself" || as === "whole" ? placeHolds(all, place) : null;
+      const kind = placeKind(all, place) ?? inside;
+      if (kind === "kept" || (kind === "records" && (give || program !== null)))
+        throw refused(path);
+      if (kind !== "hidden" || program === null) continue;
+      if (!program)
+        throw new YoreError(`EACCES: ${path}: which program asks is not known`, "EACCES");
+      const picked = chosen.get(program);
+      if (picked && [...picked].some((folder) => holds(folder, folded(place)))) continue;
+      await checkProgramMay(program, "hidden-files", { path: place });
+    }
+  }
+  const check = async (use: Use, give = false) => {
+    await admit(use, await placesOf(use), caller(), give);
+  };
 
   const inUse = new Set<Holding>();
 
-  /** Runs `run` on the real places of `uses`, in their order. They lead
-   *  nowhere else until it is done. */
-  async function using<T>(uses: readonly Use[], run: (at: string[]) => Promise<T>): Promise<T> {
+  /** Runs `run` on the real places of `uses`, in their order, for `program`.
+   *  They lead nowhere else until it is done. */
+  async function using<T>(
+    uses: readonly Use[],
+    run: (at: string[]) => Promise<T>,
+    program = caller(),
+  ): Promise<T> {
+    let admitted = "";
     for (;;) {
       const found = await Promise.all(uses.map(placesOf));
-      const places = found.flatMap((each, n) =>
+      const said = found.flat().join("\0");
+      if (said !== admitted) {
+        // One question at a time, and none while others wait for a place.
+        for (const [n, use] of uses.entries()) await admit(use, found[n] ?? [], program);
+        admitted = said;
+      }
+      const wanted = found.flatMap((each, n) =>
         each.map((place) => ({
           at: folded(place),
           alone: uses[n]?.alone === true,
@@ -167,7 +261,7 @@ export function keepYoreFiles(ops: RealFileOperations, given: KeptPlaces): KeptF
         })),
       );
       const other = [...inUse].find((holding) =>
-        holding.places.some((a) => places.some((b) => hinders(a, b) || hinders(b, a))),
+        holding.places.some((a) => wanted.some((b) => hinders(a, b) || hinders(b, a))),
       );
       if (other) {
         await other.done;
@@ -175,7 +269,7 @@ export function keepYoreFiles(ops: RealFileOperations, given: KeptPlaces): KeptF
       }
       let release = () => {};
       const mine: Holding = {
-        places,
+        places: wanted,
         done: new Promise((resolve) => {
           release = resolve;
         }),
@@ -184,24 +278,15 @@ export function keepYoreFiles(ops: RealFileOperations, given: KeptPlaces): KeptF
       try {
         // Between the look and the hold it may have become another item.
         const now = await Promise.all(uses.map(placesOf));
-        if (now.flat().join("\0") === found.flat().join("\0"))
-          return await run(now.map(([at]) => at));
+        if (now.flat().join("\0") === admitted) return await run(now.map(([at]) => at));
       } finally {
+        if (uses.some(({ alone }) => alone)) known = null;
         inUse.delete(mine);
         release();
       }
     }
   }
 
-  const open = <T>(path: string, run: (at: string) => Promise<T>) =>
-    using([{ path, as: "open" }], ([at = path]) => run(at));
-  /** `open`, giving what was read only if no link came to be there. */
-  const read = <T>(path: string, run: (at: string) => Promise<T>) =>
-    open(path, async (at) => {
-      const result = await run(at);
-      if ((await ops.placeOf(at)) !== at) throw refused(path);
-      return result;
-    });
   const taking = <T>(path: string, take: (at: string) => Promise<T>) =>
     using([{ path, as: "itself", alone: true }], ([at = path]) => take(at));
   const moving: RealMoving = (from, to, run) =>
@@ -213,6 +298,21 @@ export function keepYoreFiles(ops: RealFileOperations, given: KeptPlaces): KeptF
       ([source = from, target = to]) => run(source, target),
     );
 
+  /** Whether what is at `path` is closed to `program`, asked or not. */
+  async function closed(path: string, program: Program | null | undefined): Promise<boolean> {
+    const kind = placeKind(await places(), await ops.placeOf(path));
+    return kind === "kept" || (kind === "records" && program !== null);
+  }
+
+  const open = <T>(path: string, run: (at: string) => Promise<T>) =>
+    using([{ path, as: "open" }], ([at = path]) => run(at));
+  /** `open`, giving what was read only if no link came to be there. */
+  const read = <T>(path: string, run: (at: string) => Promise<T>) =>
+    open(path, async (at) => {
+      const result = await run(at);
+      if ((await ops.placeOf(at)) !== at) throw refused(path);
+      return result;
+    });
   const { attributes } = ops;
   const judged: Judged = {
     attributes: attributes && {
@@ -241,7 +341,7 @@ export function keepYoreFiles(ops: RealFileOperations, given: KeptPlaces): KeptF
         [
           { path: from, as: "itself" },
           { path: to, as: "new", alone: true },
-          // A link is copied as one: not one that leads to what is kept.
+          // A link is copied as one: not one that leads to what is closed.
           { path: from, as: "open" },
         ],
         ([source = from, target = to]) => ops.copy(source, target),
@@ -252,7 +352,9 @@ export function keepYoreFiles(ops: RealFileOperations, given: KeptPlaces): KeptF
           using(
             [
               { path, as: "new", alone: true },
-              { path: target, as: "open" },
+              // A program could put a link to the home folder in the place of
+              // another folder: what is closed there would be one name away.
+              { path: target, as: caller() === null ? "open" : "whole" },
             ],
             async ([at = path]) => {
               await ops.link?.(at, target);
@@ -260,20 +362,35 @@ export function keepYoreFiles(ops: RealFileOperations, given: KeptPlaces): KeptF
           )
       : undefined,
     hold: ops.hold
-      ? async (path) =>
-          (await kindOf(await ops.placeOf(path))) === "kept"
-            ? null
-            : open(path, async (at) => (await ops.hold?.(at)) ?? null)
+      ? async (path) => {
+          const program = caller();
+          if (await closed(path, program)) return null;
+          // It shows nothing of what is there, so nobody is asked.
+          return using(
+            [{ path, as: "open" }],
+            async ([at = path]) =>
+              (await closed(at, program)) ? null : ((await ops.hold?.(at)) ?? null),
+            null,
+          );
+        }
       : undefined,
-    isWritable: async (path) =>
-      (await kindOf(await ops.placeOf(path))) !== "kept" && ops.isWritable(path),
+    isWritable: async (path) => !(await closed(path, caller())) && ops.isWritable(path),
   };
+
   return {
     ops: { ...ops, ...judged },
-    async whole(path) {
-      await placesOf({ path, as: "itself" });
-    },
+    whole: (path) => check({ path, as: "itself" }),
+    // Not the link itself: what it leads to is what goes.
+    give: (path) => check({ path, as: "whole" }, true),
     taking,
     moving,
+    async picked(program, paths) {
+      const set = chosen.get(program) ?? new Set();
+      chosen.set(program, set);
+      for (const path of paths) {
+        const place = await ops.placeOf(path);
+        if (placeKind(await places(), place) === "hidden") set.add(folded(place));
+      }
+    },
   };
 }

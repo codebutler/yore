@@ -24,6 +24,12 @@ The answer is a row of its own in the list. With **Never** the program goes on w
 
 A Windows program in Berrrywine or a classic Mac one in Executor that did not come with Yore is asked about before it first runs, and so is a Mac disk image. **Run** gives it one folder and nothing else: no other files, no network, and the clipboard only as you paste into it or copy in it. **Run with My Files** gives it your home folder without its Library and hidden files, the clipboard and the network, chat as you included. The answer is kept for that program together with the programs and libraries beside it; if one of them changes, you're asked again. These answers are in the same list.
 
+## Hidden files
+
+On a computer of your own, the hidden files at the top of your home folder (those whose names begin with a dot, and on a Mac the Library folder) start programs when you log in, and hold the passwords and keys of other programs. A program that did not come with Yore is asked about once before it opens one, for reading as for changing, and the question names the file. The answer is good for all of them and is a row of its own in the list; no other yes covers it. A file you pick yourself in an Open or Save dialog is not asked about, and a program may see that the files are there.
+
+Yore's own settings, your key and your answers here are open to no program at all, and there is no question about them.
+
 ## Profile Transfer
 
 In a web browser, **Export Profile Archive…** writes one verified `.yoreprofile` archive containing preferences, service databases, `/Home` files and version history (whether backed by OPFS or IndexedDB), encrypted identity keys, Linux disk journals, local media uploads, and the NDK cache.

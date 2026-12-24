@@ -53,6 +53,8 @@ import { bindNetworkHost } from "../../../sdk/platform/network-host.ts";
 import { bindPixelEncodingHost } from "../../../sdk/platform/pixel-encoding.ts";
 import { bindPreferences } from "../../../sdk/platform/preferences.ts";
 import { bindRealFileOperations } from "../../../sdk/platform/real-files.ts";
+import { createWorkContext } from "../../../sdk/platform/native/work-context.ts";
+import { bindCallingContext } from "../../../sdk/system/program/internal/calling.ts";
 import {
   skiaControlBounds,
   skiaDesktopBackgroundAt,
@@ -292,6 +294,7 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
       ...(platform.inodePathNeedsHold ? { inodePathNeedsHold: true } : {}),
     });
     push(bindRealFileOperations(ops));
+    push(bindCallingContext(createWorkContext()));
     const files = createRealFileSystem({
       ops,
       appDataRoot: root.appData,

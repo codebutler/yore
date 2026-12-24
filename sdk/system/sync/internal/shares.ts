@@ -2,6 +2,7 @@
 // public face, without secrets, is ../../sync.ts.
 
 import { bytesToHex, hexToBytes } from "../../../std/hex.ts";
+import { checkMayGive } from "../../files/internal/files-binding.ts";
 import {
   generateKeypair,
   loadOrCreate,
@@ -51,6 +52,8 @@ async function claimRoot(name: string, given: string | undefined): Promise<strin
   const shares = await listShares();
   const localRoot = syncRoot(given || (await newShareRoot(name, shares)));
   if (given) requireOwnRoot(localRoot, shares);
+  // Whoever asked has said it may: that is not taken on trust.
+  await checkMayGive(localRoot);
   await ensureLocalRoot(localRoot, name);
   return localRoot;
 }

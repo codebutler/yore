@@ -36,10 +36,11 @@ import {
 import { createReadUrl } from "../../../platform/read-url.ts";
 import type { FolderName, MkdirOptions, MoveOptions, FileBase, WriteOptions } from "../../files.ts";
 import type { FileEntry, FileRecord, WriteRecord } from "./entries.ts";
+import type { Program } from "../../program/internal/program.ts";
 import type { FileSystemHost } from "./files-binding.ts";
 import { vfsWatch, type WatchOptions } from "./file-watch.ts";
 import { asBlob, type FileWriter, type OpenWriteOpts } from "./open-write.ts";
-import { keepYoreFiles, type KeptPlaces } from "./kept-files.ts";
+import { keepYoreFiles, SERVICE_RECORDS, type KeptPlaces } from "./kept-files.ts";
 import { mimeForName } from "./mime.ts";
 import { driveHost } from "../../../platform/drives.ts";
 import { withRemovableMounts } from "./removable-mounts.ts";
@@ -58,9 +59,9 @@ export interface RealFileSystemOptions {
   /** The folder app data folders are in (`~/Library/Application Support/Yore`).
    *  Yore's own databases beside them are closed (kept-files.ts). */
   readonly appDataRoot: string;
-  /** What else this host has of Yore's own, which a program may not reach
-   *  either: said by each, so that none is forgotten. */
-  readonly closed: Pick<KeptPlaces, "yore" | "open">;
+  /** What else this host has that a program may not reach, or is asked about:
+   *  said by each, so that none is forgotten. */
+  readonly closed: Pick<KeptPlaces, "yore" | "asked" | "open">;
   /** Yore's private records of real files: persisted ids, and display fields
    *  on volumes without attributes. Without them, both last for the
    *  session. */
@@ -389,7 +390,15 @@ export function createRealFileSystem(options: RealFileSystemOptions): FileSystem
 
 function realFiles(options: RealFileSystemOptions): FileSystemHost {
   const { appDataRoot } = options;
-  const guard = keepYoreFiles(options.ops, { appDataRoot, ...options.closed });
+  const guard = keepYoreFiles(options.ops, {
+    ...options.closed,
+    appDataRoot,
+    open: [
+      ...(options.folders?.trash === undefined ? [] : [options.folders.trash]),
+      ...(options.closed.open ?? []),
+    ],
+    records: SERVICE_RECORDS.map((id) => join(appDataRoot, id)),
+  });
   const { ops } = guard;
   const store = options.records ?? createMemoryRealFileRecords();
   // Identity is best effort: records that cannot be read or written (a busy,
@@ -1895,6 +1904,8 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     folder,
     appDataFolder,
     appDataRoot: () => appDataRoot,
+    mayGive: (path: string) => guard.give(normalize(path)),
+    picked: (program: Program, paths: readonly string[]) => guard.picked(program, paths),
     listVersions: noVersions,
     listVersionsById: noVersions,
     readVersionById: noVersions,

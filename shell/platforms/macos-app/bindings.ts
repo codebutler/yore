@@ -10,6 +10,7 @@ import { unavailable, type StandalonePlatform } from "../unavailable.ts";
 import { bindBootPresentation } from "../../../sdk/platform/boot-presentation.ts";
 import { bindImageScalingHost } from "../../../sdk/platform/blob.ts";
 import { bindDisplayHost } from "../../../sdk/platform/display.ts";
+import { createWorkContext } from "../../../sdk/platform/native/work-context.ts";
 import { bindFrameProfileSwitch } from "../../../sdk/platform/native/window-host/frame-profile.ts";
 import { bindMidiSynthFactory } from "../../../sdk/platform/midi-synth.ts";
 import { bindNetworkHost } from "../../../sdk/platform/network-host.ts";
@@ -32,6 +33,7 @@ import {
   bindIdentityPersistence,
   type IdentityPersistence,
 } from "../../../sdk/system/identity/internal/identity-persistence.ts";
+import { bindCallingContext } from "../../../sdk/system/program/internal/calling.ts";
 import { bindStoragePersistence, nativeStoragePersistence } from "../../../sdk/system/storage.ts";
 
 /** Binds the macOS app's seams; the returned function releases them. */
@@ -70,6 +72,7 @@ export function bindStandaloneAppPlatform(
     );
     releases.push(bindSeam("bindIdentityPersistence", () => bindIdentityPersistence(identity)));
     releases.push(bindSeam("bindRealFileOperations", () => bindRealFileOperations(realFiles)));
+    releases.push(bindSeam("bindCallingContext", () => bindCallingContext(createWorkContext())));
     // The output-damage kill switches, read per frame from the environment
     // as the full-screen Bun desktop reads them (scripts/native/desktop.ts):
     // YORE_SKIA_OUTPUT_DAMAGE=0 draws every frame in full, and

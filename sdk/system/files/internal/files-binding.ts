@@ -1,6 +1,8 @@
 import type { FileChange } from "../../files.ts";
 import type { AppVfs, VfsInstance } from "./vfs-instance.ts";
 import { YoreError } from "../../../std/errors.ts";
+import { callingProgram, forDesktop } from "../../program/internal/calling.ts";
+import type { Program } from "../../program/internal/program.ts";
 
 type FileOperations = Omit<VfsInstance, "dispose">;
 /** App policy and history are shared. Mount admission belongs to the host composition. */
@@ -9,6 +11,9 @@ export type FileSystemHost = AppVfs &
   Partial<Pick<VfsInstance, "init" | "mount">> & {
     /** Where the files are the computer's own (see RealFileOperations). */
     readonly realPath?: (path: string) => Promise<string | null>;
+    /** See `checkMayGive` and `userPicked`. */
+    readonly mayGive?: (path: string) => Promise<void>;
+    readonly picked?: (program: Program, paths: readonly string[]) => Promise<void>;
   };
 let current: FileSystemHost | null = null;
 export function bindFileSystem(host: FileSystemHost): () => void {
@@ -26,6 +31,24 @@ export function bindFileSystem(host: FileSystemHost): () => void {
 export function boundFileSystem(): AppVfs {
   if (!current) throw new Error("Desktop filesystem is not bound");
   return current;
+}
+/** Rejects when the folder at `path` may not leave this computer with all that
+ *  is in it (it is shared, or synced): one of Yore's own, whoever asks, and one
+ *  with hidden files the program at work may not open. Asked by who takes the
+ *  request, before it goes to another process or thread, and again by who
+ *  carries it out. With no filesystem to ask it rejects too. */
+export async function checkMayGive(path: string): Promise<void> {
+  await (boundFileSystem() as FileSystemHost).mayGive?.(path);
+}
+/** Asks the user for files with `pick`, and lets the program at work open what
+ *  they picked. The dialog's own look at the disk is theirs, not its. */
+export async function userPicked<T extends readonly string[] | null>(
+  pick: () => Promise<T>,
+): Promise<T> {
+  const program = callingProgram();
+  const paths = await forDesktop(pick);
+  if (program && paths?.length) await current?.picked?.(program, paths);
+  return paths;
 }
 /** Whether `path` is in the folder `root` once every symbolic link on the way
  *  is followed. One that is not there yet is where its folder is. */

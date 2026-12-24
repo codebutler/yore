@@ -151,6 +151,7 @@ export function treeProblems(root) {
     "usr/lib/yore/libyore-yoga.so",
     "usr/lib/yore/libyore-rtc.so",
     "usr/lib/yore/libyore-cast.so",
+    "usr/lib/yore/libyore-eis.so",
     "usr/lib/yore/llama/llama-server",
     "usr/lib/yore/angle/libEGL.so",
     "usr/lib/yore/angle/libGLESv2.so",

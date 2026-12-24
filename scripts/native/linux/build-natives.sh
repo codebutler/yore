@@ -11,6 +11,8 @@
 #                           it, with yrtc_shown_certificate)
 #   build-natives.sh cast   libyore-cast.so: the PipeWire stream a shared
 #                           screen or window is (pipewire/cast.c)
+#   build-natives.sh eis    libyore-eis.so: what a program does with the desktop
+#                           over libei (eis/eis.c)
 #   build-natives.sh media  yore-media: sound files, films and the pictures of
 #                           other programs, decoded by the system's FFmpeg
 #                           (ffmpeg/)
@@ -134,6 +136,14 @@ cast() {
     -Wl,--no-undefined -Wl,-soname,libyore-cast.so -o "$native/lib/libyore-cast.so.tmp" \
     "$here/sdk/platform/native/linux/pipewire/cast.c" $(pkg-config --cflags --libs libpipewire-0.3)
   mv "$native/lib/libyore-cast.so.tmp" "$native/lib/libyore-cast.so"
+}
+
+eis() {
+  # shellcheck disable=SC2046 # pkg-config's words are arguments
+  cc -std=gnu17 -O2 -Wall -Wextra -Werror -fPIC -fvisibility=hidden -shared \
+    -Wl,--no-undefined -Wl,-soname,libyore-eis.so -o "$native/lib/libyore-eis.so.tmp" \
+    "$here/sdk/platform/native/linux/eis/eis.c" $(pkg-config --cflags --libs libeis-1.0) -lpthread
+  mv "$native/lib/libyore-eis.so.tmp" "$native/lib/libyore-eis.so"
 }
 
 media() {
@@ -337,6 +347,6 @@ angle() {
 }
 
 for step in "$@"; do
-  case "$step" in sdl | yoga | ffi | rtc | cast | media | web | engines | angle | llama) "$step" ;; *) echo "unknown step: $step" >&2; exit 2 ;; esac
+  case "$step" in sdl | yoga | ffi | rtc | cast | eis | media | web | engines | angle | llama) "$step" ;; *) echo "unknown step: $step" >&2; exit 2 ;; esac
 done
 ls -la "$native/lib"

@@ -27,7 +27,7 @@ Not to be confused with the Linux app, which runs a guest Linux in a window.
 All of them run one shared Bun with one copy of the native libraries in
 `/usr/lib/yore`. `libyore-skia.so` holds the renderer, the input and the
 Wayland server (Smithay, in `yore-native/src/linux/`); `libyore-cast.so`
-(PipeWire) is opened when first needed. FFmpeg is in none of these processes, but
+(PipeWire) and `libyore-eis.so` (libei) are opened when first needed. FFmpeg is in none of these processes, but
 in `yore-media`, started for each film and each sound, and for the pictures of
 other programs.
 
@@ -1564,8 +1564,21 @@ For more than was allowed then, the user is asked again, and each time for a win
 whole screen has a name that stays.
 
 Keys go by the layout in use. What a program types by its sign goes to the key
-that has it, with Shift or AltGr, and is written where no key has it. What this
-does not do: input over `libei` (`ConnectToEIS`), the clipboard of the session,
+that has it, with Shift or AltGr, and is written where no key has it.
+
+A program that is allowed may ask for a connection of its own for its input
+(`ConnectToEIS`, what Deskflow and KDE Connect use) in place of a call over D-Bus
+for each thing it does. The desktop's end is `libeis`, in `libyore-eis.so`
+(`sdk/platform/native/linux/eis/`), with a thread for each connection: the program
+has a pointer, one that goes to places on the monitors, a keyboard with the
+layouts that are set, and a touch screen, of these what the user allowed. What it
+does with them goes the way of the calls, by the same gate. While that says
+wait, the program has no devices, and gets new ones after; it gets new ones also
+when the monitors or the layouts change. The connection ends with the session, and
+the session with the connection. While it is there the calls are refused, as the
+portal's rules want it.
+
+What this does not do: the clipboard of the session,
 accents that wait for their letter, and keys held in the desktop's own fields do
 not repeat. The pointer a game holds still stops at the edge of the screens. A
 program can not take the keyboard and mouse of this computer for another
@@ -2004,7 +2017,7 @@ Everything is built in a container (`Containerfile`), nothing in the guest.
 `build.sh` does it all, over Arch Linux ARM's own root filesystem
 (`base-image.sh` checks its signature):
 
-1. `build-skia.sh`, then `build-natives.sh sdl yoga ffi rtc cast media web engines angle llama`: the
+1. `build-skia.sh`, then `build-natives.sh sdl yoga ffi rtc cast eis media web engines angle llama`: the
    native libraries, from sources fetched at pinned commits.
 2. `vendor/bun/build-linux.sh`: the Bun that compiles Yore and runs it, from the
    pinned commit of our fork.

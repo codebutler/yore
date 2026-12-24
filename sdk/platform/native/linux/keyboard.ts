@@ -10,6 +10,7 @@ const symbols = {
   ys_keyboard_reader: { args: ["buffer", "buffer_length"], returns: "i32" },
   ys_keyboard_types: { args: ["buffer", "buffer_length", "u32"], returns: "i32" },
   ys_keyboard_place: { args: ["u32"], returns: "i32" },
+  ys_keyboard_keymap: { args: ["buffer", "buffer_length"], returns: "i32" },
   ys_error: { args: [], returns: "cstring" },
 } as const;
 
@@ -19,6 +20,7 @@ interface Calls {
   ys_keyboard_reader(symbols: Uint32Array, bytes: Uint32Array): number;
   ys_keyboard_types(held: Uint32Array, bytes: Uint32Array, evdev: number): number;
   ys_keyboard_place(symbol: number): number;
+  ys_keyboard_keymap(text: Uint8Array, bytes: Uint8Array): number;
   ys_error(): unknown;
 }
 
@@ -82,6 +84,8 @@ export interface LinuxKeyboard {
   types(evdev: number, held: readonly number[]): TypedKey;
   /** Where the layout has an xkb symbol, and what has to be held for it. */
   place(symbol: number): KeyPlace;
+  /** All the layouts that are set, as xkb's own text of them. */
+  keymap(): string;
 }
 
 /** The keyboards of the display this program has open (`openLinuxDisplay`) and
@@ -148,6 +152,12 @@ export function openLinuxKeyboard(library: string): LinuxKeyboard {
         altGr: (level & 2) !== 0,
         text: "",
       };
+    },
+    keymap() {
+      const none = new Uint8Array(1);
+      const text = new Uint8Array(checked(calls.ys_keyboard_keymap(none, none)));
+      checked(calls.ys_keyboard_keymap(text, text));
+      return new TextDecoder().decode(text);
     },
   };
 }

@@ -43,7 +43,7 @@ export interface DBusMessage {
   readonly sender?: string;
   readonly signature?: string;
   readonly body?: readonly DBusValue[];
-  /** How many open files came with it. An `h` is the place of one among them. */
+  /** How many open files come with it. An `h` is the place of one among them. */
   readonly fileCount?: number;
   /** Those files, where the connection takes them; closed once it is answered.
    *  A method that reads one for longer takes it out of here, and closes it. */

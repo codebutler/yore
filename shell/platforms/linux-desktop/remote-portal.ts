@@ -3,7 +3,8 @@
 // program's name, an icon stands in the tray for as long as it lasts, and what
 // the program does comes in where a visitor's input does, by the visitors' gate
 // (visitor-gate.ts): never on a locked or a dark screen, under a saver, or while
-// a password is asked for. One program at a time.
+// a password is asked for. One program at a time. It comes over D-Bus, a call for
+// each thing it does, or over a connection of its own (`ConnectToEIS`, eis.ts).
 import { createHash, randomBytes } from "node:crypto";
 import { Color, Menu } from "../../../sdk/gui/toolkit.ts";
 import type { DesktopRect } from "../../../sdk/platform/desktop-area.ts";
@@ -14,6 +15,12 @@ import {
 } from "../../../sdk/platform/native/linux/dbus/connection.ts";
 import { list, number, properties, text } from "../../../sdk/platform/native/linux/dbus/objects.ts";
 import { Variant, type DBusValue } from "../../../sdk/platform/native/linux/dbus/wire.ts";
+import type {
+  EisConnection,
+  EisDevices,
+  EisEvent,
+  OpenEis,
+} from "../../../sdk/platform/native/linux/eis.ts";
 import type { LinuxKeyboard } from "../../../sdk/platform/native/linux/keyboard.ts";
 import type { NativeSkiaEvent } from "../../../sdk/platform/native/skia/objects.ts";
 import type { NeverAgain } from "../../../sdk/system/dialog/internal/ask-to-allow.ts";
@@ -91,6 +98,13 @@ interface Session {
   kept: string | null;
   /** What it sees, by the number of the stream. */
   readonly streams: Map<number, Share>;
+  /** Where its input comes over a connection of its own: then no other way. */
+  own: {
+    readonly connection: EisConnection;
+    said: string;
+    /** Its numbers of the fingers that are down, which may be any. */
+    readonly fingers: (number | undefined)[];
+  } | null;
 }
 
 export interface ProgramControl {
@@ -119,8 +133,11 @@ function remembered(value: DBusValue | undefined): Remembered | null {
 
 export function createProgramControl(options: {
   readonly gate: Pick<VisitorGate, "visiting" | "onChange" | "keepPrivate">;
-  readonly keyboard: Pick<LinuxKeyboard, "types" | "place">;
+  readonly keyboard: Pick<LinuxKeyboard, "types" | "place" | "keymap" | "layout">;
   screens(): readonly DesktopRect[];
+  /** The monitors, or what the keyboards type, may have changed. */
+  onDevicesChange(listener: () => void): () => void;
+  readonly openEis: OpenEis;
   pointer(): { readonly x: number; readonly y: number } | null;
   /** There is something to ask `visitor` for. */
   wake(): void;
@@ -174,6 +191,73 @@ export function createProgramControl(options: {
     pointer: () => options.pointer(),
   });
 
+  const devicesOf = (session: Session): EisDevices => {
+    const screens = options.screens();
+    const all = areaOf(screens);
+    return {
+      allowed: session.devices,
+      on: gate.visiting() === "yes",
+      screens: screens.map(({ left, top, width, height }) => ({
+        x: Math.round(left - all.left),
+        y: Math.round(top - all.top),
+        width: Math.round(width),
+        height: Math.round(height),
+      })),
+      keymap: options.keyboard.keymap(),
+      layout: options.keyboard.layout(),
+    };
+  };
+  /** Tells the program that is connected what it has now, if that is new. */
+  const sayDevices = () => {
+    const own = current?.own;
+    if (!current || !own) return;
+    const devices = devicesOf(current);
+    const said = JSON.stringify(devices);
+    if (said === own.said) return;
+    own.said = said;
+    // It has new devices, with no finger on them.
+    own.fingers.length = 0;
+    own.connection.say(devices);
+  };
+  const stops = [gate.onChange(sayDevices), options.onDevicesChange(sayDevices)];
+
+  /** Does what `session`'s own connection brings. */
+  function hearsOwn(session: Session, fingers: (number | undefined)[]): (event: EisEvent) => void {
+    const slotOf = (finger: number) => {
+      const known = fingers.indexOf(finger);
+      if (known >= 0) return known;
+      const free = fingers.indexOf(undefined);
+      const slot = free < 0 ? fingers.length : free;
+      fingers[slot] = finger;
+      return slot;
+    };
+    const onDesktop = (x: number, y: number) => {
+      const { left, top } = areaOf(options.screens());
+      return { x: left + x, y: top + y };
+    };
+    return (event) => {
+      if (session !== current || gate.visiting() !== "yes") return;
+      if (event.type === "button") input.button(event.number, event.down);
+      else if (event.type === "key") input.key(event.number, event.down);
+      else if (event.type === "finger" && !event.at) {
+        const slot = fingers.indexOf(event.number);
+        if (slot < 0) return;
+        fingers[slot] = undefined;
+        input.finger(slot, null);
+      } else {
+        const at = event.type === "finger" ? event.at : event;
+        const [x, y] = at ? (measured("dd", [at.x, at.y]) ?? []) : [];
+        if (typeof x !== "number" || typeof y !== "number") return;
+        if (event.type === "finger") input.finger(slotOf(event.number), onDesktop(x, y));
+        else if (event.type === "move") input.move(x, y);
+        else if (event.type === "moveTo") input.moveTo(onDesktop(x, y));
+        else if (event.type === "wheel")
+          input.wheel(within(x, MOST_CLICKS), within(y, MOST_CLICKS));
+        else input.scroll(x, y);
+      }
+    };
+  }
+
   /** Of all of it: what it may use and see is not for the program's settings to
    *  say, wherever they are kept. */
   const digestOf = ({ secret, devices, seen }: Remembered) =>
@@ -201,6 +285,7 @@ export function createProgramControl(options: {
     session.opened.ended.addEventListener("abort", () => {
       if (current !== session) return;
       current = null;
+      session.own?.connection.close();
       remote.stop();
       options.tray.remove(ICON);
     });
@@ -358,6 +443,7 @@ export function createProgramControl(options: {
           const session = of(args[0], sender);
           if (!session || session !== current || !(session.devices & devices))
             throw refused("This session does not use the desktop");
+          if (session.own) throw refused("This session has a connection of its own for that");
           const given = measured(signature, args.slice(2));
           if (!given)
             throw new DBusError("org.freedesktop.DBus.Error.InvalidArgs", "That is no number");
@@ -409,6 +495,7 @@ export function createProgramControl(options: {
                   started: false,
                   kept: null,
                   streams: new Map(),
+                  own: null,
                 });
                 opened.ended.addEventListener("abort", () => {
                   known.delete(opened.path);
@@ -493,11 +580,26 @@ export function createProgramControl(options: {
             ConnectToEIS: {
               in: "osa{sv}",
               out: "h",
-              call() {
-                throw new DBusError(
-                  "org.freedesktop.DBus.Error.NotSupported",
-                  "Yore takes input over D-Bus alone",
-                );
+              call([path], { sender }) {
+                const session = of(path, sender);
+                if (!session || session !== current)
+                  throw refused("This session does not use the desktop");
+                if (session.own) throw refused("This session has its connection already");
+                try {
+                  const devices = devicesOf(session);
+                  const fingers: (number | undefined)[] = [];
+                  const connection = options.openEis(devices, hearsOwn(session, fingers), () => {
+                    session.opened.close();
+                  });
+                  session.own = { connection, said: JSON.stringify(devices), fingers };
+                  return [connection.file];
+                } catch (error) {
+                  console.warn("[portal] no connection for a program's input:", String(error));
+                  throw new DBusError(
+                    "org.freedesktop.DBus.Error.NotSupported",
+                    "Yore takes input over D-Bus alone here",
+                  );
+                }
               },
             },
           },
@@ -506,6 +608,8 @@ export function createProgramControl(options: {
     },
     dispose() {
       unfollow();
+      for (const stop of stops) stop();
+      current?.own?.connection.close();
       remote.dispose();
     },
   };

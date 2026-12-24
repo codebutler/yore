@@ -2583,6 +2583,31 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     return candidate;
   }
 
+  /** Whether what a host's Trash took, which is at `trashed`, is `was`, as far as
+   *  can be told: a server may give an item another number with its new place,
+   *  and a program may not be let at the Trash. */
+  async function isInTrashAs(was: RealStat, trashed: string): Promise<boolean> {
+    const now = await ops.stat(trashed).catch(() => null);
+    if (!now) return true;
+    if (now.link) return was.link !== undefined;
+    if (isSeen(own(now), own(was), true)) return true;
+    return (
+      !was.link &&
+      now.kind === "directory" &&
+      was.kind === "directory" &&
+      now.modifiedAt === was.modifiedAt
+    );
+  }
+
+  /** Gives what was not meant for the Trash its place at `path` back. */
+  async function takeBack(trashed: string, path: string): Promise<void> {
+    await (options.trash ? restoreFromTrash(trashed) : move(trashed, path)).catch(
+      (error: unknown) => {
+        console.warn(`[real-files] another item at ${path} is in the Trash:`, error);
+      },
+    );
+  }
+
   /** `itemId`: the item it has to be. `asSeen`: what was seen there. */
   async function moveToTrash(
     path: string,
@@ -2619,6 +2644,12 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
       { ...own(info), exact: itemId !== undefined },
       asSeen !== undefined,
     );
+    // The system's own call may take a path, and with it what has the name by
+    // then. (Who saw the item before looks for more than that.)
+    if (!asSeen && !(await isInTrashAs(info, normalize(trashed)))) {
+      await takeBack(normalize(trashed), path);
+      throw anotherItem(path);
+    }
     // It keeps its inode (and so its id) in the Trash.
     records.movePaths(path, normalize(trashed));
     if (options.trash) trashChanged(normalize(trashed));
@@ -2731,11 +2762,7 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
             (seen.item?.kind !== "directory" ||
               (await hasOnlySeen(trashed, inside, (at) => list(at)).catch(() => false)));
           if (isMeant) return;
-          await (options.trash ? restoreFromTrash(trashed) : move(trashed, path)).catch(
-            (error: unknown) => {
-              console.warn(`[real-files] ${path} was saved, and is in the Trash:`, error);
-            },
-          );
+          await takeBack(trashed, path);
           throw notAsSeen(path);
         }),
     };

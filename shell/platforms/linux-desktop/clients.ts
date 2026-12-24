@@ -144,6 +144,9 @@ export interface LinuxClientsOptions {
   bare(): boolean;
   /** Whether the active window covers the whole screen the taskbar is on. */
   readonly covers?: (on: boolean) => void;
+  /** Whether what a program put outside any window, or a menu of that, lies
+   *  over the taskbar. */
+  readonly overlays?: (on: boolean) => void;
   /** Whether something of the desktop's is over every window: the lock screen
    *  or a saver. No program gets the pointer then. */
   shut(): boolean;
@@ -1358,13 +1361,9 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     server.resize(layer.id, sizeOf(rect));
   }
 
-  function arrange() {
-    const asked = new Map<Layer, LayerRequest>();
-    for (const layer of layers.values()) {
-      if (layer.asked) asked.set(layer, layer.asked);
-      else tellLayer(layer, { left: 0, top: 0, ...options.display() });
-    }
-    // The room they keep themselves is not taken from what they share.
+  /** What the taskbar leaves of its screen. The room that programs keep
+   *  themselves is not taken from what they share. */
+  function besideTaskbar(): WaylandRect {
     let { left, top, width, height } = options.free();
     for (const { edge, size } of kept) {
       if (edge === "top" || edge === "bottom") height += size;
@@ -1372,7 +1371,44 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
       if (edge === "top") top -= size;
       if (edge === "left") left -= size;
     }
-    const placed = arrangeLayers(asked, options.screen(), { left, top, width, height });
+    return { left, top, width, height };
+  }
+
+  let overlaid = false;
+  function tellOverlaid() {
+    if (!options.overlays || (!layers.size && !overlaid)) return;
+    const [screen, room] = [options.screen(), besideTaskbar()];
+    const over = ({ left, top, width, height }: WaylandRect) => {
+      const right = Math.min(left + width, screen.left + screen.width);
+      const bottom = Math.min(top + height, screen.top + screen.height);
+      const [x, y] = [Math.max(left, screen.left), Math.max(top, screen.top)];
+      if (x >= right || y >= bottom) return false;
+      return (
+        x < room.left ||
+        y < room.top ||
+        right > room.left + room.width ||
+        bottom > room.top + room.height
+      );
+    };
+    const above = (id: number, more = 0) => {
+      const layer = layers.get(id);
+      return layer?.asked != null && layer.z + more >= Z_LAYERS.taskbar;
+    };
+    const on =
+      [...layers.values()].some((layer) => layer.view && above(layer.id) && over(shownAt(layer))) ||
+      [...popups.values()].some(({ parent, rect }) => above(parent, 1) && over(rect));
+    if (on === overlaid) return;
+    overlaid = on;
+    options.overlays(on);
+  }
+
+  function arrange() {
+    const asked = new Map<Layer, LayerRequest>();
+    for (const layer of layers.values()) {
+      if (layer.asked) asked.set(layer, layer.asked);
+      else tellLayer(layer, { left: 0, top: 0, ...options.display() });
+    }
+    const placed = arrangeLayers(asked, options.screen(), besideTaskbar());
     const keeps: { edge: Edge; size: number }[] = [];
     for (const [layer, { rect, strut }] of placed) {
       tellLayer(layer, rect);
@@ -1385,18 +1421,20 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     struts = keeps.map(({ edge, size }) => options.reserve(edge, size));
   }
 
-  /** Shows it at its own size: one that has not yet drawn at the size it was
-   *  told is not stretched to it. */
-  function placeLayer(layer: Layer) {
-    const { rect, size, view, asked } = layer;
-    if (!view) return;
+  /** Where it shows, at its own size: one that has not yet drawn at the size it
+   *  was told is not stretched to it. */
+  function shownAt({ rect, size, asked }: Layer): WaylandRect {
     const edges = asked?.edges;
-    view.place({
+    return {
       left: edges?.right && !edges.left ? rect.left + rect.width - size.width : rect.left,
       top: edges?.bottom && !edges.top ? rect.top + rect.height - size.height : rect.top,
       width: size.width,
       height: size.height,
-    });
+    };
+  }
+  function placeLayer(layer: Layer) {
+    if (!layer.view) return;
+    layer.view.place(shownAt(layer));
     placePopups(layer.id);
   }
 
@@ -1918,6 +1956,7 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
       if (disposed) return;
       server.dispatch();
       for (const event of server.events()) hear(event);
+      tellOverlaid();
     },
     drew() {
       if (METERED) for (const top of toplevels.values()) measure(top);
@@ -2077,6 +2116,7 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     },
     displayChanged() {
       if (layers.size) arrange();
+      tellOverlaid();
       server.zone(options.free());
     },
     keepsAwake() {

@@ -37,7 +37,7 @@ export interface TrayIconState {
   readonly equalizer?: readonly number[];
   /** Opened by a right-click (and by a click, with no click handler). */
   readonly menu?: Menu | null;
-  /** Shown in a corner of the screen while a window covers the taskbar: the
+  /** Shown in a corner of the screen while something is over the taskbar: the
    *  desktop's own word that somebody sees or uses it. No program can ask for
    *  it (it is not in the public `TrayIconSpec`). */
   readonly inSight?: boolean;

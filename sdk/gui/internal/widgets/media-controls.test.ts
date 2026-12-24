@@ -1,4 +1,5 @@
 import { required as requiredFixtureValue } from "../../../std/testing/required.ts";
+import { fullScreenShown } from "../full-screen.ts";
 import { widgetKernel } from "../widget-kernel-access.ts";
 import { expect, test } from "bun:test";
 import { recordingEnvironment } from "../../test-environment.ts";
@@ -254,6 +255,7 @@ test("fullscreen adopts the same player and Escape restores layout and releases 
   );
   press(host.renderer, button.id);
   expect(host.environment.mountedRoots).toBe(2);
+  expect(fullScreenShown.get()).toBe(1);
   expect(player.parent).not.toBe(root);
   expect(widgetKernel(player).state.layout.maxWidth).toBeUndefined();
   expect(widgetKernel(player).state.layout.maxHeight).toBeUndefined();
@@ -296,6 +298,7 @@ test("fullscreen adopts the same player and Escape restores layout and releases 
   expect(root.childNodes).toEqual([player, controls]);
   expect(player.currentTime()).toBe(8);
   expect(host.environment.mountedRoots).toBe(1);
+  expect(fullScreenShown.get()).toBe(0);
   expect(overlay.lifecycle).toBe("disposed");
   // A second presentation exits with its own toggle, rather than nesting.
   press(host.renderer, button.id, 0);
@@ -330,8 +333,10 @@ test("disposing the inline owner while fullscreen releases player, controls, and
       "disposing the inline owner while fullscreen releases player, controls, and overlay requires controls.childNodes[0].childNodes.at(-1)",
     ).id,
   );
+  expect(fullScreenShown.get()).toBe(1);
   root.dispose();
   expect(player.lifecycle).toBe("disposed");
+  expect(fullScreenShown.get()).toBe(0);
   expect(host.environment.mountedRoots).toBe(0);
   host.environment.dispose();
 });

@@ -45,7 +45,8 @@ import { widgetKernel } from "../../sdk/gui/internal/widget-kernel-access.ts";
 import { Z_LAYERS } from "../../sdk/platform/z-bands.ts";
 import { onScreensChange } from "../../sdk/platform/screens.ts";
 import { closeOtherTaskbarOverlays, registerTaskbarOverlay } from "./overlay-coordinator.ts";
-import { taskbarCovered } from "./covered.ts";
+import { fullScreenShown } from "../../sdk/gui/internal/full-screen.ts";
+import { taskbarCovered, taskbarOverlaid } from "./covered.ts";
 import { primaryInset } from "./primary-inset.ts";
 
 const MOBILE_MINI_CELL = 14;
@@ -705,11 +706,14 @@ export function createTrayInstance({
     return host;
   }
 
-  /** The icons that stay in sight, in a corner above the window that covers the
+  /** The icons that stay in sight, in a corner above whatever is over the
    *  taskbar; nowhere while the taskbar shows. */
   function showCorner(): Dispose {
+    const hidden = computed(
+      () => taskbarCovered.get() || taskbarOverlaid.get() || fullScreenShown.get() > 0,
+    );
     const icons = computed(() =>
-      taskbarCovered.get() ? trayIcons.get().filter((icon) => icon.spec.get().inSight) : [],
+      hidden.get() ? trayIcons.get().filter((icon) => icon.spec.get().inSight) : [],
     );
     const wanted = computed(() => icons.get().length > 0);
     let corner: TrayPopupSurface | null = null;
@@ -724,8 +728,7 @@ export function createTrayInstance({
         if (!show) return;
         const surface = new TrayPopupSurface()
           .controlId("yore-tray-corner")
-          // Over a presentation too, which covers the taskbar as well.
-          .z(Z_LAYERS.presentation + 1)
+          .z(Z_LAYERS.inSight)
           .flexRow()
           .background(windowColor())
           .border(accentColor(0.6));

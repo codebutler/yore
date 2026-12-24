@@ -10,8 +10,8 @@
 //
 // Bands, bottom to top:
 //   background < desktop < sticky < windowBase < alwaysOnTop < dockGuide
-//   < modal < taskbar < vignette < curtain < question < dialog < saver < tooltip
-//   < menu < crash < lock
+//   < modal < taskbar < vignette < curtain < question < dialog < saver < inSight
+//   < tooltip < menu < crash < lock
 //
 // Ordinary windows count up from `windowBase` and wrap before `alwaysOnTop`;
 // always-on-top windows count up from `alwaysOnTop` and wrap before
@@ -46,6 +46,9 @@ export const Z_LAYERS = Object.freeze({
   // The screensaver paints above an open dialog: a full-screen
   // takeover always wins.
   saver: 100600,
+  /** What says that somebody sees or uses this desktop, while something is over
+   *  the taskbar: above all of that, under its own hint and menu. */
+  inSight: 100700,
   /** Passive hover hints above ordinary UI, below open menus. */
   tooltip: 109900,
   // Above every dialog host and tooltip; shared by menus, standalone listboxes,

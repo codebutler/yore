@@ -40,7 +40,7 @@ import {
   checkImageAbi,
   ensureLinuxImage,
 } from "../system/packages/internal/linux-channel.ts";
-import { readLocalStorage } from "../platform/storage.ts";
+import { readLocalStorage, writeLocalStorage } from "../platform/storage.ts";
 import {
   selectLinuxService,
   type LinuxKernelService,
@@ -95,6 +95,7 @@ import {
   startNinePRootSession,
   type NinePRootSession,
 } from "./linux/internal/ninep-root-session.ts";
+import { checkSystemOffered, fetchSystem, packagesGone } from "./linux/internal/system-source.ts";
 
 function linuxDebug(flag: string, prefix: string, payload: Record<string, unknown>) {
   if (readLocalStorage(flag) === "1") console.log(prefix, payload);
@@ -207,6 +208,7 @@ export interface KernelServiceOptions {
   /** Optional dependency injection seams for headless unit tests. */
   _ensureLinuxImage?: typeof ensureLinuxImage;
   _bootNixSystem?: (opts: Parameters<typeof bootNixSystem>[0]) => Promise<NixSystemHandle>;
+  _fetch?: typeof fetch;
 }
 export function createKernelService(opts: KernelServiceOptions = {}) {
   let handle: NixSystemHandle | null = null;
@@ -320,6 +322,16 @@ export function createKernelService(opts: KernelServiceOptions = {}) {
 
   function isBootExportPath(path: string) {
     return path.includes(`${linuxRoot()}/boot/`);
+  }
+
+  /** Says once for each published set which of its packages cannot be had. */
+  async function sayPackagesGone(cacheBaseUrl: string) {
+    const key = "yore.linux.packagesGone";
+    if (readLocalStorage(key) === cacheBaseUrl) return;
+    const gone = await packagesGone(cacheBaseUrl, opts._fetch).catch(() => []);
+    if (!gone.length) return;
+    writeLocalStorage(key, cacheBaseUrl);
+    notify(`No longer on the server: ${gone.join(", ")}`, { title: "Linux packages" });
   }
 
   async function reportInstallingProgress(mode: NixWasmMode) {
@@ -448,7 +460,17 @@ export function createKernelService(opts: KernelServiceOptions = {}) {
       const requiredMinAbi = ninepRootCfg.enabled
         ? Math.max(ENGINE_ABI, NINEP_ROOT_MIN_ENGINE_ABI)
         : ENGINE_ABI;
-      const img = await ensureImage({ mode, pinnedSource: state?.base, minAbi: requiredMinAbi });
+      const img = await ensureImage({
+        mode,
+        pinnedSource: state?.base,
+        minAbi: requiredMinAbi,
+        ...(ninepRootCfg.enabled
+          ? {
+              beforeDownload: (offer) =>
+                checkSystemOffered(offer, mode, { ...ninepRootCfg, fetchImpl: opts._fetch }),
+            }
+          : {}),
+      });
       const resolvedImageAbi = img.imageAbi ?? img.stateBaseline?.source.minEngine;
       if (resolvedImageAbi != null) {
         checkImageAbi(resolvedImageAbi, { minAbi: requiredMinAbi });
@@ -470,6 +492,7 @@ export function createKernelService(opts: KernelServiceOptions = {}) {
           trustedPublicKeys: ninepRootCfg.trustedPublicKeys,
         });
         const systemPath = ninepRootCfg.system ?? img.stateBaseline?.systemPath;
+        if (systemPath) await fetchSystem(ninepRootSession, systemPath, nixCacheUrl, opts._fetch);
         bootCmdline = ninepRootSession.buildCmdline({
           user: ninepRootCfg.user,
           host: ninepRootCfg.host,
@@ -833,6 +856,7 @@ export function createKernelService(opts: KernelServiceOptions = {}) {
       }
       if (!ninepRootCfg.enabled) startDiskAutosave();
       if (bootInstalled && !guestBootDirHidden) reportBootProgress({ stage: "ready", mode });
+      if (img.nixCacheBaseUrl) void sayPackagesGone(img.nixCacheBaseUrl);
       if (!bootInstalled || guestBootDirHidden) {
         try {
           const dec = new TextDecoder();

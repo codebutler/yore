@@ -124,7 +124,7 @@ export function presentLinuxBootProgress(
     case "error":
       return {
         title,
-        text: `Linux startup needs attention: ${progress.message}`,
+        text: progress.message,
         finished: true,
         failed: true,
       };

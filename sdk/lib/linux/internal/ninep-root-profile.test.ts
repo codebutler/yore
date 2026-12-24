@@ -17,8 +17,17 @@ import {
 import type { NinePRootWorkerReply, NinePRootWorkerRequest } from "./ninep-root-protocol.ts";
 import { startNinePRootSession } from "./ninep-root-session.ts";
 import { serveNinePRootWorker } from "./ninep-root-worker-runtime.ts";
+import { checkSystemOffered, fetchSystem, packagesGone } from "./system-source.ts";
+import {
+  LinuxSystemGoneError,
+  LinuxSystemUnreachableError,
+} from "../../../system/packages/internal/linux-channel.ts";
 
-function makeInMemoryWorkerFactory(tree = createMemoryByteTree(), meta = createMemoryMetaStore()) {
+function makeInMemoryWorkerFactory(
+  tree = createMemoryByteTree(),
+  meta = createMemoryMetaStore(),
+  fetchImpl?: typeof fetch,
+) {
   const createWorker = (): ModuleWorker => {
     let clientOnMessage: ((event: MessageEvent<NinePRootWorkerReply>) => void) | null = null;
     let workerOnMessage: ((msg: NinePRootWorkerRequest) => void) | null = null;
@@ -35,7 +44,7 @@ function makeInMemoryWorkerFactory(tree = createMemoryByteTree(), meta = createM
         });
       },
     };
-    const stop = serveNinePRootWorker(scope, () => Promise.resolve({ tree, meta }));
+    const stop = serveNinePRootWorker(scope, () => Promise.resolve({ tree, meta, fetchImpl }));
     return {
       get onmessage() {
         return clientOnMessage as ModuleWorker["onmessage"];
@@ -271,5 +280,78 @@ describe("ninep-root-profile", () => {
     const st3 = await fs3.getattr(bb3.inodeId);
     expect(st3.size).toBe(payload.byteLength);
     await fs3.dispose();
+  });
+});
+
+describe("where a system comes from", () => {
+  const CACHE = "https://cache.yore.test/nix-cache";
+  const SYSTEM = "/nix/store/33333333333333333333333333333333-wasm-system";
+  const answers = (status: number) =>
+    (() => Promise.resolve(new Response(null, { status }))) as unknown as typeof fetch;
+  const offline = (() => Promise.reject(new TypeError("offline"))) as unknown as typeof fetch;
+  const failure = (work: Promise<unknown>) =>
+    work.then(
+      () => null,
+      (error: unknown) => error,
+    );
+
+  for (const mode of ["mmu", "nommu"] as const) {
+    test(`${mode}: a system the cache lost is told from a cache out of reach`, async () => {
+      for (const [fetchImpl, expected] of [
+        [answers(404), LinuxSystemGoneError],
+        [answers(503), LinuxSystemUnreachableError],
+        [offline, LinuxSystemUnreachableError],
+      ] as const) {
+        const { startSession } = makeInMemoryWorkerFactory(undefined, undefined, fetchImpl);
+        const offer = { system: SYSTEM, cacheBaseUrl: CACHE };
+        expect(
+          await failure(checkSystemOffered(offer, mode, { startSession, fetchImpl })),
+        ).toBeInstanceOf(expected);
+        const session = await startSession({ engine: mode, nixCacheBaseUrl: CACHE });
+        expect(await failure(fetchSystem(session, SYSTEM, CACHE, fetchImpl))).toBeInstanceOf(
+          expected,
+        );
+        await session.dispose();
+      }
+    });
+
+    test(`${mode}: a computer with a system asks nobody`, async () => {
+      let asked = 0;
+      const fetchImpl = (() => {
+        asked += 1;
+        return Promise.resolve(new Response(null, { status: 404 }));
+      }) as unknown as typeof fetch;
+      const { startSession } = makeInMemoryWorkerFactory(undefined, undefined, fetchImpl);
+      const first = await startSession({ engine: mode });
+      const root = createNinePPortFs(first.rootChannel.port, { aname: "/" });
+      for (const dir of ["/nix", "/nix/var", "/nix/var/nix", "/nix/var/nix/profiles"])
+        await root.mkdir(dir, 0o755);
+      await root.symlink("/nix/var/nix/profiles/system", "system-1-link");
+      await root.close();
+      await first.dispose();
+
+      await checkSystemOffered({ system: SYSTEM, cacheBaseUrl: CACHE }, mode, {
+        startSession,
+        fetchImpl,
+      });
+      const session = await startSession({ engine: mode, nixCacheBaseUrl: CACHE });
+      await fetchSystem(session, SYSTEM, CACHE, fetchImpl);
+      await session.dispose();
+      expect(asked).toBe(0);
+    });
+  }
+
+  test("names the packages the cache lists and no longer has", async () => {
+    const index = `{
+guest-cc = "/nix/store/44444444444444444444444444444444-guest-cc";
+make-wasm32 = "/nix/store/55555555555555555555555555555555-make";
+guest-cxx = "/nix/store/66666666666666666666666666666666-guest-cxx";
+}`;
+    const fetchImpl = ((url: string) => {
+      if (url.endsWith("/paths.nix")) return Promise.resolve(new Response(index));
+      const status = url.includes("/444") ? 404 : url.includes("/555") ? 200 : 503;
+      return Promise.resolve(new Response(null, { status }));
+    }) as unknown as typeof fetch;
+    expect(await packagesGone(CACHE, fetchImpl)).toEqual(["guest-cc"]);
   });
 });

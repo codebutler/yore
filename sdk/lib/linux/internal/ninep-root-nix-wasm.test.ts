@@ -44,6 +44,7 @@ import {
   LINUX_ROOT_PATH,
   LINUX_ROOT_SUBPATH,
 } from "../../../system/files/internal/folder-policy.ts";
+import { createNinePPortFs } from "../../../platform/vendors/unkernel/ninep-port-fs.ts";
 import { createKernelService } from "../../linux.ts";
 import {
   ImageTooOldError,
@@ -182,6 +183,10 @@ function createMemoryResetVfs(initial: Record<string, "file" | "folder">): {
   };
   return { vfs, entries };
 }
+
+/** A cache that answers and has nothing. */
+const emptyServer = (() =>
+  Promise.resolve(new Response(null, { status: 404 }))) as unknown as typeof fetch;
 
 function makeFakeImage(
   overrides: { systemPath?: string; nixCacheBaseUrl?: string | null; imageAbi?: number } = {},
@@ -719,11 +724,25 @@ describe("Phase 3a nix-wasm 9P root runtime sync and boot integration", () => {
     });
 
     const systemPath = "/nix/store/cwn3i5s0ad1p1rn9ydg1wd3ql0rm2lri-wasm-system";
+    // The root has a system of its own: the cache is not asked for one.
+    const installing = createInProcessWorkerBridge(() => Promise.resolve({ tree, meta }));
+    const installed = await startNinePRootSession({
+      engine: "mmu",
+      createClient: (clientOpts) =>
+        createNinePRootClient({ ...clientOpts, createWorker: () => installing.worker }),
+    });
+    const installedRoot = createNinePPortFs(installed.rootChannel.port, { aname: "/" });
+    for (const dir of ["/nix", "/nix/var", "/nix/var/nix", "/nix/var/nix/profiles"])
+      await installedRoot.mkdir(dir, 0o755);
+    await installedRoot.symlink("/nix/var/nix/profiles/system", systemPath);
+    await installedRoot.close();
+    await installed.dispose();
     let capturedBootLinuxArgs: Parameters<typeof bootLinux>[0] | undefined;
     let killCount = 0;
     const consoleWrites: string[] = [];
 
     const service = createKernelService({
+      _fetch: emptyServer,
       mode: () => "mmu",
       ninepRoot: {
         enabled: true,
@@ -829,6 +848,7 @@ describe("Phase 3a nix-wasm 9P root runtime sync and boot integration", () => {
 
     // Case 1: bootNixSystem rejects directly
     const service1 = createKernelService({
+      _fetch: emptyServer,
       mode: () => "mmu",
       ninepRoot: {
         enabled: true,
@@ -858,6 +878,7 @@ describe("Phase 3a nix-wasm 9P root runtime sync and boot integration", () => {
     let lateKill = 0;
     let resolveLateBoot!: (h: ReturnType<typeof makeFakeHandle>) => void;
     const service2 = createKernelService({
+      _fetch: emptyServer,
       mode: () => "mmu",
       ninepRoot: {
         enabled: true,
@@ -903,6 +924,7 @@ describe("Phase 3a nix-wasm 9P root runtime sync and boot integration", () => {
     let bootCalled = false;
 
     const abi14Service = createKernelService({
+      _fetch: emptyServer,
       mode: () => "mmu",
       ninepRoot: {
         enabled: true,
@@ -935,6 +957,7 @@ describe("Phase 3a nix-wasm 9P root runtime sync and boot integration", () => {
     const meta = createMemoryMetaStore();
     const bridge = createInProcessWorkerBridge(() => Promise.resolve({ tree, meta }));
     const abi15Service = createKernelService({
+      _fetch: emptyServer,
       mode: () => "mmu",
       ninepRoot: {
         enabled: true,

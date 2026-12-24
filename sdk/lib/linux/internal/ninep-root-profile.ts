@@ -6,7 +6,10 @@
 // by a previous 9P root worker within the same page session).
 
 import { ENGINE_ABI } from "../../../../vendor/linux-wasm/runtime/index.ts";
-import { createNinePPortFs } from "../../../platform/vendors/unkernel/ninep-port-fs.ts";
+import {
+  createNinePPortFs,
+  type NinePPortFs,
+} from "../../../platform/vendors/unkernel/ninep-port-fs.ts";
 import type { BootMirrorManifest } from "./linux-store.ts";
 import type { NixWasmMode } from "./mode.ts";
 import { createNinePRootClient, type NinePRootClientOptions } from "./ninep-root-client.ts";
@@ -95,6 +98,51 @@ export async function readNinePRootProfile(
   } finally {
     await rootFs.close().catch(() => undefined);
     await nixFs.close().catch(() => undefined);
+    await session.dispose().catch(() => undefined);
+  }
+}
+
+/** The name of a store path in the store. */
+export function storeEntry(storePath: string): string {
+  return storePath.slice(storePath.lastIndexOf("/") + 1);
+}
+
+function isMissing(error: unknown): boolean {
+  return error instanceof Error && "code" in error && error.code === "ENOENT";
+}
+
+/** Whether a root starts a system of its own. One that cannot be read counts
+ *  as having one: it is left to its guest. */
+export async function hasSystemProfile(root: NinePPortFs): Promise<boolean> {
+  try {
+    await root.readlink(SYSTEM_LINK_PATH);
+    return true;
+  } catch (error) {
+    return !isMissing(error);
+  }
+}
+
+/** Whether this computer has a system for `mode`: one its root starts, or
+ *  `system` itself in the store. Fetches nothing. */
+export async function hasNinePRootSystem(
+  mode: NixWasmMode,
+  system: string,
+  options: NinePRootProfileOptions = {},
+): Promise<boolean> {
+  const startSession = options.startSession ?? startNinePRootSession;
+  const session = await startSession({ engine: mode, perArchStore: options.perArchStore });
+  const root = createNinePPortFs(session.rootChannel.port, { aname: "/", readOnly: true });
+  const store = createNinePPortFs(session.nixStoreChannel.port, { aname: "/", readOnly: true });
+  try {
+    if (await hasSystemProfile(root)) return true;
+    await store.getattr(`/${storeEntry(system)}`);
+    return true;
+  } catch (error) {
+    if (isMissing(error)) return false;
+    throw error;
+  } finally {
+    await root.close().catch(() => undefined);
+    await store.close().catch(() => undefined);
     await session.dispose().catch(() => undefined);
   }
 }

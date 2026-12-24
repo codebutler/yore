@@ -166,7 +166,8 @@ async function bluetoothd(options: { powered?: boolean; blocked?: boolean } = {}
   closes.push(() => {
     bluetooth.dispose();
   });
-  const settle = () => Bun.sleep(15);
+  // Several of its waits, one after the other, on a busy computer too.
+  const settle = () => Bun.sleep(60);
   await settle();
   const known = (id: string) => bluetooth.read()?.devices.find((each) => each.id === id);
   return {

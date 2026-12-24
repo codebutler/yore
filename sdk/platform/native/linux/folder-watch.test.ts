@@ -77,6 +77,7 @@ test("when the kernel lost count everything is looked at, and watched anew", asy
   });
   expect([...kernel.folders.values()]).toEqual([1, 2]);
   kernel.waiting.push({ folder: -1, mask: IN.overflow, name: "" });
+  for (let i = 0; i < 500 && !heard.length; i++) await Bun.sleep(10);
   await Bun.sleep(30);
   expect(heard).toEqual([["lost", null]]);
   expect([...kernel.folders.values()]).toEqual([3, 4]);
@@ -97,7 +98,9 @@ test.skipIf(process.platform !== "linux")(
     ends.push(() => {
       watch.close();
     });
-    const take = async () => {
+    /** What was heard, once there is as much as `least`, and a while after. */
+    const take = async (least = 1) => {
+      for (let i = 0; i < 500 && heard.size < least; i++) await Bun.sleep(10);
       await Bun.sleep(60);
       const names = [...heard].sort();
       heard.clear();
@@ -105,7 +108,7 @@ test.skipIf(process.platform !== "linux")(
     };
     const fd = openSync(join(root, "long.txt"), "w");
     writeSync(fd, "half");
-    expect(await take()).toEqual([]);
+    expect(await take(0)).toEqual([]);
     closeSync(fd);
     expect(await take()).toEqual(["long.txt"]);
     linkSync(join(root, "long.txt"), join(root, "other.txt"));
@@ -113,7 +116,7 @@ test.skipIf(process.platform !== "linux")(
     mkdirSync(join(elsewhere, "Trip/Day"), { recursive: true });
     writeFileSync(join(elsewhere, "Trip/Day/plan.txt"), "plan");
     renameSync(join(elsewhere, "Trip"), join(root, "Trip"));
-    expect(await take()).toEqual(["Trip", "Trip/Day", "Trip/Day/plan.txt"]);
+    expect(await take(3)).toEqual(["Trip", "Trip/Day", "Trip/Day/plan.txt"]);
     renameSync(join(root, "Trip"), join(root, "Tour"));
     await take();
     writeFileSync(join(root, "Tour/Day/more.txt"), "more");

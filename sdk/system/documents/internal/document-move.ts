@@ -1,7 +1,6 @@
 // Giving a document's file another name or folder. Another file that has the
 // name is never replaced unasked, and what is replaced goes to the Trash. The
 // dialogs are the caller's, so this is tested with none.
-import { isRespelled } from "../../../platform/respelled.ts";
 import type { AppVfs } from "../../files/internal/vfs-instance.ts";
 
 type MoveFiles = Pick<AppVfs, "move" | "moveToTrash" | "restoreFromTrash">;
@@ -23,8 +22,9 @@ export async function moveDocumentFile(
     await files.move(from, to, { acrossVolumes: true });
     return true;
   } catch (error) {
-    // (Under another spelling it may be the document itself: never replaced.)
-    if (codeOf(error) !== "EEXIST" || isRespelled(from, to)) throw error;
+    // (Where `to` may be the document itself under another spelling, it is not
+    // EEXIST: that is never replaced.)
+    if (codeOf(error) !== "EEXIST") throw error;
   }
   if (!(await confirmReplace(to))) return false;
   const trashed = await files.moveToTrash(to);

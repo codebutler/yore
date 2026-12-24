@@ -33,6 +33,7 @@ import {
   copyRealItem,
   modeOfCopy,
   modeOfMoved,
+  moveRealItem,
   openAsSeen,
   rewriteInPlace,
   temporaryFor,
@@ -162,6 +163,35 @@ for (const [name, renameNew] of [
       expect(await names()).toEqual(["a"]);
     });
   });
+
+describe("a folder of a server", () => {
+  const onServer = {
+    renameNew: bunRenameNew(),
+    volumeKind: () => Promise.resolve("server" as const),
+  };
+
+  test("an item is never renamed onto what may be itself", async () => {
+    await mkdir(at("Plans"));
+    await writeFile(at("Plans", "a"), "a");
+    // (The link stands for another spelling of the folder.)
+    await symlink("Plans", at("plans-too"));
+    const [from, to] = [at("plans-too", "a"), at("Plans", "a")];
+    for (const how of [{}, { overwrite: true }])
+      expect(await code(moveRealItem(from, to, how, onServer))).toBe("ENOTSUP");
+    expect(await names(at("Plans"))).toEqual(["a"]);
+    expect(await text(at("Plans", "a"))).toBe("a");
+  });
+
+  test("another item is replaced when it is told to, and only then", async () => {
+    await writeFile(at("Strasse"), "new");
+    await writeFile(at("Straße"), "old");
+    if ((await names()).length < 2) return; // (a Mac's disk takes them for one)
+    expect(await code(moveRealItem(at("Strasse"), at("Straße"), {}, onServer))).toBe("EEXIST");
+    await moveRealItem(at("Strasse"), at("Straße"), { overwrite: true }, onServer);
+    expect(await names()).toEqual(["Straße"]);
+    expect(await text(at("Straße"))).toBe("new");
+  });
+});
 
 describe("move to another volume", () => {
   const across: RealMoveOptions = { acrossVolumes: true };

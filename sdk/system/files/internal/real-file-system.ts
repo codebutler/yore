@@ -894,8 +894,10 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
         if (record?.fields) records.put({ ...record, fields: null });
         return true;
       } catch (error) {
-        if (errorCode(error) !== "ENOTSUP") throw error;
-        noAttributes.add(stat.device);
+        // (A copy has the permissions of its original, which may allow none.)
+        const isShut = held && ["EACCES", "EPERM"].includes(String(errorCode(error)));
+        if (errorCode(error) === "ENOTSUP") noAttributes.add(stat.device);
+        else if (!isShut) throw error;
       }
     }
     store.put(
@@ -2410,17 +2412,25 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
 
   /** Gives the copies at `to` the originals' Yore-only fields, and what has the
    *  name of one by then none. While they are `held`: the folder they are in may
-   *  have another name as soon as they are not. */
+   *  have another name as soon as they are not. The copy is made: one that
+   *  takes no fields is no failure of it, nor of the others. */
   async function copyFields(from: string, to: string, held: CopiesHeld): Promise<void> {
     for (const [way, { made: copy }] of held.copies) {
       const [source, at] = [held.from + way, held.to + way];
-      const [info, copied] = [await ops.stat(source), await ops.stat(at)];
-      if (!info || !copied || inodeKey(own(copied)) !== inodeKey(copy)) continue;
-      const fields = await storedFields(from + way, info, source);
-      if (Object.keys(fields).length)
-        await storeFields(to + way, copied, fields as FileRecord, true, { ...held, at }).catch(
-          unlessGone,
-        );
+      try {
+        const [info, copied] = [await ops.stat(source), await ops.stat(at)];
+        if (!info || !copied || inodeKey(own(copied)) !== inodeKey(copy)) continue;
+        const fields = await storedFields(from + way, info, source);
+        // (Where both volumes keep attributes the copy has them already.)
+        if (
+          Object.keys(fields).length &&
+          !Object.keys(await storedFields(to + way, copied, at)).length
+        )
+          await storeFields(to + way, copied, fields as FileRecord, true, { ...held, at });
+      } catch (error) {
+        if (!foundAnother(error) && !isGone(error))
+          console.warn(`[real-files] ${to + way} has no icon or place of its original:`, error);
+      }
     }
   }
 

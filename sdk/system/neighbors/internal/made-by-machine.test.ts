@@ -85,16 +85,26 @@ async function desktop() {
       }),
     );
   };
-  return { files, vfs, history, has, styles, change, versions };
+  const restore = async (text: string) => {
+    const id = (await files.stat(LETTER))?.id ?? "";
+    for (const { vid } of await files.listVersionsById(id)) {
+      const blob = (await files.readVersionById(id, vid))?.snapshot.blob;
+      if (blob instanceof Blob && (await blob.text()) === text)
+        return files.restoreVersionById(id, vid);
+    }
+    throw new Error(`no version ${text}`);
+  };
+  const names = async () => (await files.list("/Home/Shared")).map(({ name }) => name ?? "").sort();
+  return { files, vfs, history, has, styles, change, versions, restore, names };
 }
 type Desktop = Awaited<ReturnType<typeof desktop>>;
 
 /** An old Mac at a file server that was just started. */
-function mac({ vfs }: Desktop) {
+function mac({ vfs }: Desktop, quietMs = 5000) {
   const host = new VolumeHost({
     vfs,
     volumes: volumeSpecs(["/Shared"], (p) => vfs.isWritablePath(p), "/Home"),
-    storeTimes: { quietMs: 5000 },
+    storeTimes: { quietMs },
   });
   cleanup.push(() => host.close());
   let id = 1;
@@ -109,8 +119,8 @@ function mac({ vfs }: Desktop) {
     const { status, r } = await call(OP.forkOpen, (w) => at(w).str(name).u8(rsrc).u16(3));
     return { status, fork: status === 0 ? r.u32() : 0 };
   };
-  const write = async (fork: number, text: string) =>
-    (await call(OP.forkWrite, (w) => w.u32(fork).u64(0).bytes(encode(text)))).status;
+  const write = async (fork: number, text: string, at = 0) =>
+    (await call(OP.forkWrite, (w) => w.u32(fork).u64(at).bytes(encode(text)))).status;
   const empty = async (fork: number) =>
     (await call(OP.forkSetLength, (w) => w.u32(fork).u64(0))).status;
   const close = async (fork: number) => (await call(OP.forkClose, (w) => w.u32(fork))).status;
@@ -135,12 +145,12 @@ function mac({ vfs }: Desktop) {
 }
 
 /** A Windows guest at one. */
-function windows({ vfs }: Desktop) {
+function windows({ vfs }: Desktop, quietMs = 5000) {
   const host = new ShareHost({
     vfs,
     shares: shareSpecs(["/Shared"], (p) => vfs.isWritablePath(p), "/Home"),
     isShared: () => true,
-    storeTimes: { quietMs: 5000 },
+    storeTimes: { quietMs },
   });
   cleanup.push(() => host.close());
   const open = (createDisposition: number, createOptions = 0) =>
@@ -164,13 +174,26 @@ function windows({ vfs }: Desktop) {
   };
 }
 
-async function refused(call: Promise<unknown>): Promise<void> {
+async function refused(
+  call: Promise<unknown>,
+  status: number = NTSTATUS.ACCESS_DENIED,
+): Promise<void> {
   const error = await call.then(
     () => null,
     (reason: unknown) => reason,
   );
   expect(error).toBeInstanceOf(SmbStatusError);
-  expect((error as SmbStatusError).status).toBe(NTSTATUS.ACCESS_DENIED);
+  expect((error as SmbStatusError).status).toBe(status);
+}
+
+const HALF = "x".repeat(6 * 1024 * 1024);
+const COPY = "Letter (incomplete)";
+async function until(check: () => Promise<boolean>): Promise<void> {
+  const end = Date.now() + 5000;
+  while (!(await check())) {
+    if (Date.now() > end) throw new Error("timed out waiting");
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
 }
 
 /** A desktop with a letter that a Mac saved before its server was restarted. */
@@ -229,6 +252,49 @@ describe("an old Mac", () => {
     expect(await now.write(fork, "today")).toBe(AFP.accessDenied);
     await now.close(fork);
     expect(await here.has()).toBe("mine now");
+  });
+
+  test("hears it at the close when the user changed the file meanwhile, and loses nothing", async () => {
+    const here = await withLetter();
+    const now = mac(here);
+    const { fork } = await now.open("Letter");
+    expect(await now.empty(fork)).toBe(0);
+    expect(await now.write(fork, "today")).toBe(0);
+    await here.change("mine now");
+    expect(await now.close(fork)).toBe(AFP.accessDenied);
+    expect(await here.has()).toBe("mine now");
+    expect(await here.has(`/Home/Shared/${COPY}`)).toBe("today");
+    expect(await here.styles(`/Home/Shared/${COPY}`)).toBe("plain");
+    // The copy is the user's.
+    expect(await mac(here).save(COPY, "more")).toBe(AFP.accessDenied);
+  });
+
+  test("may not once the user has restored an earlier version", async () => {
+    const here = await withLetter();
+    const now = mac(here);
+    expect(await now.save("Letter", "today")).toBe(0);
+    const { fork } = await now.open("Letter");
+    await here.restore("yesterday");
+    expect(await now.write(fork, "today again")).toBe(AFP.accessDenied);
+    await now.close(fork);
+    expect(await now.save("Letter", "today again")).toBe(AFP.accessDenied);
+    expect(await here.has()).toBe("yesterday");
+  });
+
+  test("leaves the old file whole when a save gets too long after a pause", async () => {
+    const here = await withLetter();
+    const now = mac(here, 30);
+    const { fork } = await now.open("Letter");
+    expect(await now.empty(fork)).toBe(0);
+    expect(await now.write(fork, HALF)).toBe(0);
+    await until(async () => (await here.files.stat(LETTER))?.size === HALF.length);
+    expect(await now.write(fork, HALF, HALF.length)).toBe(AFP.diskFull);
+    expect(await here.has()).toBe("yesterday");
+    expect(await now.close(fork)).toBe(AFP.diskFull);
+    expect(await here.has()).toBe("yesterday");
+    expect(await here.names()).toEqual(["Letter"]);
+    // It is a machine's still.
+    expect(await now.save("Letter", "today")).toBe(0);
   });
 
   test("is refused before the first byte when the old text can't be kept", async () => {
@@ -292,6 +358,42 @@ describe("a Windows guest", () => {
     await refused(guest.host.write(handleId, 0, encode("today")));
     await refused(guest.save("today"));
     expect(await here.has()).toBe("mine now");
+  });
+
+  test("hears it at the close when the user changed the file meanwhile, and loses nothing", async () => {
+    const here = await withLetter();
+    const guest = windows(here);
+    const { handleId } = await guest.open(CREATE_DISP.OVERWRITE_IF);
+    await guest.host.write(handleId, 0, encode("today"));
+    await here.change("mine now");
+    await refused(guest.host.closeHandle(handleId));
+    expect(await here.has()).toBe("mine now");
+    expect(await here.has(`/Home/Shared/${COPY}`)).toBe("today");
+  });
+
+  test("leaves the old file whole when a save gets too long after a pause", async () => {
+    const here = await withLetter();
+    const guest = windows(here, 30);
+    const { handleId } = await guest.open(CREATE_DISP.OVERWRITE_IF);
+    await guest.host.write(handleId, 0, encode(HALF));
+    await until(async () => (await here.files.stat(LETTER))?.size === HALF.length);
+    await refused(guest.host.write(handleId, HALF.length, encode(HALF)), NTSTATUS.DISK_FULL);
+    expect(await here.has()).toBe("yesterday");
+    await refused(guest.host.closeHandle(handleId), NTSTATUS.DISK_FULL);
+    expect(await here.names()).toEqual(["Letter"]);
+    await guest.save("today");
+    expect(await here.has()).toBe("today");
+  });
+
+  test("changes nothing when it only sets the file's time", async () => {
+    const here = await withLetter();
+    const guest = windows(here);
+    const { handleId } = await guest.open(CREATE_DISP.OPEN);
+    await here.change("mine now");
+    await guest.host.setBasicInfo(handleId, 1000);
+    await guest.host.closeHandle(handleId);
+    expect(await here.has()).toBe("mine now");
+    expect(await here.names()).toEqual(["Letter"]);
   });
 
   test("is refused before anything is taken when the old text can't be kept", async () => {

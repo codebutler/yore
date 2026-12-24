@@ -315,10 +315,19 @@ export class ShareHost {
         removeBeside: (h) => this.#removeBeside(h),
         keepOld: async (h) => {
           const { entry, vfsPath } = await this.#validateHandle(h, true);
-          await this.#mayWrite(entry, vfsPath);
-          return (await this.#vfs.keepOld?.(h.vfsId ?? "")) ?? false;
+          return this.#keepOld(entry, vfsPath, h.held.isOlder);
+        },
+        isUsers: async (h) => {
+          const { entry, vfsPath } = await this.#validateHandle(h, true);
+          return !(await this.#isMachines(entry, vfsPath));
         },
         size: (h) => h.buffer?.length ?? 0,
+        copy: (h) => new Blob([h.buffer?.slice() ?? new Uint8Array(0)]),
+        replace: (h, bytes) => {
+          this.#bufferedBytes += bytes.length - (h.buffer?.length ?? 0);
+          h.buffer = bytes;
+          h.pendingMtimeMs = null;
+        },
         about: (h) => ({ id: h.vfsId, name: nameOf(h.vfsPath) }),
         isFull: (error) =>
           (error instanceof SmbStatusError ? error.status : mapVfsError(error)) ===
@@ -457,30 +466,10 @@ export class ShareHost {
     return (await this.#vfs.readFork?.(vfsPath, "rsrc")) ?? null;
   }
 
-  /** A guest may write to what guests made in this run, and to an older file that
-   *  a machine made and the user has not changed. */
-  async #mayWrite(entry: FileEntry, vfsPath: string): Promise<void> {
-    if (entry.id && this.#dropped.has(entry.id)) return;
-    if (!(await this.#isMachines(entry, vfsPath)))
-      throw new SmbStatusError(NTSTATUS.ACCESS_DENIED, `${vfsPath} is not the machines' any more`);
-  }
-
-  /** Keeps what an older file holds, before any of it is taken. */
-  async #keepBefore(entry: FileEntry, vfsPath: string): Promise<void> {
-    const size = (entry.size ?? 0) + ((await this.#rsrc(vfsPath))?.size ?? 0);
-    if (!staysInHistory(size) || !(await this.#vfs.keepOld?.(entry.id ?? "")))
-      throw new SmbStatusError(
-        NTSTATUS.ACCESS_DENIED,
-        `${vfsPath}: its old contents can't be kept`,
-      );
-  }
-
-  /** The guest begins to change a file. An older one has to be as a machine left
-   *  it, and what it holds has to be kept; or else the guest is refused. */
-  async #mayChange(h: OpenHandle, entry: FileEntry, vfsPath: string): Promise<void> {
-    if (h.held.dirty || (entry.id && this.#dropped.has(entry.id))) return;
-    await this.#mayWrite(entry, vfsPath);
-    if (h.held.hasOld) await this.#keepBefore(entry, vfsPath);
+  async #keepOld(entry: FileEntry, vfsPath: string, isOlder: boolean): Promise<boolean> {
+    const rsrc = isOlder ? await this.#rsrc(vfsPath) : null;
+    if (isOlder && !staysInHistory((entry.size ?? 0) + (rsrc?.size ?? 0))) return false;
+    return (await this.#vfs.keepOld?.(entry.id ?? "")) ?? false;
   }
 
   #statOf(share: ShareSpec, entry: FileEntry, bufferedSize?: number): SmbFileStat {
@@ -581,6 +570,7 @@ export class ShareHost {
         }
 
         const openForWrite = !isDir && mayWrite && writeIntent;
+        const held = new HeldFile((existing.entry.size ?? 0) > 0, !isDropped);
         let buffer: Uint8Array | null = null;
         let isEmptied = false;
         let createAction: number = CREATE_ACTION.OPENED;
@@ -590,8 +580,14 @@ export class ShareHost {
             disp === CREATE_DISP.OVERWRITE_IF ||
             disp === CREATE_DISP.SUPERSEDE
           ) {
-            if (!isDropped && existing.entry.size)
-              await this.#keepBefore(existing.entry, existing.vfsPath);
+            if (held.isOlder) {
+              if (held.hasOld && !(await this.#keepOld(existing.entry, existing.vfsPath, true)))
+                throw new SmbStatusError(
+                  NTSTATUS.ACCESS_DENIED,
+                  `${existing.vfsPath}: its old contents can't be kept`,
+                );
+              held.old = await this.#vfs.readBlob(existing.vfsPath);
+            }
             buffer = new Uint8Array(0);
             isEmptied = true;
             createAction =
@@ -620,7 +616,7 @@ export class ShareHost {
           write: openForWrite,
           blob: null,
           buffer,
-          held: new HeldFile((existing.entry.size ?? 0) > 0),
+          held,
           beside: null,
           session: null,
           pendingMtimeMs: null,
@@ -759,13 +755,12 @@ export class ShareHost {
       if (!Number.isSafeInteger(offset) || offset < 0) {
         throw new SmbStatusError(NTSTATUS.INVALID_PARAMETER, "invalid write offset");
       }
-      const { entry, vfsPath } = await this.#validateHandle(h);
+      await this.#validateHandle(h);
       const end = offset + data.length;
       if (end > MAX_FILE_BYTES) {
         throw new SmbStatusError(NTSTATUS.DISK_FULL, "file exceeds 64 MiB cap");
       }
-      await this.#mayChange(h, entry, vfsPath);
-      await this.#held.mustBeStored(h);
+      await this.#held.mayTake(h, offset, Math.max(end, h.buffer.length));
       if (end > h.buffer.length) {
         const grow = end - h.buffer.length;
         if (this.#bufferedBytes + grow > MAX_BUFFERED_BYTES) {
@@ -800,9 +795,8 @@ export class ShareHost {
       if (newSize > MAX_FILE_BYTES) {
         throw new SmbStatusError(NTSTATUS.DISK_FULL, "EOF exceeds cap");
       }
-      const { entry, vfsPath } = await this.#validateHandle(h);
-      await this.#mayChange(h, entry, vfsPath);
-      await this.#held.mustBeStored(h);
+      await this.#validateHandle(h);
+      await this.#held.mayTake(h, Math.min(newSize, h.buffer.length), newSize);
       const was = h.buffer.length;
       const delta = newSize - was;
       if (delta > 0 && this.#bufferedBytes + delta > MAX_BUFFERED_BYTES) {
@@ -996,7 +990,9 @@ export class ShareHost {
       }
       if (!h.write) return null;
       const isFinished = !abort && !this.#stopping;
-      if (isFinished && h.buffer && h.pendingMtimeMs !== null) h.held.dirty = true;
+      // A time goes with the bytes. Of an older file, only with new ones.
+      if (isFinished && h.buffer && h.pendingMtimeMs !== null && !h.held.isOlder)
+        h.held.dirty = true;
       await this.#held.end(h, isFinished);
       const entry = await this.#vfs.statById(h.vfsId).catch(() => null);
       return entry ? this.#statOf(h.share, entry) : null;
@@ -1012,11 +1008,10 @@ export class ShareHost {
 
   async #store(h: OpenHandle): Promise<void> {
     const { entry, vfsPath } = await this.#validateHandle(h, true);
-    await this.#mayWrite(entry, vfsPath);
     await this.#commit(h, h.vfsId ?? "", entry.name ?? nameOf(vfsPath), vfsPath);
   }
 
-  async #storeBeside(h: OpenHandle): Promise<void> {
+  async #storeBeside(h: OpenHandle): Promise<string> {
     const { entry, vfsPath } = await this.#validateHandle(h, true);
     if (!h.beside || !(await h.beside.isOurs())) {
       if (h.beside) this.#warn?.(`${h.beside.path} was moved or changed: it is left alone`);
@@ -1025,6 +1020,7 @@ export class ShareHost {
     }
     const { beside } = h;
     await beside.write(() => this.#commit(h, beside.id, nameOf(beside.path), beside.path));
+    return nameOf(beside.path);
   }
 
   async #makeBeside(share: ShareSpec, of: string, ofPath: string): Promise<BesideFile> {
@@ -1043,7 +1039,7 @@ export class ShareHost {
       creator: SMB_MADE,
     });
     if (!made.id) throw new SmbStatusError(NTSTATUS.ACCESS_DENIED, "created record has no id");
-    this.#warn?.(`${ofPath} could not keep its old contents: the new ones go into ${name}`);
+    this.#warn?.(`the new contents of ${ofPath} go into ${name}, not into the file itself`);
     return new BesideFile(this.#vfs, share.path, path, made.id, made);
   }
 

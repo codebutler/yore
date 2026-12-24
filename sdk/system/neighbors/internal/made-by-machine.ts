@@ -7,15 +7,14 @@
 // through a rename, a move and a restart, and it does not count
 //
 // - on a copy, which has an id of its own;
-// - once the user has changed the file: from then on it is the user's.
+// - once the user has changed the file: from then on it is the user's. Restoring
+//   a version is such a change, and takes the mark off (user-fs-core.ts).
 //
 // It says who may change the contents, no more: what was there before this run
 // of a server can't be deleted, renamed or moved from a machine.
 import type { FileEntry } from "../../files.ts";
-import { DEFAULT_BYTE_BUDGET } from "../../files/internal/versions-policy.ts";
+import { DEFAULT_BYTE_BUDGET, MADE_BY_MACHINE } from "../../files/internal/versions-policy.ts";
 import { sha256Hex } from "../../packages/internal/verify.ts";
-
-const MARK = "madeByMachine";
 
 /** What the machines had in a file when it was last stored: digests, "" for
  *  nothing. */
@@ -31,7 +30,7 @@ interface Bytes {
 }
 
 function markOf(entry: FileEntry | null): MachineContents | null {
-  const mark = entry?.[MARK];
+  const mark = entry?.[MADE_BY_MACHINE];
   if (typeof mark !== "object" || mark === null) return null;
   const { id, data, rsrc } = mark as Record<string, unknown>;
   return typeof id === "string" &&
@@ -55,7 +54,7 @@ export async function machineMark(
   bytes: Uint8Array,
 ): Promise<Record<string, unknown>> {
   const digest = bytes.length ? await sha256Hex(bytes) : "";
-  return { [MARK]: { ...NOTHING, ...markOf(before), id, [fork]: digest } };
+  return { [MADE_BY_MACHINE]: { ...NOTHING, ...markOf(before), id, [fork]: digest } };
 }
 
 /** Whether the file has a mark of its own: for a listing, which reads no files. */

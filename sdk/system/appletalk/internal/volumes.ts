@@ -535,11 +535,16 @@ export class VolumeHost {
         store: (fork) => this.#store(fork),
         storeBeside: (fork) => this.#storeBeside(fork),
         removeBeside: (fork) => this.#removeBeside(fork),
-        keepOld: async (fork) => {
+        keepOld: (fork) => this.#keepOld(fork),
+        isUsers: async (fork) => {
           await this.#mayStore(fork);
-          return this.#keepOld(fork);
+          return !(await this.#isMachines(fork.node));
         },
         size: (fork) => fork.buffer?.length ?? 0,
+        copy: (fork) => new Blob([fork.buffer?.slice() ?? new Uint8Array(0)]),
+        replace: (fork, bytes) => {
+          fork.buffer = bytes;
+        },
         about: ({ node }) => ({ id: node, name: node.path.slice(node.path.lastIndexOf("/") + 1) }),
         isFull: (error) => afpCodeOf(error) === AFP.diskFull,
         warn: this.#warn,
@@ -938,7 +943,8 @@ export class VolumeHost {
         const blob = rsrc
           ? ((await this.#vfs.readFork(node.path, "rsrc")) ?? new Blob([]))
           : await this.#vfs.readBlob(node.path);
-        const held = new HeldFile(blob.size > 0);
+        const isOlder = !this.#vfs.whole && !volume.dropped.has(node.cnid);
+        const held = new HeldFile(blob.size > 0, isOlder);
         const fork: Fork = { volume, node, rsrc, write, blob: null, buffer: null, held };
         if (write) {
           bounded(blob.size, this.#limits.fork, "fork");
@@ -1168,8 +1174,7 @@ export class VolumeHost {
         const data = r.rest();
         if (!fork.write || !fork.buffer) return fail(AFP.accessDenied, `${label} is read-only`);
         const end = bounded(offset + data.length, this.#limits.fork, "fork end");
-        await this.#mayChange(fork);
-        await this.#held.mustBeStored(fork);
+        await this.#held.mayTake(fork, offset, Math.max(end, fork.buffer.length));
         if (end > fork.buffer.length) this.#grow(fork, end);
         fork.buffer.set(data, offset);
         this.#held.wrote(fork);
@@ -1185,8 +1190,7 @@ export class VolumeHost {
       case OP.forkSetLength: {
         const length = bounded(r.u64(), this.#limits.fork, "fork length");
         if (!fork.write || !fork.buffer) return fail(AFP.accessDenied, `${label} is read-only`);
-        await this.#mayChange(fork);
-        await this.#held.mustBeStored(fork);
+        await this.#held.mayTake(fork, Math.min(length, fork.buffer.length), length);
         const was = fork.buffer.length;
         if (length > was) this.#grow(fork, length);
         else fork.buffer = fork.buffer.subarray(0, length);
@@ -1216,38 +1220,32 @@ export class VolumeHost {
     } finally {
       fork.buffer = null;
       fork.blob = null;
-      // What is beside the file is the user's from here on.
-      if (!isStored) this.#beside.delete(fork.node);
+      // What is beside the file is the user's from here on, once the file's
+      // other fork puts nothing there any more either.
+      const isDone = ![...this.#forks.values()].some(
+        ({ node, held }) => node === fork.node && held.isBeside,
+      );
+      if (!isStored && isDone) this.#beside.delete(fork.node);
     }
   }
 
   /** The use-time check of every op, before a fork's bytes go into the user's
    *  files: a record that was hidden, moved, deleted or replaced gets none.
    *  Only the sharing may have ended since, for they were taken before. */
-  async #mayStore(fork: Fork): Promise<void> {
-    await this.#validate(fork.volume, fork.node, true, true);
-    await this.#mayWrite(fork.volume, fork.node);
+  async #mayStore({ volume, node }: Fork): Promise<void> {
+    await this.#validate(volume, node, true, true);
+    // (Whose an older file is: `isUsers`.)
+    this.#mustOwn(volume, node, "write", true);
   }
 
   async #keepOld(fork: Fork): Promise<boolean> {
-    return (await this.#vfs.keepOld?.(idOf(fork.node))) ?? false;
-  }
-
-  /** The Mac begins to change a file. One that was there before this run has to
-   *  be as a machine left it, and what it holds has to be kept, before any of
-   *  it is taken; or else the Mac is refused, and hears of it at its save. */
-  async #mayChange(fork: Fork): Promise<void> {
-    const { volume, node, held } = fork;
-    if (this.#vfs.whole || volume.dropped.has(node.cnid) || held.dirty) return;
-    await this.#mayWrite(volume, node);
-    if (!held.hasOld) return;
-    const entry = await this.#vfs.statById(idOf(node));
-    if (
-      !entry ||
-      !staysInHistory(dataSize(entry) + rsrcSize(entry)) ||
-      !(await this.#keepOld(fork))
-    )
-      fail(AFP.accessDenied, `${node.path}: its old contents can't be kept`);
+    await this.#mayStore(fork);
+    const id = idOf(fork.node);
+    if (fork.held.isOlder) {
+      const entry = await this.#vfs.statById(id);
+      if (!entry || !staysInHistory(dataSize(entry) + rsrcSize(entry))) return false;
+    }
+    return (await this.#vfs.keepOld?.(id)) ?? false;
   }
 
   async #store(fork: Fork): Promise<void> {
@@ -1255,9 +1253,8 @@ export class VolumeHost {
     await this.#commit(fork, idOf(fork.node), fork.node.path);
   }
 
-  async #storeBeside(fork: Fork): Promise<void> {
-    // (Not #mayStore: that the user has changed the file may be why.)
-    await this.#validate(fork.volume, fork.node, true, true);
+  async #storeBeside(fork: Fork): Promise<string> {
+    await this.#mayStore(fork);
     const { node } = fork;
     let beside = this.#beside.get(node);
     if (!beside || !(await beside.isOurs())) {
@@ -1271,6 +1268,7 @@ export class VolumeHost {
           await this.#commitBeside(other, beside);
     }
     await this.#commitBeside(fork, beside);
+    return beside.path.slice(beside.path.lastIndexOf("/") + 1);
   }
 
   #commitBeside(fork: Fork, beside: BesideFile): Promise<void> {
@@ -1317,7 +1315,7 @@ export class VolumeHost {
         throw error;
       }
     volume.adjustUsed(blob?.size ?? 0);
-    this.#warn(`${node.path} could not keep its old contents: the new ones go into ${name}`);
+    this.#warn(`the new contents of ${node.path} go into ${name}, not into the file itself`);
     return beside;
   }
 

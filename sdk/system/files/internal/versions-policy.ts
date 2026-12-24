@@ -83,6 +83,11 @@ export function payloadSize(record: ContentRecord | null | undefined) {
   return n;
 }
 
+/** The record field for the mark of neighbors/internal/made-by-machine.ts. It
+ *  says whose the file is now, so a version does not bring it back: a file whose
+ *  user restored a version is the user's. */
+export const MADE_BY_MACHINE = "madeByMachine";
+
 // Default per-record budget for total version bytes — keeps a heavy
 // Paint session from drifting IDB upward unbounded.
 export const DEFAULT_BYTE_BUDGET = 20 * 1024 * 1024;

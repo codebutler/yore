@@ -100,6 +100,15 @@ If the old text can't be kept, the Mac is refused before the first byte. That
 includes files over 10 MB: the history has room for 20, so the second save would
 push out the first. Deleting and renaming stay as they were.
 
+Review found what the first version of this got wrong. A save that passed 10 MB
+after a pause was refused in the middle, and the first half stood in place of the
+old file. Now an older file changes only when the writing pauses or ends, and a
+save that gets too long takes itself back. The other fault was a success that
+wasn't one: when the user changed the file while the Mac was writing, the Mac's
+last bytes were dropped at the close. They go into a file beside it now, and the
+close fails. And a restored version used to bring the machine's mark back with
+it, so the Mac could write over what the user had just restored.
+
 ## What stays open
 
 - A long copy is stored whole every ten seconds, up to 64 MB each time.

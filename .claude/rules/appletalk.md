@@ -182,8 +182,12 @@ the Macs as disks of their own where the user lets others change them; without
   a restart (`neighbors/internal/made-by-machine.ts`, shared with SMB). Only the
   servers write its mark, with the bytes; the mark holds the record's id and
   digests, so a copy or a file the user changed has none that counts. The old
-  contents are kept in the history before the first byte is taken
-  (`#mayChange`), or the write is refused.
+  contents are kept in the history before the first byte is taken, or the write
+  is refused (`HeldWrites.mayTake`). A save goes into the file itself only when
+  the writing pauses or ends; one that passes 10 MB is refused and the old
+  contents are put back. Restoring a version takes the mark off. When the user
+  changes the file during a save, the machine's bytes go beside it and the next
+  write or the close fails.
 - **Mac metadata uses the desktop's existing fields**: `macType`,
   `macCreator`, `finderFlags`, `forks.rsrc`. Finder flags (Invisible
   included) live only in `finderFlags`; the VFS's own `hidden` is the host's

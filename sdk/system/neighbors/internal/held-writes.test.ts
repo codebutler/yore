@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { rejects } from "node:assert/strict";
 import { besideName, HeldFile, HeldWrites, type HeldNotice } from "./held-writes.ts";
 
 const TIMES = { quietMs: 40, latestMs: 120, retryMs: 40 };
@@ -18,8 +19,12 @@ interface Open {
 }
 
 /** One user's file, and a server that holds what is written to it. */
-function setup(old = "", options: { keeps?: boolean; times?: Partial<typeof TIMES> } = {}) {
+function setup(
+  old = "",
+  options: { keeps?: boolean; isOlder?: boolean; times?: Partial<typeof TIMES> } = {},
+) {
   const disk = { file: old, beside: null as string | null, kept: [] as string[], stores: 0 };
+  const user = { hasChanged: false };
   const problem = { now: null as Error | null, removing: null as Error | null };
   const notices: HeldNotice[] = [];
   let queue = Promise.resolve();
@@ -41,6 +46,7 @@ function setup(old = "", options: { keeps?: boolean; times?: Partial<typeof TIME
         disk.beside ??= "";
         check();
         disk.beside = open.text;
+        return "Letter (incomplete).txt";
       },
       removeBeside: async () => {
         await Promise.resolve();
@@ -53,7 +59,15 @@ function setup(old = "", options: { keeps?: boolean; times?: Partial<typeof TIME
         disk.kept.push(disk.file);
         return true;
       },
+      isUsers: async () => {
+        await Promise.resolve();
+        return user.hasChanged;
+      },
       size: (open) => open.text.length,
+      copy: (open) => new Blob([open.text]),
+      replace: (open, bytes) => {
+        open.text = new TextDecoder().decode(bytes);
+      },
       about: (open) => ({ id: open.name, name: open.name }),
       isFull: (error) => error instanceof Error && error.message === "full",
       warn: () => {},
@@ -61,11 +75,20 @@ function setup(old = "", options: { keeps?: boolean; times?: Partial<typeof TIME
     },
     { ...TIMES, ...options.times },
   );
-  const open: Open = { name: "Letter.txt", text: old, held: new HeldFile(old.length > 0) };
+  const open: Open = {
+    name: "Letter.txt",
+    text: old,
+    held: new HeldFile(old.length > 0, options.isOlder),
+  };
   const write = async (text: string) => {
-    await writes.mustBeStored(open);
+    await writes.mayTake(open, open.text.length, open.text.length + text.length);
     open.text += text;
     writes.wrote(open);
+  };
+  /** Begins to write it anew. */
+  const anew = async () => {
+    await writes.mayTake(open, 0, 0);
+    empty();
   };
   const empty = () => {
     const was = open.text.length;
@@ -75,7 +98,7 @@ function setup(old = "", options: { keeps?: boolean; times?: Partial<typeof TIME
   const quiet = () => until(() => !open.held.writing);
   /** Does `work` in the server's turn, as each call of the other computer. */
   const inTurn = (work: () => Promise<void>) => (queue = queue.then(work));
-  return { disk, problem, notices, writes, open, write, empty, quiet, inTurn };
+  return { disk, user, problem, notices, writes, open, write, anew, empty, quiet, inTurn };
 }
 
 describe("a file that stays open", () => {
@@ -273,5 +296,104 @@ describe("a file that can't be stored", () => {
     expect(t.notices).toEqual([
       { title: "Not Saved", text: "“Letter.txt” was not saved. Save it again on the machine." },
     ]);
+  });
+});
+
+describe("an older file that is saved to again", () => {
+  const HALF = "x".repeat(6 * 1024 * 1024);
+
+  test("stays as it was until the writing pauses", async () => {
+    const t = setup("yesterday", { isOlder: true, times: { quietMs: 500, latestMs: 60 } });
+    await t.anew();
+    for (let i = 0; i < 10; i++) {
+      await t.write("x");
+      await pause(20);
+    }
+    expect(t.disk.beside).not.toBeNull();
+    expect(t.disk.file).toBe("yesterday");
+    await t.quiet();
+    expect(t.disk).toMatchObject({ file: "x".repeat(10), beside: null });
+    expect(t.disk.kept).toContain("yesterday");
+    await t.writes.end(t.open, true);
+    expect(t.notices).toEqual([]);
+  });
+
+  test("stays as it was when the machine goes off in the middle", async () => {
+    const t = setup("yesterday", { isOlder: true });
+    await t.anew();
+    await t.write("tod");
+    await t.writes.end(t.open, false);
+    t.writes.tellCutShort();
+    expect(t.disk).toMatchObject({ file: "yesterday", beside: "tod" });
+    expect(t.notices).toHaveLength(1);
+  });
+
+  test("is whole again when the save gets too long, also after a pause", async () => {
+    const t = setup("yesterday", { isOlder: true });
+    await t.anew();
+    await t.write(HALF);
+    await t.quiet();
+    expect(t.disk.file).toBe(HALF);
+    await rejects(t.write(HALF), /ENOSPC/);
+    expect(t.disk).toMatchObject({ file: "yesterday", beside: null });
+    await rejects(t.write("x"), /ENOSPC/);
+    await rejects(t.writes.end(t.open, true), /ENOSPC/);
+    expect(t.disk).toMatchObject({ file: "yesterday", beside: null });
+    expect(t.notices).toEqual([
+      { title: "File Too Large", text: "“Letter.txt” was not saved. Save it under a new name." },
+    ]);
+  });
+
+  test("goes back to the save before, not to the first one", async () => {
+    const t = setup("yesterday", { isOlder: true });
+    await t.anew();
+    await t.write("morning");
+    await t.quiet();
+    await t.anew();
+    await t.write(HALF);
+    await t.quiet();
+    await rejects(t.write(HALF), /ENOSPC/);
+    expect(t.disk.file).toBe("morning");
+  });
+
+  test("puts the old contents back at the close when it could not before", async () => {
+    const t = setup("yesterday", { isOlder: true });
+    await t.anew();
+    await t.write(HALF);
+    await t.quiet();
+    t.problem.now = new Error("busy");
+    await rejects(t.write(HALF), /ENOSPC/);
+    t.problem.now = null;
+    await rejects(t.writes.end(t.open, true), /ENOSPC/);
+    expect(t.disk.file).toBe("yesterday");
+  });
+
+  test("is the user's once the user changes it: the close fails, the bytes are beside it", async () => {
+    const t = setup("yesterday", { isOlder: true });
+    await t.anew();
+    await t.write("today");
+    t.user.hasChanged = true;
+    t.disk.file = "mine";
+    await rejects(t.writes.end(t.open, true), /EACCES/);
+    expect(t.disk).toMatchObject({ file: "mine", beside: "today" });
+    expect(t.notices).toEqual([
+      {
+        title: "File Changed Here",
+        text: "What the machine saved is in “Letter (incomplete).txt”.",
+      },
+    ]);
+  });
+
+  test("and so does the next write, and what is beside it stays at the close", async () => {
+    const t = setup("yesterday", { isOlder: true });
+    await t.anew();
+    await t.write("today");
+    t.user.hasChanged = true;
+    t.disk.file = "mine";
+    await until(() => t.open.held.over !== null);
+    await rejects(t.write(" and more"), /EACCES/);
+    await rejects(t.writes.end(t.open, true), /EACCES/);
+    expect(t.disk).toMatchObject({ file: "mine", beside: "today" });
+    expect(t.notices).toHaveLength(1);
   });
 });

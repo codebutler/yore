@@ -161,7 +161,9 @@ file copied in from a Mac and back again is unchanged.
   stays its own to finish, rename or delete until the server stops.
 - **Saving again:** a Mac may save to a file that a Mac or a Windows guest made,
   also after a restart. The version before is in the file's Version History.
-  Once you change such a file yourself, it is yours and Macs can only read it.
+  Once you change such a file yourself, or restore a version of it, it is yours
+  and Macs can only read it. What a Mac was saving at that moment is in a file
+  beside it, "Letter (incomplete)".
   The same goes for a copy you make, for a file over 10 MB, and for files Macs
   saved with an earlier version of Yore.
 - **Names:** a Mac name is at most 31 characters of the Mac's own character

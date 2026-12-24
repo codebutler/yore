@@ -8,6 +8,7 @@ import { recordingWindowEnvironment } from "../../../gui/test-environment.ts";
 import {
   Box,
   Button,
+  Menu,
   openPopover,
   Select,
   Surface,
@@ -15,6 +16,7 @@ import {
   type Widget,
   Window,
 } from "../../../gui/toolkit.ts";
+import { closeAllMenus, openContextMenu } from "../../../gui/menu.ts";
 import { widgetKernel } from "../../../gui/internal/widget-kernel-access.ts";
 import { Z_LAYERS } from "../../../platform/z-bands.ts";
 import { askToAllow } from "./ask-to-allow.ts";
@@ -427,6 +429,20 @@ test("what a question opened itself lies over it, for as long as it is the one a
     const programs = hang(new Text("Press Connect"));
     for (const each of own) expect(layer(each)).toBeGreaterThan(z(win));
     expect(layer(programs)).toBeLessThan(z(win));
+
+    // A right-click's menu: over it only when it was opened inside it.
+    for (const [opener, over] of [
+      [inside, true],
+      [undefined, false],
+    ] as const) {
+      const at = roots.length;
+      const menu = new Menu().add(new Menu("Copy"));
+      openContextMenu(5, 5, menu, host.environment, opener);
+      await settle();
+      expect(layer(required(roots[at], "the menu")) > z(win)).toBe(over);
+      closeAllMenus(host.environment);
+      await settle();
+    }
 
     // Another dialog is in front: nothing of this question's lies over that.
     const form = new Window({ frame: { name: "Form", dialog: "alert" } });

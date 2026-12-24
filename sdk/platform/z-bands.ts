@@ -50,8 +50,8 @@ export const Z_LAYERS = Object.freeze({
   menu: 110000,
   /** The one question about permission that can be answered now: over all that
    *  a program can show, popovers and menus included, so that nothing covers
-   *  what it says (`PROGRAM_Z_MAX`). What it opened itself lies over it
-   *  (sdk/gui/internal/opened-by.ts). */
+   *  what it says (`PROGRAM_Z_MAX`). What it opened itself lies just over it,
+   *  under the screensaver (sdk/gui/internal/opened-by.ts). */
   asked: 112000,
   // The screensaver paints above whatever is open: a full-screen takeover
   // always wins.

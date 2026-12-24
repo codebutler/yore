@@ -18,15 +18,28 @@ const popups = new Map<WidgetNode, OpenPopup>();
 const asked = new WeakSet<WidgetNode>();
 
 /** Whether `node` is in the question that is asked now, or in a popup that
- *  leads back to it. */
+ *  leads back to it. A program names the opener, so the way may lead round in
+ *  a circle (a popover opened from its own content): it ends where it has been
+ *  before. */
 export function isInAsked(node: WidgetNode): boolean {
-  for (let at: WidgetNode | null | undefined = node; at; at = at.parent ?? popups.get(at)?.opener)
+  const passed = new Set<WidgetNode>();
+  let at: WidgetNode | null | undefined = node;
+  while (at && !passed.has(at)) {
     if (asked.has(at)) return true;
+    if (at.parent) at = at.parent;
+    else {
+      // Every circle goes through a popup: parents alone have an end.
+      passed.add(at);
+      at = popups.get(at)?.opener;
+    }
+  }
   return false;
 }
 
-/** The popups' own order, from the lowest of their bands up. */
-const overAsked = (z: number) => Z_LAYERS.asked + 10 + Math.max(0, z - Z_LAYERS.dialog);
+/** Over the question in the popups' own order, and still under the
+ *  screensaver. */
+const overAsked = (z: number) =>
+  Z_LAYERS.asked + (z >= Z_LAYERS.menu ? 30 : z >= Z_LAYERS.tooltip ? 20 : 10);
 
 function lay(popup: WidgetNode, { z }: OpenPopup): void {
   systemLayer(popup, isInAsked(popup) ? overAsked(z) : z);

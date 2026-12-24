@@ -205,8 +205,9 @@ export function openContextMenu(
   y: number,
   items: MenuItem[],
   environment: UiEnvironment,
+  opener?: WidgetNode,
 ): MenuHandle {
-  return openMenu({ x, y, items }, environment);
+  return openMenu({ x, y, items, ...(opener ? { opener } : {}) }, environment);
 }
 
 // ── Pure positioning (bun-testable, no DOM) ──

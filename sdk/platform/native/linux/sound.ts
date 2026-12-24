@@ -205,10 +205,17 @@ function followChanges(heard: (line: string) => void): () => void {
     });
   };
   start();
+  // It outlives a process that ends without stopping it, and a session does not
+  // end before the last of its programs has.
+  const end = () => {
+    child?.kill();
+  };
+  process.on("exit", end);
   return () => {
     stopped = true;
+    process.off("exit", end);
     if (timer) clearTimeout(timer);
-    child?.kill();
+    end();
   };
 }
 

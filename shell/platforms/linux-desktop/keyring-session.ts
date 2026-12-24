@@ -90,9 +90,14 @@ export async function serveKeyring(
 
   const ask = async (question: SecretQuestion, given: AbortSignal) => {
     const cancelled = new AbortController();
-    const release = session.keepPrivate(() => {
+    const letGo = session.keepPrivate(() => {
       cancelled.abort();
     });
+    // Never with what a listener is called with: letting go takes a promise of
+    // the question's leaving, and an event is none.
+    const release = () => {
+      letGo();
+    };
     // A dialog that is taken away never answers.
     given.addEventListener("abort", release, { once: true });
     if (given.aborted) release();

@@ -247,7 +247,9 @@ export function keepYoreFiles(ops: RealFileOperations, given: Given): KeptFiles 
     const [item = "", ...inside] = place.slice(trash.length + 1).split("/");
     const from = await given.cameFrom(`${trash}/${item}`);
     if (from === null) return null;
-    const at = [from, ...inside].join("/");
+    // By its real place, like every other: who wrote the record may have come
+    // through a link to the home folder.
+    const at = [await ops.placeOf(from, true), ...inside].join("/");
     return placeKind(all, at) ?? (whole ? placeHolds(all, at) : null);
   }
 
@@ -267,7 +269,7 @@ export function keepYoreFiles(ops: RealFileOperations, given: Given): KeptFiles 
         placeKind(all, place),
         whole ? placeHolds(all, place) : null,
         // The desktop may take out, or delete, whatever is there.
-        program === null ? null : await wasBefore(all, place, whole),
+        program === null && !give ? null : await wasBefore(all, place, whole),
       ];
       if (kinds.includes("kept") || (kinds.includes("records") && (give || program !== null)))
         throw notOpen(path);
@@ -461,8 +463,9 @@ export function keepYoreFiles(ops: RealFileOperations, given: Given): KeptFiles 
       const set = chosen.get(program) ?? new Set();
       chosen.set(program, set);
       for (const path of paths) {
-        const place = await ops.placeOf(path);
-        if (placeKind(await places(), place) === "hidden") set.add(folded(place));
+        const [all, place] = await Promise.all([places(), ops.placeOf(path)]);
+        const kind = placeKind(all, place) ?? (await wasBefore(all, place, false));
+        if (kind === "hidden") set.add(folded(place));
       }
     },
   };

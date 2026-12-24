@@ -1223,7 +1223,7 @@ test("rich history step identities survive undo and redo but not a replacement b
   try {
     await controller.open("original");
     const first = await controller.input({ type: "insert-text", text: "a" });
-    const second = await controller.input({ type: "insert-text", text: "b" });
+    const second = await controller.input({ type: "break", kind: "paragraph" });
     const ids = second.history.undo.map((step) => step.id);
     expect(ids.length).toBe(2);
     expect(new Set(ids).size).toBe(2);

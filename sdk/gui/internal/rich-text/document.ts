@@ -342,6 +342,21 @@ export function transactRichDocument(
   });
 }
 
+/** Makes the last two steps one, which keeps the first one's name: Undo goes
+ * back to before it, Redo to after the last. */
+export function joinRichDocumentSteps(state: RichDocumentState): RichDocumentState {
+  const first = state.undo.at(-2),
+    last = state.undo.at(-1);
+  if (!first || !last) return state;
+  return Object.freeze({
+    ...state,
+    undo: Object.freeze([
+      ...state.undo.slice(0, -2),
+      Object.freeze({ ...first, after: last.after }),
+    ]),
+  });
+}
+
 /** Selection movement is not a document edit and never destroys redo. */
 export function selectRichDocument(
   state: RichDocumentState,

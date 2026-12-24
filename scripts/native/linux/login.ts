@@ -171,9 +171,7 @@ export async function runLinuxLogin(options: LinuxLoginOptions): Promise<Greeter
         stops.push(bindPreferences(surface.preferences));
         stops.push(bindFontsReady(() => surface.environment.services.fonts.ready(["ui", "mono"])));
         stops.push(installDesktopEnvironment(surface.environment));
-        stops.push(
-          installLoginScreens(surface.environment.services.geometry, options.display),
-        );
+        stops.push(installLoginScreens(surface.environment.services.geometry, options.display));
         const windows = createDesktopWindowSystem(surface.environment.services.scheduler);
         stops.push(() => {
           windows.dispose();

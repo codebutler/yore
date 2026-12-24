@@ -774,11 +774,20 @@ export function createPageDriver(entry: PageEntry, initial?: PageFile): PageDriv
   };
   entry.collabRead = () => surface.getHtml();
   entry.collabCheckpointDocument = async () => {
-    const { html, tree, at, selection } = await surface.checkpointState();
-    return { source: html, tree, at, selection };
+    const { html, tree, at, selection, step } = await surface.checkpointState();
+    return { source: html, tree, at, selection, ...(step ? { step } : {}) };
   };
   entry.collabAdmit = (content) => admittedPage(content, documentPolicy);
   entry.collabWritten = (at) => writtenPage(at, documentPolicy);
+  let isShareUndoable = false;
+  entry.collabHistory = (owner) => {
+    isShareUndoable = owner !== null;
+    // The sharing ends after a window that closes.
+    if (retired) return;
+    surface.historyOwner(owner);
+    owner?.onChange(() => entry.history?.changed?.());
+    entry.history?.changed?.();
+  };
   entry.collabReceive = async (content, over) => {
     let html: string | null;
     try {
@@ -822,7 +831,10 @@ export function createPageDriver(entry: PageEntry, initial?: PageFile): PageDriv
     entry.history = surface.history()
       ? pageEditorHistory(
           surface,
-          () => !entry.shareMod?.isSharing(entry),
+          () =>
+            isShareUndoable
+              ? surface.isEditable()
+              : !entry.isPeer && !entry.shareMod?.isSharing(entry),
           (error) => {
             console.error("[page] history failed:", error);
             notify("Could not apply document history.", { title: "Page", timeout: 5000 });

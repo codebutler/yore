@@ -314,6 +314,7 @@ test("embed failures retain the mounted owner and original error through reentra
     collabReceive: () => Promise.reject(new Error("uninitialized receiver")),
     collabAdmit: () => EMPTY_PAGE,
     collabWritten: ({ source }) => ({ html: source }),
+    collabHistory: () => {},
   };
   // Supply the semantic editor-query port; the real controller and event
   // dispatch still run, while no rendering engine is needed for an empty peer.

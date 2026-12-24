@@ -122,6 +122,7 @@ function newEntry(path: string | null | undefined, win: PageWin, view: PageViewH
     collabReceive: () => promiseFrom(notReady),
     collabAdmit: notReady,
     collabWritten: notReady,
+    collabHistory: notReady,
   };
 }
 
@@ -374,6 +375,7 @@ export function create() {
     entryRef = entry;
     await attachDriver(entry);
     if (isRetired() || win.isClosed()) return;
+    setWindowHistory(win, entry.history);
     const peerJoining = (async () => {
       const mod = await shareModule();
       if (isRetired() || entry.win.isClosed()) return;

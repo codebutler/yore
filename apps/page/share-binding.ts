@@ -1,6 +1,8 @@
 import { Y } from "../../vendor/yjs/yjs.mjs";
 import type {
   RichTextChange,
+  RichTextHistoryOwner,
+  RichTextHistoryStep,
   RichTextTreeNode,
   RichTextTreeSelection,
 } from "../../sdk/gui/rich-text-codec.ts";
@@ -32,6 +34,8 @@ export interface PageCheckpoint {
    *  one the editor takes whole pages only. */
   readonly at?: number;
   readonly selection?: RichTextTreeSelection;
+  /** The step the last edit here is in: letters typed in one go have the same. */
+  readonly step?: RichTextHistoryStep;
 }
 
 // Structural slice of PageEntry (apps/page/driver.ts) this binding
@@ -48,6 +52,9 @@ export interface PageShareEntry {
   collabAdmit: (content: PageContent) => RichTextTreeNode;
   /** What is held, as older Yore writes it. */
   collabWritten: (at: PageCheckpoint) => PageReceipt;
+  /** Has `owner` do Undo and Redo while the page is shared, and gives the
+   *  History panel its steps; null gives them back to the editor. */
+  collabHistory: (owner: RichTextHistoryOwner | null) => void;
 }
 
 /** The form a page is shared in: what is sent of what the editor holds, and what

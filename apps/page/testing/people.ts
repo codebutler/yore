@@ -9,6 +9,7 @@ import {
   richInnerHtml,
   richTextDocumentPolicy,
   type RichTextEdit,
+  type RichTextHistoryOwner,
   type RichTextTreeNode,
 } from "../../../sdk/gui/rich-text-codec.ts";
 import { Y } from "../../../vendor/yjs/yjs.mjs";
@@ -37,6 +38,8 @@ export class HeadlessPage implements PageShareEntry {
   isRefusing = false;
   /** How often it refused. */
   refused = 0;
+  /** Who does Undo and Redo while the page is shared. */
+  historyOwner: RichTextHistoryOwner | null = null;
 
   constructor(html: string) {
     this.tree = pageOf(html);
@@ -88,6 +91,9 @@ export class HeadlessPage implements PageShareEntry {
   };
   collabAdmit = (content: PageContent): RichTextTreeNode => admittedPage(content, policy);
   collabWritten = (at: PageCheckpoint) => writtenPage(at, policy);
+  collabHistory = (owner: RichTextHistoryOwner | null): void => {
+    this.historyOwner = owner;
+  };
 }
 
 /** Joins shared documents. What one says waits until it is delivered. */

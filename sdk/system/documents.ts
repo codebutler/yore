@@ -1055,7 +1055,14 @@ async function doSave(win: DocWin, documentCfg: DocumentCfg): Promise<boolean> {
   const id = policyDocumentId(windowSystem(win));
   const path = await currentPath(win, documentVfs(documentCfg));
   if (!id || !path || !isDraftPath(documentCfg, path)) return false;
-  const next = await promptDialog("Name:", { parent: win, title: "Save", okLabel: "Save" });
+  // One made from a file (Page, of a text file) has that file's name.
+  const name = path.slice(path.lastIndexOf("/") + 1);
+  const next = await promptDialog("Name:", {
+    parent: win,
+    title: "Save",
+    okLabel: "Save",
+    defaultValue: /^Draft( \d+)?$/.test(name) ? "" : name,
+  });
   if (next == null) return false;
   const trimmed = next.trim();
   if (!trimmed) return false;

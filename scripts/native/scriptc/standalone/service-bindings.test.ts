@@ -180,12 +180,19 @@ test("the emitted main.ts imports just the bindings the app reaches", async () =
       .sort((a, b) => a.localeCompare(b));
   const folder = mkdtempSync(join(tmpdir(), "yore-entry-bindings-"));
   try {
-    const entry = async (id: string, bun: boolean) => {
+    const written = async (id: string) => {
       mkdirSync(join(folder, id), { recursive: true });
-      return imports(
-        await mainEntrySource(await writeAppPackage(id, join(folder, id, "package.ts")), { bun }),
-      );
+      return writeAppPackage(id, join(folder, id, "package.ts"));
     };
+    // Both builds make their main.ts from the one package.
+    const packages = {
+      glyphs: await written("glyphs"),
+      text: await written("text"),
+      calc: await written("calc"),
+      viewer: await written("viewer"),
+    };
+    const entry = async (id: keyof typeof packages, bun: boolean) =>
+      imports(await mainEntrySource(packages[id], { bun }));
     for (const bun of [false, true]) {
       const glyphs = await entry("glyphs", bun);
       expect(glyphs).toContain("clipboard.ts");

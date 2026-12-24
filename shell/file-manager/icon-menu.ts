@@ -331,7 +331,7 @@ export async function openIconMenu(
           // (trailing slot) so plugin actions read as distinct from the
           // shell's own left-icon verbs (Open, Quick Look, …).
           .trailingIcon(a.icon ?? null)
-          .onClick(() => runFileAction(a.appId, a.id, entry)),
+          .onClick(() => runFileAction(a.appId, a.id, entry, parent)),
       );
 
   // Ask the owning backend whether this inode supports version history.
@@ -351,7 +351,7 @@ export async function openIconMenu(
     isWrenScript(entry) && !inTrash
       ? new Menu("Run").onClick(() => {
           return import("../../sdk/wren/droplets.ts").then(({ runWrenEntry }) =>
-            runWrenEntry(entry),
+            runWrenEntry(entry, parent),
           );
         })
       : null;

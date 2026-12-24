@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir, uptime } from "node:os";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { busPeer, processStart } from "./bus-peer.ts";
 import type { DBusConnection } from "./dbus/connection.ts";
@@ -43,6 +43,8 @@ test("a file that is gone, and a process that is, vouch for nothing", async () =
 });
 
 test("a process tells when it started", () => {
-  const booted = Date.now() - uptime() * 1000;
-  expect(Math.abs(processStart("7@4200") - booted - 42_000)).toBeLessThan(1000);
+  writeFileSync(join(proc, "uptime"), "100.25 350.00\n");
+  // 42 seconds after a start that was 100.25 seconds ago.
+  expect(processStart("7@4200", proc, 1_000_000)).toBe(941_750);
+  expect(processStart("7@4200", join(proc, "none"))).toBe(0);
 });

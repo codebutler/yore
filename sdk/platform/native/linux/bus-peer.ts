@@ -4,8 +4,8 @@
 // It holds against another program, not against one of the same user that goes
 // to lengths: that may start the real file with code of its own in it, or
 // trace it.
+import { readFileSync } from "node:fs";
 import { readFile, readlink, stat } from "node:fs/promises";
-import { uptime } from "node:os";
 import type { DBusConnection } from "./dbus/connection.ts";
 import { senderPid } from "./desktop-bus.ts";
 
@@ -25,11 +25,18 @@ async function startOf(pid: number, proc: string): Promise<string> {
   return line.slice(line.lastIndexOf(")") + 2).split(" ")[19] ?? "";
 }
 
-/** When a peer's `process` started, in milliseconds since 1970. */
-export function processStart(process: string): number {
+/** When a peer's `process` started, in milliseconds since 1970; 0 when the
+ *  kernel does not tell how long it runs. */
+export function processStart(process: string, proc = "/proc", now = Date.now()): number {
   // The kernel shows a hundred ticks a second, whatever it counts itself.
   const sinceBoot = Number(process.split("@")[1]) * 10;
-  return Date.now() - uptime() * 1000 + sinceBoot;
+  try {
+    // Not os.uptime(): that is rounded up to whole seconds.
+    const [uptime] = readFileSync(`${proc}/uptime`, "utf8").split(" ");
+    return Math.round(now - Number(uptime) * 1000 + sinceBoot);
+  } catch {
+    return 0;
+  }
 }
 
 /** Null for one that is gone. */

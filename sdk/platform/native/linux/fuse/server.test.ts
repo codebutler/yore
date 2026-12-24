@@ -17,7 +17,12 @@ const [LOOKUP, FORGET, GETATTR, SETATTR, OPEN, READ, WRITE, RELEASE, FLUSH] = [
 const [INIT, OPENDIR, READDIR, CREATE, RENAME] = [26, 27, 28, 35, 12];
 const [MKDIR, UNLINK, POLL] = [9, 10, 40];
 
-function setup(files: Record<string, Uint8Array | null> = {}) {
+function setup(
+  files: Record<string, Uint8Array | null> = {},
+  other: Partial<
+    Pick<FuseVolume, "create"> & Pick<Parameters<typeof createFuseServer>[1], "unsent">
+  > = {},
+) {
   const volume: FuseVolume = {
     longest: 1000,
     stat: (path) => {
@@ -51,6 +56,7 @@ function setup(files: Record<string, Uint8Array | null> = {}) {
       if (bytes[0] === 0xff) throw new YoreError(path, "EOFFLINE");
       files[path] = bytes;
     },
+    ...(other.create && { create: other.create }),
   };
   const answers: Uint8Array[] = [];
   /** What a program has open still. */
@@ -64,6 +70,7 @@ function setup(files: Record<string, Uint8Array | null> = {}) {
     async unsent(path, file) {
       unsent.push(`${path} ${String((await file.read(0, 100)).length)}`);
     },
+    ...(other.unsent && { unsent: other.unsent }),
     scratch,
   });
   let unique = 7n;
@@ -337,6 +344,33 @@ test("a hidden file whose close was answered already is saved before the end, or
   await server.finish(1000);
   expect(text.decode(files["/.env"] ?? undefined)).toBe("key");
   expect(unsent).toEqual(["/.refused 2"]);
+});
+
+test("a file that is refused while it is handed back already comes back whole", async () => {
+  let refuse = (_error: Error) => {};
+  const kept: string[] = [];
+  const { get, server } = setup(
+    { "/": null },
+    {
+      create: () =>
+        new Promise<never>((_, reject) => {
+          refuse = reject;
+        }),
+      async unsent(_path, file) {
+        const first = await file.read(0, 2);
+        refuse(new YoreError("gone", "EOFFLINE"));
+        await new Promise((done) => setTimeout(done, 20));
+        kept.push(text.decode(first) + text.decode(await file.read(2, 9)));
+      },
+    },
+  );
+  const made = await get(CREATE, 1n, body(1, 0o644, 0, 0, utf8.encode(".env\0")));
+  const node = made.view.getBigUint64(0, true);
+  const handle = handleOf(made);
+  await get(WRITE, node, write(handle, 0n, utf8.encode("secret")));
+  expect((await get(FLUSH, node, close(handle))).error).toBe(0);
+  await server.finish(10);
+  expect(kept).toEqual(["secret"]);
 });
 
 test("whoever only reads a new file does not end it", async () => {

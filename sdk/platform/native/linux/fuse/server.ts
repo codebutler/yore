@@ -62,6 +62,8 @@ interface Draft extends WrittenFile {
   saved: Promise<void> | null;
   /** Whether its close was answered before it was saved. */
   owed: boolean;
+  /** Its way back to whoever wrote it, once it could not be saved. */
+  back: Promise<void> | null;
   /** How many have it open, and how many of them to write it. */
   users: number;
   writers: number;
@@ -253,6 +255,8 @@ export function createFuseServer(
       throw error;
     } finally {
       drafts.delete(draft.path);
+      // It may be on its way back since the end came.
+      await draft.back;
       await draft.file.close();
     }
   }
@@ -270,15 +274,12 @@ export function createFuseServer(
 
   /** Its writer was told that all is well, and it is not. */
   async function handBack(draft: Draft, error: unknown): Promise<void> {
-    if (!draft.owed) return;
-    draft.owed = false;
     // Of a write that failed the program was told.
-    if (draft.spoilt) return;
-    try {
-      await options.unsent(draft.path, draft, error);
-    } catch (failure) {
-      console.error("[fuse] a file is lost:", draft.path, failure);
-    }
+    if (draft.owed && !draft.spoilt)
+      draft.back ??= options.unsent(draft.path, draft, error).catch((failure: unknown) => {
+        console.error("[fuse] a file is lost:", draft.path, failure);
+      });
+    await draft.back;
   }
 
   /** Gives a new file its real name, and saves it under that. */
@@ -406,6 +407,7 @@ export function createFuseServer(
           read: (at, count) => readFrom(file, at, Math.max(0, Math.min(count, draft.length - at))),
           saved: null,
           owed: false,
+          back: null,
           users: 0,
           writers: 0,
           spoilt: null,

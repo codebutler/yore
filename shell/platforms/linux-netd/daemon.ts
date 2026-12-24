@@ -4,8 +4,9 @@
 // `$XDG_RUNTIME_DIR/yore/neighbors`. It has no window; Settings reads and
 // switches it over the session bus.
 import { mkdirSync } from "node:fs";
-import { mkdir, open, unlink } from "node:fs/promises";
+import { mkdir, open, rename, unlink } from "node:fs/promises";
 import { spawnSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { basename, join, parse } from "node:path";
 import {
   connectDBus,
@@ -99,21 +100,27 @@ async function openNew(folder: string, name: string) {
 /** Copies `file` into `folder` as `name`, or as the next free name like it; the
  *  path it got. */
 export async function keepIn(folder: string, name: string, file: WrittenFile): Promise<string> {
-  const { path, out } = await openNew(folder, name);
+  // Hidden until it is whole: this may be the last this process does.
+  const part = await openNew(folder, `.yore-part-${randomUUID()}`);
   try {
-    for (let at = 0; at < file.length; ) {
-      const bytes = await file.read(at, 1024 * 1024);
-      if (!bytes.length) throw new Error("it ended early");
-      await writeAll(out, bytes, at);
-      at += bytes.length;
+    try {
+      for (let at = 0; at < file.length; ) {
+        const bytes = await file.read(at, 1024 * 1024);
+        if (!bytes.length) throw new Error("it ended early");
+        await writeAll(part.out, bytes, at);
+        at += bytes.length;
+      }
+    } finally {
+      await part.out.close();
     }
-  } catch (error) {
-    await unlink(path);
-    throw error;
-  } finally {
+    const { path, out } = await openNew(folder, name);
     await out.close();
+    await rename(part.path, path);
+    return path;
+  } catch (error) {
+    await unlink(part.path);
+    throw error;
   }
-  return path;
 }
 
 const files: NeighborFiles = {

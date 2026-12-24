@@ -325,10 +325,14 @@ export async function openDocumentFile(
     flush: write,
     async close() {
       try {
-        await write();
+        // What the others changed until now is written too.
+        if (sharing.session()) await sharing.detach();
       } finally {
-        stop();
-        await sharing.detach();
+        try {
+          await write();
+        } finally {
+          stop();
+        }
       }
     },
   };

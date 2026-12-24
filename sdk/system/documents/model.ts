@@ -25,6 +25,8 @@ import {
 } from "../windows/internal/window-policy-state.ts";
 import { isSessionEnding } from "../windows/internal/session-end.ts";
 
+export { saveForQuit } from "./internal/last-save.ts";
+
 export type DocWin = Window;
 
 export interface ExporterCfg {
@@ -83,6 +85,11 @@ export interface DocumentCfg {
    *  it closes only when that succeeded or the user gave the edits up. Every
    *  app that writes its documents has one. */
   save?: (win: DocWin) => Promise<unknown> | undefined;
+  /** Ends the window's YoreLink session, if it is in one, and resolves once
+   *  what the others changed until then is in the window. A closing window runs
+   *  it right before its last `save`. Every app that shares its documents has
+   *  one. */
+  stopSharing?: (win: DocWin) => Promise<unknown> | undefined;
   /** The close is accepted and the document saved: the app ends what the
    *  window did besides. */
   beforeClose?: (win: DocWin, closing: DocumentClosing) => void | Promise<void>;

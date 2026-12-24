@@ -1231,7 +1231,7 @@ export function installWorkerServiceProxies(options: {
   const docOpenHandlers = new Map<number, (path: string) => unknown>();
   const docOpenByFn = new WeakMap<(path: string) => unknown, number>();
   type SaveDocument = NonNullable<DocumentCfg["save"]>;
-  const docSaveHandlers = new Map<number, SaveDocument>();
+  const docSaveHandlers = new Map<number, Pick<DocumentCfg, "save" | "stopSharing">>();
   const docSaveByFn = new WeakMap<SaveDocument, number>();
   type BeforeClose = NonNullable<DocumentCfg["beforeClose"]>;
   const docBeforeCloseHandlers = new Map<number, BeforeClose>();
@@ -1264,7 +1264,7 @@ export function installWorkerServiceProxies(options: {
       if (saveId === undefined) {
         saveId = ++nextDocCallbackId;
         docSaveByFn.set(cfg.save, saveId);
-        docSaveHandlers.set(saveId, cfg.save);
+        docSaveHandlers.set(saveId, cfg);
       }
     }
     let beforeCloseId: number | undefined;
@@ -2096,13 +2096,13 @@ export function installWorkerServiceProxies(options: {
     async handleDocumentCallback(callback) {
       switch (callback.type) {
         case "save": {
-          const save = docSaveHandlers.get(callback.callbackId);
+          const cfg = docSaveHandlers.get(callback.callbackId);
           const win = windowByRef(callback.window);
-          if (!save || !win) return undefined;
+          if (!cfg || !win) return undefined;
           // Judged here, where the app reports a failure: its word to the
           // desktop may still be on its way.
           try {
-            await lastSave(win, { save });
+            await lastSave(win, cfg);
           } catch (error) {
             // The desktop tells the user of this rejection. Noted here too, so
             // that the next save that succeeds takes it back there.

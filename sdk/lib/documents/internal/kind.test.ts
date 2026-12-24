@@ -774,6 +774,10 @@ describe("YoreLink", () => {
     const peerDoc = fixtureValue(peer.windows[0], "peer document window").doc;
     expect(peerDoc.value).toBe("draft one");
     expect(documentTitle(peerDoc.path)).toBe("Plan");
+    // The host's window leaves the session as it closes, before its last save.
+    const installed = fixtureValue(hostFake.installed[0], "installed host document");
+    await installed.cfg.stopSharing?.(hostWin);
+    expect(doc.sharing).toBe(false);
   });
 
   test("one session, one window: a second open of an invite brings its window forward", async () => {

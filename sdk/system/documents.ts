@@ -579,6 +579,9 @@ export function installDocumentWindow(
     get save() {
       return current().save;
     },
+    get stopSharing() {
+      return current().stopSharing;
+    },
     get beforeClose() {
       return current().beforeClose;
     },
@@ -1210,9 +1213,10 @@ async function mayCloseUnsaved(win: DocWin, documentCfg: DocumentCfg): Promise<b
 // user clicks X on a window whose current path is still inside the drafts
 // folder, ask first — Cancel aborts the close, Save… makes it a document,
 // Delete deletes the file; both go on with the normal hide. Every accepted
-// close awaits the document's last save, and stays when it fails, then the
-// app's optional beforeClose hook, before editor resources are released;
-// windows moved out of Drafts skip only the delete prompt/action.
+// close awaits the end of the document's sharing and its last save, and stays
+// when that save fails, then the app's optional beforeClose hook, before editor
+// resources are released; windows moved out of Drafts skip only the delete
+// prompt/action.
 export function installDocumentClose(
   win: SemanticWindow,
   documentCfg: DocumentCfg,

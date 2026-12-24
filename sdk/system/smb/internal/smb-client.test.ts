@@ -627,6 +627,49 @@ describe("Unified SMB Client <-> Server loopback", () => {
     }
   });
 
+  /** A client of `backend` that speaks SMB1. */
+  const smb1ClientOf = (backend: SmbServerBackend) =>
+    connectSmbClient({
+      host: "10.0.2.1",
+      serverName: "YORE",
+      credentials: { kind: "guest" },
+      connectTcp: (_host, port) => {
+        if (port !== 139) return Promise.reject(new Error("ECONNREFUSED"));
+        let stream: SmbByteStream | null = null;
+        const mux = new SmbConnectionMux({
+          directTcp: false,
+          backend,
+          connId: "loop-smb1",
+          send: (bytes) => {
+            queueMicrotask(() => {
+              stream?.onData?.(bytes);
+            });
+          },
+        });
+        stream = makeLoopbackPair(mux);
+        return Promise.resolve(stream);
+      },
+    });
+
+  test("the end of a file told as a DOS error is the end, and no other DOS error is", async () => {
+    const { backend } = makeTestBackend();
+    let says = 0x00260001; // ERRDOS, ERRhandleEOF
+    const client = await smb1ClientOf({
+      ...backend,
+      read: (handle, offset, length) =>
+        offset >= 14
+          ? Promise.reject(new SmbStatusError(says, "a DOS error"))
+          : backend.read(handle, offset, length),
+    });
+    const share = await client.connectShare("Shared");
+    expect(await share.readRange("Note.txt", 14, 10)).toHaveLength(0);
+    says = 0x001f0001; // ERRDOS, ERRgeneral
+    expect(await share.readRange("Note.txt", 14, 10).catch((e: unknown) => e)).toMatchObject({
+      status: says,
+    });
+    await client.close();
+  });
+
   test("an error in the middle of a file is not its end", async () => {
     const { backend, files } = makeTestBackend();
     const long = new Uint8Array(200_000).map((_, at) => at % 251);

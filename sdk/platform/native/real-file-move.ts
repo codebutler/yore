@@ -619,8 +619,9 @@ function copiedLink(text: string, folder: string, root: string): string {
 }
 
 /** Copies the item at `from` to `to`, a folder with all that is in it.
- *  `whole` carries owners, dates and Yore's attributes too, puts every byte on
- *  the disk, and refuses what changes meanwhile. A server's bytes are asked to
+ *  Yore's attributes go with each, before it gets its own permissions: a file
+ *  that may not be written to takes none. `whole` carries owners and dates too,
+ *  puts every byte on the disk, and refuses what changes meanwhile. A server's bytes are asked to
  *  be on its disk in any case: it may say only then that it did not take them.
  *  (On a disk here that takes ten times as long as the copy of a small file.)
  *  A folder at `to` itself is the user's alone until `openUp`: one that may not
@@ -638,12 +639,14 @@ async function copyItem(
 
   async function dress(was: Stats, path: string, at: string): Promise<void> {
     // Someone else's owner is the system's to give; the group may be the user's.
-    await chown(at, was.uid, was.gid).catch(async () => {
-      await chown(at, (await stat(at)).uid, was.gid).catch(() => undefined);
-    });
+    if (whole)
+      await chown(at, was.uid, was.gid).catch(async () => {
+        await chown(at, (await stat(at)).uid, was.gid).catch(() => undefined);
+      });
     if (tools.attributes)
       await copyYoreAttributes(tools.attributes, path, at).catch((error: unknown) => {
-        if (codeOf(error) !== "ENOTSUP") throw error;
+        // (A copy is one without them, too. What is moved would lose them.)
+        if (whole && codeOf(error) !== "ENOTSUP") throw error;
       });
   }
 
@@ -659,10 +662,8 @@ async function copyItem(
         withFolder(at, null, async (into, made) => {
           for (const name of await readdir(inside))
             items.push(await copy(join(inside, name), join(real, name), join(into, name)));
-          if (whole) {
-            await handleOnDisk(made).catch(() => undefined);
-            await dress(was, inside, into);
-          }
+          if (whole) await handleOnDisk(made).catch(() => undefined);
+          await dress(was, inside, into);
           if (at !== to) await openUp(made, was, whole);
         }),
       );
@@ -677,7 +678,7 @@ async function copyItem(
       }
       // (Writable meanwhile: attributes are refused on a file that is not.)
       await chmod(at, 0o600).catch(() => undefined);
-      if (whole) await dress(was, path, at);
+      await dress(was, path, at);
       const copy = await open(at, "r");
       try {
         // Another computer's folder may say only when a file is closed that it

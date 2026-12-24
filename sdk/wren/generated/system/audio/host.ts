@@ -89,6 +89,11 @@ export const membersSynth = (o: M.Synth): ClassImpl<typeof D.Synth> => {
           fire({ e: {} });
         });
       },
+      SongFailed: (fire) => {
+        o.onSongFailed((p0) => {
+          fire({ e: { reason: p0 } });
+        });
+      },
     },
   };
 };

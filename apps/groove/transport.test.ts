@@ -18,6 +18,10 @@ function fake() {
     closed: 0,
     starts: 0,
     stops: 0,
+    fail: (_reason: string) => {},
+    onSongFailed(handler: (reason: string) => void) {
+      this.fail = handler;
+    },
     playSong() {
       return fixturePromise(() => {
         this.starts++;
@@ -102,5 +106,19 @@ test("load failures are visible and can be retried", async () => {
   expect(transport.busy.get()).toBe(false);
   await transport.toggle();
   expect(transport.playing.get()).toBe(true);
+  transport.dispose();
+});
+
+test("a song that stops by itself says why, until the next Play", async () => {
+  const player = fake();
+  const editor = createEditor(blankSong(), () => {});
+  const transport = createTransport(editor, () => Promise.resolve(player));
+  await transport.toggle();
+  player.playing = false;
+  player.fail("No sound output.");
+  expect(transport.playing.get()).toBe(false);
+  expect(transport.message.get()).toBe("No sound output.");
+  await transport.toggle();
+  expect(transport.message.get()).toBe("");
   transport.dispose();
 });

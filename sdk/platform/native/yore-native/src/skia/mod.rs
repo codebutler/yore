@@ -7,6 +7,7 @@
 //! - `sdk/platform/native/webgl/skia-image.mm` (`webgl_image.rs`)
 
 pub mod gpu_time;
+pub mod input_queue;
 pub mod pad_wake;
 pub mod sdl;
 

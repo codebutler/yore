@@ -30,7 +30,6 @@ import { isInTrash } from "./trash-path.ts";
 import { filePanelHost } from "../../../platform/file-panels.ts";
 import {
   REAL_WRITE_TEMP_PREFIX,
-  type RealCopies,
   type RealFileHold,
   type RealFileOperations,
   type RealMoving,
@@ -66,6 +65,7 @@ import {
   isSeen,
   keepYoreFiles,
   ledTo,
+  type CopiesHeld,
   type KeptPlaces,
   type SeenItem,
 } from "./kept-files.ts";
@@ -477,6 +477,15 @@ const TURNS = 20;
 const foundAnother = (error: unknown): boolean =>
   error instanceof YoreError && error.code === "EBUSY";
 
+/** Whether there is nothing at the path any more, or no way there. */
+const isGone = (error: unknown): boolean =>
+  ["ENOENT", "ENOTDIR", "ELOOP"].includes(String(errorCode(error)));
+
+/** Lets a failure be that says that the item is not at its path any more. */
+const unlessGone = (error: unknown): void => {
+  if (!foundAnother(error) && !isGone(error)) throw error;
+};
+
 /** Runs `run` anew, from where it looks for its item, as often as it finds
  *  another there. */
 async function onItsItem<T>(run: () => Promise<T>): Promise<T> {
@@ -508,8 +517,7 @@ function atIdPath<T>(
         return await inOrder(order, other === null ? [path] : [path, other], () => run(path, did));
       } catch (error) {
         // (The way there may go between two looks at it, too.)
-        const code = errorCode(error);
-        const lost = code === "ENOENT" || code === "ENOTDIR" || code === "ELOOP";
+        const lost = isGone(error);
         if (done.size || !(foundAnother(error) || lost)) throw error;
         if (turn < TURNS) continue;
         throw lost ? error : new YoreError(`${path} is in another folder's place`, MOVED);
@@ -857,13 +865,17 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
 
   /** The Yore-only fields stored for the file at `path`: in its Yore
    *  attribute where the volume keeps them, else in its record. None when it
-   *  has none or they cannot be read. */
-  async function storedFields(path: string, stat: RealStat): Promise<Record<string, unknown>> {
+   *  has none or they cannot be read. `at`: another way to it. */
+  async function storedFields(
+    path: string,
+    stat: RealStat,
+    at = path,
+  ): Promise<Record<string, unknown>> {
     // A link takes no attribute: asking for one asks its target.
     if (stat.link) return allowedFields({ ...recordOf(path, own(stat))?.fields });
     if (attributes && useAttributes(stat.device)) {
       try {
-        const bytes = await attributes.get(path, STORED_FIELDS);
+        const bytes = await attributes.get(at, STORED_FIELDS);
         if (bytes) return parseFields(bytes);
       } catch (error) {
         if (errorCode(error) !== "ENOTSUP") return {};
@@ -877,12 +889,13 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
    *  those it has (null or undefined removes one): in its Yore attribute
    *  where the volume keeps them, else in its record. Any other failure is
    *  the caller's error; nothing is reported stored that was not. False when
-   *  `partial` holds none. */
+   *  `partial` holds none. `held`: the way to it while its place is held. */
   async function storeFields(
     path: string,
     stat: RealStat,
     partial: FileRecord,
     exact = false,
+    held: (Pick<CopiesHeld, "setAttribute"> & { readonly at: string }) | null = null,
   ): Promise<boolean> {
     const fields = Object.entries(partial).filter(
       ([key, value]) =>
@@ -890,7 +903,7 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
         (value === null || value === undefined || STORED_FIELD_TYPES[key]?.(value) === true),
     );
     if (!fields.length) return false;
-    const next = new Map(Object.entries(await storedFields(path, stat)));
+    const next = new Map(Object.entries(await storedFields(path, stat, held?.at)));
     for (const [key, value] of fields)
       if (value === null || value === undefined) next.delete(key);
       else next.set(key, value);
@@ -898,19 +911,18 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     const record = recordOf(path, itself);
     if (attributes && !stat.link && useAttributes(stat.device)) {
       try {
-        if (next.size)
-          await attributes.set(
-            path,
-            STORED_FIELDS,
-            new TextEncoder().encode(JSON.stringify(Object.fromEntries(next))),
-            { ...stat, exact },
-          );
+        const text = JSON.stringify(Object.fromEntries(next));
+        const value = new TextEncoder().encode(text);
+        if (held) await held.setAttribute(held.at, STORED_FIELDS, value);
+        else if (next.size) await attributes.set(path, STORED_FIELDS, value, { ...stat, exact });
         else await attributes.remove(path, STORED_FIELDS, { ...stat, exact });
         if (record?.fields) records.put({ ...record, fields: null });
         return true;
       } catch (error) {
-        if (errorCode(error) !== "ENOTSUP") throw error;
-        noAttributes.add(stat.device);
+        // (A copy has the permissions of its original, which may allow none.)
+        const isShut = held && ["EACCES", "EPERM"].includes(String(errorCode(error)));
+        if (errorCode(error) === "ENOTSUP") noAttributes.add(stat.device);
+        else if (!isShut) throw error;
       }
     }
     store.put(
@@ -2429,7 +2441,8 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
           rebased.set(id, { was: signatureOf(stat), now: signatureOf(after) });
         else changed.push(at);
         if (Object.keys(fields).length && !Object.keys(await storedFields(at, after)).length)
-          await storeFields(at, after, fields as FileRecord, true);
+          // (Where the volume keeps attributes the copy has them already.)
+          await storeFields(at, after, fields as FileRecord, true).catch(unlessGone);
         if (path !== from) notifyMove(path, at, id, after);
       }
     if (moved.link) {
@@ -2462,17 +2475,27 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     return entryFor(to, moved);
   }
 
-  /** Gives the `copies` at `to` the originals' Yore-only fields, and what has the
-   *  name of one by then none. */
-  async function copyFields(from: string, to: string, copies: RealCopies): Promise<void> {
-    for (const [way, { made: copy }] of copies) {
-      const [info, copied] = [await ops.stat(from + way), await ops.stat(to + way)];
-      if (!info || !copied || inodeKey(own(copied)) !== inodeKey(copy)) continue;
-      const fields = await storedFields(from + way, info);
-      if (Object.keys(fields).length)
-        await storeFields(to + way, copied, fields as FileRecord, true).catch((error: unknown) => {
-          if (!foundAnother(error)) throw error;
-        });
+  /** Gives the copies at `to` the originals' Yore-only fields, and what has the
+   *  name of one by then none. While they are `held`: the folder they are in may
+   *  have another name as soon as they are not. The copy is made: one that
+   *  takes no fields is no failure of it, nor of the others. */
+  async function copyFields(from: string, to: string, held: CopiesHeld): Promise<void> {
+    for (const [way, { made: copy }] of held.copies) {
+      const [source, at] = [held.from + way, held.to + way];
+      try {
+        const [info, copied] = [await ops.stat(source), await ops.stat(at)];
+        if (!info || !copied || inodeKey(own(copied)) !== inodeKey(copy)) continue;
+        const fields = await storedFields(from + way, info, source);
+        // (Where both volumes keep attributes the copy has them already.)
+        if (
+          Object.keys(fields).length &&
+          !Object.keys(await storedFields(to + way, copied, at)).length
+        )
+          await storeFields(to + way, copied, fields as FileRecord, true, { ...held, at });
+      } catch (error) {
+        if (!foundAnother(error) && !isGone(error))
+          console.warn(`[real-files] ${to + way} has no icon or place of its original:`, error);
+      }
     }
   }
 
@@ -2483,11 +2506,11 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     if (await ops.stat(to)) throw new YoreError(`EEXIST: ${to}`, "EEXIST");
     const info = itemId === undefined ? await ops.stat(from) : await documentAt(itemId, from);
     if (!info) throw notFound(from);
-    const { stat: copied, copies } = await ops.copy(from, to, {
+    const { stat: copied } = await ops.copy(from, to, {
       was: { ...own(info), exact: itemId !== undefined },
       into,
+      copied: (held) => copyFields(from, to, held),
     });
-    await copyFields(from, to, copies);
     track(idFor(copied, to), to, copied);
     const entry = await entryFor(to, copied);
     notify(to, { id: entry.id });

@@ -1,6 +1,11 @@
 // Portable audio operations. The selected native output owns PCM playback;
 // an explicitly bound graph host supplies the browser/graph-worker operations.
-import { audioHost, type PcmOutput } from "./audio-host.ts";
+import {
+  audioHost,
+  NoSoundOutputError,
+  SoundQueueFullError,
+  type PcmOutput,
+} from "./audio-host.ts";
 import { emitDesktopAudioPcm, hasDesktopAudioTapSubscribers } from "./desktop-audio-tap.ts";
 import {
   renderTone,
@@ -143,6 +148,11 @@ export function readWaveData(): Uint8Array | null {
       : null
     : (graph?.wave() ?? null);
 }
+/** Hears, once, that there is something to play on, after a sound found nothing.
+ *  The answer stops waiting. A browser always has its output. */
+export function whenSoundOutput(listener: () => void): () => void {
+  return audioHost()?.whenOutput(listener) ?? (() => {});
+}
 export function audioNow(): number {
   return audioHost()?.time ?? graph?.now() ?? 0;
 }
@@ -179,11 +189,20 @@ function lazyGraphOutput(stream: boolean, tap = true): PcmOutput {
     },
   };
 }
-function wrapTappedPcmOutput(target: PcmOutput): PcmOutput {
+/** What an engine plays on a native output. A computer may have none, or get one
+ *  later: a block that nothing can play is dropped, and so is one that comes
+ *  while the output still has all it holds. A closed output or a wrong format
+ *  still throws. */
+function nativePcmOutput(target: PcmOutput, tap = true): PcmOutput {
   return {
     play(sampleRate, channels) {
-      if (hasDesktopAudioTapSubscribers()) emitDesktopAudioPcm(sampleRate, channels);
-      target.play(sampleRate, channels);
+      if (tap && hasDesktopAudioTapSubscribers()) emitDesktopAudioPcm(sampleRate, channels);
+      try {
+        target.play(sampleRate, channels);
+      } catch (error) {
+        if (!(error instanceof NoSoundOutputError || error instanceof SoundQueueFullError))
+          throw error;
+      }
     },
     ...(target.queuedFrames ? { queuedFrames: () => target.queuedFrames?.() ?? 0 } : {}),
     close() {
@@ -193,18 +212,17 @@ function wrapTappedPcmOutput(target: PcmOutput): PcmOutput {
 }
 export function createPcmPlayer(): PcmOutput {
   const native = audioHost()?.createPlayer();
-  if (native) return hasDesktopAudioTapSubscribers() ? wrapTappedPcmOutput(native) : native;
-  return lazyGraphOutput(false);
+  return native ? nativePcmOutput(native) : lazyGraphOutput(false);
 }
 export function createPcmStream(): PcmStream {
   const native = audioHost()?.createPlayer();
-  if (native) return hasDesktopAudioTapSubscribers() ? wrapTappedPcmOutput(native) : native;
-  return lazyGraphOutput(true);
+  return native ? nativePcmOutput(native) : lazyGraphOutput(true);
 }
 /** A PCM stream that bypasses the desktop audio tap (used by Remote Desktop
  *  viewer playback so received remote audio never feeds back into a tap). */
 export function createUntappedPcmStream(): PcmStream {
-  return audioHost()?.createPlayer() ?? lazyGraphOutput(true, false);
+  const native = audioHost()?.createPlayer();
+  return native ? nativePcmOutput(native, false) : lazyGraphOutput(true, false);
 }
 export function createMixBus(): AudioMixBus {
   const selected = graph;

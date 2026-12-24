@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import {
+  chmod,
   mkdir,
   mkdtemp,
   readFile,
@@ -27,6 +28,7 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { createRealFileSystem } from "./real-file-system.ts";
 import { bunRealFileOperations } from "../../../platform/native/real-files.ts";
+import { withinFolders } from "../../../platform/native/open-folders.ts";
 import { createFileBlobs } from "../../../platform/native/real-file-blobs.ts";
 import { bunRealFileAttributes } from "../../../platform/native/real-file-attributes.ts";
 import type { RealFileHold, RealFileOperations, RealStat } from "../../../platform/real-files.ts";
@@ -1433,6 +1435,123 @@ function withAttributeOps(attributes: NonNullable<typeof yoreAttributes>): RealF
     const cleared = await withAttributes.stat(renamed);
     expect(cleared?.icon).toBeUndefined();
     expect(await attributes.list(renamed)).toEqual([]);
+  },
+);
+
+test("a copy keeps its fields though the folder it is in moves just as it ends", async () => {
+  // In an attribute where there are any, and in the records.
+  for (const attributes of new Set([yoreAttributes, null])) {
+    const real = bunRealFileOperations(scanInodePath(root), { attributes, within: withinFolders });
+    const documents = join(home, "Documents");
+    const [from, into, moved] = [
+      join(documents, "from"),
+      join(documents, "into"),
+      join(documents, "moved"),
+    ];
+    const files = createRealFileSystem({
+      ops: {
+        ...real,
+        homeDirectory: () => home,
+        async copy(source, target) {
+          const copies = await real.copy(source, target);
+          await rename(into, moved);
+          return copies;
+        },
+      },
+      appDataRoot: appData,
+      closed: { yore: [] },
+    });
+    await mkdir(join(from, "in it"), { recursive: true });
+    await mkdir(into);
+    const doc = join("in it", "doc.txt");
+    await files.write(join(from, doc), { type: "file", body: "text" });
+    await files.patch(join(from, doc), { icon: "px-note", x: 40 });
+    await files.patch(from, { icon: "px-folder" });
+
+    const copied = await files.copy(from, join(into, "copy"));
+    expect(copied.type).toBe("folder");
+    expect(await files.stat(join(moved, "copy"))).toMatchObject({ icon: "px-folder" });
+    expect(await files.stat(join(moved, "copy", doc))).toMatchObject({ icon: "px-note", x: 40 });
+    await rm(from, { recursive: true });
+    await rm(moved, { recursive: true });
+  }
+});
+
+test("the copy of a file that may not be written to keeps its fields, and so do the others", async () => {
+  const names = ["1", "2 locked", "3", "4 locked", "5"];
+  // Taken along with the copy, stored afterwards, and in the records.
+  const later = yoreAttributes && { ...yoreAttributes, list: () => Promise.resolve([]) };
+  for (const attributes of new Set([yoreAttributes, later, null])) {
+    const real = bunRealFileOperations(scanInodePath(root), { attributes, within: withinFolders });
+    const files = createRealFileSystem({
+      ops: { ...real, homeDirectory: () => home },
+      appDataRoot: appData,
+      closed: { yore: [] },
+    });
+    const [from, to] = [join(home, "Documents", "from"), join(home, "Documents", "to")];
+    await mkdir(from);
+    for (const name of names) {
+      await files.write(join(from, name), { type: "file", body: name });
+      await files.patch(join(from, name), { icon: "px-note", x: 40 });
+      if (name.endsWith("locked")) await chmod(join(from, name), 0o444);
+    }
+    await files.copy(from, to);
+    for (const name of names) {
+      expect(await files.stat(join(to, name))).toMatchObject({ icon: "px-note", x: 40 });
+      const isLocked = name.endsWith("locked");
+      expect(((await stat(join(to, name))).mode & 0o222) === 0).toBe(isLocked);
+    }
+    // One alone.
+    const alone = join(home, "Documents", "alone");
+    expect(await files.copy(join(from, "2 locked"), alone)).toMatchObject({ icon: "px-note" });
+    for (const path of [from, to, alone]) await rm(path, { recursive: true, force: true });
+  }
+});
+
+(yoreAttributes ? test : test.skip)(
+  "a copy that takes no fields is made all the same, and the others keep theirs",
+  async () => {
+    const attributes = yoreAttributes;
+    if (!attributes) return;
+    const documents = join(home, "Documents");
+    const [from, to] = [join(documents, "from"), join(documents, "to")];
+    const files = createRealFileSystem({
+      ops: {
+        ...bunRealFileOperations(scanInodePath(root), {
+          within: withinFolders,
+          attributes: {
+            ...attributes,
+            async set(path, name, value) {
+              const text = await readFile(path, "utf8").catch(() => "");
+              if (text === "full" && (await attributes.list(path)).length === 0 && isCopying)
+                throw Object.assign(new Error("ENOSPC"), { code: "ENOSPC" });
+              await attributes.set(path, name, value);
+            },
+          },
+        }),
+        homeDirectory: () => home,
+      },
+      appDataRoot: appData,
+      closed: { yore: [] },
+    });
+    let isCopying = false;
+    await mkdir(from);
+    for (const name of ["a", "full", "z"]) {
+      await files.write(join(from, name), { type: "file", body: name });
+      await files.patch(join(from, name), { icon: "px-note" });
+    }
+    const warned = spyOn(console, "warn").mockImplementation(() => undefined);
+    try {
+      isCopying = true;
+      expect(await files.copy(from, to)).toMatchObject({ type: "folder" });
+      expect(warned).toHaveBeenCalledTimes(1);
+    } finally {
+      warned.mockRestore();
+    }
+    expect((await files.stat(join(to, "full")))?.icon).not.toBe("px-note");
+    expect(await readFile(join(to, "full"), "utf8")).toBe("full");
+    for (const name of ["a", "z"])
+      expect(await files.stat(join(to, name))).toMatchObject({ icon: "px-note" });
   },
 );
 

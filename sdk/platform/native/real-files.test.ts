@@ -21,7 +21,7 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { brokenLinks } from "../sleeping-files.fixture.ts";
+import { brokenLinks } from "./broken-links.fixture.ts";
 import { brokenBy, bunRealFileOperations, openHeld } from "./real-files.ts";
 import { bunOpenHeld } from "./real-file-holds.ts";
 import { macInodePath } from "./macos/inode-path.ts";

@@ -1,9 +1,6 @@
 // A test fixture: real files of which some do not answer, as behind a server
 // that is gone, or cannot be looked at.
-import { chmod, mkdir, symlink } from "node:fs/promises";
-import { join } from "node:path";
 import { YoreError } from "../std/errors.ts";
-import { brokenBy } from "./native/real-files.ts";
 import type { RealFileOperations } from "./real-files.ts";
 
 export function sleepingFiles(files: RealFileOperations) {
@@ -24,8 +21,8 @@ export function sleepingFiles(files: RealFileOperations) {
       const found = await files.stat(path);
       if (!found?.link || !cut.has(path)) return found;
       const { link } = found;
-      const why = brokenBy(new YoreError(`ENOTCONN: ${path}`, "ENOTCONN"));
-      return { ...link, kind: "file", size: 0, modifiedAt: 1, link: { ...link, broken: why } };
+      const broken = "closed"; // (See `brokenBy` in native/real-files.ts.)
+      return { ...link, kind: "file", size: 0, modifiedAt: 1, link: { ...link, broken } };
     },
     async names(path) {
       await answer(path);
@@ -49,22 +46,6 @@ export function sleepingFiles(files: RealFileOperations) {
     break: (path: string) => void broken.add(path),
     /** What the link at `path` leads to is behind a server that is gone. */
     cut: (path: string) => void cut.add(path),
-  };
-}
-
-/** Puts links into `folder` that cannot be followed: to nothing, round to
- *  itself, into a folder that is closed to the user. That one is made in
- *  `beside`; `open` opens it again. */
-export async function brokenLinks(folder: string, beside: string) {
-  const closed = join(beside, "closed");
-  await mkdir(closed);
-  await symlink("not there", join(folder, "nowhere"));
-  await symlink("round", join(folder, "round"));
-  await symlink(join(closed, "key"), join(folder, "shut.txt"));
-  await chmod(closed, 0o000);
-  return {
-    names: ["nowhere", "round", "shut.txt"],
-    open: () => chmod(closed, 0o700),
   };
 }
 

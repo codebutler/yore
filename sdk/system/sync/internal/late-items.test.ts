@@ -4,7 +4,8 @@ import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promis
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { bunRealFileOperations } from "../../../platform/native/real-files.ts";
-import { brokenLinks, isWaiting, sleepingFiles } from "../../../platform/sleeping-files.fixture.ts";
+import { brokenLinks } from "../../../platform/native/broken-links.fixture.ts";
+import { isWaiting, sleepingFiles } from "../../../platform/sleeping-files.fixture.ts";
 import { bindFileSystem } from "../../files/internal/files-binding.ts";
 import { createRealFileSystem } from "../../files/internal/real-file-system.ts";
 import { listedPaths } from "./disk.ts";

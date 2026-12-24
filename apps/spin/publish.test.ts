@@ -5,11 +5,8 @@ import { mkdir, mkdtemp, readdir, realpath, rm, symlink, writeFile } from "node:
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { bunRealFileOperations } from "../../sdk/platform/native/real-files.ts";
-import {
-  brokenLinks,
-  isWaiting,
-  sleepingFiles,
-} from "../../sdk/platform/sleeping-files.fixture.ts";
+import { brokenLinks } from "../../sdk/platform/native/broken-links.fixture.ts";
+import { isWaiting, sleepingFiles } from "../../sdk/platform/sleeping-files.fixture.ts";
 import { bindFileSystem } from "../../sdk/system/files/internal/files-binding.ts";
 import { createRealFileSystem } from "../../sdk/system/files/internal/real-file-system.ts";
 import { mirrorTree } from "./store.ts";

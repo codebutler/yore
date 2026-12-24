@@ -35,7 +35,8 @@ import {
 import { bunSqliteFileHost } from "./backends/bun-sqlite-host.ts";
 import type { FileSystemHost } from "./files-binding.ts";
 import { followById } from "../follow.ts";
-import { brokenLinks, isWaiting, sleepingFiles } from "../../../platform/sleeping-files.fixture.ts";
+import { brokenLinks } from "../../../platform/native/broken-links.fixture.ts";
+import { isWaiting, sleepingFiles } from "../../../platform/sleeping-files.fixture.ts";
 
 let root = "";
 let home = "";

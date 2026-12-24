@@ -172,6 +172,8 @@ export interface RealFileVersions {
 
 let current: RealFileVersions | null = null;
 let attached: { readonly files: VersionedFiles; readonly history: RealFileHistory } | null = null;
+/** The files whose history is asked for by an id, before they asked for it. */
+let offered: VersionedFiles | null = null;
 
 /** What was asked of the history and has not come to it yet: a session that
  *  ends as its window closes looks for its file first. */
@@ -223,14 +225,27 @@ export function realFileHistory(files: VersionedFiles): RealFileHistory | null {
   return attached.history;
 }
 
+/** The files there are, for a history asked for by a file's id: a program that
+ *  has only looked at files yet has asked for none itself. */
+export function offerVersionedFiles(files: VersionedFiles): void {
+  offered = files;
+}
+
+/** The history and its files; null where a host keeps none, or the files are
+ *  Yore's own. */
+function here(): typeof attached {
+  if (!attached && offered) realFileHistory(offered);
+  return attached;
+}
+
 /** `RealFileHistory.notice` for whoever shows a file's versions; null where
  *  the files are Yore's own. */
 export function versionsNotice(id: string): Promise<string | null> {
-  return attached ? attached.history.notice(id) : Promise.resolve(null);
+  return here()?.history.notice(id) ?? Promise.resolve(null);
 }
 
 async function fileOf(id: string): Promise<FileAt | null> {
-  const files = attached?.files;
+  const files = here()?.files;
   const path = (await files?.pathOf(id)) ?? null;
   const stat = path === null ? null : ((await files?.ops.stat(path)) ?? null);
   return path !== null && stat ? { id, path, stat } : null;

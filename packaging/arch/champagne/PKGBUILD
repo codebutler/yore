@@ -6,7 +6,7 @@
 pkgname=yore-champagne
 pkgver=2026.12
 pkgrel=1
-_commit=@CHAMPAGNE_COMMIT@
+_commit=205092888bfa7176d07388381235587a8a8bc646
 pkgdesc="Runs programs of Mac OS X 10.6"
 arch=(aarch64 x86_64)
 url="https://github.com/codebutler/Champagne"

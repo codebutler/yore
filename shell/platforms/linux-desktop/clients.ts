@@ -272,6 +272,10 @@ interface Layer {
   z: number;
   /** How high it lies now (`clearQuestion`). */
   lies: number;
+  /** It lies under a question. */
+  low: boolean;
+  /** It is to have the keyboard once it lies under none. */
+  waits: boolean;
   readonly input: boolean;
   view: WaylandPopupView | null;
   rect: WaylandRect;
@@ -1490,7 +1494,9 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
    *  another's lies on its windows in front, of which one is the question: one
    *  that would is under all windows for that long, still there beside them.
    *  One that has the keyboard and covers all of them stays, as a lock screen
-   *  does: nobody can answer behind it. A program that asks hears that a window
+   *  does: nobody can answer behind it. One that goes under gives the keyboard
+   *  back, or the user would type to what they may not see, and has it again
+   *  after that if it always has it. A program that asks hears that a window
    *  something still lies on is not seen. */
   function clearQuestion() {
     if (disposed) return;
@@ -1502,6 +1508,7 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     });
     const before = behind;
     const now = new Set<Toplevel>();
+    const turned: Layer[] = [];
     for (const layer of layers.values()) {
       const { asked, view, z } = layer;
       if (!asked || !view) continue;
@@ -1518,11 +1525,30 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
       };
       const low = goes(at);
       settle(layer, at, low, 0);
+      if (low !== layer.low) turned.push(layer);
+      layer.low = low;
       for (const popup of popups.values())
         if (layerOf(popup.id) === layer) settle(popup, popup.rect, low || goes(popup.rect), 1);
     }
     behind = now;
     for (const top of new Set([...before, ...now])) if (toplevels.has(top.id)) tellState(top);
+    for (const layer of turned) {
+      const always = layer.asked?.keys === "always";
+      if (layer.low) {
+        if (keyed !== layer.id) continue;
+        layer.waits = always;
+        giveKeys(0);
+      } else if (layer.waits) {
+        layer.waits = false;
+        if (always) giveKeys(layer.id);
+      }
+    }
+  }
+
+  /** Gives the keyboard to a panel that always has it, once it can be seen. */
+  function keepKeys(layer: Layer) {
+    if (layer.low) layer.waits = true;
+    else giveKeys(layer.id);
   }
 
   function lay(it: Layer | Popup, z: number) {
@@ -1537,6 +1563,8 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
       asked,
       z,
       lies: z,
+      low: false,
+      waits: false,
       input,
       view: null,
       rect: { left: 0, top: 0, width: 1, height: 1 },
@@ -1570,7 +1598,7 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     else placeLayer(layer);
     bind(layer.id, layer, size);
     surfaces.drawn(layer.id, size);
-    if (first && layer.asked?.keys === "always") giveKeys(layer.id);
+    if (first && layer.asked?.keys === "always") keepKeys(layer);
     if (first && !layer.asked && options.bare()) focusDesktop();
   }
 
@@ -1789,7 +1817,7 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
           known.z = LAYER_Z[event.level];
         } else addLayer(event.id, event, LAYER_Z[event.level], true);
         arrange();
-        if (known?.view && event.keys === "always") giveKeys(event.id);
+        if (known?.view && event.keys === "always") keepKeys(known);
         if (keyed === event.id && event.keys === "none") giveKeys(0);
         return;
       }

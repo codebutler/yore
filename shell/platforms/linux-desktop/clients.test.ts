@@ -2155,6 +2155,20 @@ test("what lies beside a question stays, and only its menu on the question goes 
   expect(lies()).toEqual(["lies at 50"]);
 });
 
+test("an overlay under a question does not have the keyboard while it is there", async () => {
+  const { clients, overlay, calls } = await asker();
+  const keys = () => calls.splice(0).filter((call) => call.startsWith("keyboard"));
+  overlay(8, 8, { keys: "always" });
+  expect(keys().at(-1)).toBe("keyboard 8");
+  const answered = clients.askingPermission(1);
+  expect(keys()).toEqual(["keyboard 1"]);
+  // One that comes meanwhile gets it when both are over the windows again.
+  overlay(9, 8, { keys: "always" });
+  expect(keys()).toEqual([]);
+  answered();
+  expect(keys()).toEqual(["keyboard 8", "keyboard 9"]);
+});
+
 test("another program's lock screen stays over a question, whose program hears that it is not seen", async () => {
   const { clients, say, overlay, lies, unseen } = await asker();
   const all = { width: 1000, height: 700 };

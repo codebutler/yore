@@ -515,10 +515,8 @@ export function replaceRichDocument(
   let caret = replaced.caret;
   if (caretMode === "inserted-text") {
     if (content.type !== "text") throw new Error("Inserted text caret requires text content");
-    const inserted = nodes[0] && replaced.copyOf(nodes[0]);
-    const point = inserted
-      ? richTreePoint(replaced.root, inserted, content.text.length)
-      : command.caret;
+    const end = nodes[0] && replaced.placeOf(nodes[0], content.text.length);
+    const point = end ? richTreePoint(replaced.root, end.node, end.offset) : command.caret;
     if (point) {
       treeSelection = { anchor: point, focus: point };
       caret = richSelectionOffsets(replaced.root, treeSelection, options.offsets).focus;

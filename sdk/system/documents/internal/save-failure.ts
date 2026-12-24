@@ -45,7 +45,9 @@ export function saveFailureNotice(
           ? "Its folder was replaced."
           : code === "EROFS" || code === "EACCES" || code === "EPERM"
             ? "The file is read-only."
-            : "Something went wrong.";
+            : code === "EFBIG"
+              ? "The document is too large."
+              : "Something went wrong.";
   const kept = "Closing the window loses them.";
   if (!recovery || !formatLabel)
     return {

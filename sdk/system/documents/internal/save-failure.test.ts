@@ -55,6 +55,17 @@ test("a document whose folder is another by now offers a copy", () => {
   expect(notice.text).toContain("Its folder was replaced.");
 });
 
+test("a document too large for its format says so", () => {
+  const notice = saveFailureNotice(
+    "Book",
+    "Page",
+    Object.assign(new Error("The document is too large"), { code: "EFBIG" }),
+    undefined,
+    undefined,
+  );
+  expect(notice.text).toContain("The document is too large.");
+});
+
 test("without a recovery export the notice still says the edits are not saved", () => {
   const notice = saveFailureNotice(
     "x",

@@ -58,7 +58,7 @@ import type { AppRuntime } from "../../apps/internal/app-runtime.ts";
 import { bindWindowMounts } from "../mount.ts";
 import { hideSingleWindow, minimizeWindow, snapWindow, toggleMaximize } from "../../windows.ts";
 import { floatDockPanel } from "../toolkit-app.ts";
-import { alertDialog, messageDialog, promptDialog } from "../../dialog.ts";
+import { alertDialog, customDialog, promptDialog } from "../../dialog.ts";
 import { setWindowCloseAction } from "./window-policy-state.ts";
 import { createDesktopWindowMounts } from "./browser-window-mounts.ts";
 import { bindDesktopWindowSystem, createDesktopWindowSystem } from "./desktop-window-binding.ts";
@@ -2694,8 +2694,10 @@ test("no popup shows while a question about permission is asked, and it is back 
     if (!before) throw new Error("no popover window");
     expect(before.onScreen).toBe(true);
     const lifetime = new AbortController();
-    void messageDialog("Allow Alpha to run?", {
-      buttons: ["Allow", "Deny"],
+    const inside = new Text("Allow Alpha to run?");
+    customDialog({
+      body: inside,
+      okLabel: "Allow",
       agree: ["Allow"],
       title: "Question",
       parent: a,
@@ -2706,6 +2708,20 @@ test("no popup shows while a question about permission is asked, and it is back 
     open(80);
     await s.settle();
     expect(popups(s, "menu").map((each) => each.onScreen)).toEqual([false, false]);
+    // One that the question opened itself shows.
+    const own = openPopover(
+      {
+        anchor: { left: 20, right: 60, top: 40, bottom: 50 },
+        content: new Text("Relay"),
+        band: "menu",
+        trigger: inside,
+      },
+      s.environment,
+    );
+    await s.settle();
+    expect(popups(s, "menu").map((each) => each.onScreen)).toEqual([false, false, true]);
+    own.close();
+    for (let i = 0; i < 4; i++) await s.settle(100);
     // Nothing waits to be drawn: the app sleeps while the question is open.
     expect(s.render.wantsDraw()).toBe(false);
     lifetime.abort();

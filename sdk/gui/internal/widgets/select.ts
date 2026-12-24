@@ -627,6 +627,7 @@ export class Select extends Widget {
             this.#popupStyle === "context" ? { ...bounds, bottom: bounds.bottom + 2 } : bounds,
           matchWidth: this.#popupStyle === "select",
           items,
+          opener: this,
           onClose: () => {
             if (request !== this.#request) return;
             this.#handle = null;

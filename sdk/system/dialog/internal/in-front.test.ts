@@ -9,11 +9,15 @@ import {
   Box,
   Button,
   openPopover,
+  Select,
   Surface,
   Text,
   type Widget,
   Window,
 } from "../../../gui/toolkit.ts";
+import { widgetKernel } from "../../../gui/internal/widget-kernel-access.ts";
+import { Z_LAYERS } from "../../../platform/z-bands.ts";
+import { askToAllow } from "./ask-to-allow.ts";
 import type { WidgetNode } from "../../../gui/widget-kernel.ts";
 import { bindLifecycleHost } from "../../../platform/lifecycle.ts";
 import { bindScreenLockHost } from "../../../platform/screen-lock.ts";
@@ -372,6 +376,77 @@ test("no popover lies over the question, opened before it or after, however high
     expect(await answer).toBe("Deny");
     for (const each of [...before, ...later]) each.close();
     await settle();
+  }
+});
+
+test("what a question opened itself lies over it, for as long as it is the one asked", async () => {
+  const roots: WidgetNode[] = [];
+  const mount = host.environment.mount.bind(host.environment);
+  const spy = spyOn(host.environment, "mount").mockImplementation((root, ...rest) => {
+    roots.push(root);
+    return mount(root, ...rest);
+  });
+  try {
+    const relay = new Select([
+      { value: "a", label: "A" },
+      { value: "b", label: "B" },
+    ]);
+    const inside = new Text("Inside");
+    const answer = askToAllow({
+      title: "Connect",
+      body: new Box().children([relay, inside]),
+      agree: "Connect",
+      refuse: "Not Now",
+    });
+    await settle();
+    const win = required(mounted.at(-1), "the question");
+    const layer = (root: WidgetNode) => widgetKernel(root).state.layout.zIndex ?? 0;
+    const bounds = { left: 0, top: 0, right: 120, bottom: 26, width: 120, height: 26 };
+    const before = roots.length;
+    host.renderer.emit({
+      type: "press",
+      id: relay.id,
+      button: 0,
+      clientX: 5,
+      clientY: 5,
+      clickCount: 1,
+      bounds,
+      modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+    });
+    await settle();
+    expect(layer(required(roots[before], "the open list"))).toBeGreaterThan(z(win));
+
+    // A popover of its own, one of that popover's, and a program's.
+    const hang = (content: Text, trigger?: Text) =>
+      openPopover(
+        { anchor: bounds, content, band: "menu", ...(trigger ? { trigger } : {}) },
+        host.environment,
+      );
+    const nested = new Text("Nested");
+    const own = [hang(nested, inside), hang(new Text("Deeper"), nested)];
+    const programs = hang(new Text("Press Connect"));
+    for (const each of own) expect(layer(each)).toBeGreaterThan(z(win));
+    expect(layer(programs)).toBeLessThan(z(win));
+
+    // Another dialog is in front: nothing of this question's lies over that.
+    const form = new Window({ frame: { name: "Form", dialog: "alert" } });
+    const shown = form.showDialog(null, null, host.environment);
+    await settle();
+    for (const each of own) expect(layer(each)).toBeLessThan(Z_LAYERS.asked);
+    form.close();
+    await shown;
+    await settle();
+    for (const each of own) expect(layer(each)).toBeGreaterThan(z(win));
+
+    button(win, "Not Now").activate();
+    expect(await answer).toBe(false);
+    for (const each of [...own, programs]) {
+      expect(layer(each)).toBeLessThan(Z_LAYERS.asked);
+      each.close();
+    }
+    await settle();
+  } finally {
+    spy.mockRestore();
   }
 });
 

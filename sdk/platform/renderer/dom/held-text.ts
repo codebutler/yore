@@ -41,11 +41,24 @@ export function installHeldText(
     dropped = { field, value, caret: from === null || to === null ? null : [from, to] };
     event.stopImmediatePropagation();
   };
+  /** Whether it belongs to the text that is dropped. A field taken out of the
+   *  page may never say that its composition ended: an edit of another field, or
+   *  one that composes nothing, says so too. */
+  const isDropped = (event: Event): boolean => {
+    if (!dropped) return false;
+    // The composition's own events have neither.
+    const { isComposing, inputType = "" } = event as Partial<InputEvent>;
+    const composes = isComposing !== false || inputType.includes("Composition");
+    const target: unknown = event.composedPath()[0];
+    if (composes && target === dropped.field) return true;
+    dropped = null;
+    return false;
+  };
   const during = (event: Event) => {
-    if (dropped) event.stopImmediatePropagation();
+    if (isDropped(event)) event.stopImmediatePropagation();
   };
   const end = (event: Event) => {
-    if (!dropped) return;
+    if (!isDropped(event) || !dropped) return;
     event.stopImmediatePropagation();
     const { field, value, caret } = dropped;
     dropped = null;
@@ -53,7 +66,7 @@ export function installHeldText(
     if (caret) field.setSelectionRange(...caret);
   };
   const typed = (event: Event) => {
-    if (dropped) {
+    if (isDropped(event)) {
       event.stopImmediatePropagation();
       return;
     }

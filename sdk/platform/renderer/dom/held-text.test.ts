@@ -16,12 +16,16 @@ function page() {
   const heard: string[] = [];
   // The page's window hears an event before the field does: `source` stands for it.
   const source = new EventTarget();
-  const send = (type: string, init: { inputType?: string; cancelable?: boolean } = {}) => {
+  const send = (
+    type: string,
+    init: { inputType?: string; cancelable?: boolean } = {},
+    target: EventTarget = field,
+  ) => {
     const event = Object.assign(new Event(type, { cancelable: init.cancelable ?? false }), {
       inputType: init.inputType ?? "",
-      isComposing: type === "input" || type === "beforeinput" ? composing : false,
+      ...(type.endsWith("input") ? { isComposing: composing } : {}),
     });
-    event.composedPath = () => [field, source];
+    event.composedPath = () => [target, source];
     const at = { field: true };
     const stopEvent = event.stopImmediatePropagation.bind(event);
     event.stopImmediatePropagation = () => {
@@ -37,6 +41,7 @@ function page() {
   return {
     field,
     heard,
+    send,
     stop,
     hold: (on: boolean) => (held = on),
     type(text: string) {
@@ -56,6 +61,8 @@ function page() {
       field.setSelectionRange(1 + text.length, 1 + text.length);
       send("input", { inputType: "insertCompositionText" });
     },
+    /** The composition is over, and nobody says so. */
+    lose: () => (composing = false),
     end() {
       composing = false;
       send("compositionend");
@@ -86,6 +93,34 @@ test("text composed while a menu has the keys leaves the field as it was", () =>
     "input",
     "compositionend",
   ]);
+  p.stop();
+});
+
+test("a field that goes while it is composed into keeps nothing from the others", () => {
+  for (const next of ["insertText", "insertCompositionText"]) {
+    const p = page();
+    p.hold(true);
+    p.begin();
+    p.compose("か");
+    p.hold(false);
+    // Its page is gone, and no compositionend came.
+    const other = new EventTarget();
+    p.send("beforeinput", { inputType: next, cancelable: next === "insertText" }, other);
+    p.send("input", { inputType: next }, other);
+    expect(p.heard).toEqual(["beforeinput", "input"]);
+    p.stop();
+  }
+});
+
+test("the same field typed into after a composition that never ended hears it", () => {
+  const p = page();
+  p.hold(true);
+  p.begin();
+  p.compose("か");
+  p.hold(false);
+  p.lose();
+  p.type("x");
+  expect(p.heard).toEqual(["beforeinput", "input"]);
   p.stop();
 });
 

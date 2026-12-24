@@ -1515,7 +1515,11 @@ function flushSave(entry: BurstEntry): Promise<unknown> | undefined {
 }
 
 function scheduleSave(entry: BurstEntry): void {
-  if (entry.symbolEdit) return;
+  if (entry.symbolEdit) {
+    // (Saved when the symbol is left.)
+    if (!entry.isPeer) markDocumentEdited(entry.win);
+    return;
+  }
   if (entry.share && !entry.readOnly) entry.shareMod?.broadcastDoc?.(entry);
   if (entry.isPeer) return;
   markDocumentEdited(entry.win);

@@ -108,6 +108,7 @@ import {
 } from "./documents/internal/save-failure.ts";
 import { documentVersions } from "./documents/internal/version-availability.ts";
 import { documentsWorkerTransport } from "./documents/internal/transport.ts";
+import { noteChangesSaved } from "./documents/internal/unsaved-changes.ts";
 import { windowSystem } from "../gui/internal/widgets/window.ts";
 import {
   consumeRestoredDocumentEdited,
@@ -1443,8 +1444,10 @@ export function documentSaveFailed(win: DocWin, error: unknown): void {
   });
 }
 
-/** The window's save succeeded: a failure reported earlier is over. */
-export function documentSaved(win: DocWin): void {
+/** The window's save succeeded: a failure reported earlier is over. `changes`:
+ *  the number that `noteChange` gave as the save began. */
+export function documentSaved(win: DocWin, changes?: number): void {
+  if (changes !== undefined) noteChangesSaved(win, changes);
   if (!noteSave(win)) return;
   saveNotices.get(win)?.dismiss();
   saveNotices.delete(win);
@@ -1500,8 +1503,8 @@ function noteRecent(documentCfg: DocumentCfg, path: string | null) {
 
 // Apps call this on the first user-driven content change. Flips a
 // monotonic "edited this session" flag on the window and recomputes
-// data-dirty. Subsequent calls are no-ops, so wiring it into a hot
-// input handler is fine.
+// data-dirty. Later calls only note that there is a change to save, so wiring
+// it into a hot input handler is fine, and right: call it on every one.
 export function markDocumentEdited(win: DocWin) {
   markPolicyDocumentEdited(win);
 }

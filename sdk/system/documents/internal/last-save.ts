@@ -8,6 +8,7 @@ import { withinTime } from "../../../std/internal/time-limit.ts";
 import { isWindowDocumentEdited } from "../../windows/internal/window-policy-state.ts";
 import type { DocWin, DocumentCfg } from "../model.ts";
 import { codeOf, isUndecidedSave } from "./save-queue.ts";
+import { areChangesSaved } from "./unsaved-changes.ts";
 
 const failures = new WeakMap<DocWin, { readonly error: unknown }>();
 
@@ -214,7 +215,10 @@ export function noteLastSaved(win: DocWin): boolean {
  *  what its file does not. */
 export function mayBeUnsaved(win: DocWin): boolean {
   return (
-    !win.isClosed() && !lastSaved.has(win) && (isWindowDocumentEdited(win) || hasFailedSave(win))
+    !win.isClosed() &&
+    !lastSaved.has(win) &&
+    !areChangesSaved(win) &&
+    (isWindowDocumentEdited(win) || hasFailedSave(win))
   );
 }
 

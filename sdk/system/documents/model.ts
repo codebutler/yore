@@ -12,6 +12,7 @@ import {
 import { lastSave, saveForQuit as saveAllForQuit } from "./internal/last-save.ts";
 import { tellNotSaved } from "./internal/not-saved.ts";
 import { documentsWorkerTransport } from "./internal/transport.ts";
+import { noteChange } from "./internal/unsaved-changes.ts";
 import { followById } from "../files/follow.ts";
 import type { AppVfs } from "../files/internal/vfs-instance.ts";
 import { appFolderIcon } from "../files/internal/vfs-instance.ts";
@@ -452,6 +453,7 @@ export async function restoreDrafts(documentCfg: DocumentCfg): Promise<number> {
 }
 
 export function markDocumentEdited(win: DocWin): void {
+  noteChange(win);
   if (isWindowDocumentEdited(win)) return;
   setWindowDocumentEdited(win, true);
   documentsWorkerTransport()?.markDocumentEdited(win);

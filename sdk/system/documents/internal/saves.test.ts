@@ -124,6 +124,31 @@ test("a file that could not be read is never written over", async () => {
   expect(written).toEqual(["{1}"]);
 });
 
+test("each save says which changes it wrote", async () => {
+  let changes = 0;
+  const saved: (number | undefined)[] = [];
+  const disk = Promise.withResolvers<undefined>();
+  const saves = saveQueue(
+    async (content) => {
+      await disk.promise;
+      return { modifiedAt: 2, size: content.length };
+    },
+    {
+      saving: () => ++changes,
+      saved: (written) => saved.push(written),
+      failed: () => {},
+    },
+  );
+  saves.loaded({ modifiedAt: 1, size: 0 }, "");
+  const first = saves.save("a");
+  // The user goes on while it is written.
+  changes++;
+  const second = saves.save("ab");
+  disk.resolve(undefined);
+  await Promise.all([first, second]);
+  expect(saved).toEqual([1, 2, 4]);
+});
+
 test("what a document app keeps is a JSON object, or nothing yet", () => {
   for (const body of [undefined, null, "", "  ", "{}", '{"cells":{}}'])
     expect(holdsDocument({ body })).toBe(true);

@@ -3,6 +3,7 @@
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { Window } from "../../../gui/internal/widgets/window.ts";
 import { setWindowDocumentEdited } from "../../windows/internal/window-policy-state.ts";
+import { noteChange, noteChangesSaved } from "./unsaved-changes.ts";
 import {
   askForSave,
   awaitsAnswer,
@@ -251,6 +252,14 @@ test("only a window that was edited and has not made its last save may be unsave
   const win = new Window({ frame: { name: "cut off" } });
   expect(mayBeUnsaved(win)).toBe(false);
   setWindowDocumentEdited(win, true);
+  expect(mayBeUnsaved(win)).toBe(true);
+  // Saved, and nothing changed since.
+  noteChangesSaved(win, noteChange(win));
+  expect(mayBeUnsaved(win)).toBe(false);
+  // Edited on while the next save was made.
+  const saving = noteChange(win);
+  noteChange(win);
+  noteChangesSaved(win, saving);
   expect(mayBeUnsaved(win)).toBe(true);
   expect(noteLastSaved(win)).toBe(true);
   expect(mayBeUnsaved(win)).toBe(false);

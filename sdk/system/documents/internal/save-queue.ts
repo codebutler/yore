@@ -61,7 +61,10 @@ export function codeOf(error: unknown): unknown {
 }
 
 export interface SaveTold {
-  saved(): void;
+  /** A save begins, or the window shows the file. What it answers goes to that
+   *  one's `saved`. */
+  saving?(): number | undefined;
+  saved(changes?: number): void;
   failed(error: unknown): void;
   unreadable?(error: unknown): void;
 }
@@ -219,7 +222,7 @@ export function saveQueue<T = string>(
       saved = content;
       newest = content;
       written(file);
-      told.saved();
+      told.saved(told.saving?.());
     },
     unreadable(content, error) {
       saved = content;
@@ -236,6 +239,7 @@ export function saveQueue<T = string>(
       // still reaches this save's caller.
       if (snapshot instanceof Promise) void snapshot.catch(() => {});
       newest = snapshot;
+      const changes = told.saving?.();
       if (keeping) keeping = keepMeanwhile(keeping, snapshot);
       const since = { reads, undecided };
       const run = async () => {
@@ -255,7 +259,7 @@ export function saveQueue<T = string>(
           throw error;
         }
         // (A window that shows the file has said so: `loaded`.)
-        if (mine) told.saved();
+        if (mine) told.saved(changes);
       };
       return next(run);
     },
@@ -279,10 +283,11 @@ export function saveQueue<T = string>(
         const held = newest === undefined ? saved : await Promise.resolve(newest).catch(() => {});
         // (A window whose save failed holds what is nowhere else.)
         if (!asker.isShared()) return held === saved ? reload(asker) : undefined;
+        const changes = told.saving?.();
         const shown = (await latest()) ?? saved;
         if (shown === undefined) return;
         try {
-          if (await asked(asker, shown)) told.saved();
+          if (await asked(asker, shown)) told.saved(changes);
         } catch (error) {
           told.failed(error);
         }

@@ -25,6 +25,8 @@ export interface DocumentsWorkerTransport {
   ): Promise<boolean>;
   markDocumentEdited(win: Window): void;
   documentSaved(win: Window): void;
+  /** Whether the window's file holds all that the window does. */
+  changesSaved(win: Window, areSaved: boolean): void;
   documentSaveFailed(win: Window, error: unknown): void;
   /** The last save of a window whose app quits is over. */
   lastSaveOver(win: Window, name: string, outcome: LastSaveOutcome): void;

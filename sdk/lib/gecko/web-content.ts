@@ -16,6 +16,7 @@ import { readLocalStorage } from "../../platform/storage.ts";
 import { startGecko } from "./session.ts";
 import {
   DRAIN_BRIDGE,
+  HUSH_BRIDGE,
   bridgeScript,
   bridged,
   documentUrl,
@@ -97,6 +98,20 @@ export async function startGeckoWebContent(
     if (!parked && bridged(current.sandbox)) timer = setInterval(() => void drain(), POLL_MS);
   };
 
+  const bridge = () => {
+    const page = current;
+    void starting
+      .then((started) =>
+        started.evaluate(bridgeScript(formsAllowed(page.sandbox), bridged(page.sandbox))),
+      )
+      .then(() => {
+        if (!isDisposed() && page === current) startPoll();
+      })
+      .catch((error: unknown) => {
+        if (!isDisposed()) dbg("bridge install failed", error);
+      });
+  };
+
   const first_ = await resolve(first);
   if ("refused" in first_) throw new Error(first_.refused);
   dbg("start", first_.url.slice(0, 80));
@@ -112,23 +127,16 @@ export async function startGeckoWebContent(
         events.overlay(message);
       },
       title: () => {},
-      location: () => {},
+      // The new document is there and still loads: its links are pressed already.
+      location: (_url, kind) => {
+        if (kind !== "navigate") bridge();
+      },
       // target=_blank and window.open: the embedder decides, as for a link.
       newWindow: (url) => {
         if (bridged(current.sandbox)) events.link(url);
       },
       loaded: () => {
-        const page = current;
-        void starting
-          .then((started) =>
-            started.evaluate(bridgeScript(formsAllowed(page.sandbox), bridged(page.sandbox))),
-          )
-          .then(() => {
-            if (!isDisposed() && page === current) startPoll();
-          })
-          .catch((error: unknown) => {
-            if (!isDisposed()) dbg("bridge install failed", error);
-          });
+        bridge();
         events.loaded();
       },
     },
@@ -140,6 +148,8 @@ export async function startGeckoWebContent(
       current = page;
       const mine = ++generation;
       stopPoll();
+      // (One that stopped has nothing to hush.)
+      void gecko.evaluate(HUSH_BRIDGE).catch(() => "");
       void resolve(page).then(
         (resolved) => {
           if (disposed || mine !== generation) return;

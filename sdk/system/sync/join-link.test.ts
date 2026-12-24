@@ -19,6 +19,7 @@ let asked: { message: string; opts: MessageDialogOptions }[] = [];
 let joined: { link: string; options: SyncOptions | undefined }[] = [];
 let taken: string[] = [];
 let known: Partial<SyncShare>[] = [];
+let told: string[] = [];
 /** Folders a join is refused for, though nothing seems to be there. */
 let refusing: string[] = [];
 /** What an answer waits for. */
@@ -30,6 +31,7 @@ beforeEach(() => {
   joined = [];
   taken = [];
   known = [];
+  told = [];
   refusing = [];
   held = Promise.resolve();
   releases = [
@@ -38,9 +40,13 @@ beforeEach(() => {
         asked.push({ message, opts });
         return held.then(() => answer);
       },
+      alert: (message: string) => Promise.resolve(void told.push(message)),
     } as Parameters<typeof setDialogWorkerTransport>[0]),
     setSyncWorkerTransport({
       shares: () => Promise.resolve(known),
+      // A share's id is its secret here; one that has none was left meanwhile.
+      invite: (id?: string) =>
+        id ? Promise.resolve(buildSyncJoinUrl(id, HOST)) : Promise.reject(new Error("no share")),
       joinShare: (link: string, options?: SyncOptions) => {
         // As placing.ts does: a folder another share has is refused.
         const localRoot = options?.localRoot ?? "";
@@ -127,6 +133,15 @@ test("two links with one name, agreed to together, get a folder each, and the qu
   ]);
   expect(asked).toHaveLength(3);
   expect(asked[2]?.message).toEndWith("Folder: /Home/Sync/Photos 2");
+});
+
+test("a link to a share that is here already says where it is, and asks nothing", async () => {
+  const mine = { id: "abc", name: "Trips", localRoot: "/Home/Documents/Trips" };
+  known = [{ id: "xyz", name: "Photos", localRoot: "/Home/Sync/Photos" }, mine];
+  expect(await joinFromLink(buildSyncJoinUrl("abc", HOST, { name: "Photos" }))).toMatchObject(mine);
+  // Its name here, and not the one in the link.
+  expect(told).toEqual(["“Trips” is already on this computer.\n\nFolder: /Home/Documents/Trips"]);
+  expect([asked, joined]).toEqual([[], []]);
 });
 
 test("a folder that is refused, and is named again, is not asked about again", async () => {

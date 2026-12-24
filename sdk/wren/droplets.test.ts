@@ -675,6 +675,26 @@ test("a made saver is asked about before it covers the screen, and once is one s
   expect(runs).toEqual([PROJECT]);
 });
 
+test("a saver picked and previewed at once is asked about once, and both have the answer", async () => {
+  const may: boolean[] = [];
+  const both: Door = async (id) => {
+    const row = registry[id];
+    may.push(
+      ...(await Promise.all([true, true].map(async (ask) => (await row?.mayStart?.(ask)) ?? true))),
+    );
+  };
+  const made = { name: "Made.wrench", type: "wrench", body: PROJECT, app: { kind: "saver" } };
+  for (const [said, allowed] of [
+    [false, false],
+    ["once", true],
+  ] as const) {
+    answer = said;
+    await through(both, made);
+    expect(may.splice(0)).toEqual([allowed, allowed]);
+    expect(questions).toHaveLength(1);
+  }
+});
+
 test("Run starts Wren scripts and nothing else", async () => {
   for (const [name, type] of [
     ["Tidy.wrench", "wren"],

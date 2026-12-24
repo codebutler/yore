@@ -292,8 +292,12 @@ export async function checkMayStart(program: FileProgram, ask = askPermission): 
  *  the saver): the program each app id may start with, once. */
 const ahead = new Map<string, string>();
 
+/** The questions of `mayStartAhead` that wait for an answer, by app and program. */
+const askedAhead = new Map<string, Promise<void>>();
+
 /** Whether app `id` may start with this program, asking now when `ask`. An
- *  answer of Once holds for its next start (`checkStartAhead`). */
+ *  answer of Once holds for its next start (`checkStartAhead`). Asked again
+ *  while the question is open, it has the same answer. */
 export async function mayStartAhead(
   id: string,
   program: FileProgram,
@@ -303,8 +307,19 @@ export async function mayStartAhead(
   const hash = await programDigest(program.text, program.libraries);
   if (ahead.get(id) === hash) return true;
   if (!ask) return (await mayStart(program)) === "yes";
-  await checkMayStart(program, question);
-  if ((await mayStart(program)) !== "yes") ahead.set(id, hash);
+  const key = `${id}\n${hash}`;
+  let asked = askedAhead.get(key);
+  if (!asked) {
+    asked = checkMayStart(program, question)
+      .then(async () => {
+        if ((await mayStart(program)) !== "yes") ahead.set(id, hash);
+      })
+      .finally(() => {
+        askedAhead.delete(key);
+      });
+    askedAhead.set(key, asked);
+  }
+  await asked;
   return true;
 }
 

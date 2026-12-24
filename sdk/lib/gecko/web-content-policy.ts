@@ -73,7 +73,8 @@ export function sourcePlan(
 }
 
 /** Installs the page side of the bridge; `forms` reports submissions. Each
- *  load is a new document, so it is installed after every load.
+ *  load is a new document, so it is installed as every one begins, and in a
+ *  document that has it already it does nothing.
  *
  *  A link is followed as in the browser's frame (`reportNavigation` in
  *  web-view-navigation.ts, which the test holds this to; why the page is asked
@@ -158,6 +159,11 @@ export function bridgeScript(forms: boolean, report = true): string {
   return "";
 })()`;
 }
+
+/** Has the page report nothing more: another takes its place, which this one
+ *  is shown until. Its links stay refused. */
+export const HUSH_BRIDGE =
+  "if (window.__yoreBridge) { window.__yoreBridge.length = 0; window.__yoreBridge.push = () => 0; } ''";
 
 /** Takes what the page queued since the last drain, as JSON text. */
 export const DRAIN_BRIDGE =

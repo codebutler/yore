@@ -25,18 +25,18 @@ import { runPages } from "./pages.ts";
 import type { DesktopUser } from "./remote-desktop.ts";
 import { startRemoteShell } from "./remote-shell.ts";
 
-const calls = {
+const callsFor = (user: Pick<DesktopUser, "controlled"> | null) => ({
   // As it would come from a visitor: `serve` takes nothing on trust.
   serve: (request: unknown) => serveLocal(request as WebReqPayload),
   clearLog: () => {
     clearLog();
   },
   /** They are asked about again; false while someone uses the desktop from afar. */
-  forgetShellPeer: (key: unknown) => access.forget(String(key)),
-};
+  forgetShellPeer: (key: unknown) => !user?.controlled() && access.forget(String(key)),
+});
 
 /** What `SharingServiceState` is asked for by name. */
-export type SharingCalls = typeof calls;
+export type SharingCalls = ReturnType<typeof callsFor>;
 
 export async function startSharingService(
   bus: DBusConnection,
@@ -56,7 +56,7 @@ export async function startSharingService(
       recent: recentSharingClients(),
       shell: { ...access.state.get(), sessions: listSessions() },
     }),
-    calls,
+    calls: callsFor(user),
   });
   const quiet = [
     sharingEnabledProp.on(served.changed),

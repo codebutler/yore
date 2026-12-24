@@ -53,7 +53,7 @@ export async function pickRemoteServer(parent: Window | null = null): Promise<st
   // The live selection is DERIVED, not stored: a peer that drops out of the
   // roster while the dialog is open (the lobby sweeps 45s-stale entries) must
   // stop being selected, or the row vanishes while Connect stays armed with an
-  // invisible choice — a 5s wait ending in `remote: peer not found`. Deriving
+  // invisible choice — a 5s wait ending in "Can't find that computer". Deriving
   // it means the row highlight and the button agree by construction, with no
   // cleanup step to forget.
   const selected = computed(() => {

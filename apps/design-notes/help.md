@@ -29,8 +29,5 @@ picture for each.
 
 ## No picture?
 
-A note without a picture shows a struck-out one.
-
-Yore can only take a picture of itself in a Chrome that lets it draw its
-windows into a canvas. Turn on **Experimental Web Platform features** in
-`chrome://flags`. Without it notes are saved with everything but the picture.
+A note without a picture shows a struck-out one. Pictures need Chrome with
+**Experimental Web Platform features** turned on in `chrome://flags`.

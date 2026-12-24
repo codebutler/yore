@@ -44,12 +44,12 @@ export type Standing = "waiting" | "proven" | "old" | "failed";
 export const UNPROVEN = {
   old: {
     label: "Needs a newer Yore",
-    reason: "It needs a newer Yore. Update it, or reload its page.",
+    reason: "That computer needs a newer Yore. Update it, or reload its page.",
     toCaller: "that computer asks for a newer Yore on this one",
   },
   failed: {
     label: "Unverified",
-    reason: "It did not prove who it is.",
+    reason: "That computer did not prove who it is.",
     toCaller: "that computer could not verify who this one is",
   },
 } as const;

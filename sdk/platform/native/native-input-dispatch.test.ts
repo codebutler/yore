@@ -37,6 +37,7 @@ function recording(
   const renderer = {
     pointer: (tree: string, sample: SkiaPointerSample) => calls.push(["pointer", tree, sample]),
     wheel: (tree: string, sample: SkiaWheelSample) => calls.push(["wheel", tree, sample]),
+    pointerLeave: (tree: string, pointerId: number) => calls.push(["leave", tree, pointerId]),
     textInput: (input: EditingInput) => calls.push(["text", input]),
     editingTarget: () => ({ multiline: true, ...editor }),
     observeHostBlur: (tree: string) => {
@@ -128,6 +129,23 @@ test("motion, a press and its release: hit tree, capture, buttons and modifiers"
   // Released, the next move goes where it is.
   r.send(record(2, { 2: 10, 3: 20 }));
   expect(r.calls.at(-1)?.[1]).toBe("window");
+});
+
+test("a pointer that leaves is over nothing, but not while it is pressed", () => {
+  const r = recording();
+  r.send(record(2, { 2: 10, 3: 20 }));
+  expect(r.send(record(44))).toBe(true);
+  expect(r.calls.slice(1)).toEqual([
+    ["leave", "window", 1],
+    ["leave", "popup", 1],
+  ]);
+  r.send(record(3, { 2: 10, 3: 20, 4: 1 }));
+  r.calls.length = 0;
+  r.send(record(44));
+  expect(r.calls).toEqual([]);
+  r.send(record(4, { 2: 10, 3: -40, 4: 1 }));
+  r.send(record(44));
+  expect(r.calls.map(([call]) => call)).toEqual(["pointer", "leave", "leave"]);
 });
 
 test("a press the OS refuses to capture still arrives, marked refused", () => {

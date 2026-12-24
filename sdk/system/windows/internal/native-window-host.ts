@@ -864,7 +864,8 @@ export function createNativeWindowHost(
       render.popupInput(popup.root, event);
     }
     // VoiceOver pressing or focusing an item of a menu.
-    if (kind === 20 || kind === 21) render.popupInput(popup.root, event);
+    // And the pointer leaving.
+    if (kind === 20 || kind === 21 || kind === 44) render.popupInput(popup.root, event);
   }
 
   /** What the OS had sent a popup before it heard that the popup closed: its

@@ -1758,6 +1758,7 @@ impl MetalApp {
                     out.values[13] = ed.start as f64;
                     out.values[14] = ed.length as f64;
                 }
+                SDL_EVENT_WINDOW_MOUSE_LEAVE => out.values[0] = 44.0,
                 SDL_EVENT_WINDOW_FOCUS_LOST => out.values[0] = 10.0,
                 SDL_EVENT_WINDOW_FOCUS_GAINED => out.values[0] = 11.0,
                 SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED | SDL_EVENT_WINDOW_RESIZED => {

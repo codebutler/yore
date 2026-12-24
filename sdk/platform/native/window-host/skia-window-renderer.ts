@@ -1206,8 +1206,8 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
     const tree = frameTree(view);
     if (!tree) return;
     view.dirty = true;
-    inputView = view;
     const kind = event.values[0];
+    if (kind !== 44) inputView = view;
     // A press held in the window: Yore moves and resizes the frame (no
     // AppKit tracking loop runs), so the OS window moves under the pointer.
     // Its positions are taken from where the window was at the press: the
@@ -1291,6 +1291,8 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
       pointer = { view, x, y };
       updateCursor();
     }
+    // The cursor is whatever the pointer is over now.
+    if (kind === 44 && pointer?.view === view && !view.pointerOwner) pointer = null;
   }
 
   function resized(win: Window, status: NativeSkiaStatus) {

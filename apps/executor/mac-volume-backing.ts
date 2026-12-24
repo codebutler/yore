@@ -29,7 +29,9 @@
 // goes to the Trash as the file it was, and when it can't, it stays. A type or a
 // fork that could not be stored is held and tried again, and at the end the user
 // is asked before it is given up. A file that is left under the engine's own name
-// goes back to its own (moved-aside.ts).
+// goes back to its own (moved-aside.ts). While all is well the files themselves
+// tell the user's from the Mac's own (sdk/system/emulated/keep.ts): the user's go
+// to the Trash, and a file that is saved keeps its versions.
 //
 // Dependency-injected (the `vfs` API is passed, not imported) so it loads clean
 // headless and is bun-testable over a fake VFS — the same leaf-module discipline

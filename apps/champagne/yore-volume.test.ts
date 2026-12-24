@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { decodeFInfo, encodeFInfo } from "../../sdk/system/files/mac.ts";
+import { keptFiles } from "../../sdk/system/emulated/internal/kept.ts";
 import { MemoryVolume } from "../../vendor/champagne/volume-host.mjs";
 import { createYoreVolume, errno, errnoOf, type VolumeFiles } from "./yore-volume.ts";
 
@@ -409,6 +410,34 @@ describe("the Yore volume", () => {
     await volume.remove("/Home/Documents/renamed.txt");
     await volume.create("/Home/Documents/new.txt", 0o644);
     expect((await volume.stat("/Home/Documents/new.txt")).id).not.toBe(id);
+  });
+
+  test("a deleted document goes to the Trash; made again, it is the same document", async () => {
+    const { files, clock, resolve } = await setup();
+    const kept = keptFiles(files, {
+      folder: () => "/Home/Trash",
+      put: async (path) => {
+        const at = "/Home/Trash/" + path.slice(path.lastIndexOf("/") + 1);
+        await files.move(path, at);
+        return at;
+      },
+      restore: async (at) => {
+        const path = "/Home/Documents/" + at.slice(at.lastIndexOf("/") + 1);
+        await files.move(at, path);
+        return path;
+      },
+    });
+    const volume = createYoreVolume(kept, LIB, { now: clock, saveDelayMs: 0 });
+    const note = "/Home/Documents/note.txt";
+    const id = (await volume.stat(note)).id;
+    await volume.remove(note);
+    expect(resolve("/Home/Trash/note.txt")?.body).toBe("Hello\n");
+    await volume.create("/Home/Documents/.note.sb", 0o644);
+    await volume.write("/Home/Documents/.note.sb", 0, enc("Bye\n"));
+    await volume.rename("/Home/Documents/.note.sb", note);
+    expect((await volume.stat(note)).id).toBe(id);
+    expect(resolve(note)).toMatchObject({ body: "Bye\n", hidden: false });
+    expect(resolve("/Home/Trash/note.txt")).toBeUndefined();
   });
 
   test("numbers whose files are gone are let go", async () => {

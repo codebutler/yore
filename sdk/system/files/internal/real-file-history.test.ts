@@ -1334,6 +1334,36 @@ const copying = (own = Infinity) =>
     },
   });
 
+/** Copies for clones, as if on a disk that shares: what the file at `path` holds
+ *  now takes nothing beside it, and anything else all of its size. */
+const sharingWith = (path: () => string) =>
+  realFileClones(CLONES(), {
+    clone: (from, to) => copyFile(from, to),
+    space: async (at) => {
+      const [{ size }, one, other] = await Promise.all([stat(at), startOf(at), startOf(path())]);
+      return { size, own: one === other ? 0 : size };
+    },
+  });
+const startOf = async (path: string) => await Bun.file(path).slice(0, 3).text();
+
+/** Saves a large file that begins with `text`. */
+async function saveLarge(path: string, text: string): Promise<void> {
+  const bytes = new Uint8Array(LARGE);
+  bytes.set(new TextEncoder().encode(text));
+  await fs.write(path, { type: "file", blob: new Blob([bytes]) });
+}
+
+/** How the versions of a large file begin, the newest first. */
+async function startsOf(path: string): Promise<string[]> {
+  const id = await idOf(path);
+  const starts: string[] = [];
+  for (const { vid } of await fs.listVersionsById(id)) {
+    const blob = (await fs.readVersionById(id, vid))?.snapshot.blob;
+    if (blob instanceof Blob) starts.push(await blob.slice(0, 3).text());
+  }
+  return starts;
+}
+
 /** Makes the file at `path` a large one, which begins with `text`. */
 async function makeLarge(path: string, text: string): Promise<void> {
   await writeFile(path, text);
@@ -1384,13 +1414,56 @@ test("a change another program made to a large file is kept", async () => {
   await fs.checkpoint(path);
   await makeLarge(path, "two");
   await fs.checkpoint(path);
-  const id = await idOf(path);
-  const starts: string[] = [];
-  for (const { vid } of await fs.listVersionsById(id)) {
-    const blob = (await fs.readVersionById(id, vid))?.snapshot.blob;
-    if (blob instanceof Blob) starts.push(await blob.slice(0, 3).text());
-  }
-  expect(starts).toEqual(["two", "one"]);
+  expect(await startsOf(path)).toEqual(["two", "one"]);
+});
+
+test("what a large file was before stays when its window closes, or it is renamed", async () => {
+  const path = join(docs, "disk.img");
+  await restart({ clones: sharingWith(() => path) });
+  await makeLarge(path, "one");
+  const session = await fs.beginSession(path, { app: "page" });
+  await saveLarge(path, "two");
+  await session.end();
+  expect(await startsOf(path)).toEqual(["two", "one"]);
+  // One earlier version is what there is room for.
+  const next = await fs.beginSession(path, { app: "page" });
+  await saveLarge(path, "six");
+  await next.end();
+  expect(await startsOf(path)).toEqual(["six", "two"]);
+  expect(told).toEqual([]);
+
+  const other = join(docs, "other.img");
+  const renamed = join(docs, "renamed.img");
+  let now = other;
+  await restart({ clones: sharingWith(() => now) });
+  await makeLarge(other, "one");
+  await saveLarge(other, "two");
+  await fs.rename(other, renamed);
+  now = renamed;
+  expect(await startsOf(renamed)).toEqual(["two", "one"]);
+});
+
+test("a clone that cannot be deleted does not end the look after all files", async () => {
+  const real = copying(0);
+  const clones = {
+    ...real,
+    remove: (name: string) =>
+      name === "locked" ? Promise.reject(new Error("EPERM")) : real.remove(name),
+  };
+  const program = { clones, sweep: { afterMs: 0 } };
+  await restart(program);
+  const path = join(docs, "disk.img");
+  await makeLarge(path, "large");
+  await fs.checkpoint(path);
+  await writeFile(join(CLONES(), "locked"), "x");
+  await writeFile(join(CLONES(), "open"), "x");
+  setSystemTime(Date.now() + 2 * HOUR);
+  await restart(program);
+  await swept;
+  const left = await cloned();
+  expect(left).toContain("locked");
+  expect(left).not.toContain("open");
+  expect(await fs.listVersions(path)).toHaveLength(1);
 });
 
 test("a clone counts by what it holds, and nothing while the file has it all", async () => {

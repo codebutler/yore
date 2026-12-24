@@ -12,6 +12,8 @@ export interface FileCloneTools {
   /** Makes `to`, which is not there, a copy of `from` that takes no space, or
    *  rejects. */
   readonly clone?: (from: string, to: string) => Promise<void>;
+  /** Lets a file be changed and deleted: a clone of a locked one is locked. */
+  readonly unlock?: ((path: string) => void) | null;
 }
 
 const cloneFile = (from: string, to: string) =>
@@ -19,7 +21,7 @@ const cloneFile = (from: string, to: string) =>
 
 export function realFileClones(
   folder: string,
-  { space, clone = cloneFile }: FileCloneTools,
+  { space, clone = cloneFile, unlock }: FileCloneTools,
 ): RealFileClones {
   const pathOf = (name: string) => join(folder, name);
   const remove = (name: string) => rm(pathOf(name), { force: true });
@@ -31,6 +33,7 @@ export function realFileClones(
       try {
         privateFolder(folder);
         await clone(path, pathOf(name));
+        unlock?.(pathOf(name));
         await chmod(pathOf(name), 0o600);
         return name;
       } catch {

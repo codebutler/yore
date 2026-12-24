@@ -1,6 +1,7 @@
 // What a file takes on its volume, and how much of that no other file shares:
 // `getattrlist` on macOS (ATTR_CMNEXT_PRIVATESIZE), and on Linux the list of a
-// file's extents (FIEMAP), each of which says whether it is shared.
+// file's extents (FIEMAP), each of which says whether it is shared. And the lock
+// that macOS copies with a file, which goes.
 //
 // Bun only, like real-file-rename.ts.
 
@@ -27,6 +28,21 @@ export function bunFileSpace(platform: string = process.platform): FileSpaceOf {
     // A C library that has not got it.
   }
   return () => Promise.resolve(null);
+}
+
+/** Takes the user's lock off a file on macOS (`uchg`); null elsewhere, where a
+ *  clone has none. */
+export function bunFileUnlock(
+  platform: string = process.platform,
+): ((path: string) => void) | null {
+  if (platform !== "darwin") return null;
+  const lib = dlopen("/usr/lib/libSystem.B.dylib", {
+    chflags: { args: ["buffer", "u32"], returns: "i32" },
+  }).symbols;
+  return (path) => {
+    if (lib.chflags?.(new TextEncoder().encode(`${path}\0`), 0) !== 0)
+      throw new Error(`cannot unlock ${path}`);
+  };
 }
 
 function macSpace(): FileSpaceOf {

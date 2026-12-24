@@ -510,9 +510,15 @@ export function createRealFileVersions(options: RealFileHistoryOptions): RealFil
   async function writeClone(id: string, vid: number, name: string): Promise<boolean> {
     if (!(await store.run((tx) => tx.putClone(vid, name)))) return false;
     taken.add(name);
+    return fit(id, vid);
+  }
+
+  /** Weighs the clones of a file and lets go what is too much now; false when the
+   *  version `made` had to go too. */
+  async function fit(id: string, made?: number): Promise<boolean> {
     await weigh(id);
     if ((await store.run((tx) => pruneRecord(tx, id, Date.now()))).length) await weigh(id);
-    return makeRoom(vid);
+    return makeRoom(made);
   }
 
   /** Deletes the clones that no version has, and looks at what the others take:
@@ -522,7 +528,11 @@ export function createRealFileVersions(options: RealFileHistoryOptions): RealFil
     const old = await clones.madeBefore(Date.now() - CLONE_LEFT_MS);
     const all = await store.run((tx) => tx.allClones());
     const known = new Set(all.map(({ clone }) => clone));
-    for (const name of old) if (!known.has(name)) await clones.remove(name);
+    for (const name of old)
+      if (!known.has(name))
+        await clones.remove(name).catch((error: unknown) => {
+          console.warn("[file-history]", name, error);
+        });
     if (!all.length || stopped()) return;
     await step(async () => {
       await weighAll(all);
@@ -1135,8 +1145,17 @@ export function createRealFileVersions(options: RealFileHistoryOptions): RealFil
       });
       tx.putFile(fileRow(id, path, after));
     });
-    if (!kept && (before?.unkept || before?.content?.clone !== undefined))
-      await tellNoneKept(id, path);
+    const clone = before?.content?.clone;
+    if (clone === undefined && !before?.unkept) return;
+    // The clones there were are of a file that is another now, and hold more.
+    let isLost = !kept;
+    if (clone === undefined || !taken.has(clone)) {
+      const count = async () => (await store.run((tx) => tx.versionMeta(id))).length;
+      const had = await count();
+      await fit(id);
+      isLost ||= had > 0 && !(await count());
+    }
+    if (isLost) await tellNoneKept(id, path);
   }
 
   /** Tells the user, once for each file, that a save left no version of what it

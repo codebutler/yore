@@ -302,9 +302,10 @@ export function sessionsToSweep(
 // the last hour, one per hour-bucket for the last day, one per
 // day-bucket beyond that. Within a bucket the *oldest* version is kept
 // (stable — the keeper never changes as newer versions join the bucket).
-// The newest version overall is always kept. After bucketing, the
-// oldest survivors are dropped while the per-record byte budget is
-// exceeded (never the newest).
+// The newest version overall is always kept, and where that one is no
+// earlier state of the file, or may not stay, the one before it too. After
+// bucketing, the oldest survivors are dropped while the per-record byte
+// budget is exceeded (never those).
 //
 // Two classes step outside the buckets:
 //   - NAMED versions (a label) are never pruned and do not count toward
@@ -328,6 +329,8 @@ export interface PruneRow {
   /** Captured but not yet packed: its real cost is unknown until the packer
    *  chunks it, so the budget skips it (the packer prunes again after). */
   pending?: boolean;
+  /** A clone that is just what the file holds now: it takes nothing. */
+  live?: boolean;
 }
 
 // `versions` is [{ vid, ts, size, label? }] in any order; returns the vids
@@ -363,9 +366,12 @@ export function pruneVersions(
       keep.add(v.vid);
     }
   }
-  const newest = sorted[sorted.length - 1];
-  if (!newest) return [];
-  keep.add(newest.vid);
+  const spared = new Set<number>();
+  for (const v of sorted.toReversed()) {
+    spared.add(v.vid);
+    keep.add(v.vid);
+    if (!v.live && !v.pending) break;
+  }
   // Byte budget: shed the oldest kept unnamed versions until under budget —
   // unprotected ones first, then protected ones. Named versions neither
   // count nor go, and neither do the chunks they hold (dropping another
@@ -398,7 +404,7 @@ export function pruneVersions(
   ];
   for (const v of order) {
     if (total <= byteBudget) break;
-    if (v.vid === newest.vid) continue;
+    if (spared.has(v.vid)) continue;
     keep.delete(v.vid);
     if (!v.parts) {
       total -= v.size || 0;

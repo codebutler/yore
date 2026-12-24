@@ -99,6 +99,12 @@ function under(path: string): [string, SqliteValue[]] {
   return ["(path = ? OR substr(path, 1, ?) = ?)", [path, prefix.length, prefix]];
 }
 
+/** Whether a version is a clone of just what its file holds now. */
+const LIVE = `(clone IS NOT NULL AND EXISTS (SELECT 1 FROM version_state state
+  WHERE state.record_id = versions.record_id
+    AND json_extract(state.payload, '$.capturedVid') = versions.vid
+    AND json_extract(state.payload, '$.capturedRev') = json_extract(state.payload, '$.rev')))`;
+
 /** What a version that is a clone is made of. */
 const clonePart = (row: SqliteRow): ChunkRef[] =>
   row.clone === null ? [] : [{ hash: `clone:${text(row.clone)}`, bytes: Number(row.held) }];
@@ -215,8 +221,8 @@ function transactionOf(
       }
       return Promise.resolve(
         all(
-          `SELECT vid, ts, size, session, label, owner, clone, held FROM versions
-           WHERE record_id = ?`,
+          `SELECT vid, ts, size, session, label, owner, clone, held, ${LIVE} AS live
+           FROM versions WHERE record_id = ?`,
           recordId,
         ).map(
           (row): PruneRow => ({
@@ -227,6 +233,7 @@ function transactionOf(
             label: textOrNull(row.label),
             parts: parts.get(Number(row.vid)) ?? clonePart(row),
             pending: row.owner !== null,
+            live: row.live === 1,
           }),
         ),
       );
@@ -341,7 +348,8 @@ function transactionOf(
     },
     putClone(vid, name) {
       if (!get("SELECT 1 AS there FROM versions WHERE vid = ?", vid)) return false;
-      run("UPDATE versions SET owner = NULL, clone = ?, held = size WHERE vid = ?", name, vid);
+      // (It is weighed next. Until then it must not push another one out.)
+      run("UPDATE versions SET owner = NULL, clone = ?, held = 0 WHERE vid = ?", name, vid);
       return true;
     },
     cloneOf: (vid) => textOrNull(get("SELECT clone FROM versions WHERE vid = ?", vid)?.clone),
@@ -383,15 +391,17 @@ function transactionOf(
         )?.bytes,
       ),
     capRows: () =>
-      all("SELECT vid, record_id, ts, label, held FROM versions WHERE owner IS NULL").map(
-        (row) => ({
-          vid: Number(row.vid),
-          recordId: text(row.record_id),
-          ts: Number(row.ts),
-          label: textOrNull(row.label),
-          held: Number(row.held ?? 0),
-        }),
-      ),
+      all(
+        `SELECT vid, record_id, ts, label, held, ${LIVE} AS live FROM versions
+         WHERE owner IS NULL`,
+      ).map((row) => ({
+        vid: Number(row.vid),
+        recordId: text(row.record_id),
+        ts: Number(row.ts),
+        label: textOrNull(row.label),
+        held: Number(row.held ?? 0),
+        live: row.live === 1,
+      })),
     unnamedBytes: () =>
       Number(
         get(

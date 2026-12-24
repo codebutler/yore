@@ -10,5 +10,7 @@ test("a text is one line, with nothing in it that moves what is around it", () =
 test("a long one is cut between characters", () => {
   expect(plainText("😀".repeat(9), 4)).toBe("😀😀😀😀…");
   expect(plainText("four", 4)).toBe("four");
+  // What cannot be seen fills it up to the middle of the last.
+  expect(plainText(`Mute${"\u200b".repeat(27)}😀`, 4)).toBe("Mute");
   expect(plainText("\n".repeat(100_000), 4)).toBe("");
 });

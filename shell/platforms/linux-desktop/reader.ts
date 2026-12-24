@@ -58,6 +58,18 @@ export function createReader(options: {
   const editor = createNativeTextAccessibility(options.editor, window);
   let side = readable();
   let isLate = false;
+  let lastFailure = "";
+  /** What a reader cannot be told costs it that, never the desktop. */
+  const tell = (update: () => void) => {
+    try {
+      update();
+    } catch (error) {
+      const failure = String(error);
+      if (failure !== lastFailure)
+        console.error("[linux-desktop] a screen reader was not told:", error);
+      lastFailure = failure;
+    }
+  };
   return {
     /** Before the window's events are read, which are all that came until now:
      *  since the last time the screen may have been locked, or unlocked. */
@@ -78,9 +90,13 @@ export function createReader(options: {
     },
     /** Tells what is there now; `focused`: the desktop has the keyboard. */
     update(focused: boolean) {
-      // The lock's own field is no editor: locked, there is none to tell of.
-      editor.update(focused && readable() === "all");
-      tree.update();
+      tell(() => {
+        // The lock's own field is no editor: locked, there is none to tell of.
+        editor.update(focused && readable() === "all");
+      });
+      tell(() => {
+        tree.update();
+      });
     },
     dispose() {
       editor.dispose();

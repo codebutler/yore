@@ -1,5 +1,5 @@
 // What a screen reader is told before, while and after the screen is locked.
-import { beforeEach, expect, test } from "bun:test";
+import { beforeEach, expect, spyOn, test } from "bun:test";
 import type { AccessibleNode } from "../../../sdk/platform/renderer/accessible-tree.ts";
 import type { SkiaAccessibleRoot } from "../../../sdk/platform/renderer/skia-desktop-queries.ts";
 import type { WidgetId } from "../../../sdk/platform/renderer/types.ts";
@@ -19,6 +19,7 @@ const shown = [root(LOCK, "Yore Is Locked"), root(LETTER, "Dear Ada")];
 
 let readable: Readable;
 let trees: string[];
+let refuses: boolean;
 let texts: (NativeTextAccessibility | null)[];
 let frames: ((root: number, widget: number) => unknown) | null;
 let done: string[];
@@ -27,6 +28,7 @@ let reader: ReturnType<typeof createReader>;
 beforeEach(() => {
   readable = "all";
   trees = [];
+  refuses = false;
   texts = [];
   frames = null;
   done = [];
@@ -73,7 +75,10 @@ beforeEach(() => {
     },
     window: {
       accessibilityWanted: () => 1,
-      accessibilityTree: (json) => void trees.push(json),
+      accessibilityTree(json) {
+        if (refuses && json) throw new Error("no tree");
+        trees.push(json);
+      },
       accessibilityTreeFrames: (next) => (frames = next),
       textAccessibility: (text) => void texts.push(text),
       textAccessibilityGeometry() {},
@@ -110,6 +115,20 @@ test("a locked screen takes back what was told of the windows, and tells of itse
   readable = "all";
   reader.update(true);
   expect(last()).toContain("Dear Ada");
+});
+
+test("a tree that is refused ends nothing, and leaves none of the last one", () => {
+  const log = spyOn(console, "error").mockImplementation(() => {});
+  refuses = true;
+  readable = LOCK;
+  reader.update(true);
+  expect(log).toHaveBeenCalledTimes(1);
+  log.mockRestore();
+  expect(trees.at(-1)).toBe("");
+  refuses = false;
+  readable = "all";
+  reader.update(true);
+  expect(trees.at(-1)).toContain("Dear Ada");
 });
 
 test("what is asked behind the lock is not done, though nobody took it before", () => {

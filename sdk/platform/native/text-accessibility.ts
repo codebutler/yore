@@ -1,5 +1,6 @@
 import type { SkiaWidgetRenderer } from "../renderer/skia-renderer.ts";
 import type { NativeSkiaWindow, NativeTextAccessibility } from "./skia/objects.ts";
+import { wholeText } from "./whole-text.ts";
 
 type Renderer = Pick<
   SkiaWidgetRenderer,
@@ -72,8 +73,8 @@ export function createNativeTextAccessibility(
         multiline: next.multiline,
         token: nextToken,
         revision: next.revision,
-        label: next.label,
-        text: next.text,
+        label: wholeText(next.label),
+        text: previousWire && next.text === published?.text ? previousWire.text : wholeText(next.text),
         anchor: next.selection.anchor,
         focus: next.selection.focus,
         left: next.bounds.left,

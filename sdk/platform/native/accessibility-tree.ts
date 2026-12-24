@@ -14,6 +14,7 @@ import type { NativeSkiaWindow } from "./skia/objects.ts";
 import { accessibleReadingFocus, type AccessibleNode } from "../renderer/accessible-tree.ts";
 import type { SkiaAccessibleRoot } from "../renderer/skia-desktop-queries.ts";
 import { flagLog } from "../perf-debug.ts";
+import { wholeText } from "./whole-text.ts";
 
 const dbg = (...values: unknown[]) => {
   flagLog("yore.a11y.debug", "native-a11y", ...values);
@@ -38,6 +39,17 @@ function wire(
     ...(reading === node.id ? { reading: true } : {}),
     children: children.map((child) => wire(child, frame, reading)),
   };
+}
+
+/** Half a character in a name is written as an escape, which only then costs
+ *  a second pass: the native side refuses the whole tree for it. */
+function written(roots: unknown): string {
+  const json = JSON.stringify(roots);
+  return /\\ud[89a-f]/.test(json)
+    ? JSON.stringify(roots, (_, value: unknown) =>
+        typeof value === "string" ? wholeText(value) : value,
+      )
+    : json;
 }
 
 export interface NativeAccessibilityOptions {
@@ -133,17 +145,29 @@ export function createNativeAccessibilityTree(
             node,
             (widget) => {
               const rect = source.frame(root.rootId, widget);
-              return rect && rect.width >= 0 && rect.height >= 0 ? rect : null;
+              const told =
+                rect &&
+                [rect.left, rect.top, rect.width, rect.height].every(Number.isFinite) &&
+                rect.width >= 0 &&
+                rect.height >= 0;
+              return told ? rect : null;
             },
             reading,
           ),
         ),
       }));
-      const json = JSON.stringify(roots);
+      const json = written(roots);
       if (json === published) return;
       published = json;
       dbg("publish", { roots: roots.length, bytes: json.length, ms: performance.now() - now });
-      window.accessibilityTree(json);
+      try {
+        window.accessibilityTree(json);
+      } catch (error) {
+        // The last one may show what is not to be read any more.
+        published = "";
+        window.accessibilityTree("");
+        throw error;
+      }
     },
     /** A VoiceOver action the bridge queued: 20 press, 21 focus. */
     event(kind: number, root: number, widget: number): void {

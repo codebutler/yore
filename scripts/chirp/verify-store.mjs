@@ -9,7 +9,7 @@ const page = await browser.newPage();
 page.on("console", (m) => {
   console.log("[page]", m.text());
 });
-await page.goto(`http://localhost:${PORT}/?user=Tester`);
+await page.goto(`http://localhost:${PORT}/?user=Tester&mocknet=1&mocknostr=1`);
 // Wait for the app boot sequence (which includes vfs.init) to settle
 // before exercising VFS-backed modules. Store tests use their own IDB
 // and don't need this; the follows tests write via the VFS path layer

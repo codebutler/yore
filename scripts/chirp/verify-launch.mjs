@@ -7,7 +7,7 @@ const page = await browser.newPage();
 const pageErrors = [];
 page.on("pageerror", (e) => pageErrors.push(e));
 
-await page.goto(`http://localhost:${PORT}/?user=Tester`);
+await page.goto(`http://localhost:${PORT}/?user=Tester&mocknet=1&mocknostr=1`);
 await page.evaluate(async () => {
   const reg = await import("/sdk/system/apps.ts");
   await reg.openApp("chirp");

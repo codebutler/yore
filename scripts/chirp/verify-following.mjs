@@ -31,7 +31,7 @@ async function checkBsod() {
   return false;
 }
 
-await page.goto(`http://localhost:${PORT}/?user=Me&mocknet=1`);
+await page.goto(`http://localhost:${PORT}/?user=Me&mocknet=1&mocknostr=1`);
 await page.evaluate(async () => (await import("/sdk/system/apps.ts")).openApp("chirp"));
 
 const win = page.locator('.yore-window[app="chirp"]');

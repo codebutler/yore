@@ -328,7 +328,11 @@ try {
   });
   const page = await bob.evaluate(async (path) => {
     const { serveLocalFileRequest } = await import("/sdk/system/web/internal/local-gateway.ts");
-    const { status, body } = await serveLocalFileRequest({ path, method: "GET" });
+    const { status, body } = await serveLocalFileRequest({
+      path,
+      method: "GET",
+      host: "local.lan",
+    });
     return [status, body];
   }, `${folder}/hers.html`);
   check("a neighbor's page is served", page.join() === "200,<!doctype html><p>Ann's page", page);

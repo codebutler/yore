@@ -1131,7 +1131,8 @@ test(
     const pair = await together({ ...letter, ".syncignore": "private/\n" }, { folds: true });
     const { a, b } = pair;
     await b.write("private/diary.txt", "mine");
-    // Sync has not heard of this one yet.
+    // Sync has not heard of this one yet: by itself the disk would tell it.
+    await b.ask("unreported", { paths: ["extra.txt"] });
     await writeFile(join(b.root, "extra.txt"), "of the laptop");
     const entry = { type: "file", size: 4, mtime: 9, hash: "0".repeat(64), peer: "a", seq: 9 };
     const entries = ["Private/diary.txt", "Extra.txt"].map((path) => ({ ...entry, path }));

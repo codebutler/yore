@@ -2034,7 +2034,8 @@ closed, and has a `.desktop` file for its name and icon (`program-entries.ts`).
 DOSBox, ScummVM and Pumpkin share one library window (`shelf/`). Our two engines
 are built by `scripts/native/linux/build-emulators.sh`.
 
-All run in the sandbox (`shelf/apart.ts`, `executor/mac.ts`), without the network:
+All run in the sandbox (`shelf/apart.ts`, `executor/mac.ts`), without the network
+but for Executor's "with my files":
 
 - A DOS program sees the folder that is its disk `C:`, and no other.
 - ScummVM reads the user's folders, since its own window looks for games there,
@@ -2042,8 +2043,37 @@ All run in the sandbox (`shelf/apart.ts`, `executor/mac.ts`), without the networ
 - The Palm sees its own files. What is installed on it waits in a folder it can
   only read, and is copied in from inside.
 - A Mac program has one of the two lives `apps/executor/may-start.ts` gives:
-  "own", its folder and nothing else; or "with my files", asked once: the
-  home folder too, but no hidden files and nothing of Yore's.
+  "own", its folder and nothing else; or "with my files", asked once: a home
+  folder too (below), the network and the clipboard.
+
+**The clipboard of a program kept apart** (`server/apart.rs`). It is handed what was
+copied last when the user presses Ctrl+V, and never what was copied before: if there is
+no text or picture for it, it is told that there is nothing, so that it does not paste
+what it has from earlier. What it copied itself is not handed back to it. When a copy
+of its own does not count, because the user has gone on to another window, it is told.
+
+**A home folder of its own** (`shelf/home.ts`). No Mac program sees the user's. It
+has one that Yore keeps for it, empty at first, and in it the user's folders for
+documents, where they are in the real one: Desktop, Documents, Downloads, Music,
+Pictures, Videos and Public, by the names of `user-dirs.dirs`, if they are really
+in the home folder and not the home folder itself. So a `.bash_profile` or a `bin`
+that a program makes is read by nobody. If settings are kept among the documents,
+with links to them from the home folder, the folder they are in is empty for the
+program; if they lie right in one of the seven, that one is not given.
+
+**A folder that is too wide to give** (`programs/wide-folder.ts`). A program gets the
+folder it is in only if that is one program's. One question says so for every
+engine (`folderKind`, asked by `ownFolder`), by what is there and not by names: the
+home folder, a folder for documents and all around them, `/tmp` and others where
+everybody writes, the top of a drive (it is on another device than the folder
+above it, so no list of drives is needed), what a neighbor or a file server
+shares, whole, Yore's folders, and one that is hidden,
+is a hidden one's target or has such a thing in it, are too wide. The program is
+then copied to a folder of its own, with the libraries beside it. The top of a
+disc is not: a CD is one thing. It is asked again at every start, where the folder is
+opened for the sandbox (`holdFolder` in `shelf/held.ts`), since a folder can come to
+hold other things. ScummVM's games are only read, and it sees the user's folders
+anyway; what is hidden or Yore's it is not shown when it looks for games either.
 
 Whether the folder a program is in is its own is said by `programPlace`
 (`sdk/system/emulated.ts`), by where that folder and the user's really are: with
@@ -2064,6 +2094,22 @@ A real file has no resource fork. A Mac file is two here, its data under its nam
 and the rest in `%Name` beside it (AppleDouble). Files that come packed (`.bin`,
 `.hqx`, `.sit`, disk images) are unpacked that way by Executor, archives with
 `unar`.
+
+**What a Mac program deletes or writes over** goes to the Trash or becomes an
+earlier version. The engine works on the real files itself, so it only sets the
+old ones aside, in a folder `.yore-write-kept-…` beside them (`--keep-list`,
+`--keep-prefix`), and adds to a list what it put where. `executor/kept.ts` reads
+the list, and `set-aside.ts` settles each: a file that is there again under its name
+10 seconds later was saved, and the old one is a version of it; one whose name stays free
+goes to the Trash; one the program had made itself within the last minute is gone. What can
+be neither stays, and a message says where. If Yore or the computer goes down, the
+next start of the app settles the rest. A file that cannot be set aside is not
+deleted. No copy is made of a file of 64 MB or more before it is written over, nor
+where there is too little room. A folder that moves takes along what is set aside in
+it: the list tells of it, and one that was renamed from outside is found by the name
+of the folder in it. One moved elsewhere from outside before it is settled is not
+found; the log says so. The programs fill those folders and the list
+themselves, so each name in there is asked about like a path of theirs.
 
 Windows of one Mac program keep their places to one another through the Wayland
 protocol `xx-zones` (`server/zones.rs`), which any program may use.
@@ -2100,11 +2146,17 @@ they saved with what was typed.
   such as `Documents/project/.git`, with the folder it is in. It has no network,
   and nothing else reads what it writes.
 - The network for Mac programs that run by themselves, and for Palm programs.
-- A Mac program with the user's files sees a hidden file of the home folder that
-  another program makes, or saves anew under its name, while it runs. Showing it the entries by name, as ScummVM has them, would
-  close that, but it could then save, rename and delete nothing right in the home
-  folder.
+- A Mac program with the user's files has the computer's network, and with it the
+  ports the computer answers on for itself (127.0.0.1): the engine's MacTCP opens
+  connections to those too (#3134). The abstract sockets of the session's services it does
+  not reach: `yore-apart.c` keeps it from them. Whether that works is tried before
+  each start (`yore-apart --check`). Where it does not (a kernel before 6.12 or without
+  Landlock, or a bubblewrap that is setuid), the program has no network.
 - Archiver unpacks a `.sit` without resource forks; Executor keeps them.
+- A Mac program with the user's files cannot move a file from one of the folders to
+  another, or exchange two files between them: each is a mount of its own in the
+  sandbox, and the engine does not copy instead. The program gets an error, and both
+  files stay as they were.
 - Windows programs: Windows draws their title bars, not Yore. One that was told
   "Run" has no sound and no network. The 16-bit colours, the code page and the
   pictures some programs of the catalog get in the browser are not set.

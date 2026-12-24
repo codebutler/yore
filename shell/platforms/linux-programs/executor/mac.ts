@@ -2,24 +2,22 @@
 // and the command that starts it. What it may have was decided before
 // (apps/executor/may-start.ts).
 //
-// Its disk is one folder and all it sees of the files. "own": a sandbox whose
-// disk holds the program's folder and a System Folder, and with no network.
-// "files": the disk holds the home folder besides, without what Yore keeps
-// there and without its hidden files; the rest of the computer the engine reaches as any program of
-// the user's does, and gives the Mac none of it.
-import { closeSync, mkdirSync } from "node:fs";
-import { mkdir, readdir, realpath, rm, stat, writeFile } from "node:fs/promises";
+// Its disk is one folder and all it sees of the files; both kinds run in a
+// sandbox. "own": the disk holds the program's folder and a System Folder, and
+// there is no network. "files": it holds a home folder besides, the Mac's own
+// with the user's folders for documents in it (shelf/home.ts), and it has the
+// network and the clipboard.
+import { mkdirSync } from "node:fs";
+import { mkdir, rm, writeFile } from "node:fs/promises";
 import { basename, isAbsolute, join } from "node:path";
 import { emptyApplication } from "../../../../apps/executor/empty-application.ts";
 import type { MacStart } from "../../../../apps/executor/may-start.ts";
 import {
   openSandbox,
+  type SandboxCover,
   type SandboxFolder,
 } from "../../../../sdk/platform/native/linux/programs/bubblewrap.ts";
-import {
-  namedEnvironment,
-  sessionEnvironment,
-} from "../../../../sdk/platform/native/linux/programs/guest-program.ts";
+import { sessionEnvironment } from "../../../../sdk/platform/native/linux/programs/guest-program.ts";
 import {
   heard,
   soundEnvironment,
@@ -27,19 +25,20 @@ import {
 } from "../../../../sdk/platform/native/linux/programs/heard.ts";
 import { makeNamedPipe } from "../../../../sdk/platform/native/linux/programs/libc.ts";
 import { openApartSocket } from "../../../../sdk/platform/native/linux/wayland/apart-socket.ts";
+import { ASIDE_PREFIX } from "../../../../sdk/system/files/internal/set-aside.ts";
 import { doubleName } from "../../../../sdk/system/files/classic-mac.ts";
 import { isIn } from "../shelf/folders.ts";
 import { holdFolder } from "../shelf/held.ts";
+import { homeInSandbox, inGiven, type GivenFolder } from "../shelf/home.ts";
+import { keptList, type MacPlace } from "./kept.ts";
 
 const ENGINE = "/usr/lib/yore/executor/executor";
 /** The disk's name, as every Mac came with. */
 const DISK = "Macintosh HD";
 const SYSTEM = "System Folder";
-/** Where one with the user's files has its disk: a folder every system has,
- *  empty as a rule, and for this program alone something else. */
-const ROOM = "/mnt";
+const HOME = "Home";
 /** The names a disk may not give a program's folder. */
-const TAKEN = new Set([SYSTEM, "Home"]);
+const TAKEN = new Set([SYSTEM, HOME]);
 /** What a Mac plays. */
 const MAC_SOUND: PipedSound = { format: "u8", rate: 22255, channels: 1 };
 
@@ -59,8 +58,14 @@ export interface MacOptions {
   readonly home: string;
   /** `privatePlaces`. */
   readonly hidden: readonly string[];
+  /** Where the app keeps what is its own. */
+  readonly data: string;
+  /** `documentFolders`. */
+  readonly documents: readonly GivenFolder[];
   /** The looks the engine can wear, as files for a System Folder. */
   readonly looks: string;
+  /** Where `yore-apart` is. */
+  readonly apart: string;
   readonly runtime: string;
   /** Another number for each start. */
   readonly mark: string;
@@ -71,46 +76,13 @@ export interface MacCommand {
   readonly command: readonly string[];
   readonly environment: Readonly<Record<string, string>>;
   readonly files: readonly number[];
+  /** The folders it may write to that are not only the engine's. */
+  readonly places: readonly MacPlace[];
   /** Once it was started, or if it is not. */
   close(): void;
   /** Once it has ended. */
   over(): Promise<void>;
 }
-
-/** What no Mac program sees of the user's files, by where it really is: Yore's
- *  folders (`library`), and the hidden files of the home folder with what they
- *  are links to. What stays is a place of the system's behind one, which
- *  everybody may read, and the session's sockets (`runtime`): the engine needs
- *  both. */
-export async function privatePlaces(
-  home: string,
-  library: readonly string[],
-  runtime: string,
-): Promise<string[]> {
-  const names = (await readdir(home)).filter((name) => name.startsWith("."));
-  const hidden = await Promise.all(
-    names.map(async (name) => {
-      const path = await realpath(join(home, name)).catch(() => null);
-      // A link to all of the home folder hides itself and no more.
-      if (path === null || isIn(path, home) || isIn(path, runtime)) return [];
-      if (isIn(home, path)) return [path];
-      return (await stat(path)).uid === process.getuid?.() ? [path] : [];
-    }),
-  );
-  const own = await Promise.all(library.map((path) => realpath(path).catch(() => path)));
-  return [...new Set([...own, ...hidden.flat()])];
-}
-
-/** What puts nothing in the place of what is at `path`, for good: what a program
- *  saved in an empty folder there would be gone when it ends. */
-const cover = async (path: string): Promise<((at: string) => string[])[]> => {
-  const info = await stat(path).catch(() => null);
-  if (!info) return [];
-  return [
-    (at) =>
-      info.isDirectory() ? ["--tmpfs", at, "--remount-ro", at] : ["--ro-bind", "/dev/null", at],
-  ];
-};
 
 /** What the engine is told of where its things are, by the names it reads. */
 export function engineFolders(disk: string, settings: string, images: string) {
@@ -133,12 +105,6 @@ export function folderOnDisk(path: string, hidden: boolean): string {
   return hidden || !name || TAKEN.has(name) ? "Program" : name;
 }
 
-/** Where a folder in the home folder is on the disk, or null. */
-export function inHome(path: string, home: string, hidden: readonly string[]): string | null {
-  if (!isIn(home, path) || hidden.some((folder) => isIn(folder, path))) return null;
-  return `Home${path.slice(home.length)}`;
-}
-
 /** Makes the System Folder what this Mac starts with, then starts it. From
  *  inside: the folder is the Mac's, and a link it left there leads no further
  *  than it can go itself. */
@@ -159,7 +125,8 @@ exec "$@"
 `;
 
 export async function macCommand(options: MacOptions): Promise<MacCommand> {
-  const { start, id, name, at, disk, home, hidden, runtime, mark, token } = options;
+  const { start, id, name, at, disk, home, hidden, documents, data, runtime, mark, token } =
+    options;
   const browser = start.path === null || start.folder === null;
   // The Browser's is on the Mac disk, as on a Mac.
   const system = join(at, SYSTEM);
@@ -176,136 +143,109 @@ export async function macCommand(options: MacOptions): Promise<MacCommand> {
   await rm(sound, { force: true });
   if (options.sound) makeNamedPipe(sound);
 
-  const engine = (
-    at: { disk: string; sound: string; looks: string; empty: string },
-    program: string | null,
-  ) =>
-    [
-      ["bash", "-c", FURNISH, "furnish"],
-      [`${at.disk}/${SYSTEM}`, at.looks, browser ? "" : at.empty],
-      ENGINE,
-      options.args,
-      ["--nodrivesearch", `--name=${name}`, `--app-id=${id}`],
-      options.sound ? ["--sound-output", at.sound] : ["--nosound"],
-      program === null ? [] : [`${at.disk}/${program}`],
-    ].flat();
-  const played = (command: readonly string[]) =>
-    options.sound ? heard(sound, name, command, MAC_SOUND) : [...command];
-  const program = browser ? null : basename(start.path);
-  const activation: Record<string, string> = token ? { XDG_ACTIVATION_TOKEN: token } : {};
-
-  if (start.access === "own") {
-    const room = {
-      disk: `/${DISK}`,
-      sound: "/run/user/yore/sound",
-      looks: "/looks",
-      empty: "/empty",
-    };
-    const folders: SandboxFolder[] = [{ from: options.looks, to: room.looks }];
-    let on: string | null = null;
-    if (browser) folders.push({ from: disk, to: room.disk, writable: true });
-    else {
-      const folder = folderOnDisk(
-        start.folder,
-        hidden.some((it) => start.folder?.startsWith(`${it}/`)),
-      );
-      on = `${folder}/${program ?? ""}`;
-      folders.push(
-        // Another program may write where this folder is.
-        { from: holdFolder(start.folder), to: `${room.disk}/${folder}`, writable: true },
-        { from: system, to: `${room.disk}/${SYSTEM}`, writable: true },
-        { from: empty, to: room.empty },
-      );
-    }
-    folders.push({ from: settings, to: "/settings", writable: true });
-    if (options.sound) folders.push({ from: sound, to: room.sound, writable: true });
-
-    const display = process.env["WAYLAND_DISPLAY"];
-    if (!display) throw new Error("There is no session to show its windows in.");
-    const sockets = join(runtime, "yore", "executor");
-    mkdirSync(sockets, { recursive: true, mode: 0o700 });
-    const socket = join(sockets, mark);
-    const wayland = openApartSocket(
-      isAbsolute(display) ? display : join(runtime, display),
-      socket,
-      {
-        app: id,
-        instance: mark,
-        mac: true,
-      },
-    );
-    const sandbox = openSandbox(
-      {
-        folder: "/",
-        folders,
-        environment: {
-          // An image is never asked about: only the Browser's Mac has them.
-          ...engineFolders(room.disk, "/settings", browser ? `${room.disk}/Disks` : ""),
-          ...activation,
-        },
-        wayland,
-      },
-      engine(room, on),
-    );
-    return {
-      command: played(sandbox.command),
-      environment: { ...sessionEnvironment(), ...soundEnvironment() },
-      files: sandbox.files,
-      close: () => {
-        sandbox.close();
-      },
-      over: () => rm(socket, { force: true }),
-    };
-  }
-
   const room = {
-    disk: `${ROOM}/${DISK}`,
-    sound: `${ROOM}/sound`,
-    looks: `${ROOM}/looks`,
-    empty: `${ROOM}/empty`,
+    disk: `/${DISK}`,
+    sound: "/run/user/yore/sound",
+    looks: "/looks",
+    empty: "/empty",
   };
-  const folder = start.folder ?? "";
-  const known = inHome(folder, home, hidden);
-  const on = known ?? folderOnDisk(folder, true);
-  const held = holdFolder(folder);
-  const covers = await Promise.all(
-    hidden
-      // What is in a folder that is covered is with it.
-      .filter((it) => !hidden.some((other) => it !== other && isIn(other, it)))
-      .map(async (it) => ({ it, empty: await cover(it) })),
+  const withFiles = start.access === "files";
+  const folders: SandboxFolder[] = [{ from: options.looks, to: room.looks }];
+  const covers: SandboxCover[] = [];
+  const places: MacPlace[] = [
+    { inside: `${room.disk}/${SYSTEM}`, path: browser ? join(disk, SYSTEM) : system, own: true },
+  ];
+  if (withFiles) {
+    const given = await homeInSandbox(join(at, HOME), `${room.disk}/${HOME}`, home, documents);
+    folders.push(...given.folders);
+    covers.push(...given.covers);
+    const inside = `${room.disk}/${HOME}`;
+    places.push(
+      { inside, path: join(at, HOME) },
+      ...documents.map(({ path }) => ({ inside: inside + path.slice(home.length), path })),
+      ...given.covers.map((cover) => ({ inside: cover.at, path: null })),
+    );
+  }
+  let program: string | null = null;
+  if (start.path === null || start.folder === null) {
+    folders.push({ from: disk, to: room.disk, writable: true });
+    places.push({ inside: room.disk, path: disk });
+  } else {
+    const { folder } = start;
+    // The neighbors' are there, where others write while it runs.
+    if (isIn(runtime, folder))
+      throw new Error("Programs can’t run from this folder. Copy it to a folder of your own.");
+    const known = withFiles ? inGiven(folder, home, documents) : null;
+    const isKept = hidden.some((it) => isIn(it, folder));
+    const place = known === null ? folderOnDisk(folder, isKept) : `${HOME}/${known}`;
+    program = `${place}/${basename(start.path)}`;
+    if (known === null) {
+      const to = `${room.disk}/${place}`;
+      // Another program may write where this folder is.
+      folders.push({ from: holdFolder(folder, data), to, writable: true });
+      places.push({ inside: to, path: folder });
+    }
+    folders.push(
+      { from: system, to: `${room.disk}/${SYSTEM}`, writable: true },
+      { from: empty, to: room.empty },
+    );
+  }
+  folders.push({ from: settings, to: "/settings", writable: true });
+  if (options.sound) folders.push({ from: sound, to: room.sound, writable: true });
+
+  const display = process.env["WAYLAND_DISPLAY"];
+  if (!display) throw new Error("There is no session to show its windows in.");
+  const sockets = join(runtime, "yore", "executor");
+  mkdirSync(sockets, { recursive: true, mode: 0o700 });
+  const socket = join(sockets, mark);
+  const wayland = openApartSocket(isAbsolute(display) ? display : join(runtime, display), socket, {
+    app: id,
+    instance: mark,
+    told: withFiles,
+    mac: true,
+  });
+  const sandbox = openSandbox(
+    {
+      folder: "/",
+      folders,
+      covers,
+      environment: {
+        // An image is never asked about: only the Browser's Mac has them.
+        ...engineFolders(room.disk, "/settings", browser ? `${room.disk}/Disks` : ""),
+        ...(token ? { XDG_ACTIVATION_TOKEN: token } : {}),
+      },
+      wayland,
+      // A Mac program has the engine's own MacTCP, and that opens connections
+      // by an address and a port, and nothing else.
+      ...(withFiles ? { network: { apart: options.apart } } : {}),
+    },
+    [
+      "bash",
+      "-c",
+      FURNISH,
+      "furnish",
+      `${room.disk}/${SYSTEM}`,
+      room.looks,
+      browser ? "" : room.empty,
+      ENGINE,
+      ...options.args,
+      "--nodrivesearch",
+      `--keep-list=/settings/${keptList(mark)}`,
+      `--keep-prefix=${ASIDE_PREFIX}`,
+      `--name=${name}`,
+      `--app-id=${id}`,
+      ...(options.sound ? ["--sound-output", room.sound] : ["--nosound"]),
+      ...(program === null ? [] : [`${room.disk}/${program}`]),
+    ],
   );
   return {
-    command: played(
-      [
-        ["bwrap", "--dev-bind", "/", "/", "--tmpfs", ROOM],
-        ["--bind", home, `${room.disk}/Home`],
-        // Links in the home folder lead to where they are, not to the disk.
-        covers.flatMap(({ it, empty }) => {
-          const there = inHome(it, home, []);
-          const places = [it, ...(there ? [`${room.disk}/${there}`] : [])];
-          return empty.flatMap((covered) => places.flatMap(covered));
-        }),
-        ["--bind", system, `${room.disk}/${SYSTEM}`, "--bind", settings, `${ROOM}/settings`],
-        ["--ro-bind", options.looks, room.looks, "--ro-bind", empty, room.empty],
-        known === null ? ["--bind-fd", "3", `${room.disk}/${on}`] : [],
-        options.sound ? ["--bind", sound, room.sound] : [],
-        // Last: what comes before still makes folders. Beside those on the disk
-        // nothing can be saved either.
-        ["--remount-ro", ROOM, "--chdir", "/", "--"],
-        engine(room, `${on}/${program ?? ""}`),
-      ].flat(),
-    ),
-    environment: {
-      ...sessionEnvironment(),
-      ...soundEnvironment(),
-      ...namedEnvironment("WAYLAND_DISPLAY", "LANG"),
-      ...engineFolders(room.disk, `${ROOM}/settings`, ""),
-      ...activation,
-    },
-    files: known === null ? [held] : [],
+    command: options.sound ? heard(sound, name, sandbox.command, MAC_SOUND) : [...sandbox.command],
+    environment: { ...sessionEnvironment(), ...soundEnvironment() },
+    files: sandbox.files,
+    places,
     close: () => {
-      closeSync(held);
+      sandbox.close();
     },
-    over: () => Promise.resolve(),
+    over: () => rm(socket, { force: true }),
   };
 }

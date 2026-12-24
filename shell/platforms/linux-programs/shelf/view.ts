@@ -6,6 +6,7 @@ import {
   computed,
   Icon,
   IconGrid,
+  Image,
   Menu,
   PropertyGrid,
   signal,
@@ -41,6 +42,8 @@ export interface ShelfViewOptions {
   /** The app's id: its commands are called by it. */
   readonly app: string;
   readonly icon: IconName;
+  /** They are programs, not games. */
+  readonly programs?: boolean;
   readonly adding: readonly ShelfAdding[];
   /** The settings of a game, in categories, and what they are if untouched. */
   settings(item: ShelfItem): readonly PropertySection[];
@@ -52,8 +55,8 @@ export interface ShelfViewOptions {
 }
 
 export interface ShelfView {
-  select(id: string): void;
-  dispose(): void;
+  readonly select: (id: string) => void;
+  readonly dispose: () => void;
 }
 
 const NAME = ":name";
@@ -71,14 +74,16 @@ export function buildShelfView(win: Window, options: ShelfViewOptions): ShelfVie
     const tried = (work: Promise<unknown>) => {
       work.catch((error: unknown) => alertDialog(errorText(error), { parent: win }));
     };
-    const command = (id: string, label: string, icon: IconName, run: () => Promise<unknown>) =>
+    const command = (id: string, label: string, icon: IconName, run: () => unknown) =>
       new Command(`${app}.${id}`, label)
         .icon(icon)
-        .group("Game")
+        .group(options.programs ? "Program" : "Game")
         .onRun(() => {
-          tried(run());
+          tried(Promise.resolve(run()));
         });
-    const play = command("play", "Play", "px-play", () => shelf.play(picked.get() ?? "", win))
+    const play = command("play", options.programs ? "Start" : "Play", "px-play", () =>
+      shelf.play(picked.get() ?? "", win),
+    )
       .bindVisible(computed(() => !isRunning.get()))
       .bindEnabled(computed(() => item.get() !== null));
     const stop = command("stop", "Stop", "px-stop", async () => {
@@ -172,16 +177,20 @@ export function buildShelfView(win: Window, options: ShelfViewOptions): ShelfVie
     // Drawn again only for what a tile shows: a setting changes no tile.
     const tiles = computed(() =>
       JSON.stringify(
-        shelf.items.get().map(({ id, name }) => [id, name, shelf.running.get().has(id)]),
+        shelf.items
+          .get()
+          .map(({ id, name, picture }) => [id, name, shelf.running.get().has(id), picture ?? null]),
       ),
     );
     effect(() => {
-      const shown = JSON.parse(tiles.get()) as [string, string, boolean][];
+      const shown = JSON.parse(tiles.get()) as [string, string, boolean, string | null][];
       grid.clear();
-      for (const [id, name, runs] of shown) {
+      for (const [id, name, runs, picture] of shown) {
         const icon = new Box()
           .relative()
-          .child(new Icon(options.icon).w(32).h(32))
+          .child(
+            picture ? new Image().file(picture).w(32).h(32) : new Icon(options.icon).w(32).h(32),
+          )
           .child(new Icon("play").w(12).h(12).absolute().right(-8).bottom(0).hidden(!runs));
         grid.tile(
           new Box()

@@ -4,9 +4,22 @@
 // through the open folder it is in (linux-share/within.ts), and a sandbox gets
 // a folder that was opened and looked at, not its name.
 import { closeSync, constants, lstatSync, openSync, readlinkSync } from "node:fs";
-import { copyFile, lstat, open, realpath, rename, rm, type FileHandle } from "node:fs/promises";
+import {
+  copyFile,
+  lstat,
+  open,
+  readdir,
+  realpath,
+  rename,
+  rm,
+  rmdir,
+  unlink,
+  type FileHandle,
+} from "node:fs/promises";
 import { basename, dirname, extname } from "node:path";
+import { folderKind } from "../../../../sdk/system/files/internal/files-binding.ts";
 import { within as withinShare } from "../../linux-share/within.ts";
+import { isIn } from "./folders.ts";
 
 const { O_RDONLY, O_WRONLY, O_CREAT, O_EXCL, O_DIRECTORY, O_NOFOLLOW, O_NONBLOCK } = constants;
 
@@ -34,18 +47,37 @@ export async function within<T>(
   }
 }
 
-function openFolder(path: string): number {
+function openAlone(path: string, how: number): number {
   try {
-    return openSync(path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW);
+    return openSync(path, O_RDONLY | O_NOFOLLOW | how);
   } catch (error) {
     throw isLed(path, error) ? led(path)() : error;
   }
 }
 
-/** Opens the folder `path`, no part of which is a link, to give to a sandbox
- *  (`SandboxFolder.from`). */
-export function holdFolder(path: string): number {
-  const held = openFolder(path);
+/** Opens the folder a program is in, no part of which is a link, to give to its
+ *  sandbox (`SandboxFolder.from`). Throws when that holds other things too
+ *  (`folderKind`): what is there may have changed since the program was added,
+ *  so it is asked here, at each start and for every engine. `own`: where the app
+ *  keeps what is its own, by its real path. */
+export function holdFolder(path: string, own: string): number {
+  const held = holdAnyFolder(path);
+  if (isIn(own, path) || folderKind(path) !== "wide") return held;
+  closeSync(held);
+  throw new Error(
+    `“${basename(path) || path}” holds other files too. Put the program in a folder of its own.`,
+  );
+}
+
+/** The same for a folder that is given because of what it is: one for
+ *  documents, or one a tool copies from. */
+export const holdAnyFolder = (path: string): number => hold(path, O_DIRECTORY);
+
+/** The same for a file. */
+export const holdAlone = (path: string): number => hold(path, O_NONBLOCK);
+
+function hold(path: string, how: number): number {
+  const held = openAlone(path, how);
   try {
     if (readlinkSync(`/proc/self/fd/${String(held)}`) !== path) throw led(path)();
     return held;
@@ -90,6 +122,30 @@ export const replaceHeld = (root: string, path: string, text: string): Promise<v
     }
     await rename(next, by);
   });
+
+/** Whether a file is at `path`, and no folder, link or pipe. */
+export const isFileHeld = (path: string): Promise<boolean> =>
+  within("", path, led(path), async (by) => (await lstat(by)).isFile());
+
+/** Removes what is at `path`, whatever a guest made of it: a link goes, and what
+ *  it leads to stays. */
+export async function removeHeld(path: string): Promise<void> {
+  // (What is gone meanwhile, or the folder it was in, need not be removed.)
+  const by = <T>(work: (by: string) => Promise<T>) =>
+    within("", path, led(path), work).catch((error: unknown) => {
+      if ((error as { code?: unknown } | null)?.code === "ENOENT") return null;
+      throw error;
+    });
+  const names = await by(async (at) => {
+    if ((await lstat(at)).isDirectory()) return readdir(at);
+    await unlink(at);
+    return null;
+  });
+  if (!names) return;
+  // (Each is reached anew, so a folder that is a link by now leads nowhere.)
+  for (const name of names) await removeHeld(`${path}/${name}`);
+  await by((at) => rmdir(at));
+}
 
 const isFree = (path: string) =>
   lstat(path).then(

@@ -229,6 +229,20 @@ function recordOf(
   };
 }
 
+/** The ids of the chunks that `bytes` are kept as; null when `isLate` says so. */
+async function chunksOf(bytes: Uint8Array): Promise<string[]>;
+async function chunksOf(bytes: Uint8Array, isLate: () => boolean): Promise<string[] | null>;
+async function chunksOf(bytes: Uint8Array, isLate = () => false): Promise<string[] | null> {
+  const ids: string[] = [];
+  let at = 0;
+  for (const length of fastcdcCuts(bytes)) {
+    if (isLate()) return null;
+    ids.push(await sha256Hex(bytes.subarray(at, at + length)));
+    at += length;
+  }
+  return ids;
+}
+
 function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
   for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
   return a.length === b.length;
@@ -839,14 +853,8 @@ export function createRealFileVersions(options: RealFileHistoryOptions): RealFil
   async function hashesOf(path: string, look: LastLook): Promise<readonly string[] | null> {
     const known = look.hashes.get(path);
     if (known) return known;
-    const bytes = await filesOf().ops.read(path);
-    const hashes: string[] = [];
-    let at = 0;
-    for (const length of fastcdcCuts(bytes)) {
-      if (isLate(look)) return null;
-      hashes.push(await sha256Hex(bytes.subarray(at, at + length)));
-      at += length;
-    }
+    const hashes = await chunksOf(await filesOf().ops.read(path), () => isLate(look));
+    if (!hashes) return null;
     look.hashes.set(path, hashes);
     return hashes;
   }
@@ -1227,6 +1235,54 @@ export function createRealFileVersions(options: RealFileHistoryOptions): RealFil
         )
         .catch(() => false);
     },
+    was: (file, old) =>
+      asked(() =>
+        closing(old, async () => {
+          const { id, path, stat } = file;
+          if (old.stat.size >= LARGEST || !(await keeps(path, stat))) return false;
+          const bytes = await old.content?.read();
+          if (!bytes || isPrivateKey(bytes)) return false;
+          const now = stat.size === bytes.length ? await file.content?.read() : null;
+          await adopt(file);
+          // (The time is another program's word.)
+          const ts = Math.min(old.stat.modifiedAt, Date.now());
+          const content = { read: () => Promise.resolve(bytes), close() {} };
+          // Saved with nothing changed, it is no version of its own.
+          if (!now || !sameBytes(now, bytes)) {
+            // (One that is kept already. Its time alone does not say so.)
+            const alike = await store.run((tx) =>
+              [id, old.id]
+                .flatMap((one) => tx.listVersions(one))
+                .filter((one) => one.ts === ts && one.size === bytes.length)
+                .map(({ vid }) => tx.contentOf(vid)),
+            );
+            const chunks = alike.length ? await chunksOf(bytes) : [];
+            const isThere = alike.some(
+              (one) => one.length === chunks.length && one.every((it, i) => it === chunks[i]),
+            );
+            const { kept } = await keep({ ...file, content }, async (tx) => {
+              if (isThere) return;
+              if (!tx.file(id)) tx.putFile(fileRow(id, path, stat));
+              await tx.addVersion({
+                recordId: id,
+                ts,
+                size: bytes.length,
+                snapshot: recordOf({ id, path, stat: { ...old.stat, modifiedAt: ts } }, true),
+                session: null,
+                reason: "burst",
+                label: null,
+              });
+            });
+            if (!kept) return false;
+          }
+          if (old.id !== id)
+            await store.run((tx) => {
+              tx.rename(old.id, id);
+              tx.setPath(id, path);
+            });
+          return true;
+        }),
+      ),
     begin: (file, { app, participants }) =>
       asked<SessionInfo>((answer) =>
         closing(file, async () => {

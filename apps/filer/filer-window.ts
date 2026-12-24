@@ -58,6 +58,7 @@ import {
   normalizePath,
   parentOf,
   pathLabel,
+  shownPath,
   walkFind,
   findRows,
   findStatus,
@@ -208,7 +209,7 @@ export async function openFiler(
     return null;
   }
   const startId = start.id;
-  const startPath = start.path;
+  const startPath = await shownPath(start.path, startId);
   const existing = transfer ? null : findFilerForId(startId);
   if (existing) {
     if (existing.isMinimized()) showWindowGroup(existing);

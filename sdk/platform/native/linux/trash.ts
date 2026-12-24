@@ -12,7 +12,8 @@ import { renameToNew } from "../real-file-move.ts";
 import { bunRenameNew } from "../real-file-rename.ts";
 
 export interface XdgTrash {
-  /** Moves the item to the Trash; resolves with where it went. With `from`,
+  /** Moves the item to the Trash; resolves with where it went (where it is, for
+   *  one that is in the Trash). With `from`,
    *  the real path of the place it is recorded to be from, `path` is used as it
    *  is: a name through an open folder stays in that folder. */
   trash(path: string, from?: string): Promise<string>;
@@ -213,6 +214,8 @@ export function createXdgTrash(options: XdgTrashOptions): XdgTrash {
       const place = from ?? join(await realpath(dirname(given)), basename(given));
       const path = from === undefined ? place : given;
       const { root, top } = await trashFor(path, dirname(place));
+      // It is there already: a link may lead to the Trash.
+      if (within(await realpath(join(root, "files")), place)) return place;
       const name = basename(place);
       const dot = name.lastIndexOf(".");
       const stem = dot > 0 ? name.slice(0, dot) : name;
@@ -295,7 +298,7 @@ export function createXdgTrash(options: XdgTrashOptions): XdgTrash {
     async cameFrom(trashed) {
       try {
         const files = await realpath(join(options.home, "files"));
-        if (dirname(trashed) !== files) return null;
+        if ((await realpath(dirname(trashed))) !== files) return null;
         const info = `${basename(trashed)}.trashinfo`;
         const from = await recorded(join(dirname(files), "info", info));
         return from?.startsWith("/") ? from : null;

@@ -2626,8 +2626,9 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
       try {
         return await moveToTrash(named, named, itemId);
       } catch (error) {
-        // Not in the Trash: it is where it was.
-        if (await ops.stat(named)) await move(named, path);
+        // Not in the Trash: it is where it was. (What has the name by now may be
+        // another's, and keeps it.)
+        if (!foundAnother(error) && (await ops.stat(named))) await move(named, path);
         throw error;
       }
     }

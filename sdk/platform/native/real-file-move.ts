@@ -721,8 +721,10 @@ async function staged<T>(to: string, make: (place: string) => Promise<T>): Promi
   const leftBehind = (error: unknown) => {
     console.warn(`[real-files] ${folder} was left behind:`, error);
   };
+  let isUsed = false;
   try {
     return await withNewFolder(folder, async (inside) => {
+      isUsed = true;
       // (By its own name: a server that does not take it says which file it was.)
       const place = join(inside, basename(to));
       try {
@@ -734,9 +736,10 @@ async function staged<T>(to: string, make: (place: string) => Promise<T>): Promi
     });
   } finally {
     // (Only while it is empty, and closed: a server may not let go of an open one.)
-    await rmdir(folder).catch((error: unknown) => {
-      if (codeOf(error) !== "ENOENT") leftBehind(error);
-    });
+    if (isUsed)
+      await rmdir(folder).catch((error: unknown) => {
+        if (codeOf(error) !== "ENOENT") leftBehind(error);
+      });
   }
 }
 

@@ -137,11 +137,16 @@ export function earlierAddress(
   return offered.address.slice(0, at) + file.replace(`-${offered.version}-`, `-${version}-`);
 }
 
+/** How long pacman may take to read a package: it may look for a key on a
+ *  server. */
+const READ_MS = 15_000;
+
 /** The package in `file`, by what pacman reads in it (`name version`). */
 const packageIn = (file: string): string =>
   spawnSync("pacman", ["-Qp", file], {
     env: { ...PACMAN_ENVIRONMENT },
     encoding: "utf8",
+    timeout: READ_MS,
   }).stdout.trim();
 
 /** Whether pacman downloaded the package of `version` into `folder` with its

@@ -39,6 +39,8 @@ export function createIndexer(options: IndexerOptions): Indexer {
   const pause = options.pause ?? ((ms) => new Promise<void>((done) => setTimeout(done, ms)));
   let working: Promise<void> | null = null;
   let isOver = false;
+  /** It may have, whenever something was waited for. */
+  const hasEnded = () => isOver;
   let left = 0;
   let why: TextIndexState["waits"] = "";
   let files = db.count();
@@ -50,7 +52,7 @@ export function createIndexer(options: IndexerOptions): Indexer {
     changed();
   };
   const allowed = async () => {
-    while (!isOver) {
+    while (!hasEnded()) {
       const is = waits();
       if (is !== why) {
         why = is;
@@ -66,13 +68,13 @@ export function createIndexer(options: IndexerOptions): Indexer {
     const toRead: SeenFile[] = [];
     let seen = 0;
     for await (const file of walk()) {
-      if (isOver) return;
+      if (hasEnded()) return;
       const was = known.get(file.path);
       known.delete(file.path);
       if (was?.modified !== file.modified || was.size !== file.size) toRead.push(file);
       if (++seen % 500 === 0) await pause(0);
     }
-    if (isOver) return;
+    if (hasEnded()) return;
     const gone = [...known.keys()];
     if (gone.length)
       db.together(() => {
@@ -102,12 +104,12 @@ export function createIndexer(options: IndexerOptions): Indexer {
       const began = Date.now();
       const words = await reader.read(file.path);
       // (Then it may have been the end that cut it short.)
-      if (isOver) return;
+      if (hasEnded()) return;
       ready.push([file, words]);
       if (ready.length >= TOGETHER || Date.now() - since > TOGETHER_MS) write();
       await pause(Math.min(Date.now() - began, 1000));
     }
-    if (isOver) return;
+    if (hasEnded()) return;
     if (ready.length) write();
     left = 0;
     tell(true);

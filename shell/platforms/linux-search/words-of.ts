@@ -74,7 +74,7 @@ export function unmarked(text: string): string {
     .replace(/&(?:#(\d{1,7})|#x([\da-f]{1,6})|(\w{1,8}));/gi, (all, ten, sixteen, name) => {
       const code = ten ? Number(ten) : sixteen ? Number.parseInt(String(sixteen), 16) : 0;
       if (code) return code <= 0x10ffff ? String.fromCodePoint(code) : " ";
-      return ENTITIES[String(name).toLowerCase()] ?? String(all);
+      return ENTITIES[String(name).toLowerCase()] ?? all;
     });
 }
 

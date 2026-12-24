@@ -238,6 +238,7 @@ test("what is new is read, what is gone forgotten, and nothing while it should w
       },
     },
     async *walk() {
+      await Promise.resolve();
       yield* files;
     },
     waits: () => waits,

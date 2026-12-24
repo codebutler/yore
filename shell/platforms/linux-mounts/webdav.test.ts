@@ -115,7 +115,7 @@ test("a folder that came into a file's place is not deleted with all that is in 
     "PROPFIND0 /dav/a": said(about("/dav/a", 3)),
     "PROPFIND0 /dav/b": said(about("/dav/b/", null)),
   });
-  await expect(volume.remove("/b", signal)).rejects.toMatchObject({ code: "EISDIR" });
+  expect(volume.remove("/b", signal)).rejects.toMatchObject({ code: "EISDIR" });
   await volume.remove("/a", signal);
   expect(asked.filter((each) => each.startsWith("DELETE"))).toEqual(["DELETE /dav/a"]);
 });

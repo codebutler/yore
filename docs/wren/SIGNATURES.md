@@ -8720,6 +8720,7 @@ A General MIDI synthesizer (the SoundFont Settings chose): play notes on it, or 
 - `stopSong()` → `system/audio.Synth.stopSong` — `stopSong()`. Stops the song (notes played with noteOn go on).
 - `close()` → `system/audio.Synth.close` — `close()`. Stops everything and lets the synthesizer go; it cannot play after.
 - `onSongEnded(_)` → `system/audio.Synth.onSongEnded` — `onSongEnded(fn as Fn(SynthSongEndedEvent))`. A song played to its end (not a looping one, and not one stopped).
+- `onSongFailed(_)` → `system/audio.Synth.onSongFailed` — `onSongFailed(fn as Fn(SynthSongFailedEvent))`. The song stopped by itself; `reason` says why ("No sound output. …"). A looping song starts again when the computer has a sound output.
 
 ## SoundEndedEvent (value, import "system/audio")
 
@@ -8731,6 +8732,13 @@ What a Sound's Ended event carries.
 
 What a Synth's SongEnded event carries.
 
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## SynthSongFailedEvent (value, import "system/audio")
+
+What a Synth's SongFailed event carries.
+
+- `reason` — `reason as String`. The song stopped by itself; `reason` says why ("No sound output. …"). A looping song starts again when the computer has a sound output.
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
 ## Awareness (service, import "system/awareness-publish")

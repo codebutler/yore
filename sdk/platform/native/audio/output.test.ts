@@ -337,10 +337,10 @@ test("a computer without sound is asked anew after a while, and then heard", () 
   const beep = () => {
     host.playPcm({ sampleRate: 48000, at: 0, data: new Float32Array([1]) });
   };
-  expect(beep).toThrow("This computer has no sound output");
+  expect(beep).toThrow(NoSoundOutputError);
   there = true;
   // The next sound at once gets the same answer, without asking.
-  expect(beep).toThrow("This computer has no sound output");
+  expect(beep).toThrow(NoSoundOutputError);
   expect([asked, renewed, host.resources]).toEqual([1, 0, 0]);
   time = 3;
   beep();
@@ -358,6 +358,52 @@ test("getting ready without a sound system is quiet; the sound itself says so", 
   expect(host.state).toBe(null);
   expect(() => {
     host.playPcm({ sampleRate: 48000, at: 0, data: new Float32Array([1]) });
-  }).toThrow("This computer has no sound output");
+  }).toThrow(NoSoundOutputError);
+  host.dispose();
+});
+
+/** A computer that has no output until it is given one. */
+function silentComputer() {
+  const { driver, streams } = fixture();
+  const state = { time: 0, there: false, asked: [] as number[] };
+  const open = driver.open.bind(driver);
+  driver.open = (rate, channels) => {
+    state.asked.push(state.time);
+    if (!state.there) throw new NoSoundOutputError();
+    return open(rate, channels);
+  };
+  const host = createAudioOutput(driver, () => state.time);
+  const beep = () => {
+    host.playPcm({ sampleRate: 48000, at: 0, data: new Float32Array([1]) });
+  };
+  return { state, streams, host, beep };
+}
+
+test("a game that goes on asking waits longer each time, one who presses Play does not", () => {
+  const { state, host, beep } = silentComputer();
+  for (; state.time <= 100; state.time++) expect(beep).toThrow(NoSoundOutputError);
+  expect(state.asked).toEqual([0, 2, 6, 14, 30, 60, 90]);
+  for (const time of [200, 202]) {
+    state.time = time;
+    expect(beep).toThrow(NoSoundOutputError);
+  }
+  expect(state.asked.slice(-2)).toEqual([200, 202]);
+  host.dispose();
+});
+
+test("who waits for an output hears of it once, when the system tells", async () => {
+  const { state, streams, host, beep } = silentComputer();
+  let heard = 0;
+  let gone = 0;
+  expect(beep).toThrow(NoSoundOutputError);
+  host.whenOutput(() => heard++);
+  host.whenOutput(() => gone++)();
+  state.there = true;
+  host.lookAgain();
+  await Bun.sleep(20);
+  expect([heard, gone, streams.size]).toEqual([1, 0, 0]);
+  beep();
+  await Bun.sleep(0);
+  expect(heard).toBe(1);
   host.dispose();
 });

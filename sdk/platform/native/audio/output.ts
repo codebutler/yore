@@ -1,6 +1,7 @@
 import { PcmProducer } from "./producer.ts";
 import { AudioHistory, nativeAudioAnalysis } from "./analysis.ts";
 import { NoSoundOutputError, type AudioHost } from "../../audio-host.ts";
+import { systemSoundHost } from "../../system-sound.ts";
 import type { PcmClip } from "../../audio-host.ts";
 
 export interface AudioDriver {
@@ -20,8 +21,11 @@ export interface AudioDriver {
 }
 
 /** For how many seconds a computer that had no sound output is taken to have
- *  none. Every sound asks for one, and to look anew takes a moment. */
+ *  none, at first and at most. To look anew starts the sound system again, so
+ *  a game that goes on asking waits longer each time; one who presses Play now
+ *  and then does not. */
 const NONE_FOR = 2;
+const NONE_FOR_MOST = 30;
 
 /** SDL owns consumption on its audio thread. Finite clips are queued in full; the desktop pump only retires drained owners. */
 /** A native audio output: SDL streams the device consumes on its own
@@ -71,30 +75,92 @@ export function createAudioOutput(driver: AudioDriver, now = () => performance.n
     }
     throw error;
   }
-  /** The last failure to get an output, and until when it is the answer. */
-  let none: { readonly error: unknown; readonly until: number } | null = null;
-  function acquire<T>(get: () => T): T {
-    if (none) {
-      if (now() < none.until) throw none.error;
-      driver.renew();
-    }
+  /** While there is no output: why, for how long that is the answer, and until
+   *  when. It is one for all that plays here. */
+  let none: { readonly error: unknown; readonly lasts: number; readonly until: number } | null =
+    null;
+  const waiting = new Set<() => void>();
+  let looking: ReturnType<typeof setTimeout> | null = null;
+  let unfollow: (() => void) | null = null;
+  function known() {
+    if (none && now() < none.until) throw none.error;
+  }
+  function missed(error: unknown): never {
+    if (!(error instanceof NoSoundOutputError)) throw error;
+    if (!none) console.warn("[audio] there is no sound output:", error.cause ?? "");
+    const goesOnAsking = none && now() < none.until + NONE_FOR;
+    const lasts = none && goesOnAsking ? Math.min(none.lasts * 2, NONE_FOR_MOST) : NONE_FOR;
+    none = { error, lasts, until: now() + lasts };
+    follow();
+    schedule();
+    throw error;
+  }
+  function open(rate: number, channels: number): number {
+    known();
+    if (none) driver.renew();
+    let handle: number;
     try {
-      const got = get();
-      none = null;
-      return got;
+      handle = driver.open(rate, channels);
     } catch (error) {
-      none = { error, until: now() + NONE_FOR };
-      throw error;
+      missed(error);
     }
+    if (none) {
+      none = null;
+      rest();
+      // The sound that found it is played first.
+      for (const listener of waiting) queueMicrotask(listener);
+      waiting.clear();
+    }
+    return handle;
+  }
+  function rest() {
+    if (looking !== null) clearTimeout(looking);
+    looking = null;
+    unfollow?.();
+    unfollow = null;
+  }
+  /** The system tells when an output comes, where it can (Linux). */
+  function follow() {
+    let had = false;
+    unfollow ??=
+      systemSoundHost()?.subscribeDevices(() => {
+        const has = !!systemSoundHost()?.devices()?.outputs.length;
+        if (has && !had) lookAgain();
+        had = has;
+      }) ?? null;
+  }
+  function schedule() {
+    if (looking !== null) clearTimeout(looking);
+    looking =
+      waiting.size && none ? setTimeout(look, Math.max(0, none.until - now()) * 1000) : null;
+  }
+  /** Looks for whoever waits, with a stream that plays nothing. */
+  function look() {
+    looking = null;
+    if (disposed || !none || !waiting.size) return;
+    try {
+      driver.close(open(48000, 1));
+    } catch (error) {
+      if (!(error instanceof NoSoundOutputError)) console.error("[audio] no output:", error);
+    }
+  }
+  /** There may be an output now: the next sound asks for it at once, and if it
+   *  is not ready yet, soon after. */
+  function lookAgain() {
+    if (!none) return;
+    none = { ...none, lasts: NONE_FOR / 2, until: now() };
+    schedule();
   }
   function ensure() {
     alive();
-    if (!started) {
-      acquire(() => {
-        driver.ensure();
-      });
-      started = true;
+    if (started) return;
+    known();
+    try {
+      driver.ensure();
+    } catch (error) {
+      missed(error);
     }
+    started = true;
   }
   function createPlayer(queueSeconds = 2) {
     alive();
@@ -148,7 +214,7 @@ export function createAudioOutput(driver: AudioDriver, now = () => performance.n
         }
         ensure();
         if (!owner.handle) {
-          const handle = acquire(() => driver.open(rate, channels.length));
+          const handle = open(rate, channels.length);
           try {
             driver.gain(handle, gain);
           } catch (error) {
@@ -220,6 +286,8 @@ export function createAudioOutput(driver: AudioDriver, now = () => performance.n
     }
   }
   const host: Omit<AudioHost, "createPlayer"> & {
+    /** There may be an output now: the next sound asks for it at once. */
+    lookAgain(): void;
     createPlayer: () => ReturnType<typeof createPlayer>;
     subscribe(callback: () => void): () => void;
     /** Calls `callback` whenever the output goes from no players to one;
@@ -257,6 +325,19 @@ export function createAudioOutput(driver: AudioDriver, now = () => performance.n
     },
     playPcm,
     createPlayer: () => createPlayer(),
+    whenOutput(listener: () => void) {
+      alive();
+      // One of its own: the same listener may wait twice.
+      const heard = () => {
+        listener();
+      };
+      waiting.add(heard);
+      schedule();
+      return () => {
+        if (waiting.delete(heard)) schedule();
+      };
+    },
+    lookAgain,
     setGain(value) {
       alive();
       if (!Number.isFinite(value) || value < 0 || value > 1) throw new RangeError("Invalid gain");
@@ -302,6 +383,8 @@ export function createAudioOutput(driver: AudioDriver, now = () => performance.n
       tones.clear();
       consumers.clear();
       busyListeners.clear();
+      waiting.clear();
+      rest();
       const failures: unknown[] = [];
       for (const player of players) {
         try {

@@ -25,7 +25,7 @@ test("a song that found no sound output plays when there is one", async () => {
     await backend.init();
     await backend.play(0);
     task.onError?.(new NoSoundOutputError());
-    expect(told).toEqual(["This computer has no sound output"]);
+    expect(told).toEqual([new NoSoundOutputError().message]);
     expect(backend.playing).toBe(false);
     // Amp asks both before it plays again.
     expect(backend.isReady()).toBe(true);

@@ -1,6 +1,12 @@
 import { expect, test } from "bun:test";
 import { required } from "../std/testing/required.ts";
-import { bindAudioHost, type AudioHost, type PcmClip, type PcmOutput } from "./audio-host.ts";
+import {
+  bindAudioHost,
+  NoSoundOutputError,
+  type AudioHost,
+  type PcmClip,
+  type PcmOutput,
+} from "./audio-host.ts";
 import {
   audioNow,
   audioSampleRate,
@@ -85,7 +91,15 @@ test("native output keeps precedence over a bound graph and receives remembered 
   const graph = graphFixture();
   const nativeGain: number[] = [];
   const nativeClips: PcmClip[] = [];
-  const player: PcmOutput = { play() {}, close() {} };
+  const played: number[] = [];
+  const player: PcmOutput = {
+    play(rate) {
+      played.push(rate);
+      if (rate === 1) throw new NoSoundOutputError();
+      if (rate === 2) throw new Error("PCM output closed");
+    },
+    close() {},
+  };
   let ensured = 0;
   const native: AudioHost = {
     ensure() {
@@ -98,6 +112,7 @@ test("native output keeps precedence over a bound graph and receives remembered 
       nativeClips.push(clip);
     },
     createPlayer: () => player,
+    whenOutput: () => () => {},
     state: "running",
     time: 7,
     sampleRate: 48000,
@@ -118,8 +133,15 @@ test("native output keeps precedence over a bound graph and receives remembered 
     expect(audioSampleRate()).toBe(48000);
     expect(audioState()).toBe("running");
     expect(readFrequencyData()).toEqual(Uint8Array.of(9));
-    expect(createPcmPlayer()).toBe(player);
-    expect(createPcmStream()).toBe(player);
+    for (const output of [createPcmPlayer(), createPcmStream()]) {
+      output.play(48000, []);
+      // A block that nothing can play is dropped; a wrong call is not.
+      output.play(1, []);
+      expect(() => {
+        output.play(2, []);
+      }).toThrow("closed");
+    }
+    expect(played).toEqual([48000, 1, 2, 48000, 1, 2]);
     playSystemTone({ frequency: 440, duration: 0.01, volume: 0.2, waveform: "sine", decay: 0 });
     expect(nativeClips).toHaveLength(1);
     const nativeClip = required(nativeClips[0], "native audio clip");

@@ -18,7 +18,7 @@ export interface PcmClip {
 export class NoSoundOutputError extends Error {
   readonly code = "NO_SOUND_OUTPUT";
   constructor(cause?: unknown) {
-    super("This computer has no sound output", { cause });
+    super("No sound output. Connect speakers or headphones.", { cause });
     this.name = "NoSoundOutputError";
   }
 }
@@ -28,6 +28,9 @@ export interface AudioHost {
   setGain(value: number): void;
   playPcm(clip: PcmClip): void;
   createPlayer(): PcmOutput;
+  /** Hears, once, that there is something to play on, after a sound found
+   *  nothing (`NoSoundOutputError`). The answer stops waiting for it. */
+  whenOutput(listener: () => void): () => void;
   readonly state: "running" | "closed" | null;
   readonly time: number;
   readonly sampleRate: number;

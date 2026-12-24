@@ -38,6 +38,8 @@ export interface Volume {
   readonly holder: string;
   /** The device file (`/dev/sdb1`). */
   readonly device: string;
+  /** What tells the disc or card in a drive from the next one. */
+  readonly medium: string;
   readonly label: string;
   readonly readOnly: boolean;
   readonly folders: readonly string[];
@@ -65,6 +67,7 @@ export function readVolumes(objects: ManagedObjects, uid: number): Volume[] {
       object,
       holder: loop || drive === NONE || !drive ? table : drive,
       device,
+      medium: `${text(block["IdUUID"])} ${String(block["Size"] ?? "")}`,
       label:
         text(block["IdLabel"]) ||
         folders[0]?.slice(folders[0].lastIndexOf("/") + 1) ||
@@ -109,7 +112,7 @@ export function openDrives(options: {
   const listeners = new Set<Parameters<DriveHost["subscribe"]>[0]>();
   const waiting = new Set<() => void>();
   /** Those already mounted once: one the user ejected stays out. */
-  const met = new Set<string>();
+  const met = new Map<string, string>();
   let objects: ManagedObjects = new Map();
   let volumes: readonly Volume[] = [];
   let mounted: readonly MountedDrive[] = [];
@@ -130,7 +133,7 @@ export function openDrives(options: {
     });
   };
   const mount = async (volume: Volume) => {
-    met.add(volume.object);
+    met.set(volume.object, volume.medium);
     try {
       await call(volume.object, FILES, "Mount");
     } catch (error) {
@@ -173,7 +176,10 @@ export function openDrives(options: {
   const heard = (next: ManagedObjects | null) => {
     objects = next ?? new Map();
     volumes = readVolumes(objects, options.uid);
-    for (const object of met) if (!objects.has(object)) met.delete(object);
+    // A drive's object stays when its disc or card is taken out.
+    for (const [object, medium] of met)
+      if (!volumes.some((volume) => volume.object === object && volume.medium === medium))
+        met.delete(object);
     const before = mounted;
     mounted = volumes.flatMap((volume) =>
       volume.folders.slice(0, 1).map((folder) => ({
@@ -188,7 +194,7 @@ export function openDrives(options: {
     const went = missing(before, mounted);
     for (const wake of waiting) wake();
     if (came.length || went.length) for (const listener of listeners) listener(came, went);
-    for (const volume of volumes) if (volume.folders.length) met.add(volume.object);
+    for (const volume of volumes) if (volume.folders.length) met.set(volume.object, volume.medium);
     mountWaiting();
   };
   const open = () =>
@@ -270,7 +276,7 @@ export function openDrives(options: {
       try {
         for (const each of volumes)
           if (each.holder === holder) {
-            met.add(each.object);
+            met.set(each.object, each.medium);
             if (each.folders.length) await unmount(each);
           }
         const held = objects.get(holder);

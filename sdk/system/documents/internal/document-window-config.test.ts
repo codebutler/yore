@@ -157,8 +157,8 @@ test("a save that fails for the first time as its window closes keeps the window
     saves.loaded(null, "");
     const mayClose = requireFixture(getWindowClosePrompt(win), "the window's close prompt");
     // Nothing was wrong until now, so nothing is asked: the save decides.
-    const failure = await mayClose().catch((error: unknown) => error);
-    expect(failure).toMatchObject({ message: "no space" });
+    // The window stays as after Cancel: a rejection nobody takes is a crash.
+    expect(await mayClose()).toBe(false);
     expect(asked).toEqual([]);
     expect(notices).toEqual(["shown"]);
     // The next close asks, and says what the export is.

@@ -1211,14 +1211,20 @@ export function installDocumentClose(
   const vfs = documentVfs(documentCfg);
   setWindowClosePrompt(win, async () => {
     const path = await currentPath(win, vfs);
-    return authorizeDocumentClose({
-      draft: isDraftPath(documentCfg, path) && !isSessionEnding(),
-      edited: isWindowDocumentEdited(win),
-      unsaved: saveFailures.has(win),
-      confirmDiscard: () => mayCloseUnsaved(win, documentCfg),
-      confirmDelete: () => mayCloseDraft(win, documentCfg),
-      beforeClose: (closing) => documentCfg.beforeClose?.(win, closing),
-    });
+    try {
+      return await authorizeDocumentClose({
+        draft: isDraftPath(documentCfg, path) && !isSessionEnding(),
+        edited: isWindowDocumentEdited(win),
+        unsaved: saveFailures.has(win),
+        confirmDiscard: () => mayCloseUnsaved(win, documentCfg),
+        confirmDelete: () => mayCloseDraft(win, documentCfg),
+        beforeClose: (closing) => documentCfg.beforeClose?.(win, closing),
+      });
+    } catch (error) {
+      // The window stays, as after Cancel. `documentSaveFailed` told the user.
+      console.error("[documents] a window stays open: its last save failed:", error);
+      return false;
+    }
   });
   setWindowCloseAction(win, async () => {
     if (ownerClose) {

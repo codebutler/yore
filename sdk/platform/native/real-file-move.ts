@@ -638,21 +638,23 @@ function copiesIn({ was, made, items }: Copied, way = "", all = new Map<string, 
 const unchanged = (was: Stats, now: Stats) =>
   sameInode(was, now) && was.size === now.size && was.mtimeMs === now.mtimeMs;
 
-/** What a link in `folder` says once the folder `root`, which it is in, is
- *  copied: one that leads somewhere in it leads there in the copy, and one
- *  that leads out of it still leads to the same item. */
-function copiedLink(text: string, folder: string, root: string): string {
+/** What a link in `folder` says once `root`, the folder it is in or the link
+ *  itself, is copied, and it is in `copyFolder` then: one that leads somewhere
+ *  in `root` leads there in the copy, and one that leads out of it still leads to
+ *  the same item, in its own words where they say that there too. */
+function copiedLink(text: string, folder: string, root: string, copyFolder: string): string {
   if (text.startsWith("/")) return text;
   const inside = (path: string) => path === root || path.startsWith(`${root}/`);
   const leads = resolve(folder, text);
-  if (!inside(leads)) return leads;
+  if (!inside(leads)) return resolve(copyFolder, text) === leads ? text : leads;
   // (A way out and back in goes by the original's name.)
   let step = folder;
   const stays = text.split("/").every((part) => inside((step = resolve(step, part))));
   return stays ? text : relative(folder, leads) || ".";
 }
 
-/** Copies the item at `from` to `to`, a folder with all that is in it.
+/** Copies the item at `from` to `to`, a folder with all that is in it, which is
+ *  given the name `named` then.
  *  Yore's attributes go with each, before it gets its own permissions: a file
  *  that may not be written to takes none. `whole` carries owners and dates too,
  *  puts every byte on the disk, and refuses what changes meanwhile. A server's bytes are asked to
@@ -663,6 +665,7 @@ function copiedLink(text: string, folder: string, root: string): string {
 async function copyItem(
   from: string,
   to: string,
+  named: string,
   whole: boolean,
   tools: MoveTools,
   steps: CopySteps,
@@ -670,7 +673,10 @@ async function copyItem(
   const kind = await (tools.volumeKind ?? volumeKind)(dirname(to));
   const sure = whole || kind !== "disk";
   // Its real place: a relative link leads on from there.
-  const root = join(await realpath(dirname(from)), basename(from));
+  const [root, copyRoot] = [
+    join(await realpath(dirname(from)), basename(from)),
+    join(await realpath(dirname(named)), basename(named)),
+  ];
 
   async function dress(was: Stats, path: string, at: string): Promise<void> {
     // Someone else's owner is the system's to give; the group may be the user's.
@@ -690,7 +696,8 @@ async function copyItem(
     const was = await lstat(path);
     const items: Copied[] = [];
     if (was.isSymbolicLink()) {
-      await makeLink(at, copiedLink(await readlink(path), dirname(real), root));
+      const copyFolder = dirname(copyRoot + real.slice(root.length));
+      await makeLink(at, copiedLink(await readlink(path), dirname(real), root, copyFolder));
     } else if (was.isDirectory()) {
       await mkdir(at, 0o700);
       // (Both stay the same two folders, whatever their names lead to later.)
@@ -854,7 +861,7 @@ export async function copyRealItem(
   if (await itemAt(to)) throw taken(to);
   await requireOutside(from, to);
   const make = async (place: string) => {
-    const copied = await copyItem(from, place, false, tools, steps);
+    const copied = await copyItem(from, place, to, false, tools, steps);
     steps.goOn();
     steps.made("all");
     const { was } = copied;
@@ -883,7 +890,7 @@ async function moveAcross(
   if (!overwrite && (await itemAt(to))) throw taken(to);
   await requireOutside(from, to);
   const make = async (place: string) => {
-    const copied = await copyItem(from, place, true, tools, steps);
+    const copied = await copyItem(from, place, to, true, tools, steps);
     const { was, made: copy } = copied;
     if (!isMeant(was)) throw anotherByNow(from);
     // From here on it is not stopped: the original goes, one file at a time.

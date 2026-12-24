@@ -55,6 +55,7 @@ import type {
   WriteOptions,
 } from "../../files.ts";
 import type { FileEntry, FileRecord, WriteRecord } from "./entries.ts";
+import { forDesktop } from "../../program/internal/calling.ts";
 import type { Program } from "../../program/internal/program.ts";
 import { mayHaveThumbnail, type ThumbnailAsk } from "./file-thumbnail.ts";
 import type { FileSystemHost } from "./files-binding.ts";
@@ -2260,9 +2261,13 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     return how.id === undefined ? onItsItem(now) : now();
   }
 
-  /** `stat`, of a file that `seen` was reached by a link to. */
-  const through = (seen: RealStat | null, stat: RealStat): RealStat =>
-    seen?.link ? { ...stat, link: seen.link } : stat;
+  /** `stat`, of a file that was written through the link that `seen` was reached
+   *  by, which leads there now. */
+  function through(seen: RealStat | null, stat: RealStat): RealStat {
+    if (!seen?.link) return stat;
+    const { broken: _broken, ...link } = seen.link;
+    return { ...stat, link };
+  }
 
   async function writeNow(
     path: string,
@@ -2272,9 +2277,12 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     const { asSeen } = how;
     // A broken link is written through: what it leads to is a new file. (Not
     // where the link was what was seen, see `Sight.write`.)
-    const before = asSeen
+    const found = asSeen
       ? asSeen.item
-      : ledTo(how.id === undefined ? await ops.stat(path) : await documentAt(how.id, path));
+      : how.id === undefined
+        ? await ops.stat(path)
+        : await documentAt(how.id, path);
+    const before = asSeen ? found : ledTo(found);
     if (before?.kind === "directory") throw new YoreError(`EISDIR: ${path}`, "EISDIR");
     const id = how.id ?? (before ? idFor(before, path) : null);
     // The document keeps its id across the replacement, in this session and
@@ -2300,7 +2308,7 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     }
     how.did?.();
     const { hold } = made;
-    const after = through(before, made.stat);
+    const after = through(found, made.stat);
     unclaimed.delete(path);
     const written = id ?? idFor(after, path);
     // (A window that has not seen what this replaces still has not.)
@@ -2907,7 +2915,8 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     );
     track(idFor(copied, to), to, copied);
     const entry = await entryFor(to, copied);
-    notify(to, { id: entry.id });
+    // (What a link leads to has not changed.)
+    notify(to, isElsewhere(copied) ? {} : { id: entry.id });
     return entry;
   }
 
@@ -3135,9 +3144,11 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     );
   }
 
-  /** Gives what was not meant for the Trash its place at `path` back. */
+  /** Gives what was not meant for the Trash its place at `path` back. (The
+   *  desktop does it, whoever asked: a program that may not open the Trash's
+   *  hidden folder is not asked about it, and nothing stays there for that.) */
   async function takeBack(trashed: string, path: string): Promise<void> {
-    await (options.trash ? restoreFromTrash(trashed) : move(trashed, path)).catch(
+    await forDesktop(() => (options.trash ? restoreFromTrash(trashed) : move(trashed, path))).catch(
       (error: unknown) => {
         console.warn(`[real-files] another item at ${path} is in the Trash:`, error);
       },

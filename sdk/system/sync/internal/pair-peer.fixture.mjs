@@ -79,6 +79,10 @@ const ops = {
   ...disk,
   homeDirectory: () => home,
   space: () => Promise.resolve({ free: free ?? 2 ** 40, total: 2 ** 41 }),
+  names: async (path) => {
+    mayFail("list", path);
+    return disk.names(await asWritten(path));
+  },
   list: async (path) => {
     mayFail("list", path);
     return disk.list(await asWritten(path));

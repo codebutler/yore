@@ -27,6 +27,7 @@ function oo7() {
     owner: ":1.7",
     locked: false,
     refuses: false,
+    /** Each save of what is new has its own. */
     savedAt: 1_750_000_000,
     said: [] as Unsaved[],
     settled: 0,
@@ -99,6 +100,7 @@ test("a keyring that was locked meanwhile has to be unlocked for it", async () =
   await it.until(() => copied() !== null);
   it.disk.full = true;
   it.locked = true;
+  it.savedAt = 1_760_000_000;
   it.save();
   await it.until(() => it.said.at(-1) === "full");
   it.disk.full = false;
@@ -113,6 +115,7 @@ test("one that cannot write it again is said to be failing", async () => {
   await it.until(() => copied() !== null);
   it.disk.full = true;
   it.refuses = true;
+  it.savedAt = 1_760_000_000;
   it.save();
   await it.until(() => it.said.at(-1) === "full");
   it.disk.full = false;

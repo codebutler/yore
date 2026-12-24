@@ -330,7 +330,8 @@ export function pathsOf(list: string): string[] {
 /** How long a program brought forward may take to open its window. */
 const RAISE_MS = 10_000;
 /** How long before the word that it may come forward a program may have said
- *  which window it would have there. */
+ *  which window it would have there: the two reach the desktop by different
+ *  ways. */
 const WISH_MS = 2000;
 /** How long a program may take to open the window it says comes by itself. */
 const INACTIVE_MS = 5000;
@@ -2239,8 +2240,10 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
           .filter((top) => top.pid === pid && top.win)
           .reduce<Toplevel | null>((best, top) => (best && of(best) > of(top) ? best : top), null);
       const wished = latest((top) => top.wished ?? 0);
-      if (wished?.wished !== undefined && now - wished.wished < WISH_MS) {
-        wished.win?.activate();
+      // One from before that is not what it answers the user with.
+      const at = wished?.wished ?? 0;
+      if (at > since && now - at < WISH_MS) {
+        wished?.win?.activate();
         withdraw();
         return;
       }

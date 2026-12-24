@@ -64,6 +64,13 @@ await mock.module("../../system/dialog.ts", () => ({
       return deleteDraft ? "Delete" : "Cancel";
     });
   },
+  // Following an invite asks first; nothing else here is agreed to.
+  confirmDialog: (message: string) => {
+    return promiseFrom(() => {
+      asked.push(message);
+      return message.startsWith("Join this live ");
+    });
+  },
 }));
 /** Who YoreLink.host / join act as: a session hub's users, not the network. */
 const hub = createTestSessionHub();
@@ -696,6 +703,7 @@ describe("a shared document app (R8, G7.3)", () => {
       );
 
       who = BOB;
+      asked.length = 0;
       const peer = start(project("Shares", true));
       peer.handle.deliver({
         kind: "url",
@@ -705,6 +713,8 @@ describe("a shared document app (R8, G7.3)", () => {
       });
       try {
         await peer.pump(() => peer.documents().length === 1, "the peer's window");
+        expect(asked).toHaveLength(1);
+        expect(asked[0]).toStartWith("Join this live ");
         const copy = strictFixture(peer.documents()[0], "expected peer.documents()[0]");
         await hub.drain();
         await peer.pump(

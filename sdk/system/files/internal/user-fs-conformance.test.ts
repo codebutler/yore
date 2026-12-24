@@ -1,3 +1,4 @@
+import { rejection } from "../../../std/testing/promise.ts";
 import { required as requireFixture } from "../../../std/testing/required.ts";
 import { describe, expect, test } from "bun:test";
 
@@ -36,6 +37,27 @@ export function defineUserFsConformance(
         expect(moved.id).toBe(created.id);
         expect(await fs.pathFor(created.id)).toBe("/Documents/renamed.txt");
         expect((await fs.readById(created.id)).body).toBe("two");
+      } finally {
+        await fs.dispose();
+      }
+    });
+
+    test("of two patches made at once, both stay", async () => {
+      const fs = createBackend();
+      try {
+        await fs.init();
+        const made = await fs.write("/Letter", { type: "file", blob: new Blob(["Dear"]), size: 4 });
+        await Promise.all([
+          fs.patch("/Letter", { macType: "TEXT" }),
+          fs.patch("/Letter", { forks: { rsrc: new Blob(["styles"]) } }),
+          fs.patch("/Letter", { x: 12 }),
+        ]);
+        const now = await fs.readById(made.id);
+        expect(now).toMatchObject({ id: made.id, name: "Letter", macType: "TEXT", x: 12 });
+        const forks = now.forks as Record<string, Blob>;
+        expect(await forks.rsrc?.text()).toBe("styles");
+        const refused = await rejection(fs.patch("/Nothing", { x: 1 }));
+        expect(refused.message).toContain("ENOENT");
       } finally {
         await fs.dispose();
       }

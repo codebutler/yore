@@ -1412,9 +1412,14 @@ export function documentSaved(win: DocWin): void {
     remote.documentSaved(win);
     return;
   }
-  void applyWindowDocumentDirty(win)?.catch((error: unknown) => {
-    console.warn("[document] dirty state failed:", error);
-  });
+  const applied = applyWindowDocumentDirty(win);
+  // A window without the document chrome (a sticky) has only what its failed
+  // save said.
+  if (!applied) setWindowDirty(win, false);
+  else
+    void applied.catch((error: unknown) => {
+      console.warn("[document] dirty state failed:", error);
+    });
 }
 
 const RECENTS_LIMIT = 10;

@@ -1,7 +1,7 @@
 // Standalone Stickies "Open With" handling: opening, editing, following,
 // closing, and quitting external plain-text files outside stickiesDir().
 import { afterEach, expect, test } from "bun:test";
-import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, readdir, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { TextArea, type Window } from "../../../sdk/gui/toolkit.ts";
@@ -20,6 +20,7 @@ import {
   type FileEntry,
 } from "../../../sdk/system/files.ts";
 import { openWithApp } from "../../../sdk/system/files/internal/open-with-app.ts";
+import { setDialogWorkerTransport } from "../../../sdk/system/dialog/internal/transport.ts";
 import { createRealFileSystem } from "../../../sdk/system/files/internal/real-file-system.ts";
 import { closeWindow } from "../../../sdk/system/windows.ts";
 import { createNativeStorage } from "../../../scripts/native/storage.ts";
@@ -251,6 +252,64 @@ test("quitting Stickies flushes pending external edits and leaves the file on di
   expect(await session.requestQuit()).toBe(true);
   expect(session.signal.aborted).toBe(true);
   expect(await readFile(notePath, "utf8")).toBe("saved on quit");
+});
+
+/** What the user answers when asked whose version stays, and what was asked. */
+function answering(answer: string | null) {
+  const asked: string[] = [];
+  const user = { answer, asked };
+  cleanups.push(
+    setDialogWorkerTransport({
+      message: (message: string) => {
+        asked.push(message);
+        return Promise.resolve(user.answer);
+      },
+    } as Parameters<typeof setDialogWorkerTransport>[0]),
+  );
+  return user;
+}
+
+async function textsIn(folder: string): Promise<string[]> {
+  const names = await readdir(folder);
+  return Promise.all(names.map((name) => readFile(join(folder, name), "utf8")));
+}
+
+test("another program's change does not replace what was typed unasked", async () => {
+  const { documents, renderer } = await stickiesSession();
+  const notePath = join(documents, "memo.txt");
+  await writeFile(notePath, "first");
+  await openWithApp("stickies", await requireStat(notePath));
+  const area = findTextArea(requireStickyWindow(0));
+  const user = answering("Use Theirs");
+
+  renderer.emit({ type: "input", id: area.id, value: "typed by the user" });
+  await writeFile(notePath, "theirs");
+  expect(await until(() => area.getValue() === "theirs")).toBe(true);
+  expect(user.asked).toHaveLength(1);
+  expect(await readFile(notePath, "utf8")).toBe("theirs");
+  expect(await textsIn(documents)).toContain("typed by the user");
+});
+
+test("a sticky stays open until it is said whose version stays", async () => {
+  const { documents, renderer } = await stickiesSession();
+  const notePath = join(documents, "memo.txt");
+  await writeFile(notePath, "first");
+  await openWithApp("stickies", await requireStat(notePath));
+  const win = requireStickyWindow(0);
+  const area = findTextArea(win);
+  const user = answering(null);
+
+  renderer.emit({ type: "input", id: area.id, value: "typed by the user" });
+  await writeFile(notePath, "theirs");
+  expect(await closeWindow(win)).toBe(false);
+  expect(appWindows("stickies")).toHaveLength(1);
+  expect(area.getValue()).toBe("typed by the user");
+  expect(await readFile(notePath, "utf8")).toBe("theirs");
+
+  user.answer = "Keep Mine";
+  expect(await closeWindow(win)).toBe(true);
+  expect(await readFile(notePath, "utf8")).toBe("typed by the user");
+  expect(await textsIn(documents)).toContain("theirs");
 });
 
 test("folders and binary files are refused cleanly instead of opening garbled stickies", async () => {

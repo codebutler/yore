@@ -17,9 +17,9 @@ import {
   askToRun,
   changeByScript,
   changeFromElsewhere,
-  mayRunUnasked,
   noteSave,
   readRunText,
+  readUnasked,
   standsFor,
   takeCode,
   type Provenance,
@@ -228,11 +228,17 @@ test("one yes is for that text, until somebody else changes it", async () => {
 
 test("what starts by itself runs only what nobody has to be asked about", async () => {
   const { run } = await started(null);
+  const entry = { ...fresh(), saved: run.text };
   const may = (...known: string[]) =>
-    mayRunUnasked(run, (_path, text) => Promise.resolve(known.includes(text)));
-  expect(await may(run.text, CONTACTS, NAMES)).toBe(true);
-  expect(await may(run.text, CONTACTS)).toBe(false);
-  expect(await may(CONTACTS, NAMES)).toBe(false);
+    readUnasked(
+      entry,
+      () => run.text,
+      () => Promise.resolve(run),
+      (_path, text) => Promise.resolve(known.includes(text)),
+    );
+  expect(await may(run.text, CONTACTS, NAMES)).toBe(run);
+  expect(await may(run.text, CONTACTS)).toBeNull();
+  expect(await may(CONTACTS, NAMES)).toBeNull();
 });
 
 test("an edit that is not saved yet stands as the file does, and a script's by itself", () => {
@@ -242,4 +248,28 @@ test("an edit that is not saved yet stands as the file does, and a script's by i
   expect(standsFor(entry, "mine + script")).toBe("mine + script");
   noteSave(entry, "mine + script", false);
   expect(standsFor(entry, "mine + script, typed")).toBe("mine + script");
+});
+
+test("a change that comes while it is looked at is looked at too", async () => {
+  const { run } = await started(null);
+  const entry = { ...fresh(), saved: run.text };
+  let now = run.text;
+  const read = () => Promise.resolve({ ...run, text: now, imported: {} });
+  const answered: string[] = [];
+  const looked = readUnasked(
+    entry,
+    () => now,
+    read,
+    (_path, text) => {
+      const yes = text === run.text;
+      if (!answered.length) {
+        changeFromElsewhere(entry);
+        now = "somebody else's";
+      }
+      answered.push(text);
+      return Promise.resolve(yes);
+    },
+  );
+  expect(await looked).toBeNull();
+  expect(answered).toEqual([run.text, "somebody else's"]);
 });

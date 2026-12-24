@@ -139,12 +139,22 @@ export async function askToRun(
     if (!(await known(path, text))) await ask(path, text);
 }
 
-/** Whether all of it may run with nobody asked, for what starts by itself. */
-export async function mayRunUnasked(
-  run: RunText,
+/** What may run with nobody asked, for what starts by itself, or null. Looked
+ *  at again when the project, or whose it is, changed meanwhile. */
+export async function readUnasked(
+  entry: Provenance,
+  now: () => string,
+  read: () => Promise<RunText>,
   known: (path: string | null, text: string) => Promise<boolean>,
-): Promise<boolean> {
-  for (const [path, text] of [[null, run.text] as const, ...Object.entries(run.imported)])
-    if (!(await known(path, text))) return false;
-  return true;
+): Promise<RunText | null> {
+  for (;;) {
+    const { agreed } = entry;
+    const standing = standsFor(entry, now());
+    const run = await read();
+    let may = await known(null, standing);
+    for (const [path, text] of Object.entries(run.imported)) may &&= await known(path, text);
+    const text = now();
+    if (text === run.text && agreed === entry.agreed && standsFor(entry, text) === standing)
+      return may ? run : null;
+  }
 }

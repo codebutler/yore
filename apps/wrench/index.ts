@@ -27,9 +27,8 @@ import * as verbs from "./verbs.ts";
 import {
   agreeTo,
   askToRun,
-  mayRunUnasked,
   readRunText,
-  standsFor,
+  readUnasked,
   type RunText,
   changeByScript,
   changeFromElsewhere,
@@ -1595,8 +1594,10 @@ export function create() {
   function wireOwnerWindow(entry: WrenchEntry): void {
     // The dirty flag drives the close prompt and the draft-promotion rules;
     // markDocumentEdited is idempotent, so every user edit may report.
+    entry.store.onRemote(() => {
+      changeFromElsewhere(entry);
+    });
     entry.unlistenEdit = entry.store.onEdit((project, info) => {
-      if (info.remote) changeFromElsewhere(entry);
       markDocumentEdited(entry.win);
       scheduleSave(entry);
       checkProject(entry, project);
@@ -1841,8 +1842,10 @@ export function create() {
     entryRef = entry;
     retryPreviews(entry);
     checkProject(entry, store.snapshot());
+    store.onRemote(() => {
+      changeFromElsewhere(entry);
+    });
     entry.unlistenEdit = store.onEdit((project, info) => {
-      if (info.remote) changeFromElsewhere(entry);
       checkProject(entry, project);
       if (entry.run && !info.remote) scheduleApply(entry);
     });
@@ -2179,14 +2182,13 @@ export function create() {
    *  they are now: the user's or Yore's, or allowed always or in this window.
    *  A Never stands above all of it. */
   function knownIn(entry: WrenchEntry): (path: string | null, text: string) => Promise<boolean> {
-    const { agreed } = entry;
     const { assets } = environmentOf(entry.win).services;
     return async (path, text) => {
       const part = partOf(entry, path, text);
       try {
         const answer = await mayStart(part);
         if (answer !== "ask") return answer === "yes";
-        if (path === null ? agreed : entry.agreedLibraries.has(text)) return true;
+        if (path === null ? entry.agreed : entry.agreedLibraries.has(text)) return true;
         if (await wasWrittenHere(part)) return true;
       } catch (error) {
         console.warn("[wrench] not known whose the project is:", error);
@@ -2198,14 +2200,13 @@ export function create() {
 
   /** What the project is made of now when all of it may run with nobody asked,
    *  else null: for what starts by itself. */
-  async function unaskedRunText(entry: WrenchEntry): Promise<RunText | null> {
-    const known = knownIn(entry);
-    const project = entry.isPeer ? null : standsFor(entry, entry.store.serialize());
-    const made = await runTextOf(entry);
-    const may = await mayRunUnasked(made, (path, text) =>
-      known(path, path === null ? (project ?? text) : text),
+  function unaskedRunText(entry: WrenchEntry): Promise<RunText | null> {
+    return readUnasked(
+      entry,
+      () => entry.store.serialize(),
+      () => runTextOf(entry),
+      knownIn(entry),
     );
-    return may ? made : null;
   }
 
   /** What the designer may boot for a preview. */

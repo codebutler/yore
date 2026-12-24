@@ -54,7 +54,12 @@ import { bindFileSystem } from "../../../sdk/system/files/internal/files-binding
 import { bunSqliteFileHost } from "../../../sdk/system/files/internal/backends/bun-sqlite-host.ts";
 import { createRealFileSystem } from "../../../sdk/system/files/internal/real-file-system.ts";
 import { bindIdentityPersistence } from "../../../sdk/system/identity/internal/identity-persistence.ts";
-import { getIdentitySync, getSharingEnabledSync } from "../../../sdk/system/neighbors/identity.ts";
+import {
+  getIdentitySync,
+  getSharingEnabledSync,
+  tellOfStoppedShares,
+} from "../../../sdk/system/neighbors/identity.ts";
+import { stoppedShareWords } from "../../../sdk/system/sharing/internal/reserved.ts";
 import * as neighbors from "../../../sdk/system/neighbors/internal/bootstrap.ts";
 import { UNPROVEN } from "../../../sdk/system/yorenet/internal/peer-proof.ts";
 import * as client from "../../../sdk/system/neighbors/internal/client.ts";
@@ -459,8 +464,14 @@ export async function runYoreNetDaemon(options: {
     // What one that was killed left behind. (Nothing is mounted: it says so.)
     spawnSync("fusermount3", ["-u", "-z", "-q", "--", folder], { stdio: "ignore" });
     mkdirSync(folder, { recursive: true, mode: 0o700 });
-    // A program was told its file is there, and may have deleted its own.
     const notices = busNotices(() => Promise.resolve(bus), { id: "filer", name: "Neighbors" });
+    push(
+      tellOfStoppedShares((path) => {
+        const { title, text } = stoppedShareWords(path);
+        notices.show(text, { title, timeout: 0 });
+      }),
+    );
+    // A program was told its file is there, and may have deleted its own.
     const unsent = async (path: string, file: WrittenFile, error: unknown) => {
       console.warn("[yore-netd] a file was not taken:", path, error);
       const name = nameToUser(basename(path));

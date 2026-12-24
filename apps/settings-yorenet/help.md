@@ -104,7 +104,9 @@ relays and Blossom): **Profile → Settings…**
 
 Turn file sharing on to make this computer appear under `/Neighbors` on this
 machine and on peers, and choose which folders peers are allowed to browse
-and drop files into. Some system and private locations can't be shared and
+and drop files into. A hidden folder (its name starts with a dot) can
+hold passwords and keys, so it can't be shared, nor can a folder in it. Some
+other system and private locations can't be shared either, and
 are blocked if you try to add them. Only share folders you're comfortable
 letting other people see and write to. While off, peers can't browse your
 shared folders and you won't see yourself under Neighbors either.

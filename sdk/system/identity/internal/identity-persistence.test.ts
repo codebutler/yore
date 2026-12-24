@@ -13,6 +13,7 @@ import {
   removeSharedPath,
   setSharingEnabled,
   silentPathsProp,
+  tellOfStoppedShares,
   type NetFsIdentity,
 } from "../../neighbors/identity.ts";
 import { bindVfsFolders } from "../../testing/internal/folders.ts";
@@ -124,6 +125,49 @@ test("a folder that really is Yore's own leaves the shared list, whoever put it 
     expect(await addSharedPath("/link")).toBe("reserved");
     expect(await addSharedPath("/Music")).toBe("added");
     expect(getSharedPathsSync()).toEqual(["/away", "/Shared", "/Music"]);
+  } finally {
+    release();
+    releaseFiles();
+    releaseFolders = bindVfsFolders();
+  }
+});
+
+test("a hidden folder that was shared is not any more, whatever it is called, and that is said once", async () => {
+  releaseFolders();
+  const releaseFiles = bindVfsFolders({
+    realPath: (path) => Promise.resolve(path === "/Home/keys" ? "/Home/.ssh" : path),
+    mayGive: () => Promise.resolve(),
+  });
+  const store = records();
+  store.store({
+    pubkey: "",
+    hostname: "Porch",
+    sharedPaths: ["/.gnupg", "/keys", "/Shared"],
+    sharingEnabled: true,
+  });
+  const told: string[] = [];
+  const settled = () => new Promise((done) => setTimeout(done, 0));
+  let release = bindIdentityPersistence(store.persistence);
+  try {
+    expect((await neighborIdentity()).sharedPaths).toEqual(["/Shared"]);
+    expect(store.neighbor()?.sharedPaths).toEqual(["/Shared"]);
+    expect(await addSharedPath("/keys")).toBe("hidden");
+    expect(await addSharedPath("/.ssh")).toBe("hidden");
+    // Nobody was there to say it: it is kept for who comes next.
+    release();
+    release = bindIdentityPersistence(store.persistence);
+    await neighborIdentity();
+    const stop = tellOfStoppedShares((path) => told.push(path));
+    await settled();
+    expect(told).toEqual(["/.gnupg", "/keys"]);
+    stop();
+    release();
+    release = bindIdentityPersistence(store.persistence);
+    await neighborIdentity();
+    tellOfStoppedShares((path) => told.push(path))();
+    await settled();
+    expect(told).toHaveLength(2);
+    expect(store.neighbor()).not.toHaveProperty("stopped");
   } finally {
     release();
     releaseFiles();

@@ -28,7 +28,8 @@
 // the app to push updates here — followById on the app side keeps the
 // label fresh, and pathFor keeps menu actions correct.
 
-import { errorText } from "../std/errors.ts";
+import { errorText, YoreError } from "../std/errors.ts";
+import { withinTime } from "../std/internal/time-limit.ts";
 import { environmentOf } from "../gui/environment.ts";
 import { appFolderIcon } from "./files.ts";
 import { boundFileSystem } from "./files/internal/files-binding.ts";
@@ -71,9 +72,11 @@ import {
   hasFailedSave,
   isUnaskedSave,
   lastSave,
+  LIMITS,
   noteFailedSave,
   noteSave,
   noteSaving,
+  pathInTime,
   takeSharingEnd,
 } from "./documents/internal/last-save.ts";
 import { readLocalStorage, writeLocalStorage } from "../platform/storage.ts";
@@ -1237,7 +1240,8 @@ export function installDocumentClose(
 ) {
   const vfs = documentVfs(documentCfg);
   setWindowClosePrompt(win, async () => {
-    const path = await currentPath(win, vfs);
+    // (Null: a draft that is not found in time stays one.)
+    const path = await pathInTime(win, () => currentPath(win, vfs));
     try {
       return await authorizeDocumentClose({
         draft: isDraftPath(documentCfg, path) && !isSessionEnding(),
@@ -1271,12 +1275,7 @@ export function installDocumentClose(
       await ownerClose();
       return;
     }
-    try {
-      await removeDocumentDraft(win, { ...documentCfg, vfs });
-    } catch (error) {
-      // It loses nothing: the draft is still there, and opens with the app.
-      console.error("[documents] a closed draft could not be removed:", error);
-    }
+    await removeClosedDraft(win, documentCfg);
     // Keep physical teardown with the close operation that owns authorization.
     // Starting a separate animated destroy here lets native close resolve while
     // the document editor is still mounted.
@@ -1284,8 +1283,24 @@ export function installDocumentClose(
   });
 }
 
+/** Removes the draft of a window that closes, for as long as that may take. */
+async function removeClosedDraft(win: DocWin, documentCfg: DocumentCfg): Promise<void> {
+  const vfs = documentVfs(documentCfg);
+  try {
+    if ((await pathInTime(win, () => currentPath(win, vfs))) === null) return;
+    await withinTime(() => removeDocumentDraft(win, { ...documentCfg, vfs }), {
+      ms: LIMITS.save,
+      late: () => new YoreError("The draft was not removed in time", "ETIMEDOUT"),
+      discard: () => {},
+    });
+  } catch (error) {
+    // It loses nothing: the draft is still there, and opens with the app.
+    console.error("[documents] a closed draft could not be removed:", error);
+  }
+}
+
 async function discardAndDestroy(win: DocWin, documentCfg: DocumentCfg): Promise<void> {
-  await removeDocumentDraft(win, { ...documentCfg, vfs: documentVfs(documentCfg) });
+  await removeClosedDraft(win, documentCfg);
   // closeWindow already ran the draft-delete prompt and
   // fired TOPIC_BEFORE_CLOSE (where the app stops collab + destroys its
   // editor) before invoking the close action, so destroy the window now.

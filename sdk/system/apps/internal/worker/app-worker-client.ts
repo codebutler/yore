@@ -109,6 +109,7 @@ import {
 import { OrderedWorkerMessages } from "./ordered-worker-messages.ts";
 import { namedFolderTable } from "./worker-folders.ts";
 import { noteStranger } from "../../../program/internal/calling.ts";
+import { mayBeUnsaved } from "../../../documents/internal/last-save.ts";
 import { mainTellHandler } from "../../../scripting/internal/tell-transport.ts";
 import {
   createWorkerServiceHandlers,
@@ -2004,6 +2005,20 @@ export function spawnAppWorker(
     else options.onDeath(reported);
   };
 
+  /** Its windows go now: the user hears which documents may not be saved. */
+  const tellGivenUp = (): void => {
+    const names = [...shadowsByWindow.keys()].filter(mayBeUnsaved).map((win) => win.label());
+    if (!names.length) return;
+    import("../../../documents/internal/not-saved.ts").then(
+      ({ tellNotSaved }) => {
+        for (const name of names) tellNotSaved(name, "late");
+      },
+      (error: unknown) => {
+        console.error("[app-worker] nobody is told what was not saved:", names, error);
+      },
+    );
+  };
+
   const instance: AppInstance = {
     show: (...args) =>
       createdPromise.then(() => {
@@ -2022,7 +2037,10 @@ export function spawnAppWorker(
       return Promise.race([
         createdPromise.then(() => rpc<undefined>("onQuit")),
         new Promise<void>((resolve) => {
-          deadline = setTimeout(resolve, budget);
+          deadline = setTimeout(() => {
+            tellGivenUp();
+            resolve();
+          }, budget);
         }),
       ])
         .catch(() => undefined)

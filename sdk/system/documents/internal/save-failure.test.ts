@@ -1,5 +1,10 @@
 import { expect, test } from "bun:test";
-import { recoveryAction, saveFailureNotice, sharingEndedText } from "./save-failure.ts";
+import {
+  notSavedText,
+  recoveryAction,
+  saveFailureNotice,
+  sharingEndedText,
+} from "./save-failure.ts";
 import { authorizeDocumentClose } from "./document-close-lifecycle.ts";
 
 const replaced = Object.assign(new Error("ENOENT: id real:1:2"), { code: "ENOENT" });
@@ -57,6 +62,10 @@ test("a save that does not end, and a document that is not shared any more", () 
     "Saving takes too long.",
   );
   expect(sharingEndedText("Plan")).toBe("“Plan” is no longer shared.");
+  expect(notSavedText("Plan", "failed")).toBe("Your latest changes to “Plan” were not saved.");
+  expect(notSavedText("Plan", "late")).toBe(
+    "Your latest changes to “Plan” may be missing. Open it to check.",
+  );
 });
 
 test("a document whose folder is another by now offers a copy", () => {

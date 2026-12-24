@@ -5,6 +5,7 @@
 // app in a worker is judged where it ran. It shows nothing.
 import { YoreError } from "../../../std/errors.ts";
 import { withinTime } from "../../../std/internal/time-limit.ts";
+import { isWindowDocumentEdited } from "../../windows/internal/window-policy-state.ts";
 import type { DocWin, DocumentCfg } from "../model.ts";
 import { codeOf, isUndecidedSave } from "./save-queue.ts";
 
@@ -12,7 +13,7 @@ const failures = new WeakMap<DocWin, { readonly error: unknown }>();
 
 /** How long a closing window waits, at most: a session that cannot be left or a
  *  disk that does not answer would hold it for ever. */
-const LIMITS = { leave: 12_000, save: 15_000 };
+export const LIMITS = { leave: 12_000, save: 15_000 };
 
 /** Windows whose sharing the last save under way has ended, and whether the
  *  user was told so. */
@@ -149,6 +150,52 @@ async function saveInTime(win: DocWin, { save }: Saving, ms: number): Promise<vo
   }
 }
 
+/** Windows whose file has not been found in time. */
+const searching = new WeakSet<DocWin>();
+
+/** Where the file of a closing window is, as `look` finds it. Null when that
+ *  takes too long; a look that is still under way is not waited for again. */
+export async function pathInTime(
+  win: DocWin,
+  look: () => Promise<string | null>,
+  ms = LIMITS.save,
+): Promise<string | null> {
+  if (searching.has(win)) return null;
+  const looking = look();
+  try {
+    return await withinTime(() => looking, {
+      ms,
+      late: () => {
+        searching.add(win);
+        const over = () => searching.delete(win);
+        looking.then(over, over);
+        return new YoreError("The file was not found in time", "ETIMEDOUT");
+      },
+      discard: () => {},
+    });
+  } catch (error) {
+    if (!searching.has(win)) throw error;
+    console.warn("[documents] a window closes without knowing where its file is:", error);
+    return null;
+  }
+}
+
+/** Windows of an app that quits whose last save is over; the user has been told
+ *  if it failed. */
+const lastSaved = new WeakSet<DocWin>();
+
+export function noteLastSaved(win: DocWin): void {
+  lastSaved.add(win);
+}
+
+/** Whether `win`, which goes with its app before the app has answered, may hold
+ *  what its file does not. */
+export function mayBeUnsaved(win: DocWin): boolean {
+  return (
+    !win.isClosed() && !lastSaved.has(win) && (isWindowDocumentEdited(win) || hasFailedSave(win))
+  );
+}
+
 /** Writes what the window holds to its file. Rejects when that failed, also
  *  when the app only reported it (`documentSaveFailed`) and went on. */
 async function write(win: DocWin, cfg: Saving, ms = LIMITS.save): Promise<void> {
@@ -218,30 +265,49 @@ export async function lastSave(
   await write(win, cfg, limits.save);
 }
 
+/** How a last save ended. A late one may still get there. */
+export type LastSaveOutcome = "saved" | "late" | "failed";
+
+async function saveAndLeave(win: DocWin, cfg: Saving): Promise<void> {
+  const first = write(win, cfg);
+  if (!cfg.stopSharing) return first;
+  // One that failed is tried once more below, unless the user was asked and has
+  // not said whose version stays: the quit waits for that.
+  const failure = await first.then(
+    () => null,
+    (error: unknown) => ({ error }),
+  );
+  if (failure && (isUndecidedSave(failure.error) || isUnaskedSave(failure.error)))
+    throw failure.error;
+  await endSharing(win, cfg);
+  return win.isClosed() ? first : write(win, cfg);
+}
+
 /**
  * The last saves of an app that quits. What each window holds is captured
  * before this returns, since a forced quit takes the windows away at once;
  * then its sharing ends, and what the others changed until then is written
  * too. A window that closed has made its last save. Rejects once all are done,
- * when one failed.
+ * when one failed. `over` hears of each window's as soon as it is known: the
+ * window may be gone then, so it gets its name too.
  */
-export async function saveForQuit(windows: readonly DocWin[], cfg: Saving): Promise<void> {
+export async function saveForQuit(
+  windows: readonly DocWin[],
+  cfg: Saving,
+  over: (win: DocWin, name: string, outcome: LastSaveOutcome) => void = () => {},
+): Promise<void> {
   const results = await Promise.allSettled(
     windows
       .filter((win) => !win.isClosed())
       .map(async (win) => {
-        const saved = write(win, cfg);
-        if (!cfg.stopSharing) return saved;
-        // One that failed is tried once more below, unless the user was asked and
-        // has not said whose version stays: the quit waits for that.
-        const failure = await saved.then(
-          () => null,
-          (error: unknown) => ({ error }),
-        );
-        if (failure && (isUndecidedSave(failure.error) || isUnaskedSave(failure.error)))
-          throw failure.error;
-        await endSharing(win, cfg);
-        return win.isClosed() ? saved : write(win, cfg);
+        const name = win.label();
+        try {
+          await saveAndLeave(win, cfg);
+        } catch (error) {
+          over(win, name, codeOf(error) === "ETIMEDOUT" ? "late" : "failed");
+          throw error;
+        }
+        over(win, name, "saved");
       }),
   );
   const failed = results.flatMap((result): unknown[] =>

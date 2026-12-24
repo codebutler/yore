@@ -39,7 +39,11 @@ import type {
 } from "../../../../gui/internal/app-worker-protocol.ts";
 import type { DocumentCfg } from "../../../documents/model.ts";
 import type { DocumentClosing } from "../../../documents/internal/document-close-lifecycle.ts";
-import { noteSharingEnded, noteTimedThere } from "../../../documents/internal/last-save.ts";
+import {
+  noteLastSaved,
+  noteSharingEnded,
+  noteTimedThere,
+} from "../../../documents/internal/last-save.ts";
 import type { SessionParticipant } from "../../../files.ts";
 import { EMPTY_HISTORY_TIMELINE } from "../../../../gui/internal/history-timeline.ts";
 import { windowSystem } from "../../../../gui/internal/widgets/window.ts";
@@ -1162,6 +1166,15 @@ export function createWorkerServiceHandlers(
     "documents.sharingEnded": (ref) => {
       const win = ctx.resolveWindow(ref as WindowRef);
       if (win) noteSharingEnded(win);
+    },
+    // The notice is the desktop's, not the app's: that one's go with it.
+    "documents.lastSaveOver": async (ref, name, outcome) => {
+      const win = ref === null ? null : ctx.resolveWindow(ref as WindowRef);
+      // (Told below: the end of the app's time adds nothing.)
+      if (win) noteLastSaved(win);
+      if (outcome === "saved") return;
+      const { tellNotSaved } = await import("../../../documents/internal/not-saved.ts");
+      tellNotSaved(name as string, outcome as "failed" | "late");
     },
     "documents.saveFailed": async (ref, rawErr) => {
       const win = ctx.resolveWindow(ref as WindowRef);

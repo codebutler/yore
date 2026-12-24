@@ -1395,6 +1395,10 @@ export function installWorkerServiceProxies(options: {
         const ref = windowRefOf(win);
         if (ref !== null) void call("documents", "saved", [ref]).catch(() => undefined);
       },
+      lastSaveOver: (win, name, outcome) => {
+        const ref = windowRefOf(win);
+        void call("documents", "lastSaveOver", [ref, name, outcome]).catch(() => undefined);
+      },
       documentSaveFailed: (win, error) => {
         const ref = windowRefOf(win);
         if (ref === null) return;

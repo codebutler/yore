@@ -2,6 +2,7 @@
 // others changed until then is in the file too, in a close and in a quit.
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { Window } from "../../../gui/internal/widgets/window.ts";
+import { setWindowDocumentEdited } from "../../windows/internal/window-policy-state.ts";
 import {
   askForSave,
   awaitsAnswer,
@@ -10,9 +11,12 @@ import {
   hasFailedSave,
   isUnaskedSave,
   lastSave,
+  mayBeUnsaved,
   noteFailedSave,
+  noteLastSaved,
   noteSave,
   noteSaving,
+  pathInTime,
   saveForQuit,
   takeSharingEnd,
 } from "./last-save.ts";
@@ -220,6 +224,54 @@ test("a quit saves every window and says that one could not be saved", async () 
   }).catch((error: unknown) => error);
   expect(failure).toBe(full);
   expect(good.document.file).toBe("mine");
+});
+
+test("a quit says of each window how its last save ended, by name", async () => {
+  const good = new Window({ frame: { name: "good" } }).label("Good");
+  const bad = new Window({ frame: { name: "bad" } }).label("Bad");
+  const slow = new Window({ frame: { name: "slow" } }).label("Slow");
+  const code = (win: Window) => (win === bad ? "ENOSPC" : "ETIMEDOUT");
+  const heard: string[] = [];
+  await failureOf(
+    saveForQuit(
+      [good, bad, slow],
+      {
+        save: (win) =>
+          win === good
+            ? Promise.resolve()
+            : Promise.reject(Object.assign(new Error("no"), { code: code(win) })),
+      },
+      (_win, name, outcome) => heard.push(`${name}: ${outcome}`),
+    ),
+  );
+  expect(heard.sort()).toEqual(["Bad: failed", "Good: saved", "Slow: late"]);
+});
+
+test("only a window that was edited and has not made its last save may be unsaved", () => {
+  const win = new Window({ frame: { name: "cut off" } });
+  expect(mayBeUnsaved(win)).toBe(false);
+  setWindowDocumentEdited(win, true);
+  expect(mayBeUnsaved(win)).toBe(true);
+  noteLastSaved(win);
+  expect(mayBeUnsaved(win)).toBe(false);
+});
+
+test("a window does not wait for ever to hear where its file is, nor twice", async () => {
+  const win = new Window({ frame: { name: "nowhere" } });
+  const warned = spyOn(console, "warn").mockImplementation(() => {});
+  const disk = Promise.withResolvers<string>();
+  let looks = 0;
+  const look = () => {
+    looks++;
+    return disk.promise;
+  };
+  expect(await pathInTime(win, look, 5)).toBeNull();
+  expect(await pathInTime(win, look, 60_000)).toBeNull();
+  expect(looks).toBe(1);
+  disk.resolve("/Home/Plan.txt");
+  await disk.promise;
+  expect(await pathInTime(win, look, 60_000)).toBe("/Home/Plan.txt");
+  warned.mockRestore();
 });
 
 test("a save that waits for the user's answer is unsaved, and no failure yet", () => {

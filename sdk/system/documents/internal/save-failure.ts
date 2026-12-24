@@ -30,6 +30,14 @@ export function sharingEndedText(name: string): string {
   return `“${name}” is no longer shared.`;
 }
 
+/** What the user is told of a document whose window went with its app before it
+ *  was saved: its save failed, or was still under way. */
+export function notSavedText(name: string, outcome: "failed" | "late"): string {
+  return outcome === "failed"
+    ? `Your latest changes to “${name}” were not saved.`
+    : `Your latest changes to “${name}” may be missing. Open it to check.`;
+}
+
 /** The notice for a failed save of the document `name` in `appLabel`.
  *  `formatLabel` names the recovery export's format ("Plain Text"). A
  *  recovery that keeps everything is a copy; one that does not is called an

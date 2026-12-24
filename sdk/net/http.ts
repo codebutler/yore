@@ -26,6 +26,7 @@
  */
 
 import type { JsonValue } from "../std/json-value.ts";
+import { webFetch } from "../platform/web-fetch.ts";
 
 /** How to make a request: its method and headers. */
 export interface RequestOptions {
@@ -157,14 +158,12 @@ function request(
   method: string,
   options: RequestOptions,
 ): Promise<HttpResponse> {
-  return globalThis
-    .fetch(resolveUrl(url), {
-      method: options.method ?? method,
-      ...(options.headers ? { headers: { ...options.headers } } : {}),
-      ...(body !== undefined ? { body } : {}),
-      ...(options.signal ? { signal: options.signal } : {}),
-    })
-    .then(response);
+  return webFetch(resolveUrl(url), {
+    method: options.method ?? method,
+    ...(options.headers ? { headers: { ...options.headers } } : {}),
+    ...(body !== undefined ? { body } : {}),
+    ...(options.signal ? { signal: options.signal } : {}),
+  }).then(response);
 }
 
 /**

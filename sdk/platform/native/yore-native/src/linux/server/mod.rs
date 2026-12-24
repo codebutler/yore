@@ -817,6 +817,12 @@ impl State {
         hand_on: impl FnOnce(&mut Self),
     ) {
         let keys = self.keys.clone();
+        late::way(|| {
+            let to = self.keyboard.current_focus();
+            let to = to.and_then(|focus| self.id_of(&focus.0));
+            let went = if down { "down" } else { "up" };
+            format!("  {evdev} {went} by a program's keyboard, to {to:?}")
+        });
         // As it was when it went down: the layout may be another by now.
         let counted = self.pressed.get(&evdev).copied();
         let given_back = counted.unwrap_or_else(|| keys.repeats(evdev))
@@ -977,6 +983,17 @@ impl State {
         let serial = SERIAL_COUNTER.next_serial();
         let keyboard = self.keyboard.clone();
         let modifiers = keyboard.modifier_state();
+        late::way(|| {
+            let went = if down { "down" } else { "up" };
+            let to = match (forward, self.method()) {
+                (false, _) if counted && !down && was.is_some() => "whoever held it",
+                (false, _) => "nobody",
+                (true, Some(_)) => "the input method",
+                (true, None) => "the program",
+            };
+            let held = modifiers.serialized.depressed;
+            format!("{evdev} {went} (modifiers were {held}), for {to}")
+        });
         if forward && down {
             self.last_pressed = Some(evdev);
         }
@@ -1378,12 +1395,7 @@ pub extern "C" fn ys_wl_command(op: c_int, id: u32, a: f64, b: f64, c: f64, d: f
 /// # Safety
 /// `out` must be valid for `bytes` bytes.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ys_wl_layers(
-    id: u32,
-    take: c_int,
-    out: *mut f64,
-    bytes: usize,
-) -> c_int {
+pub unsafe extern "C" fn ys_wl_layers(id: u32, take: c_int, out: *mut f64, bytes: usize) -> c_int {
     main_boundary(-1, || {
         with_server(|server| {
             let state = &mut server.state;

@@ -30,6 +30,7 @@ use smithay::{backend::input::KeyState, input::SeatState};
 
 use super::State;
 use crate::linux::keys::{By, Holder, REPEAT_DELAY, TOLD_OF_REPEATS, XKB_OFFSET};
+use crate::linux::late;
 
 /// The surface with the keyboard.
 #[derive(Clone, Debug, PartialEq)]
@@ -72,6 +73,11 @@ impl KeyboardTarget<State> for Focus {
             .map(number)
             .filter(|key| state.pressed.get(key) == Some(&true))
             .collect();
+        late::way(|| {
+            let down: Vec<u32> = down.iter().map(number).collect();
+            let id = state.id_of(&self.0);
+            format!("the keyboard goes to {id:?}, which hears that {down:?} are down")
+        });
         KeyboardTarget::enter(&self.0, seat, state, down, serial);
         let time = state.time();
         for key in counted {
@@ -86,6 +92,7 @@ impl KeyboardTarget<State> for Focus {
 
     fn leave(&self, seat: &Seat<State>, state: &mut State, serial: Serial) {
         // First, so that no key's release goes out after it.
+        late::way(|| format!("the keyboard leaves {:?}", state.id_of(&self.0)));
         state.keys.told().left();
         KeyboardTarget::leave(&self.0, seat, state, serial);
     }
@@ -99,6 +106,10 @@ impl KeyboardTarget<State> for Focus {
         serial: Serial,
         time: u32,
     ) {
+        late::way(|| {
+            let key = key.raw_code().raw() - XKB_OFFSET;
+            format!("  {key} {to:?}, to {:?} itself", state.id_of(&self.0))
+        });
         KeyboardTarget::key(&self.0, seat, state, key, to, serial, time);
     }
 
@@ -109,6 +120,10 @@ impl KeyboardTarget<State> for Focus {
         modifiers: ModifiersState,
         serial: Serial,
     ) {
+        late::way(|| {
+            let held = modifiers.serialized.depressed;
+            format!("  modifiers {held}, to {:?}", state.id_of(&self.0))
+        });
         KeyboardTarget::modifiers(&self.0, seat, state, modifiers, serial);
     }
 }
@@ -213,6 +228,7 @@ impl Dispatch<ZwpInputMethodV2, InputMethodUserData<Self>> for State {
         init: &mut DataInit<'_, Self>,
     ) {
         if matches!(request, zwp_input_method_v2::Request::GrabKeyboard { .. }) {
+            late::way(|| "the input method takes the keyboard".into());
             state.method = grab_asked_for(display, client);
         }
         <InputMethodManagerState as Dispatch<_, _, Self>>::request(

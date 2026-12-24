@@ -6,6 +6,7 @@ import {
   contentPolicy,
   documentUrl,
   formsAllowed,
+  HEED_BRIDGE,
   HUSH_BRIDGE,
   parseBridgeReports,
   postScript,
@@ -181,6 +182,12 @@ test("a page that another takes the place of tells of no link, and still refuses
   const pressed = pressBridged("https://example.com", {}, true, HUSH_BRIDGE);
   expect(pressed).toMatchObject({ scrolled: [], isPrevented: true });
   expect(JSON.stringify(pressed.told)).toBe("[]");
+  // The new page is in the same document.
+  const again = pressBridged("https://example.com", {}, true, `${HUSH_BRIDGE};${HEED_BRIDGE}`);
+  expect(again).toMatchObject({
+    isPrevented: true,
+    told: [{ type: "link", href: "https://example.com" }],
+  });
 });
 
 test("a scriptless opaque-origin document cannot navigate Gecko by clicking a link", () => {

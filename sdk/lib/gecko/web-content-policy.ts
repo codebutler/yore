@@ -165,6 +165,11 @@ export function bridgeScript(forms: boolean, report = true): string {
 export const HUSH_BRIDGE =
   "if (window.__yoreBridge) { window.__yoreBridge.length = 0; window.__yoreBridge.push = () => 0; } ''";
 
+/** Has it report again: the page that took its place is in the same document, as
+ *  one is that differs in what is after the `#`. */
+export const HEED_BRIDGE =
+  'if (Object.hasOwn(window, "__yoreBridge")) delete window.__yoreBridge.push; ""';
+
 /** Takes what the page queued since the last drain, as JSON text. */
 export const DRAIN_BRIDGE =
   'window.__yoreBridge ? JSON.stringify(window.__yoreBridge.splice(0)) : "[]"';

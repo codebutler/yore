@@ -798,7 +798,9 @@ export function buildSmb2NegotiateRequest(opts: {
   dv.setUint16(2, dialects.length, true); // DialectCount
   dv.setUint16(4, SMB2_SECURITY_MODE.SIGNING_ENABLED, true);
   dv.setUint16(6, 0, true); // Reserved
-  dv.setUint32(8, SMB2_GLOBAL_CAP.LARGE_MTU, true);
+  // (Samba goes by this, whatever the contexts say.)
+  const canSeal = has311 && opts.ciphers ? SMB2_GLOBAL_CAP.ENCRYPTION : 0;
+  dv.setUint32(8, SMB2_GLOBAL_CAP.LARGE_MTU | canSeal, true);
   body.set(opts.clientGuid.subarray(0, 16), 12);
   if (has311) {
     dv.setUint32(28, negCtxOffset, true);

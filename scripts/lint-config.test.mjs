@@ -1,6 +1,16 @@
 import { expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { copyFileSync, mkdtempSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import {
+  closeSync,
+  copyFileSync,
+  mkdtempSync,
+  mkdirSync,
+  openSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -156,14 +166,25 @@ test("lint bans raw indexedDB in production apps/ files while allowing tests and
 });
 
 test("the lint parts hold every file that Oxlint takes from the whole tree, once", () => {
+  // Into a file: through a pipe the list has come cut short in the middle of a
+  // name, from an Oxlint that still exited with 0.
   const files = (/** @type {string[]} */ paths) => {
-    const result = spawnSync(process.execPath, [oxlint, "--debug=files", ...paths], {
-      cwd: root,
-      encoding: "utf8",
-      maxBuffer: 64 * 1024 * 1024,
-    });
-    expect(result.status).toBe(0);
-    return result.stdout.split("\n").filter(Boolean);
+    const directory = mkdtempSync(join(tmpdir(), "pc-lint-files-"));
+    const list = join(directory, "list");
+    const out = openSync(list, "w");
+    try {
+      const result = spawnSync(process.execPath, [oxlint, "--debug=files", ...paths], {
+        cwd: root,
+        stdio: ["ignore", out, "inherit"],
+      });
+      expect(result.status).toBe(0);
+      const listed = readFileSync(list, "utf8");
+      expect(listed.at(-1)).toBe("\n");
+      return listed.split("\n").filter(Boolean);
+    } finally {
+      closeSync(out);
+      rmSync(directory, { recursive: true });
+    }
   };
   const parts = lintParts(readdirSync(join(root, "sdk")));
   const whole = files(["apps", "sdk", "shell", "scripts"]);

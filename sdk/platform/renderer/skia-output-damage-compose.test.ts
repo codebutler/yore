@@ -630,6 +630,41 @@ for (const scale of [1, 1.5])
     expect(whole(d.check())).toBe(true);
   });
 
+test("a caret that blinks beside a canvas that draws every frame is shown", async () => {
+  const d = desk(400, 300);
+  const canvas = new Canvas().backing(100, 40).w(100).h(40);
+  const field = new Box()
+    .w(100)
+    .h(30)
+    .background(Color.rgb(200, 200, 200));
+  const body = new Box().flow("column").gap(20).items("start").children([canvas, field]);
+  const { tree } = d.window(30, 20, "Form", body);
+  const mode = canvasModes(canvas);
+  mode.beginDrawing(100, 40);
+  const draw = (frame: number) => {
+    mode.drawingPicture({
+      frame,
+      size: { width: 100, height: 40, density: 1 },
+      appearance: { colorScheme: "light", palette: themePalette("light") },
+      picture: [{ op: "clear", args: [frame % 2 ? "#101020" : "#201010"] }],
+    });
+    mode.workerFrameCommitted();
+  };
+  draw(1);
+  await d.settle();
+  // It is painted live by now, and only its canvas is shown again.
+  for (let frame = 2; frame < 8; frame++) {
+    draw(frame);
+    d.age1();
+  }
+  draw(8);
+  expect(covers(rectsOf(d.age1().damage), tree.rect(field.id))).toBe(false);
+  // What an editor does when its caret, selection or text changes.
+  draw(9);
+  tree.invalidateNode(field.id);
+  expect(covers(rectsOf(d.check().damage), tree.rect(field.id))).toBe(true);
+});
+
 test("a picture drawn over in its changed part is what it is when drawn whole", async () => {
   const paint: PaintSpec = {
     color: "#ffffff",

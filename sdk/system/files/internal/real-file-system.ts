@@ -38,6 +38,7 @@ import type { FileEntry, FileRecord, WriteRecord } from "./entries.ts";
 import type { FileSystemHost } from "./files-binding.ts";
 import { vfsWatch, type WatchOptions } from "./file-watch.ts";
 import { asBlob, type FileWriter, type OpenWriteOpts } from "./open-write.ts";
+import { keepYoreFiles } from "./kept-files.ts";
 import { mimeForName } from "./mime.ts";
 import { driveHost } from "../../../platform/drives.ts";
 import { withRemovableMounts } from "./removable-mounts.ts";
@@ -53,7 +54,8 @@ import {
 
 export interface RealFileSystemOptions {
   readonly ops: RealFileOperations;
-  /** The folder app data folders are in (`~/Library/Application Support/Yore`). */
+  /** The folder app data folders are in (`~/Library/Application Support/Yore`).
+   *  Yore's own databases beside them are closed (kept-files.ts). */
   readonly appDataRoot: string;
   /** Yore's private records of real files: persisted ids, and display fields
    *  on volumes without attributes. Without them, both last for the
@@ -381,7 +383,9 @@ export function createRealFileSystem(options: RealFileSystemOptions): FileSystem
 }
 
 function realFiles(options: RealFileSystemOptions): FileSystemHost {
-  const { ops, appDataRoot } = options;
+  const { appDataRoot } = options;
+  const guard = keepYoreFiles(options.ops, appDataRoot);
+  const { ops } = guard;
   const store = options.records ?? createMemoryRealFileRecords();
   // Identity is best effort: records that cannot be read or written (a busy,
   // full or damaged store) leave ids to last for the session, as they did
@@ -1628,6 +1632,7 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     path = normalize(path);
     const info = await ops.stat(path);
     if (!info) throw notFound(path);
+    await guard.whole(path);
     if (info.link) {
       await removeTree(path, info);
       vacate(path);
@@ -1706,6 +1711,7 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     const info = await ops.stat(path);
     if (!info) throw notFound(path);
     const id = idFor(info, path);
+    await guard.whole(path);
     const trashed = await panels.trash(path);
     // It keeps its inode (and so its id) in the Trash.
     records.movePaths(path, normalize(trashed));

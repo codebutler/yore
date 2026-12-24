@@ -162,6 +162,8 @@ export function wrapLiveFs(
   const same = new Map<string, number>();
   const stubs = new Set<string>(); // Z:\ files known by name only, not read yet
   const stale = new Set<string>(); // C:\ files changed on the desktop since they were read
+  const withheld = new Set<string>(); // C:\ files known by name only (`byName`)
+  let calls = 0;
   // What the shell operation under way was told, and what came of it.
   let shell: { toTrash: boolean; mayReplace: boolean; cancelled: boolean } | null = null;
   const exeDrive: Drive | null = exe ? { client: exe, names: desktopNames(exe) } : null;
@@ -190,6 +192,25 @@ export function wrapLiveFs(
       fn();
       return true;
     });
+
+  // What a program may load was looked at before it started (`mayStart`), and code
+  // that came to C:\ later is not given to it. A call that copies, moves or removes
+  // such a file has it in the Map by its name for as long as it runs; its bytes go
+  // from place to place on the desktop.
+  const byName = <T>(call: () => T): T => {
+    calls++;
+    try {
+      return call();
+    } finally {
+      if (--calls === 0) {
+        for (const norm of withheld) {
+          vfs.files.delete(norm);
+          exeDrive?.names.put(relOf(norm) ?? "");
+        }
+        withheld.clear();
+      }
+    }
+  };
 
   const isHostPath = (norm: string): boolean => norm === "z:" || norm.startsWith("z:\\");
   const isKnown = (norm: string): boolean => vfs.files.has(norm) || vfs.dirs.has(norm);
@@ -247,11 +268,30 @@ export function wrapLiveFs(
     return true;
   };
 
-  // Replace the whole on-disk file with the entry's current bytes. They go over
-  // in rounds of the client's capacity, and `sync` saves them in one write: when
-  // that fails, or the program is ended before it, the desktop has the old file.
-  // False when it could not be written: it then stays dirty, and is tried again
-  // at the next close and at the end.
+  // Replace the whole on-disk file. The bytes go over in rounds of the client's
+  // capacity, and `sync` saves them in one write: when that fails, or the program is
+  // ended before it, the desktop has the old file.
+  const writeWhole = (r: Route, data: Uint8Array): void => {
+    const there = r.client.stat(r.rel);
+    if (there?.type === "dir") throw new Error(`a folder is in the way: ${r.rel}`);
+    if (!there) makeParents(r);
+    const cap = Math.max(1, r.client.capacity);
+    if (data.length === 0) {
+      r.client.write(r.rel, 0, EMPTY); // create / keep an empty file
+    } else {
+      for (let off = 0; off < data.length; off += cap) {
+        r.client.write(r.rel, off, data.subarray(off, Math.min(off + cap, data.length)));
+      }
+    }
+    // (Asked again, as a size noted down before may have been an old one.)
+    if (there && (r.client.stat(r.rel)?.size ?? 0) > data.length)
+      r.client.truncate(r.rel, data.length);
+    r.client.sync();
+  };
+
+  // Give the desktop the entry's current bytes. False when they could not be
+  // written: the file then stays dirty, and is tried again at the next close and at
+  // the end.
   const flushPath = (norm: string): boolean => {
     dirty.delete(norm);
     const entry = vfs.files.get(norm);
@@ -260,21 +300,7 @@ export function wrapLiveFs(
       const r = route(norm);
       if (!r) return;
       const { data } = entry;
-      const there = r.client.stat(r.rel);
-      if (there?.type === "dir") throw new Error(`a folder is in the way: ${r.rel}`);
-      if (!there) makeParents(r);
-      const cap = Math.max(1, r.client.capacity);
-      if (data.length === 0) {
-        r.client.write(r.rel, 0, EMPTY); // create / keep an empty file
-      } else {
-        for (let off = 0; off < data.length; off += cap) {
-          r.client.write(r.rel, off, data.subarray(off, Math.min(off + cap, data.length)));
-        }
-      }
-      // (Asked again, as a size noted down before may have been an old one.)
-      if (there && (r.client.stat(r.rel)?.size ?? 0) > data.length)
-        r.client.truncate(r.rel, data.length);
-      r.client.sync();
+      writeWhole(r, data);
       note(norm, data);
     });
     if (!written) dirty.add(norm);
@@ -282,17 +308,24 @@ export function wrapLiveFs(
   };
 
   // Have a file's bytes in the Map as the desktop has them now. Throws when
-  // they cannot be read. With `dataOnly`, code stays out: what a program may load
-  // was looked at before it started (`mayStart`).
-  const fetchFile = (norm: string, toWrite = same.has(norm), dataOnly = false): void => {
+  // they cannot be read. With `dataOnly`, code the guest does not have stays out,
+  // and is what this gives back.
+  const fetchFile = (
+    norm: string,
+    toWrite = same.has(norm),
+    dataOnly = false,
+  ): Uint8Array | null => {
     const r = route(norm);
-    if (!r) return;
+    if (!r) return null;
     const there = r.client.stat(r.rel);
     if (there?.type === "file") {
       const data = readAll(r.client, r.rel);
-      if (dataOnly && isCode(data)) return;
-      stale.delete(norm);
       const entry = vfs.files.get(norm);
+      if (dataOnly && isCode(data)) {
+        const isGiven = entry && !withheld.has(norm) && digest(entry.data) === digest(data);
+        if (!isGiven) return data;
+      }
+      stale.delete(norm);
       if (entry) {
         entry.data = data;
         entry._capacityData = undefined; // the engine's room for the old bytes to grow
@@ -300,32 +333,44 @@ export function wrapLiveFs(
         vfs.files.set(norm, { data, attrs: FILE_ATTR });
       }
       stubs.delete(norm);
+      withheld.delete(norm);
       if (toWrite) note(norm, data);
-      return;
+      return null;
     }
     // Gone since it was listed. What the guest read of it, it may keep.
-    if (stubs.delete(norm)) vfs.files.delete(norm);
+    if (stubs.delete(norm) || withheld.delete(norm)) vfs.files.delete(norm);
     if (there) vfs.dirs.add(norm);
+    return null;
   };
 
   // Before a file is opened, copied or moved off: the Map's bytes count only
   // where the guest has written to them. (Open handles see the new ones.)
-  const refresh = (norm: string, toWrite?: boolean, dataOnly?: boolean): void => {
-    if (!isChanged(norm)) fetchFile(norm, toWrite, dataOnly);
+  const refresh = (norm: string, toWrite?: boolean, dataOnly?: boolean): Uint8Array | null =>
+    isChanged(norm) ? null : fetchFile(norm, toWrite, dataOnly);
+
+  // Before a file is copied or moved off by its bytes. Gives those of code the guest
+  // does not get.
+  const refreshSource = (norm: string): Uint8Array | null => {
+    const late = refresh(norm, undefined, !isHostPath(norm));
+    if (late && !vfs.files.has(norm)) knowByName(norm);
+    return late;
+  };
+
+  const knowByName = (norm: string): void => {
+    vfs.files.set(norm, { data: EMPTY, attrs: FILE_ATTR });
+    (isHostPath(norm) ? stubs : withheld).add(norm);
   };
 
   // Make known to the guest what is at a path: a folder, a Z:\ file by its name,
-  // a C:\ one with its bytes (a plain open of those does not read them).
+  // a C:\ one with its bytes (a plain open of those does not read them), code by its
+  // name (so only within `byName`).
   const bringIn = (norm: string, type: "file" | "dir"): void => {
     if (type === "dir") {
       vfs.dirs.add(norm);
     } else if (vfs.files.has(norm)) {
       return;
-    } else if (isHostPath(norm)) {
-      vfs.files.set(norm, { data: EMPTY, attrs: FILE_ATTR });
-      stubs.add(norm);
-    } else {
-      fetchFile(norm);
+    } else if (isHostPath(norm) || fetchFile(norm, undefined, true)) {
+      knowByName(norm);
     }
   };
 
@@ -539,6 +584,7 @@ export function wrapLiveFs(
         dirty.delete(norm);
         same.delete(norm);
         stubs.delete(norm);
+        withheld.delete(norm);
       }
       return deleted || there;
     });
@@ -549,69 +595,84 @@ export function wrapLiveFs(
     const from = resolve(src);
     const to = resolve(dst);
     if (from === to) return oMove(src, dst); // another case, which is not kept
-    return attempt("move", () => {
-      lookIn(from);
-      if (wouldEnd(from, to)) return false;
-      const rFrom = route(from);
-      const rTo = route(to);
-      const there = rTo?.client.stat(rTo.rel);
-      if (!vfs.files.has(from) || there?.type === "dir" || !mayReplace(rTo)) return false;
-      // The desktop moves it, where it can. Not onto another file: that one is
-      // written over, which leaves it its version history.
-      const whole =
-        rFrom &&
-        rTo &&
-        !there &&
-        rFrom.client === rTo.client &&
-        !isChanged(from) && // unwritten bytes are not there to be moved
-        rFrom.client.stat(rFrom.rel)?.type === "file" &&
-        safe("move", () => rFrom.client.move(rFrom.rel, rTo.rel));
-      if (whole) {
-        if (!oMove(src, dst)) return false;
-        dirty.delete(to);
-        const digestThen = same.get(from);
-        if (digestThen === undefined) same.delete(to);
-        else same.set(to, digestThen);
-        if (stubs.delete(from)) stubs.add(to);
-        else stubs.delete(to);
-      } else {
-        refresh(from);
-        const written = writtenAs(
-          to,
-          () => oMove(src, dst),
-          () => oMove(dst, src),
-        );
-        if (!written) return false;
-        dirty.delete(from);
-        if (rFrom && rTo)
-          safe("remove", () => {
-            if (rFrom.client.stat(rFrom.rel)?.type === "file") rFrom.client.remove(rFrom.rel);
-          });
-      }
-      same.delete(from);
-      // What an open handle writes from now on belongs to the new name.
-      for (const h of vfs.handles.values()) if (h.path === from && !h.closed) h.path = to;
-      return true;
-    });
+    return byName(() =>
+      attempt("move", () => {
+        lookIn(from);
+        if (wouldEnd(from, to)) return false;
+        const rFrom = route(from);
+        const rTo = route(to);
+        const there = rTo?.client.stat(rTo.rel);
+        if (!vfs.files.has(from) || there?.type === "dir" || !mayReplace(rTo)) return false;
+        // The desktop moves it, where it can. Not onto another file: that one is
+        // written over, which leaves it its version history.
+        const whole =
+          rFrom &&
+          rTo &&
+          !there &&
+          rFrom.client === rTo.client &&
+          !isChanged(from) && // unwritten bytes are not there to be moved
+          rFrom.client.stat(rFrom.rel)?.type === "file" &&
+          safe("move", () => rFrom.client.move(rFrom.rel, rTo.rel));
+        if (whole) {
+          if (!oMove(src, dst)) return false;
+          dirty.delete(to);
+          const digestThen = same.get(from);
+          if (digestThen === undefined) same.delete(to);
+          else same.set(to, digestThen);
+          for (const nameOnly of [stubs, withheld]) {
+            if (nameOnly.delete(from)) nameOnly.add(to);
+            else nameOnly.delete(to);
+          }
+        } else {
+          const late = refreshSource(from);
+          const written = writtenAs(
+            to,
+            () => oMove(src, dst),
+            () => oMove(dst, src),
+            late,
+          );
+          if (!written) return false;
+          dirty.delete(from);
+          withheld.delete(from);
+          if (rFrom && rTo)
+            safe("remove", () => {
+              if (rFrom.client.stat(rFrom.rel)?.type === "file") rFrom.client.remove(rFrom.rel);
+            });
+        }
+        same.delete(from);
+        // What an open handle writes from now on belongs to the new name.
+        for (const h of vfs.handles.values()) if (h.path === from && !h.closed) h.path = to;
+        return true;
+      }),
+    );
   };
 
   // The engine asks the guest's names, so what it goes by has to be there: the
   // source, and whether the desktop has a file of the new name.
   const oMoveResult = vfs.moveFileResult.bind(vfs);
-  vfs.moveFileResult = (src, dst, replace) => {
-    lookIn(resolve(src));
-    const to = resolve(dst);
-    const taken = !replace && isKnown(resolve(src)) && !isKnown(to) && look(to) !== null;
-    return taken ? ERROR_ALREADY_EXISTS : oMoveResult(src, dst, replace);
-  };
+  vfs.moveFileResult = (src, dst, replace) =>
+    byName(() => {
+      lookIn(resolve(src));
+      const to = resolve(dst);
+      const taken = !replace && isKnown(resolve(src)) && !isKnown(to) && look(to) !== null;
+      return taken ? ERROR_ALREADY_EXISTS : oMoveResult(src, dst, replace);
+    });
 
   // Put a file at `norm` and write it; when it cannot be written, all is as it was.
-  const writtenAs = (norm: string, put: () => unknown, undo: () => unknown): boolean => {
+  // `late` are the bytes of code the guest does not get: it knows the file by name.
+  const writtenAs = (
+    norm: string,
+    put: () => unknown,
+    undo: () => unknown,
+    late: Uint8Array | null,
+  ): boolean => {
     const was = vfs.files.get(norm);
     const wasDirty = dirty.has(norm);
     if (!put()) return false;
-    if (flushPath(norm)) {
+    if (late ? writeLate(norm, late) : flushPath(norm)) {
       stubs.delete(norm);
+      withheld.delete(norm);
+      if (late) knowByName(norm);
       return true;
     }
     undo();
@@ -620,31 +681,47 @@ export function wrapLiveFs(
     return false;
   };
 
-  const oCopy = vfs.copyFile.bind(vfs);
-  vfs.copyFile = (src, dst, failIfExists) =>
-    attempt("copy", () => {
-      const to = resolve(dst);
-      if (failIfExists && !isKnown(to) && look(to)) return false;
-      if (shell && !mayReplace(route(to))) return false;
-      refresh(resolve(src));
-      return writtenAs(
-        to,
-        () => oCopy(src, dst, failIfExists),
-        () => vfs.files.delete(to),
-      );
+  // Refused where nothing is kept (C:\WINDOWS, C:\TEMP), as only the guest would
+  // have it there.
+  const writeLate = (norm: string, data: Uint8Array): boolean =>
+    attempt("write", () => {
+      const r = route(norm);
+      if (!r) return false;
+      writeWhole(r, data);
+      dirty.delete(norm);
+      same.delete(norm);
+      return true;
     });
 
+  const oCopy = vfs.copyFile.bind(vfs);
+  vfs.copyFile = (src, dst, failIfExists) =>
+    byName(() =>
+      attempt("copy", () => {
+        const to = resolve(dst);
+        if (failIfExists && !isKnown(to) && look(to)) return false;
+        if (shell && !mayReplace(route(to))) return false;
+        const late = refreshSource(resolve(src));
+        return writtenAs(
+          to,
+          () => oCopy(src, dst, failIfExists),
+          () => vfs.files.delete(to),
+          late,
+        );
+      }),
+    );
+
   const oMkdir = vfs.createDirectory.bind(vfs);
-  vfs.createDirectory = (path) => {
-    const norm = resolve(path);
-    lookIn(norm);
-    if (!oMkdir(path)) return false;
-    const made = safe("mkdir", () => {
-      makeFolder(norm);
+  vfs.createDirectory = (path) =>
+    byName(() => {
+      const norm = resolve(path);
+      lookIn(norm);
+      if (!oMkdir(path)) return false;
+      const made = safe("mkdir", () => {
+        makeFolder(norm);
+      });
+      if (!made) vfs.dirs.delete(norm);
+      return made;
     });
-    if (!made) vfs.dirs.delete(norm);
-    return made;
-  };
   const makeFolder = (norm: string): void => {
     const r = route(norm);
     if (!r) return;
@@ -659,26 +736,29 @@ export function wrapLiveFs(
   // takes what is inside too, and the guest may not know of it.
   const oRmdir = vfs.removeDirectory.bind(vfs);
   vfs.removeDirectory = (path) =>
-    attempt("rmdir", () => {
-      const norm = resolve(path);
-      lookIn(norm);
-      const r = route(norm);
-      if (r?.rel === "") return false; // a drive
-      const kept = r?.client.stat(r.rel)?.type === "dir";
-      if (r && kept && r.client.list(r.rel).length) return false;
-      if (!oRmdir(path)) return false;
-      if (!r || !kept || safe("rmdir", () => r.client.remove(r.rel))) return true;
-      vfs.dirs.add(norm);
-      return false;
-    });
+    byName(() =>
+      attempt("rmdir", () => {
+        const norm = resolve(path);
+        lookIn(norm);
+        const r = route(norm);
+        if (r?.rel === "") return false; // a drive
+        const kept = r?.client.stat(r.rel)?.type === "dir";
+        if (r && kept && r.client.list(r.rel).length) return false;
+        if (!oRmdir(path)) return false;
+        if (!r || !kept || safe("rmdir", () => r.client.remove(r.rel))) return true;
+        vfs.dirs.add(norm);
+        return false;
+      }),
+    );
 
   // ── SHFileOperation ─────────────────────────────────────────────────────────
 
   const oKind = vfs._shellPathKind.bind(vfs);
-  vfs._shellPathKind = (path) => {
-    lookIn(resolve(path));
-    return oKind(path);
-  };
+  vfs._shellPathKind = (path) =>
+    byName(() => {
+      lookIn(resolve(path));
+      return oKind(path);
+    });
 
   // The shell works on folders by what the Map has of them, so all that is in
   // them has to be there first, or a part would pass for the whole.
@@ -691,33 +771,34 @@ export function wrapLiveFs(
       if (child !== dir && vfs._parentDir(child) === dir) listTree(child);
   };
   const oShell = vfs.shellFileOperation.bind(vfs);
-  vfs.shellFileOperation = (func, from, to, flags) => {
-    const listed = safe("list", () => {
-      for (const path of from) {
-        const norm = resolve(path);
-        if (/[*?]/.test(vfs._fileName(norm))) listKept(vfs._parentDir(norm));
-        for (const item of vfs._shellExpandSource(path, (flags & FOF_FILESONLY) !== 0) ?? []) {
-          // (A drive as a whole is refused anyway.)
-          if (!vfs.dirs.has(item) || item.length <= 3) continue;
-          if (flags & FOF_NORECURSION) listKept(item);
-          else listTree(item);
+  vfs.shellFileOperation = (func, from, to, flags) =>
+    byName(() => {
+      const listed = safe("list", () => {
+        for (const path of from) {
+          const norm = resolve(path);
+          if (/[*?]/.test(vfs._fileName(norm))) listKept(vfs._parentDir(norm));
+          for (const item of vfs._shellExpandSource(path, (flags & FOF_FILESONLY) !== 0) ?? []) {
+            // (A drive as a whole is refused anyway.)
+            if (!vfs.dirs.has(item) || item.length <= 3) continue;
+            if (flags & FOF_NORECURSION) listKept(item);
+            else listTree(item);
+          }
         }
+      });
+      if (!listed) return DE_FAILED;
+      const told = {
+        toTrash: func === FO_DELETE && (flags & FOF_ALLOWUNDO) !== 0,
+        mayReplace: (flags & FOF_NOCONFIRMATION) !== 0,
+        cancelled: false,
+      };
+      shell = told;
+      try {
+        const error = oShell(func, from, to, flags);
+        return told.cancelled ? DE_OPCANCELLED : error;
+      } finally {
+        shell = null;
       }
     });
-    if (!listed) return DE_FAILED;
-    const told = {
-      toTrash: func === FO_DELETE && (flags & FOF_ALLOWUNDO) !== 0,
-      mayReplace: (flags & FOF_NOCONFIRMATION) !== 0,
-      cancelled: false,
-    };
-    shell = told;
-    try {
-      const error = oShell(func, from, to, flags);
-      return told.cancelled ? DE_OPCANCELLED : error;
-    } finally {
-      shell = null;
-    }
-  };
 
   // A folder goes to the Trash whole, so that it can come back whole. (A file is
   // kept there anyway: `keepFiles`.) Where there is no Trash its files are
@@ -820,6 +901,11 @@ function desktopNames(client: DriveClient) {
       if (name) real.set(join(lowerDir, name.toLowerCase()), join(dir, name));
   };
 
+  /** Something is at this lowercase rel, which a listing may not say yet. */
+  const put = (lower: string): void => {
+    listed.get(parentOf(lower))?.names.add(lower.split("/").pop() ?? "");
+  };
+
   /** What was in a folder at most LISTING_MS ago; null when that is not known. */
   const freshly = (lowerDir: string): Set<string> | null => {
     const last = listed.get(lowerDir);
@@ -856,7 +942,7 @@ function desktopNames(client: DriveClient) {
     return names !== null && !names.has(lower.split("/").pop() ?? "");
   };
 
-  return { find, learn, lacks };
+  return { find, learn, lacks, put };
 }
 
 /** A 53-bit digest (cyrb53), to tell whether bytes are still the same. */

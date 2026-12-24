@@ -19,10 +19,7 @@ const KEEP = "yore-keep";
 export function notShutIn(lib: string): Promise<string | null> {
   return new Promise((resolve) => {
     execFile(join(lib, KEEP), ["--can-shut-in"], { timeout: 5000 }, (error) => {
-      resolve(
-        error &&
-          "this computer’s Linux cannot keep a model apart from your files (it has no Landlock)",
-      );
+      resolve(error && "this computer’s Linux can’t keep it away from your files");
     });
   });
 }
@@ -114,14 +111,14 @@ export function serverAnswer(ok: boolean, said: unknown): string {
 /** Why it ended: the kernel's doing, or the last thing it said of an error. */
 export function endReason(code: number | null, signal: string | null, said: string): string {
   // 137: killed, as `yore-keep` tells it.
-  if (signal === "SIGKILL" || code === 137) return "the computer ran out of memory for the model";
+  if (signal === "SIGKILL" || code === 137) return "the computer ran out of memory";
   const words = said
     .split("\n")
     .filter((line) => /error|failed|unable|yore-keep:/i.test(line))
     .at(-1)
     ?.replace(/^[\d.]+ [IWED] /, "")
     .trim();
-  return words || `the program that runs the model ended (${String(code ?? signal)})`;
+  return words || `the model stopped (${String(code ?? signal)})`;
 }
 
 export async function startModelServer(options: ModelServerOptions): Promise<ModelServer> {

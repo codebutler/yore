@@ -29,7 +29,7 @@ const bindSecrets: SingleAppBinding = () =>
         const release = keepOutOfDumps();
         const keyring = async () => {
           const known = await knownKeyring(bus);
-          if (!known) throw new Error("This keyring takes a password only by its own question.");
+          if (!known) throw new Error("This keyring asks for its password itself.");
           return known;
         };
         return {
@@ -43,7 +43,7 @@ const bindSecrets: SingleAppBinding = () =>
             // it locked: nothing else opens it.
             await service.lock([collection]);
             if (!(await service.unlockWith(taker, collection, from)))
-              return "The current password is not right. The keyring stays locked until you type the right one.";
+              return "Wrong current password. Your saved passwords stay locked until you enter the right one.";
             const { problem } = await changeKeyringPassword(
               service,
               taker,

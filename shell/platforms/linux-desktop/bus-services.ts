@@ -103,19 +103,15 @@ function tellDrives(drives: DriveHost): () => void {
     for (const path of came) {
       const drive = drives.mounted().find((each) => each.path === path);
       if (!drive) continue;
-      notify(
-        "Its files are ready.",
-        { title: drive.label, actions: ["Open", "Eject"] },
-        (action) => {
-          const done =
-            action === "Eject"
-              ? drives.eject(path)
-              : stat(path).then((entry) => (entry ? openEntry(entry) : undefined));
-          done.catch((error: unknown) => {
-            notify(error instanceof Error ? error.message : String(error), { title: drive.label });
-          });
-        },
-      );
+      notify("Connected", { title: drive.label, actions: ["Open", "Eject"] }, (action) => {
+        const done =
+          action === "Eject"
+            ? drives.eject(path)
+            : stat(path).then((entry) => (entry ? openEntry(entry) : undefined));
+        done.catch((error: unknown) => {
+          notify(error instanceof Error ? error.message : String(error), { title: drive.label });
+        });
+      });
     }
   });
 }

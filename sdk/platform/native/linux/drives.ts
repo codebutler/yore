@@ -64,8 +64,10 @@ export function readVolumes(objects: ManagedObjects, uid: number): Volume[] {
 /** Why UDisks2 refused, for the user. */
 function refusal(error: unknown, label: string): Error {
   const code = error instanceof DBusError ? error.code : "";
-  if (code.endsWith(".DeviceBusy")) return new Error(`“${label}” is in use by a program.`);
-  if (code.includes("NotAuthorized")) return new Error(`You may not change “${label}”.`);
+  if (code.endsWith(".DeviceBusy"))
+    return new Error(`“${label}” is in use. Close its files, then try again.`);
+  if (code.includes("NotAuthorized"))
+    return new Error(`You don’t have permission to use “${label}”.`);
   return error instanceof Error ? error : new Error(String(error));
 }
 
@@ -190,7 +192,8 @@ export function openDrives(options: {
           (error, out, complaint) => {
             const made = /(\/dev\/loop\d+)/.exec(out)?.[1];
             if (made) resolve(made);
-            else if (complaint.includes("NotAuthorized")) reject(new Error("it was not allowed"));
+            else if (complaint.includes("NotAuthorized"))
+              reject(new Error("you don’t have permission"));
             else reject(new Error(complaint.trim() || error?.message || "it could not be opened"));
           },
         );
@@ -201,16 +204,16 @@ export function openDrives(options: {
       if (!volume) {
         const whole = [...objects].find(([, held]) => path(held[BLOCK]?.["Device"]) === device);
         if (whole) await call(whole[0], LOOP, "Delete").catch(() => {});
-        throw new Error("there are no files in it that this computer can read");
+        throw new Error("it has no files that this computer can read");
       }
       await mount(volume);
       const folder = await until(() => inImage()?.folders[0], IMAGE_TIMEOUT_MS);
-      if (!folder) throw new Error("it did not appear in time");
+      if (!folder) throw new Error("it took too long. Try again");
       return folder;
     },
     async eject(folder) {
       const volume = volumes.find((each) => each.folders.includes(folder));
-      if (!volume) throw new Error("It is not mounted any more");
+      if (!volume) throw new Error("It is already ejected.");
       const { holder, label } = volume;
       try {
         for (const each of volumes)

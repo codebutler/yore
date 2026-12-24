@@ -247,7 +247,7 @@ export async function runMounts(options: {
     copyInto(folders.user.downloads, called(path).replace(/^\.+/, "") || "File", name);
   /** Puts it into Downloads, and tells the user where it is either way. */
   const keepAndTell = async (path: string, name: string, title: string, isWhole: boolean) => {
-    const what = isWhole ? "It is" : "What there was of it is";
+    const what = isWhole ? "A copy is" : "An incomplete copy is";
     try {
       const kept = await keep(path, name);
       notices.show(`${what} in ${basename(folders.user.downloads)}, as “${basename(kept)}”.`, {
@@ -256,7 +256,7 @@ export async function runMounts(options: {
       });
     } catch (why) {
       const said = why instanceof Error ? why.message : String(why);
-      notices.show(`${what} in ${name}. It could not go to Downloads: ${said}`, {
+      notices.show(`${what} in ${name}. Couldn’t move it to Downloads: ${said}`, {
         title,
         timeout: 0,
       });
@@ -267,7 +267,7 @@ export async function runMounts(options: {
     console.warn("[yore-mounts] a file was not taken:", path, String(error));
     // Nobody would see the notice. The next start keeps it, and says so.
     if (ended.aborted) throw new Error("the session is over");
-    await keepAndTell(path, name, `“${called(path)}” was not saved there`, true);
+    await keepAndTell(path, name, `Couldn’t save “${called(path)}”`, true);
   };
   const devices = pluggedDevices(options.usb, scratch, unsent, () => {
     void servers.lookForDevices().catch(() => {});
@@ -332,7 +332,7 @@ export async function runMounts(options: {
       void counted(
         whenOnBus(bus, "org.freedesktop.Notifications", DESKTOP_MS).then(() =>
           keepLeft(scratch, left, (path, name) =>
-            keepAndTell(path, name, `“${called(path)}” was not saved to the server`, false),
+            keepAndTell(path, name, `Couldn’t save “${called(path)}”`, false),
           ),
         ),
       ).catch((error: unknown) => {

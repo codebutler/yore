@@ -160,7 +160,7 @@ export async function connectSsh(server: SshServer, folder: string): Promise<Byt
       (error: unknown) => {
         const { stderr = "", message = "" } = error as { stderr?: string; message?: string };
         rmSync(mine, { recursive: true, force: true });
-        throw new YoreError(stderr.trim() || `ssh (openssh) cannot run: ${message}`, "ENOTSUP");
+        throw new YoreError(stderr.trim() || `Couldn’t start ssh: ${message}`, "ENOTSUP");
       },
     ),
   );
@@ -230,8 +230,8 @@ export async function connectSsh(server: SshServer, folder: string): Promise<Byt
         const name = plainName(wanted.name);
         refusal ??= new YoreError(
           wanted.wants === "key"
-            ? `The way there goes through “${name}”. Connect to it once with ssh in Terminal, then try again`
-            : `“${name}”, on the way to ${host}, needs its own password. Set up an SSH key for it`,
+            ? `This server is reached through “${name}”. Connect to that one with ssh in Terminal first`
+            : `${host} is reached through “${name}”, which needs its own password. Set up an SSH key for it`,
           "EPROTO",
         );
         // (Nobody waits for an answer then, and ssh ends by itself.)
@@ -259,7 +259,7 @@ export async function connectSsh(server: SshServer, folder: string): Promise<Byt
     stream.onClose?.(why);
   };
   child.once("error", (error) => {
-    ended(new YoreError(`ssh (openssh) cannot run: ${error.message}`, "ENOTSUP"));
+    ended(new YoreError(`Couldn’t start ssh: ${error.message}`, "ENOTSUP"));
   });
   child.once("close", () => {
     ended(refusal ?? sshFailure(said));

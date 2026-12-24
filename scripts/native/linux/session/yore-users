@@ -37,7 +37,7 @@ is_person() {
   [ "$uid" -ge "${least:-1000}" ] && [ "$uid" -le "${most:-60000}" ] || return 1
   case $shell in */nologin | */false) return 1 ;; esac
 }
-person() { is_person "$1" || no "There is no such user on this computer."; }
+person() { is_person "$1" || no "This user does not exist."; }
 
 # Whose members polkit takes for administrators.
 if [ -e "$root/etc/debian_version" ]; then administrators=sudo; else administrators=wheel; fi
@@ -56,12 +56,12 @@ has_another_administrator() {
 is_administrator() { case " $(are_administrators) " in *" $1 "*) return 0 ;; esac; return 1; }
 stays_managed() {
   ! is_administrator "$1" || has_another_administrator "$1" ||
-    no "$1 is the only administrator with a password. Make somebody else one first."
+    no "$1 is the only administrator with a password. Make another user an administrator first."
 }
 
 read_password() {
-  IFS= read -r password || [ -n "$password" ] || no "A user needs a password."
-  [ -n "$password" ] || no "A user needs a password."
+  IFS= read -r password || [ -n "$password" ] || no "Enter a password."
+  [ -n "$password" ] || no "Enter a password."
 }
 set_password() {
   # printf is the shell's own, so the password is in no process's arguments.
@@ -74,19 +74,19 @@ set_password() {
 forget_picture() { rm -f "${icons:?}/${name:?}" "${records:?}/${name:?}"; }
 # Reads $name's from standard input.
 put_picture() {
-  mkdir -p "$icons" || no "There is no room for a picture."
+  mkdir -p "$icons" || no "Couldn't save the picture. Try again."
   [ -d "$records" ] || mkdir -m 700 "$records"
-  new=$(mktemp "$icons/.yore-XXXXXX") || no "There is no room for a picture."
+  new=$(mktemp "$icons/.yore-XXXXXX") || no "Couldn't save the picture. Try again."
   trap 'rm -f "${new:?}"' EXIT
   head -c 1048577 >"$new"
   icon=""
   if [ ! -s "$new" ]; then
     forget_picture
   else
-    [ "$(wc -c <"$new")" -le 1048576 ] || no "That picture is too large."
-    [ "$(head -c 8 "$new" | od -An -tx1 | tr -d ' \n')" = 89504e470d0a1a0a ] || no "That is no picture for a user."
+    [ "$(wc -c <"$new")" -le 1048576 ] || no "This picture is too large. Choose a smaller one."
+    [ "$(head -c 8 "$new" | od -An -tx1 | tr -d ' \n')" = 89504e470d0a1a0a ] || no "This file can't be used as a picture."
     icon=$icons/$name
-    chmod 644 "$new" && mv -f "$new" "$icon" || no "The picture could not be kept."
+    chmod 644 "$new" && mv -f "$new" "$icon" || no "Couldn't save the picture. Try again."
   fi
   # Other login screens and desktops ask AccountsService, which has its own list.
   if [ -e "$root/usr/share/dbus-1/system-services/org.freedesktop.Accounts.service" ]; then
@@ -106,15 +106,15 @@ case ${1:-} in
       awk -v home="$home" '{ files++; bytes += $1 } END { printf "%d %.0f %s\n", files, bytes, home }'
     ;;
   add)
-    case $name in "" | *[!a-z0-9_-]* | [!a-z_]*) no "A user name starts with a letter and has small letters, digits, - and _." ;; esac
-    [ "${#name}" -le 32 ] || no "That user name is too long."
+    case $name in "" | *[!a-z0-9_-]* | [!a-z_]*) no "Start the user name with a small letter. Use small letters, digits, - and _." ;; esac
+    [ "${#name}" -le 32 ] || no "Use at most 32 characters for the user name."
     label=${4:-}
-    case $label in *[:,]*) no "A name cannot have a colon or a comma." ;; esac
-    [ "$(printf %s "$label" | tr -d '[:cntrl:]')" = "$label" ] || no "A name is one line."
+    case $label in *[:,]*) no "A name can't have a colon or a comma." ;; esac
+    [ "$(printf %s "$label" | tr -d '[:cntrl:]')" = "$label" ] || no "A name can't have line breaks."
     read_password
-    ! getent passwd "$name" >/dev/null || no "There is a user $name already."
-    ! getent group "$name" >/dev/null || no "The computer uses the name $name itself."
-    [ ! -e "$root/home/$name" ] && [ ! -L "$root/home/$name" ] || no "There is a folder /home/$name already."
+    ! getent passwd "$name" >/dev/null || no "The user $name already exists."
+    ! getent group "$name" >/dev/null || no "The name $name is used by the system. Choose another one."
+    [ ! -e "$root/home/$name" ] && [ ! -L "$root/home/$name" ] || no "The folder /home/$name already exists. Choose another name."
     shell=/bin/bash
     [ -x "$shell" ] || shell=/bin/sh
     said=$(useradd -m -s "$shell" -c "$label" -- "$name" 2>&1) || no "$said"
@@ -123,7 +123,7 @@ case ${1:-} in
       exit 3
     fi
     ! is_person "$name" || chmod 700 "$home"
-    [ "${3:-}" != yes ] || usermod -aG "$administrators" -- "$name" || no "$name was added, but is no administrator."
+    [ "${3:-}" != yes ] || usermod -aG "$administrators" -- "$name" || no "$name was added, but not as an administrator."
     ;;
   administrator)
     person "$name"
@@ -134,7 +134,7 @@ case ${1:-} in
         gpasswd -d "$name" "$administrators" >/dev/null
         ;;
       *) no "yes or no?" ;;
-    esac || no "It was not changed."
+    esac || no "Couldn't make this change. Try again."
     ;;
   password)
     person "$name"
@@ -153,16 +153,16 @@ case ${1:-} in
   remove)
     person "$name"
     case ${3:-} in keep | delete) ;; *) no "keep or delete?" ;; esac
-    [ "$uid" != "${PKEXEC_UID:-}" ] || no "You are $name yourself."
+    [ "$uid" != "${PKEXEC_UID:-}" ] || no "You can't remove yourself."
     stays_managed "$name"
-    [ -z "$(loginctl list-sessions --no-legend | awk -v uid="$uid" '$2 == uid')" ] || no "$name is logged in, and has to log off first."
+    [ -z "$(loginctl list-sessions --no-legend | awk -v uid="$uid" '$2 == uid')" ] || no "$name is logged in. Ask them to log out first."
     # What goes on without a login (a service of theirs) ends with them.
     loginctl disable-linger "$name" 2>/dev/null
     loginctl terminate-user "$name" 2>/dev/null
     waited=0
     # Read from the kernel: a tool that is not there would say that none runs.
     while grep -qsE "^Uid:.*[[:space:]]$uid([[:space:]]|\$)" "$root"/proc/[0-9]*/status; do
-      [ "$waited" -lt 10 ] || no "Programs of $name still run. Restart the computer, and try again."
+      [ "$waited" -lt 10 ] || no "$name still has programs running. Restart the computer, then try again."
       waited=$((waited + 1))
       sleep 1
     done
@@ -174,9 +174,9 @@ case ${1:-} in
     if [ "$3" = delete ]; then
       # It deletes the folder that is theirs, and no other.
       userdel -r -- "$name" >/dev/null 2>&1
-      ! (is_person "$name") || no "$name could not be removed."
+      ! (is_person "$name") || no "Couldn't remove $name. Try again."
       forget_picture
-      [ ! -e "$home" ] || no "$name was removed, but not all of their files: see $home."
+      [ ! -e "$home" ] || no "$name was removed. Some of their files are still in $home."
       exit 0
     fi
     said=$(userdel -- "$name" 2>&1) || no "$said"

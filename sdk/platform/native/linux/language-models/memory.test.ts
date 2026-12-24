@@ -31,7 +31,7 @@ test("the larger default is for a computer that runs it well", () => {
 
 test("a model there is no room for now says what is missing", () => {
   expect(noRoomNow(2e9, { ...laptop, available: 1.2e9 })).toBe(
-    "it needs 2.0 GB of memory and 1.2 GB are free. Close some programs",
+    "it needs 2.0 GB of memory, and 1.2 GB is free. Close some programs",
   );
   expect(noRoomNow(1e9, laptop)).toBeNull();
 });

@@ -115,8 +115,8 @@ async function ask(
     throw new Refused(
       answer.status,
       answer.status === 401 || answer.status === 403
-        ? "You are not allowed to do this."
-        : `It answered with an error (${String(answer.status)}).`,
+        ? "You don’t have permission to do this."
+        : `Printing reported an error (${String(answer.status)}). Try again.`,
     );
   const said = decodeAnswer(answer.bytes);
   if (said.status >= 0x0400)
@@ -711,7 +711,7 @@ export function openCups(options: CupsOptions): PrintingHost & { dispose(): void
       const printer = heard.find(
         (each) => !mine.some((own) => isIt(own, each)) && idOf(each) === id,
       );
-      if (!printer) throw new Error("It is no longer there.");
+      if (!printer) throw new Error("This printer is no longer available.");
       const facts = await factsAt(printer.uri, printer.name).catch((error: unknown) => {
         throw new Error("It does not answer.", { cause: error });
       });
@@ -823,6 +823,6 @@ async function factsAt(uri: string, name: string): Promise<PrinterFacts> {
     },
     { timeout: PRINTER_MS },
   );
-  if (!said) throw new Error("It said nothing of itself.");
+  if (!said) throw new Error("This printer gives no information about itself.");
   return factsOf(said, name);
 }

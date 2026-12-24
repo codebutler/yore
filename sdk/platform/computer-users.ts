@@ -56,7 +56,7 @@ export function whyNotRemoved(user: ComputerUser, all: readonly ComputerUser[]):
 /** Why `user` stays an administrator; null where they need not. */
 export const whyNotDemoted = (user: ComputerUser, all: readonly ComputerUser[]): string | null =>
   user.isAdministrator && !hasAnother(user, all)
-    ? `${user.label} is the only administrator. Make somebody else one first.`
+    ? `${user.label} is the only administrator. Make another user an administrator first.`
     : null;
 
 /** A name to log in with, made of what somebody is called: `Ada Löwe` is `ada`. */

@@ -2,10 +2,8 @@
 // Filer and sees small pictures made by the first, over real WebRTC with a
 // relay of its own on this machine.
 //
-// `mocknet=1` alone does not keep a page off the real YoreNet: it skips the
-// connection probes and still joins the public relays. `netrelay` names this
-// script's relay instead, and is given from the first page load on, so no
-// page of this script meets anyone but the other one.
+// `mocknet=1` alone joins no relay, so its pages meet nobody. `netrelay` names
+// this script's relay, where the two pages meet each other and no one else.
 //
 // Run after `python3 dev-server.py 8941`:
 //   node scripts/e2e/neighbor-thumbnails.mjs 8941 [screenshot folder]

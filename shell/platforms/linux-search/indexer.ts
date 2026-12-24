@@ -71,7 +71,8 @@ export function createIndexer(options: IndexerOptions): Indexer {
       if (hasEnded()) return;
       const was = known.get(file.path);
       known.delete(file.path);
-      if (was?.modified !== file.modified || was.size !== file.size) toRead.push(file);
+      if (was?.modified !== file.modified || was.changed !== file.changed || was.size !== file.size)
+        toRead.push(file);
       if (++seen % 500 === 0) await pause(0);
     }
     if (hasEnded()) return;
@@ -132,7 +133,12 @@ export function createIndexer(options: IndexerOptions): Indexer {
     state: () => ({ files, left, bytes: db.bytes(), waits: left ? why : "" }),
     look: () =>
       (working ??= lookNow()
-        .then(eraseNow)
+        .then(() =>
+          // (The files are read. The next look tries it again.)
+          eraseNow().catch((error: unknown) => {
+            console.error("[yore-search] what is gone is not erased:", String(error));
+          }),
+        )
         .finally(() => {
           working = null;
           left = 0;

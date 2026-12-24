@@ -17,6 +17,8 @@ export interface SeenFile {
   readonly path: string;
   /** In milliseconds. */
   readonly modified: number;
+  /** When anything about it was another, also who may read it. */
+  readonly changed: number;
   readonly size: number;
 }
 
@@ -56,7 +58,12 @@ export async function* walkFiles(
       if (about?.dev !== dev) continue;
       if (isFolder) folders.push(path);
       else if (about.isFile() && about.size > 0)
-        yield { path, modified: Math.trunc(about.mtimeMs), size: about.size };
+        yield {
+          path,
+          modified: Math.trunc(about.mtimeMs),
+          changed: Math.trunc(about.ctimeMs),
+          size: about.size,
+        };
     }
   }
 }

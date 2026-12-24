@@ -21,7 +21,7 @@ const { Database: Sqlite } = sqlite as unknown as {
 };
 
 /** Another one begins anew. */
-const VERSION = 3;
+const VERSION = 4;
 /** How long the words of what is gone may stay on the disk: to erase them the
  *  whole list is written once more. */
 const ERASED_WITHIN_MS = 24 * 60 * 60 * 1000;
@@ -31,6 +31,7 @@ const ERASED_AT_ONCE = 200;
 export interface KeptFile {
   readonly id: number;
   readonly modified: number;
+  readonly changed: number;
   readonly size: number;
 }
 
@@ -83,7 +84,7 @@ export function openWordsDb(path: string): WordsDb {
       if (version === VERSION) return made;
       if (version !== 0) throw new Error("another version");
       made.run(
-        "CREATE TABLE files (id INTEGER PRIMARY KEY, path TEXT NOT NULL UNIQUE, modified INTEGER NOT NULL, size INTEGER NOT NULL, has INTEGER NOT NULL) STRICT",
+        "CREATE TABLE files (id INTEGER PRIMARY KEY, path TEXT NOT NULL UNIQUE, modified INTEGER NOT NULL, changed INTEGER NOT NULL, size INTEGER NOT NULL, has INTEGER NOT NULL) STRICT",
       );
       made.run(
         "CREATE VIRTUAL TABLE words USING fts5(text, content='', contentless_delete=1, detail=none, tokenize='unicode61 remove_diacritics 2')",
@@ -134,7 +135,7 @@ export function openWordsDb(path: string): WordsDb {
     files: () =>
       new Map(
         (
-          db.query("SELECT id, path, modified, size FROM files").all() as (KeptFile & {
+          db.query("SELECT id, path, modified, changed, size FROM files").all() as (KeptFile & {
             path: string;
           })[]
         ).map((each) => [each.path, each]),
@@ -146,11 +147,11 @@ export function openWordsDb(path: string): WordsDb {
         (sum, end) => sum + (statSync(path + end, { throwIfNoEntry: false })?.size ?? 0),
         0,
       ),
-    put(each, { modified, size }, words) {
+    put(each, { modified, changed, size }, words) {
       drop(each);
       const { lastInsertRowid: id } = db
-        .query("INSERT INTO files (path, modified, size, has) VALUES (?, ?, ?, ?)")
-        .run(each, modified, size, words === null ? 0 : 1);
+        .query("INSERT INTO files (path, modified, changed, size, has) VALUES (?, ?, ?, ?, ?)")
+        .run(each, modified, changed, size, words === null ? 0 : 1);
       if (words !== null)
         db.query("INSERT INTO words (rowid, text) VALUES (?, ?)").run(Number(id), words);
     },

@@ -113,7 +113,7 @@ test("files are found by the beginnings of their words, the newest first, where 
   const path = join(temporary(), "a/words.db");
   let db = openWordsDb(path);
   const put = (name: string, modified: number, words: string | null) => {
-    db.put(name, { modified, size: 1 }, words);
+    db.put(name, { modified, changed: 1, size: 1 }, words);
   };
   put("/h/old.txt", 1, "The Harbour lights, déjà vu");
   put("/h/sub/new.txt", 2, "harbours at night");
@@ -230,6 +230,20 @@ test("a reader that answers something else is ended", async () => {
   }
 });
 
+test("a reader that says more than any file has is ended", async () => {
+  const home = temporary();
+  writeFileSync(join(home, "a.txt"), "words");
+  for (const says of [
+    // Without an end, and an answer that is too long.
+    "exec head -c 50000000 /dev/zero",
+    `printf '[1,"'; head -c 1000001 /dev/zero | tr '\\0' a; echo '"]'; cat <&3`,
+  ]) {
+    const reader = createReader([program(home, `echo '[0,null]'; ${says}`)], home);
+    expect(await reader.read(join(home, "a.txt"))).toBeNull();
+    reader.close();
+  }
+});
+
 test("where the reader cannot be shut in no file is taken for one without words", async () => {
   const home = temporary();
   writeFileSync(join(home, "a.txt"), "words");
@@ -261,7 +275,7 @@ test("the words of what is gone are erased from the disk", () => {
   const has = (word: string) => onDisk(path, word);
   for (let i = 0; i < 300; i++) {
     const words = `common word${String(i)} ${i === 7 ? "zebrafinch" : ""}`;
-    db.put(`/h/${String(i)}`, { modified: i, size: 1 }, words);
+    db.put(`/h/${String(i)}`, { modified: i, changed: 1, size: 1 }, words);
   }
   db.drop("/h/7");
   expect(db.find(["zebrafinch"], "/h", 9)).toEqual([]);
@@ -285,9 +299,9 @@ test("what is dropped while words are erased is not forgotten, nor by a new star
   db.together(() => {
     for (let i = 0; i < 200; i++) {
       const words = Array.from({ length: 1000 }, (_, n) => `w${String(i * 1000 + n)}`);
-      db.put(`/h/${String(i)}`, { modified: i, size: 1 }, words.join(" "));
+      db.put(`/h/${String(i)}`, { modified: i, changed: 1, size: 1 }, words.join(" "));
     }
-    db.put("/h/bird", { modified: 1, size: 1 }, "zebrafinch");
+    db.put("/h/bird", { modified: 1, changed: 1, size: 1 }, "zebrafinch");
   });
   db.drop("/h/8");
   nextDay();
@@ -307,8 +321,8 @@ test("what is dropped while words are erased is not forgotten, nor by a new star
 test("what is new is read, what is gone forgotten, and nothing while it should wait", async () => {
   const db = openWordsDb(join(temporary(), "words.db"));
   let files: SeenFile[] = [
-    { path: "/h/a", modified: 1, size: 1 },
-    { path: "/h/b", modified: 2, size: 1 },
+    { path: "/h/a", modified: 1, changed: 1, size: 1 },
+    { path: "/h/b", modified: 2, changed: 1, size: 1 },
   ];
   const read: string[] = [];
   let waits: "" | "battery" = "battery";
@@ -341,10 +355,14 @@ test("what is new is read, what is gone forgotten, and nothing while it should w
   expect(read).toEqual(["/h/b", "/h/a"]);
   expect(pauses.filter((ms) => ms >= 1000)).toHaveLength(1);
   expect(indexer.state()).toMatchObject({ files: 2, left: 0, waits: "" });
-  files = [{ path: "/h/a", modified: 9, size: 1 }];
+  files = [{ path: "/h/a", modified: 9, changed: 1, size: 1 }];
   await indexer.look();
   expect(read).toEqual(["/h/b", "/h/a", "/h/a"]);
   expect(db.find(["word"], "/h", 9)).toEqual(["/h/a"]);
+  // Who may read it is another now.
+  files = [{ path: "/h/a", modified: 9, changed: 2, size: 1 }];
+  await indexer.look();
+  expect(read).toHaveLength(4);
   db.close();
 });
 

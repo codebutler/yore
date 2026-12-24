@@ -65,7 +65,6 @@ beforeEach(() => {
 const A = "a".repeat(64);
 const B = "b".repeat(64);
 const program = (digest: string, name = "Game") => ({
-  system: "Windows" as const,
   name,
   path: `/Home/Games/${name}.exe`,
   folder: null,

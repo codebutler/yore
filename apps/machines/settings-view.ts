@@ -15,7 +15,6 @@ import {
   Checkbox,
   FormRow,
   foregroundColor as fg,
-  Text,
   Frame,
 } from "../../sdk/gui/toolkit.ts";
 import { signal } from "../../sdk/std/signal.ts";

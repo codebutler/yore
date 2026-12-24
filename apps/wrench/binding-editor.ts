@@ -7,7 +7,6 @@ import {
   computed,
   signal,
   effect,
-  foregroundColor as fg,
   type ReadSignal,
   type SelectEntry,
 } from "../../sdk/gui/toolkit.ts";

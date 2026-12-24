@@ -5,7 +5,7 @@
 // close one, drag a divider — and OK stores the arrangement as text. The
 // draft stays in the dialog; the form store records OK as one undo step.
 
-import { Box, Button, Text, foregroundColor, type Window } from "../../sdk/gui/toolkit.ts";
+import { Box, Button, Spacer, Text, foregroundColor, type Window } from "../../sdk/gui/toolkit.ts";
 import { StatusBar } from "../../sdk/gui/bars.ts";
 import { DockLayout, dockCenter, dockLayout } from "../../sdk/gui/tools.ts";
 import { customDialog } from "../../sdk/system/dialog.ts";

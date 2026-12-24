@@ -13,7 +13,6 @@ import {
   effect,
   signal,
   untrack,
-  foregroundColor as fg,
   type ReadSignal,
   type Signal,
   type TreeNode,

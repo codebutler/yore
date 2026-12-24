@@ -19,7 +19,6 @@ import {
   computed,
   dangerColor,
   each,
-  foregroundColor as fg,
   signal,
   transparentColor,
   type ReadSignal,

@@ -286,7 +286,12 @@ export const Dialog = defineService("Dialog", {
               extraButtons: t.optional(
                 t.list(
                   t.record(
-                    { label: t.string, value: t.any, leading: t.optional(t.bool) },
+                    {
+                      label: t.string,
+                      value: t.any,
+                      leading: t.optional(t.bool),
+                      tooltip: t.optional(t.string),
+                    },
                     "DialogExtraButton",
                   ),
                 ),

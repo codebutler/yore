@@ -31,7 +31,6 @@ import {
   signal,
   untrack,
   inputColor as bgInput,
-  foregroundColor as fg,
   type CodeEditorDiagnostic,
   type ReadSignal,
   type Window,

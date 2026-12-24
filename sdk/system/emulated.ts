@@ -42,7 +42,6 @@ export interface CodeFile {
 
 /** A program about to start. */
 export interface EmulatedProgram {
-  readonly system: "Windows" | "Mac";
   /** What the question calls it. */
   readonly name: string;
   /** Its file. */
@@ -331,7 +330,6 @@ export async function carryAnswer(
 }
 
 async function askAccess({
-  system,
   name,
   path,
   folder: own,
@@ -353,7 +351,7 @@ async function askAccess({
         new TextLabel(
           native
             ? "Run with My Files: everything you can do. Only for programs you trust."
-            : "Run with My Files: your home folder, the network, and chat as you. " +
+            : "Run with My Files: your home folder, the clipboard, the network, and chat as you. " +
                 "Only for programs you trust.",
         ).mT(8),
       )

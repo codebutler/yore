@@ -181,8 +181,10 @@ it is imported by a URL today, which such a program does not have.
 (llvmpipe, which `linux/gl.rs` knows by its name), no DMA-BUF is shared, or ANGLE does not start:
 `MeshView` asks for `webgl-or-software`, and gets the memory it gets now.
 
-Who gains: `MeshView` alone, today. DOOM, Flash and MilkDrop are programs of their
-own there, and web pages have WebKit's WebGL.
+Who gains: `MeshView`, and any app that draws with WebGL itself in a worker
+(`openWorkerWebGL`, `sdk/lib/webgl.ts`), which has nothing on Linux without it: only
+`MeshView` can fall back to the processor. DOOM, Flash and MilkDrop are programs of
+their own there, and web pages have WebKit's WebGL.
 
 ## Packaging
 

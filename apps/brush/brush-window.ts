@@ -34,7 +34,7 @@ import {
   bytesFromImageSource,
   encodeBrushSurface,
   fillBrushSurface,
-  floodBrushSurface,
+  fillPicture,
   newStrokeId,
   pickBrushColor,
   readBrushPixels,
@@ -659,10 +659,10 @@ export function createBrushDriver(
     }
     if (entry.tool === "fill") {
       pushUndo(toolStepLabel("fill"));
-      floodBrushSurface(currentBase(), x, y, color);
+      const [point, ...points] = fillPicture(currentBase(), x, y, color, board);
       entry.drawing = false;
       drawingPointer = null;
-      if (entry.share) broadcastDraft({ tool: "fill", color, size: 1, point: { x, y } });
+      if (point) broadcastDraft({ tool: "fill", color, size: 1, point, points });
       return;
     }
     if (entry.tool === "pencil" || entry.tool === "brush" || entry.tool === "eraser") {

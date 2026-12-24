@@ -382,6 +382,7 @@ function scriptedStack() {
       tcp: {
         listen: () =>
           Promise.resolve({
+            close: () => Promise.resolve(),
             async *[Symbol.asyncIterator]() {
               const reader = accepted.readable.getReader();
               for (;;) {

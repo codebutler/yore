@@ -17,8 +17,8 @@ import {
   within,
   type DriveFiles,
 } from "./emulated/internal/folder.ts";
-import { appDataFolder, folder, type FolderName } from "./files.ts";
-import { realPathOf, yoreFolders } from "./files/internal/files-binding.ts";
+import { appDataFolder, folder, list, type FolderName } from "./files.ts";
+import { hasLinks, realPathOf, yoreFolders } from "./files/internal/files-binding.ts";
 import {
   emulatedKey,
   loadPermissions,
@@ -135,15 +135,37 @@ const parentOf = (path: string) => path.slice(0, path.lastIndexOf("/"));
  * folder holds other things too: Home, Desktop, Downloads and the like, any
  * folder around one of them, a neighbor's share, or an app's data. Of those
  * only the folders inside `programs`, where the app keeps programs, count.
+ *
+ * Links change nothing about that. The folder is judged as it is spelled and as
+ * where it really is, each against those folders as they are spelled and where
+ * they really are, and what comes back is where it really is: the folder to ask
+ * about, to name and to give. Null too when that cannot be told.
  */
-export function ownFolder(path: string, programs: string): string | null {
+export async function ownFolder(path: string, programs: string): Promise<string | null> {
   const dir = parentOf(path);
-  if (parentOf(dir) === "") return null;
-  const shared = [...sharedFolders(), `${folder("home")}/Downloads`];
-  if (shared.some((it) => within(folded(it), folded(dir)))) return null;
-  if (/^\/Neighbors\/[^/]+(?:\/[^/]+)?$/.test(dir)) return null;
-  if (dir.startsWith(`${programs}/`)) return dir;
-  return isPrivate(dir) ? null : dir;
+  try {
+    const [file, real] = await Promise.all([realPathOf(path), realPathOf(dir)]);
+    // A program that is a link lies elsewhere than the folder with the link.
+    if (file === null || real === null || parentOf(file) !== real) return null;
+    const [shared, kept, hidden] = await Promise.all([
+      bothWays([...sharedFolders(), `${folder("home")}/Downloads`]),
+      bothWays([programs]),
+      privateFolders(),
+    ]);
+    const isOwn = (it: string) => {
+      const at = folded(it);
+      return (
+        parentOf(it) !== "" &&
+        !/^\/Neighbors\/[^/]+(?:\/[^/]+)?$/.test(it) &&
+        ![...shared, ...hidden.places].some((other) => within(other, at)) &&
+        !isIn(hidden, at, kept)
+      );
+    };
+    return isOwn(dir) && isOwn(real) ? real : null;
+  } catch (error) {
+    console.warn("[emulated] a program's folder cannot be told:", error);
+    return null;
+  }
 }
 
 /** One spelling of a path, whatever case or Unicode form a disk lets through. */
@@ -167,13 +189,102 @@ export const libraryFolders = (): string[] => [
  *  there: at its top, where the keys and the settings of everything else are. */
 const isDotFile = (path: string, home: string) => path.startsWith(`${home}/.`);
 
-/** Whether a path is one no emulated program sees among the user's files: the
- *  Library, or a hidden file or folder of the home folder. */
-export function isPrivate(path: string): boolean {
+/** Whether a path is spelled as one no emulated program sees among the user's
+ *  files: the Library, or a hidden file or folder of the home folder. */
+function isPrivateName(path: string): boolean {
   return (
     isDotFile(folded(path), folded(folder("home"))) ||
     libraryFolders().some((library) => within(folded(path), folded(library)))
   );
+}
+
+type RealPath = (path: string) => Promise<string | null>;
+
+/** Says where a path leads; one with nothing there, where it would be. */
+const leadsBy = (realPath: RealPath) =>
+  async function leads(path: string): Promise<string> {
+    return (
+      (await realPath(path)) ??
+      `${await leads(parentOf(path) || "/")}${path.slice(path.lastIndexOf("/"))}`
+    );
+  };
+
+/** Where the Library is, and what the hidden files of the home folder are links
+ *  to, which is as private (`folded`). */
+async function privatePlacesOn(
+  files: Pick<DriveFiles, "list">,
+  leads: (path: string) => Promise<string>,
+): Promise<string[]> {
+  const home = folder("home");
+  const [top, entries, ...found] = await Promise.all([
+    leads(home).then(folded),
+    files.list(home),
+    ...libraryFolders().map((it) => leads(it).then(folded)),
+  ]);
+  const behind = await Promise.all(
+    entries
+      .map(({ name = "" }) => name)
+      .filter((name) => name.startsWith("."))
+      .map((name) => leads(`${home}/${name}`).then(folded)),
+  );
+  // A link to all of the home folder hides itself and no more.
+  return [...found, ...behind.filter((it) => !within(top, it))];
+}
+
+/** Where a folder that others are held against is. One that leads nowhere now,
+ *  as to a disk that is not in, has only its name. */
+const whereabouts = (path: string) => leadsBy(realPathOf)(path).catch(() => path);
+
+/** Folders as they are spelled and where they really are (`folded`). */
+const bothWays = async (paths: readonly string[]): Promise<string[]> =>
+  [...paths, ...(await Promise.all(paths.map(whereabouts)))].map(folded);
+
+/** What is private on the computer, as it is spelled and where it really is. */
+interface PrivateFolders {
+  readonly homes: readonly string[];
+  readonly places: readonly string[];
+}
+async function privateFolders(): Promise<PrivateFolders> {
+  const [homes, places, behind] = await Promise.all([
+    bothWays([folder("home")]),
+    bothWays(libraryFolders()),
+    hasLinks() ? privatePlacesOn({ list }, whereabouts) : [],
+  ]);
+  return { homes, places: [...places, ...behind] };
+}
+
+/** Whether `at` (`folded`) is in one of them. `kept`: folders in there that are
+ *  none of it. */
+function isIn(
+  { homes, places }: PrivateFolders,
+  at: string,
+  kept: readonly string[] = [],
+): boolean {
+  const hidden = homes
+    .filter((home) => isDotFile(at, home))
+    .map((home) =>
+      at
+        .split("/")
+        .slice(0, home.split("/").length + 1)
+        .join("/"),
+    );
+  return [...places, ...hidden].some(
+    (place) =>
+      within(at, place) && !kept.some((it) => at !== it && within(at, it) && within(it, place)),
+  );
+}
+
+/** Whether a path is one no emulated program sees among the user's files, by its
+ *  name or by where it leads: the Library, a hidden file or folder of the home
+ *  folder, or what one of those is a link to. So is one that cannot be told. */
+export async function isPrivate(path: string): Promise<boolean> {
+  if (isPrivateName(path)) return true;
+  try {
+    const [hidden, at] = await Promise.all([privateFolders(), leadsBy(realPathOf)(path)]);
+    return isIn(hidden, folded(path)) || isIn(hidden, folded(at));
+  } catch {
+    return true;
+  }
 }
 
 /**
@@ -188,36 +299,15 @@ export function isPrivate(path: string): boolean {
  * there, and neither is one of which the disk cannot say where it leads.
  */
 export function programView<F extends DriveFiles>(files: F, dir: string): F {
-  const kept = isPrivate(dir);
-  const realPath = files.realPath?.bind(files) ?? realPathOf;
-  /** Where a path leads; one with nothing there, where it would be. */
-  const leads = async (path: string): Promise<string> =>
-    (await realPath(path)) ??
-    `${await leads(parentOf(path) || "/")}${path.slice(path.lastIndexOf("/"))}`;
-  /** Where the Library is, and what the hidden files of the home folder are links
-   *  to, which is as private. Fails when any of it cannot be told. */
-  const readPrivatePlaces = async (): Promise<string[]> => {
-    const home = folder("home");
-    const [top, entries, ...found] = await Promise.all([
-      leads(home).then(folded),
-      files.list(home),
-      ...libraryFolders().map((it) => leads(it).then(folded)),
-    ]);
-    const behind = await Promise.all(
-      entries
-        .map(({ name = "" }) => name)
-        .filter((name) => name.startsWith("."))
-        .map((name) => leads(`${home}/${name}`).then(folded)),
-    );
-    // A link to all of the home folder hides itself and no more.
-    return [...found, ...behind.filter((it) => !within(top, it))];
-  };
+  const kept = isPrivateName(dir);
+  const leads = leadsBy(files.realPath?.bind(files) ?? realPathOf);
   let lastRead: { at: number; places: Promise<string[]> } | null = null;
-  /** Read again before anything is changed, and otherwise when what is known is a
-   *  second old. A reading that failed is not kept. */
+  /** Fails when any of it cannot be told. Read again before anything is changed,
+   *  and otherwise when what is known is a second old. A reading that failed is
+   *  not kept. */
   const privatePlaces = (again = false): Promise<string[]> => {
     if (!again && lastRead && performance.now() - lastRead.at < 1000) return lastRead.places;
-    const read = { at: performance.now(), places: readPrivatePlaces() };
+    const read = { at: performance.now(), places: privatePlacesOn(files, leads) };
     lastRead = read;
     read.places.catch(() => {
       if (lastRead === read) lastRead = null;
@@ -227,7 +317,7 @@ export function programView<F extends DriveFiles>(files: F, dir: string): F {
   const spelledOut = (path: string) =>
     path === "/" || /^(?:\/(?!\.{1,2}(?:\/|$))[^/]+)+$/.test(path);
   const inside = async (path: string, toChange = false): Promise<boolean> => {
-    if (!spelledOut(path) || !within(path, dir) || (!kept && isPrivate(path))) return false;
+    if (!spelledOut(path) || !within(path, dir) || (!kept && isPrivateName(path))) return false;
     try {
       const [at = "", top = "", home = ""] = await Promise.all(
         [path, dir, folder("home")].map((it) => leads(it).then(folded)),

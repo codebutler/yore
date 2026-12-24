@@ -78,8 +78,7 @@ export function create(context: AppFactoryContext) {
     programs.set(new Map([...programs.get(), [item.id, found]]));
   };
 
-  const add = async (name: string, { folder: given, program }: FoundProgram): Promise<string> => {
-    const folder = await realpath(given);
+  const add = (name: string, { folder, program }: FoundProgram): string => {
     // The same program again is the game that is there.
     const same = shelf.items
       .get()
@@ -89,13 +88,14 @@ export function create(context: AppFactoryContext) {
   };
 
   /** Adds the game in `folder`; throws when there is none. */
-  const addFolder = async (folder: string): Promise<string> => {
+  const addFolder = async (given: string): Promise<string> => {
+    const folder = await realpath(given);
     // A game writes to its disk, and new games are unpacked in there.
-    if (isIn(await realpath(folder), await realpath(games()).catch(games)))
+    if (isIn(folder, await realpath(games()).catch(games)))
       throw new Error("This folder holds all your games. Choose the folder of one game.");
     const [program] = await programsIn(folder);
     if (!program) throw new Error(`No DOS program was found in ${folder}.`);
-    return add(basename(folder), { folder, program });
+    return add(basename(given), { folder, program });
   };
 
   /** Adds the archive or the program `file`, once the user agreed to what the

@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { bindVfsFolders } from "./testing/internal/folders.ts";
 import type { DriveFiles } from "./emulated.ts";
+import { folder, type FileEntry } from "./files.ts";
 
 interface Asked {
   title: string;
@@ -33,18 +34,25 @@ const {
   digestOfCode,
   emulatedAccess,
   emulatedAnswer,
+  isPrivate,
   OwnClipboard,
   ownFolder,
   programView,
   TakenFolder,
 } = await import("./emulated.ts");
 
+/** The computer's own disk: what is on it, and what is a link. */
+let computer: DriveFiles | null = null;
 const saved = new Map<string, "always" | "never">();
 const releases: (() => void)[] = [];
 beforeAll(() => {
   releases.push(
     // What a Linux computer has beside the apps' data.
-    bindVfsFolders({ yoreFolders: () => ["/Home/.config/yore"] }),
+    bindVfsFolders({
+      yoreFolders: () => ["/Home/.config/yore"],
+      realPath: (path) => computer?.realPath?.(path) ?? Promise.resolve(path),
+      list: async (path) => ((await computer?.list(path)) ?? []) as FileEntry[],
+    }),
     permissions.setPermissionsWorkerTransport({
       loadPermissions: () =>
         Promise.resolve([...saved].map(([appId, value]) => ({ appId, value }))),
@@ -169,7 +177,7 @@ test("a digest tells forks, names and files apart", async () => {
   expect(await digestOfCode(digested)).toBe(await codeDigest(two));
 });
 
-test("a folder that holds other things is nobody's own", () => {
+test("a folder that holds other things is nobody's own", async () => {
   const programs = "/Home/Library/berrrywine/Programs";
   for (const path of [
     "/x.exe",
@@ -183,12 +191,12 @@ test("a folder that holds other things is nobody's own", () => {
     "/Neighbors/ann/Shared/x.exe",
     `${programs}/x.exe`,
   ])
-    expect([path, ownFolder(path, programs)]).toEqual([path, null]);
+    expect([path, await ownFolder(path, programs)]).toEqual([path, null]);
   // The same folders in the spelling of a disk that ignores case.
   for (const path of ["/Home/desktop/x.exe", "/home/DOWNLOADS/x.exe"])
-    expect([path, ownFolder(path, programs)]).toEqual([path, null]);
+    expect([path, await ownFolder(path, programs)]).toEqual([path, null]);
   for (const dir of ["/Home/Desktop/Game", "/Home/Downloads/Game/bin", `${programs}/Game`])
-    expect(ownFolder(`${dir}/x.exe`, programs)).toBe(dir);
+    expect(await ownFolder(`${dir}/x.exe`, programs)).toBe(dir);
 });
 
 /** A disk with these files, and what was done to it. */
@@ -236,6 +244,106 @@ function diskOf(paths: string[], links: Record<string, string> | null = null) {
   };
   return { files, done };
 }
+/** Whose folder each program is in, on a computer with these links: null for one
+ *  that gets a folder made for it. */
+async function ownOn(
+  links: Record<string, string>,
+  programs: string,
+  dirs: Record<string, string | null>,
+) {
+  computer = diskOf(["/Home/a.txt", ...Object.keys(links)], links).files;
+  try {
+    for (const [dir, own] of Object.entries(dirs))
+      expect([dir, await ownFolder(`${dir}/x.exe`, programs)]).toEqual([dir, own]);
+  } finally {
+    computer = null;
+  }
+}
+const PROGRAMS = "/Home/Library/berrrywine/Programs";
+
+test("Documents that is a link to another disk is nobody's own by either way", () =>
+  ownOn({ "/Home/Documents": "/mnt/big/Papers" }, PROGRAMS, {
+    "/Home/Documents": null,
+    "/mnt/big/Papers": null,
+    // Around them.
+    "/mnt/big": null,
+    // A folder in there is, and it is asked about and given by one path.
+    "/Home/Documents/Game": "/mnt/big/Papers/Game",
+    "/mnt/big/Papers/Game": "/mnt/big/Papers/Game",
+    "/mnt/big/Game": "/mnt/big/Game",
+  }));
+
+test("a home folder that is a link keeps what is private in it", async () => {
+  const links = { "/Home": "/var/home/ann" };
+  await ownOn(links, PROGRAMS, {
+    "/var/home/ann": null,
+    "/var/home/ann/Documents": null,
+    "/var/home/ann/Downloads": null,
+    "/var/home/ann/.ssh": null,
+    "/var/home/ann/.config/yore": null,
+    "/var/home/ann/Library/notes": null,
+    [PROGRAMS]: null,
+    "/var/home/ann/Library/berrrywine/Programs": null,
+    "/var/home/ann/Library/berrrywine/Programs/App":
+      "/var/home/ann/Library/berrrywine/Programs/App",
+    "/Home/Game": "/var/home/ann/Game",
+    "/var/home/ann/Game": "/var/home/ann/Game",
+  });
+  computer = diskOf(["/Home/a.txt"], links).files;
+  for (const path of ["/Home/.ssh", "/var/home/ann/.ssh/id", "/var/home/ann/Library/x"])
+    expect([path, await isPrivate(path)]).toEqual([path, true]);
+  expect(await isPrivate("/var/home/ann/Documents")).toBe(false);
+  computer = null;
+});
+
+test("the games' folder may be a link, and a game's folder is still the game's", async () => {
+  const games = folder("games");
+  await ownOn({ [games]: "/mnt/big/Play" }, games, {
+    [games]: null,
+    "/mnt/big/Play": null,
+    [`${games}/Keen`]: "/mnt/big/Play/Keen",
+    "/mnt/big/Play/Keen": "/mnt/big/Play/Keen",
+  });
+  // One that is all of the home folder opens nothing that is private in there.
+  await ownOn({ [games]: "/Home" }, games, {
+    "/Home/.ssh/keys": null,
+    "/Home/Library/notes": null,
+    "/Home/Keen": "/Home/Keen",
+  });
+});
+
+test("a link in a game's folder does not make what it leads to the game's", async () => {
+  const games = folder("games");
+  await ownOn(
+    { [`${games}/Keen/papers`]: "/Home/Documents", [`${games}/Evil`]: "/Home/.ssh/keys" },
+    games,
+    { [`${games}/Keen/papers`]: null, [`${games}/Evil`]: null, [`${games}/Keen`]: `${games}/Keen` },
+  );
+  // Nor is a program that is a link itself in the folder the link is in.
+  await ownOn({ [`${games}/Keen/x.exe`]: "/Home/Documents/x.exe" }, games, {
+    [`${games}/Keen`]: null,
+  });
+});
+
+test("what a hidden file of the home folder is a link to is nobody's own", () =>
+  ownOn(
+    { "/Home/.config": "/Home/Setup/config", "/Home/.all": "/Home", "/Home/.gone": "" },
+    PROGRAMS,
+    {
+      "/Home/Setup/config/app": null,
+      "/Home/Setup": null,
+      "/Home/Setup/other": "/Home/Setup/other",
+      "/Home/Game": "/Home/Game",
+    },
+  ));
+
+test("a folder of which it cannot be told where it is is nobody's own", () =>
+  ownOn({ "/Home/Game": "", "/Home/Music": "" }, PROGRAMS, {
+    "/Home/Game": null,
+    // A disk that is not in takes nothing from the others.
+    "/Home/Other": "/Home/Other",
+  }));
+
 test("a program's view asks the disk for the move it was asked for", async () => {
   const { files } = diskOf(["/Home/a.txt", "/Home/b.txt"]);
   const asked: unknown[] = [];
@@ -367,7 +475,9 @@ test("nor does it see the hidden files at the top of the home folder", async () 
   ]);
   expect(done).toEqual([]);
   // By itself such a folder is nobody's own.
-  expect(ownFolder("/Home/.config/app/x.exe", "/Home/Library/berrrywine/Programs")).toBeNull();
+  expect(
+    await ownFolder("/Home/.config/app/x.exe", "/Home/Library/berrrywine/Programs"),
+  ).toBeNull();
 });
 
 test("when it cannot be told what is hidden, nothing is there", async () => {

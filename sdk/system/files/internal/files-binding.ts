@@ -47,6 +47,9 @@ export function boundFileSystem(): AppVfs {
 export function yoreFolders(): readonly string[] {
   return current?.yoreFolders?.() ?? [];
 }
+/** Whether a path can lead elsewhere through a symbolic link: the files are the
+ *  computer's own. */
+export const hasLinks = (): boolean => current?.realPath !== undefined;
 /** What judges `path`. A host over the computer's own files has to have it:
  *  nothing passes there because it was forgotten. */
 function judgeOf(name: "mayOpen" | "mayGive", path: string) {

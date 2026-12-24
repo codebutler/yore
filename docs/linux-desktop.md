@@ -1862,6 +1862,10 @@ All run in the sandbox (`shelf/apart.ts`, `executor/mac.ts`), without the networ
   "own", its folder and nothing else; or "with my files", asked once: the
   home folder too, but no hidden files and nothing of Yore's.
 
+Whether the folder a program is in is its own is said by `ownFolder`
+(`sdk/system/emulated.ts`), by where that folder and the user's really are: with
+Documents on another disk, or a home folder that is a link, too.
+
 Two rules for whoever adds one. A guest can leave a link in any folder it writes
 to, so nothing in there is written, copied or thrown away by a path from outside:
 use `shelf/held.ts`. And a guest gets the variables that are named, never the

@@ -220,11 +220,12 @@ export function create() {
     path: string,
     name: string,
   ): Promise<(Allowed & Pick<PlaceStart, "unchanged">) | null> {
-    const deep = programFolder(path) !== null;
+    const own = await programFolder(path);
+    const deep = own !== null;
     const all = await codeFiles(path, deep);
     const digest = all.find((it) => it.path === "")?.digest ?? "";
     const beside = all.filter((it) => it.path !== "");
-    const start = await allowed(path, name, digest, beside, { native: true });
+    const start = await allowed(path, name, digest, beside, own, { native: true });
     if (!start) return null;
     const asked = [{ path: "", digest }, ...start.code];
     return {

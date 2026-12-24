@@ -76,7 +76,8 @@ const isLibraryName = (relPath: string) => !relPath.includes("/") && !/\.(exe|sc
 
 const baseName = (path: string) => path.slice(path.lastIndexOf("/") + 1);
 
-/** The folder with only the program at `path` in it, or null. */
+/** The folder with only the program at `path` in it, or null. Asked once for a
+ *  start: what is read, asked about and given goes by the one answer. */
 export const programFolder = (path: string) => ownFolder(path, demosDir());
 
 /** A program that may start. */
@@ -94,22 +95,24 @@ export interface Allowed {
  * Asks about a program that is not one of the catalog's, in the folder it was
  * installed to and unchanged. Null: it does not start.
  *
- * `beside` is the code next to it, in its own folder (`programFolder`) all that
- * is in there: that counts as part of it. One that lies among other files gets
- * of the code there only the libraries next to it. A catalog program's folder
- * is nobody else's: what is in it steers a program that has everything.
+ * `own` is its own folder (`programFolder`), or null. `beside` is the code next
+ * to it, in its own folder all that is in there: that counts as part of it. One
+ * that lies among other files gets of the code there only the libraries next to
+ * it. A catalog program's folder is nobody else's: what is in it steers a
+ * program that has everything.
  */
 export async function allowed(
   path: string,
   name: string,
   digest: string,
   beside: readonly DigestedCode[],
+  own: string | null,
   { native = false } = {},
 ): Promise<Allowed | null> {
   const dir = path.slice(0, path.lastIndexOf("/"));
   if (await isCatalogProgram(dir, [digest, ...beside.map((code) => code.digest)]))
     return { access: "files", folder: dir, code: beside };
-  const folder = isCatalogFolder(dir) ? null : programFolder(path);
+  const folder = isCatalogFolder(dir) ? null : own;
   const code = folder ? beside : beside.filter((it) => isLibraryName(it.path));
   const all = await digestOfCode([{ path: "", digest }, ...code]);
   const access = await emulatedAccess({
@@ -135,20 +138,21 @@ export async function mayStart(
   bytes: Uint8Array,
 ): Promise<ProgramStart | null> {
   const dir = entry.path.slice(0, entry.path.lastIndexOf("/"));
-  const siblings = await gatherSiblings(files, entry, programFolder(entry.path) !== null);
+  const own = await programFolder(entry.path);
+  const siblings = await gatherSiblings(files, entry, own !== null);
   const file = baseName(entry.path);
   const allCode = siblings.filter((sibling) => isCode(sibling.bytes));
   const beside: DigestedCode[] = [];
   for (const { relPath, bytes: content } of allCode)
     beside.push({ path: relPath, digest: await contentDigest([content]) });
-  const start = await allowed(entry.path, name, await contentDigest([bytes]), beside);
+  const start = await allowed(entry.path, name, await contentDigest([bytes]), beside, own);
   if (!start) return null;
   const { access, folder, digest } = start;
   if (digest === undefined) return { access, dir, siblings };
   const asked = new Set(start.code.map((it) => it.path));
   const code = allCode.filter((sibling) => asked.has(sibling.relPath));
   if (folder) return { access, dir, siblings, registry: digest };
-  if (access === "files" && !isPrivate(dir)) {
+  if (access === "files" && !(await isPrivate(dir))) {
     const others = new Set(allCode.filter((sibling) => !code.includes(sibling)));
     return {
       access,

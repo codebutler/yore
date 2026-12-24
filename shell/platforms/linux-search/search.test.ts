@@ -21,7 +21,7 @@ import { openToRead } from "./open-file.ts";
 import { createReader } from "./reader.ts";
 import { walkFiles, type SeenFile } from "./walk.ts";
 import { openWordsDb, wordsIn } from "./words-db.ts";
-import { fileKind, plainText, unmarked, wordsOf } from "./words-of.ts";
+import { fileKind, MOST_TEXT, plainText, unmarked, wordsOf } from "./words-of.ts";
 
 const folders: string[] = [];
 const temporary = () => {
@@ -107,6 +107,15 @@ test("what is no text has no words, and a private key is left alone", async () =
     "ab",
     "c",
   ]);
+});
+
+test("no file has more words than are kept", async () => {
+  const pdf = (_: Uint8Array, most: number) => Promise.resolve(`${"a".repeat(most)}\n`);
+  for (const [name, holds] of [
+    ["a.pdf", ""],
+    ["a.txt", "a".repeat(MOST_TEXT + 1)],
+  ] as const)
+    expect(await wordsOf(name, bytes(holds), pdf)).toHaveLength(MOST_TEXT);
 });
 
 test("files are found by the beginnings of their words, the newest first, where they are", () => {

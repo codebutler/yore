@@ -46,9 +46,16 @@ const lineOf = (said: readonly [number, string | null]): string => `${JSON.strin
 
 /** The other side of `createReader`. */
 export async function runReader(): Promise<void> {
-  let pdfium: Promise<Pdfium> | null = null;
+  const load = () => loadPdfium(engineWasmHost, () => {});
+  let pdfium: Pdfium | null = null;
+  try {
+    pdfium = await load();
+  } catch (error) {
+    // (Said now: once it has begun, nobody hears it.)
+    console.error("[yore-search] no PDF is read:", String(error));
+  }
   const pdf = async (bytes: Uint8Array, most: number) =>
-    documentWords(await (pdfium ??= loadPdfium(engineWasmHost, () => {})), bytes, most);
+    documentWords((pdfium ??= await load()), bytes, most);
   const given = pieces(createReadStream("", { fd: FILES }) as AsyncIterable<Uint8Array>);
   // It runs: whatever goes wrong now is a file's doing.
   process.stdout.write(lineOf([0, null]));

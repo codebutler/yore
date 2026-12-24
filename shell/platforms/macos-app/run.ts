@@ -102,7 +102,7 @@ export interface PackagedAppRoot {
   readonly present?: StandaloneRoot;
   /** Binds what this platform has that no other standalone one does;
    *  returns its release. */
-  bind?(app: { readonly id: string; readonly name: string }): () => void;
+  bind?(app: { readonly id: string; readonly name: string }): () => void | Promise<void>;
 }
 
 export async function runPackagedAppOn(
@@ -135,7 +135,7 @@ export async function runPackagedAppOn(
       }),
       identity,
     );
-    let unbindOwn: (() => void) | undefined;
+    let unbindOwn: (() => void | Promise<void>) | undefined;
     try {
       unbindOwn = root.bind?.({
         id: pkg.initialApp,
@@ -170,8 +170,11 @@ export async function runPackagedAppOn(
         },
       );
     } finally {
-      unbindOwn?.();
-      unbind();
+      try {
+        await unbindOwn?.();
+      } finally {
+        unbind();
+      }
     }
   } finally {
     opened.dispose();

@@ -15,6 +15,7 @@ import {
   AppleTalkService,
   type ServiceDeps,
 } from "../../../sdk/system/appletalk/internal/service.ts";
+import { lastWait } from "../linux-app/last-wait.ts";
 import { NOTHING_SHARED, readDescription, type SharedFolder } from "./description.ts";
 import { putBackKept } from "./kept-files.ts";
 import { macFiles } from "./mac-files.ts";
@@ -111,6 +112,7 @@ export function withOldMacs(
   };
 
   let ended = false;
+  let settling: Promise<void> = Promise.resolve();
   let running: { readonly service: AppleTalkService; unwatch(): void } | null = null;
   function start(): void {
     if (running) return;
@@ -176,7 +178,7 @@ export function withOldMacs(
     // First what a save left that a power cut ended: no Mac may write yet. Where
     // that takes long, or a disk does not answer, the folder comes later.
     for (const { path } of folders) unsettled.add(path);
-    const settled = putBackKept(folders, options, (path) => {
+    settling = putBackKept(folders, options, (path) => {
       unsettled.delete(path);
       tell();
     });
@@ -184,7 +186,7 @@ export function withOldMacs(
     const waited = new Promise<void>((resolve) => {
       timer = setTimeout(resolve, options.waitMs ?? WAIT_MS);
     });
-    void Promise.race([settled, waited]).then(() => {
+    void Promise.race([settling, waited]).then(() => {
       clearTimeout(timer);
       if (ended) return;
       if (unsettled.size)
@@ -233,6 +235,8 @@ export function withOldMacs(
       }, options.quitTimes?.quietMs ?? UNSEEN_MS);
       await service.dispose();
       clearTimeout(limit);
+      // The user hears what no Trash took only when all of it is settled.
+      await lastWait(settling, "what an earlier run left");
     },
   };
 }

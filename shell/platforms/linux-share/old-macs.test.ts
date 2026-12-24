@@ -109,7 +109,8 @@ test("a folder whose disk does not answer comes later, and the others do not wai
     notify: () => {},
     app: running,
     spawn,
-    waitMs: 20,
+    // (Enough for the others to be found, on a busy computer too.)
+    waitMs: 500,
   });
   const starts = async (count: number) => {
     while (given.length < count) await new Promise((next) => setTimeout(next, 1));

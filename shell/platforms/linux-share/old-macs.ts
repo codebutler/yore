@@ -80,6 +80,8 @@ export function withOldMacs(
   /** A station that never had a folder to give need not be there. */
   let wasOn = false;
   const update = () => {
+    // (A disk may answer after the end.)
+    if (ended) return;
     folders = said.machines ? places.of(said.folders) : [];
     wasOn ||= folders.length > 0;
     const found = folders.filter(({ path }) => !settled.has(path));

@@ -2,7 +2,7 @@ import { expect, spyOn, test } from "bun:test";
 import { Box, Canvas } from "../../../sdk/gui/toolkit.ts";
 import { recordingEnvironment } from "../../../sdk/gui/test-environment.ts";
 import { acquireSlot, releaseSlot } from "../../../sdk/lib/emscripten.ts";
-import * as clipboard from "../../../sdk/system/clipboard.ts";
+import { bindClipboardHost } from "../../../sdk/platform/clipboard.ts";
 import * as vnet from "../../../sdk/system/vnet.ts";
 import { required } from "../../../sdk/std/testing/required.ts";
 import {
@@ -334,7 +334,16 @@ test("Basilisk asset refusal cleans its screen and releases the real exclusive s
 
 test("QEMU admitted clipboard read is joined and cannot post its late text after teardown", async () => {
   const pending = Promise.withResolvers<string | null>();
-  const read = spyOn(clipboard, "readSystemClipboard").mockReturnValue(pending.promise);
+  let reads = 0;
+  const release = bindClipboardHost({
+    readText() {
+      reads++;
+      return pending.promise;
+    },
+    writeText: () => Promise.resolve(true),
+    readImage: () => Promise.resolve(null),
+    writeImage: () => Promise.resolve(true),
+  });
   const f = backendFixture(qemuBackend);
   try {
     const handle = await f.boot({ clipboard: true });
@@ -357,7 +366,9 @@ test("QEMU admitted clipboard read is joined and cannot post its late text after
       bounds: { left: 0, top: 0, width: 720, height: 400, right: 720, bottom: 400 },
       modifiers: { ctrl: false, alt: false, shift: false, meta: false },
     });
-    expect(read).toHaveBeenCalledTimes(1);
+    // It asks first whether a password was copied.
+    await drain();
+    expect(reads).toBe(1);
     let settled = false;
     const retired = handle.destroy().then(() => {
       settled = true;
@@ -378,7 +389,7 @@ test("QEMU admitted clipboard read is joined and cannot post its late text after
     ).toBe(false);
   } finally {
     pending.resolve(null);
-    read.mockRestore();
+    release();
     await f.dispose();
   }
 });

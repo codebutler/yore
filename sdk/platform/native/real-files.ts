@@ -647,9 +647,7 @@ export function bunRealFileOperations(
         return await closed(target, made, bytes);
       } catch (error) {
         made?.hold?.close();
-        // (Never a file that was exchanged for it, and could not be put back.)
-        const left = made && (await lstat(temp).catch(() => null));
-        if (!left || left.ino === made?.stat.inode) await rm(temp, { force: true });
+        await rm(temp, { force: true });
         throw error;
       }
     },

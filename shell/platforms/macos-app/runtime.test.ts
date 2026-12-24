@@ -5,19 +5,25 @@ import { afterEach, expect, test } from "bun:test";
 import { mkdir, mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { Box } from "../../../sdk/gui/toolkit.ts";
+import { Box, type Window } from "../../../sdk/gui/toolkit.ts";
 import { recordingWindowEnvironment } from "../../../sdk/gui/test-environment.ts";
 import { bunRealFileOperations } from "../../../sdk/platform/native/real-files.ts";
 import { bindStorageHost } from "../../../sdk/platform/storage-host.ts";
 import { bindLifecycleHost } from "../../../sdk/platform/lifecycle.ts";
 import type { AppManifest, AppFactoryContext } from "../../../sdk/system/apps.ts";
-import { appWindows, loadAppModule, openApp } from "../../../sdk/system/apps.ts";
+import { appWindows, getProc, loadAppModule, openApp, quitApp } from "../../../sdk/system/apps.ts";
 import { createRealFileSystem } from "../../../sdk/system/files/internal/real-file-system.ts";
 import { toolkitApp } from "../../../sdk/system/windows/toolkit-app.ts";
 import { environmentRootHost } from "../../../sdk/system/windows/internal/semantic-window-mounts.ts";
 import { createNativeStorage } from "../../../scripts/native/storage.ts";
 import { inspectImportGraph } from "../../../scripts/renderer/import-graph.mjs";
 import { testHostPlatform } from "../../test-host-platform.ts";
+import { closeWindow, hideWindowGroup } from "../../../sdk/system/windows.ts";
+import {
+  setWindowCloseAction,
+  setWindowClosePrompt,
+} from "../../../sdk/system/windows/internal/window-policy-state.ts";
+import { createOpenRequests } from "./open-requests.ts";
 import { createSingleAppRuntime, type SingleAppBinding } from "./runtime.ts";
 import { hostServicesOf } from "../../../sdk/gui/internal/host-services.ts";
 import { bindPdfEngine, type PdfEngine } from "../../../sdk/platform/pdf.ts";
@@ -119,6 +125,92 @@ test("the app opens and its window registers", async () => {
   expect(appWindows("probe").length).toBe(1);
   expect(await runtime.requestQuit()).toBe(true);
   expect(runtime.signal.aborted).toBe(true);
+});
+
+/** The queue of what the app is to open, as presentation.ts wires it. */
+function openQueue(runtime: { readonly signal: AbortSignal }) {
+  const opened: string[] = [];
+  const requests = createOpenRequests(
+    {
+      file: (path) => {
+        opened.push(path);
+        return Promise.resolve();
+      },
+      url: () => Promise.resolve(),
+      command: () => Promise.resolve(),
+    },
+    (error) => {
+      throw error;
+    },
+    () => getProc("probe").ending(),
+  );
+  runtime.signal.addEventListener("abort", () => {
+    requests.end();
+  });
+  requests.ready();
+  return { opened, requests };
+}
+
+async function openedProbe() {
+  const runtime = await fixture([]);
+  await runtime.open();
+  for (let i = 0; i < 100 && !appWindows("probe").length; i++) await Bun.sleep(10);
+  const [win] = appWindows("probe");
+  if (!win) throw new Error("the app opened no window");
+  return { runtime, win, ...openQueue(runtime) };
+}
+
+const ENDS: Record<string, (win: Window) => unknown> = {
+  "its last window is closed": (win) => closeWindow(win),
+  "its last window is closed and saves first": (win) => {
+    setWindowCloseAction(win, async () => {
+      await Bun.sleep(50);
+      return "continue-default";
+    });
+    return closeWindow(win);
+  },
+  "its last window is hidden for good": (win) => {
+    hideWindowGroup(win);
+  },
+  "it quits (its tray menu, a script, the media keys, SIGTERM)": () => quitApp("probe"),
+};
+for (const [how, leave] of Object.entries(ENDS))
+  test(`the app takes nothing more from the moment ${how}`, async () => {
+    const { runtime, win, opened, requests } = await openedProbe();
+    await requests.push({ kind: "file", value: "/before" });
+    const taken: string[] = [];
+    const left = leave(win);
+    // At every moment up to the end, the first included.
+    let asked = 0;
+    while (!runtime.signal.aborted && asked < 1000) {
+      expect(getProc("probe").ending()).not.toBeNull();
+      const n = String(asked++);
+      void requests.stays().then(() => taken.push(`start ${n}`));
+      void requests.push({ kind: "file", value: n }).then(() => taken.push(`file ${n}`));
+      await Bun.sleep(1);
+    }
+    await left;
+    expect(runtime.signal.aborted).toBe(true);
+    await Bun.sleep(20);
+    expect(asked).toBeGreaterThan(1);
+    expect(taken).toEqual([]);
+    expect(opened).toEqual(["/before"]);
+  });
+
+test("a quit that a window refuses opens what came while it asked", async () => {
+  const { runtime, win, opened, requests } = await openedProbe();
+  let answer: (closes: boolean) => void = () => {};
+  setWindowClosePrompt(win, () => new Promise((done) => (answer = done)));
+  const quit = runtime.requestQuit();
+  const file = requests.push({ kind: "file", value: "/during" });
+  await Bun.sleep(20);
+  expect(opened).toEqual([]);
+  answer(false);
+  expect(await quit).toBe(false);
+  await file;
+  expect(opened).toEqual(["/during"]);
+  expect(getProc("probe").ending()).toBeNull();
+  setWindowClosePrompt(win, null);
 });
 
 test("the app hears the host's suspend through its factory context", async () => {

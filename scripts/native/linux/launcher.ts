@@ -61,11 +61,8 @@ export async function runLinuxPackagedApp(
   if (process.env["YORE_SKIA_OUTPUT_DAMAGE_VERIFY"] === "1") setOutputDamageDebug({ verify: true });
   const told = process.env["YORE_TOLD"] !== undefined;
   delete process.env["YORE_TOLD"];
-  const instance = await openAppInstance(
-    folders.runtime,
-    running,
-    process.argv.slice(2),
-    (token) => {
+  const instance = await openAppInstance(folders.runtime, running, process.argv.slice(2), {
+    raise(token) {
       if (token)
         connectDBus(sessionBusAddress())
           .then(async (bus) => {
@@ -74,7 +71,10 @@ export async function runLinuxPackagedApp(
           })
           .catch(() => {});
     },
-  );
+    onlyRun: told,
+    beside: process.env["YORE_WALLPAPER"] !== undefined,
+  });
+  if (!instance) process.exit(0);
   try {
     await withBunPackagedPlatform(
       {

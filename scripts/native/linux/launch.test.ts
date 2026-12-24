@@ -55,10 +55,10 @@ test.skipIf(!builds)("a file of the same name in another folder is another app",
   expect(name).toMatch(/^wap\.[0-9a-f]{16}$/);
   const instance = await openAppInstance(root, name, []);
   made.push(() => {
-    instance.close();
+    instance?.close();
   });
   const opened: string[] = [];
-  instance.attach({
+  instance?.attach({
     open(request) {
       opened.push(request.value);
       return Promise.resolve();

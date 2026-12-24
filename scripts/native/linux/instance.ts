@@ -38,7 +38,14 @@ export function openArguments(args: readonly string[], cwd: string): NativeOpenR
   return args
     .filter((arg) => arg !== "" && !arg.startsWith("--"))
     .map((arg): NativeOpenRequest => {
-      if (/^file:\/\//i.test(arg)) return { kind: "file", value: fileURLToPath(arg) };
+      if (/^file:\/\//i.test(arg))
+        try {
+          return { kind: "file", value: fileURLToPath(arg) };
+        } catch {
+          // Another computer's file, or no path at all: it fails as an address
+          // nothing opens, and the user is told.
+          return { kind: "url", value: arg };
+        }
       return /^[a-z][a-z0-9+.-]+:/i.test(arg)
         ? { kind: "url", value: arg }
         : { kind: "file", value: resolve(cwd, arg) };
@@ -73,13 +80,25 @@ interface Launch {
 /** The most a launch may send. */
 const LAUNCH_LIMIT = 1 << 20;
 
+/** Makes this process app `id`. Null when another has become it meanwhile (two
+ *  launches at once), and has taken what this one was to open. */
 export async function openAppInstance(
   runtime: string | null,
   id: string,
   args: readonly string[],
-  /** Brings the app forward with the token of who launched it again. */
-  raise: (token: string) => void = () => {},
-): Promise<AppInstance> {
+  {
+    raise = () => {},
+    onlyRun = false,
+    beside = false,
+  }: {
+    /** Brings the app forward with the token of who launched it again. */
+    readonly raise?: (token: string) => void;
+    /** Started only to run (a script asks it something). */
+    readonly onlyRun?: boolean;
+    /** It runs though another does (a wallpaper, whose last one still ends). */
+    readonly beside?: boolean;
+  } = {},
+): Promise<AppInstance | null> {
   const waiting: Launch[] = [
     { requests: openArguments(args, process.cwd()), token: "", onlyRun: true, taken() {} },
   ];
@@ -87,10 +106,13 @@ export async function openAppInstance(
   const hand = async (to: RunningApp, launch: Launch) => {
     const opened = launch.requests.map((request) => to.open(request));
     await to.stays();
-    raise(launch.token);
-    if (!launch.requests.length && !launch.onlyRun) to.activate();
-    await Promise.all(opened);
-    launch.taken();
+    try {
+      raise(launch.token);
+      if (!launch.requests.length && !launch.onlyRun) to.activate();
+    } finally {
+      await Promise.all(opened);
+      launch.taken();
+    }
   };
   const launch = (sent: Launch) => {
     if (app) void hand(app, sent);
@@ -100,7 +122,12 @@ export async function openAppInstance(
   const path = runtime === null ? null : join(runtime, "yore/apps", `${id}.sock`);
   if (path !== null) {
     mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
-    server = await alone(`${path}.lock`, () => listen(path, launch));
+    // One that ends before it has taken it leaves its place to the next.
+    for (let tries = 0; !server && tries < 5; tries++) {
+      server = await alone(`${path}.lock`, () => listen(path, launch));
+      if (server || beside) break;
+      if (await handOver(path, onlyRun ? [ONLY_RUN] : args)) return null;
+    }
   }
   const terminate = () => {
     const running = app;
@@ -121,6 +148,37 @@ export async function openAppInstance(
       server?.close();
     },
   };
+}
+
+/** How long an app may take to hear a launch: one that hangs has it by then. */
+const HEAR_MS = 5000;
+
+/** Gives the app at `path` a launch, as yore-launch.c does; whether it took it. */
+function handOver(path: string, args: readonly string[]): Promise<boolean> {
+  return new Promise((done) => {
+    const token = process.env["XDG_ACTIVATION_TOKEN"] ?? "";
+    const socket = connect(path);
+    let said = "";
+    const end = (taken: boolean) => {
+      clearTimeout(limit);
+      socket.destroy();
+      done(taken);
+    };
+    const limit = setTimeout(() => {
+      end(true);
+    }, HEAR_MS);
+    socket.on("data", (chunk: Buffer) => {
+      clearTimeout(limit);
+      said += chunk.toString();
+      if (said.endsWith("ok")) end(true);
+    });
+    socket.on("error", () => {});
+    socket.on("close", () => {
+      end(false);
+    });
+    const words = [token, process.cwd(), ...args.filter((arg) => arg !== "")];
+    socket.write(`${words.map((word) => `${word}\0`).join("")}\0`);
+  });
 }
 
 /** Whether a process answers at `path`. */
@@ -187,8 +245,7 @@ async function alone<T>(lock: string, work: () => Promise<T>): Promise<T> {
 }
 
 /** Listens at `path`, taking over the socket a killed process left. Null when
- *  another process answers there (two launches at once): this one then runs
- *  beside it. Only one launch at a time may do this: two would both find a
+ *  another process answers there (two launches at once). Only one launch at a time may do this: two would both find a
  *  dead socket, and the later remove the other's new one. */
 async function listen(path: string, launch: (sent: Launch) => void): Promise<Server | null> {
   if (await answers(path)) return null;

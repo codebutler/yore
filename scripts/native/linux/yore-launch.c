@@ -50,7 +50,7 @@ static int hand_over(const char *instance, int argc, char **argv) {
   if (length < 0 || (size_t)length >= sizeof address.sun_path) return 0;
   int fd = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
   if (fd < 0) return 0;
-  // An app that hangs does not hang its launcher too.
+  // An app that hangs, and does not hear this, does not hang its launcher too.
   struct timeval limit = {.tv_sec = 5};
   setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &limit, sizeof limit);
   setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &limit, sizeof limit);

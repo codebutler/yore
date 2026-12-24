@@ -1,6 +1,6 @@
 import { PLAIN_DESKTOP_PRESENTATION } from "../desktop-presentation.ts";
 import { promiseFrom } from "../../../sdk/std/promise.ts";
-import { appWindows, loadAppModule } from "../../../sdk/system/apps.ts";
+import { loadAppModule } from "../../../sdk/system/apps.ts";
 import { nativeExternalLinks } from "../../../scripts/native/external-links.ts";
 import { nativeFaultHost } from "../../../scripts/native/faults.ts";
 import type { AppPackage } from "../../../scripts/native/scriptc/standalone/package.ts";
@@ -28,7 +28,6 @@ import {
   type NativeWindowHost,
 } from "../../../sdk/system/windows/internal/native-window-host.ts";
 import type { DesktopWindowSystem } from "../../../sdk/system/windows/internal/desktop-window-system.ts";
-import { windowDeparture } from "../../../sdk/system/windows/internal/window-departures.ts";
 import { storageHost } from "../../../sdk/platform/storage-host.ts";
 import { stat } from "../../../sdk/system/files.ts";
 import { openWithApp } from "../../../sdk/system/files/internal/open-with-app.ts";
@@ -177,8 +176,7 @@ export async function presentPackage(
   const quit = createQuitRequests(
     async () => {
       quitDebug("request", requestQuit ? "session running" : "no session: cancelled");
-      // It takes nothing more to open, unless a close prompt cancels this.
-      const quitted = requestQuit ? await openRequests.hold(requestQuit()) : false;
+      const quitted = requestQuit ? await requestQuit() : false;
       quitDebug("answer", quitted ? "quit" : "cancelled");
       return quitted;
     },
@@ -199,13 +197,8 @@ export async function presentPackage(
   // double-clicked while the app was not running arrives as it starts). One
   // queue for every run: a restarting session pauses it, and what it had
   // not opened opens in the next.
-  const openRequests = runOpenRequests(pkg, name, () => {
-    if (!windows) return null;
-    const going = appWindows(pkg.initialApp).flatMap((win) => windowDeparture(win) ?? []);
-    if (!going.length) return null;
-    // The app ends a turn after its last window (app-runtime.ts).
-    return Promise.all(going).then(() => new Promise((resolve) => setTimeout(resolve, 0)));
-  });
+  let ending: (() => Promise<void> | null) | null = null;
+  const openRequests = runOpenRequests(pkg, name, () => ending?.() ?? null);
   const policy = desktopNativeWindowPolicy(
     () => {
       if (!windows) throw new Error("The app's window system is not running");
@@ -313,6 +306,7 @@ export async function presentPackage(
             },
           });
           windows = owner.windows;
+          ending = owner.ending;
           // A platform with a notice service of its own has set it by now, and
           // needs no window.
           const notices = notifyWorkerTransport()
@@ -389,6 +383,7 @@ export async function presentPackage(
                 windows = null;
                 host = null;
                 requestQuit = null;
+                ending = null;
                 releaseNotices?.();
                 notices?.dispose();
                 await owner.dispose();
@@ -408,7 +403,7 @@ export async function presentPackage(
 function runOpenRequests(
   pkg: AppPackage,
   name: StandalonePlatform,
-  leaving: () => Promise<void> | null,
+  ending: () => Promise<void> | null,
 ) {
   return createOpenRequests(
     {
@@ -436,6 +431,6 @@ function runOpenRequests(
         `Could not open ${request.value}: ${error instanceof Error ? error.message : String(error)}`,
       );
     },
-    leaving,
+    ending,
   );
 }

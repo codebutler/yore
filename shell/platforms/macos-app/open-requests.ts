@@ -28,8 +28,9 @@ export function createOpenRequests(
   },
   /** Hears an open that failed; the next still runs. */
   report: (error: unknown, request: OpenRequest) => void,
-  /** While a window is closing, its end: the app may end with it. */
-  leaving: () => Promise<void> | null = () => null,
+  /** While the app quits or a window of it is closing, the end of that: the
+   *  app may be gone by then. */
+  ending: () => Promise<void> | null = () => null,
 ): {
   /** Settles once the app has taken the request: it opened, or its failure
    *  was reported. Never, when the app ends first. */
@@ -46,9 +47,6 @@ export function createOpenRequests(
   /** The session is going (a restart): nothing more opens until the next
    *  is ready, and what waits is kept for it. */
   pause(): void;
-  /** Opens nothing while `quit` runs (true: the app has quit), and answers
-   *  what it does. */
-  hold(quit: Promise<boolean>): Promise<boolean>;
   /** The app has ended: nothing opens any more. */
   end(): void;
 } {
@@ -58,14 +56,12 @@ export function createOpenRequests(
   // Read through calls: they change during an await.
   const ready = () => isReady;
   const ended = () => hasEnded;
-  /** The quit that runs, settled when it is over. */
-  let held: Promise<void> | null = null;
   /** The drain in progress: the queue opens one request at a time. */
   let running: Promise<void> | null = null;
   /** Whether the app ends, once that is sure. */
   async function ends(): Promise<boolean> {
     while (!ended()) {
-      const unsure = held ?? leaving();
+      const unsure = ending();
       if (!unsure) return false;
       await unsure;
     }
@@ -129,18 +125,6 @@ export function createOpenRequests(
     },
     pause() {
       isReady = false;
-    },
-    async hold(quit) {
-      let release = () => {};
-      held = new Promise((resolve) => (release = resolve));
-      try {
-        const hasQuit = await quit;
-        hasEnded ||= hasQuit;
-        return hasQuit;
-      } finally {
-        held = null;
-        release();
-      }
     },
     end() {
       hasEnded = true;

@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { createOpenRequests } from "./open-requests.ts";
 
-function recorder(leaving?: () => Promise<void> | null) {
+function recorder(ending?: () => Promise<void> | null) {
   const opened: string[] = [];
   const reported: unknown[] = [];
   let fail = "";
@@ -20,7 +20,7 @@ function recorder(leaving?: () => Promise<void> | null) {
     (error) => {
       reported.push(error);
     },
-    leaving,
+    ending,
   );
   return {
     requests,
@@ -170,29 +170,49 @@ test("a request is taken once it has opened, a failed one once it was reported",
   await r.requests.stays();
 });
 
-test("what comes while the app is asked to quit waits, and opens when that is cancelled", async () => {
-  const r = recorder();
+/** An end that runs until it is said to be over. */
+function endable() {
+  let running: Promise<void> | null = null;
+  let over: () => void = () => {};
+  return {
+    ending: () => running,
+    begin() {
+      running = new Promise((done) => {
+        over = () => {
+          running = null;
+          done();
+        };
+      });
+    },
+    over: () => {
+      over();
+    },
+  };
+}
+
+test("what comes while the app is ending waits, and opens when the app stays after all", async () => {
+  const end = endable();
+  const r = recorder(end.ending);
   r.requests.ready();
-  let answer: (hasQuit: boolean) => void = () => {};
-  const quit = r.requests.hold(new Promise((done) => (answer = done)));
+  end.begin();
   const file = r.requests.push({ kind: "file", value: "/a" });
   const stays = r.requests.stays();
   expect(await settled(Promise.race([file, stays]))).toBe(false);
   expect(r.opened).toEqual([]);
-  answer(false);
-  expect(await quit).toBe(false);
+  end.over();
   await Promise.all([file, stays]);
   expect(r.opened).toEqual(["file /a"]);
 });
 
-test("an app that has quit takes nothing: not what came during it, and not what came after", async () => {
-  const r = recorder();
+test("an app that has ended takes nothing: not what came during it, and not what came after", async () => {
+  const end = endable();
+  const r = recorder(end.ending);
   r.requests.ready();
-  let answer: (hasQuit: boolean) => void = () => {};
-  const quit = r.requests.hold(new Promise((done) => (answer = done)));
+  end.begin();
   const during = r.requests.push({ kind: "file", value: "/during" });
-  answer(true);
-  expect(await quit).toBe(true);
+  await settle();
+  r.requests.end();
+  end.over();
   const after = r.requests.push({ kind: "file", value: "/after" });
   expect(await settled(Promise.race([during, after, r.requests.stays()]))).toBe(false);
   expect(r.opened).toEqual([]);
@@ -218,31 +238,4 @@ test("an open that the app's end cuts short is neither taken nor reported", asyn
   fail(new Error("the app is gone"));
   expect(await settled(file)).toBe(false);
   expect(reported).toEqual([]);
-});
-
-test("while a window is closing a request waits to see whether the app goes with it", async () => {
-  let gone: () => void = () => {};
-  let leaving: Promise<void> | null = null;
-  const close = () => {
-    leaving = new Promise((done) => {
-      gone = () => {
-        leaving = null;
-        done();
-      };
-    });
-  };
-  const r = recorder(() => leaving);
-  r.requests.ready();
-  close();
-  const first = r.requests.push({ kind: "file", value: "/a" });
-  expect(await settled(first)).toBe(false);
-  gone();
-  await first;
-  close();
-  const second = r.requests.push({ kind: "file", value: "/b" });
-  await settle();
-  r.requests.end();
-  gone();
-  expect(await settled(second)).toBe(false);
-  expect(r.opened).toEqual(["file /a"]);
 });

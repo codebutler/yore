@@ -101,7 +101,11 @@ export function withOldMacs(
         }),
         onChange: follow,
       },
-      vfs: macFiles({ shares: () => folders, renameNew: options.renameNew }),
+      vfs: macFiles({
+        shares: () => folders,
+        renameNew: options.renameNew,
+        trash: options.trash,
+      }),
       spawn: options.spawn ?? createStationClient,
       setStatus: () => {},
       notify: (text) => {
@@ -138,6 +142,9 @@ export function withOldMacs(
             if (plugged.delete(id)) tell();
           },
         };
+      },
+      async stored() {
+        await running?.service.stored();
       },
     },
     async end() {

@@ -8,8 +8,11 @@
 // for a save never removes it. There the old file goes in the Trash, under its
 // name, and the log says so. Either way it is settled at the first look: nothing
 // comes back by itself later.
+//
+// The same folders hold what a file held before a Mac that still has it open
+// wrote over it (mac-files.ts).
 import type { Stats } from "node:fs";
-import { lstat, opendir, readdir, rmdir, unlink } from "node:fs/promises";
+import { lstat, opendir, readdir, rm, rmdir, unlink } from "node:fs/promises";
 import type { XdgTrash } from "../../../sdk/platform/native/linux/trash.ts";
 import { openAsSeen, rewriteInPlace } from "../../../sdk/platform/native/real-file-move.ts";
 import { REAL_WRITE_TEMP_PREFIX } from "../../../sdk/platform/real-files.ts";
@@ -35,7 +38,8 @@ async function ifThere(path: string): Promise<Stats | null> {
   }
 }
 
-interface Left {
+/** A folder with what a file held, by its path in the shared folder `root`. */
+export interface Left {
   readonly root: string;
   readonly path: string;
 }
@@ -81,7 +85,10 @@ async function* leftIn(
  *  and answers what the log is told. Both folders are held open: whoever may
  *  write there can give a folder's name to a link meanwhile, and what that leads
  *  to is not ours to move. */
-const settle = ({ root, path }: Left, trash: XdgTrash): Promise<string | null> =>
+export const settleKept = (
+  { root, path }: Left,
+  trash: Pick<XdgTrash, "trash">,
+): Promise<string | null> =>
   within(root, path, leadsOut, (by) =>
     within(root, `${path}/.`, leadsOut, async (inside) => {
       // Another user's server looks for its own.
@@ -143,9 +150,13 @@ export async function putBackKept(
   isOver = true;
   for (const left of found) {
     // One that fails is looked at again at the next start.
-    const said = await settle(left, trash).catch(
+    const said = await settleKept(left, trash).catch(
       (error: unknown) => `what is kept in ${left.path} stays there: ${String(error)}`,
     );
     if (said !== null) console.warn(`[old-macs] a save was cut short: ${said}`);
   }
 }
+
+/** Deletes a folder that is needed no more. */
+export const letGoOfKept = ({ root, path }: Left): Promise<void> =>
+  within(root, path, leadsOut, (by) => rm(by, { recursive: true, force: true }));

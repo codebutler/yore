@@ -289,6 +289,17 @@ async function keepBeside(
   }
 }
 
+/** Keeps what the file at `path` holds in a new folder beside it, as a write over
+ *  it does, and answers that folder. `owner`: see `temporaryIn`. */
+export async function keepCopyBeside(path: string, was: Stats, owner = ""): Promise<string> {
+  const file = await openAsSeen(path, was);
+  try {
+    return await keepBeside(path, was, new Uint8Array(await file.readFile()), owner);
+  } finally {
+    await file.close();
+  }
+}
+
 /** Gives the file at `path`, which `was` is of, new bytes and leaves it the
  *  same file (one with several names is one file under all of them). What it
  *  held is kept beside it until the new bytes are on the disk, and put back

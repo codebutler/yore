@@ -134,6 +134,9 @@ export interface VolumeVfs {
   /** Keeps what the record has now where the user can get it back; false when
    *  that can't be done. Absent: it can't. */
   keepOld?(id: string): Promise<boolean>;
+  /** No Mac has the file open for writing any more. `isWhole`: all of what it
+   *  wrote is there, so what `keepOld` kept may go. */
+  settled?(id: string, isWhole: boolean): Promise<void>;
   /** Bytes still free for new files in the store, or null when the host
    *  cannot say. */
   freeBytes?(): Promise<number | null>;
@@ -496,6 +499,8 @@ export class VolumeHost {
   readonly #held: HeldWrites<Fork>;
   /** The files made beside those whose old contents could not be kept. */
   readonly #beside = new Map<Node, BesideFile>();
+  /** Files with a fork that was not closed by the Mac, or not stored. */
+  readonly #cutShort = new Set<Node>();
   /** Calls started or finished (what "the engine is still closing" means). */
   #activity = 0;
   #inFlight = 0;
@@ -1206,7 +1211,19 @@ export class VolumeHost {
       fork.blob = null;
       // What is beside the file is the user's from here on.
       if (!isStored) this.#beside.delete(fork.node);
+      if (fork.write) await this.#settle(fork.node, isStored);
     }
+  }
+
+  async #settle(node: Node, isStored: boolean): Promise<void> {
+    if (!isStored) this.#cutShort.add(node);
+    for (const other of this.#forks.values()) if (other.node === node && other.write) return;
+    const isWhole = !this.#cutShort.delete(node);
+    if (node.vfsId === null) return;
+    // (The file itself is as it will be.)
+    await this.#vfs.settled?.(node.vfsId, isWhole).catch((error: unknown) => {
+      this.#warn(`what ${node.path} held before was not settled: ${String(error)}`);
+    });
   }
 
   /** The use-time check of every op, before a fork's bytes go into the user's

@@ -13,8 +13,9 @@ import {
   writeFileSync,
 } from "node:fs";
 import { open } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { tmpdir, userInfo } from "node:os";
 import { join } from "node:path";
+import { createXdgTrash } from "../../../sdk/platform/native/linux/trash.ts";
 import {
   AFP,
   decodeRecord,
@@ -46,10 +47,15 @@ afterEach(() => {
   rmSync(root, { recursive: true, force: true });
 });
 
+const bin = () => createXdgTrash({ home: join(root, "Trash"), uid: userInfo().uid });
+const trashed = () =>
+  existsSync(join(root, "Trash")) ? readdirSync(join(root, "Trash", "files")).sort() : [];
+
 /** A Mac with the folder mounted. */
-function mount(change = true) {
+function mount(change = true, keeps = true) {
   const shares: RealShare[] = [{ name: "Papers", path: papers, change }];
-  const vfs = macFiles({ shares: () => shares, renameNew: null });
+  const files = macFiles({ shares: () => shares, renameNew: null, trash: bin() });
+  const vfs = keeps ? files : { ...files, keepOld: () => Promise.resolve(false) };
   const host = new VolumeHost({
     vfs,
     volumes: volumeSpecs([papers], (path) => vfs.isWritablePath(path), ""),
@@ -80,6 +86,8 @@ function mount(change = true) {
     open,
     /** The server stops, with whatever is open. */
     stop: () => host.close(),
+    /** What was written is stored, with the files open. */
+    stored: () => host.stored(),
     async list(dir = ROOT) {
       const { status, r } = await named(OP.volumeEnumerate, dir, "");
       expect(status).toBe(0);
@@ -193,6 +201,7 @@ test("a file that is moved does not get what another left beside its new name", 
   const files = macFiles({
     shares: () => [{ name: "Papers", path: papers, change: true }],
     renameNew: null,
+    trash: bin(),
   });
   const type = async (name: string) =>
     ((await files.stat(join(papers, name))) as { macType?: string } | null)?.macType;
@@ -214,6 +223,7 @@ test("a folder is not moved with one in it that is shared to look at only", asyn
       { name: "Kept", path: inner, change: false },
     ],
     renameNew: null,
+    trash: bin(),
   });
   const folder = await files.stat(join(papers, "Old"));
   const moved = files.whole?.moveById(folder?.id ?? "", join(papers, "New"));
@@ -222,7 +232,7 @@ test("a folder is not moved with one in it that is shared to look at only", asyn
 });
 
 test("what is beside a file that was cut short has both its forks", async () => {
-  const mac = mount();
+  const mac = mount(true, false);
   expect(await mac.write("note.txt", "old styles", true)).toBe(0);
   const { fork } = await mac.open("note.txt", CHANGE, true, ROOT);
   await mac.call(OP.forkWrite, (w) =>
@@ -236,10 +246,62 @@ test("what is beside a file that was cut short has both its forks", async () => 
   expect(await again.read("note.txt", true)).toBe("old styles");
 });
 
+const inTrash = (name: string) => readFileSync(join(root, "Trash", "files", name), "utf8");
+const hidden = () => readdirSync(papers).filter((name) => name.startsWith(".yore-write-"));
+
+test("what a Mac deletes is in the Trash, with its resource fork", async () => {
+  const mac = mount();
+  await mac.write("note.txt", "styles", true);
+  writeFileSync(join(papers, "empty"), "");
+  for (const name of ["note.txt", "empty"])
+    expect((await mac.named(OP.volumeDelete, ROOT, name)).status).toBe(0);
+  expect(readdirSync(papers).sort()).toEqual(["Old", "up", "way-out"]);
+  expect(trashed()).toEqual(["._note.txt", "note.txt"]);
+  expect(inTrash("note.txt")).toBe("what the owner wrote");
+});
+
+test("a file that can't go in the Trash is not deleted", async () => {
+  const mac = mount();
+  writeFileSync(join(root, "Trash"), "no folder");
+  expect((await mac.named(OP.volumeDelete, ROOT, "note.txt")).status).not.toBe(0);
+  expect(onDisk("note.txt")).toBe("what the owner wrote");
+});
+
+test("what an open file held is kept until the Mac closes it", async () => {
+  const mac = mount();
+  const { fork } = await mac.open("note.txt", CHANGE, false, ROOT);
+  for (const text of ["WHAT", "Whoa"]) {
+    await mac.call(OP.forkWrite, (w) => w.u32(fork).u64(0).bytes(new TextEncoder().encode(text)));
+    await mac.stored();
+    expect(onDisk("note.txt")).toBe(`${text} the owner wrote`);
+    expect(hidden()).toHaveLength(1);
+  }
+  await mac.call(OP.forkClose, (w) => w.u32(fork));
+  expect(hidden()).toEqual([]);
+  expect(trashed()).toEqual([]);
+});
+
+test("where the Mac never closes the file, what it held is in the Trash", async () => {
+  const said = spyOn(console, "warn").mockImplementation(() => {});
+  try {
+    const mac = mount();
+    const { fork } = await mac.open("note.txt", CHANGE, false, ROOT);
+    await mac.call(OP.forkWrite, (w) => w.u32(fork).u64(0).bytes(new TextEncoder().encode("WHAT")));
+    await mac.stop();
+    expect(onDisk("note.txt")).toBe("WHAT the owner wrote");
+    expect(hidden()).toEqual([]);
+    expect(trashed()).toEqual(["note.txt"]);
+    expect(inTrash("note.txt")).toBe("what the owner wrote");
+  } finally {
+    said.mockRestore();
+  }
+});
+
 test("a save that fails half way leaves what was there", async () => {
   const files = macFiles({
     shares: () => [{ name: "Papers", path: papers, change: true }],
     renameNew: null,
+    trash: bin(),
   });
   const note = await files.stat(join(papers, "note.txt"));
   const id = note?.id ?? "";

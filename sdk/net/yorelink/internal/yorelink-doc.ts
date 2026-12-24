@@ -21,7 +21,7 @@
 //       unobserve(),       // detach observers
 //     }),
 //   });
-//   collab.startHost(entry, hooks) -> invite link
+//   collab.startHost(entry, hooks) -> invite link, or null when it was stopped meanwhile
 //   collab.startPeer(entry, { roomId, secret, hostPubkey }, hooks)
 //   collab.pushLocal(entry)   // call from the app's scheduleSave
 //   collab.stopSharing(entry); collab.stopActive();
@@ -143,6 +143,9 @@ export function createYoreLink<TEntry extends object>({
   // At most one window may collaborate at a time within this app module.
   let sharedEntry: TEntry | null = null;
   let session: YoreLinkSession | null = null;
+  // Guests whose network went, or who could not join: the session is over, the
+  // window is still there, and leaving it is still to be told.
+  const adrift = new WeakMap<TEntry, YoreLinkHooks>();
   let seeding: {
     entry: TEntry;
     cancelled: boolean;
@@ -226,7 +229,7 @@ export function createYoreLink<TEntry extends object>({
       if (seeding === pendingSeed) seeding = null;
       finishSeed();
     }
-    await beginSession(
+    const isJoined = await beginSession(
       entry,
       { roomId, password: secret, role: "host" },
       ydoc,
@@ -234,6 +237,7 @@ export function createYoreLink<TEntry extends object>({
       binding,
       hooks,
     );
+    if (!isJoined) return null;
     const link = buildJoinUrl({ scheme, secret, hostPubkey: id.signingPubkey });
     if (typeof hooks.onStart === "function") {
       try {
@@ -296,19 +300,25 @@ export function createYoreLink<TEntry extends object>({
       pending.cancelled = true;
       await pending.done;
     }
-    if (sharedEntry !== entry) return;
+    if (sharedEntry !== entry) {
+      const hooks = adrift.get(entry);
+      adrift.delete(entry);
+      if (hooks) tellStop(hooks, why);
+      return;
+    }
     const ending = session;
     const isTold = ending?.isEnding ?? true;
     if (ending) ending.isEnding = true;
     await leaveSession();
     if (isTold) return;
-    const hooks = ending?.hooks;
-    if (typeof hooks?.onStop === "function") {
-      try {
-        hooks.onStop(why);
-      } catch (e) {
-        console.error(`[${scheme}/collab] onStop threw:`, e);
-      }
+    if (ending) tellStop(ending.hooks, why);
+  }
+
+  function tellStop(hooks: YoreLinkHooks, why: YoreLinkEnd): void {
+    try {
+      hooks.onStop?.(why);
+    } catch (e) {
+      console.error(`[${scheme}/collab] onStop threw:`, e);
     }
   }
 
@@ -349,8 +359,9 @@ export function createYoreLink<TEntry extends object>({
     hooks: YoreLinkHooks,
   ) {
     sharedEntry = entry;
+    adrift.delete(entry);
     binding.observe?.();
-    session = {
+    const current: YoreLinkSession = {
       ydoc,
       awareness,
       binding,
@@ -360,6 +371,7 @@ export function createYoreLink<TEntry extends object>({
       leaving: false,
       hooks,
     };
+    session = current;
     let isTold = false;
     awareness.on("change", () => {
       if (isTold) return;
@@ -367,7 +379,7 @@ export function createYoreLink<TEntry extends object>({
         if (id !== awareness.clientID && state[FAULT] === true) isTold = true;
       if (isTold) hooks.onFaultElsewhere?.();
     });
-    session.transport = await joinSession({
+    const joining = joinSession({
       roomId: conn.roomId,
       appId,
       password: conn.password,
@@ -378,21 +390,37 @@ export function createYoreLink<TEntry extends object>({
       awareness,
       hooks: {
         onStatusChange: (s: YoreLinkStatus) => {
-          if (!session) return;
+          if (current.leaving) return;
           // Forward the whole status (participants, hostDocName, …); only
           // the role is ours to pin.
-          session.status = { ...s, role: conn.role };
-          hooks.onStatus?.(session.status);
+          current.status = { ...s, role: conn.role };
+          hooks.onStatus?.(current.status);
         },
         onTeardown: () => {
-          if (!session || session.leaving) return;
-          if (sharedEntry) {
-            // Returning this chain would make transport teardown await itself.
-            endSharing(sharedEntry, "left").catch(reportTeardown);
-          }
+          if (current.leaving) return;
+          // Returning this chain would make transport teardown await itself.
+          endSharing(entry, "left").catch(reportTeardown);
         },
       },
     });
+    let transport: Awaited<typeof joining>;
+    try {
+      transport = await joining;
+    } catch (error) {
+      if (current.leaving) return false;
+      await leaveSession();
+      if (conn.role === "peer") adrift.set(entry, hooks);
+      throw error;
+    }
+    // Sharing was stopped while the room was being joined: nobody else has it.
+    if (current.leaving) {
+      try {
+        await transport.leave();
+      } catch {}
+      return false;
+    }
+    current.transport = transport;
+    return true;
   }
 
   function leaveSession(): Promise<void> {
@@ -431,15 +459,20 @@ export function createYoreLink<TEntry extends object>({
     if (prev === undefined) return;
     if (prev === "online" && next !== "online" && sharedEntry) {
       if (session?.role === "peer") {
-        const { hooks, status } = session;
+        const gone = session;
+        const { hooks, status } = gone;
+        const entry = sharedEntry;
         leaveSession()
           .then(() => {
+            // Left by hand meanwhile: that is told already.
+            if (gone.isEnding) return;
+            adrift.set(entry, hooks);
             if (status)
               hooks.onStatus?.({
                 ...status,
                 state: "disconnected",
                 memberCount: 1,
-                hostProblem: "",
+                hostProblem: "You are offline. This document is read only.",
                 // Oneself is the first.
                 participants: status.participants.slice(0, 1),
               });

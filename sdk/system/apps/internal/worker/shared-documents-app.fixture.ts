@@ -22,14 +22,14 @@ export function create(context: AppFactoryContext) {
   };
   return {
     async show() {
-      for (const document of [cfg("Shared"), refused])
+      for (const shared of [cfg("Shared"), refused])
         await context.windows.mount({
           app: "shared-documents-fixture",
-          title: document.appLabel,
-          label: document.appLabel,
-          instanceKey: document.appLabel,
+          title: shared.appLabel,
+          label: shared.appLabel,
+          instanceKey: shared.appLabel,
           minimized: true,
-          document,
+          document: shared,
         });
     },
     hide() {},

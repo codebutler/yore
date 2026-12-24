@@ -37,6 +37,7 @@ import type {
   SessionInfo,
   SessionParticipant,
   VersionListRow,
+  WriteCtx,
 } from "./file-records.ts";
 import { usageOf } from "./history-usage.ts";
 import { isNamedKey, isPrivateKey, isSecret, keepsSecrets, KEY_LINE } from "./kept-paths.ts";
@@ -1426,7 +1427,10 @@ export function createRealFileVersions(options: RealFileHistoryOptions): RealFil
     aside: (file, bytes, context) =>
       asked(async () => {
         if (bytes.length >= LARGEST || !(await keeps(file.path, file.stat)))
-          throw new YoreError(notKept(file.stat), "ENOTSUP");
+          throw new YoreError(
+            isLarge(file.stat) || bytes.length >= LARGEST ? TOO_LARGE : NONE_KEPT,
+            "ENOTSUP",
+          );
         await adopt(file);
         const mine = { ...file.stat, size: bytes.length, modifiedAt: Date.now() };
         const content = { read: () => Promise.resolve(bytes), close() {} };

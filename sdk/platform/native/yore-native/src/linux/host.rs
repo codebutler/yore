@@ -996,7 +996,7 @@ impl LinuxHost {
             self.app
                 .drops
                 .borrow_mut()
-                .retain(|drop| drop.end.values[15] != gone);
+                .retain(|drop| drop.end.values[15] != f64::from(gone));
             unsafe {
                 yore_wayland_drags_forget(wayland_surface(window));
                 SDL_SetWindowHitTest(window, None, ptr::null_mut());

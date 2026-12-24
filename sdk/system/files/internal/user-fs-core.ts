@@ -242,12 +242,7 @@ export function createUserFs({
     return { entry, contested, key, aside: answer === "open" ? aside : null };
   }
   /** Once it is all on the disk: what the window hears of its save. */
-  function saveOutcome({
-    entry,
-    contested,
-    key,
-    aside,
-  }: Awaited<ReturnType<typeof saveOver>>): UserEntry {
+  function saveOutcome({ entry, contested, key, aside }: Awaited<ReturnType<typeof saveOver>>) {
     if (key !== null) {
       if (aside === null) asides.delete(key);
       else asides.set(key, aside);

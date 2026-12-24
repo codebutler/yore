@@ -1851,7 +1851,8 @@ async function asker() {
     d.draw(id, size.width, size.height);
   };
   const lies = () => d.calls.splice(0).filter((call) => call.startsWith("lies at"));
-  return { ...d, overlay, lies };
+  const windowOf = (id: number) => d.windowOf(id);
+  return { ...d, overlay, lies, windowOf };
 }
 
 test("no overlay of another program's lies on a question about permission", async () => {
@@ -1938,7 +1939,7 @@ test("a question in a sheet on a sheet is kept clear, and hears of a lock screen
   expect(lies()).toEqual(["lies at 49"]);
   overlay(9, 8, { keys: "always", size: { width: 1000, height: 700 } });
   expect(lies()).toEqual([]);
-  expect([...unseen].sort()).toEqual([1, 3, 4]);
+  expect([...unseen].sort((a, b) => a - b)).toEqual([1, 3, 4]);
   say({ type: "destroyed", id: 9 });
   expect([...unseen]).toEqual([]);
   // The window it lay on has gone.

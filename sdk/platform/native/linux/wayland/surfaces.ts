@@ -27,10 +27,7 @@ export function showsWhole(layer: WaylandLayer, size: WaylandSize): boolean {
 
 /** What `layer` changes on a canvas that shows `before`, both whole; null: all
  *  of it. */
-export function layerChange(
-  before: WaylandLayer | null,
-  layer: WaylandLayer,
-): CanvasChange | null {
+export function layerChange(before: WaylandLayer | null, layer: WaylandLayer): CanvasChange | null {
   const { width, height } = layer.size;
   if (
     before?.size.width !== width ||

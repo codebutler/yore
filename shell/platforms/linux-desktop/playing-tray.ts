@@ -28,9 +28,7 @@ export function playingLook(
   if (artist) menu.add(new Menu(artist).header());
   menu
     .add(
-      playing
-        ? row("Pause", "pause", "Pause", player.canPause)
-        : row("Play", "play", "Play", true),
+      playing ? row("Pause", "pause", "Pause", player.canPause) : row("Play", "play", "Play", true),
     )
     .add(row("Next", "next", "Next", player.canNext))
     .add(row("Previous", "prev", "Previous", player.canPrevious));

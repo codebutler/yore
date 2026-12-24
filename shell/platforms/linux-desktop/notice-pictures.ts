@@ -72,10 +72,7 @@ export function squared(picture: CanvasPixels): CanvasPixels {
   const left = (side - width) >> 1;
   const top = (side - height) >> 1;
   for (let y = 0; y < height; y++)
-    out.set(
-      data.subarray(y * width * 4, (y + 1) * width * 4),
-      ((y + top) * side + left) * 4,
-    );
+    out.set(data.subarray(y * width * 4, (y + 1) * width * 4), ((y + top) * side + left) * 4);
   return { width: side, height: side, data: out };
 }
 

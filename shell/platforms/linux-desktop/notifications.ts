@@ -78,7 +78,11 @@ export async function serveNotifications(
     {
       name: NAME,
       methods: {
-        GetCapabilities: { in: "", out: "as", call: () => [["body", "actions", "persistence", "icon-static"]] },
+        GetCapabilities: {
+          in: "",
+          out: "as",
+          call: () => [["body", "actions", "persistence", "icon-static"]],
+        },
         GetServerInformation: { in: "", out: "ssss", call: () => ["Yore", "Yore", "1", "1.2"] },
         CloseNotification: {
           in: "u",
@@ -108,8 +112,7 @@ export async function serveNotifications(
             const timeout = number(expires);
             const entry = text(about["desktop-entry"] ?? "").replace(/\.desktop$/, "");
             const program = entry || text(name);
-            const programName =
-              text(name) || (entry && options.nameOf(entry)) || "A program";
+            const programName = text(name) || (entry && options.nameOf(entry)) || "A program";
             const shows = options.shows(program, urgency === 2);
             // One that is news only for a moment is not looked up later.
             if (about["transient"] !== true)

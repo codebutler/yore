@@ -592,7 +592,11 @@ for (const scale of [1, 1.5])
     const d = desk(400, 300, scale, { workerSurfaces: host });
     d.window(30, 20, "Under");
     const canvas = new Canvas().backing(width, height).pixelated().w(400).h(300).opaque();
-    const layer = new Box().w(400).h(300).background(Color.rgb(0, 0, 0)).child(canvas);
+    const layer = new Box()
+      .w(400)
+      .h(300)
+      .background(Color.rgb(0, 0, 0))
+      .child(canvas);
     const saver = d.box(layer, 0, 0);
     let shown = 0;
     onCanvasWorkerFrameDue(canvas, () => void shown++);
@@ -648,9 +652,18 @@ test("a picture drawn over in its changed part is what it is when drawn whole", 
     appearance: { colorScheme: "light" as const, palette: themePalette("light") },
     picture: [
       { op: "clear" as const, args: ["#101020"] as [string] },
-      { op: "drawCircle" as const, args: [150, 120, 60, paint] as [number, number, number, PaintSpec] },
-      { op: "drawRect" as const, args: [x, 100.4, 40, 30, paint] as [number, number, number, number, PaintSpec] },
-      { op: "drawCircle" as const, args: [200, 130, 25, paint] as [number, number, number, PaintSpec] },
+      {
+        op: "drawCircle" as const,
+        args: [150, 120, 60, paint] as [number, number, number, PaintSpec],
+      },
+      {
+        op: "drawRect" as const,
+        args: [x, 100.4, 40, 30, paint] as [number, number, number, number, PaintSpec],
+      },
+      {
+        op: "drawCircle" as const,
+        args: [200, 130, 25, paint] as [number, number, number, PaintSpec],
+      },
     ],
   });
   const play = async (xs: readonly number[], first: number) => {

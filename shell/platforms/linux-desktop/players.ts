@@ -122,19 +122,16 @@ export function followPlayers(bus: DBusConnection): Players {
     if (!disposed) console.warn("[linux-desktop] who plays is not known:", String(error));
   });
   const stops = [
-    bus.subscribe(
-      { sender: BUS, interface: BUS, member: "NameOwnerChanged" },
-      ({ body = [] }) => {
-        const [name, , owner] = body.map(text);
-        if (!name?.startsWith(NAMES)) return;
-        if (owner) void read(name);
-        else {
-          reading.delete(name);
-          forget(name);
-          choose();
-        }
-      },
-    ),
+    bus.subscribe({ sender: BUS, interface: BUS, member: "NameOwnerChanged" }, ({ body = [] }) => {
+      const [name, , owner] = body.map(text);
+      if (!name?.startsWith(NAMES)) return;
+      if (owner) void read(name);
+      else {
+        reading.delete(name);
+        forget(name);
+        choose();
+      }
+    }),
     // The sender is a number, not the name: whichever it was, few are asked.
     bus.subscribe({ path: PATH, interface: PROPERTIES, member: "PropertiesChanged" }, () => {
       for (const name of new Set([...players.keys(), ...reading.keys()])) void read(name);
@@ -150,7 +147,8 @@ export function followPlayers(bus: DBusConnection): Players {
       await ready;
       // One that has not played yet is started by the key.
       const player =
-        current.get() ?? [...players.values()].find((each) => each.state === "paused") ??
+        current.get() ??
+        [...players.values()].find((each) => each.state === "paused") ??
         [...players.values()][0];
       if (player) await ask(player.name, PLAYER, member);
     },

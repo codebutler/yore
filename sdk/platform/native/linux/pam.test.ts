@@ -29,8 +29,8 @@ test("what the system says of a refusal is kept", async () => {
 test("a question that is no login says so to the helper, and the lock screen does not", async () => {
   const which = helper(`${ASK}; echo "PAM_TEXT_INFO [$*]"; echo FAILURE`);
   const { signal } = new AbortController();
-  expect((await checkPassword(uncounted(which), "x", signal)).message).toBe("[check]");
-  expect((await checkPassword(which, "x", signal)).message).toBe("[]");
+  expect((await checkPassword(uncounted(which), "x", { signal })).message).toBe("[check]");
+  expect((await checkPassword(which, "x", { signal })).message).toBe("[]");
 });
 
 test("what is no login has no part in locking the account", () => {

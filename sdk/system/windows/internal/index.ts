@@ -211,6 +211,11 @@ export function removeFromActiveStack(semanticWindow: Window): void {
 export function activeSemanticWindow(): Window | null {
   return desktopWindowSystem().activeWindow();
 }
+/** Where the window is that the user is in; null on the bare desktop. What the
+ *  keyboard brings up belongs on that window's screen. */
+export function activeWindowPlace(): DesktopRect | null {
+  return activeSemanticWindow()?.frame() ?? null;
+}
 /** Mounted windows, most recently active first (minimized ones after). */
 export function recentSemanticWindows(): Window[] {
   return desktopWindowSystem()

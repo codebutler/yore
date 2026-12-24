@@ -873,6 +873,14 @@ window covers the taskbar, and its menus may too. The taskbar's own menus are th
 desktop's and lie over it: `floatingArea` (`sdk/gui/internal/floating-layer.ts`)
 has the same rule for everything the desktop, or Yore in a browser, draws itself.
 
+With several monitors, what the desktop puts in the middle of everything goes to
+the middle of one of them (`followScreen` in `sdk/platform/screens.ts`): Quick
+Look, the window switcher and the list of keys to the one with the window the user
+is in, or to the main one from the bare desktop; Run, the start-up picture's bar
+and the crash screen's report to the main one. What dims or covers the desktop
+still does so on all of them. A wallpaper and a saver are one window over all
+monitors, and draw across the edges between them.
+
 A menu's window takes the keyboard while it is open. One that belongs to the
 field being typed in (completions, suggestions, a hint: `keyboard: "opener"`)
 takes only the pointer, and the field keeps the keys.

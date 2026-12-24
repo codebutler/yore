@@ -32,7 +32,7 @@ import { parseSchemeUrl, hasScheme, dispatchUrl, openWebUrl } from "../sdk/syste
 import { hasOpenTransientWindow } from "../sdk/system/windows.ts";
 import { workingArea } from "../sdk/system/windows/internal/index.ts";
 import { isMobile } from "../sdk/system/environment/internal/mobile.ts";
-import { viewport } from "../sdk/platform/viewport.ts";
+import { primaryScreen } from "../sdk/platform/screens.ts";
 import { widgetKernel } from "../sdk/gui/internal/widget-kernel-access.ts";
 import { itemAt } from "../sdk/std/array.ts";
 import { desktopEnvironment } from "../sdk/system/environment.ts";
@@ -557,10 +557,11 @@ async function openRun(initialValue: string): Promise<void> {
         return;
       }
       const h = frame.frame().height || 121;
+      const { left, top, height } = primaryScreen();
       frame.setGeometry({
-        left: 16,
+        left: left + 16,
         // Preserve main's 56px bottom offset explicitly.
-        top: Math.max(8, viewport().height - h - 56),
+        top: top + Math.max(8, height - h - 56),
       });
     },
   });

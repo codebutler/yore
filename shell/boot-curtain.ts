@@ -2,6 +2,8 @@ import { Box, accentColor, windowColor, Text } from "../sdk/gui/toolkit.ts";
 import type { UiEnvironment } from "../sdk/platform/ui-environment.ts";
 import type { BootCurtain, BootPresentation } from "../sdk/platform/boot-presentation.ts";
 import { BOOT_LOOK, litSegments } from "../sdk/platform/renderer/boot-look.js";
+import { widgetKernel } from "../sdk/gui/internal/widget-kernel-access.ts";
+import { followScreen } from "../sdk/platform/screens.ts";
 import { Z_LAYERS } from "../sdk/platform/z-bands.ts";
 
 const px = (value: number) => ({ unit: "px", value }) as const;
@@ -103,8 +105,12 @@ export function createRetainedBootPresentation(
       .child(backdrop())
       .child(readout);
     const mount = environment.mount(root);
+    const unfollow = followScreen((_, inset) => {
+      widgetKernel(readout).layout({ inset });
+    });
     curtains.set(token, {
       unmount: () => {
+        unfollow();
         mount.unmount();
       },
       readout,

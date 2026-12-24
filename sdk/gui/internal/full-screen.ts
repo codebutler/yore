@@ -1,8 +1,7 @@
 // The films this program shows over a whole screen (a player's Full Screen).
 // They are layers of its own, not windows, so nothing else hears of them.
 import type { DesktopRect } from "../../platform/desktop-area.ts";
-import { onScreensChange, primaryScreen, screenOf, screens } from "../../platform/screens.ts";
-import { viewport } from "../../platform/viewport.ts";
+import { followScreen, primaryScreen } from "../../platform/screens.ts";
 import { signal, type ReadSignal } from "../../std/signal.ts";
 import { widgetKernel } from "./widget-kernel-access.ts";
 import type { Widget } from "./widgets/widget.ts";
@@ -21,27 +20,13 @@ function tell(): void {
  *  shows the most of `at`, and says so. It follows that screen until the answer
  *  is run. */
 export function fillScreen(layer: Widget, at: () => DesktopRect): () => void {
-  const film = { screen: screens().length > 1 ? at() : primaryScreen() };
-  const place = () => {
-    film.screen = screenOf(film.screen);
-    const { left, top, width, height } = film.screen;
-    const all = viewport();
-    widgetKernel(layer).layout({
-      inset:
-        screens().length > 1
-          ? {
-              top,
-              right: all.width - left - width,
-              bottom: all.height - top - height,
-              left,
-            }
-          : { top: 0, right: 0, bottom: 0, left: 0 },
-    });
-    tell();
-  };
+  const film = { screen: primaryScreen() };
   films.add(film);
-  place();
-  const stop = onScreensChange(place);
+  const stop = followScreen((screen, inset) => {
+    film.screen = screen;
+    widgetKernel(layer).layout({ inset });
+    tell();
+  }, at);
   return () => {
     stop();
     if (films.delete(film)) tell();

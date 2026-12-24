@@ -43,11 +43,10 @@ import { blitCanvasPixels } from "../../sdk/gui/canvas-surface.ts";
 import { bindWidget } from "../../sdk/gui/reactive.ts";
 import { widgetKernel } from "../../sdk/gui/internal/widget-kernel-access.ts";
 import { Z_LAYERS } from "../../sdk/platform/z-bands.ts";
-import { onScreensChange, primaryScreen } from "../../sdk/platform/screens.ts";
+import { followScreen, primaryScreen } from "../../sdk/platform/screens.ts";
 import { closeOtherTaskbarOverlays, registerTaskbarOverlay } from "./overlay-coordinator.ts";
 import { fullScreens } from "../../sdk/gui/internal/full-screen.ts";
 import { taskbarCovered, taskbarOverlaid } from "./covered.ts";
-import { primaryInset } from "./primary-inset.ts";
 
 const MOBILE_MINI_CELL = 14;
 const MOBILE_MINI_GLYPH = 12;
@@ -743,12 +742,11 @@ export function createTrayInstance({
           .flexRow()
           .background(windowColor())
           .border(accentColor(0.6));
-        const place = () => {
-          const { top, right } = primaryInset();
-          surface.top(top + CORNER_MARGIN).right(right + CORNER_MARGIN);
-        };
-        place();
-        surface.own(onScreensChange(place));
+        surface.own(
+          followScreen((_, { top, right }) => {
+            surface.top(top + CORNER_MARGIN).right(right + CORNER_MARGIN);
+          }),
+        );
         each(
           icons,
           (icon) =>

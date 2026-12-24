@@ -44,7 +44,10 @@ import { detectEntry, type Detection } from "../../sdk/system/files/internal/typ
 import { pushHandler } from "../../sdk/system/keyboard.ts";
 import { isMobile } from "../../sdk/system/environment/internal/mobile.ts";
 import { isWebAddress } from "../../sdk/platform/web-address.ts";
-import { workingArea } from "../../sdk/system/windows/internal/index.ts";
+import { activeWindowPlace, workingArea } from "../../sdk/system/windows/internal/index.ts";
+import { holdOnScreen } from "../../sdk/gui/internal/on-screen.ts";
+import type { DesktopRect } from "../../sdk/platform/desktop-area.ts";
+import { screens } from "../../sdk/platform/screens.ts";
 import { Z_LAYERS } from "../../sdk/platform/z-bands.ts";
 import { hasThumbnailEngine, thumbnailEngine } from "../../sdk/platform/thumbnails.ts";
 import { decodeTextPreview, documentPreview, normalizeLineEndings } from "./document-preview.ts";
@@ -94,6 +97,11 @@ let shell: Shell | null = null; // { surface, panel, glyphBox, title, sub, body,
 let shellPromise: Promise<Shell> | null = null; // in-flight/most-recent shell build, guards concurrent double-mount
 let currentEntry: QlEntry | null = null;
 let keyOff: (() => void) | null = null;
+let ownScreen: DesktopRect | null = null; // the one it is on, where the desktop has several
+
+/** So much of the height of the screen it is on, in percent. */
+const tall = (tk: Engine, share: number) =>
+  ownScreen ? (ownScreen.height * share) / 100 : tk.viewportHeight(share);
 
 export function isQuickLookOpen() {
   return !!shell;
@@ -232,7 +240,7 @@ function buildShell(tk: Engine): Promise<Shell> {
       .foreground(fg())
       .w(viewportWidth(mobile ? 94 : 80))
       .maxW(720)
-      .maxH("78vh")
+      .maxH(tk.viewportHeight(78))
       .border(accent(), 2)
       .shadows([
         { color: rgb(0, 0, 0, 0.25), offsetX: 0, offsetY: 24, blur: 64, spread: 0 },
@@ -249,6 +257,12 @@ function buildShell(tk: Engine): Promise<Shell> {
       syncMobileBounds();
       surface.own(environment.services.geometry.subscribe(syncMobileBounds));
     }
+
+    if (!mobile)
+      holdOnScreen(surface, activeWindowPlace, (screen) => {
+        ownScreen = screens().length > 1 ? screen : null;
+        panel.w(ownScreen ? screen.width * 0.8 : viewportWidth(80)).maxH(tall(tk, 78));
+      });
 
     // Structural rules come from .yore-glyph in base.css — only size vars are
     // tuned here (full-bleed 28px icon, larger overlay at -3px), matching the
@@ -428,7 +442,7 @@ function buildDocBox(tk: Engine, text: string) {
     .wordBreak("break-word")
     .lineHeight(1.4)
     .foreground(fg(0.9))
-    .maxH("60vh")
+    .maxH(tall(tk, 60))
     .text(normalizeLineEndings(text));
 }
 
@@ -438,14 +452,14 @@ function buildMetaLine(tk: Engine, text: string) {
 }
 
 function buildPreviewImg(tk: Engine, url: string) {
-  const { Image, autoLength, percent, viewportHeight } = tk;
+  const { Image, autoLength, percent } = tk;
   // Lazy and pixel-crisp like every preview picture, at its natural size,
   // capped (no forced stretch).
   const img = new Image().lazy().pixelated().source(url);
   img.w(autoLength());
   img.h(autoLength());
   img.maxW(percent(100));
-  img.maxH(viewportHeight(60));
+  img.maxH(tall(tk, 60));
   img.checkerboardSurface();
   return img;
 }
@@ -514,9 +528,9 @@ const playsFilms = () => hasThumbnailEngine() && thumbnailEngine().movies;
 
 // A film's first picture, and the controls to play it.
 async function renderFilm(entry: QlEntry, tk: Engine, meta?: QlBodyWidget) {
-  const { Box, MediaControls, VideoPlayer, percent, viewportHeight } = tk;
+  const { Box, MediaControls, VideoPlayer, percent } = tk;
   const player = new VideoPlayer().pixelated(false).source(await readURL(entry.path as string));
-  player.w(percent(100)).h(viewportHeight(50));
+  player.w(percent(100)).h(tall(tk, 50));
   const wrap = new Box().flexCol().gap(8);
   if (meta) wrap.child(meta);
   return wrap.children([player, new MediaControls(player).flexNone()]);
@@ -625,7 +639,7 @@ async function renderPage(entry: QlEntry, tk: Engine) {
   const { Box, WebView, fg } = tk;
   const wrap = new Box().flexRow();
   wrap.w("100%");
-  wrap.h("60vh");
+  wrap.h(tall(tk, 60));
   // The pages that come with Yore have an address here; a list from elsewhere
   // may name any.
   if (!entry.file || isWebAddress(entry.file)) {
@@ -648,7 +662,7 @@ async function renderPage(entry: QlEntry, tk: Engine) {
       pre.mono();
       pre.size(14);
       pre.foreground(fg(0.92));
-      pre.maxH("60vh");
+      pre.maxH(tall(tk, 60));
       pre.overflow("auto");
       pre.w("100%");
       pre.text(text);

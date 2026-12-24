@@ -23,6 +23,7 @@ import { storageHost } from "../sdk/platform/storage-host.ts";
 import { desktopEnvironment } from "../sdk/system/environment/internal/ui-environment.ts";
 import {
   TOPIC_WINDOWS_CHANGED,
+  activeWindowPlace,
   recentSemanticWindows,
 } from "../sdk/system/windows/internal/index.ts";
 import { restoreWindow } from "../sdk/system/windows.ts";
@@ -42,7 +43,7 @@ import {
 import type { Window } from "../sdk/gui/toolkit.ts";
 import type { KeyInput, KeySequenceRoute } from "../sdk/platform/keyboard.ts";
 import { Z_LAYERS } from "../sdk/platform/z-bands.ts";
-import { viewport } from "../sdk/platform/viewport.ts";
+import { holdOnScreen } from "../sdk/gui/internal/on-screen.ts";
 import { isTaskbarLead } from "./taskbar/window-identity.ts";
 import {
   firstIndex,
@@ -138,7 +139,6 @@ export function initWindowSwitcher(ownsAltTab?: boolean): () => void {
       .items("end")
       .gap(8)
       .p(12)
-      .maxW(Math.max(THUMB_W + 40, viewport().width - 80))
       .background(windowColor())
       .border(foregroundColor(0.25))
       .shadow(rgbColor(0, 0, 0, 0.28), 0, 8, 28)
@@ -202,9 +202,9 @@ export function initWindowSwitcher(ownsAltTab?: boolean): () => void {
   const show = (s: Session) => {
     if (session !== s || s.surface) return;
     const panel = buildPanel(s);
-    // A transparent full-screen host centres the panel; presses pass
+    // A transparent host over the whole desktop centres the panel; presses pass
     // through everywhere but the panel itself.
-    s.surface = new Surface()
+    const surface = new Surface()
       .fixed()
       .z(Z_LAYERS.dialog)
       .inset(0)
@@ -212,8 +212,11 @@ export function initWindowSwitcher(ownsAltTab?: boolean): () => void {
       .items("center")
       .justify("center")
       .noPointer()
-      .child(panel)
-      .open(desktopEnvironment());
+      .child(panel);
+    holdOnScreen(surface, activeWindowPlace, (screen) => {
+      panel.maxW(Math.max(THUMB_W + 40, screen.width - 80));
+    });
+    s.surface = surface.open(desktopEnvironment());
     // A mirror needs its canvas mounted, so they start once the panel is up.
     if (previewCaptureEnabled()) {
       s.windows.forEach((win, i) => {

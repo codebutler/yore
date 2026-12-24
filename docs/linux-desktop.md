@@ -31,6 +31,14 @@ Wayland server (Smithay, in `yore-native/src/linux/`); `libyore-cast.so`
 in `yore-media`, started for each film and each sound, and for the pictures of
 other programs.
 
+**One process for each app.** A second start of an app hands what it was given to
+the first (`yore-launch.c`, `instance.ts`) and waits until that has opened it. An
+app that has begun to end takes nothing more: it does not answer, and once it is
+gone the waiting start becomes the new app, with its files. Of several that wait,
+one becomes the app and the others hand it theirs. A quit that is cancelled opens
+them after all. The app's runtime notes every end from its first moment, a quit
+as well as the last window's close (`getProc(id).ending()`).
+
 **Compiled ahead of time.** The desktop, `yore-netd` and the apps are one program
 in machine code, `/usr/lib/yore/yore.aot` (`build-program.ts`), which the shared
 Bun runs once for each (`--aot-program-file`); `yore-launch` says which one it is

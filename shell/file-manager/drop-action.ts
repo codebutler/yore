@@ -15,20 +15,24 @@
 import {
   move as vfsMove,
   copy as vfsCopy,
+  list as vfsList,
   isWritablePath,
   stat as vfsStat,
   uniqueName,
+  type FileEntry,
 } from "../../sdk/system/files.ts";
 import { notify } from "../../sdk/system/notify.ts";
-import { failureText, showWork } from "./file-operations.ts";
+import type { CopyWatch } from "../../sdk/platform/copy-steps.ts";
+import { failureText, isStopped, showWork, type FileWork } from "./file-operations.ts";
 
 /** The file operations a drop uses (the desktop's filesystem by default). */
 export interface DropFiles {
   isWritablePath(path: string): boolean;
-  stat(path: string): Promise<unknown>;
+  stat(path: string): Promise<FileEntry | null>;
   uniqueName(folder: string, name: string): Promise<string>;
-  move(from: string, to: string): Promise<unknown>;
-  copy(from: string, to: string): Promise<unknown>;
+  list(folder: string, options?: { hidden?: boolean }): Promise<FileEntry[]>;
+  move(from: string, to: string, watch: CopyWatch): Promise<unknown>;
+  copy(from: string, to: string, watch: CopyWatch): Promise<unknown>;
 }
 
 const desktopFiles: DropFiles = {
@@ -37,14 +41,17 @@ const desktopFiles: DropFiles = {
   // uniqueName's param is over-widened to string | string[] upstream; with
   // a string base it always returns a string.
   uniqueName: async (folder, name) => await uniqueName(folder, name),
-  move: (from, to) => vfsMove(from, to),
-  copy: (from, to) => vfsCopy(from, to),
+  list: (folder, options) => vfsList(folder, options),
+  move: (from, to, { signal, onProgress }) => vfsMove(from, to, { signal }, onProgress),
+  copy: (from, to, { signal, onProgress }) => vfsCopy(from, to, { signal }, onProgress),
 };
 
 /** How a drop lands. */
 export interface DropOptions {
   /** Copy even where the file would move (the drop's Alt key). */
   readonly copy?: boolean;
+  /** Hears of each item once it is in the folder: where, and which it was. */
+  readonly landed?: (path: string, index: number) => Promise<void>;
   /** The filesystem to act on (tests); the desktop's when absent. */
   readonly files?: DropFiles;
 }
@@ -64,13 +71,31 @@ function dirname(path: string) {
   return i <= 0 ? "/" : path.slice(0, i);
 }
 
-// `srcPath` is the absolute path of the source file (whatever was on
-// the DataTransfer). `targetFolderPath` is the destination folder's
-// path. Returns true if the file landed somewhere new.
+/** Copies or moves the items at `paths` into the folder at `target`, with one
+ *  window for all of them. Answers where each is there: null for one that stayed
+ *  where it was. Stopped by the user, it leaves out the rest. */
 export async function dropOnFolder(
+  paths: readonly string[],
+  target: string,
+  options: DropOptions = {},
+): Promise<(string | null)[]> {
+  const landed: (string | null)[] = paths.map(() => null);
+  await showWork(options.files ?? desktopFiles, paths, async (work) => {
+    for (const [index, path] of paths.entries()) {
+      if (work.signal.aborted) return;
+      const at = await dropOne(path, target, options, work);
+      landed[index] = at;
+      if (at) await options.landed?.(at, index);
+    }
+  });
+  return landed;
+}
+
+async function dropOne(
   srcPath: string,
   targetFolderPath: string,
-  options: DropOptions = {},
+  options: DropOptions,
+  work: FileWork,
 ): Promise<string | null> {
   const files = options.files ?? desktopFiles;
   if (!srcPath || !targetFolderPath) return null;
@@ -97,23 +122,22 @@ export async function dropOnFolder(
   }
   const copy = async () => {
     try {
-      await showWork({ title: "Copy", message: `Copying “${name}”…` }, () =>
-        files.copy(srcPath, dst),
-      );
+      await files.copy(srcPath, dst, work.begin(srcPath, "Copying Files"));
       if (finalName !== name) notify(`Copied as “${finalName}”.`);
       return dst;
     } catch (copyErr) {
+      if (isStopped(copyErr, work.signal)) return null;
       notify(`Couldn’t copy “${name}”: ${describe(copyErr)}`, { timeout: 0 });
       return null;
     }
   };
   if (options.copy) return copy();
   try {
-    // (To another disk it is a copy as well.)
-    await showWork({ title: "Move", message: `Moving “${name}”…` }, () => files.move(srcPath, dst));
+    await files.move(srcPath, dst, work.begin(srcPath, "Moving Files"));
     if (finalName !== name) notify(`Renamed to “${finalName}”.`);
     return dst;
   } catch (err) {
+    if (isStopped(err, work.signal)) return null;
     const code = (err as { code?: string } | null)?.code;
     if (err && (code === "EXDEV" || code === "EROFS")) return copy();
     notify(`Couldn’t move “${name}”: ${describe(err)}`, { timeout: 0 });

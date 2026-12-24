@@ -146,6 +146,9 @@ export interface WindowFrameOptions {
   readonly noTitlebar?: boolean;
   readonly dragAnywhere?: boolean;
   readonly noActivate?: boolean;
+  /** It comes in front without the keyboard, which it gets once the user goes
+   *  to it. */
+  readonly opensInactive?: boolean;
   readonly noTaskButton?: boolean;
   readonly utility?: boolean;
   readonly compact?: boolean;

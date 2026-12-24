@@ -3,6 +3,7 @@
 // piece that could not be kept, where every program hears it: Linux drops the
 // errors of a close.
 
+import type { CopySteps } from "../../../platform/copy-steps.ts";
 import { YoreError } from "../../../std/errors.ts";
 import { byteLengthOf, type FileWriter, type LiveWriterRegistry } from "./open-write.ts";
 
@@ -58,6 +59,26 @@ export function statedSize(size: unknown, path: string): number {
 
 export const closeSource = (source: PieceSource): Promise<void> =>
   source instanceof Blob ? Promise.resolve() : source.close();
+
+/** A file that is read for a copy: it says what is read of it, and is read no
+ *  further once the copy is to stop. */
+export function watchedSource(source: PieceSource, steps: CopySteps): PieceSource {
+  if (!steps.isWatched) return source;
+  const read = async (at: number, count: number) =>
+    source instanceof Blob
+      ? new Uint8Array(await source.slice(at, at + count).arrayBuffer())
+      : source.read(at, count);
+  return {
+    size: source.size,
+    read: async (at, count) => {
+      steps.goOn();
+      const bytes = await read(at, count);
+      steps.copied(bytes.length);
+      return bytes;
+    },
+    close: () => closeSource(source),
+  };
+}
 
 /** The first `size` bytes of a file. */
 const startOf = (source: PieceSource, size: number): PieceSource =>

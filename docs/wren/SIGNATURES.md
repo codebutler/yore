@@ -8877,8 +8877,11 @@ Reads and writes files on the desktop's filesystem, the same one Filer shows.
 - `static rename(_,_)` → `system/files.Files.rename` — `rename(srcPath as String, dstPath as String) as FileEntry`. Renames (or moves, within one volume) the item at srcPath to dstPath; returns it.
 - `static rename(_,_,_)` → `system/files.Files.rename` — `rename(srcPath as String, dstPath as String, opts as MoveOptions) as FileEntry`. Renames (or moves, within one volume) the item at srcPath to dstPath; returns it.
 - `static copy(_,_)` → `system/files.Files.copy` — `copy(srcPath as String, dstPath as String) as FileEntry`. Copies the file or directory at srcPath to dstPath (across volumes too) and returns the copy.
+- `static copy(_,_,_)` → `system/files.Files.copy` — `copy(srcPath as String, dstPath as String, opts as CopyOptions) as FileEntry`. Copies the file or directory at srcPath to dstPath (across volumes too) and returns the copy.
+- `static copy(_,_,_,_)` → `system/files.Files.copy` — `copy(srcPath as String, dstPath as String, opts as CopyOptions, onProgress as Fn(CopyProgress)) as FileEntry`. Copies the file or directory at srcPath to dstPath (across volumes too) and returns the copy.
 - `static move(_,_)` → `system/files.Files.move` — `move(srcPath as String, dstPath as String) as FileEntry`. Moves the item at srcPath to dstPath within one volume; returns it.
 - `static move(_,_,_)` → `system/files.Files.move` — `move(srcPath as String, dstPath as String, opts as MoveOptions) as FileEntry`. Moves the item at srcPath to dstPath within one volume; returns it.
+- `static move(_,_,_,_)` → `system/files.Files.move` — `move(srcPath as String, dstPath as String, opts as MoveOptions, onProgress as Fn(CopyProgress)) as FileEntry`. Moves the item at srcPath to dstPath within one volume; returns it.
 - `static readBlob(_)` → `system/files.Files.readBlob` — `readBlob(path as String) as Bytes`. The raw bytes of the file at path, as a String of bytes, however the file stores them.
 - `static size(_)` → `system/files.Files.size` — `size(path as String) as Num`. How many bytes the file at path holds, however the file stores them.
 - `static readText(_)` → `system/files.Files.readText` — `readText(path as String) as String`. The text of the file at path (a note, a `.txt`, a `.wren` script), decoded as UTF-8.
@@ -8998,6 +9001,13 @@ A file being written piece by piece: Files.openWrite made it.
 - `flush()` → `system/files.FileWriter.flush` — `flush()`. Persist buffered mutations, if any.
 - `close()` → `system/files.FileWriter.close` — `close()`. Finish the writer. Further write/truncate reject.
 - `abort()` → `system/files.FileWriter.abort` — `abort()`. Abandon the writer without deleting the partial file — resume later with `openWrite(path, { append: true })`. Same as close() for durability.
+
+## CopyProgress (value, import "system/files")
+
+How far a copy is.
+
+- `name` — `name as String`. The name of the file it is at.
+- `done` — `done as Num`. How many bytes are copied.
 
 ## FileVersion (value, import "system/files")
 

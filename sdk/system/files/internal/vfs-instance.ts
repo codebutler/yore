@@ -22,6 +22,7 @@ import type {
   CheckpointOptions,
   SessionOptions,
 } from "../../files.ts";
+import { copySteps, type CopySteps, type CopyWatch } from "../../../platform/copy-steps.ts";
 import { isUserReadOnly as userReadOnly } from "./user-write-policy.ts";
 import { withVfsIcon } from "./icons.ts";
 import type { FileRecord, WriteRecord } from "./entries.ts";
@@ -67,6 +68,7 @@ import {
   pour,
   writeThrough,
   writeWhole,
+  watchedSource,
   type PieceSource,
   type PieceWriter,
 } from "./piece-writer.ts";
@@ -901,15 +903,25 @@ export function createVfsInstance(options: VfsInstanceOptions) {
   async function copy(
     srcPath: string,
     dstPath: string,
-    item: ItemOptions = {},
+    { id, ...watch }: ItemOptions & CopyWatch = {},
+  ): Promise<FileEntry> {
+    return copyItem(srcPath, dstPath, id, copySteps(watch));
+  }
+
+  async function copyItem(
+    srcPath: string,
+    dstPath: string,
+    id: string | undefined,
+    steps: CopySteps,
   ): Promise<FileEntry> {
     srcPath = normalize(srcPath);
     dstPath = normalize(dstPath);
+    steps.at(basename(srcPath));
     const rec = await stat(srcPath);
     if (!rec) {
       throw new YoreError(`No such file: ${srcPath}`, "ENOENT");
     }
-    requireItem(item.id, rec, srcPath);
+    requireItem(id, rec, srcPath);
     if (rec.type === "folder") {
       if (srcPath === "/" || dstPath === srcPath || dstPath.startsWith(srcPath + "/"))
         throw new YoreError("Cannot copy a folder into itself", "EINVAL");
@@ -954,6 +966,7 @@ export function createVfsInstance(options: VfsInstanceOptions) {
               throw new YoreError(`Invalid directory child: ${child.path}`, "EINVAL");
             const target = `${destination}/${name}`;
             if (child.type === "folder") {
+              steps.at(name);
               const payload = { ...child };
               for (const key of [
                 "id",
@@ -967,10 +980,10 @@ export function createVfsInstance(options: VfsInstanceOptions) {
                 Reflect.deleteProperty(payload, key);
               await write(target, payload);
               await populate(child.path, target);
-            } else if (width === 1) await copy(child.path, target);
+            } else if (width === 1) await copyItem(child.path, target, undefined, steps);
             else {
               const from = child.path;
-              await schedule(() => copy(from, target));
+              await schedule(() => copyItem(from, target, undefined, steps));
             }
           }
         }
@@ -982,6 +995,7 @@ export function createVfsInstance(options: VfsInstanceOptions) {
         // Nothing is cleaned up while a copy is still writing into the stage.
         while (running.size) await Promise.allSettled(running);
         if (failure) throw failure.error;
+        steps.goOn();
         return await renameById(rootId, {
           name: dstPath.slice(dstPath.lastIndexOf("/") + 1),
           overwrite: false,
@@ -996,7 +1010,7 @@ export function createVfsInstance(options: VfsInstanceOptions) {
         throw error;
       }
     }
-    const poured = await copyInPieces(srcPath, dstPath, rec);
+    const poured = await copyInPieces(srcPath, dstPath, rec, steps);
     if (poured) return poured;
     const payload = copyFields(backendFor(srcPath)?.fs.elsewhere ? await read(srcPath) : rec);
     // Backends that materialize bytes on demand (mounted ISOs, host
@@ -1013,7 +1027,10 @@ export function createVfsInstance(options: VfsInstanceOptions) {
       delete payload.file;
     }
     await fetchForks(payload, srcPath);
-    return write(dstPath, payload);
+    steps.goOn();
+    const entry = await write(dstPath, payload);
+    steps.copied(rec.size ?? 0);
+    return entry;
   }
 
   /** A record without what the dispatcher stamps on it and what is the inode's
@@ -1066,6 +1083,7 @@ export function createVfsInstance(options: VfsInstanceOptions) {
     srcPath: string,
     dstPath: string,
     rec: FileEntry,
+    steps: CopySteps,
   ): Promise<FileEntry | null> {
     if (!rec.type || !BYTE_KINDS.has(rec.type) || (rec.size ?? 0) < PIECE_BYTES / 2) return null;
     const from = backendFor(srcPath);
@@ -1079,7 +1097,7 @@ export function createVfsInstance(options: VfsInstanceOptions) {
     for (const key of ["body", "blob", "blobs", "file"]) Reflect.deleteProperty(payload, key);
     if (typeof payload.mime !== "string") payload.mime = mimeForName(srcPath);
     await fetchForks(payload, srcPath);
-    const source = await openReadSource(srcPath);
+    const source = watchedSource(await openReadSource(srcPath), steps);
     let writer: PieceWriter | null = null;
     let poured = false;
     try {
@@ -1101,7 +1119,7 @@ export function createVfsInstance(options: VfsInstanceOptions) {
         if (!writer) return null;
       }
       poured = true; // which closes it
-      if (!writer) return await copyHere(dstPath, payload, source);
+      if (!writer) return await copyHere(dstPath, payload, source, steps);
     } finally {
       if (!poured) await closeSource(source);
     }
@@ -1116,6 +1134,7 @@ export function createVfsInstance(options: VfsInstanceOptions) {
     dstPath: string,
     payload: FileEntry,
     source: PieceSource,
+    steps: CopySteps,
   ): Promise<FileEntry> {
     const { size } = source;
     const { part: staging, placed, over } = beginCopy(dirname(dstPath), dstPath, size);
@@ -1143,6 +1162,7 @@ export function createVfsInstance(options: VfsInstanceOptions) {
           `Only ${String(made?.size ?? 0)} of ${String(size)} bytes of ${dstPath} arrived`,
           "EIO",
         );
+      steps.goOn();
       if (await stat(dstPath)) {
         // It stays the file it was, with its history.
         const entry = await write(dstPath, { ...payload, blob: await readBlob(staging) });
@@ -1170,9 +1190,11 @@ export function createVfsInstance(options: VfsInstanceOptions) {
   async function move(
     srcPath: string,
     dstPath: string,
-    opts?: MoveOptions,
+    opts?: MoveOptions & CopyWatch,
     was?: SeenPlace,
   ): Promise<FileEntry> {
+    // (It is one step here: nothing to tell of it, and nothing to stop.)
+    opts?.signal?.throwIfAborted();
     srcPath = normalize(srcPath);
     dstPath = normalize(dstPath);
     const srcBackend = writableBackend("move from", srcPath);

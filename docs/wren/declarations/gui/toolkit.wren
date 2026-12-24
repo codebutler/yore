@@ -156,6 +156,7 @@ record WindowFrameOptions {
   noTitlebar as Bool or Null
   dragAnywhere as Bool or Null
   noActivate as Bool or Null
+  opensInactive as Bool or Null
   noTaskButton as Bool or Null
   utility as Bool or Null
   compact as Bool or Null

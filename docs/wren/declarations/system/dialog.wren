@@ -99,6 +99,8 @@ record PickerDialogOptions {
 record ProgressDialogOptions {
   title as String or Null
   message as String or Null
+  oneLine as Bool or Null
+  opensInactive as Bool or Null
   cancelLabel as String or Null
 }
 

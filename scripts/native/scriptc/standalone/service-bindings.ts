@@ -247,6 +247,15 @@ export const SERVICE_BINDINGS: readonly ServiceBinding[] = [
     binding: "shell/platforms/linux-app/services/sharing.ts",
     linuxOnly: true,
   },
+  // Long files, copied by the system (or their server) a piece at a time where
+  // it shows how far they are.
+  ...[`${SERVICES}/workers.ts`, "shell/platforms/linux-app/services/copy-range.ts"].map(
+    (binding): ServiceBinding => ({
+      service: "shell/file-manager/file-operations.ts",
+      binding,
+      linuxOnly: true,
+    }),
+  ),
   // The taskbar's pins, which the icon menu (Filer's) changes.
   {
     service: "shell/taskbar/quick-launch.ts",

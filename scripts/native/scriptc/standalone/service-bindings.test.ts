@@ -108,6 +108,21 @@ test("an app that shows a solid is given the worker that draws it, on Linux", as
   expect(programs).toContain("sdk/platform/renderer/mesh-worker.ts");
 });
 
+test("an app that copies files is given the thread the system copies long ones in, on Linux", async () => {
+  const given = async (linux: boolean) =>
+    named(
+      await reachedBindings(
+        "apps/filer/manifest.ts",
+        packageRows(SERVICE_BINDINGS, { kind: "manifest", bun: true, linux }),
+      ),
+    );
+  const linux = await given(true);
+  for (const binding of ["copy-range.ts", "workers.ts"]) expect(linux).toContain(binding);
+  expect(await given(false)).not.toContain("copy-range.ts");
+  const { programs } = packagedWorkers(["shell/platforms/linux-app/services/copy-range.ts"]);
+  expect(programs).toContain("sdk/platform/native/linux/copy-range-worker.ts");
+});
+
 test("an app that speaks is given speech", async () => {
   const reached = named(await reachedBindings(`${FIXTURES}/speaking-app.ts`, SERVICE_BINDINGS));
   expect(reached).toContain("speech.ts");

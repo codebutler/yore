@@ -27,6 +27,7 @@
 // data URL or Blob as its bytes.
 import { YoreError } from "../../../std/errors.ts";
 import { isInTrash } from "./trash-path.ts";
+import type { CopyWatch } from "../../../platform/copy-steps.ts";
 import { filePanelHost } from "../../../platform/file-panels.ts";
 import {
   REAL_WRITE_TEMP_PREFIX,
@@ -2683,7 +2684,7 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
   function move(
     from: string,
     to: string,
-    opts: MoveOptions = {},
+    opts: MoveOptions & CopyWatch = {},
     ids: MovedIds = {},
   ): Promise<FileEntry> {
     from = normalize(from);
@@ -2695,7 +2696,7 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
   async function moveNow(
     from: string,
     to: string,
-    opts: MoveOptions,
+    opts: MoveOptions & CopyWatch,
     { itemId, parent, begun, asSeen }: MovedIds,
   ): Promise<FileEntry> {
     const folder = dirname(to);
@@ -2716,7 +2717,13 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     const there = await ops.move(
       from,
       to,
-      { overwrite: opts.overwrite === true, acrossVolumes: opts.acrossVolumes === true },
+      {
+        overwrite: opts.overwrite === true,
+        acrossVolumes: opts.acrossVolumes === true,
+        signal: opts.signal,
+        onProgress: opts.onProgress,
+        stoppingMs: opts.stoppingMs,
+      },
       {
         was: { ...own(info), exact: itemId !== undefined },
         into: into && { ...into, exact: Boolean(parent) },
@@ -2819,18 +2826,28 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     }
   }
 
-  async function copy(from: string, to: string, itemId?: string): Promise<FileEntry> {
+  async function copy(
+    from: string,
+    to: string,
+    itemId: string | undefined,
+    watch: CopyWatch,
+  ): Promise<FileEntry> {
     from = normalize(from);
     to = normalize(to);
     const into = ledTo(await ops.stat(dirname(to))) ?? undefined;
     if (await ops.stat(to)) throw new YoreError(`EEXIST: ${to}`, "EEXIST");
     const info = itemId === undefined ? await ops.stat(from) : await documentAt(itemId, from);
     if (!info) throw notFound(from);
-    const { stat: copied } = await ops.copy(from, to, {
-      was: { ...own(info), exact: itemId !== undefined },
-      into,
-      copied: (held) => copyFields(from, to, held),
-    });
+    const { stat: copied } = await ops.copy(
+      from,
+      to,
+      {
+        was: { ...own(info), exact: itemId !== undefined },
+        into,
+        copied: (held) => copyFields(from, to, held),
+      },
+      watch,
+    );
     track(idFor(copied, to), to, copied);
     const entry = await entryFor(to, copied);
     notify(to, { id: entry.id });
@@ -3358,14 +3375,14 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     mkdir: (path: string, opts?: MkdirOptions) =>
       inOrder(order, [normalize(path)], () => mkdir(path, opts)),
     patch,
-    move: (from: string, to: string, opts?: MoveOptions) =>
+    move: (from: string, to: string, opts?: MoveOptions & CopyWatch) =>
       inOrder(order, [normalize(from), normalize(to)], () => move(from, to, opts)),
     rename: (from: string, to: string, opts?: MoveOptions) =>
       inOrder(order, [normalize(from), normalize(to)], () => move(from, to, opts)),
     remove: (path: string, { id }: ItemOptions = {}) =>
       inOrder(order, [normalize(path)], () => remove(path, id)),
-    copy: (from: string, to: string, { id }: ItemOptions = {}) =>
-      inOrder(order, [normalize(from), normalize(to)], () => copy(from, to, id)),
+    copy: (from: string, to: string, { id, ...watch }: ItemOptions & CopyWatch = {}) =>
+      inOrder(order, [normalize(from), normalize(to)], () => copy(from, to, id, watch)),
     mkAlias: (path: string, target: string, extra?: object) =>
       inOrder(order, [normalize(path)], () => mkAlias(path, target, extra)),
     resolveAlias,

@@ -1204,7 +1204,7 @@ export function createFolderView(opts: {
         into: targetPath,
         accepts: (paths) => paths.every((path) => path !== entry.path),
         onDrop: async (srcPaths, point) => {
-          for (const sp of srcPaths) await dropOnFolder(sp, targetPath, dropKeys(point));
+          await dropOnFolder(srcPaths, targetPath, dropKeys(point));
         },
         onExternalDropError: (error) =>
           notify(
@@ -1233,7 +1233,7 @@ export function createFolderView(opts: {
     widgetKernel(widget).fileDropTarget({
       into: targetPath,
       onDrop: async (paths, point) => {
-        for (const path of paths) await dropOnFolder(path, targetPath, dropKeys(point));
+        await dropOnFolder(paths, targetPath, dropKeys(point));
       },
       onExternalDropError: (error) =>
         notify(
@@ -1595,7 +1595,7 @@ export function createFolderView(opts: {
         into: entry.path,
         accepts: (paths) => paths.every((path) => path !== entry.path),
         onDrop: async (paths, point) => {
-          for (const path of paths) await dropOnFolder(path, entry.path, dropKeys(point));
+          await dropOnFolder(paths, entry.path, dropKeys(point));
         },
         onExternalDropError: (error) =>
           notify(

@@ -209,25 +209,20 @@ function createDesktop(services: DesktopBackgroundServices) {
         slotSize: { width: COL_W, height: ROW_H },
         onFocusGained: deactivateAllWindows,
         onDesktopDrop: async (paths, point) => {
-          for (let index = 0; index < paths.length; index += 1) {
-            const source = paths[index];
-            if (source === undefined)
-              throw new RangeError(`Desktop drop path ${String(index)} is missing`);
-            const landed = await dropOnFolder(source, folder("desktop"), dropKeys(point));
-            if (landed) {
-              const area = iconArea();
-              const position = snapToCell(
-                {
-                  x: area.right - point.x - ICON_W / 2,
-                  y: point.y - ICON_H / 2 + index * ROW_H - area.top,
-                },
-                area,
-              );
-              await vfsPatch(landed, savedPosition(position, area)).catch((error: unknown) =>
-                console.warn("[desktop] drop position patch failed:", error),
-              );
-            }
-          }
+          const landed = async (path: string, index: number) => {
+            const area = iconArea();
+            const position = snapToCell(
+              {
+                x: area.right - point.x - ICON_W / 2,
+                y: point.y - ICON_H / 2 + index * ROW_H - area.top,
+              },
+              area,
+            );
+            await vfsPatch(path, savedPosition(position, area)).catch((error: unknown) =>
+              console.warn("[desktop] drop position patch failed:", error),
+            );
+          };
+          await dropOnFolder(paths, folder("desktop"), { ...dropKeys(point), landed });
         },
         onExternalDrop: async (files, point) => {
           const paths = await importExternalDropFilesInto(files, folder("desktop"));
@@ -581,11 +576,9 @@ function createDesktop(services: DesktopBackgroundServices) {
             : undefined,
           onDrop: spec.folderDropPath
             ? async (paths, point) => {
-                for (const path of paths) {
-                  if (!spec.folderDropPath)
-                    throw new Error(`Desktop icon ${spec.id} lost its folder drop target`);
-                  await dropOnFolder(path, spec.folderDropPath, dropKeys(point));
-                }
+                if (!spec.folderDropPath)
+                  throw new Error(`Desktop icon ${spec.id} lost its folder drop target`);
+                await dropOnFolder(paths, spec.folderDropPath, dropKeys(point));
               }
             : spec.onAcceptDrop
               ? async (paths) => {

@@ -8,6 +8,7 @@ import { FileChange } from "./FileChange.ts";
 import { FileWatch } from "./FileWatch.ts";
 import { FileEntry } from "./FileEntry.ts";
 import { FileWriter } from "./FileWriter.ts";
+import { CopyProgress } from "./CopyProgress.ts";
 import { FileVersion } from "./FileVersion.ts";
 import { FileVersionRecord } from "./FileVersionRecord.ts";
 import { FileSessionInfo } from "./FileSessionInfo.ts";
@@ -22,6 +23,7 @@ export {
   FileWatch,
   FileEntry,
   FileWriter,
+  CopyProgress,
   FileVersion,
   FileVersionRecord,
   FileSessionInfo,
@@ -31,7 +33,7 @@ export {
   SessionParticipant,
 };
 
-/** `import "system/files" for Files, MountInfo, FileChange, FileWatch, FileEntry, FileWriter, FileVersion, FileVersionRecord, FileSessionInfo, FileSession, FileIcon, StoredRecord, SessionParticipant` */
+/** `import "system/files" for Files, MountInfo, FileChange, FileWatch, FileEntry, FileWriter, CopyProgress, FileVersion, FileVersionRecord, FileSessionInfo, FileSession, FileIcon, StoredRecord, SessionParticipant` */
 export const MODULE = {
   path: "system/files",
   file: "sdk/system/files.ts",
@@ -42,6 +44,7 @@ export const MODULE = {
     FileWatch,
     FileEntry,
     FileWriter,
+    CopyProgress,
     FileVersion,
     FileVersionRecord,
     FileSessionInfo,

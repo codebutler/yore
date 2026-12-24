@@ -7,6 +7,10 @@ record CheckpointOptions {
   label as String or Null
 }
 
+record CopyOptions {
+  id as String or Null
+}
+
 record FileBase {
   modifiedAt as Num or Null
   size as Num or Null
@@ -189,11 +193,22 @@ class Files {
   // and returns the copy.
   static copy(srcPath as String, dstPath as String) as FileEntry
 
+  // Copies the file or directory at srcPath to dstPath (across volumes too)
+  // and returns the copy.
+  static copy(srcPath as String, dstPath as String, opts as CopyOptions) as FileEntry
+
+  // Copies the file or directory at srcPath to dstPath (across volumes too)
+  // and returns the copy.
+  static copy(srcPath as String, dstPath as String, opts as CopyOptions, onProgress as Fn(CopyProgress)) as FileEntry
+
   // Moves the item at srcPath to dstPath within one volume; returns it.
   static move(srcPath as String, dstPath as String) as FileEntry
 
   // Moves the item at srcPath to dstPath within one volume; returns it.
   static move(srcPath as String, dstPath as String, opts as MoveOptions) as FileEntry
+
+  // Moves the item at srcPath to dstPath within one volume; returns it.
+  static move(srcPath as String, dstPath as String, opts as MoveOptions, onProgress as Fn(CopyProgress)) as FileEntry
 
   // The raw bytes of the file at path, as a String of bytes, however the file
   // stores them.
@@ -524,6 +539,15 @@ class FileWriter {
   // Abandon the writer without deleting the partial file — resume later with
   // `openWrite(path, { append: true })`. Same as close() for durability.
   abort()
+}
+
+// How far a copy is.
+class CopyProgress {
+  // The name of the file it is at.
+  name as String
+
+  // How many bytes are copied.
+  done as Num
 }
 
 // One saved version of a file: its number, when it was saved, and its size.

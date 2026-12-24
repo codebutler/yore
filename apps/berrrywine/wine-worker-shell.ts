@@ -1000,7 +1000,18 @@ export function createWineWorkerDriver(
 
   // ── Exit / failure ────────────────────────────────────────────────────────
 
+  // A program is told that a save failed, and may not say so; one that left the
+  // file open is gone before the last try.
+  function tellUnsaved(paths: string[]): void {
+    if (!paths.length) return;
+    void alertDialog(
+      `${exeName} has ended, and its last changes to these files could not be saved:\n\n${paths.join("\n")}`,
+      { title: "Berrrywine" },
+    );
+  }
+
   function onExited(m: ExitedMessage): void {
+    tellUnsaved(m.unsaved);
     if (tornDown) {
       // Guest exit flushes live files before reporting itself, just like
       // shutdown-done. Its UI windows may already have been retired.
@@ -1336,6 +1347,7 @@ export function createWineWorkerDriver(
         break;
       case "shutdown-done":
         // Graceful shutdown completed (mirror flushed) — skip the grace timer.
+        tellUnsaved(m.unsaved);
         finishShutdown();
         break;
     }

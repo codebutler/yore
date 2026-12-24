@@ -1,448 +1,38 @@
 import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
-// Write-through adapter tests (#660). A faithful mini-VirtualFS (the vendored
-// vendor/berrry-wine/lib/filesystem.js method semantics, trimmed to what the
-// wrapper drives) + a recording client that keeps an in-memory rel→bytes store,
-// so we can assert exactly what lands on the Yore side.
+// Live-drive adapter tests (#660): the engine's own VirtualFS over desktops in
+// memory, to see what lands on the desktop and what is taken from it.
 
 import { test, expect } from "bun:test";
 import { createRequire } from "node:module";
-import {
-  wrapVfsWriteThrough,
-  wrapLiveFs,
-  type LiveGuestFs,
-  type WriteThroughClient,
-  type HostFsClient,
-} from "./live-fs.ts";
+import { wrapLiveFs, type LiveGuestFs, type DriveClient } from "./live-fs.ts";
 
-// ── Faithful mini VirtualFS ──────────────────────────────────────────────────
-function makeVfs(): LiveGuestFs {
-  const files = new Map<string, { data: Uint8Array; attrs: number }>();
-  const dirs = new Set<string>(["c:", "c:\\"]);
-  const handles = new Map<number, { path: string; pos: number; closed?: boolean }>();
-  let nextH = 0xf0000001;
+// ── The guest's files ────────────────────────────────────────────────────────
+// The real vendored VirtualFS, so the hooks are checked against the methods the
+// engine actually calls (a fake reproduces only what its author knew about).
+const READ_WRITE = 0xc0000000; // GENERIC_READ | GENERIC_WRITE
 
-  const norm = (p: string): string => {
-    let n = p.toLowerCase().replace(/\//g, "\\");
-    const parts = n.split("\\");
-    const out: string[] = [];
-    for (let i = 0; i < parts.length; i++) {
-      const part = parts[i];
-      if (part === "" && i > 0) continue;
-      if (part === ".") continue;
-      if (part === ".." && out.length > 1) {
-        out.pop();
-        continue;
-      }
-      out.push(part);
-    }
-    n = out.join("\\");
-    if (n.length > 3 && n.endsWith("\\")) n = n.slice(0, -1);
-    return n;
-  };
-  const parentDir = (p: string): string => {
-    const s = p.length > 3 && p.endsWith("\\") ? p.slice(0, -1) : p;
-    const idx = s.lastIndexOf("\\");
-    if (idx <= 2) return s.slice(0, 3);
-    return s.slice(0, idx);
-  };
-
-  const fileName = (p: string): string => {
-    const s = p.length > 3 && p.endsWith("\\") ? p.slice(0, -1) : p;
-    const idx = s.lastIndexOf("\\");
-    return idx >= 0 ? s.slice(idx + 1) : s;
-  };
-
-  const vfs = {
-    files,
-    dirs,
-    handles,
-    _normPath: norm,
-    _resolvePath: norm, // tests pass absolute c:\ / z:\ paths already
-    _parentDir: parentDir,
-    _fileName: fileName,
-    // Vendored VirtualFS parity (the read path the Z:\ drive drives).
-    getFileAttributes(path: string): number {
-      const n = norm(path);
-      if (dirs.has(n)) return 0x10;
-      const e = files.get(n);
-      return e ? e.attrs || 0x80 : 0xffffffff;
-    },
-    findFirstFile(pattern: string): { handle: number; entry: unknown } {
-      const n = norm(pattern);
-      const dir = parentDir(n);
-      const pat = fileName(n);
-      const rx = new RegExp(
-        "^" + pat.replace(/\./g, "\\.").replace(/\*/g, ".*").replace(/\?/g, ".") + "$",
-        "i",
-      );
-      const results: Array<{ name: string; size: number; attrs: number }> = [];
-      for (const [p, e] of files) {
-        if (parentDir(p) === dir && rx.test(fileName(p))) {
-          results.push({ name: fileName(p), size: e.data.length, attrs: e.attrs || 0x80 });
-        }
-      }
-      for (const d of dirs) {
-        if (parentDir(d) === dir && d !== dir && rx.test(fileName(d))) {
-          results.push({ name: fileName(d), size: 0, attrs: 0x10 });
-        }
-      }
-      return results.length ? { handle: 1, entry: results[0] } : { handle: 0, entry: null };
-    },
-    // VirtualFS.createFile is a thin wrapper over createFileResult, which the
-    // guest's CreateFile import calls directly; the fake keeps that shape so a
-    // wrapper on the wrong one of the two fails here.
-    createFile(path: string, access: number, creation: number): number {
-      return vfs.createFileResult(path, access, creation).handle;
-    },
-    createFileResult(
-      path: string,
-      _access: number,
-      creation: number,
-    ): { handle: number; error: number } {
-      const n = norm(path);
-      const exists = files.has(n);
-      switch (creation) {
-        case 1:
-          if (exists) return { handle: 0, error: 80 };
-          files.set(n, { data: new Uint8Array(0), attrs: 0x80 });
-          break;
-        case 2:
-          files.set(n, { data: new Uint8Array(0), attrs: 0x80 });
-          break;
-        case 3:
-          if (!exists) return { handle: 0, error: 2 };
-          break;
-        case 4:
-          if (!exists) files.set(n, { data: new Uint8Array(0), attrs: 0x80 });
-          break;
-        case 5:
-          if (!exists) return { handle: 0, error: 2 };
-          requiredFixtureValue(
-            files.get(n),
-            "apps/berrrywine/live-fs.test.ts requires files.get(n)",
-          ).data = new Uint8Array(0);
-          break;
-        default:
-          return { handle: 0, error: 87 };
-      }
-      const h = nextH++;
-      handles.set(h, { path: n, pos: 0 });
-      dirs.add(parentDir(n));
-      return { handle: h, error: 0 };
-    },
-    writeFile(handle: number, data: Uint8Array, n: number): { ok: boolean; bytesWritten: number } {
-      const fh = handles.get(handle >>> 0);
-      if (!fh) return { ok: false, bytesWritten: 0 };
-      let entry = files.get(fh.path);
-      if (!entry) {
-        entry = { data: new Uint8Array(0), attrs: 0x80 };
-        files.set(fh.path, entry);
-      }
-      const end = fh.pos + n;
-      if (end > entry.data.length) {
-        const grown = new Uint8Array(end);
-        grown.set(entry.data);
-        entry.data = grown;
-      }
-      entry.data.set(data.subarray(0, n), fh.pos);
-      fh.pos += n;
-      return { ok: true, bytesWritten: n };
-    },
-    closeHandle(handle: number): boolean {
-      const fh = handles.get(handle >>> 0);
-      if (fh) fh.closed = true;
-      return true;
-    },
-    deleteFile(path: string): boolean {
-      return files.delete(norm(path));
-    },
-    moveFile(src: string, dst: string): boolean {
-      const entry = files.get(norm(src));
-      if (!entry) return false;
-      files.set(norm(dst), entry);
-      files.delete(norm(src));
-      return true;
-    },
-    _shellPathKind(path: string): string {
-      return files.has(norm(path)) ? "file" : dirs.has(norm(path)) ? "dir" : "";
-    },
-    copyFile(src: string, dst: string): boolean {
-      const entry = files.get(norm(src));
-      if (!entry) return false;
-      files.set(norm(dst), { data: new Uint8Array(entry.data), attrs: entry.attrs });
-      return true;
-    },
-    createDirectory(path: string): boolean {
-      const n = norm(path);
-      if (dirs.has(n)) return false;
-      dirs.add(n);
-      return true;
-    },
-    removeDirectory(path: string): boolean {
-      return dirs.delete(norm(path));
-    },
-  };
-  return vfs as unknown as LiveGuestFs;
+function loadVirtualFs(): LiveGuestFs {
+  const mod: unknown = createRequire(import.meta.url)("../../vendor/berrry-wine/lib/filesystem.js");
+  if (typeof mod !== "object" || mod === null || !("VirtualFS" in mod)) {
+    throw new Error("filesystem.js exports no VirtualFS");
+  }
+  const Ctor: unknown = mod.VirtualFS;
+  if (typeof Ctor !== "function") throw new Error("VirtualFS is not a constructor");
+  return new (Ctor as new () => LiveGuestFs)();
 }
 
-// ── Recording client (rel → bytes) ───────────────────────────────────────────
-function makeClient(capacity = 1024): WriteThroughClient & {
-  store: Map<string, Uint8Array>;
-  dirsMade: string[];
-  writeCount: number;
-  truncateCount: number;
-  failWrite?: boolean;
-} {
-  const store = new Map<string, Uint8Array>();
-  const dirsMade: string[] = [];
-  const self = {
-    store,
-    dirsMade,
-    capacity,
-    writeCount: 0,
-    truncateCount: 0,
-    failWrite: false,
-    stat(rel: string) {
-      const b = store.get(rel);
-      if (!b && dirsMade.includes(rel)) return { type: "dir" as const, size: 0 };
-      return b ? { type: "file" as const, size: b.length } : null;
-    },
-    list(rel: string) {
-      return [...store.keys()]
-        .filter((key) => key.startsWith(`${rel}/`))
-        .map((key) => ({ name: key.slice(rel.length + 1), type: "file" as const }));
-    },
-    write(rel: string, offset: number, bytes: Uint8Array) {
-      if (self.failWrite) throw new Error("EIO");
-      self.writeCount++;
-      const existing = store.get(rel) ?? new Uint8Array(0);
-      const out = new Uint8Array(Math.max(existing.length, offset + bytes.length));
-      out.set(existing);
-      out.set(bytes, offset);
-      store.set(rel, out);
-    },
-    truncate(rel: string, size: number) {
-      self.truncateCount++;
-      const existing = store.get(rel) ?? new Uint8Array(0);
-      const out = new Uint8Array(size);
-      out.set(existing.subarray(0, Math.min(existing.length, size)));
-      store.set(rel, out);
-    },
-    remove(rel: string) {
-      store.delete(rel);
-    },
-    mkdir(rel: string) {
-      dirsMade.push(rel);
-    },
-    move(src: string, dst: string) {
-      const b = store.get(src);
-      if (b) {
-        store.set(dst, b);
-        store.delete(src);
-      }
-    },
-  };
-  return self;
-}
-
-// A whole-file create → write → close lands the exact bytes at the rel path.
-test("create + write + close writes through to the client", () => {
-  const vfs = makeVfs();
-  const client = makeClient();
-  wrapVfsWriteThrough(vfs, client);
-
-  const h = vfs.createFile("c:\\save.dat", 0, 2 /* CREATE_ALWAYS */);
-  vfs.writeFile(h, new Uint8Array([1, 2, 3, 4]), 4);
-  vfs.closeHandle(h);
-
-  expect(
-    Array.from(
-      requiredFixtureValue(
-        client.store.get("save.dat"),
-        'create + write + close writes through to the client requires client.store.get("save.dat")',
-      ),
-    ),
-  ).toEqual([1, 2, 3, 4]);
-  expect(client.writeCount).toBe(1); // one write, no spurious truncate
-  expect(client.truncateCount).toBe(0);
-});
-
-// Writes over the per-round capacity are chunked; the reassembled file is exact.
-test("large writes are chunked under capacity", () => {
-  const vfs = makeVfs();
-  const client = makeClient(4); // tiny capacity to force chunking
-  wrapVfsWriteThrough(vfs, client);
-
-  const big = new Uint8Array(10);
-  for (let i = 0; i < 10; i++) big[i] = i + 1;
-  const h = vfs.createFile("c:\\big.bin", 0, 2);
-  vfs.writeFile(h, big, 10);
-  vfs.closeHandle(h);
-
-  expect(
-    Array.from(
-      requiredFixtureValue(
-        client.store.get("big.bin"),
-        'large writes are chunked under capacity requires client.store.get("big.bin")',
-      ),
-    ),
-  ).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
-  expect(client.writeCount).toBe(3); // ceil(10/4)
-});
-
-// A shrinking overwrite truncates so no stale tail survives.
-test("shrinking overwrite truncates the tail", () => {
-  const vfs = makeVfs();
-  const client = makeClient();
-  wrapVfsWriteThrough(vfs, client);
-
-  let h = vfs.createFile("c:\\f.txt", 0, 2);
-  vfs.writeFile(h, new Uint8Array([9, 9, 9, 9, 9, 9]), 6);
-  vfs.closeHandle(h);
-  // Rewrite shorter.
-  h = vfs.createFile("c:\\f.txt", 0, 2 /* CREATE_ALWAYS truncates */);
-  vfs.writeFile(h, new Uint8Array([1, 2]), 2);
-  vfs.closeHandle(h);
-
-  expect(
-    Array.from(
-      requiredFixtureValue(
-        client.store.get("f.txt"),
-        'shrinking overwrite truncates the tail requires client.store.get("f.txt")',
-      ),
-    ),
-  ).toEqual([1, 2]);
-  expect(client.truncateCount).toBe(1);
-});
-
-// Opening an existing file read-only and closing it persists nothing (no
-// version-history spam of unchanged bytes).
-test("OPEN_EXISTING without a write does not persist", () => {
-  const vfs = makeVfs();
-  const client = makeClient();
-  // Seed as if importSiblings put it there (in-memory only).
-  vfs.files.set("c:\\readme.txt", { data: new Uint8Array([7, 7]), attrs: 0x20 });
-  wrapVfsWriteThrough(vfs, client);
-
-  const h = vfs.createFile("c:\\readme.txt", 0, 3 /* OPEN_EXISTING */);
-  vfs.closeHandle(h);
-
-  expect(client.store.has("readme.txt")).toBe(false);
-  expect(client.writeCount).toBe(0);
-});
-
-// delete / move / mkdir / rmdir stream straight through.
-test("delete, move, mkdir, rmdir write through", () => {
-  const vfs = makeVfs();
-  const client = makeClient();
-  wrapVfsWriteThrough(vfs, client);
-
-  const h = vfs.createFile("c:\\a.txt", 0, 2);
-  vfs.writeFile(h, new Uint8Array([1]), 1);
-  vfs.closeHandle(h);
-  expect(client.store.has("a.txt")).toBe(true);
-
-  vfs.moveFile("c:\\a.txt", "c:\\b.txt");
-  expect(client.store.has("a.txt")).toBe(false);
-  expect(
-    Array.from(
-      requiredFixtureValue(
-        client.store.get("b.txt"),
-        'delete, move, mkdir, rmdir write through requires client.store.get("b.txt")',
-      ),
-    ),
-  ).toEqual([1]);
-
-  vfs.deleteFile("c:\\b.txt");
-  expect(client.store.has("b.txt")).toBe(false);
-
-  vfs.createDirectory("c:\\sub");
-  expect(client.dirsMade).toContain("sub");
-  vfs.removeDirectory("c:\\sub");
-  expect(client.store.has("sub")).toBe(false); // remove op ran (no-op on a dir key)
-});
-
-// The win98 system tree + exe alias are excluded — never persisted.
-test("excluded paths (windows tree, exe alias) are not persisted", () => {
-  const vfs = makeVfs();
-  const client = makeClient();
-  wrapVfsWriteThrough(vfs, client);
-
-  let h = vfs.createFile("c:\\windows\\system\\x.ini", 0, 2);
-  vfs.writeFile(h, new Uint8Array([1]), 1);
-  vfs.closeHandle(h);
-  h = vfs.createFile("c:\\app.exe", 0, 2);
-  vfs.writeFile(h, new Uint8Array([2]), 1);
-  vfs.closeHandle(h);
-
-  expect(client.store.size).toBe(0);
-  expect(client.writeCount).toBe(0);
-});
-
-// A file the guest left open (never closed) is persisted by flush().
-test("flush() persists still-open dirty files", () => {
-  const vfs = makeVfs();
-  const client = makeClient();
-  const live = wrapVfsWriteThrough(vfs, client);
-
-  const h = vfs.createFile("c:\\open.log", 0, 2);
-  vfs.writeFile(h, new Uint8Array([5, 5, 5]), 3);
-  // no closeHandle — still dirty
-  expect(client.store.has("open.log")).toBe(false);
-
-  live.flush();
-  expect(
-    Array.from(
-      requiredFixtureValue(
-        client.store.get("open.log"),
-        'flush() persists still-open dirty files requires client.store.get("open.log")',
-      ),
-    ),
-  ).toEqual([5, 5, 5]);
-});
-
-// copyFile persists the destination.
-test("copyFile persists the destination", () => {
-  const vfs = makeVfs();
-  const client = makeClient();
-  wrapVfsWriteThrough(vfs, client);
-
-  vfs.files.set("c:\\src.dat", { data: new Uint8Array([1, 2, 3]), attrs: 0x20 });
-  vfs.copyFile("c:\\src.dat", "c:\\dst.dat");
-  expect(
-    Array.from(
-      requiredFixtureValue(
-        client.store.get("dst.dat"),
-        'copyFile persists the destination requires client.store.get("dst.dat")',
-      ),
-    ),
-  ).toEqual([1, 2, 3]);
-});
-
-// A persist failure is swallowed — the guest op still returns normally.
-test("client errors do not crash the guest op", () => {
-  const vfs = makeVfs();
-  const client = makeClient();
-  client.failWrite = true;
-  wrapVfsWriteThrough(vfs, client);
-
-  const h = vfs.createFile("c:\\x.dat", 0, 2);
-  const r = vfs.writeFile(h, new Uint8Array([1]), 1);
-  expect(r.ok).toBe(true); // in-memory write succeeded
-  expect(() => vfs.closeHandle(h)).not.toThrow(); // flush swallowed the failure
-});
-
-// ── Z:\ (host /Home) live drive ──────────────────────────────────────────────
-// A real-case in-memory VFS behind a HostFsClient, so we can prove case
-// resolution ("Documents" vs the guest's lowercase "documents"), lazy read
-// hydration, and write-through with no exclusions.
-function makeHostClient(capacity = 1024): HostFsClient & {
+// ── The desktop ──────────────────────────────────────────────────────────────
+// Case-sensitive ("Documents" against the guest's "documents"), in memory.
+function makeClient(capacity = 1024): DriveClient & {
   store: Map<string, Uint8Array>;
   dirSet: Set<string>;
   seedFile(rel: string, bytes: Uint8Array): void;
   seedDir(rel: string): void;
   reads: number;
-  broken?: "read" | "write";
+  writeCount: number;
+  truncateCount: number;
+  /** What fails from now on. */
+  broken?: "read" | "write" | "list" | "remove" | undefined;
 } {
   const store = new Map<string, Uint8Array>(); // real-case rel → bytes
   const dirSet = new Set<string>();
@@ -457,7 +47,9 @@ function makeHostClient(capacity = 1024): HostFsClient & {
     dirSet,
     capacity,
     reads: 0,
-    broken: undefined as "read" | "write" | undefined,
+    writeCount: 0,
+    truncateCount: 0,
+    broken: undefined as "read" | "write" | "list" | "remove" | undefined,
     seedFile(rel: string, bytes: Uint8Array) {
       store.set(rel, bytes);
       for (let p = parentOf(rel); p; p = parentOf(p)) dirSet.add(p);
@@ -472,7 +64,9 @@ function makeHostClient(capacity = 1024): HostFsClient & {
       return b ? { type: "file" as const, size: b.length } : null;
     },
     list(rel: string) {
+      if (self.broken === "list") throw new Error("EIO");
       const dir = relOf(rel);
+      if (dir && !dirSet.has(dir)) throw new Error("ENOENT");
       const out: Array<{ name: string; type: "file" | "dir" }> = [];
       for (const f of store.keys())
         if (parentOf(f) === dir) out.push({ name: childName(f, dir), type: "file" });
@@ -488,6 +82,7 @@ function makeHostClient(capacity = 1024): HostFsClient & {
     },
     write(rel: string, offset: number, bytes: Uint8Array) {
       if (self.broken === "write") throw new Error("EROFS");
+      self.writeCount++;
       const r = relOf(rel);
       const existing = store.get(r) ?? new Uint8Array(0);
       const out = new Uint8Array(Math.max(existing.length, offset + bytes.length));
@@ -497,6 +92,7 @@ function makeHostClient(capacity = 1024): HostFsClient & {
       for (let p = parentOf(r); p; p = parentOf(p)) dirSet.add(p);
     },
     truncate(rel: string, size: number) {
+      self.truncateCount++;
       const r = relOf(rel);
       const existing = store.get(r) ?? new Uint8Array(0);
       const out = new Uint8Array(size);
@@ -504,6 +100,7 @@ function makeHostClient(capacity = 1024): HostFsClient & {
       store.set(r, out);
     },
     remove(rel: string) {
+      if (self.broken === "remove") throw new Error("EIO");
       const r = relOf(rel);
       // As the desktop's does: a folder with all that is in it.
       for (const key of store.keys()) if (key.startsWith(`${r}/`)) store.delete(key);
@@ -526,10 +123,199 @@ function makeHostClient(capacity = 1024): HostFsClient & {
   return self;
 }
 
+// A whole-file create → write → close lands the exact bytes at the rel path.
+test("create + write + close writes through to the client", () => {
+  const vfs = loadVirtualFs();
+  const client = makeClient();
+  wrapLiveFs(vfs, { exe: client });
+
+  const h = vfs.createFile("c:\\save.dat", READ_WRITE, 2 /* CREATE_ALWAYS */);
+  vfs.writeFile(h, new Uint8Array([1, 2, 3, 4]), 4);
+  vfs.closeHandle(h);
+
+  expect(
+    Array.from(
+      requiredFixtureValue(
+        client.store.get("save.dat"),
+        'create + write + close writes through to the client requires client.store.get("save.dat")',
+      ),
+    ),
+  ).toEqual([1, 2, 3, 4]);
+  expect(client.writeCount).toBe(1); // one write, no spurious truncate
+  expect(client.truncateCount).toBe(0);
+});
+
+// Writes over the per-round capacity are chunked; the reassembled file is exact.
+test("large writes are chunked under capacity", () => {
+  const vfs = loadVirtualFs();
+  const client = makeClient(4); // tiny capacity to force chunking
+  wrapLiveFs(vfs, { exe: client });
+
+  const big = new Uint8Array(10);
+  for (let i = 0; i < 10; i++) big[i] = i + 1;
+  const h = vfs.createFile("c:\\big.bin", READ_WRITE, 2);
+  vfs.writeFile(h, big, 10);
+  vfs.closeHandle(h);
+
+  expect(
+    Array.from(
+      requiredFixtureValue(
+        client.store.get("big.bin"),
+        'large writes are chunked under capacity requires client.store.get("big.bin")',
+      ),
+    ),
+  ).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+  expect(client.writeCount).toBe(3); // ceil(10/4)
+});
+
+// A shrinking overwrite truncates so no stale tail survives.
+test("shrinking overwrite truncates the tail", () => {
+  const vfs = loadVirtualFs();
+  const client = makeClient();
+  wrapLiveFs(vfs, { exe: client });
+
+  let h = vfs.createFile("c:\\f.txt", READ_WRITE, 2);
+  vfs.writeFile(h, new Uint8Array([9, 9, 9, 9, 9, 9]), 6);
+  vfs.closeHandle(h);
+  // Rewrite shorter.
+  h = vfs.createFile("c:\\f.txt", READ_WRITE, 2 /* CREATE_ALWAYS truncates */);
+  vfs.writeFile(h, new Uint8Array([1, 2]), 2);
+  vfs.closeHandle(h);
+
+  expect(
+    Array.from(
+      requiredFixtureValue(
+        client.store.get("f.txt"),
+        'shrinking overwrite truncates the tail requires client.store.get("f.txt")',
+      ),
+    ),
+  ).toEqual([1, 2]);
+  expect(client.truncateCount).toBe(1);
+});
+
+// Opening an existing file read-only and closing it persists nothing (no
+// version-history spam of unchanged bytes).
+test("OPEN_EXISTING without a write does not persist", () => {
+  const vfs = loadVirtualFs();
+  const client = makeClient();
+  // Seed as if importSiblings put it there (in-memory only).
+  vfs.files.set("c:\\readme.txt", { data: new Uint8Array([7, 7]), attrs: 0x20 });
+  wrapLiveFs(vfs, { exe: client });
+
+  const h = vfs.createFile("c:\\readme.txt", READ_WRITE, 3 /* OPEN_EXISTING */);
+  vfs.closeHandle(h);
+
+  expect(client.store.has("readme.txt")).toBe(false);
+  expect(client.writeCount).toBe(0);
+});
+
+// delete / move / mkdir / rmdir stream straight through.
+test("delete, move, mkdir, rmdir write through", () => {
+  const vfs = loadVirtualFs();
+  const client = makeClient();
+  wrapLiveFs(vfs, { exe: client });
+
+  const h = vfs.createFile("c:\\a.txt", READ_WRITE, 2);
+  vfs.writeFile(h, new Uint8Array([1]), 1);
+  vfs.closeHandle(h);
+  expect(client.store.has("a.txt")).toBe(true);
+
+  vfs.moveFile("c:\\a.txt", "c:\\b.txt");
+  expect(client.store.has("a.txt")).toBe(false);
+  expect(
+    Array.from(
+      requiredFixtureValue(
+        client.store.get("b.txt"),
+        'delete, move, mkdir, rmdir write through requires client.store.get("b.txt")',
+      ),
+    ),
+  ).toEqual([1]);
+
+  vfs.deleteFile("c:\\b.txt");
+  expect(client.store.has("b.txt")).toBe(false);
+
+  vfs.createDirectory("c:\\sub");
+  expect(client.dirSet.has("sub")).toBe(true);
+  vfs.removeDirectory("c:\\sub");
+  expect(client.dirSet.has("sub")).toBe(false);
+});
+
+// The win98 system tree + exe alias are excluded — never persisted.
+test("excluded paths (windows tree, exe alias) are not persisted", () => {
+  const vfs = loadVirtualFs();
+  const client = makeClient();
+  wrapLiveFs(vfs, { exe: client });
+
+  let h = vfs.createFile("c:\\windows\\system\\x.ini", READ_WRITE, 2);
+  vfs.writeFile(h, new Uint8Array([1]), 1);
+  vfs.closeHandle(h);
+  h = vfs.createFile("c:\\app.exe", READ_WRITE, 2);
+  vfs.writeFile(h, new Uint8Array([2]), 1);
+  vfs.closeHandle(h);
+
+  expect(client.store.size).toBe(0);
+  expect(client.writeCount).toBe(0);
+});
+
+// A file the guest left open (never closed) is persisted by flush().
+test("flush() persists still-open dirty files", () => {
+  const vfs = loadVirtualFs();
+  const client = makeClient();
+  const live = wrapLiveFs(vfs, { exe: client });
+
+  const h = vfs.createFile("c:\\open.log", READ_WRITE, 2);
+  vfs.writeFile(h, new Uint8Array([5, 5, 5]), 3);
+  // no closeHandle — still dirty
+  expect(client.store.has("open.log")).toBe(false);
+
+  live.flush();
+  expect(
+    Array.from(
+      requiredFixtureValue(
+        client.store.get("open.log"),
+        'flush() persists still-open dirty files requires client.store.get("open.log")',
+      ),
+    ),
+  ).toEqual([5, 5, 5]);
+});
+
+// copyFile persists the destination.
+test("copyFile persists the destination", () => {
+  const vfs = loadVirtualFs();
+  const client = makeClient();
+  wrapLiveFs(vfs, { exe: client });
+
+  vfs.files.set("c:\\src.dat", { data: new Uint8Array([1, 2, 3]), attrs: 0x20 });
+  vfs.copyFile("c:\\src.dat", "c:\\dst.dat");
+  expect(
+    Array.from(
+      requiredFixtureValue(
+        client.store.get("dst.dat"),
+        'copyFile persists the destination requires client.store.get("dst.dat")',
+      ),
+    ),
+  ).toEqual([1, 2, 3]);
+});
+
+// A persist failure is swallowed — the guest op still returns normally.
+test("client errors do not crash the guest op", () => {
+  const vfs = loadVirtualFs();
+  const client = makeClient();
+  client.broken = "write";
+  wrapLiveFs(vfs, { exe: client });
+
+  const h = vfs.createFile("c:\\x.dat", READ_WRITE, 2);
+  const r = vfs.writeFile(h, new Uint8Array([1]), 1);
+  expect(r.ok).toBe(true); // in-memory write succeeded
+  expect(() => vfs.closeHandle(h)).not.toThrow(); // flush swallowed the failure
+});
+
+// ── Z:\ (host /Home) live drive ──────────────────────────────────────────────
+
 // Enumerating Z:\ lists /Home live and injects its entries into the vendored Map.
 test("Z: findFirstFile hydrates /Home into the guest Map", () => {
-  const vfs = makeVfs();
-  const host = makeHostClient();
+  const vfs = loadVirtualFs();
+  const host = makeClient();
   host.seedDir("Documents");
   host.seedFile("readme.txt", new Uint8Array([1]));
   wrapLiveFs(vfs, { host });
@@ -544,13 +330,13 @@ test("Z: findFirstFile hydrates /Home into the guest Map", () => {
 
 // Opening a Z: file pulls its real bytes in (case-resolved through the client).
 test("Z: OPEN_EXISTING hydrates real bytes with case resolution", () => {
-  const vfs = makeVfs();
-  const host = makeHostClient();
+  const vfs = loadVirtualFs();
+  const host = makeClient();
   host.seedFile("Documents/Report.txt", new Uint8Array([10, 20, 30])); // real case
   wrapLiveFs(vfs, { host });
 
   // Guest opens the lowercase path — resolves to /Home/Documents/Report.txt.
-  const h = vfs.createFile("z:\\documents\\report.txt", 0, 3 /* OPEN_EXISTING */);
+  const h = vfs.createFile("z:\\documents\\report.txt", READ_WRITE, 3 /* OPEN_EXISTING */);
   expect(h).not.toBe(0);
   expect(
     Array.from(
@@ -564,14 +350,14 @@ test("Z: OPEN_EXISTING hydrates real bytes with case resolution", () => {
 
 // A file larger than one SAB round hydrates via a read loop.
 test("Z: large file hydrates via chunked reads", () => {
-  const vfs = makeVfs();
-  const host = makeHostClient(4); // tiny capacity forces multiple reads
+  const vfs = loadVirtualFs();
+  const host = makeClient(4); // tiny capacity forces multiple reads
   const big = new Uint8Array(10);
   for (let i = 0; i < 10; i++) big[i] = i + 1;
   host.seedFile("big.bin", big);
   wrapLiveFs(vfs, { host });
 
-  vfs.createFile("z:\\big.bin", 0, 3);
+  vfs.createFile("z:\\big.bin", READ_WRITE, 3);
   expect(
     Array.from(
       requiredFixtureValue(
@@ -585,8 +371,8 @@ test("Z: large file hydrates via chunked reads", () => {
 
 // getFileAttributes reports live dir/file existence for un-hydrated Z: paths.
 test("Z: getFileAttributes hydrates existence", () => {
-  const vfs = makeVfs();
-  const host = makeHostClient();
+  const vfs = loadVirtualFs();
+  const host = makeClient();
   host.seedDir("Programs");
   host.seedFile("note.txt", new Uint8Array([1]));
   wrapLiveFs(vfs, { host });
@@ -598,14 +384,14 @@ test("Z: getFileAttributes hydrates existence", () => {
 
 // A Z: save persists to /Home under the real parent case, no exclusions.
 test("Z: write-through persists to /Home (real dir case, no exclusions)", () => {
-  const vfs = makeVfs();
-  const host = makeHostClient();
+  const vfs = loadVirtualFs();
+  const host = makeClient();
   host.seedDir("Documents");
   host.seedDir("windows"); // a real /Home/windows folder (created by the user)
   wrapLiveFs(vfs, { host });
 
   // New file in the (real-case) Documents folder.
-  let h = vfs.createFile("z:\\documents\\out.txt", 0, 2 /* CREATE_ALWAYS */);
+  let h = vfs.createFile("z:\\documents\\out.txt", READ_WRITE, 2 /* CREATE_ALWAYS */);
   vfs.writeFile(h, new Uint8Array([7, 8, 9]), 3);
   vfs.closeHandle(h);
   expect(
@@ -619,7 +405,7 @@ test("Z: write-through persists to /Home (real dir case, no exclusions)", () => 
 
   // A "windows"-named path is NOT excluded on Z: (that MIRROR_EXCLUDE filter is
   // C:-only — on the host drive it's an ordinary /Home/windows folder).
-  h = vfs.createFile("z:\\windows\\ok.txt", 0, 2);
+  h = vfs.createFile("z:\\windows\\ok.txt", READ_WRITE, 2);
   vfs.writeFile(h, new Uint8Array([1]), 1);
   vfs.closeHandle(h);
   expect(host.store.has("windows/ok.txt")).toBe(true);
@@ -627,15 +413,15 @@ test("Z: write-through persists to /Home (real dir case, no exclusions)", () => 
 
 // With both drives, C: and Z: route to their own clients independently.
 test("C: and Z: route to separate clients", () => {
-  const vfs = makeVfs();
+  const vfs = loadVirtualFs();
   const exe = makeClient();
-  const host = makeHostClient();
+  const host = makeClient();
   wrapLiveFs(vfs, { exe, host });
 
-  let h = vfs.createFile("c:\\prog.cfg", 0, 2);
+  let h = vfs.createFile("c:\\prog.cfg", READ_WRITE, 2);
   vfs.writeFile(h, new Uint8Array([1]), 1);
   vfs.closeHandle(h);
-  h = vfs.createFile("z:\\host.cfg", 0, 2);
+  h = vfs.createFile("z:\\host.cfg", READ_WRITE, 2);
   vfs.writeFile(h, new Uint8Array([2]), 1);
   vfs.closeHandle(h);
 
@@ -645,23 +431,11 @@ test("C: and Z: route to separate clients", () => {
   expect(host.store.has("prog.cfg")).toBe(false);
 });
 
-// The real vendored VirtualFS, so the hooks are checked against the methods the
-// engine actually calls (a fake reproduces only what its author knew about).
-function loadVirtualFs(): LiveGuestFs {
-  const mod: unknown = createRequire(import.meta.url)("../../vendor/berrry-wine/lib/filesystem.js");
-  if (typeof mod !== "object" || mod === null || !("VirtualFS" in mod)) {
-    throw new Error("filesystem.js exports no VirtualFS");
-  }
-  const Ctor: unknown = mod.VirtualFS;
-  if (typeof Ctor !== "function") throw new Error("VirtualFS is not a constructor");
-  return new (Ctor as new () => LiveGuestFs)();
-}
-
 // Winamp lists Amp's songs through its Open dialog (a stub per file), then the
 // MIDI plug-in opens one with CreateFileA, which reaches createFileResult.
 test("Z: a guest CreateFile open of a listed file reads its real bytes (real VirtualFS)", () => {
   const vfs = loadVirtualFs();
-  const host = makeHostClient();
+  const host = makeClient();
   const midi = new Uint8Array([0x4d, 0x54, 0x68, 0x64, 0, 0, 0, 6]); // "MThd"…
   host.seedFile("Home/Music/Numb.mid", midi);
   wrapLiveFs(vfs, { host });
@@ -683,7 +457,7 @@ test("Z: a guest CreateFile open of a listed file reads its real bytes (real Vir
 // and the VirtualFS's driveTypes; a Z: known only as a directory is invisible.
 test("Z: is a fixed drive Win32 programs enumerate (real VirtualFS)", () => {
   const vfs = loadVirtualFs();
-  wrapLiveFs(vfs, { host: makeHostClient() });
+  wrapLiveFs(vfs, { host: makeClient() });
   expect(vfs.driveTypes?.get("z")).toBe(3);
 });
 
@@ -692,11 +466,16 @@ test("Z: is a fixed drive Win32 programs enumerate (real VirtualFS)", () => {
 
 const PHOTO = new Uint8Array([1, 2, 3, 4, 5, 6, 7]);
 
-function liveDrives() {
+type TestClient = ReturnType<typeof makeClient>;
+
+/** Both drives, with a photo on Z:. `seed` puts there what is on the desktop
+ *  from the start; it can also come later, as from another program. */
+function liveDrives(seed?: (desktop: { exe: TestClient; host: TestClient }) => void) {
   const vfs = loadVirtualFs();
   const exe = makeClient();
-  const host = makeHostClient(3);
+  const host = makeClient(3);
   host.seedFile("Home/Pictures/Photo.bmp", PHOTO);
+  seed?.({ exe, host });
   wrapLiveFs(vfs, { exe, host });
   vfs.findFirstFile("z:\\home\\pictures\\*"); // a dialog's listing: names, no bytes
   return { vfs, exe, host };
@@ -749,7 +528,7 @@ test("a file that cannot be read is neither opened, copied nor moved", () => {
 test("a file that cannot be written at its new place stays where it is", () => {
   const { vfs, exe, host } = liveDrives();
   const photo = "Z:\\Home\\Pictures\\Photo.bmp";
-  exe.failWrite = true;
+  exe.broken = "write";
   expect(vfs.moveFile(photo, "C:\\photo.bmp")).toBe(false);
   expect(vfs.copyFile(photo, "C:\\photo.bmp", 0)).toBe(false);
   expect(vfs.files.has("c:\\photo.bmp")).toBe(false);
@@ -765,9 +544,10 @@ test("a file moved to a folder that is not kept stays on the desktop", () => {
 });
 
 test("a name is taken when the desktop has it, known to the guest or not", () => {
-  const { vfs, exe, host } = liveDrives();
-  exe.store.set("late.txt", PHOTO); // put there since the program started
-  host.seedFile("Home/Documents/Late.txt", PHOTO); // in a folder never listed
+  const { vfs, host } = liveDrives((desktop) => {
+    desktop.exe.seedFile("late.txt", PHOTO); // and not given to the guest
+    desktop.host.seedFile("Home/Documents/Late.txt", PHOTO); // in a folder never listed
+  });
   for (const late of ["C:\\late.txt", "Z:\\Home\\Documents\\Late.txt"]) {
     expect(vfs.createFileResult(late, 0x40000000, 1)).toEqual({ handle: 0, error: 80 });
     expect(vfs.copyFile("Z:\\Home\\Pictures\\Photo.bmp", late, 1)).toBe(false);
@@ -782,7 +562,7 @@ test("a folder is not deleted as a file, nor while something is in it", () => {
   expect(host.store.get("Home/Pictures/Photo.bmp")).toEqual(PHOTO);
 
   vfs.createDirectory("C:\\data");
-  exe.store.set("data/late.txt", PHOTO); // the guest does not know of it
+  exe.seedFile("data/late.txt", PHOTO); // the guest does not know of it
   expect(vfs.removeDirectory("C:\\data")).toBe(false);
   expect(exe.store.has("data/late.txt")).toBe(true);
 
@@ -803,15 +583,176 @@ test("a file is read to its end, whatever size was noted down", () => {
 });
 
 test("what could not be written is tried again at the end", () => {
-  const vfs = makeVfs();
+  const vfs = loadVirtualFs();
   const client = makeClient();
-  const live = wrapVfsWriteThrough(vfs, client);
-  client.failWrite = true;
-  const h = vfs.createFile("c:\\x.dat", 0, 2);
+  const live = wrapLiveFs(vfs, { exe: client });
+  client.broken = "write";
+  const h = vfs.createFile("c:\\x.dat", 0x40000000, 2);
   vfs.writeFile(h, PHOTO, PHOTO.length);
-  vfs.closeHandle(h);
+  expect(vfs.flushFileBuffers(h)).toBe(29); // the program hears of it
+  expect(vfs.closeHandle(h)).toBe(false);
   expect(client.store.has("x.dat")).toBe(false);
-  client.failWrite = false;
-  live.flush();
+  expect(live.flush()).toEqual(["c:\\x.dat"]); // and the user, at the end
+  client.broken = undefined;
+  expect(live.flush()).toEqual([]);
   expect(client.store.get("x.dat")).toEqual(PHOTO);
+});
+
+const MOVE = 1;
+const COPY = 2;
+const DELETE = 3;
+const RENAME = 4;
+
+/** The files of a drive, by the names a guest would use. */
+const filesOf = (client: { store: Map<string, Uint8Array> }): string[] =>
+  Array.from(client.store.keys(), (rel) => rel.toLowerCase()).sort();
+
+test("a folder the shell moves to the other drive arrives there whole", () => {
+  const { vfs, exe, host } = liveDrives();
+  exe.seedFile("data/sub/deep.txt", PHOTO); // neither is known to the guest
+  exe.seedDir("data/empty");
+  expect(vfs.shellFileOperation(MOVE, ["C:\\data"], ["Z:\\Home\\data"], 0)).toBe(0);
+  expect(host.store.get("Home/data/sub/deep.txt")).toEqual(PHOTO);
+  expect(host.dirSet.has("Home/data/empty")).toBe(true);
+  expect(exe.store.size).toBe(0);
+  expect(exe.dirSet.size).toBe(0);
+
+  expect(vfs.shellFileOperation(MOVE, ["Z:\\Home\\data"], ["C:\\back"], 0)).toBe(0);
+  expect(exe.store.get("back/sub/deep.txt")).toEqual(PHOTO);
+  expect(filesOf(host)).toEqual(["home/pictures/photo.bmp"]);
+});
+
+test("a folder the shell renames keeps what is in it", () => {
+  const { vfs, host } = liveDrives();
+  host.seedFile("Home/Pictures/2024/Lake.bmp", PHOTO); // in a folder never listed
+  const renamed = vfs.shellFileOperation(RENAME, ["Z:\\Home\\Pictures"], ["Z:\\Home\\Old"], 0);
+  expect(renamed).toBe(0);
+  expect(filesOf(host)).toEqual(["home/old/2024/lake.bmp", "home/old/photo.bmp"]);
+  expect(host.dirSet.has("Home/Pictures")).toBe(false);
+});
+
+test("the shell copies what the guest has not listed", () => {
+  const { vfs, exe } = liveDrives((desktop) => {
+    desktop.host.seedFile("Home/Pictures/2024/Lake.bmp", PHOTO);
+    desktop.host.seedFile("Home/Songs/One.mid", PHOTO);
+    desktop.exe.seedDir("songs");
+  });
+  expect(vfs.shellFileOperation(COPY, ["Z:\\Home\\Pictures"], ["C:\\pics"], 0)).toBe(0);
+  expect(exe.store.get("pics/2024/lake.bmp")).toEqual(PHOTO);
+
+  expect(vfs.shellFileOperation(COPY, ["Z:\\Home\\Songs\\*.mid"], ["C:\\songs"], 0)).toBe(0);
+  expect(exe.store.get("songs/one.mid")).toEqual(PHOTO);
+});
+
+for (const broken of ["list", "read", "write"] as const) {
+  test(`the shell takes nothing away when the desktop cannot ${broken}`, () => {
+    const { vfs, exe, host } = liveDrives();
+    (broken === "write" ? exe : host).broken = broken;
+    expect(vfs.shellFileOperation(MOVE, ["Z:\\Home\\Pictures"], ["C:\\pics"], 0)).not.toBe(0);
+    expect(host.store.get("Home/Pictures/Photo.bmp")).toEqual(PHOTO);
+  });
+}
+
+test("a folder the shell deletes goes, unless the desktop refuses", () => {
+  const { vfs, host } = liveDrives();
+  host.broken = "remove";
+  expect(vfs.shellFileOperation(DELETE, ["Z:\\Home\\Pictures"], [], 0)).not.toBe(0);
+  host.broken = undefined;
+  expect(vfs.shellFileOperation(DELETE, ["Z:\\Home\\Pictures"], [], 0)).toBe(0);
+  expect(host.store.size).toBe(0);
+  expect(host.dirSet.has("Home/Pictures")).toBe(false);
+});
+
+test("OPEN_ALWAYS empties no file the guest was not given", () => {
+  const { vfs, exe, host } = liveDrives((desktop) => {
+    desktop.exe.seedFile("Saves/Slot1.dat", PHOTO);
+    desktop.host.seedFile("Home/Documents/List.txt", PHOTO); // in a folder never listed
+  });
+  const opened: Array<[string, () => Uint8Array | undefined]> = [
+    ["C:\\saves\\slot1.dat", () => exe.store.get("Saves/Slot1.dat")],
+    ["Z:\\Home\\Documents\\List.txt", () => host.store.get("Home/Documents/List.txt")],
+  ];
+  for (const [path, onDesktop] of opened) {
+    const { handle } = vfs.createFileResult(path, READ_WRITE, 4);
+    expect(handle).not.toBe(0);
+    vfs.writeFile(handle, new Uint8Array([8]), 1);
+    expect(vfs.closeHandle(handle)).toBe(true);
+    expect(onDesktop()).toEqual(new Uint8Array([8, ...PHOTO.subarray(1)]));
+  }
+});
+
+test("OPEN_ALWAYS is refused where the file cannot be read, or looked for", () => {
+  for (const broken of ["read", "list"] as const) {
+    const { vfs, exe, host } = liveDrives((desktop) => {
+      desktop.exe.seedFile("data/late.txt", PHOTO);
+      desktop.host.seedFile("Home/Documents/List.txt", PHOTO);
+    });
+    exe.broken = host.broken = broken;
+    for (const path of ["C:\\data\\late.txt", "Z:\\Home\\Documents\\List.txt"])
+      expect(vfs.createFileResult(path, READ_WRITE, 4)).toEqual({ handle: 0, error: 30 });
+  }
+});
+
+test("C: a file moves as the desktop has it now", () => {
+  const { vfs, exe, host } = liveDrives();
+  vfs.files.set("c:\\notes.txt", { data: new Uint8Array([1]), attrs: 0x20 }); // from the start
+  exe.seedFile("notes.txt", PHOTO); // edited since
+  expect(vfs.moveFile("C:\\notes.txt", "Z:\\Home\\notes.txt")).toBe(true);
+  expect(host.store.get("Home/notes.txt")).toEqual(PHOTO);
+  expect(exe.store.has("notes.txt")).toBe(false);
+});
+
+test("a file moved while it is open is written at its new place", () => {
+  const { vfs, exe, host } = liveDrives();
+  const photo = "Z:\\Home\\Pictures\\Photo.bmp";
+  const { handle } = vfs.createFileResult(photo, READ_WRITE, 3);
+  expect(vfs.moveFile(photo, "C:\\photo.bmp")).toBe(true);
+  vfs.writeFile(handle, new Uint8Array([8]), 1);
+  expect(vfs.closeHandle(handle)).toBe(true);
+  expect(exe.store.get("photo.bmp")).toEqual(new Uint8Array([8, ...PHOTO.subarray(1)]));
+  expect(filesOf(host)).toEqual([]);
+});
+
+test("a file that is written over keeps its place on the desktop", () => {
+  const { vfs, host } = liveDrives((desktop) => {
+    desktop.host.seedFile("Home/Pictures/Lake.bmp", new Uint8Array(20));
+  });
+  let moved = 0;
+  host.move = () => {
+    moved++;
+  };
+  expect(vfs.moveFile("Z:\\Home\\Pictures\\Photo.bmp", "Z:\\Home\\Pictures\\Lake.bmp")).toBe(true);
+  expect(moved).toBe(0); // so its earlier versions are still its own
+  expect(host.store.get("Home/Pictures/Lake.bmp")).toEqual(PHOTO);
+  expect(host.store.has("Home/Pictures/Photo.bmp")).toBe(false);
+});
+
+test("what the desktop does not delete is not said to be gone", () => {
+  const { vfs, host } = liveDrives((desktop) => {
+    desktop.host.seedDir("Home/Empty");
+  });
+  host.broken = "remove";
+  expect(vfs.deleteFile("Z:\\Home\\Pictures\\Photo.bmp")).toBe(false);
+  expect(vfs.removeDirectory("Z:\\Home\\Empty")).toBe(false);
+  expect(vfs.getFileAttributes("Z:\\Home\\Pictures\\Photo.bmp")).toBe(0x20);
+  expect(vfs.getFileAttributes("Z:\\Home\\Empty")).toBe(0x10);
+});
+
+test("a file cut short is saved so", () => {
+  const { vfs, host } = liveDrives();
+  const photo = "Z:\\Home\\Pictures\\Photo.bmp";
+  const { handle } = vfs.createFileResult(photo, READ_WRITE, 3);
+  expect(vfs.setEndOfFileResult(handle)).toBe(0); // at its start
+  expect(vfs.closeHandle(handle)).toBe(true);
+  expect(host.store.get("Home/Pictures/Photo.bmp")).toEqual(new Uint8Array(0));
+});
+
+test("a file renamed on the desktop is not made twice", () => {
+  const { vfs, host } = liveDrives();
+  host.seedFile("Home/Pictures/PHOTO.BMP", PHOTO);
+  host.store.delete("Home/Pictures/Photo.bmp");
+  vfs.findFirstFile("Z:\\Home\\Pictures\\*");
+  const { handle } = vfs.createFileResult("Z:\\Home\\Pictures\\photo.bmp", 0x40000000, 2);
+  vfs.closeHandle(handle);
+  expect(Array.from(host.store.keys())).toEqual(["Home/Pictures/PHOTO.BMP"]);
 });

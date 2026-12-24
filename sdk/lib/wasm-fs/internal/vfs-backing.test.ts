@@ -335,3 +335,22 @@ test("a folder with something in it is not removed, and nothing takes its place"
   await fs.remove("/full");
   expect(nodes.has("/Home/Games/full")).toBe(false);
 });
+
+test("write leaves a file it cannot read as it is, and makes one that is not there", async () => {
+  const { api, nodes } = fakeVfs({ "/g/save.dat": "all of it" });
+  const backing = vfsSyncBacking(
+    { ...api, readBlob: () => Promise.reject(new Error("the disk is away")) },
+    "/g",
+  );
+  let failed: unknown = null;
+  await backing.write("save.dat", 0, new Uint8Array([1])).catch((error: unknown) => {
+    failed = error;
+  });
+  expect((failed as VfsError).code).toBe("EIO");
+  expect(nodes.get("/g/save.dat")).toEqual({
+    type: "file",
+    bytes: new TextEncoder().encode("all of it"),
+  });
+  await backing.write("new.dat", 0, new Uint8Array([1]));
+  expect(nodes.has("/g/new.dat")).toBe(true);
+});

@@ -218,8 +218,12 @@ export function vfsSyncBacking(vfs: VfsBackingApi, rootDir: string): VfsSyncBack
       const start = Math.max(0, offset | 0);
       let existing: Uint8Array;
       try {
-        existing = await readBytes(path); // read-modify-write; missing → create
-      } catch {
+        existing = await readBytes(path); // read-modify-write
+      } catch (e) {
+        // Missing → create. One that is there and cannot be read would be
+        // written over with this piece alone.
+        const there = await vfs.stat(full(path)).catch((error: unknown) => wrap(error, path));
+        if (there) throw e;
         existing = new Uint8Array(0);
       }
       const out = new Uint8Array(Math.max(existing.length, start + bytes.length));

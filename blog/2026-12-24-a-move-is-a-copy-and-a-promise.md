@@ -6,9 +6,9 @@ session: https://claude.ai/code/session_01RQEhxrytGPXJrKiSmPYFna
 tags: [wine, files, data-loss, win32]
 summary: >
   A Windows program that moved a file off drive Z: could leave an empty file
-  behind and delete the original. The cause was a placeholder that looked like
-  a file, a failed write that nobody reported, and an emulator that never said
-  no.
+  behind and delete the original, and the shell's own folder move lost whole
+  folders. Every case came from one confusion: "I do not know" was read as
+  "there is none".
 ---
 
 The search began somewhere else: at thumbnails for the files of a neighbor on
@@ -42,38 +42,65 @@ Three more were next to it:
   a file saved there a minute earlier. `CREATE_NEW` means "only if there is
   none", and it wrote over it.
 
-## The emulator that never said no
+## The second reading
 
-Half of this belonged further down. `MoveFile` in the engine replaced whatever
-had the new name; Windows refuses with error 183, and `MoveFileEx` has a flag
-for programs that want the other thing. `RemoveDirectory` removed directories
-with files in them. Windows refuses that too, and uninstallers are written
-around the refusal: they try every folder they made and expect the ones with
-your saved games to stay.
+That was four faults, and four fixes. A reviewer then ran the fixed code
+against the engine's own file system instead of our small imitation of it, and
+found that a folder could still disappear.
 
-Both are fixed in the engine's own repository, for every host.
+Explorer's operations go through `SHFileOperation`, which copies a folder and
+then deletes the first one. It adds the new folder to the guest's table and
+nowhere else. When the files in it were to be saved, our code asked for the
+desktop's name of that folder, found none, and took this for a path that is
+not kept on purpose, as C:\WINDOWS is. So it reported success, for every file.
+Then came the delete. `C:\data` moved to `Z:\Home\data` was gone from both.
 
-## Order, mostly
+`CreateFile` had a similar hole. `OPEN_ALWAYS` means "open it, or make it if
+there is none". The guest is not given every file of its C: folder, as some
+are too large. Opening one of the others this way made it, which is to say
+emptied it.
 
-The rule on the desktop's side is now short. Nothing is taken away until what
-replaces it is written, and a file that cannot be read or written says so. A
-moved file is fetched first, as the desktop has it at that moment and not as
-the guest read it an hour ago. If it cannot be written at its new place the
-move fails and the original stays. A folder is asked what is in it before it
-goes.
+Both are the same mistake as the first four. Something was unknown, and the
+code had one value for "unknown" and "not there".
+
+## Three rules
+
+The adapter was rewritten around three rules, which stand at its top:
+
+- What the guest does not know is looked up, never taken for free.
+- What cannot be looked up is an error, never "there is none".
+- Nothing is taken from the desktop, and no success told, before the desktop
+  has what takes its place.
+
+A moved file is therefore fetched first, as the desktop has it at that moment
+and not as the guest read it an hour ago. If it cannot be written at its new
+place, the move fails and the original stays. A folder is listed to its last
+corner before the shell may touch it. A file moved while it is open is saved
+under its new name.
 
 One case looks odd on purpose. C:\WINDOWS and C:\TEMP exist only while the
 program runs. A file moved there from Z: is moved as far as the program can
 tell, and still on the desktop afterwards. A leftover file is a nuisance; the
 other choice was a file that disappears with the window.
 
+Below the adapter was one more. A write into the middle of a file reads the
+file, changes a part and writes it back. If the read failed, for any reason,
+it went on with an empty file. It now does so only if there is no file.
+
+The tests changed too. They used to run over a hand-made copy of the engine's
+file system, which did what its author knew about. They now run over the real
+one, which is the only reason the folder move shows up in them.
+
 ## What is left
 
-A program that copies a file by hand, with `ReadFile` and `WriteFile`, learns
-of a failed write only if it checks `CloseHandle`, and few do. The write is
-now tried again when the program ends, which helps with a passing fault and
-not with a full disk. Moving a whole folder with `MoveFile` is still refused.
-And a new file on Z: gets its name in lower case.
+`CloseHandle` and `FlushFileBuffers` now say when a file could not be saved.
+Few programs ask. So the last try is made when the program ends, and what still
+cannot be saved is named in a message to the person at the desk.
+
+The engine's `MoveFile` replaces a file that has the new name, where Windows
+refuses. That belongs in the engine and comes separately. Moving a whole folder
+with `MoveFile` is still refused, a new file on Z: gets its name in lower case,
+and a file that a program read once is not read again if it changes later.
 
 The faults had one shape: an operation in two steps, where the second step
 destroys something and does not ask how the first one went. It is worth

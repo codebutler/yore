@@ -120,7 +120,15 @@ export type Placement =
 export interface Viewport {
   readonly width: number;
   readonly height: number;
+  /** `FloatingArea.most`. */
+  readonly most?: { readonly width: number; readonly height: number };
 }
+
+/** The largest a floating layer in `viewport` may be. */
+export const largestIn = ({ width, height, most }: Viewport, margin = EDGE_MARGIN) => ({
+  width: Math.max(0, Math.min(width, most?.width ?? width) - 2 * margin),
+  height: Math.max(0, Math.min(height, most?.height ?? height) - 2 * margin),
+});
 
 /** Flip and clamp a floating layer around an anchor while preserving an
  *  `EDGE_MARGIN` viewport gutter. Pure value geometry; no renderer access. */
@@ -224,7 +232,7 @@ export function fitFloating(
   viewport: Viewport,
   margin = EDGE_MARGIN,
 ): FloatingFit {
-  const usable = Math.max(0, viewport.height - 2 * margin);
+  const usable = largestIn(viewport, margin).height;
   const fitWidth = (preferred: number): number =>
     popW <= viewport.width - 2 * margin
       ? Math.min(Math.max(preferred, margin), viewport.width - popW - margin)
@@ -260,8 +268,8 @@ export function fitFloating(
   }
 
   // Above or below.
-  const below = Math.max(0, viewport.height - margin - anchor.bottom);
-  const above = Math.max(0, anchor.top - margin);
+  const below = Math.min(usable, Math.max(0, viewport.height - margin - anchor.bottom));
+  const above = Math.min(usable, Math.max(0, anchor.top - margin));
   const preferBelow = placement !== "top-start";
   const first = preferBelow ? below : above;
   const second = preferBelow ? above : below;

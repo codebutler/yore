@@ -1992,6 +1992,27 @@ test("a menu is no longer than the desktop leaves room for, and scrolls", async 
   }
 });
 
+test("the room for a menu says how long it may be, not where it opens", async () => {
+  const s = standalone({ popupRoom: () => ({ width: 1440, height: 400 }) });
+  try {
+    const { os } = await placedAt(s, "Alpha", 0, 0);
+    os.display = {
+      bounds: { x: 0, y: 0, width: 4000, height: 1440 },
+      usable: { x: 0, y: 0, width: 4000, height: 1440 },
+      scale: 1,
+    };
+    s.native.push(os, 2, { 2: 20, 3: 10, 8: 0 });
+    await s.settle();
+    // A larger monitor than the one the room is of.
+    openContextMenu(2200, 1000, new Menu("Context").add(new Menu("First")), s.environment);
+    await s.settle();
+    const [menu] = popups(s, "menu");
+    expect(menu?.options.offset).toEqual({ x: 2200, y: 1000 });
+  } finally {
+    s.dispose();
+  }
+});
+
 test("a popover past the display's left edge is kept on the display", async () => {
   const s = standalone();
   try {

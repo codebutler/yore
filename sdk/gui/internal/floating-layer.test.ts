@@ -12,6 +12,7 @@ import {
 } from "./floating-layer.ts";
 
 const VP = { width: 1000, height: 800 };
+const VP_LARGE = { width: 4000, height: 1440 };
 // A small anchor near the middle-top.
 const mid: Bounds = { left: 400, top: 100, right: 480, bottom: 124 };
 
@@ -174,6 +175,20 @@ test("narrow or touch viewports opt into in-place drill-down and clamp menu widt
   expect(usesDrillDownSubmenu(500, false)).toBe(false);
   expect(clampMenuMaxWidth(390)).toBe(374);
   expect(clampMenuMaxWidth(100)).toBe(120);
+});
+
+test("a layer is no larger than the host has room for, wherever it opens", () => {
+  const area = { width: 4000, height: 1440, most: { width: 1440, height: 872 } };
+  const at = { left: 2200, right: 2200, top: 1300, bottom: 1300 };
+  // One that fits opens as if nothing were said.
+  expect(fitFloating(at, 200, 300, "bottom-start", area)).toEqual(
+    fitFloating(at, 200, 300, "bottom-start", VP_LARGE),
+  );
+  const long = fitFloating(at, 200, 2000, "bottom-start", area);
+  expect(long).toMatchObject({ left: 2200, maxHeight: 856, side: "above" });
+  expect(long.top + 856).toBe(1300);
+  expect(fitFloating(at, 200, 2000, "right-start", area).maxHeight).toBe(856);
+  expect(fitFloating(at, 200, 2000, "center", area).maxHeight).toBe(856);
 });
 
 // ── Beside the taskbar ──

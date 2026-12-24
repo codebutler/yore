@@ -755,10 +755,16 @@ export function createNativeWindowHost(
     if (!popup || popup.disposed) return null;
     const { usable } = popup.base.os.displayBounds();
     const at = popup.base.screen;
-    // Where the desktop places the windows, only the size is right: it moves
-    // the popup to where there is room, but one that is too long stays so.
-    const { width, height } = options.popupRoom?.() ?? usable;
-    return { left: usable.x - at.x, top: usable.y - at.y, width, height };
+    // Where the desktop places the windows it moves the popup to where there is
+    // room, but one that is too long for that stays so.
+    const most = options.popupRoom?.();
+    return {
+      left: usable.x - at.x,
+      top: usable.y - at.y,
+      width: usable.width,
+      height: usable.height,
+      ...(most ? { most } : {}),
+    };
   }
 
   /** Gives a popup root its window once it has a size, and keeps the

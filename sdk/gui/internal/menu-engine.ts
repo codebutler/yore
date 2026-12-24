@@ -54,6 +54,7 @@ import {
   usesDrillDownSubmenu,
   type Bounds,
   type Placement,
+  type Viewport,
   type ZBand,
 } from "./floating-layer.ts";
 import { coarsePointer, initializeMobileShell } from "../../platform/mobile.ts";
@@ -209,10 +210,7 @@ export function openContextMenu(
 export const HOVER_OPEN_DELAY_MS = 200;
 export const SAFE_ZONE_DELAY_MS = 300;
 
-export interface Viewport {
-  width: number;
-  height: number;
-}
+export type { Viewport };
 
 export interface RootPlacement {
   left: number;
@@ -997,8 +995,8 @@ function relayoutDrillLevel(ctrl: LevelCtrl): void {
   const opts = ctrl.rootOpts;
   if (!opts) return;
   const area = floatingArea(ctrl.surface, ctrl.environment, levelAnchor(opts));
-  const vp: Viewport = { width: area.width, height: area.height };
-  ctrl.container.maxW(clampMenuMaxWidth(vp.width));
+  const vp: Viewport = area;
+  ctrl.container.maxW(clampMenuMaxWidth(Math.min(vp.width, vp.most?.width ?? vp.width)));
   const fromArea = (x: number, y: number) => ({ x: x + area.left, y: y + area.top });
   const inArea = (b: Bounds): Bounds => ({
     left: b.left - area.left,
@@ -1100,8 +1098,8 @@ function layoutLevel(ctrl: LevelCtrl, opts: MountOpts): void {
   // display in its opener window's coordinates. The placement rules work
   // from the area's corner; `inArea`/`fromArea` move between the two.
   const area = floatingArea(ctrl.surface, ctrl.environment, levelAnchor(opts));
-  const vp: Viewport = { width: area.width, height: area.height };
-  ctrl.container.maxW(clampMenuMaxWidth(vp.width));
+  const vp: Viewport = area;
+  ctrl.container.maxW(clampMenuMaxWidth(Math.min(vp.width, vp.most?.width ?? vp.width)));
   if (ctrl.depth === 0) ctrl.drillDown = usesDrillDownSubmenu(vp.width, ctrl.touch);
   const fromArea = (x: number, y: number) => ({ x: x + area.left, y: y + area.top });
   const inArea = (b: Bounds): Bounds => ({

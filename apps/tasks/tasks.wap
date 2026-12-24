@@ -620,9 +620,9 @@ modules:
         }
         static dueText(task as Task) as String { task["due"] == null ? "" : TaskDates.label(task["due"]) }
         static emptyText(filter as String) as String {
-          return filter == "today" ? "Nothing due today. Enjoy the breathing room." :
-            filter == "upcoming" ? "Nothing upcoming. Add a due date to plan ahead." :
-            filter == "done" ? "No completed tasks yet." : "No tasks yet. Use Add to create one."
+          return filter == "today" ? "Nothing due today" :
+            filter == "upcoming" ? "Nothing upcoming" :
+            filter == "done" ? "Nothing done" : "No tasks"
         }
       }
 
@@ -897,7 +897,7 @@ modules:
         static add(args as TaskInput) as String or Map(of String, Map(of String, String)) or Null {
           var due = args.containsKey("due") ? args["due"] : null
           if (due != null && TaskDates.key(due) == 0) {
-            return {"$error": {"code": "BAD_ARGS", "message": "Due date must be YYYY-MM-DD"}}
+            return {"$error": {"code": "BAD_ARGS", "message": "The due date must be YYYY-MM-DD."}}
           }
           return TaskStore.shared.create(args["title"], due)
         }
@@ -1117,8 +1117,8 @@ tests:
         it.should("say what each filter shows when it is empty") {
           var form = TestRun.open("TasksForm")
           form.select("filterTabs", "Done")
-          Expect.value(form["taskList"].getEmpty()).toEqual("No completed tasks yet.")
+          Expect.value(form["taskList"].getEmpty()).toEqual("Nothing done")
           form.select("filterTabs", "Today")
-          Expect.value(form["taskList"].getEmpty()).toEqual("Nothing due today. Enjoy the breathing room.")
+          Expect.value(form["taskList"].getEmpty()).toEqual("Nothing due today")
         }
       }

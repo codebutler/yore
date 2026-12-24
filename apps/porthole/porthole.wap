@@ -132,7 +132,7 @@ windows:
         parent: c_documents
         slot: empty
         props:
-          text: Choose a desktop from the Desktops panel, or enter its key.
+          text: No desktop open
       - id: c_statusBar
         type: StatusBar
         name: statusBar
@@ -217,20 +217,20 @@ windows:
           text: "active.value != null && active.value.controlling.value ? \"Release control\" : \"Request control\""
       - id: m_key
         name: sendKey
-        text: Send key or shortcut
+        text: Send Keys
         icon: text-box
         handler: sendKeyRun
         binds:
           enabled: active.value != null && active.value.controlling.value
       - id: m_display
         name: remoteDisplay
-        text: Show remote desktop at actual size
+        text: Actual Size
         icon: expand
         handler: remoteDisplayRun
         binds:
           enabled: active.value != null && active.value.hasFrame.value
           icon: "(active.value == null || active.value.fitting.value) ? \"expand\" : \"monitor\""
-          text: "(active.value == null || active.value.fitting.value) ? \"Show remote desktop at actual size\" : \"Fit remote desktop to window\""
+          text: "(active.value == null || active.value.fitting.value) ? \"Actual Size\" : \"Fit to Window\""
       - id: m_disconnect
         name: disconnect
         text: Disconnect
@@ -296,7 +296,7 @@ windows:
             discovery.start()
             globalStatus.set("")
           }.try()
-          if (failure != null) globalStatus.set("Could not connect to YoreNet: %(failure)")
+          if (failure != null) globalStatus.set("Couldn’t connect to YoreNet: %(failure)")
         }
 
         formUnload(e as WindowUnloadEvent(of Porthole)) {
@@ -349,7 +349,7 @@ windows:
         openAddress_(value as String) {
           var address = RemoteDesktopClient.resolveRemoteDesktopAddress(value)
           if (address == null) {
-            globalStatus.set("Enter a valid npub, 64-digit host key, or Porthole invite link.")
+            globalStatus.set("Enter a desktop address, key or invite link.")
             return
           }
           var key = address.key
@@ -485,7 +485,7 @@ modules:
           _key = key
           _title = title
           _viewer = RemoteDesktopViewer.new()
-          _status = Signal.new("Waiting for this desktop to advertise on YoreNet…")
+          _status = Signal.new("Waiting for this desktop…")
           _hasFrame = Signal.new(false)
           _controlling = Signal.new(false)
           _fitting = Signal.new(true)
@@ -541,7 +541,7 @@ resources:
         it go, the next one is sent.
       - For a shortcut that your browser or your computer keeps to itself, use
         **Send key or shortcut**, for example `Ctrl+W`.
-      - **Show remote desktop at actual size** turns off fitting it into the window.
+      - **Actual Size** turns off fitting it into the window.
       - A key or a click at the other computer takes control back at once. Ask again
         to go on.
 

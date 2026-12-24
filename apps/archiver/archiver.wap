@@ -561,7 +561,7 @@ windows:
         tabIndex: 33
         parent: c_noPreview
         props:
-          text: No preview for this file.
+          text: No preview
           widthSizing: hug
       - id: c_noPreviewSize
         type: Text
@@ -791,7 +791,7 @@ windows:
           }
           // An archive that would not open leaves no empty window behind.
           if (error != ArchiveFile.noPassword) {
-            Dialog.alert("Can't open \"%(archiveName.value)\" — it may be corrupt or an unsupported format.", {"title": "Archiver"})
+            Dialog.alert("Can't open \"%(archiveName.value)\" — it may be damaged, or not an archive.", {"title": "Archiver"})
           }
           this.close()
         }
@@ -956,7 +956,7 @@ windows:
         // A PDF can have a password of its own.
         pagesLocked(e as PdfPasswordRequest(of PdfPages)) {
           var title = ArchivePreview.name(shown.value)
-          var password = Dialog.prompt(e.retry ? "Wrong password. Try again:" : "This PDF is password-protected. Enter password:", {"title": title, "okLabel": "Unlock", "trim": false})
+          var password = Dialog.prompt(e.retry ? "Wrong password. Try again:" : "Enter the password for this PDF:", {"title": title, "okLabel": "Unlock", "trim": false})
           if (password == null) {
             pages.cancelPassword()
           } else {
@@ -1242,7 +1242,7 @@ modules:
           return shown != null && shown["kind"] == kind ? shown["url"] : null
         }
         static advice(shown as ArchiveShown or Null) as String {
-          return shown == null ? "" : "%(ArchiveText.size(shown["size"])) — use Extract to save it."
+          return shown == null ? "" : ArchiveText.size(shown["size"])
         }
         // A list of the film shown, or of none: the player is made only for a
         // film, since not every desktop can show one.
@@ -1288,7 +1288,7 @@ modules:
         }
         static unlock_(reader as ArchiveReader) as Bool {
           while (true) {
-            var password = Dialog.prompt("This archive is password-protected. Enter password:", {"title": "Encrypted archive", "okLabel": "Unlock", "trim": false})
+            var password = Dialog.prompt("Enter the password for this archive:", {"title": "Password", "okLabel": "Unlock", "trim": false})
             if (password == null) return false
             if (attempt { reader.unlock(password) } == null) return true
             Dialog.alert("Wrong password — try again.", {"title": "Encrypted archive"})
@@ -1311,7 +1311,7 @@ modules:
           attempt { opened = Archive.openFile(path) }
           var reader = opened
           if (reader == null) {
-            say.call("Can't open \"%(name)\" — it may be corrupt or an unsupported format.")
+            say.call("Can't open \"%(name)\" — it may be damaged, or not an archive.")
             return
           }
           var count = 0

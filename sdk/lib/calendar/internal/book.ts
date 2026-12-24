@@ -566,7 +566,7 @@ export class CalendarBook {
     const keys = [...new Set(pubkeys.map((key) => key.trim().toLowerCase()))];
     for (const key of keys)
       if (!/^[a-f0-9]{64}$/.test(key))
-        throw new YoreError("That Mail address must be 64 hexadecimal characters.", "BAD_ARGS");
+        throw new YoreError("A Mail address has 64 hex digits.", "BAD_ARGS");
     if (!keys.length) return;
     // A share link is the calendar's key: making one pairs the folder. Each
     // card is a YorePost letter signed as the user.

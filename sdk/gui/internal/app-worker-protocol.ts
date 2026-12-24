@@ -408,6 +408,7 @@ export type WorkerMessage =
       readonly requestId: number;
       readonly result?: unknown;
       readonly error?: string;
+      readonly errorCode?: string;
     }
   /** The worker failed outside any request (an import error, an unhandled
    *  rejection in a handler). */

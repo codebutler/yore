@@ -12,6 +12,7 @@ import {
   hasKeyring,
   knownKeyring,
   renewedKeyring,
+  settleKeyring,
 } from "../../../../sdk/platform/native/linux/keyring.ts";
 import {
   guardKeyrings,
@@ -54,9 +55,10 @@ const bindSecrets: SingleAppBinding = () =>
           async changePassword(collection, from, to) {
             const taker = await keyring();
             // Before it is locked: a wrong password would have oo7 read the
-            // file, which may have less in it than its memory.
+            // file, which may have less in it than its memory. One that is
+            // locked now is settled once it is open.
             try {
-              files.room();
+              await settleKeyring(service, files, taker, collection);
             } catch (error) {
               return errorText(error);
             }

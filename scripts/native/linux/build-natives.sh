@@ -199,6 +199,8 @@ doom() {
   for unit in "$game"/src/*.c "$game"/src/doom/*.c "$game"/textscreen/*.c "$game"/opl/opl{,_sdl,_queue,3}.c; do
     [[ "$unit" =~ $left_out ]] || echo "$unit"
   done | (cd "$objects" && xargs -P "$jobs" -n 8 cc "${flags[@]}" -include string.h -w -c)
+  # Where its temporary files are is said in engine/doom/doom.c.
+  objcopy --weaken-symbol=M_TempFile "$objects/m_misc.o"
   cc "${flags[@]}" -Wall -Wextra -Werror -isystem "$game/src" -pie -Wl,-z,relro,-z,now -o "$2/doom.tmp" \
     "$1/engine.c" "$port"/{doom,screen,sound}.c "$objects"/*.o -lm
   mv "$2/doom.tmp" "$2/doom"

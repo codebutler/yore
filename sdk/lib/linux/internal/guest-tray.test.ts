@@ -394,7 +394,6 @@ test("SNI D-Bus menu projects bounded rows and sends selected item IDs", () => {
   const clicks = new Map<string, Parameters<typeof tray.onClick>[1]>();
   const contexts = new Map<string, Parameters<typeof tray.onContextMenu>[1]>();
   const projection: { menu: Menu | null } = { menu: null };
-  let opened: Menu | null = null;
   const sink = {
     add() {},
     update(_id: string, patch: Parameters<typeof tray.update>[1]) {
@@ -402,11 +401,13 @@ test("SNI D-Bus menu projects bounded rows and sends selected item IDs", () => {
     },
     setPixels() {},
     remove() {},
-    onClick(id: string, handler: Parameters<typeof tray.onClick>[1]) {
+    onClick(...[id, handler, options]: Parameters<typeof tray.onClick>) {
       clicks.set(id, handler);
+      options?.signal?.addEventListener("abort", () => clicks.delete(id));
     },
-    onContextMenu(id: string, handler: Parameters<typeof tray.onContextMenu>[1]) {
+    onContextMenu(...[id, handler, options]: Parameters<typeof tray.onContextMenu>) {
       contexts.set(id, handler);
+      options?.signal?.addEventListener("abort", () => contexts.delete(id));
     },
   };
   const stop = serveGuestTray(
@@ -416,10 +417,6 @@ test("SNI D-Bus menu projects bounded rows and sends selected item IDs", () => {
       },
     },
     sink,
-    undefined,
-    (menu) => {
-      opened = menu;
-    },
   );
   requireFixture(accept, "guest-tray.test.ts:410: expected accept")(connection);
   function send(body: Uint8Array) {
@@ -448,7 +445,7 @@ test("SNI D-Bus menu projects bounded rows and sends selected item IDs", () => {
   body.set([71, 1, 7], 0);
   new DataView(body.buffer).setUint16(3, opaque.length, true);
   body[5] = rows.length;
-  body[6] = 1; // ItemIsMenu: left click opens the projected menu.
+  body[6] = 1; // ItemIsMenu
   new DataView(body.buffer).setUint32(7, 42, true);
   body.set(opaque, 11);
   let offset = 11 + opaque.length;
@@ -460,22 +457,15 @@ test("SNI D-Bus menu projects bounded rows and sends selected item IDs", () => {
     body.set(new TextEncoder().encode(row.label), offset + 10);
     offset += 10 + row.label.length;
   }
+  expect([clicks.size, contexts.size]).toEqual([1, 1]);
   send(body);
   expect(projection.menu).not.toBeNull();
   const menu = requireFixture(projection.menu, "guest-tray.test.ts:450: expected projected");
   expect(menu.items().map((row) => row.getText())).toEqual(["Open", "Alerts", "Exit"]);
   expect(menu.items()[1]?.isChecked()).toBe(true);
   expect(menu.items()[2]?.isEnabled()).toBe(false);
-  requireFixture(
-    clicks.get("linux:sni:fixture"),
-    'guest-tray.test.ts:455: expected clicks.get("linux:sni:fixture")',
-  )({ x: 10, y: 20 } as Parameters<Parameters<typeof tray.onClick>[1]>[0]);
-  expect(opened).toBe(menu);
-  requireFixture(
-    contexts.get("linux:sni:fixture"),
-    'guest-tray.test.ts:459: expected contexts.get("linux:sni:fixture")',
-  )({ x: 10, y: 20 } as Parameters<Parameters<typeof tray.onContextMenu>[1]>[0]);
-  expect(opened).toBe(menu);
+  // The tray opens the menu itself, on a click too.
+  expect([clicks.size, contexts.size]).toEqual([0, 0]);
   menu.items()[0].click();
   expect(replies).toHaveLength(1);
   expect(replies[0]?.subarray(4, 7)).toEqual(Uint8Array.of(71, 1, 8));

@@ -543,7 +543,7 @@ export function createUnkernelService(
       // An X11 tray icon's menu is a rootless toplevel with no position:
       // the right-click tells the Wayland host where the next one goes.
       startService("guest tray", () =>
-        services.serveGuestTray(device, undefined, undefined, undefined, (x, y) => {
+        services.serveGuestTray(device, undefined, undefined, (x, y) => {
           wayland?.expectTrayPopup(x, y);
         }),
       );

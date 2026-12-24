@@ -2589,8 +2589,11 @@ test("what becomes of a link is not told of what it leads to", async () => {
       writeFileSync(at("last"), "");
       report(at("last"));
       await heard.promise;
-      expect(events.filter((event) => event.kind && event.id === id)).toEqual([]);
-      if (kind === "file") expect(events).toContainEqual({ path: target, id });
+      // It hears of its own change alone, and once: where it is, or at the link
+      // while only that is known.
+      const changed = { path: first === "item" ? target : at("renamed"), id };
+      expect(events.filter((event) => event.id === id)).toEqual(kind === "file" ? [changed] : []);
+      if (kind === "file") expect(events.map(({ path }) => path)).toContain(target);
       expect(await files.pathFor(id)).toBe(target);
     }
 });

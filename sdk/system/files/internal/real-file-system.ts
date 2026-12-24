@@ -2498,7 +2498,8 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     await copyFields(from, to, copies);
     track(idFor(copied, to), to, copied);
     const entry = await entryFor(to, copied);
-    notify(to, { id: entry.id });
+    // (What a link leads to has not changed.)
+    notify(to, isElsewhere(copied) ? {} : { id: entry.id });
     return entry;
   }
 

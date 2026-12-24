@@ -73,6 +73,7 @@ import { bindAppInstallerHost } from "../../../sdk/platform/app-installer.ts";
 import { iconAsset } from "../../../sdk/platform/icon-assets.ts";
 import { linuxAppInstaller } from "../../../sdk/platform/native/linux/made-apps.ts";
 import { menuCategories } from "../../../sdk/platform/native/linux/desktop-entry.ts";
+import { folderKind } from "../../../sdk/platform/native/linux/programs/wide-folder.ts";
 import { launcherAt, startLinuxPrograms, type LinuxPrograms } from "../linux-desktop/programs.ts";
 import { findExecutable } from "../../../sdk/platform/native/linux/scopes.ts";
 import { bindNetworkHost } from "../../../sdk/platform/network-host.ts";
@@ -94,6 +95,7 @@ import { linuxRemoteApps } from "../../../sdk/platform/native/linux/scripting-bu
 import { provideOpenWithChooser } from "../../../sdk/system/files/internal/open-with-chooser.ts";
 import {
   linuxNamedFolders,
+  linuxUserPlaces,
   linuxYoreFolders,
   linuxClosedFolders,
   mountedNeighbors,
@@ -554,6 +556,7 @@ export function linuxAppRoot(
         neighbors: () => mountedNeighbors(folders),
         neighborPicture: pictures.get,
         yoreFolders: [join(folders.data, "yore"), own.settings],
+        folderKind: (path) => folderKind(path, linuxUserPlaces(folders)),
         trash,
         launcher: (path) =>
           launcherAt(

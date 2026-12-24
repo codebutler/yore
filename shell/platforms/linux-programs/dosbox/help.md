@@ -11,7 +11,8 @@ installed yet, Yore offers to install it the first time you start something.
 - **Add Game…** takes an archive (`.zip`, `.7z`, `.rar`, `.lzh`) or a program
   (`.exe`, `.com`, `.bat`). An archive is unpacked to a folder of its own in
   your Games folder.
-- **Add Folder…** takes a game that is in a folder already. It stays there.
+- **Add Folder…** takes a game that is in a folder already. It stays there. The
+  folder has to be the game's alone, not Downloads or the top of a USB drive.
 - Double-click a `.com` or `.bat` file in Filer, or use **Open With ▸ DOSBox**
   on an `.exe` or an archive: it is added and started.
 

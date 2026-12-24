@@ -263,6 +263,7 @@ export async function buildLinuxDesktop(root: string, sources?: string): Promise
       ["computer.yore.YoreNet.service", "share/dbus-1/services/computer.yore.YoreNet.service"],
       ["yore-mounts.service", "lib/systemd/user/yore-mounts.service"],
       ["yore-devices.service", "lib/systemd/user/yore-devices.service"],
+      ["yore-unsent.service", "lib/systemd/user/yore-unsent.service"],
       ["70-yore-devices.rules", "lib/udev/rules.d/70-yore-devices.rules"],
       [
         "computer.yore.FileServers.service",

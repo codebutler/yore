@@ -1,10 +1,13 @@
 // What a visitor or a program sends, less what would answer a question that
-// gives a permission. It reaches everything else.
-import type { NativeSkiaEvent } from "../../../sdk/platform/native/skia/objects.ts";
+// gives a permission. It reaches everything else. A person at another computer
+// may have such a question taken away unanswered, by Escape, or nobody could use
+// the desktop from afar once a program asked one; a program may not.
 import type { WidgetId } from "../../../sdk/platform/renderer/widget-id-contract.ts";
+import type { SentEvent } from "./remote-input.ts";
 
 const [MOTION, PRESS, RELEASE, WHEEL, KEY_DOWN, KEY_UP, TEXT, PREEDIT] = [2, 3, 4, 5, 6, 7, 8, 9];
 const FINGER = 39;
+const ESCAPE = 1;
 const [DOWN, UP, CANCEL] = [1, 3, 4];
 
 export interface SentInputOptions {
@@ -21,7 +24,7 @@ export interface SentInputOptions {
  *  was heard before the question came is let go as ever. */
 export function createSentInput(
   options: SentInputOptions,
-): (event: Pick<NativeSkiaEvent, "values"> | null) => boolean {
+): (event: Pick<SentEvent, "values" | "person"> | null) => boolean {
   const { rootAt, keyboardRoot, asks } = options;
   /** The buttons, keys and fingers nobody heard go down. */
   const buttons = new Set<number>();
@@ -56,8 +59,11 @@ export function createSentInput(
         return !buttons.delete(which);
       case KEY_DOWN: {
         const key = values[13] ?? 0;
-        if (keptKeys()) {
-          if (!values[9]) keys.add(key);
+        const again = values[9] !== 0;
+        // By itself, and pressed now: one held on was meant for something else.
+        const takesAway = event.person === true && key === ESCAPE && !values[8] && !again;
+        if (!takesAway && keptKeys()) {
+          if (!again) keys.add(key);
           return false;
         }
         // One that is held on is heard from here.

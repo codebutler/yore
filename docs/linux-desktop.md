@@ -881,9 +881,10 @@ on a thread of its own, `files.ts` answers them.
 - After a lost connection a file that is read goes on, if it is still the same one.
   One that is written to does not, and its program is told.
 
-SMB is version 2 and 3.0 with every answer's signature checked. A server that
-wants encryption, or offers no more than SMB 1, is refused with a sentence that
-says so. SFTP is spoken over the computer's own `ssh`, so the user's keys, agent,
+SMB is version 2 and 3 with every answer's signature checked, and encrypted where
+the server or the share wants that (3.1.1 with AES-128-GCM, which Windows 10,
+Samba and macOS have). One that wants another encryption, or offers no more than
+SMB 1, is refused with a sentence that says so. SFTP is spoken over the computer's own `ssh`, so the user's keys, agent,
 `~/.ssh/config` and `known_hosts` count; a server nobody here was on is asked about
 with its key's fingerprint. A password is given to `ssh` through a pipe, never as
 an argument, and only for the user and server that were named: one on the way there
@@ -1710,7 +1711,7 @@ they saved with what was typed.
   a document that is PostScript, and one that comes through a pipe.
 - Bluetooth that was switched off is on again after a restart of the computer:
   that is BlueZ's `AutoEnable`.
-- File servers: SMB with encryption, Kerberos, a web folder whose certificate the
+- File servers: SMB encrypted as 3.0 had it, Kerberos, a web folder whose certificate the
   computer does not trust or that wants a digest password, and the times of files
   on web servers other than Nextcloud and ownCloud: there `cp -p` and `rsync -a`
   copy everything and end with an error about the times, and a `git clone` from

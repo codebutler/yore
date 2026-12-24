@@ -18,7 +18,6 @@ import {
   u8,
   unixMsToFiletime,
 } from "./types.ts";
-import { sp800108Kdf } from "./crypto.ts";
 import {
   buildNtlmAuthenticate,
   buildNtlmNegotiate,
@@ -85,7 +84,8 @@ import {
   SMB2_SHAREFLAG,
   type Smb2FileId,
 } from "./smb2.ts";
-import { Smb2Link } from "./smb2-link.ts";
+import { isSignedWith, Smb2Link, type SmbSecrets } from "./smb2-link.ts";
+import { PREAUTH_START, preauthNext, SMB3_CIPHER_AES128_GCM, smb3Keys } from "./smb3-keys.ts";
 import {
   buildSmb1ExtSessionSetupRequest,
   buildSmb1NegotiateRequest,
@@ -131,8 +131,9 @@ export interface SmbConnectOptions {
   readonly connectTcp: (host: string, port: number) => Promise<SmbByteStream>;
   readonly timeoutMs?: number;
   readonly forceDialect?: "smb2" | "smb1";
-  /** For a network that others are on, too: what goes to and fro is signed, and
-   *  a server that lets a user in as a guest did not know them. */
+  /** For a network that others are on, too: what goes to and fro is signed, or
+   *  sealed for a server that wants that, and one that lets a user in as a guest
+   *  did not know them. */
   readonly isStrict?: boolean;
 }
 
@@ -414,9 +415,11 @@ function modifiedInfo(at: number): Uint8Array {
   return basic;
 }
 
-const encryptedOnly = () =>
+const encryptedOnly = (isGuest: boolean) =>
   new YoreError(
-    "This server takes encrypted connections only, which Yore does not make yet",
+    isGuest
+      ? "This server takes encrypted connections only, and those need a name and a password"
+      : "This server takes encrypted connections only, in a way that Yore does not know",
     "EPROTONOSUPPORT",
   );
 
@@ -433,12 +436,19 @@ async function handshakeSmb2(
     const clientGuid = new Uint8Array(16);
     crypto.getRandomValues(clientGuid);
 
-    // 1. SMB2 NEGOTIATE (propose 2.0.2, 2.1, 3.0, 3.0.2 — skip 3.1.1 preauth hash signing complexity when not required)
+    // 1. SMB2 NEGOTIATE (3.1.1, whose messages can be sealed, only where others are on the network)
     const negResp = await link.call(
       buildSmb2NegotiateRequest({
         messageId,
         clientGuid,
-        dialects: [SMB2_DIALECT.V202, SMB2_DIALECT.V210, SMB2_DIALECT.V300, SMB2_DIALECT.V302],
+        dialects: [
+          SMB2_DIALECT.V202,
+          SMB2_DIALECT.V210,
+          SMB2_DIALECT.V300,
+          SMB2_DIALECT.V302,
+          ...(isStrict ? [SMB2_DIALECT.V311] : []),
+        ],
+        ciphers: [SMB3_CIPHER_AES128_GCM],
       }),
     );
     const negHdr = parseSmb2Header(negResp);
@@ -448,6 +458,8 @@ async function handshakeSmb2(
     const neg = parseSmb2NegotiateResponse(negResp);
     if (!neg) throw new SmbStatusError(NTSTATUS.INVALID_SMB, "bad SMB2 negotiate response");
     const dialect = neg.dialectRevision;
+    let secrets: SmbSecrets | null = null;
+    let isSealed = false;
     const maxRead = Math.max(4096, Math.min(neg.maxReadSize, 65536));
     const maxWrite = Math.max(4096, Math.min(neg.maxWriteSize, 65536));
     const signingRequired =
@@ -520,24 +532,31 @@ async function handshakeSmb2(
       }
       const ss2Body = parseSmb2SessionSetupResponse(ss2Resp);
       const sFlags = ss2Body?.sessionFlags ?? 0;
-      if ((sFlags & SMB2_SESSION_FLAG.ENCRYPT_DATA) !== 0) throw encryptedOnly();
       const guestOrNull = (sFlags & (SMB2_SESSION_FLAG.IS_GUEST | SMB2_SESSION_FLAG.IS_NULL)) !== 0;
       // A server that knows no such user may let anybody in as a guest.
       if (isStrict && guestOrNull && !isGuest)
         throw new SmbStatusError(NTSTATUS.LOGON_FAILURE, "only let in as a guest");
-      if (signingRequired && !guestOrNull && !isGuest)
-        link.sign(
-          dialect,
-          dialect >= SMB2_DIALECT.V300
-            ? await sp800108Kdf(
-                exportedSessionKey,
-                encodeOem("SMB2AESCMAC\0"),
-                encodeOem("SmbSign\0"),
-                128,
-              )
-            : exportedSessionKey,
-        );
+      const isKnown = !guestOrNull && !isGuest;
+      if (signingRequired && isKnown) {
+        // (Over all but the last answer.)
+        let preauth = PREAUTH_START;
+        for (const message of link.beginning.slice(0, -1))
+          preauth = await preauthNext(preauth, message);
+        const keys = await smb3Keys(dialect, exportedSessionKey, preauth);
+        secrets = { dialect, sessionId, keys };
+        // From 3.1.1 on this proves that nobody changed how it began.
+        if (dialect >= SMB2_DIALECT.V311 && !(await isSignedWith(secrets, ss2Resp)))
+          throw new YoreError("Somebody else answers in the server's name", "EACCES");
+      }
+      isSealed = (sFlags & SMB2_SESSION_FLAG.ENCRYPT_DATA) !== 0;
     }
+    link.secure(secrets);
+    const seal = () => {
+      if (!secrets) throw encryptedOnly(true);
+      if (!neg.ciphers.includes(SMB3_CIPHER_AES128_GCM)) throw encryptedOnly(false);
+      link.seal();
+    };
+    if (isSealed) seal();
 
     const sendSigned = (req: Uint8Array): Promise<Uint8Array> => link.call(req);
 
@@ -653,7 +672,8 @@ async function handshakeSmb2(
         }
         const treeId = tcHdr.treeId;
         const { shareFlags = 0 } = parseSmb2TreeConnectResponse(tcResp) ?? {};
-        if ((shareFlags & SMB2_SHAREFLAG.ENCRYPT_DATA) !== 0) throw encryptedOnly();
+        // (All of the session from now on, which is no harm.)
+        if ((shareFlags & SMB2_SHAREFLAG.ENCRYPT_DATA) !== 0) seal();
 
         const openPath = async (
           relPath: string,

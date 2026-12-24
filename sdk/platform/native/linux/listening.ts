@@ -166,6 +166,16 @@ export interface ListeningWorker {
   terminate(): void;
 }
 
+/** How a connection fails when the other side, or the way to it, is gone. */
+const LEFT: ReadonlySet<string> = new Set([
+  "ECONNRESET",
+  "ECONNABORTED",
+  "EPIPE",
+  "ETIMEDOUT",
+  "EHOSTUNREACH",
+  "ENETUNREACH",
+]);
+
 /** Tells what comes to `sockets`, until it is stopped. */
 export function listenOn(
   sockets: readonly number[],
@@ -203,8 +213,12 @@ export function listenOn(
     // (`new Socket({ fd })` stays closed in the runtime we have, 1.4.5.)
     const taken: { fd: number } & Partial<TcpSocketConnectOpts> = { fd: data.socket };
     const socket = new Socket();
-    // It is told to whoever has it, too.
-    socket.on("error", () => {});
+    // Who has it hears "close". That the other side left is no fault; anything
+    // else is ours, and is said.
+    socket.on("error", (error) => {
+      const code = "code" in error ? String(error.code) : "";
+      if (!LEFT.has(code)) console.warn("[listening] a connection failed:", error);
+    });
     try {
       socket.connect(taken as TcpSocketConnectOpts);
     } catch (error) {

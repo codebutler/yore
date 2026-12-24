@@ -277,8 +277,11 @@ greetd uses it (`service`, under `[general]`) while Yore's login screen is
 switched on. greetd does not start when the file it is told of is missing, so
 that is switched off before the package is removed, and a configuration that
 names it by hand gets `greetd` back. A login in text that was told to start
-`yore-session` starts another installed desktop then, or a shell
-(`packaging/arch/yore-desktop.install`). `/etc/pam.d/yore` is the
+`yore-session` starts another installed desktop then, or a shell, and a login
+without a password becomes one with it
+(`packaging/arch/yore-desktop.install`). The quotes that are there stay as they
+are; a line of a form the script does not know stays whole, and pacman's output
+names it. The file from before is kept beside it, those of earlier removals too. `/etc/pam.d/yore` is the
 lock screen's. The module takes the password with the check there, and does
 nothing with it until the session after it, which the helper opens only once it
 has said that the password was right: a keyring that hangs does not hold the
@@ -422,7 +425,9 @@ user or the system; Power settings names them) puts the
 dark and the sleep off, but never a lock that is already due, and does not light
 a dark screen. What lights the screen does nothing else. A question from a visitor
 (`visitors.ts`) lights it too, for a minute: nobody has been at the computer for
-that, so a lock that is due comes, and takes the question with it. Before there is
+that, so a lock that is due comes, and takes the question with it. A key or a press
+from before its picture has been there for a second was meant for the dark, and is
+spent like the one that lights it (`isBlind`). Before there is
 light, the picture is hidden from everyone who looks from another computer, and
 stays so until somebody here has answered. The login screen turns the
 screens off after ten minutes too (`linux-greeter/rest.ts`), and never sleeps. Another user's session at the
@@ -1328,7 +1333,9 @@ failed (`isKept` in `portal-request.ts`).
 Only the portal is heard (`fromPortal` in `portal-session.ts`): another program
 on the bus could name whichever one it liked. A question can be agreed to only
 after a second in front of the user (`whenReadable`), which does not pass on a
-locked screen.
+locked screen, nor on one that is off or has no picture yet since it was lit
+(`createShown` in `seen.ts`; a program hears of that as a window that is suspended).
+How long a monitor takes to show what it is sent, nobody says.
 
 What the portal itself remembers, whether a program may take pictures of the
 screen or use the camera, it keeps in its own store. Settings ▸ Security lists

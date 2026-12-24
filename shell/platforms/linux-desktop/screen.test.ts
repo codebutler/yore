@@ -18,6 +18,8 @@ let asked: { who: string; why: string } | null;
 let calls: string[];
 let options: ScreenOptions;
 let dark: boolean;
+/** Since when a picture is on the screens. */
+let picture: number | null;
 /** What it said of the dark, each time that changed. */
 let darks: boolean[];
 /** Whether the keys are a screen reader's. */
@@ -36,6 +38,7 @@ beforeEach(() => {
   asked = null;
   calls = [];
   dark = false;
+  picture = Date.now();
   darks = [];
   read = false;
   setScreenReader(false);
@@ -44,9 +47,11 @@ beforeEach(() => {
     rest: {
       darken(on) {
         dark = on;
+        picture = on ? null : Date.now();
         calls.push(on ? "dark" : "lit");
       },
       isLit: () => !dark,
+      shownSince: () => picture,
       isOnBattery: () => false,
       doze: () => {},
     },
@@ -408,7 +413,17 @@ test("a question lights the dark, and is no sign of anybody", () => {
   calls = [];
   screen.light();
   expect([darks, calls]).toEqual([[true, false], ["lit"]]);
-  // They are lit: the press that answers it is not spent on that.
+  // A press before the picture was there to be read was to light them.
+  picture = null;
+  expect([screen.take(event(3)), screen.take(event(4))]).toEqual([true, true]);
+  expect([screen.take(event(6)), screen.take(event(8))]).toEqual([true, true]);
+  picture = Date.now();
+  const finger = event(39);
+  finger.values[4] = 1;
+  expect(screen.take(finger)).toBe(true);
+  expect(calls.filter((call) => call.startsWith("heard"))).toEqual([]);
+  jest.advanceTimersByTime(1000);
+  // The next one answers.
   expect(screen.take(event(3))).toBe(false);
   jest.advanceTimersByTime(599_000);
   calls = [];

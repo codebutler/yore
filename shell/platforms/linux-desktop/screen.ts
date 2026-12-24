@@ -237,8 +237,14 @@ export function createScreen(options: ScreenOptions): Screen {
       spentButton = -1;
       return true;
     }
+    // What is pressed before the picture is there, or could be read, was meant
+    // for the dark too, not for what lies under it.
+    const isBlind = () =>
+      kind === 6
+        ? rest?.isBlind("key")
+        : (kind === 3 || kind === FINGER) && rest?.isBlind("pointer");
     // A saver under a dark screen goes too, below.
-    if (touched && touch() && !screensaverActive.get()) {
+    if (touched && (touch() || isBlind()) && !screensaverActive.get()) {
       observed.touched();
       spent = kind === 6;
       if (kind === 6) spentKey = values[13] ?? -1;

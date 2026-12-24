@@ -1,8 +1,8 @@
 // The pictures of the icons that programs name. One on a file system that may
 // never answer (an AppImage's own, a server's) is read aside, within a time;
 // what did not answer is not asked again until its program starts anew.
-import { readFile } from "node:fs/promises";
 import { FAR, type IconTheme } from "../../../sdk/platform/native/linux/icon-theme.ts";
+import { readPictureFile } from "../../../sdk/platform/native/linux/pictures-apart.ts";
 
 /** How long a picture that is far may take. */
 const LIMIT_MS = 2000;
@@ -40,7 +40,7 @@ export function createNamedIcons(
     readonly limitMs?: number;
   } = {},
 ): NamedIcons {
-  const { read = (path: string) => readFile(path), limitMs = LIMIT_MS } = options;
+  const { read = readPictureFile, limitMs = LIMIT_MS } = options;
   const askers = new Map<string, Asker>();
 
   const aside = async (

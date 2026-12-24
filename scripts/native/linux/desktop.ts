@@ -11,7 +11,6 @@
 import { dirname, join } from "node:path";
 import { execFile } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { readFile } from "node:fs/promises";
 import { networkInterfaces, userInfo } from "node:os";
 import { pathToFileURL } from "node:url";
 import { bindAudioHost } from "../../../sdk/platform/audio-host.ts";
@@ -90,6 +89,10 @@ import { openLinuxSound } from "../../../sdk/platform/native/linux/sound.ts";
 import { bindPrivateContentHost } from "../../../sdk/platform/private-content.ts";
 import { bindScreenLockHost } from "../../../sdk/platform/screen-lock.ts";
 import { checkPassword, uncounted } from "../../../sdk/platform/native/linux/pam.ts";
+import {
+  createPictureReader,
+  readPictureFile,
+} from "../../../sdk/platform/native/linux/pictures-apart.ts";
 import { taskbarCovered } from "../../../shell/taskbar/covered.ts";
 import { createScreenLock, isLockKey } from "../../../shell/platforms/linux-desktop/lock.ts";
 import { openLogin } from "../../../shell/platforms/linux-desktop/own-login.ts";
@@ -780,13 +783,17 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
             home: folders.home,
             theme: process.env["XDG_ICON_THEME"] ?? "Adwaita",
           });
-          const decode = pictureDecoder(native.kit, platform.rasterizeSvg?.bind(platform));
+          const pictures = createPictureReader();
+          releases.push(() => {
+            pictures.close();
+          });
+          const decode = pictureDecoder(pictures, platform.rasterizeSvg?.bind(platform));
           const named = createNamedIcons(icons);
           const programIcons = createProgramIcons({
             icons,
             named,
             decode,
-            read: (path) => readFile(path),
+            read: readPictureFile,
           });
           releases.push(() => {
             programIcons.dispose();

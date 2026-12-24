@@ -2,9 +2,10 @@ import type { AudioFormat, AudioDecoderReply, AudioDecoderRequest } from "./deco
 export type { AudioFormat } from "./decoder-protocol.ts";
 type WithoutId<T> = T extends { id: number } ? Omit<T, "id"> : never;
 type RequestPayload = WithoutId<AudioDecoderRequest>;
-/** Decodes a sound file's bytes, or the file at a path. The worker closes its
- *  native owners before acknowledging disposal and terminating. */
-export function createAudioDecoder(source: ArrayBuffer | string) {
+export type AudioDecoder = ReturnType<typeof createAudioDecoder>;
+/** Decodes a sound file's bytes with the system's AudioToolbox. The worker
+ *  closes its native owners before acknowledging disposal and terminating. */
+export function createAudioDecoder(source: ArrayBuffer) {
   const worker = new Worker(new URL("./decoder-worker.ts", import.meta.url), { type: "module" });
   let sequence = 0;
   let closed = false;
@@ -54,10 +55,7 @@ export function createAudioDecoder(source: ArrayBuffer | string) {
       }
     });
   }
-  const ready =
-    typeof source === "string"
-      ? request<AudioFormat>({ operation: "open", file: source })
-      : request<AudioFormat>({ operation: "open", bytes: source }, [source]);
+  const ready = request<AudioFormat>({ operation: "open", bytes: source }, [source]);
   // An owner may retire while opening, before it has awaited metadata.
   void ready.catch(() => {});
   return {

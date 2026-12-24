@@ -33,6 +33,7 @@ import {
 } from "../../../sdk/platform/native/linux/login-session.ts";
 import { serveDesktop, type DesktopScreen, type DesktopVisits } from "./desktop-service.ts";
 import { PLAY_KEYS } from "./media-keys.ts";
+import { picturesAtOnce } from "./pictures.ts";
 import { followPlayers, type Players } from "./players.ts";
 import { showPlaying } from "./playing-tray.ts";
 import { serveScreenSaver, type StayAwake } from "./stay-awake.ts";
@@ -242,10 +243,12 @@ export function startBusServices(options: BusServicesOptions): BusServices {
       for (const each of stops) each();
     };
   });
-  const namedPicture = async (program: string, name: string, size: number, folder = "") => {
-    const found = await options.icons.read(program, name, size, folder);
-    return found && themePicture(found.file, found.bytes, (bytes) => options.decode(bytes, size));
-  };
+  const atOnce = picturesAtOnce();
+  const namedPicture = (program: string, name: string, size: number, folder = "") =>
+    atOnce(program, async () => {
+      const found = await options.icons.read(program, name, size, folder);
+      return found && themePicture(found.file, found.bytes, (bytes) => options.decode(bytes, size));
+    });
   start("notifications", session, (bus) =>
     serveNotifications(bus, {
       activationToken: () => options.activationToken(),

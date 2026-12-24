@@ -19,8 +19,6 @@ import {
   guardKeyrings,
   isFileOf,
   keyringFolder,
-  setBrokenAside,
-  tendKeyrings,
   type Tended,
 } from "../../../sdk/platform/native/linux/keyring-files.ts";
 import {
@@ -39,7 +37,7 @@ import { notify, type Notification } from "../../../sdk/system/notify.ts";
 import { storage } from "../../../sdk/system/prefs/app-state.ts";
 import { dateTimeText } from "../../../sdk/system/time-format.ts";
 import { askPrivately, firstPassword } from "./keyring-dialog.ts";
-import { keepKeyrings, type Unsaved } from "./keyring-keeper.ts";
+import { keepKeyrings, mendKeyrings, type Unsaved } from "./keyring-keeper.ts";
 import { askAtLogin, whileLocked, type KeyringLogin } from "./keyring-login.ts";
 
 /** How long a program's own question may have waited behind ours, and is
@@ -259,33 +257,25 @@ export async function serveKeyring(
   });
   const gavePassword = loginGavePassword(session.runtime);
   const copies = new Map<string, bigint>();
-  /** Mends the files, which oo7 does not start with otherwise. */
-  const mendFirst = async () => {
-    const atRest = !(await hasKeyring(bus));
-    // What it had when it was started the desktop's keeper sees to.
-    if (!atRest && !session.atLogin) return;
-    // It came before the desktop: it has left out what it could not read, and
-    // has in memory what broke since.
-    const known = atRest ? [] : await secrets.collections();
-    const found = await tendKeyrings(folder, atRest ? { copies, atRest } : {});
-    const [had, leftOut] = [true, false].map((has) =>
-      found.mended.filter(({ name }) => known.some(({ path }) => isFileOf(name, path)) === has),
-    );
-    tellOfMended({ ...found, mended: leftOut ?? [] }, () => {
-      Promise.resolve()
-        .then(() => {
-          setBrokenAside(folder, found.lost);
-          return startKeyring(bus, data);
-        })
-        .catch((error: unknown) => {
-          failed(error);
-          notify(`Couldn’t start over. ${errorText(error)}`);
+  const mendFirst = () =>
+    mendKeyrings({
+      folder,
+      copies,
+      atLogin: session.atLogin,
+      known: async () =>
+        (await hasKeyring(bus)) ? (await secrets.collections()).map(({ path }) => path) : null,
+      restart: () => renewedKeyring(bus, wait),
+      tell(found, startOver) {
+        tellOfMended(found, () => {
+          startOver()
+            .then(() => startKeyring(bus, data))
+            .catch((error: unknown) => {
+              failed(error);
+              notify(`Couldn’t start over. ${errorText(error)}`);
+            });
         });
+      },
     });
-    // For the keeper: they were written since, and not what they are now.
-    for (const { name } of had ?? []) copies.set(name, 0n);
-    if (leftOut?.length && !had?.length) await renewedKeyring(bus, wait);
-  };
   const keepFiles = () => {
     if (signal.aborted) return;
     // Its writes are looked at by the keeper, and not by `files` too.

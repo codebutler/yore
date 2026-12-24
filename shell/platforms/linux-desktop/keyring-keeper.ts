@@ -5,7 +5,10 @@
 import { mkdirSync, watch } from "node:fs";
 import {
   requireRoom,
+  isFileOf,
+  setBrokenAside,
   tendKeyrings,
+  type Tended,
   type WriteWhole,
 } from "../../../sdk/platform/native/linux/keyring-files.ts";
 
@@ -33,6 +36,41 @@ export interface KeyringKeeper {
   readonly signal: AbortSignal;
   readonly againMs?: number;
   readonly write?: WriteWhole;
+}
+
+/** Mends what is broken when the desktop comes, before the keyring starts if it
+ *  is not there yet: it does not start with a broken file. */
+export async function mendKeyrings(options: {
+  readonly folder: string;
+  readonly copies: Map<string, bigint>;
+  /** The user has just logged in. */
+  readonly atLogin: boolean;
+  /** The paths of the collections that the keyring has in memory; null when it
+   *  does not run. */
+  known(): Promise<readonly string[] | null>;
+  /** Has a keyring that runs start again. */
+  restart(): Promise<unknown>;
+  /** Says what became of the files. `startOver` puts those that are lost out of
+   *  the keyring's way. */
+  tell(found: Tended, startOver: () => Promise<void>): void;
+}): Promise<void> {
+  const { folder, copies, atLogin } = options;
+  const known = await options.known();
+  // What it had when it was started the desktop's keeper sees to.
+  if (known && !atLogin) return;
+  const found = await tendKeyrings(folder, known ? {} : { copies, atRest: true });
+  // A keyring that came before the desktop has left out what it could not read,
+  // and has in memory what broke since: that is the keeper's to save again.
+  const isLeftOut = (paths: readonly string[] | null) => (name: string) =>
+    !paths?.some((path) => isFileOf(name, path));
+  const mended = found.mended.filter(({ name }) => isLeftOut(known)(name));
+  const lost = found.lost.filter(isLeftOut(known));
+  options.tell({ ...found, mended, lost }, async () => {
+    const now = await options.known();
+    setBrokenAside(folder, lost.filter(isLeftOut(now)));
+  });
+  const isAllLeftOut = mended.length === found.mended.length && lost.length === found.lost.length;
+  if (known && mended.length && isAllLeftOut) await options.restart();
 }
 
 export function keepKeyrings(keeper: KeyringKeeper): void {
@@ -76,12 +114,15 @@ export function keepKeyrings(keeper: KeyringKeeper): void {
         why = "full";
         continue;
       }
-      const answer = await keeper.saveAgain(name);
+      const answer = await keeper.saveAgain(name).catch((error: unknown) => {
+        console.warn(`[keyring] ${name} cannot be saved again:`, String(error));
+        return "failed" as const;
+      });
       if (answer === "nothing") {
         unsaved.delete(name);
         if (end === "saved") end = "over";
       } else if (answer === "locked") why = "locked";
-      else if ((await tend()).renewed.includes(name)) unsaved.delete(name);
+      else if (answer === "asked" && (await tend()).renewed.includes(name)) unsaved.delete(name);
     }
     if (unsaved.size) say(why);
     else if (["full", "locked", "failing"].includes(said)) say(end);

@@ -215,6 +215,38 @@ test("a deleted keyring's copy goes with it, and another version is left alone",
   expect(names()).toEqual([WORK]);
 });
 
+test("copies stay when nobody saw the keyring go", async () => {
+  save(LOGIN, sampleKeyring());
+  await tendKeyrings(folder, { copies: new Map() });
+  rmSync(file(LOGIN));
+  await tendKeyrings(folder, { copies: new Map(), atRest: true });
+  expect(names()).toEqual([`${LOGIN}.yore-copy`]);
+});
+
+test("a desktop that starts again knows what was put back and not written since", async () => {
+  save(LOGIN, sampleKeyring());
+  await tendKeyrings(folder, { copies: new Map() });
+  save(LOGIN, new Uint8Array());
+  await tendKeyrings(folder, { copies: new Map() });
+  expect((await tendKeyrings(folder, { copies: new Map() })).mended).toHaveLength(1);
+  // Before oo7 starts nothing is in its memory.
+  expect((await tendKeyrings(folder, { copies: new Map(), atRest: true })).mended).toEqual([]);
+  await Bun.sleep(5);
+  save(LOGIN, sampleKeyring("test", 1_760_000_000));
+  await tendKeyrings(folder, { copies: new Map() });
+  expect((await tendKeyrings(folder, { copies: new Map() })).mended).toEqual([]);
+});
+
+test("a keyring that cannot be looked at does not keep the others from being saved", async () => {
+  save(LOGIN, sampleKeyring());
+  mkdirSync(file(WORK));
+  const saved = guardKeyrings(folder).saving(() => {
+    save(LOGIN, sampleKeyring("test", 1_760_000_000));
+    return Promise.resolve("done");
+  });
+  expect(await saved).toBe("done");
+});
+
 test("the desktop learns what another of its programs has mended", async () => {
   save(LOGIN, sampleKeyring());
   const copies = new Map<string, bigint>();

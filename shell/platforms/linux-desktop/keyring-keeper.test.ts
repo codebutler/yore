@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "no
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { sampleKeyring } from "../../../sdk/platform/native/linux/fixtures/keyring-sample.ts";
-import { keepKeyrings, type Unsaved } from "./keyring-keeper.ts";
+import { keepKeyrings, mendKeyrings, type Unsaved } from "./keyring-keeper.ts";
 import { saveKeyringAgain } from "./keyring-session.ts";
 
 const LOGIN = "login.keyring";
@@ -26,6 +26,7 @@ function oo7() {
     disk,
     owner: ":1.7",
     locked: false,
+    refuses: false,
     savedAt: 1_750_000_000,
     said: [] as Unsaved[],
     save() {
@@ -46,6 +47,7 @@ function oo7() {
     copies: new Map(),
     owner: () => Promise.resolve(it.owner),
     saveAgain() {
+      if (it.refuses) return Promise.reject(new Error("The target file has changed"));
       if (it.locked) return Promise.resolve("locked");
       it.save();
       return Promise.resolve("asked");
@@ -98,6 +100,69 @@ test("a keyring that was locked meanwhile has to be unlocked for it", async () =
   await it.until(() => it.said.at(-1) === "locked");
   it.locked = false;
   await it.until(() => it.said.at(-1) === "saved");
+});
+
+test("one that cannot write it again is said to be failing", async () => {
+  const it = oo7();
+  it.save();
+  await it.until(() => copied() !== null);
+  it.disk.full = true;
+  it.refuses = true;
+  it.save();
+  await it.until(() => it.said.at(-1) === "full");
+  it.disk.full = false;
+  await it.until(() => it.said.at(-1) === "failing");
+  it.refuses = false;
+  await it.until(() => it.said.at(-1) === "saved");
+});
+
+/** The desktop comes, and finds oo7 with those collections, or none. */
+async function comes(known: string[] | null) {
+  const it = { restarts: 0, mended: [""], lost: [""], startOver: () => Promise.resolve() };
+  const paths = known?.map((name) => `/org/freedesktop/secrets/collection/${name}`) ?? null;
+  await mendKeyrings({
+    folder,
+    copies: new Map(),
+    atLogin: true,
+    known: () => Promise.resolve(paths),
+    restart: () => Promise.resolve(it.restarts++),
+    tell(found, startOver) {
+      it.mended = found.mended.map(({ name }) => name);
+      it.lost = [...found.lost];
+      it.startOver = startOver;
+    },
+  });
+  return it;
+}
+const WORK = "work.keyring";
+const put = (name: string, bytes: Uint8Array) => {
+  writeFileSync(join(folder, name), bytes);
+};
+
+test("what oo7 has in memory is not started over, and it is not started again", async () => {
+  put(LOGIN, new Uint8Array());
+  put(WORK, new Uint8Array());
+  put(`${WORK}.yore-copy`, sampleKeyring());
+  // The login keyring broke since oo7 read it, and has no copy.
+  const it = await comes(["login"]);
+  expect([it.mended, it.lost, it.restarts]).toEqual([[WORK], [], 0]);
+  await it.startOver();
+  expect(readFileSync(join(folder, LOGIN))).toHaveLength(0);
+});
+
+test("oo7 is started again for what it could not read", async () => {
+  put(LOGIN, sampleKeyring());
+  put(WORK, new Uint8Array());
+  put(`${WORK}.yore-copy`, sampleKeyring());
+  expect((await comes(["login"])).restarts).toBe(1);
+});
+
+test("a damaged file that nobody has is put aside when the user starts over", async () => {
+  put(LOGIN, sampleKeyring().subarray(0, 90));
+  const it = await comes(null);
+  expect([it.lost, it.restarts]).toEqual([[LOGIN], 0]);
+  await it.startOver();
+  expect(readFileSync(join(folder, `${LOGIN}.broken-1`))).toHaveLength(90);
 });
 
 test("what went with the keyring's memory is not said to be saved", async () => {

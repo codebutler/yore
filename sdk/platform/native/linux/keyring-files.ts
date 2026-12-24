@@ -34,7 +34,7 @@ import {
 } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { YoreError } from "../../../std/errors.ts";
-import { setFileTime } from "./file-time.ts";
+import { exchangeFiles, setFileTime } from "./file-calls.ts";
 import { isSealed, opensKeyring, readKeyring, type KeyringContent } from "./keyring-format.ts";
 
 /** None of the names may end in this: oo7 would take the file for a keyring. */
@@ -228,13 +228,28 @@ function putBack(path: string, broken: Look, copy: string, isOnlyOne: boolean): 
       linkOrCopy(copy, next);
       return true;
     });
-  return replace(path, (next) => {
+  const next = join(dirname(path), `${NEXT}${randomUUID()}`);
+  try {
     linkOrCopy(copy, next);
     setFileTime(next, broken.time);
-    // Last of all: the keyring may have been written since.
-    return isStill(path, broken);
-  });
+    // The keyring may have been written since, up to the last moment.
+    if (!isStill(path, broken)) return false;
+    if (!exchangeFiles(next, path)) renameSync(next, path);
+    else if (!isStill(next, broken)) {
+      exchangeFiles(next, path);
+      return false;
+    }
+  } finally {
+    rmSync(next, { force: true });
+  }
+  syncFolder(dirname(path));
+  return true;
 }
+
+/** Whether what is there now was put there in the place of a broken file, and
+ *  not written since. */
+const wasPutBack = (path: string, { time }: Look): boolean =>
+  statSync(path + BROKEN, { bigint: true, throwIfNoEntry: false })?.mtimeNs === time;
 
 export interface Mended {
   /** The keyring's file. */
@@ -303,9 +318,10 @@ export async function tendKeyrings(
     for (let looks = 0; looks < LOOKS; looks++) {
       const seen = look(path);
       if (!seen) {
-        // The user deleted the keyring: nothing of it is to stay.
-        if (copies) for (const each of [COPY, OLDER]) rmSync(path + each, { force: true });
-        copies?.delete(name);
+        // The user deleted the keyring: nothing of it is to stay. One that was
+        // gone before the desktop came keeps its copies.
+        if (copies?.delete(name))
+          for (const each of [COPY, OLDER]) rmSync(path + each, { force: true });
         return;
       }
       if (seen.content === "unknown") return;
@@ -315,7 +331,9 @@ export async function tendKeyrings(
         const last = copies.get(name);
         copies.set(name, seen.time);
         if (!isSealed(seen.content) || keepCopy(path, seen, write)) renewed.push(name);
-        else if (last !== undefined && last !== seen.time)
+        else if (
+          last === undefined ? !options.atRest && wasPutBack(path, seen) : last !== seen.time
+        )
           mended.push(mendedBy(name, seen.content));
         return;
       }
@@ -414,12 +432,17 @@ export interface KeyringGuard {
 }
 
 export function guardKeyrings(folder: string, write = writeWhole): KeyringGuard {
-  const lookAll = () =>
-    new Map(
-      namesIn(folder)
-        .filter((name) => name.endsWith(ENDING))
-        .map((name) => [name, look(join(folder, name))]),
-    );
+  const lookAll = () => {
+    const all = new Map<string, Look | null>();
+    for (const name of namesIn(folder).filter((each) => each.endsWith(ENDING)))
+      try {
+        all.set(name, look(join(folder, name)));
+      } catch (error) {
+        // The others can be saved all the same.
+        console.warn(`[keyring] ${name} cannot be looked at:`, String(error));
+      }
+    return all;
+  };
   const room = () => {
     requireRoom(folder, write);
   };

@@ -47,8 +47,6 @@ test("what ssh says on its way out has a code", () => {
   expect(code("")).toBe("ENOTCONN");
   // As sshd does after wrong passwords (PerSourcePenalties).
   const reset = sshFailure("Connection reset by 192.0.2.7 port 22\r\n");
-  expect([reset.code, reset.message]).toEqual([
-    "ENOTCONN",
-    expect.stringContaining("after a wrong password"),
-  ]);
+  expect(reset.code).toBe("ENOTCONN");
+  expect(reset.message).toContain("after a wrong password");
 });

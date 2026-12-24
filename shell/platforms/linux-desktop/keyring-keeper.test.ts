@@ -239,6 +239,9 @@ test("the keyring writes all it has when the last password is named again", asyn
   expect(await saveKeyringAgain(secrets, LOGIN)).toBe("asked");
   expect(renamed).toEqual([["/b", "/b"]]);
   expect(await saveKeyringAgain(secrets, "work.keyring")).toBe("nothing");
+  // One that cannot be read is not one without anything in it.
+  const unread = { ...secrets, collections: () => Promise.reject(new Error("no answer")) };
+  expect(await saveKeyringAgain(unread, LOGIN).catch(String)).toContain("no answer");
   collection.locked = true;
   expect(await saveKeyringAgain(secrets, LOGIN)).toBe("locked");
 });

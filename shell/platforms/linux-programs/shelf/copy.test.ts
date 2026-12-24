@@ -3,6 +3,7 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, realpathSync } from "node:fs";
 import {
   chmod,
+  lstat,
   mkdir,
   readdir,
   readFile,
@@ -76,7 +77,7 @@ linux("a file of more than one piece arrives whole", () =>
   }),
 );
 
-linux("links and pipes stay out, asked for by name or not", () =>
+linux("links out of the folder and pipes stay out, asked for by name or not", () =>
   places(async ({ share, ours }) => {
     const game = join(share, "Game");
     await symlink(ours, join(game, "OUT"));
@@ -89,6 +90,27 @@ linux("links and pipes stay out, asked for by name or not", () =>
     await mkdir(some);
     await copyInto(game, some, ["PLAY.EXE", "OUT", "DATA", "PIPE"]);
     expect(await readdir(some)).toEqual(["PLAY.EXE"]);
+  }),
+);
+
+linux("a link to a file in the folder is that file, and the others are told", () =>
+  places(async ({ share, ours }) => {
+    const game = join(share, "Game");
+    await symlink("../PLAY.EXE", join(game, "DATA/START.EXE"));
+    await symlink(join(ours, "secret"), join(game, "DATA/SECRET"));
+    await symlink("DATA", join(game, "MAPS"));
+    await symlink("gone", join(game, "GONE"));
+    const copy = join(ours, "copy");
+    await mkdir(copy);
+    const left = await copyInto(game, copy);
+    expect(left.sort((a, b) => a.path.localeCompare(b.path))).toEqual([
+      { path: "DATA/SECRET", to: join(ours, "secret") },
+      { path: "GONE", to: "gone" },
+      { path: "MAPS", to: "DATA" },
+    ]);
+    expect(await readFile(join(copy, "DATA/START.EXE"), "utf8")).toBe("MZ");
+    expect((await lstat(join(copy, "DATA/START.EXE"))).isFile()).toBe(true);
+    expect((await readdir(copy)).sort()).toEqual(["DATA", "PLAY.EXE"]);
   }),
 );
 

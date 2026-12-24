@@ -25,6 +25,11 @@ afterFilesTest(async () => {
 });
 import { expect, test } from "bun:test";
 import { signal, type ReadSignal } from "../../sdk/std/signal.ts";
+import {
+  areChangesSaved,
+  noteChange,
+  noteChangesSaved,
+} from "../../sdk/system/documents/internal/unsaved-changes.ts";
 import type {
   ArtboardResize,
   DesignChange,
@@ -852,26 +857,22 @@ test("another program's stack is shown on the card in view, unless the user is a
     body: JSON.stringify(cards("one", "two")),
   });
   const entry = entryFor(deck(), recordingAuthor().author);
-  entry.win = {
-    ...entry.win,
-    own() {},
-    onKeyStroke() {},
-    isClosed: () => false,
-  } as unknown as SlideWin;
-  entry.id = file.id;
+  Object.assign(entry.win, { own() {}, onKeyStroke() {}, isClosed: () => false });
+  const id = requiredFixtureValue(file.id, "the stack's file");
+  entry.id = id;
   const driver = createSlideDriver(chainHost(), entry);
   await driver.ready;
   driver.gotoCard(1);
   if (entry.saveTimer) clearTimeout(entry.saveTimer);
   entry.saveTimer = null;
-  const shown = () => entry.stack?.cards[entry.stack.current].id;
+  const shown = () => entry.stack?.cards[entry.stack.current]?.id;
   const steps: string[] = [];
   const replacing = () => {
     steps.push("shown");
     return true;
   };
   const elsewhere = (body: string) =>
-    fixtureVfs.writeById(file.id, { type: "slide", body }).then(() => {});
+    fixtureVfs.writeById(id, { type: "slide", body }).then(() => {});
 
   await elsewhere(JSON.stringify(cards("one", "other", "three")));
   await driver.revert({ ifUnedited: true, replacing: () => false });
@@ -885,4 +886,14 @@ test("another program's stack is shown on the card in view, unless the user is a
     "no stack",
   );
   expect([shown(), steps]).toEqual(["other", ["shown"]]);
+});
+
+test("a card's text counts as unsaved for as long as it is being typed", async () => {
+  const { entry } = await editingDriver();
+  // Its box is open, and a save that ends now does not have what is typed.
+  expect(areChangesSaved(entry.win)).toBe(false);
+  noteChangesSaved(entry.win, noteChange(entry.win));
+  expect(areChangesSaved(entry.win)).toBe(false);
+  entry.endText?.();
+  expect(areChangesSaved(entry.win)).toBe(true);
 });

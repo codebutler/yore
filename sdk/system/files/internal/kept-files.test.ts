@@ -1,5 +1,6 @@
 import { afterAll, afterEach, beforeEach, expect, test } from "bun:test";
 import {
+  link,
   lstat,
   mkdir,
   mkdtemp,
@@ -10,6 +11,7 @@ import {
   rm,
   stat,
   symlink,
+  utimes,
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -757,6 +759,46 @@ test("what was saved after it was seen is not replaced, moved or thrown away", a
   }
 });
 
+test("a save that the size and the time do not tell of is noticed by what the file holds", async () => {
+  const { files, file } = await exchanged();
+  const thrown = throwsAway();
+  try {
+    // As on FAT, where two saves in two seconds have one time.
+    const save = async (text: string) => {
+      await writeFile(file, text);
+      await utimes(file, 1_700_000_000, 1_700_000_000);
+    };
+    await save("one");
+    const sight = await files.sightOf?.(file, async (blob) => (await blob.text()) === "one");
+    await save("two");
+    for (const change of [() => sight?.write(came()), () => sight?.moveToTrash(new Map())]) {
+      const failed = await change()?.then(
+        () => null,
+        (error: unknown) => error,
+      );
+      expect(codeOf(failed)).toBe("EBUSY");
+      expect(await readFile(file, "utf8")).toBe("two");
+    }
+    expect(await readdir(dirname(file))).toEqual(["settings"]);
+    await save("one");
+    await sight?.write(came());
+    expect(await readFile(file, "utf8")).toBe("came");
+    // One with other names is written over where it is.
+    await save("one");
+    await link(file, join(home, "again"));
+    const linked = await files.sightOf?.(file, async (blob) => (await blob.text()) === "one");
+    await save("two");
+    const failed = await linked?.write(came()).then(
+      () => null,
+      (error: unknown) => error,
+    );
+    expect(codeOf(failed)).toBe("EBUSY");
+    expect(await readFile(join(home, "again"), "utf8")).toBe("two");
+  } finally {
+    thrown.stop();
+  }
+});
+
 test("nothing is written where a link leads that was seen, or that came since", async () => {
   const { files, file } = await exchanged();
   const folder = dirname(file);
@@ -856,6 +898,42 @@ test("what is put back goes to the folder that was there, or stays in the Trash"
       expect(await readFile(thrown, "utf8")).toBe("thrown");
     }
     await without();
+    await rm(share, { recursive: true });
+  }
+});
+
+test("what was in the Trash before stays there when it is another by now", async () => {
+  const share = join(home, "Trash");
+  await mkdir(join(share, "files"), { recursive: true, mode: 0o700 });
+  await mkdir(join(share, "info"), { recursive: true, mode: 0o700 });
+  const { files, file } = await exchanged({ trashed: true });
+  const thrown = join(share, "files", "thrown");
+  await writeFile(thrown, "thrown");
+  // Where it would go if it were restored.
+  const back = join(dirname(file), "thrown");
+  await writeFile(join(share, "info", "thrown.trashinfo"), `[Trash Info]\nPath=${back}\n`);
+  await symlink(join(share, "files"), join(home, "bin"));
+  const trash = createXdgTrash({ home: share, uid: process.getuid?.() ?? 0 });
+  let asked = 0;
+  const release = bindFilePanelHost({
+    embeddable: false,
+    pick: () => Promise.resolve(null),
+    async trash(path, at) {
+      asked++;
+      await writeFile(thrown, `changed ${"again ".repeat(asked)}`);
+      return at === undefined ? trash.trash(path) : trash.trash(at, path);
+    },
+  });
+  try {
+    for (const path of [join(home, "bin", "thrown"), thrown]) {
+      const sight = await files.sightOf?.(path);
+      expect(await sight?.moveToTrash(new Map()).then(() => null, codeOf)).toBe("EBUSY");
+      expect(await readFile(thrown, "utf8")).toStartWith("changed");
+      expect(await readdir(dirname(file))).toEqual(["settings"]);
+    }
+    expect(asked).toBe(2);
+  } finally {
+    release();
     await rm(share, { recursive: true });
   }
 });

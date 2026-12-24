@@ -8,9 +8,9 @@ import type { Transaction, TransactionSpec } from "@codemirror/state";
 import { validEditingBidi, type EditingSelection } from "./editing-session-contract.ts";
 import { itemAt } from "../../std/array.ts";
 import {
+  linesOutgrow,
+  LONG_LINE_LIMIT_UNITS,
   LONG_LINE_UNITS,
-  LONG_LINES_LIMIT_UNITS,
-  longLineUnits,
   mostLaidOut,
 } from "../../std/long-lines.ts";
 
@@ -401,7 +401,7 @@ export class EditingBuffer {
   }
 
   #leavesLinesTooLong({ changes, newDoc }: Transaction): boolean {
-    if (changes.empty || mostLaidOut(newDoc.length) <= LONG_LINES_LIMIT_UNITS) return false;
+    if (changes.empty || mostLaidOut(newDoc.length) <= LONG_LINE_LIMIT_UNITS) return false;
     // Typing in a large file of ordinary lines reads only the lines it changes.
     const changed: { from: number; to: number }[] = [];
     changes.iterChangedRanges((_from, _to, from, to) => changed.push({ from, to }));
@@ -410,10 +410,7 @@ export class EditingBuffer {
       for (const line of lines) if (mostLaidOut(line.length) >= LONG_LINE_UNITS) return true;
       return false;
     });
-    if (!long) return false;
-    const units = longLineUnits(newDoc.toString());
-    // One that already holds such lines can still be made shorter.
-    return units > LONG_LINES_LIMIT_UNITS && units > longLineUnits(this.document);
+    return long && linesOutgrow(this.document, newDoc.toString());
   }
 
   #commit(spec: TransactionSpec, label: string, group: Group | null = null): void {

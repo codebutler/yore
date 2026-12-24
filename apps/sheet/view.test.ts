@@ -8,6 +8,7 @@ import { buildSheetView, type SheetViewOpts } from "./view.ts";
 import { STRUCTURE_COMMANDS, structureShortcut } from "./structure.ts";
 import { createSheetDriver, type SheetEntry } from "./sheet-window.ts";
 import { emptyBody } from "./sheet-model.ts";
+import { areChangesSaved } from "../../sdk/system/documents/internal/unsaved-changes.ts";
 
 function recordingWindow(renderer: RecordingRenderer): Window {
   const root = new Window({ frame: { name: "sheet-test", noTitlebar: true, noResize: true } });
@@ -139,7 +140,7 @@ async function withDriver(renderer: RecordingRenderer, calls: string[]) {
   await entry.driver.ready;
   // A peer opens read-only until its host connects.
   entry.driver.setPeerEditable(true);
-  return view;
+  return Object.assign(view, { entry });
 }
 
 function keyStroke(
@@ -226,6 +227,40 @@ test("a structure chord does nothing while a text field in the sheet has the foc
   keyStroke(renderer, view.handle.sheet.id, { key: "=", code: "Equal" });
   expect(calls).toEqual(["insert:row"]);
   view.dispose();
+});
+
+test("what is typed in a cell or the formula field counts as unsaved until it is left", async () => {
+  const renderer = new RecordingRenderer();
+  const view = await withDriver(renderer, []);
+  const { sheet, formula, root: win } = view.handle;
+  view.entry.isPeer = false;
+  const focus = (id: string) => renderer.emit({ type: "focus", id, focused: true });
+  try {
+    renderer.emit({ type: "input", id: formula.id, value: "12" });
+    expect(areChangesSaved(win)).toBe(false);
+    keyStroke(renderer, formula.id, { key: "Escape", code: "Escape" }, true);
+    expect(areChangesSaved(win)).toBe(true);
+
+    renderer.emit({
+      type: "key",
+      id: sheet.id,
+      kind: "down",
+      key: "7",
+      code: "Digit7",
+      modifiers: { shift: false, ctrl: false, meta: false, alt: false },
+      repeat: false,
+      composing: false,
+    });
+    expect(sheet.isEditing()).toBe(true);
+    focus(sheet.id);
+    expect(areChangesSaved(win)).toBe(false);
+    // Given up: the cell has what it had.
+    sheet.editable(false);
+    focus(sheet.id);
+    expect(areChangesSaved(win)).toBe(true);
+  } finally {
+    view.dispose();
+  }
 });
 
 test("a peer edit owns its original publish completion and preserves null file identity", async () => {

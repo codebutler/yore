@@ -1,5 +1,7 @@
 import { required as requiredFixtureValue } from "../../../std/testing/required.ts";
-import { fullScreenShown } from "../full-screen.ts";
+import { fullScreens } from "../full-screen.ts";
+import { installScreens } from "../../../platform/screens.ts";
+import { shellViewport } from "../../../platform/viewport.ts";
 import { widgetKernel } from "../widget-kernel-access.ts";
 import { expect, test } from "bun:test";
 import { recordingEnvironment } from "../../test-environment.ts";
@@ -255,7 +257,7 @@ test("fullscreen adopts the same player and Escape restores layout and releases 
   );
   press(host.renderer, button.id);
   expect(host.environment.mountedRoots).toBe(2);
-  expect(fullScreenShown.get()).toBe(1);
+  expect(fullScreens.get()).toHaveLength(1);
   expect(player.parent).not.toBe(root);
   expect(widgetKernel(player).state.layout.maxWidth).toBeUndefined();
   expect(widgetKernel(player).state.layout.maxHeight).toBeUndefined();
@@ -298,7 +300,7 @@ test("fullscreen adopts the same player and Escape restores layout and releases 
   expect(root.childNodes).toEqual([player, controls]);
   expect(player.currentTime()).toBe(8);
   expect(host.environment.mountedRoots).toBe(1);
-  expect(fullScreenShown.get()).toBe(0);
+  expect(fullScreens.get()).toEqual([]);
   expect(overlay.lifecycle).toBe("disposed");
   // A second presentation exits with its own toggle, rather than nesting.
   press(host.renderer, button.id, 0);
@@ -320,6 +322,60 @@ test("fullscreen adopts the same player and Escape restores layout and releases 
   host.environment.dispose();
 });
 
+test("fullscreen fills the one screen the player is on, and follows it", () => {
+  const first = { left: 0, top: 0, width: 1440, height: 900 };
+  let second = { left: 1440, top: 0, width: 1024, height: 768 };
+  const changes = new Set<() => void>();
+  const releases = [
+    shellViewport.install({
+      read: () => ({ width: second.left + second.width, height: 900 }),
+      scrollY: () => 0,
+      subscribe: () => () => {},
+    }),
+    installScreens({
+      read: () => [first, second],
+      subscribe(listener) {
+        changes.add(listener);
+        return () => changes.delete(listener);
+      },
+    }),
+  ];
+  const host = recordingEnvironment();
+  try {
+    const player = new VideoPlayer();
+    const controls = new MediaControls(player);
+    host.environment.mount(new Box().children([player, controls]));
+    const command = host.renderer.command.bind(host.renderer);
+    host.renderer.command = (tree, request) =>
+      request.type === "measure" && request.id === player.id
+        ? {
+            type: "rect",
+            rect: { left: 1600, top: 100, right: 1900, bottom: 300, width: 300, height: 200 },
+          }
+        : command(tree, request);
+    press(
+      host.renderer,
+      requiredFixtureValue(controls.childNodes[0].childNodes.at(-1), "the full-screen button").id,
+    );
+    const layer = requiredFixtureValue(player.parent?.parent, "the full-screen layer");
+    expect(fullScreens.get()).toEqual([second]);
+    expect(widgetKernel(layer).state.layout.inset).toEqual({
+      top: 0,
+      right: 0,
+      bottom: 132,
+      left: 1440,
+    });
+    second = { left: 1440, top: 0, width: 1280, height: 720 };
+    for (const change of changes) change();
+    expect(fullScreens.get()).toEqual([second]);
+    expect(widgetKernel(layer).state.layout.inset?.bottom).toBe(180);
+  } finally {
+    host.environment.dispose();
+    for (const release of releases.reverse()) release();
+  }
+  expect(fullScreens.get()).toEqual([]);
+});
+
 test("disposing the inline owner while fullscreen releases player, controls, and overlay", () => {
   const host = recordingEnvironment();
   const player = new VideoPlayer();
@@ -333,10 +389,10 @@ test("disposing the inline owner while fullscreen releases player, controls, and
       "disposing the inline owner while fullscreen releases player, controls, and overlay requires controls.childNodes[0].childNodes.at(-1)",
     ).id,
   );
-  expect(fullScreenShown.get()).toBe(1);
+  expect(fullScreens.get()).toHaveLength(1);
   root.dispose();
   expect(player.lifecycle).toBe("disposed");
-  expect(fullScreenShown.get()).toBe(0);
+  expect(fullScreens.get()).toEqual([]);
   expect(host.environment.mountedRoots).toBe(0);
   host.environment.dispose();
 });

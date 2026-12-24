@@ -19,5 +19,7 @@ RUN pacman -Sy --noconfirm --needed ffmpeg wpewebkit xterm xwayland-satellite tt
 RUN pacman -Sy --noconfirm --needed jre17-openjdk-headless && pacman -Scc --noconfirm
 # Web pages play with it; scripts/e2e/linux-web.ts has one that does.
 RUN pacman -Sy --noconfirm --needed gst-plugins-good && pacman -Scc --noconfirm
+# libyore-eis.so is made with it.
+RUN pacman -Sy --noconfirm --needed libei && pacman -Scc --noconfirm
 ENV PATH=/opt/yore-linux/bun/bin:/usr/bin CARGO_HOME=/opt/yore-linux/cargo
 WORKDIR /src

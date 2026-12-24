@@ -26,6 +26,7 @@ import {
   readById,
   readBlob as vfsReadBlob,
   patchById,
+  beginSessionById,
   remove as vfsRemove,
   appFolderIcon,
   checkpointById,
@@ -41,9 +42,21 @@ import {
   windowWorkArea,
   showWindowGroup,
   hideWindowGroup,
+  closeWindow,
   onWindowViewportResize,
 } from "../../sdk/system/windows.ts";
-import { isSessionEnding } from "../../sdk/system/windows/state.ts";
+import {
+  isAppQuitting,
+  isSessionEnding,
+  setWindowClosePrompt,
+  setWindowRevert,
+  type WindowRevertOptions,
+} from "../../sdk/system/windows/state.ts";
+import {
+  documentSaves,
+  isUndecidedSave,
+  type DocumentSaves,
+} from "../../sdk/system/documents/saves.ts";
 import { mountToolkitInstanceWindow } from "../../sdk/system/windows/toolkit-app.ts";
 import * as tray from "../../sdk/system/tray.ts";
 import { openMenu } from "../../sdk/gui/menu.ts";
@@ -100,17 +113,19 @@ interface StickyEntry {
   active: ReturnType<typeof signal<boolean>>;
   id: string;
   path: string;
+  saves: DocumentSaves;
   saveTimer: ReturnType<typeof setTimeout> | null;
   geomTimer: ReturnType<typeof setTimeout> | null;
   focusTimer: ReturnType<typeof setTimeout> | null;
   unfollow: (() => void) | null;
   unwireEvents: (() => void) | null;
-  lastSavedBody: string;
   lastX: number;
   lastY: number;
   lastW: number;
   lastH: number;
   detached: boolean;
+  /** The user closes it without what could not be saved. */
+  letGo: boolean;
   external: boolean;
   colorId: string;
   mobileCardLabel: { set(value: string): void } | null;
@@ -209,6 +224,9 @@ export function create() {
   }
   let quitting = false;
   const isQuitting = (): boolean => quitting;
+  /** Whether the notes are closed by the end of the app or of the session: they
+   *  are kept then, and shown again the next time. */
+  const isLeaving = (): boolean => isAppQuitting("stickies") || isSessionEnding();
   let pageHideBound = false;
   let unbindPageHide: (() => void) | null = null;
   let unwireDarkMode: (() => void) | null = null;
@@ -291,6 +309,8 @@ export function create() {
         if (syncTimer) return;
         syncTimer = setTimeout(() => {
           syncTimer = null;
+          // (The last save of a note that just closed would bring it back.)
+          if (isLeaving()) return;
           retirement.own(
             syncAllStickies().catch((e: unknown) => console.error("[stickies] watch sync:", e)),
           );
@@ -310,9 +330,12 @@ export function create() {
       id: TRAY_ID,
       label: "Stickies",
       icon: "px-sticker",
+      menu: new Menu().replaceItems([
+        new Menu("New Sticky").onClick(() => track(createSticky(null))),
+        new Menu().separator(),
+        new Menu("Quit").onClick(() => quitStickies()),
+      ]),
     });
-    tray.onClick(TRAY_ID, openTrayMenu);
-    tray.onContextMenu(TRAY_ID, openTrayMenu);
     refreshTray();
   }
   function refreshTray(): void {
@@ -325,22 +348,6 @@ export function create() {
       : liveStickyWindows().filter(isWinVisible).length;
     const label = count ? `Stickies (${String(count)})` : "Stickies";
     tray.update(TRAY_ID, { label });
-  }
-  function openTrayMenu(e: { x: number; y: number } | undefined): void {
-    const x = e?.x ?? 0;
-    const y = e?.y ?? 0;
-    openMenu(
-      {
-        menu: new Menu().replaceItems([
-          new Menu("New Sticky").onClick(() => track(createSticky(null))),
-          new Menu().separator(),
-          new Menu("Quit").onClick(() => quitStickies()),
-        ]),
-        x,
-        y,
-      },
-      desktopEnvironment(),
-    );
   }
   async function quitStickies(): Promise<void> {
     const { quitApp } = await import("../../sdk/system/apps.ts");
@@ -357,23 +364,83 @@ export function create() {
       void flushSave(entry);
     }, SAVE_DEBOUNCE_MS);
   }
-  function flushSave(entry: StickyEntry | undefined): Promise<void> {
-    if (!entry?.body) return Promise.resolve();
+  /** Writes what the note holds, if that is not in its file yet. The user is
+   *  told of a save that fails, and asked whose text stays where another
+   *  program has changed the file (`documentSaves`). */
+  function flushSave(entry: StickyEntry | undefined): Promise<"saved" | "undecided" | "failed"> {
+    if (!entry) return Promise.resolve("saved");
     if (entry.saveTimer) {
       clearTimeout(entry.saveTimer);
       entry.saveTimer = null;
     }
-    if (!isWritablePath(entry.path)) return Promise.resolve();
-    const body = entry.body.handle.getValue();
-    if (body === entry.lastSavedBody) return Promise.resolve();
-    entry.lastSavedBody = body;
+    if (!isWritablePath(entry.path)) return Promise.resolve("saved");
     return track(
-      patchById(entry.id, { body })
-        .then(() => undefined)
-        .catch((e: unknown) => {
-          console.error("[stickies] save failed:", e);
-        }),
+      entry.saves.save(entry.body.handle.getValue()).then(
+        () => "saved" as const,
+        (error: unknown) => {
+          if (isUndecidedSave(error)) return "undecided" as const;
+          console.error("[stickies] save failed:", error);
+          return "failed" as const;
+        },
+      ),
     );
+  }
+  /** Whether the note's window may go: its text is saved, or the user lets go
+   *  of it. */
+  async function mayClose(entry: StickyEntry): Promise<boolean> {
+    const outcome = await flushSave(entry);
+    entry.letGo = false;
+    if (outcome !== "failed") return outcome === "saved";
+    entry.letGo = await confirmDialog(
+      `Close without saving? Unsaved changes in “${pathLabel(entry.path)}” will be lost.`,
+      {
+        parent: entry.win,
+        title: "Unsaved Changes",
+        okLabel: "Close Without Saving",
+        cancelLabel: "Cancel",
+        defaultButton: "cancel",
+      },
+    );
+    return entry.letGo;
+  }
+  /** Shows the file as it is now (`setWindowRevert`). */
+  async function showFile(
+    entry: StickyEntry,
+    { ifUnedited, replacing }: WindowRevertOptions = {},
+  ): Promise<void> {
+    const shown = entry.body.handle.getValue();
+    const file = await readById(entry.id);
+    const body = await readStickyBody({ ...file, path: entry.path }, file);
+    // (What was typed is saved in a moment, and that asks whose text stays.)
+    if (ifUnedited && (entry.saveTimer || entry.body.handle.getValue() !== shown)) return;
+    if (body !== entry.body.handle.getValue()) {
+      if (replacing?.() === false) return;
+      entry.body.handle.setValue(body);
+    }
+    entry.saves.loaded(file, entry.body.handle.getValue());
+  }
+  /** While its window is open a note has a session on its file, as a document
+   *  has: what the window writes is the user's own then. */
+  function openSession(entry: StickyEntry): void {
+    const opening = beginSessionById(entry.id, { window: entry.win }).catch((error: unknown) => {
+      // (A file that keeps no versions has no sessions either.)
+      if (!(error instanceof Error && "code" in error && error.code === "ENOTSUP"))
+        console.warn("[stickies] session did not open:", error);
+      return null;
+    });
+    const end = async () => {
+      const session = await opening;
+      // The last save is part of it.
+      await entry.saves.settled().catch(() => {});
+      await session?.end();
+    };
+    entry.win.own(() => {
+      retirement.own(
+        end().catch((error: unknown) => {
+          console.warn("[stickies] session did not end:", error);
+        }),
+      );
+    });
   }
   function scheduleGeomSave(entry: StickyEntry): void {
     if (isQuitting()) return;
@@ -488,9 +555,7 @@ export function create() {
     }
     menu.add(new Menu("Rename…").onClick(() => track(renameSticky(entry))));
     menu.add(
-      entry.external
-        ? new Menu("Close").onClick(() => track(handleClose(entry.win)))
-        : new Menu("Delete").onClick(() => track(confirmDelete(entry.win))),
+      new Menu(entry.external ? "Close" : "Delete").onClick(() => track(closeWindow(entry.win))),
     );
     openMenu({ menu, x, y }, desktopEnvironment());
   }
@@ -501,6 +566,13 @@ export function create() {
 
   function wireStickyWindow(entry: StickyEntry): void {
     applyWritability(entry);
+    openSession(entry);
+    setWindowRevert(entry.win, {
+      enabled: () => isWritablePath(entry.path),
+      flush: () => entry.saves.save(entry.body.handle.getValue()),
+      apply: (options) => showFile(entry, options),
+    });
+    setWindowClosePrompt(entry.win, () => mayClose(entry));
     entry.unwireEvents = wireStickyWindowEvents(entry.win, {
       canOpenMenu: () => isWritablePath(entry.path),
       onContextMenu: (x, y) => {
@@ -530,12 +602,9 @@ export function create() {
         refreshTray();
       },
       onChange: (raw) => {
-        const fresh = raw as { body?: string; color?: string; pinned?: boolean } | null;
+        // (The text is `documentSaves`' to follow.)
+        const fresh = raw as { color?: string; pinned?: boolean } | null;
         if (!fresh) return;
-        if (typeof fresh.body === "string" && fresh.body !== entry.body.handle.getValue()) {
-          entry.body.handle.setValue(fresh.body);
-          entry.lastSavedBody = fresh.body;
-        }
         if ("color" in fresh) {
           entry.colorId = normalizeColor(fresh.color) ?? "yellow";
           applyColor(entry.win, normalizeColor(fresh.color));
@@ -609,7 +678,9 @@ export function create() {
             scheduleSave(entryOf(win));
           },
           onBlur: () => {
-            void flushSave(entryOf(win));
+            // (A question that was left open is not asked again for this.)
+            const entry = entryOf(win);
+            if (entry?.saveTimer) void flushSave(entry);
           },
           sheet: () => sheetLook(window.paperColorId() ?? undefined),
           onTearOff:
@@ -628,7 +699,7 @@ export function create() {
                 onNext: () => {
                   selectMobileCard(1);
                 },
-                onClose: () => track(handleClose(window)),
+                onClose: () => track(closeWindow(window)),
               }
             : undefined,
         });
@@ -657,21 +728,24 @@ export function create() {
         unwireEvents: null,
         id,
         path: resolvedPath,
+        saves: documentSaves(mountedWin, (text, to) => patchById(id, { body: text }, to), {
+          file: id,
+        }),
         lastX: initialX,
         lastY: initialY,
         lastW: initialW,
         lastH: initialH,
         detached: false,
+        letGo: false,
         external,
         colorId: normalizeColor(rec?.color) ?? "yellow",
         mobileCardLabel,
-        lastSavedBody: "",
       };
       instances.set(mountedWin, entry);
       wireStickyWindow(entry);
       active.set(mountedWin.isActive());
       body.handle.setValue(initialBody);
-      entry.lastSavedBody = body.handle.getValue();
+      entry.saves.loaded(rec ?? entryStat, body.handle.getValue());
     }
 
     if (mountedWin.isClosed() || mountedWin.isMinimized()) {
@@ -693,8 +767,8 @@ export function create() {
   // its own; this sticky stays behind as the pad, a fresh blank sheet of
   // the same colour. Its old text stays in the file's Version History.
   // Where the torn sheet will land is decided at once, so the view can fly
-  // the sheet there; the files are written once it has landed, so that
-  // work does not stall the flight.
+  // the sheet there once its writing is saved; the files are written once it
+  // has landed, so that work does not stall the flight.
   function tearOff(entry: StickyEntry, at: { x: number; y: number }): TearOff | null {
     if (entry.external || !isWritablePath(entry.path) || isQuitting()) return null;
     const geom = readGeom(entry.win);
@@ -708,8 +782,12 @@ export function create() {
     const y = snap(clamp(at.y - h / 2, area.top, area.top + area.height - h));
     // The new note opens with the focus: its frame is the full rect, a
     // one-pixel border around the titlebar and the body.
+    const text = entry.body.handle.getValue();
     return {
       body: { x: x + 1, y: y + TITLEBAR_H + 1, w: w - 2, h: h - TITLEBAR_H - 1 },
+      saved: flushSave(entry).then(
+        (outcome) => outcome === "saved" && entry.body.handle.getValue() === text,
+      ),
       land: () => track(finishTearOff(entry, { x, y, w, h })),
     };
   }
@@ -718,17 +796,11 @@ export function create() {
     entry: StickyEntry,
     place: { x: number; y: number; w: number; h: number },
   ): Promise<void> {
-    if (entry.saveTimer) {
-      clearTimeout(entry.saveTimer);
-      entry.saveTimer = null;
-    }
     const text = entry.body.handle.getValue();
     // Land the sheet's writing and keep it as a named version of the pad,
-    // so blanking the pad can be undone from Version History.
-    if (text !== entry.lastSavedBody) {
-      entry.lastSavedBody = text;
-      await patchById(entry.id, { body: text });
-    }
+    // so blanking the pad can be undone from Version History. A sheet that
+    // could not be saved, or that the file's text took the place of, stays.
+    if ((await flushSave(entry)) !== "saved" || entry.body.handle.getValue() !== text) return;
     if (text.trim()) {
       await checkpointById(entry.id, { label: "Before tearing off" }).catch((e: unknown) => {
         console.warn("[stickies] tear-off checkpoint failed:", e);
@@ -748,24 +820,26 @@ export function create() {
       h: place.h,
     });
     if (isQuitting()) return;
-    entry.body.handle.setValue("");
+    // (What was typed on the pad meanwhile stays on it.)
+    if (entry.body.handle.getValue() === text) entry.body.handle.setValue("");
     await flushSave(entry);
     await openSticky(path, { focus: true });
   }
 
   // ── X-button / close / delete flow ────────────────────────────────────
+  // What the note holds is saved by then (`mayClose`).
   // Closing a managed sticky deletes (trashes) it; closing an external file
   // opened via Open With flushes any pending edits and closes the window
-  // without deleting the user's file on disk; so does any at the end of the
-  // session, which finds them here again.
+  // without deleting the user's file on disk; so does any as Stickies quits or
+  // the session ends: the next one finds them here again. One that is closed
+  // without its last words stays as it was saved: that was the question.
   async function handleClose(win: Window): Promise<void> {
     const entry = entryOf(win);
     if (!entry) {
       hideWindowGroup(win);
       return;
     }
-    if (entry.external || isSessionEnding()) {
-      await flushSave(entry);
+    if (entry.external || entry.letGo || isLeaving()) {
       tearDownWindow(win);
       refreshTray();
       return;
@@ -779,7 +853,6 @@ export function create() {
       hideWindowGroup(win);
       return;
     }
-    await flushSave(entry);
     const body = entry.body.handle.getValue().trim();
     const name = pathLabel(entry.path);
     if (isUnloved(name, body)) {
@@ -813,7 +886,7 @@ export function create() {
     }
     const entry = entryOf(win);
     if (entry) {
-      void flushSave(entry);
+      if (!entry.letGo) void flushSave(entry);
       try {
         entry.unfollow?.();
       } catch {
@@ -834,14 +907,32 @@ export function create() {
     removeWindow(win);
   }
 
+  /** The file of a note went elsewhere, or is gone: what was typed since its
+   *  last save goes with it, or else becomes a note of its own. */
+  async function keepLastWords(entry: StickyEntry): Promise<void> {
+    const text = entry.body.handle.getValue();
+    if ((await flushSave(entry)) !== "failed" || !text.trim()) return;
+    try {
+      await createStickyFile({ x: entry.lastX, y: entry.lastY }, STICKIES_DIR_ICON, {
+        body: text,
+        color: normalizeColor(entry.colorId),
+        w: entry.lastW,
+        h: entry.lastH,
+      });
+    } catch (error) {
+      console.error("[stickies] what was typed last is not kept:", error);
+    }
+  }
+
   const DETACH_REMOVE_MS = 240;
   function detachStickyWindow(win: Window): void {
     if (isQuitting()) return;
     const entry = entryOf(win);
     if (entry?.detached) return;
     if (entry) entry.detached = true;
-    hideWindowGroup(win);
+    hideWindowGroup(win, { skipDirtyCheck: true });
     if (entry) {
+      retirement.own(keepLastWords(entry));
       try {
         entry.unfollow?.();
       } catch {
@@ -966,7 +1057,7 @@ export function create() {
     for (const win of liveStickyWindows()) {
       if (isWinVisible(win)) {
         void flushSave(entryOf(win));
-        hideWindowGroup(win);
+        hideWindowGroup(win, { skipDirtyCheck: true });
       }
     }
     releaseIconInset?.();

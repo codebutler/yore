@@ -30,7 +30,7 @@ import type { SlideTextEdit, SlideLayer } from "../../sdk/gui/toolkit.ts";
 import { openMenu } from "../../sdk/gui/menu.ts";
 import { slideContextMenu, slideTextContextMenu } from "./context-menu.ts";
 import { createHistory, type HistoryLabel } from "../../sdk/lib/history.ts";
-import { markDocumentEdited, type DocWin } from "../../sdk/system/documents.ts";
+import { markDocumentEdited, setDocumentTyping, type DocWin } from "../../sdk/system/documents.ts";
 import { isWritablePath, readBlob, readById, writeById } from "../../sdk/system/files.ts";
 import { openClipartPicker } from "../../sdk/lib/clipart.ts";
 import { confirmDialog, openFileDialog } from "../../sdk/system/dialog.ts";
@@ -180,8 +180,12 @@ function objectOf(
 ) {
   const parsed = parseSlideObjectSurfaceId(id);
   if (parsed) {
-    const object = itemAt(layerOf(entry, parsed.layer).objects, parsed.index);
-    if (object && normalizedObjectId(object.id) === parsed.objectId) return object;
+    const { objects } = layerOf(entry, parsed.layer);
+    const isMeant = (object: SlideObj) => normalizedObjectId(object.id) === parsed.objectId;
+    const object = itemAt(objects, parsed.index);
+    if (object && isMeant(object)) return object;
+    // Somebody else may have deleted an object before it since.
+    return objects.find(isMeant);
   }
   return layerOf(entry, layer as SlideLayer).objects.find((object) => object.id === id);
 }
@@ -315,6 +319,7 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
   function sync(): void {
     editTick.set(++editVersion);
     entry.view.setEditingText(editingId !== null);
+    if (!entry.isPeer) setDocumentTyping(entry.win, editingId !== null);
     const stack = entry.stack;
     if (!stack) return;
     // The player is only visible while Play is on; feeding it during

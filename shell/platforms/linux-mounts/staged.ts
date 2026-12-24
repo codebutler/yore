@@ -70,6 +70,17 @@ export type KeepUnsent = (path: string, name: string, error: unknown) => Promise
 const asError = (error: unknown): Error =>
   error instanceof Error ? error : new Error(String(error));
 
+/** Has the names in `folder` on the disk, too: a file's own flush does not
+ *  promise that. */
+async function saveNames(folder: string): Promise<void> {
+  const names = await openFile(folder, "r");
+  try {
+    await names.sync();
+  } finally {
+    await names.close();
+  }
+}
+
 /** Puts the file `from`, which nobody writes to any more, into `folder` too, as
  *  `name` or the next name that is free there; resolves with its path. All of
  *  it is there, or nothing. */
@@ -101,6 +112,10 @@ export async function copyInto(folder: string, name: string, from: string): Prom
     } finally {
       await file.close();
     }
+    await saveNames(folder).catch((error: unknown) => {
+      // It is there. Not every disk can be asked for this.
+      console.warn("[yore-mounts] the name of a kept file:", String(error));
+    });
     return path;
   }
 }
@@ -196,13 +211,8 @@ export function stageFiles(options: {
           await file.close();
         }
         await rename(`${at}~`, at);
-        // Its name too, or a power cut leaves only the other one.
-        const folder = await openFile(options.scratch, "r");
-        try {
-          await folder.sync();
-        } finally {
-          await folder.close();
-        }
+        // Or a power cut leaves only the other one.
+        await saveNames(options.scratch);
       }
       held.noted = says;
     });

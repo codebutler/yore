@@ -32,6 +32,9 @@ import type { IdentityRecord } from "../../../../sdk/system/identity/internal/id
 import { sealIdentityTransfer } from "../../../../sdk/system/identity/internal/identity-transfer.ts";
 import { signProfileBundle } from "../../../../sdk/system/profile-migration/internal/bundle-signature.ts";
 import type { ProfileImportChoices } from "../../../../sdk/system/profile-migration.ts";
+import { eventFileFor } from "../../../../sdk/lib/calendar/internal/room-seal.ts";
+import { sealOwn } from "../../../../sdk/system/identity/internal/own-seal.ts";
+import { letterFileFor } from "../../../../sdk/system/mail/internal/letter-seal.ts";
 import { openProfileArchive, type ProfileImportTo } from "./import.ts";
 
 const PASSPHRASE = "a passphrase of this test";
@@ -551,6 +554,52 @@ test("what speaks for other people waits for proof that the archive is the user'
   expect(Object.values(kept()).flat()).toEqual([]);
   expect(report.beside.join("\n")).toContain("may not be yours");
   expect(report.left.join("\n")).toContain("Buddies: Eve evil (abababab…)");
+});
+
+test("letters and rooms sealed for the profile's user are sealed for who the user is here", async () => {
+  const outside = { msgId: "m", from: FRIEND, to: THEIRS.nostrPubkey, kind: "calendar-invite" };
+  const sealed = (label: string, of: readonly string[], secret: string) =>
+    sealOwn(THEIRS.nostrPrivKey, label, of, secret);
+  const letter = JSON.stringify({
+    ...outside,
+    sealed: await sealed(
+      "yore-mail-letter-file-v1",
+      ["m", FRIEND, THEIRS.nostrPubkey, "calendar-invite"],
+      JSON.stringify({ body: "come" }),
+    ),
+  });
+  const meeting = {
+    kind: "buzz-room",
+    room: "cal-e",
+    sealed: await sealed("yore-calendar-room-v1", ["e", "cal-e"], "password"),
+  };
+  const event = JSON.stringify({ id: "e", dtStart: 1, dtEnd: 2, meeting });
+  const path = await archive({ "Library/mail/Inbox/Party": letter, "Library/calendar/e": event });
+  const aside = "Documents/Yore Profile/Set Aside/Library";
+  const { to } = computer();
+  // Without the passphrase they stay closed, and the report says why.
+  const shut = await (await openProfileArchive(path, to)).bring(ALL);
+  expect(read(`${aside}/mail/Inbox/Party`)).toBe(letter);
+  expect(shut.beside.join("\n")).toContain("2 letters and events can’t be opened without");
+
+  rmSync(join(home, "Documents"), { recursive: true });
+  const open = await (await openProfileArchive(path, to)).bring({ ...ALL, passphrase: PASSPHRASE });
+  expect(open.beside.join("\n")).not.toContain("can’t be opened");
+  const [party, meets] = [read(`${aside}/mail/Inbox/Party`), read(`${aside}/calendar/e`)];
+  expect(party).not.toBe(letter);
+  for (const [text, fileFor] of [
+    [party, letterFileFor],
+    [meets, eventFileFor],
+  ] as const)
+    expect(await fileFor(text, OURS.nostrPrivKey, null)).toEqual({ text, closed: false });
+
+  // Who becomes that user has them as they were.
+  rmSync(join(home, "Documents"), { recursive: true });
+  await (
+    await openProfileArchive(path, to)
+  ).bring({ ...ALL, passphrase: PASSPHRASE, become: true });
+  expect(read(".local/share/yore/apps/mail/Inbox/Party")).toBe(letter);
+  expect(read(".local/share/yore/apps/calendar/e")).toBe(event);
 });
 
 test("the user's own archive brings their letters, chats and posts, and nobody else's posts", async () => {

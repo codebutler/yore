@@ -1182,7 +1182,8 @@ export function createRealFileVersions(options: RealFileHistoryOptions): RealFil
     const clone = before?.content?.clone;
     if (clone === undefined && !before?.unkept) return;
     // The clones there were are of a file that is another now, and hold more.
-    let isLost = !kept;
+    // (Of one that could not be cloned the ledger made no version to lose.)
+    let isLost = !kept || before?.unkept === true;
     if (clone === undefined || !taken.has(clone)) {
       const count = async () => (await store.run((tx) => tx.versionMeta(id))).length;
       const had = await count();
@@ -1196,7 +1197,7 @@ export function createRealFileVersions(options: RealFileHistoryOptions): RealFil
    *  replaced. (That the disk is almost full is said once for all files.) */
   async function tellNoneKept(id: string, path: string): Promise<void> {
     if ((await isLow()) || !(await store.run((tx) => tx.firstTold(id)))) return;
-    options.tell?.(`No earlier version of “${nameOf(path)}” was kept.`);
+    options.tell?.(`“${nameOf(path)}” is too large to keep its earlier version.`);
   }
 
   /** Keeps the file as it is now, or says why that cannot be. */

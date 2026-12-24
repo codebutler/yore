@@ -9,6 +9,7 @@ import { changedFile } from "./internal/changed-file.ts";
 import { busyIn } from "./internal/busy-window.ts";
 import { watchFile } from "./internal/file-watch.ts";
 import { saveQueue, type DocumentSaves, type SaveTold } from "./internal/save-queue.ts";
+import { noteChange } from "./internal/unsaved-changes.ts";
 import { statById, watch, type FileBase, type WriteOptions } from "../files.ts";
 import type { Window } from "../../gui/toolkit.ts";
 
@@ -46,8 +47,9 @@ export function documentSaves<T = string>(
       return write(content, answer ? answered(options, answer) : options);
     },
     {
-      saved: () => {
-        documentSaved(win);
+      saving: () => noteChange(win),
+      saved: (changes) => {
+        documentSaved(win, changes);
         also.saved?.();
       },
       failed: (error) => {

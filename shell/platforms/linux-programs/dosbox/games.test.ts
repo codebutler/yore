@@ -72,7 +72,7 @@ linux("a program among documents gets a folder of its own, whatever links lead t
       folder: join(disk, "Play/GAME"),
       program: "GAME.EXE",
       from: join(disk, "Papers/GAME.EXE"),
-      was: expect.any(String),
+      was: expect.any(String) as string,
     });
     // Another one that is called so is not the one that was copied.
     const { from = "", was } = required(own, "the copied game");

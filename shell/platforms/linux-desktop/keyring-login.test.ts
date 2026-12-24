@@ -22,14 +22,16 @@ async function login(options: {
   /** Where a change stops: before the file has it, or after. "unsaved" is one
    *  that oo7 takes for a success. */
   breaks?: "before" | "after" | "gone" | "unsaved";
-  /** "behind": something is in oo7's memory alone, and cannot be written. */
-  disk?: "full" | "broken" | "behind";
+  /** "behind": something is in oo7's memory alone, and cannot be written.
+   *  "empty": all of it is, since the file has nothing. */
+  disk?: "full" | "broken" | "behind" | "empty";
 }) {
   const { breaks } = options;
   const asked: SecretQuestion[] = [];
   const onlyLocked: boolean[] = [];
   const told: string[] = [];
   const checked: string[] = [];
+  const given: Array<string | null> = [];
   // As oo7 has it: in memory, read from the file when it starts.
   let file = "old";
   let memory = "old";
@@ -49,9 +51,10 @@ async function login(options: {
     gavePassword: options.gavePassword === undefined ? false : options.gavePassword,
     secrets: {
       lock: () => Promise.resolve(true),
-      unlockWith(keyring, _path, given) {
+      unlockWith(keyring, _path, password) {
+        given.push(string(password));
         if (keyring !== current) return Promise.reject(new Error("it is gone"));
-        return Promise.resolve(string(given) === memory);
+        return Promise.resolve(string(password) === memory);
       },
       changeWith(_keyring, _path, from, to) {
         changes++;
@@ -75,6 +78,11 @@ async function login(options: {
         if (options.disk === "full") return Promise.reject(new Error("The disk is full."));
         if (options.disk === "behind") return Promise.reject(new Error("This wasn’t saved."));
         return Promise.resolve(true);
+      },
+      wouldLose(_path, _started, password) {
+        if (options.disk === "empty") return Promise.resolve("unknown");
+        const isWrong = options.disk === "behind" && string(password) !== file;
+        return Promise.resolve(isWrong ? "wrong" : "nothing");
       },
       saving: (work) => work(),
       mend: () => Promise.resolve(options.disk !== "broken"),
@@ -106,6 +114,7 @@ async function login(options: {
     renewals,
     changes,
     checked,
+    given,
     asked,
     onlyLocked,
     told,
@@ -130,6 +139,17 @@ test("after a login without a password, its password unlocks it", async () => {
     "Wrong password. If you changed your login password, enter the old one.",
   ]);
   expect([file, checked]).toEqual(["old", []]);
+});
+
+test("the keyring is given no wrong password while something is in its memory alone", async () => {
+  const behind = await login({ typed: ["bad", "old"], disk: "behind" });
+  expect([behind.now, behind.given, behind.asked.length]).toEqual(["old", ["old"], 2]);
+  // Where that cannot be told it is given none at all.
+  const empty = await login({ typed: ["bad"], disk: "empty" });
+  expect([empty.now, empty.given]).toEqual([null, []]);
+  expect(empty.told).toEqual([
+    "Couldn’t unlock your saved passwords. Try again in Settings ▸ Secrets.",
+  ]);
 });
 
 test("no is an answer", async () => {

@@ -17,7 +17,15 @@ import * as keys from "../../../system/identity/internal/keys.ts";
 import * as mail from "../../../system/mail.ts";
 import { calendarRoot, eventFromText, serializeEvent } from "./calendars.ts";
 import { respondToInvite } from "./invites.ts";
-import { createEvent, getEvent, reloadEvents, sealOlderRooms, updateEvent } from "./store.ts";
+import {
+  createCalendar,
+  createEvent,
+  getEvent,
+  moveEventToCalendar,
+  reloadEvents,
+  settleRooms,
+  updateEvent,
+} from "./store.ts";
 
 let root = "";
 let mine: FileSystemHost;
@@ -162,14 +170,14 @@ test("a file that says its room's password is sealed, and is otherwise as it was
   const before = await other.read();
   await reloadEvents();
   expect(getEvent("party")?.meeting).toEqual(ROOM);
-  await sealOlderRooms();
+  await settleRooms();
   const after = await other.read();
   expect(JSON.stringify(after)).not.toContain(PASSWORD);
   expect({ ...after, meeting: null }).toEqual({ ...before, meeting: null });
   // Another desktop of the same user makes the same file of it.
   const sealed = await other.files.readText(other.path);
   await other.write({ meeting: ROOM });
-  await sealOlderRooms();
+  await settleRooms();
   expect(await other.files.readText(other.path)).toBe(sealed);
   await reloadEvents();
   expect(getEvent("party")?.meeting).toEqual(ROOM);
@@ -185,6 +193,49 @@ test("another identity has no password from the file, and leaves the seal in it"
   expect(getEvent("party")?.meeting).toMatchObject({ room: "cal-party", password: "" });
   await updateEvent("party", { privateNote: "bring cake" });
   expect(await other.read()).toMatchObject({ privateNote: "bring cake", meeting });
+});
+
+/** Whether the folder is kept in step with other desktops. */
+async function synced(folder: string, isSynced: boolean): Promise<void> {
+  const record = `${mine.appDataFolder("sync")}/share`;
+  await mine.mkdir(mine.appDataFolder("sync"));
+  await mine.mkdir(record);
+  if (isSynced) await mine.writeText(`${record}/share.json`, JSON.stringify({ localRoot: folder }));
+  else await mine.remove(`${record}/share.json`);
+}
+
+test("who has a shared calendar too can join its meetings", async () => {
+  identity(1);
+  const family = await createCalendar("Family");
+  const when = { dtStart: HOUR, dtEnd: 2 * HOUR, meeting: ROOM };
+  await createEvent({ id: "party", title: "Party", ...when }, { calendarId: family.id });
+  const seenBy = async (byte: number) => {
+    identity(byte);
+    await reloadEvents();
+    const seen = getEvent("party")?.meeting?.password;
+    identity(1);
+    await reloadEvents();
+    return seen;
+  };
+  expect(await seenBy(2)).toBe("");
+  await synced(family.path, true);
+  await settleRooms();
+  expect(await seenBy(2)).toBe(PASSWORD);
+  await updateEvent("party", { title: "Party, moved" });
+  expect(await seenBy(2)).toBe(PASSWORD);
+
+  // One that comes from My Calendar, and all once it is shared no more.
+  await createEvent({ id: "lunch", title: "Lunch", ...when });
+  await moveEventToCalendar("lunch", family.id);
+  const textOf = async (title: string) => mine.readText(`${family.path}/${title}`);
+  const names = (await mine.list(family.path)).map(({ name }) => name ?? "");
+  const lunch = names.find((name) => name.startsWith("Lunch")) ?? "";
+  expect(await textOf(lunch)).toContain(PASSWORD);
+  await synced(family.path, false);
+  await settleRooms();
+  expect(await textOf(lunch)).not.toContain(PASSWORD);
+  expect(await seenBy(2)).toBe("");
+  expect(getEvent("party")?.meeting).toEqual(ROOM);
 });
 
 const ORGANIZER = "ab".repeat(32);

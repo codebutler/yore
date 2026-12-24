@@ -5,11 +5,8 @@ import { Button } from "./button.ts";
 import { Menu } from "../menu-tree.ts";
 import { Slider } from "./slider.ts";
 import { Text } from "./text.ts";
-import { Overlay } from "./overlay.ts";
-import { widgetKernel } from "../widget-kernel-access.ts";
-import { Z_BANDS } from "../floating-layer.ts";
-import { showsFullScreen } from "../full-screen.ts";
-import { Widget, rgbColor, fillLength, px } from "./widget.ts";
+import { present } from "../present.ts";
+import { Widget } from "./widget.ts";
 import type { MediaPlayer } from "./media-player.ts";
 import { subscribed } from "../listeners.ts";
 
@@ -239,76 +236,19 @@ export class MediaControls extends Widget {
 
   #openPresentation(): void {
     const player = this.#player.get();
-    const parent = player?.parent;
-    if (!player || player.mediaType !== "video" || !parent || player.lifecycle !== "mounted")
-      return;
-    const environment = this.requireEnvironment();
-    const original = widgetKernel(player).state.layout;
-    const savedLayout = {
-      width: original.width,
-      height: original.height,
-      minWidth: original.minWidth,
-      minHeight: original.minHeight,
-      maxWidth: original.maxWidth,
-      maxHeight: original.maxHeight,
-    };
-    const placeholder = new Box();
-    widgetKernel(placeholder).layout(savedLayout);
-    parent.insert(placeholder, parent.childNodes.indexOf(player));
+    if (player?.mediaType !== "video" || !player.parent || player.lifecycle !== "mounted") return;
     const controls = new MediaControls(player).flexNone().p(8);
     const save = this.#download.get();
     if (save) controls.onDownload(save);
-    const stage = new Box().grow().minH(0).wFull();
-    const overlay = new Overlay({ dismissOnEscape: true })
-      .z(Z_BANDS.dialog)
-      .background(rgbColor(0, 0, 0))
-      .flexCol()
-      .children([stage, controls]);
-    const over = showsFullScreen();
-    let closed = false;
-    const close = () => {
-      if (closed) return;
-      closed = true;
-      over();
+    const close = present(player, this.requireEnvironment(), [controls], () => {
       this.#closePresentation = null;
-      controls.#closePresentation = null;
       this.#presenting.set(false);
-      const destination = placeholder.parent;
-      if (destination && player.lifecycle !== "disposed") {
-        widgetKernel(player).layout(savedLayout);
-        player.flush();
-        destination.insert(player, destination.childNodes.indexOf(placeholder));
-        // Adopt the live media before closing its temporary renderer root.
-        player.flush();
-      }
-      placeholder.dispose();
-      overlay.close();
       if (this.lifecycle === "mounted") this.childNodes[0]?.childNodes.at(-1)?.focus();
-    };
+    });
     this.#closePresentation = close;
     controls.#closePresentation = close;
     controls.#presenting.set(true);
     this.#presenting.set(true);
-    placeholder.own(close);
-    overlay.onDismiss(close);
-    try {
-      overlay.open(environment);
-      widgetKernel(player).layout({
-        width: fillLength(),
-        height: fillLength(),
-        minWidth: px(0),
-        minHeight: px(0),
-        maxWidth: undefined,
-        maxHeight: undefined,
-      });
-      // Settle the old root's layout patches before the live peer changes owners.
-      player.flush();
-      stage.child(player);
-      player.flush();
-      controls.childNodes[0]?.childNodes.at(-1)?.focus();
-    } catch (error) {
-      close();
-      throw error;
-    }
+    controls.childNodes[0]?.childNodes.at(-1)?.focus();
   }
 }

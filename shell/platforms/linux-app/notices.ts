@@ -12,9 +12,13 @@ export function busNotices(
   /** The session bus, opened with the first notice. */
   session: () => Promise<DBusConnection>,
   app: { readonly id: string; readonly name: string },
-): NotifyWorkerTransport {
+): NotifyWorkerTransport & {
+  /** Resolves once the desktop has every notice so far. */
+  told(): Promise<void>;
+} {
   const pressed = new Map<number, (key: string) => void>();
   let listening = false;
+  const sending = new Set<Promise<void>>();
 
   const listen = (bus: DBusConnection) => {
     if (listening) return;
@@ -40,11 +44,16 @@ export function busNotices(
     // One after another: a change needs the id the first was given.
     let line: Promise<void> = Promise.resolve();
     const queue = (step: (bus: DBusConnection) => Promise<void>) => {
-      line = line
+      const sent = line
         .then(async () => step(await session()))
         .catch((error: unknown) => {
           console.warn("[notify] the desktop did not take a notification:", String(error));
+        })
+        .then(() => {
+          sending.delete(sent);
         });
+      sending.add(sent);
+      line = sent;
     };
     const show = (body: string, timeout: number, value: number | null = null) => {
       queue(async (bus) => {
@@ -93,6 +102,9 @@ export function busNotices(
   }
 
   return {
+    async told() {
+      while (sending.size) await Promise.all(sending);
+    },
     show: (text, opts, onAction) => notice(text, opts, onAction),
     progress(text, opts, onAction) {
       let body = text;

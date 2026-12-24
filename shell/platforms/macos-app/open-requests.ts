@@ -16,6 +16,45 @@ export interface OpenRequest {
   readonly cwd?: string;
 }
 
+/** What a launch shows: the documents it brought, and nothing more (no empty
+ *  Draft beside them); the app as it opens by itself when nothing came with
+ *  the launch, or nothing it brought opened. A document the app refuses has a
+ *  dialog about it: an empty window would only cover that, so the app ends
+ *  once it is answered. */
+export async function openLaunch(
+  requests: { ready(): number; idle(): Promise<void> },
+  app: {
+    /** Whether it has a window, needs none, or its session is over. */
+    settled(): boolean;
+    /** The end of the dialogs about what it refused; null when there is none. */
+    refused(): Promise<unknown> | null;
+    openByItself(): Promise<void>;
+    quit(): Promise<unknown>;
+    failed(error: unknown): void;
+  },
+): Promise<void> {
+  if (requests.ready()) {
+    await requests.idle();
+    if (app.settled()) return;
+    if (app.refused()) {
+      const end = async () => {
+        // More may be refused while a dialog waits.
+        for (let seen: Promise<unknown> | null = null; seen !== app.refused(); ) {
+          seen = app.refused();
+          await seen;
+          await requests.idle();
+        }
+        if (!app.settled()) await app.quit();
+      };
+      void end().catch((error: unknown) => {
+        app.failed(error);
+      });
+      return;
+    }
+  }
+  await app.openByItself();
+}
+
 /** An open that takes longer waits for the user or for something slow: the
  *  app has it by then. */
 const SLOW_MS = 5000;

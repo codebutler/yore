@@ -805,6 +805,36 @@ test("a sheet that does not fit moves its parent, which slides back when the she
   }
 });
 
+test("a sheet on paper stays where it is as the paper's titlebar comes and goes", async () => {
+  const host = fixture();
+  try {
+    const paper = await host.mounts.mountWindow(
+      { app: "notes", title: "Note", paper: true, width: 300, height: 200, body: new Box() },
+      null,
+    );
+    paper.setGeometry({ left: 100, top: 300 });
+    await host.mount("Other");
+    expect(paper.isActive()).toBe(false);
+    const sheet = await host.mounts.mountWindow(
+      { app: "dialog", title: "Sheet", sheet: paper, width: 180, height: 100, body: new Box() },
+      null,
+    );
+    // The note gets its titlebar, which grows up out of it (as Stickies does).
+    for (const [active, top] of [
+      [false, 300],
+      [true, 286],
+      [false, 300],
+    ] as const) {
+      frameSystem(paper).applyFrameState({ active });
+      paper.setGeometry({ top });
+      host.scheduler.advance(16);
+      expect(sheet.frame().top).toBe(300);
+    }
+  } finally {
+    host.dispose();
+  }
+});
+
 test("a parent the user moved while its sheet was open stays where they put it", async () => {
   const stopViewport = withViewport(1024, 720);
   const host = fixture();

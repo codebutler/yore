@@ -226,6 +226,23 @@ pub extern "C" fn ys_keyboard_place(symbol: u32) -> c_int {
     })
 }
 
+/// Writes the layouts that are set to `out`, as xkb's text of a keymap, where
+/// there is room for it; returns how long it is.
+///
+/// # Safety
+/// `out` must be valid for `bytes`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ys_keyboard_keymap(out: *mut u8, bytes: usize) -> c_int {
+    main_boundary(-1, || {
+        require(!out.is_null(), "no room for the keymap")?;
+        let text = with_layout(|keymap, _| keymap.get_as_string(xkb::KEYMAP_FORMAT_TEXT_V1))?;
+        if text.len() <= bytes {
+            unsafe { out.copy_from_nonoverlapping(text.as_ptr(), text.len()) };
+        }
+        c_int::try_from(text.len()).map_err(|error| error.to_string())
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

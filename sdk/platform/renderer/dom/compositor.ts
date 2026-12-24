@@ -30,7 +30,12 @@ import { WIN_HOST_CLASS, windowHandle } from "./window.ts";
 import type { WindowHandle } from "./window.ts";
 import type { WindowEffectsCompositor } from "./window-effects-compositor.ts";
 import { stackingOrder } from "./stacking-order.ts";
-import { occludedFlags, type OcclusionEntry } from "../occlusion.ts";
+import {
+  occludedFlags,
+  uncoveredParts,
+  type OcclusionEntry,
+  type OcclusionRect,
+} from "../occlusion.ts";
 import { installFrameClockDebug } from "../../browser-frame-clock-debug.ts";
 import {
   clipHostedCanvasBlit,
@@ -1078,7 +1083,7 @@ function overflowClientRect(el: Element): BlitRect | null {
   );
 }
 
-function canvasOverflowClip(canvas: HTMLCanvasElement, root: HTMLElement): BlitRect | null {
+function canvasOverflowClip(canvas: HTMLElement, root: HTMLElement): BlitRect | null {
   const box = canvas.getBoundingClientRect();
   let visible: BlitRect | null = { x: box.left, y: box.top, w: box.width, h: box.height };
   let node: Element | null = canvas;
@@ -1135,7 +1140,7 @@ function releaseSnapshotHidden(host: HostCanvas) {
 /** The canvas's alpha as the DOM would have composited it: its own computed
  *  opacity times each ancestor's below the window root (the root's opacity
  *  is the host alpha, applied by the screen composite). */
-function canvasCompositeAlpha(canvas: HTMLCanvasElement, root: HTMLElement): number {
+function canvasCompositeAlpha(canvas: HTMLElement, root: HTMLElement): number {
   const opacities: number[] = [];
   for (let node: Element | null = canvas; node && node !== root; node = parentOrHost(node, root)) {
     opacities.push(parseFloat(getComputedStyle(node).opacity));
@@ -1694,6 +1699,7 @@ export function paintScreenHost(host: HostCanvas) {
     const now = performance.now();
     let fading = false;
     const drawn: { host: HostCanvas; alpha: number }[] = [];
+    const layers: { el: HTMLElement; alpha: number }[] = [];
     for (const child of stacked) {
       // No box, so no paint record: a draw would throw. A sheet's dim is hidden
       // by its attribute while the window it lies on is minimized.
@@ -1767,8 +1773,10 @@ export function paintScreenHost(host: HostCanvas) {
       } finally {
         ctx.globalAlpha = 1;
       }
+      layers.push({ el: child, alpha });
       if (winChild) drawn.push({ host: child as HostCanvas, alpha });
     }
+    placeCanvasPages(layers);
     paintTaskbarIntoScreen(ctx);
     updateOcclusion(drawn);
     // Keep the composite coming while any window is mid-fade, instead of
@@ -1786,6 +1794,142 @@ export function paintScreenHost(host: HostCanvas) {
 }
 
 let _fadeRaf = 0;
+
+// ---- web pages the browser does not draw into a canvas ------------------
+//
+// A frame whose page has an origin of its own leaves its box empty in a
+// canvas, sandboxed or from another site. Such a page is shown by a frame of
+// its own on the body, right over the screen host and under everything else
+// there (taskbar, menus, dialogs). Each composite puts it at its widget's box
+// and cuts away what is drawn over that box. In a window's effects and its
+// taskbar preview, which are made of the canvas, the box stays empty.
+
+export interface CanvasPageShape {
+  /** The page's whole box, in CSS pixels of the viewport. */
+  readonly box: OcclusionRect;
+  /** What of it is seen. */
+  readonly parts: readonly OcclusionRect[];
+  readonly alpha: number;
+  /** It takes presses. */
+  readonly pointer: boolean;
+  readonly inert: boolean;
+}
+
+interface CanvasPage {
+  readonly place: HTMLElement;
+  /** Null while nothing of it is seen. */
+  readonly shape: (shape: CanvasPageShape | null) => void;
+}
+
+const _canvasPages = new Set<CanvasPage>();
+const _canvasShapes = new Map<CanvasPage, CanvasPageShape | null>();
+
+/** The screen host's child that holds a node, across shadow roots. */
+function canvasLayerOf(node: Node): HTMLElement | null {
+  let current: Node | null = node;
+  while (current) {
+    const parent: Node | null =
+      current instanceof ShadowRoot ? current.host : (current.parentNode ?? null);
+    if (parent && parent === _screenHost) return current instanceof HTMLElement ? current : null;
+    current = parent;
+  }
+  return null;
+}
+
+/** Whether a node is shown by being drawn into the desktop's canvas. */
+export function canvasHolds(node: Node): boolean {
+  return canvasLayerOf(node) !== null;
+}
+
+/** Something was changed that a page over the canvas follows and that no
+ *  composite would come of, such as being inert. */
+export function canvasPagesChanged(): void {
+  if (_canvasPages.size && _screenHost) requestHostPaint(_screenHost);
+}
+
+/** Puts `frame` over the desktop's canvas and tells `shape` with each
+ *  composite where `place` is seen. Returns the end of it.
+ *
+ *  Known limit: what the window itself draws over `place` (a box over a web
+ *  view, a panel that slides out) lies under the frame, which also takes the
+ *  presses there. A sheet hides the frame, and `place` is empty meanwhile. */
+export function showCanvasPage(
+  frame: HTMLElement,
+  place: HTMLElement,
+  shape: (shape: CanvasPageShape | null) => void,
+): () => void {
+  const page = { place, shape };
+  frame.style.zIndex = "0";
+  _screenHost?.after(frame);
+  _canvasPages.add(page);
+  canvasPagesChanged();
+  return () => {
+    _canvasPages.delete(page);
+  };
+}
+
+/** Measured in the paint, told after it. Told inside a canvas's paint event,
+ *  rolling a window up ended the browser's tab every time (Chrome 158). */
+function placeCanvasPages(layers: readonly { el: HTMLElement; alpha: number }[]) {
+  if (!_canvasPages.size) return;
+  if (!_canvasShapes.size) setTimeout(tellCanvasPages);
+  for (const page of _canvasPages) {
+    const layer = canvasLayerOf(page.place);
+    const at = layers.findIndex(({ el }) => el === layer);
+    _canvasShapes.set(
+      page,
+      layer && at >= 0 ? canvasPageShape(page.place, layer, layers.slice(at)) : null,
+    );
+  }
+}
+
+function tellCanvasPages() {
+  const shapes = [..._canvasShapes];
+  _canvasShapes.clear();
+  for (const [page, shape] of shapes) if (_canvasPages.has(page)) page.shape(shape);
+}
+
+/** `layers`: the one that holds the page, then what is drawn over it. */
+function canvasPageShape(
+  place: HTMLElement,
+  layer: HTMLElement,
+  layers: readonly { el: HTMLElement; alpha: number }[],
+): CanvasPageShape | null {
+  const style = getComputedStyle(place);
+  const border = place.getBoundingClientRect();
+  if (style.visibility !== "visible" || !place.clientWidth || !place.clientHeight) return null;
+  const box = {
+    left: border.left + place.clientLeft,
+    top: border.top + place.clientTop,
+    width: place.clientWidth,
+    height: place.clientHeight,
+  };
+  const clip = canvasOverflowClip(place, layer);
+  const seen =
+    clip && intersectBlitRect(clip, { x: box.left, y: box.top, w: box.width, h: box.height });
+  if (!seen) return null;
+  const [own, ...over] = layers;
+  const frame = layer.firstElementChild;
+  // What the window's frame has beside its content: the corner to resize by
+  // lies over the page.
+  const beside = new Set(frame?.children);
+  // A modal dialog makes the desktop inert as a whole.
+  let inert = !!_screenHost?.inert;
+  for (let node: Element | null = place; node; node = parentOrHost(node, layer)) {
+    inert ||= node instanceof HTMLElement && node.inert;
+    beside.delete(node);
+  }
+  return {
+    box,
+    parts: uncoveredParts(
+      { left: seen.x, top: seen.y, width: seen.w, height: seen.h },
+      [...beside, ...over.map(({ el }) => el)].map((el) => el.getBoundingClientRect()),
+    ),
+    alpha: canvasCompositeAlpha(place, layer) * (own?.alpha ?? 1),
+    pointer: style.pointerEvents !== "none",
+    inert,
+  };
+}
 
 /** Cube faces still need the bar in the screen bitmap. The live host sits
  *  on the body at `--z-taskbar` so the Start menu (801) can slide out

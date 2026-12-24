@@ -22,6 +22,7 @@ import type * as RemoteDesktop from "../sdk/system/remote-desktop.ts";
 import type { ClipboardSyncMode } from "../sdk/system/remote-desktop.ts";
 import type * as Identity from "../sdk/system/identity.ts";
 import type * as Mail from "../sdk/system/mail.ts";
+import type { KindUser } from "../sdk/system/mail/internal/kinds.ts";
 import type { ByteChannel, Room, RoomChannel } from "../sdk/net/rooms.ts";
 import type { RoomProof } from "../sdk/system/yorenet/internal/peer-proof.ts";
 import type { JsonValue } from "../sdk/std/json-value.ts";
@@ -75,6 +76,13 @@ async function ensureIdentity(): Promise<typeof Identity> {
 async function ensureMail(): Promise<typeof Mail> {
   if (!loadedMail) loadedMail = await import("../sdk/system/mail.ts");
   return loadedMail;
+}
+
+/** Whose question about mail a worker passes on: a script may run in one. Null is
+ *  the desktop's own; one that says nothing of it is a stranger. */
+async function mailReader(reader: unknown): Promise<Mail.MailReadOptions> {
+  const { programFor } = await import("../sdk/system/mail/internal/kinds.ts");
+  return { program: programFor(reader === undefined ? { app: "" } : (reader as KindUser | null)) };
 }
 
 async function wrapPackageCancel<T>(run: () => Promise<T>): Promise<unknown> {
@@ -469,17 +477,17 @@ function createWorkerDesktopServices(): DesktopBootService {
               fields as Parameters<typeof signSystem>[2],
             );
           },
-          "mail.list": async (folder) => {
+          "mail.list": async (folder, reader) => {
             const mail = await ensureMail();
-            return mail.list(folder as Mail.MailFolder);
+            return mail.list(folder as Mail.MailFolder, await mailReader(reader));
           },
-          "mail.read": async (id) => {
+          "mail.read": async (id, reader) => {
             const mail = await ensureMail();
-            return mail.read(id as string);
+            return mail.read(id as string, await mailReader(reader));
           },
-          "mail.proofFor": async (id) => {
+          "mail.proofFor": async (id, reader) => {
             const mail = await ensureMail();
-            return mail.proofFor(id as string);
+            return mail.proofFor(id as string, await mailReader(reader));
           },
           "mail.markRead": async (id) => {
             const mail = await ensureMail();

@@ -290,6 +290,10 @@ async function reconcileInbox(eventId: string): Promise<void> {
 async function ingest(item: MailItem): Promise<void> {
   const env = item.envelope;
   if (![UPDATE_KIND, CANCEL_KIND, COUNTER_KIND, RSVP_KIND].includes(env.kind || "")) return;
+  if (env.bodyState !== "open") {
+    traceRejection("no text to read in " + String(env.kind));
+    return;
+  }
   let raw: unknown;
   try {
     raw = JSON.parse(env.body || "{}");

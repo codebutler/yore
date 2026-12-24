@@ -489,3 +489,88 @@ describe("ShareHost drop-box & security invariants", () => {
     await host.close();
   });
 });
+
+describe("a disk that hangs", () => {
+  /** Two shares with a letter open in each; `hang` stops all writing on the first. */
+  async function two() {
+    const { vfs, files } = makeMemVfs([
+      { path: "/Home/Usb", type: "folder" },
+      { path: "/Home/Public", type: "folder" },
+    ]);
+    let disk: Promise<void> | null = null;
+    let answer = () => {};
+    const notices: string[] = [];
+    const host = new ShareHost({
+      vfs: {
+        ...vfs,
+        writeById: async (id, record, options) => {
+          if ((await vfs.pathFor(id))?.startsWith("/Home/Usb/")) await disk;
+          return vfs.writeById(id, record, options);
+        },
+      },
+      shares: shareSpecs(["/Usb", "/Public"], () => true, "/Home"),
+      isShared: () => true,
+      tell: ({ title, text }) => notices.push(`${title}: ${text}`),
+      storeTimes: { quietMs: 10_000, latestMs: 10_000, retryMs: 10_000 },
+      folderTimes: { silentMs: 60, storeMs: 60, stuckMs: 20 },
+    });
+    const letter = async (shareName: string) => {
+      const { handleId } = await host.open({
+        ownerSession: "smb-1:1",
+        shareName,
+        relativePath: "Letter.txt",
+        desiredAccess: ACCESS_MASK.GENERIC_WRITE,
+        createDisposition: CREATE_DISP.CREATE,
+        createOptions: CREATE_OPT.NON_DIRECTORY_FILE,
+      });
+      await host.write(handleId, 0, enc.encode("Dear"));
+      return handleId;
+    };
+    const handles = [await letter("Usb"), await letter("Public")] as const;
+    ({ promise: disk, resolve: answer } = Promise.withResolvers<void>());
+    const has = (path: string) => new TextDecoder().decode(files.get(path)?._bytes);
+    return { host, notices, handles, has, answer };
+  }
+
+  test("a save on it fails in time, and one on another disk is stored", async () => {
+    const { host, handles, has, answer } = await two();
+    const [usb, home] = handles;
+    const flushing = expectSmbStatus(host.flush(usb), NTSTATUS.CANCELLED);
+    // (Given up before it began: the file is closed all the same, later.)
+    const closing = expectSmbStatus(host.closeHandle(usb), NTSTATUS.CANCELLED);
+    await host.closeHandle(home);
+    expect(has("/Home/Public/Letter.txt")).toBe("Dear");
+    await flushing;
+    await closing;
+    expect(host.useOf("smb-1").isOpen).toBe(true);
+    answer();
+    await host.stored();
+    expect(has("/Home/Usb/Letter.txt")).toBe("Dear");
+    expect(host.useOf("smb-1").isOpen).toBe(false);
+  });
+
+  test("the stop stores what the others hold, and tells of what it does not", async () => {
+    const { host, notices, has, answer } = await two();
+    await host.close();
+    expect(has("/Home/Public/Letter.txt")).toBe("Dear");
+    expect(has("/Home/Usb/Letter.txt")).toBe("");
+    expect(notices.filter((text) => text.startsWith("Not Saved"))).toEqual([
+      "Not Saved: “Letter.txt” was not saved. Save it again on the machine.",
+    ]);
+    answer();
+  });
+
+  test("the stop tells of one that is being closed when it comes", async () => {
+    for (const cutOff of [false, true]) {
+      const { host, notices, handles, answer } = await two();
+      // (Nobody waits for the second: its connection has ended.)
+      if (cutOff) await host.closeSessionHandles("smb-1:1");
+      else await expectSmbStatus(host.closeHandle(handles[0]), NTSTATUS.CANCELLED);
+      await host.close();
+      expect(notices.filter((text) => text.startsWith("Not Saved"))).toEqual([
+        "Not Saved: “Letter.txt” was not saved. Save it again on the machine.",
+      ]);
+      answer();
+    }
+  });
+});

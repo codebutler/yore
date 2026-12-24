@@ -51,8 +51,13 @@ class MemoryStorage implements UserFsStorage {
     return this.#transaction(false, operation);
   }
 
+  /** One write after another, as IndexedDB has them. */
+  #written: Promise<unknown> = Promise.resolve();
+
   write<T>(operation: (tx: UserFsWriteTransaction) => Promise<T>) {
-    return this.#transaction(true, operation);
+    const written = this.#written.then(() => this.#transaction(true, operation));
+    this.#written = written.catch(() => undefined);
+    return written;
   }
 
   dispose() {

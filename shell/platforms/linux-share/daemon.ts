@@ -42,10 +42,15 @@ import {
   type SmbServerIdentity,
 } from "../../../sdk/system/smb/internal/server-dispatch.ts";
 import type { SmbDoor } from "../../../sdk/system/smb/internal/smb2.ts";
-import { descriptionFile, NOTHING_SHARED, readDescription } from "./description.ts";
+import {
+  descriptionFile,
+  NOTHING_SHARED,
+  readDescription,
+  type SharedFolder,
+} from "./description.ts";
 import { realShares, type RealShare } from "./real-shares.ts";
 import { isNear, refusals } from "./who.ts";
-import { realFolder } from "./within.ts";
+import { RealFolders } from "./within.ts";
 
 export type ShareKind = "network" | "machines";
 
@@ -60,6 +65,9 @@ const LOGIN_MS = 30_000;
 const LAST_MS = 5000;
 const IDLE_MS = 10 * 60_000;
 const ANNOUNCE_MS = 60_000;
+/** How long nobody is let in while it is looked up where the folders are. One on a
+ *  disk that takes longer is shared from when it answers. */
+const LOOK_MS = 3000;
 /** How much waits to be sent before no more is answered: to a stranger, and to
  *  one who is in, who reads a megabyte at a time. */
 const [LITTLE, FULL] = [64 * 1024, 2 * 1024 * 1024];
@@ -102,14 +110,21 @@ export async function serveShares(options: {
   const { kind, sockets, ended } = options;
   const isMachines = kind === "machines";
   let said = NOTHING_SHARED;
+  let given: readonly SharedFolder[] = [];
   let folders: readonly RealShare[] = [];
+  const places = new RealFolders(() => {
+    folders = places.of(given);
+  });
+  let looked: Promise<void> = Promise.resolve();
   /** With the address each is from. */
   const connections = new Map<Socket, string>();
   const read = () => {
     const before = JSON.stringify(said.network);
     said = readDescription(options.file);
     const isOn = isMachines ? said.machines : said.network !== null;
-    folders = isOn ? said.folders.map(realFolder).filter((folder) => folder !== null) : [];
+    given = isOn ? said.folders : [];
+    looked = places.look(given.map(({ path }) => path));
+    folders = places.of(given);
     // Who came in with the old password, or before it was switched off, goes.
     if (!isOn || (!isMachines && JSON.stringify(said.network) !== before))
       for (const socket of connections.keys()) socket.destroy();
@@ -119,6 +134,15 @@ export async function serveShares(options: {
   const unwatch = watchFile(options.file, () => {
     isOn = read();
   });
+
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  await Promise.race([
+    looked,
+    new Promise<void>((resolve) => {
+      timer = setTimeout(resolve, LOOK_MS);
+    }),
+  ]);
+  clearTimeout(timer);
 
   const name = () => toNetBiosName(said.computer, "YORE");
   const backend = realShares({

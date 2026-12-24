@@ -625,7 +625,8 @@ YORE_EXPORT int ys_host_window_info(uint32_t h, double *out, size_t n, uint8_t *
    to left). First match wins; none clears. */
 YORE_EXPORT int ys_window_set_hit_regions(uint32_t w, const float *rects, size_t rectBytes,
                                           const int32_t *kinds, size_t kindBytes) YORE_NOEXCEPT;
-/* op: 0 minimize, 1 maximize, 2 restore, 3 raise, 4 show, 5 hide, 6 focus. */
+/* op: 0 minimize, 1 maximize, 2 restore, 3 raise, 4 show, 5 hide, 6 focus,
+   7 full screen, 8 no full screen. */
 YORE_EXPORT int ys_window_op(uint32_t w, int op) YORE_NOEXCEPT;
 /* The window's display link: level 0 pauses it, 1 runs it at the screen's
    fastest rate. The first call makes it. Returns 1, or 0 when the window can

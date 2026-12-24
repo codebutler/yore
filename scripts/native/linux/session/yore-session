@@ -122,6 +122,16 @@ echo open >"$YORE_SESSION/locked"
 kept="${YORE_KEPT_PACKAGES:-/var/cache/yore/packages}"
 # shellcheck disable=SC2086 # three words, wherever it is used
 service="computer.yore.Updates /computer/yore/Updates computer.yore.Updates"
+# The login's last picture may still lie over the console: what holds it there is
+# another user's (display/leaving.rs) and ends by itself after 15 seconds. logind
+# turns the console to pictures for whoever controls the session, and to text, over
+# all there is, once they are gone. It refuses where a desktop does; under one that
+# seatd serves it would not, and that one's console is left alone.
+show_console() {
+  [ -z "$WAYLAND_DISPLAY$DISPLAY" ] || return 0
+  busctl --system --timeout=2 call org.freedesktop.login1 /org/freedesktop/login1/session/self \
+    org.freedesktop.login1.Session TakeControl b false >/dev/null 2>&1
+}
 go_back() {
   before=$(cat "$kept/replaced" 2>/dev/null) && [ -n "$before" ] || return 1
   [ "$(pacman -Q yore-desktop 2>/dev/null)" != "yore-desktop $before" ] || return 1
@@ -133,6 +143,7 @@ go_back() {
   echo "The version before this one, Yore $before, is kept on this computer."
   # No terminal, as under some login managers: nobody can be asked.
   if [ -t 0 ]; then
+    show_console
     printf 'Go back to it? Everything else stays as it is. [Y/n] '
     read -r answer || return 1
     case $answer in

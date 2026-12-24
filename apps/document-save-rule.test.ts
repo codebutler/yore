@@ -59,15 +59,24 @@ test("every app that shares its documents saves them as it quits", () => {
   expect(without).toEqual([]);
 });
 
+const sources = readdirSync(import.meta.dir, { recursive: true, encoding: "utf8" })
+  .filter((file) => file.endsWith(".ts") && !file.endsWith(".test.ts"))
+  .map((file) => ({
+    app: file.split(/[\\/]/)[0] ?? "",
+    text: readFileSync(join(import.meta.dir, file), "utf8"),
+  }));
+const having = (pattern: RegExp) =>
+  [...new Set(sources.filter(({ text }) => pattern.test(text)).map(({ app }) => app))].sort();
+
+test("every app that writes a file's text asks before it replaces another program's", () => {
+  const writing = having(/\b(patch|write)ById\([^;]*?\bbody\b/);
+  for (const app of ["stickies", "text", "wrench"]) expect(writing).toContain(app);
+  const saving = having(/\bdocumentSaves\(/);
+  // (Champagne's guest is a computer with its own programs and its own files.)
+  expect(writing.filter((app) => !saving.includes(app))).toEqual(["champagne"]);
+});
+
 test("every app that writes documents can show the file again, as another program left it", () => {
-  const sources = readdirSync(import.meta.dir, { recursive: true, encoding: "utf8" })
-    .filter((file) => file.endsWith(".ts") && !file.endsWith(".test.ts"))
-    .map((file) => ({
-      app: file.split(/[\\/]/)[0] ?? "",
-      text: readFileSync(join(import.meta.dir, file), "utf8"),
-    }));
-  const having = (pattern: RegExp) =>
-    [...new Set(sources.filter(({ text }) => pattern.test(text)).map(({ app }) => app))].sort();
   const saving = having(/\bdocumentSaves\(/);
   expect(saving).toContain("brush");
   const showing = having(/\bset(Window|Document)Revert\(/);

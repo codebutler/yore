@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { Window } from "../../sdk/gui/toolkit.ts";
 import { recordingEnvironment } from "../../sdk/gui/test-environment.ts";
+import { isDocumentEdited } from "../../sdk/system/documents.ts";
 import { createPageDriver, type PageEntry } from "./driver.ts";
 import { buildPageView } from "./view.ts";
 
@@ -81,6 +82,19 @@ test("a guest has no file to save it to", async () => {
   try {
     await entry.collabReceive({ html: "<p>x</p>" }, "");
     expect(entry.saveTimer).toBeNull();
+  } finally {
+    end();
+  }
+});
+
+test("Replace marks the page as edited, as typing does", () => {
+  const { entry, end } = page(false, () => null);
+  try {
+    expect(isDocumentEdited(entry.win)).toBe(false);
+    // (Find calls this after it has replaced.)
+    entry.scheduleSaveOnFind?.("Replace All");
+    expect(isDocumentEdited(entry.win)).toBe(true);
+    expect(entry.saveTimer).not.toBeNull();
   } finally {
     end();
   }

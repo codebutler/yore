@@ -2,7 +2,16 @@
 // (Surf's tabs). It goes where it is sent, back and forward in the page's own
 // history, and reports where it is as the Gecko session does.
 import type { EngineSession, EngineSessionEvents } from "../../gui/internal/engine-sessions.ts";
-import type { Canvas, EngineSurfaceLoad, Window } from "../../gui/toolkit.ts";
+import {
+  Box,
+  foregroundColor,
+  Text,
+  windowColor,
+  type Canvas,
+  type EngineSurfaceLoad,
+  type Window,
+} from "../../gui/toolkit.ts";
+import { present } from "../../gui/internal/present.ts";
 import { environmentOf } from "../../gui/environment.ts";
 import type { WebPage, WebPageEvent } from "../../platform/native/linux/webkit/engine.ts";
 import { showContextMenuAt } from "../gecko/chrome.ts";
@@ -10,6 +19,8 @@ import { engineAddress, leadsToFiles, placeOf, shownAddress } from "./addresses.
 import { failurePage, RELOAD } from "./failure-page.ts";
 import { pageSize, pasteInto, pageCanvas, type WebHost } from "./page-canvas.ts";
 
+/** How long a page that fills the screen says whose it is. */
+const WHOSE_MS = 5000;
 /** How long a page another opened waits for somebody to show it. */
 const UNCLAIMED_MS = 30_000;
 
@@ -82,6 +93,73 @@ export async function startWebSession(
   };
   /** The page's latest address and what it can do, for its menu. */
   let here = { address: "", back: false, forward: false, local: false };
+
+  let leaveFullScreen: (() => void) | null = null;
+  const isShown = () => !signal.aborted && canvas.lifecycle === "mounted" && !!canvas.parent;
+  /** Tells the page that it does not fill the screen. */
+  function leavePageFullScreen(): void {
+    if (signal.aborted || canvas.lifecycle !== "mounted") return;
+    // Beside its own scripts, which may have put something else there.
+    page
+      .evaluate("void (document.fullscreenElement && document.exitFullscreen())", true)
+      .catch((error: unknown) => {
+        console.error("[webkit] a page did not leave the full screen:", error);
+      });
+  }
+
+  /** The whole screen, for as long as the page wants it and the user lets it. A
+   *  page could draw this desktop there, so it says whose it is first. */
+  async function fillScreen(on: boolean): Promise<void> {
+    if (!on) {
+      leaveFullScreen?.();
+      return;
+    }
+    if (leaveFullScreen || !isShown()) return;
+    const over = new AbortController();
+    leaveFullScreen = () => {
+      over.abort();
+      leaveFullScreen = null;
+      leavePageFullScreen();
+    };
+    let siteName: (address: string) => string;
+    try {
+      ({ siteName } = await import("./questions.ts"));
+    } catch (error) {
+      console.error("[webkit] a page does not fill the screen:", error);
+      if (!over.signal.aborted) leaveFullScreen();
+      return;
+    }
+    if (over.signal.aborted) return;
+    if (!isShown()) {
+      leaveFullScreen();
+      return;
+    }
+    leaveFullScreen = null;
+    const whose = new Box()
+      .absolute()
+      .top(24)
+      .left(0)
+      .right(0)
+      .flexRow()
+      .justify("center")
+      .noPointer()
+      .child(
+        new Text(`${siteName(here.address)} fills the screen. Press Esc to leave.`)
+          .padX(12)
+          .padY(6)
+          .background(windowColor())
+          .border(foregroundColor(0.3)),
+      );
+    const hide = setTimeout(() => whose.hidden(), WHOSE_MS);
+    leaveFullScreen = present(canvas, environmentOf(canvas), [whose], () => {
+      clearTimeout(hide);
+      leaveFullScreen = null;
+      if (signal.aborted || canvas.lifecycle !== "mounted") return;
+      canvas.focus();
+      leavePageFullScreen();
+    });
+    canvas.focus();
+  }
 
   /** A page of the web's, or of a site's, sends nobody to a file. */
   const mayOpen = (address: string) => !leadsToFiles(address) || here.local;
@@ -163,13 +241,18 @@ export async function startWebSession(
       case "context-menu":
         openMenu(event);
         return;
-      // Not a browser's: a full screen it cannot give, a bridge it has not.
-      case "progress":
       case "fullscreen":
+        void fillScreen(event.on);
+        return;
+      case "asked":
+        // What asks the user is a window of this app's.
+        if (event.about.type !== "menu") leaveFullScreen?.();
+        return;
+      // Not a browser's: a bridge it has not.
+      case "progress":
       case "message":
       case "cursor":
       case "text-input":
-      case "asked":
       case "asked-over":
     }
   }
@@ -303,9 +386,11 @@ export async function startWebSession(
     },
     evaluate: (js) => page.evaluate(js),
     park(parked) {
+      if (parked) leaveFullScreen?.();
       shown.show(!parked);
     },
     dispose() {
+      leaveFullScreen?.();
       shown.dispose();
       return Promise.resolve();
     },

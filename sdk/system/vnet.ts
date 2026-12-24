@@ -80,8 +80,8 @@ import {
   DNS_TYPE_AAAA,
 } from "./vnet/internal/wan/dns.ts";
 import { dbg } from "./vnet/internal/wan/debug.ts";
-import { withinTime } from "./vnet/internal/time-limit.ts";
-import { heldAddress, inOwnNetworks, linkLocalOf } from "./vnet/internal/own-side.ts";
+import { withinTime } from "../std/internal/time-limit.ts";
+import { addressBytes, heldAddress, inOwnNetworks, linkLocalOf } from "./vnet/internal/own-side.ts";
 import type { Opener } from "./vnet/internal/reach.ts";
 import { attachYoreNetTun, type YoreNetTunHandle } from "./vnet/internal/yorenet-tun.ts";
 import { isOscarHijackName } from "./chat-proxy/internal/oscar-hosts.ts";
@@ -159,7 +159,10 @@ interface UdpDatagram {
 interface UdpSocket {
   readonly local: { address: string; port: number };
   readonly readable: ReadableStream<UdpDatagram>;
+  /** Ends for good at the first datagram that cannot be sent; `send` does not. */
   readonly writable: WritableStream<UdpDatagram>;
+  /** Rejects when this one datagram cannot be sent; the next one still can. */
+  send(datagram: UdpDatagram): Promise<void>;
   close(): Promise<void>;
 }
 
@@ -1007,6 +1010,7 @@ function buildDnsRequestHandler(cfg: VnetConfig, cidr6Text: string) {
       dbg("dns own name", name, type, "→", own?.ip ?? "NXDOMAIN");
       return own ?? undefined;
     }
+    if (isNoName(name)) return undefined;
     if (!hasDefaultGateway()) {
       dbg("dns no default gateway → NXDOMAIN", name);
       // On-demand dial: the first off-LAN name lookup while the uplink is off is
@@ -1375,9 +1379,7 @@ export async function hostResolve(host: string): Promise<string | null> {
   if (/^localhost\.?$/i.test(name)) return "127.0.0.1";
   const literal = normalizeIpLiteral(name);
   if (literal) return literal;
-  // Only an address has a colon. One in a form that is not read here
-  // (::ffff:10.0.2.1, fe80::1%2) is no name either: nobody is asked for it.
-  if (name.includes(":")) return null;
+  if (isNoName(name)) return null;
   // A computer of YoreNet answers by its IPv6 address, everything else by IPv4.
   const ask = (type: "A" | "AAAA") => answerOwnName(name, type, config, activeCidr6());
   const own = looksLikeProxyZoneName(name) ? ask("AAAA") : (ask("A") ?? ask("AAAA"));
@@ -1609,7 +1611,6 @@ export async function hostUdpConnect(
   }
   const raw = await liveStack.udp.open();
   services.noteUdpOpener(raw.local.port, opener);
-  const writer = raw.writable.getWriter();
   const reader = raw.readable.getReader();
   let closed = false;
   let lastSent: Promise<unknown> = Promise.resolve();
@@ -1618,7 +1619,7 @@ export async function hostUdpConnect(
     onClose: null,
     send(bytes) {
       if (closed) return;
-      lastSent = writer.write({ host: ip, port, data: bytes }).catch(() => {});
+      lastSent = raw.send({ host: ip, port, data: bytes }).catch(() => {});
     },
     close() {
       if (closed) return;
@@ -1657,16 +1658,21 @@ function ipLiteral(host: string): boolean {
   return !!m && m.slice(1).every((o) => Number(o) <= 255);
 }
 
+/** Only an address has a colon. One that cannot be read (fe80::1%2) is no name
+ *  either: nobody is asked for it. */
+function isNoName(name: string): boolean {
+  return name.includes(":");
+}
+
 function normalizeIpLiteral(host: string): string | null {
   const name = host.trim();
   if (ipLiteral(name)) return name;
   const unwrapped = name.startsWith("[") && name.endsWith("]") ? name.slice(1, -1) : name;
-  if (!unwrapped.includes(":")) return null;
-  try {
-    return formatIp(parseIpv6Text(unwrapped));
-  } catch {
-    return null;
-  }
+  // (Which interface a "%2" means is for the caller to say.)
+  if (!unwrapped.includes(":") || unwrapped.includes("%")) return null;
+  // An IPv4 address written as an IPv6 one goes where that goes.
+  const bytes = addressBytes(unwrapped);
+  return bytes && formatIp(bytes);
 }
 
 /** Request a default gateway on demand (consent + configured adapter), idempotent. */

@@ -5,7 +5,7 @@
 import { messageDialog } from "../../dialog.ts";
 import { getWindowHistory, getWindowRevert } from "../../windows/internal/window-policy-state.ts";
 import type { DocWin } from "../model.ts";
-import { endDocumentSharing, isDocumentShared } from "./last-save.ts";
+import { askForSave, endDocumentSharing, isDocumentShared } from "./last-save.ts";
 import type { ChangedFile } from "./save-queue.ts";
 
 const KEEP = "Keep Mine";
@@ -27,10 +27,12 @@ export function changedFile(win: DocWin, isBusy: () => boolean): ChangedFile {
       // Nobody is there to answer, so nothing is replaced: what the window
       // held goes to the file's history.
       if (win.isClosed()) return "theirs";
-      const answer = await messageDialog(
-        `Another program changed “${win.label()}”. Keep your version?`,
-        // (A dialog that is open there may hold what the user has typed.)
-        { title: "File Changed", buttons: [KEEP, TAKE], parent: win, over: true },
+      const answer = await askForSave(win, () =>
+        messageDialog(
+          `Another program changed “${win.label()}”. Keep your version?`,
+          // (A dialog that is open there may hold what the user has typed.)
+          { title: "File Changed", buttons: [KEEP, TAKE], parent: win, over: true },
+        ),
       );
       if (answer === KEEP) return "mine";
       return answer === TAKE || win.isClosed() ? "theirs" : null;

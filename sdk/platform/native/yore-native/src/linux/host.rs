@@ -732,6 +732,7 @@ impl LinuxApp {
                 }
                 out.text = text;
             }
+            SDL_EVENT_WINDOW_MOUSE_LEAVE => out.values[0] = 44.0,
             SDL_EVENT_WINDOW_FOCUS_LOST => out.values[0] = 10.0,
             SDL_EVENT_WINDOW_FOCUS_GAINED => out.values[0] = 11.0,
             SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED | SDL_EVENT_WINDOW_RESIZED => out.values[0] = 12.0,
@@ -2120,6 +2121,7 @@ pub extern "C" fn ys_window_op(w: u32, op: c_int) -> c_int {
                 3 | 6 => SDL_RaiseWindow(window),
                 4 => SDL_ShowWindow(window),
                 5 => SDL_HideWindow(window),
+                7 | 8 => SDL_SetWindowFullscreen(window, op == 7),
                 _ => return Err("unknown window operation".to_string()),
             }
         };

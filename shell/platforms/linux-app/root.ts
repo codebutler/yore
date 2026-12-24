@@ -14,7 +14,7 @@ import {
   systemBusAddress,
   type DBusConnection,
 } from "../../../sdk/platform/native/linux/dbus/connection.ts";
-import { openDrives } from "../../../sdk/platform/native/linux/drives.ts";
+import { hearDrivesLeave, openDrives } from "../../../sdk/platform/native/linux/drives.ts";
 import { bindDriveHost } from "../../../sdk/platform/drives.ts";
 import { bindFileServersHost } from "../../../sdk/platform/file-servers.ts";
 import { linuxFileServers } from "../../../sdk/platform/native/linux/file-servers-bus.ts";
@@ -33,6 +33,7 @@ import {
   type SystemNetworkHost,
 } from "../../../sdk/platform/system-network.ts";
 import { setNotifyWorkerTransport } from "../../../sdk/system/notify/internal/transport.ts";
+import { lastWait } from "./last-wait.ts";
 import { busNotices } from "./notices.ts";
 import { printFrom } from "./print.ts";
 import { showStatusIcons } from "./status-icons.ts";
@@ -339,7 +340,7 @@ export function bindLinuxAppSeams(options: {
   readonly programs: (programs: LinuxPrograms | null) => void;
   /** Told how large a menu may be, whenever that is another. */
   readonly popupRoom: Parameters<typeof followPopupRoom>[1];
-}): () => void {
+}): () => Promise<void> {
   const sound = openLinuxSound({ follow: false });
   // Opened by the first that needs it: most apps never do.
   let systemBus: Promise<DBusConnection> | null = null;
@@ -349,13 +350,18 @@ export function bindLinuxAppSeams(options: {
   const inputDevices = openInputDevices();
   // It asks for nothing before something follows it.
   const printing = openCups({ bus: system });
-  const drives = openDrives({ bus: system, uid: userInfo().uid });
   // Opened by the first service that keeps a record, not by every app.
   let storage: ReturnType<typeof createNativeServiceStorage> | null = null;
   let peers: typeof RTCPeerConnection | null = null;
   const peerConnection = () => (peers ??= nativePeerConnectionClass(options.rtc));
   let session: Promise<DBusConnection> | null = null;
-  const sessionBus = () => (session ??= openBus());
+  // Whoever has a window opens it, and may hold a file of a drive.
+  const sessionBus = () =>
+    (session ??= openBus().then((bus) => {
+      hearDrivesLeave(bus);
+      return bus;
+    }));
+  const drives = openDrives({ bus: system, session: sessionBus, uid: userInfo().uid });
   const yoreNet = linuxYoreNetService(
     sessionBus,
     yoreNetAway({
@@ -381,12 +387,15 @@ export function bindLinuxAppSeams(options: {
     config: options.folders.config,
     home: options.folders.home,
   });
-  const releases = [
+  const notices = busNotices(sessionBus, options.app);
+  const releases: (() => void | Promise<void>)[] = [
     useComputerCalendar(),
     useComputerFormats(),
-    setNotifyWorkerTransport(busNotices(sessionBus, options.app)),
+    setNotifyWorkerTransport(notices),
     showStatusIcons(sessionBusAddress, options.app.id),
-    () => {
+    async () => {
+      // One said while the app quits.
+      await lastWait(notices.told(), "the last notifications");
       for (const opened of [session, systemBus])
         opened?.then(
           (bus) => {
@@ -482,8 +491,9 @@ export function bindLinuxAppSeams(options: {
       sound.dispose();
     },
   ];
-  return () => {
-    for (const release of releases.reverse()) release();
+  return async () => {
+    // (All at once, but for what is waited for.)
+    await Promise.all(releases.reverse().map((release) => release()));
   };
 }
 
@@ -537,9 +547,10 @@ export function linuxAppRoot(
           popupRoom = room;
         },
       });
-      return () => {
-        release();
+      return async () => {
+        const released = release();
         pictures.close();
+        await released;
       };
     },
     present: {

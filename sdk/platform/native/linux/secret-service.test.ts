@@ -201,6 +201,8 @@ test("a password is kept, found, read, changed and removed", async () => {
   expect(await secrets.collections()).toEqual([
     { path: LOGIN, label: "Login", locked: false, isDefault: true, temporary: false, size: 1 },
   ]);
+  // Unless all are asked for: one that cannot be read may still be there.
+  expect(await secrets.collections({ all: true }).then(() => "", String)).toContain("/gone");
   const item = await secrets.create(LOGIN, MAIL);
   if (item === null) throw new Error("not made");
   expect(string(it.items.get(item)?.value ?? new Uint8Array())).toBe("pässword");

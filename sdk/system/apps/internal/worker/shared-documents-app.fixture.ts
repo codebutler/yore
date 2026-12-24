@@ -1,9 +1,11 @@
 // A worker app with two shared documents, for the app-worker tests: one that
 // is only shared (nothing of it is written), and one whose file the disk
-// refuses.
+// refuses. On request two more, whose save never ends as the app quits: one
+// had been saved before.
 
 import type { AppFactoryContext } from "../../../apps.ts";
-import type { DocumentCfg } from "../../../documents/model.ts";
+import { noteChange, noteChangesSaved } from "../../../documents/internal/unsaved-changes.ts";
+import { saveForQuit, type DocumentCfg, type DocWin } from "../../../documents/model.ts";
 
 export function create(context: AppFactoryContext) {
   const left: string[] = [];
@@ -20,17 +22,36 @@ export function create(context: AppFactoryContext) {
     ...cfg("Refused"),
     save: () => Promise.reject(Object.assign(new Error("no space"), { code: "ENOSPC" })),
   };
+  const stuck: DocumentCfg = {
+    ...cfg("Stuck"),
+    stopSharing: () => undefined,
+    save: () => new Promise<never>(() => {}),
+  };
+  const shown: { win: DocWin; document: DocumentCfg }[] = [];
+  const mount = async (document: DocumentCfg) => {
+    const name = document.appLabel;
+    const win = await context.windows.mount({
+      app: "shared-documents-fixture",
+      title: name,
+      label: name,
+      instanceKey: name,
+      minimized: true,
+      document,
+    });
+    shown.push({ win, document });
+    return win;
+  };
   return {
     async show() {
-      for (const shared of [cfg("Shared"), refused])
-        await context.windows.mount({
-          app: "shared-documents-fixture",
-          title: shared.appLabel,
-          label: shared.appLabel,
-          instanceKey: shared.appLabel,
-          minimized: true,
-          document: shared,
-        });
+      for (const shared of [cfg("Shared"), refused]) await mount(shared);
+    },
+    async showStuck() {
+      await mount(stuck);
+      const win = await mount({ ...stuck, appLabel: "Kept" });
+      noteChangesSaved(win, noteChange(win));
+    },
+    async onQuit() {
+      await Promise.allSettled(shown.map(({ win, document }) => saveForQuit([win], document)));
     },
     hide() {},
     isVisible: () => false,

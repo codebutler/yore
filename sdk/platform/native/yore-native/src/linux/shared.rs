@@ -5,7 +5,9 @@
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::ffi::{c_int, c_void};
-use std::os::fd::{AsRawFd, IntoRawFd, OwnedFd, RawFd};
+use std::os::fd::{AsRawFd, RawFd};
+#[cfg(feature = "webgl")]
+use std::os::fd::{IntoRawFd, OwnedFd};
 use std::rc::Rc;
 
 use smithay::backend::allocator::dmabuf::Dmabuf;
@@ -25,7 +27,9 @@ const WIDTH: c_int = 0x3057;
 const HEIGHT: c_int = 0x3056;
 const FOURCC: c_int = 0x3271;
 const NONE: c_int = 0x3038;
+#[cfg(feature = "webgl")]
 const SYNC_NATIVE_FENCE: u32 = 0x3144;
+#[cfg(feature = "webgl")]
 const SYNC_NATIVE_FENCE_FD: c_int = 0x3145;
 /// Each plane's descriptor, offset, pitch, and modifier's halves.
 const PLANES: [[c_int; 5]; 4] = [
@@ -254,6 +258,7 @@ impl Calls {
     }
 
     /// Has the GPU wait for `fence` before what is drawn next.
+    #[cfg(feature = "webgl")]
     pub fn wait(&self, fence: OwnedFd) -> Result<(), String> {
         let calls = (
             entry!(

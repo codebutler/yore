@@ -120,6 +120,7 @@ export const Dialog = defineService("Dialog", {
               oneLine: t.optional(t.bool),
               opensInactive: t.optional(t.bool),
               cancelLabel: t.optional(t.string),
+              onlyButton: t.optional(t.bool),
             },
             "ProgressDialogOptions",
           ),

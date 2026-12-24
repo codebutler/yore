@@ -39,19 +39,28 @@ export function entryName(entry: OpenableEntry) {
 // folder); an intent from the desktop, a URL or a droplet has no owning window
 // and degrades to a centered screen modal.
 export function showOpenError(message: string, entry: OpenableEntry, parent: DialogParent = null) {
+  void sayOpenError(message, entry, parent);
+}
+
+/** Settles once the notice is gone. */
+async function sayOpenError(message: string, entry: OpenableEntry, parent: DialogParent) {
   console.warn("[file-opener]", message, entry);
-  // A notice still open when the session ends rejects; that is not news.
-  alertDialog(message, { parent, title: "Can’t open" }).catch((error: unknown) => {
+  try {
+    await alertDialog(message, { parent, title: "Can’t open" });
+  } catch (error) {
+    // A notice still open when the session ends rejects; that is not news.
     console.warn("[file-opener] notice closed:", error);
-  });
+  }
 }
 
 /** Opens `entry` with the app `appId` (its module's openFile); says so when
- *  that app is missing, opens no files, or could not open this one. */
+ *  that app is missing, opens no files, or could not open this one. `refused`
+ *  is given the end of the notice about the last. */
 export async function openWithApp(
   appId: string,
   entry: OpenableEntry,
   parent: DialogParent = null,
+  refused?: (answered: Promise<void>) => void,
 ) {
   const app = propertyAt(APPS, appId);
   if (!app) {
@@ -84,7 +93,8 @@ export async function openWithApp(
     // A launch the app made itself that failed was shown already.
     if (isLaunchCancellation(error) || launchFailureReported(error)) return;
     const reason = error instanceof Error ? error.message : String(error);
-    showOpenError(`Can’t open “${entryName(entry)}” — ${reason}`, entry, parent);
+    const answered = sayOpenError(`Can’t open “${entryName(entry)}” — ${reason}`, entry, parent);
+    refused?.(answered);
   }
   return undefined;
 }

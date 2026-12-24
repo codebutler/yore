@@ -6,7 +6,7 @@ import { TextEditingSession } from "./text-editing.ts";
 import type { EditingInput } from "../../platform/renderer/editing-contract.ts";
 import { createReplacementRequestId } from "./editing-session-contract.ts";
 import { CodeEditor } from "./widgets/code-editor.ts";
-import { LONG_LINES_LIMIT_UNITS } from "../../std/long-lines.ts";
+import { LONG_LINE_LIMIT_UNITS } from "../../std/long-lines.ts";
 
 const modifiers = { shift: false, alt: false, ctrl: false, meta: false };
 
@@ -528,6 +528,24 @@ test("a document the program replaces is a step under the name it gave", () => {
   session.synchronize("something else"); // the name was for one step
   expect(steps()).toEqual(["Typing", "Restore Draft 1", "Edit"]);
   session.dispose();
+});
+
+test("the caret is not inside a character of a text the program shows", () => {
+  /** The caret's column in `after`, from its column in `before`. */
+  const columnIn = (before: string, col: number, after: string) => {
+    const session = new TextEditingSession(before);
+    const command = (action: CodeEditorAction) =>
+      session.apply({ input: { type: "command", action } }, false, { code: true });
+    command({ type: "set-selection", line: 1, col });
+    session.synchronize(after);
+    const { result } = command({ type: "read-selection" });
+    session.dispose();
+    return result?.type === "selection" ? result.value.col : null;
+  };
+  expect(columnIn("abcd", 3, "x😀y")).toBe(2);
+  expect(columnIn("abcdef", 4, "👨‍👩")).toBe(1);
+  // Beside one that only begins like the other it stays where it was.
+  expect(columnIn("a😀b", 4, "a😁b")).toBe(4);
 });
 
 test("texts the program shows one after the other under one name are one step", () => {
@@ -1220,8 +1238,8 @@ test("Unicode navigation shares segmentation across carets and retires it on eve
 });
 
 test("an edit that leaves lines too long to lay out is refused, and nothing changes", () => {
-  const half = "a".repeat(LONG_LINES_LIMIT_UNITS / 2);
-  const part = half.slice(10);
+  const half = "a".repeat(LONG_LINE_LIMIT_UNITS / 2);
+  const part = (half + half).slice(10);
   const lines = `${"b".repeat(100)}\n`.repeat(30_000);
   const session = new TextEditingSession(`${part}\n${part}`);
   const apply = (input: EditingInput, wholeLines = true) =>

@@ -2,17 +2,24 @@
 // others changed until then is in the file too, in a close and in a quit.
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { Window } from "../../../gui/internal/widgets/window.ts";
+import { setWindowDocumentEdited } from "../../windows/internal/window-policy-state.ts";
+import { noteChange, noteChangesSaved, noteTyping } from "./unsaved-changes.ts";
 import {
+  askForSave,
   awaitsAnswer,
   endDocumentSharing,
   hasEndedSharing,
   hasFailedSave,
   isUnaskedSave,
   lastSave,
+  mayBeUnsaved,
   noteFailedSave,
+  noteLastSaved,
   noteSave,
   noteSaving,
+  pathInTime,
   saveForQuit,
+  takeSharingEnd,
 } from "./last-save.ts";
 
 const quieten = () => spyOn(console, "error").mockImplementation(() => {});
@@ -107,6 +114,91 @@ test("a last save that failed knows whether the sharing ended with it", async ()
   expect(hasEndedSharing(win)).toBe(false);
 });
 
+test("a session that is never left holds the window only so long", async () => {
+  const { win, cfg, order, document } = sharedDocument("never left");
+  let asked = 0;
+  const stuck = {
+    ...cfg,
+    isSharing: () => document.sharing,
+    stopSharing: () => {
+      asked++;
+      return new Promise<never>(() => {});
+    },
+  };
+  let left = 0;
+  const options = { limits: { leave: 5, save: 1000 }, onLeft: () => left++ };
+  const full = new Error("no space");
+  const refusing = { ...stuck, save: () => Promise.reject(full) };
+  expect(await failureOf(lastSave(win, refusing, options))).toBe(full);
+  // The others get nothing more.
+  expect([left, hasEndedSharing(win)]).toEqual([1, true]);
+  // It is not waited for again.
+  await lastSave(win, stuck, { limits: { leave: 60_000, save: 1000 } });
+  expect([asked, order]).toEqual([1, ["wrote mine"]]);
+});
+
+test("a save that never ends fails, and is not waited for again until it has ended", async () => {
+  const win = new Window({ frame: { name: "never saved" } });
+  const disk = Promise.withResolvers<undefined>();
+  let saves = 0;
+  const cfg = {
+    save: () => {
+      saves++;
+      return disk.promise;
+    },
+  };
+  const late = await failureOf(lastSave(win, cfg, { limits: { leave: 5, save: 5 } }));
+  expect(late).toMatchObject({ code: "ETIMEDOUT" });
+  const patient = { limits: { leave: 5, save: 60_000 } };
+  expect(await failureOf(lastSave(win, cfg, patient))).toBe(late);
+  expect(saves).toBe(1);
+  disk.resolve(undefined);
+  await disk.promise;
+  await lastSave(win, cfg, patient);
+  expect(saves).toBe(2);
+});
+
+test("a save has all its time once the user has answered", async () => {
+  const win = new Window({ frame: { name: "asking" } });
+  const answer = Promise.withResolvers<string>();
+  const saving = lastSave(
+    win,
+    {
+      save: async () => {
+        await askForSave(win, () => answer.promise);
+        await new Promise((resolve) => setTimeout(resolve, 100));
+      },
+    },
+    { limits: { leave: 5, save: 300 } },
+  );
+  // Right before the time would be up for a save that asks nothing.
+  setTimeout(() => {
+    answer.resolve("mine");
+  }, 280);
+  expect(await failureOf(saving)).toBeNull();
+});
+
+test("the user is told once that the sharing ended, also when a save failed before", async () => {
+  const { win, cfg, document } = sharedDocument("failed before");
+  const full = new Error("no space");
+  noteFailedSave(win, full);
+  expect(takeSharingEnd(win)).toBe(false);
+  const refusing = {
+    save: () => Promise.reject(full),
+    stopSharing: () => (document.sharing ? cfg.stopSharing() : undefined),
+  };
+  await failureOf(lastSave(win, refusing));
+  expect(noteFailedSave(win, full)).toBe(false);
+  expect([takeSharingEnd(win), takeSharingEnd(win)]).toEqual([true, false]);
+  // It is not shared any more: the next failure has nothing to add.
+  await failureOf(lastSave(win, refusing));
+  expect(takeSharingEnd(win)).toBe(false);
+  // Shared once more, it ends once more.
+  document.sharing = true;
+  await failureOf(lastSave(win, refusing));
+  expect(takeSharingEnd(win)).toBe(true);
+});
+
 test("a quit takes what each window holds at once, then what came in until the session ended", async () => {
   const { win, cfg, order, document } = sharedDocument("quitting");
   const saving = saveForQuit([win], cfg);
@@ -133,6 +225,79 @@ test("a quit saves every window and says that one could not be saved", async () 
   }).catch((error: unknown) => error);
   expect(failure).toBe(full);
   expect(good.document.file).toBe("mine");
+});
+
+test("a quit says of each window how its last save ended, by name", async () => {
+  const good = new Window({ frame: { name: "good" } }).label("Good");
+  const bad = new Window({ frame: { name: "bad" } }).label("Bad");
+  const slow = new Window({ frame: { name: "slow" } }).label("Slow");
+  const code = (win: Window) => (win === bad ? "ENOSPC" : "ETIMEDOUT");
+  const heard: string[] = [];
+  await failureOf(
+    saveForQuit(
+      [good, bad, slow],
+      {
+        save: (win) =>
+          win === good
+            ? Promise.resolve()
+            : Promise.reject(Object.assign(new Error("no"), { code: code(win) })),
+      },
+      (_win, name, outcome) => heard.push(`${name}: ${outcome}`),
+    ),
+  );
+  expect(heard.sort()).toEqual(["Bad: failed", "Good: saved", "Slow: late"]);
+});
+
+test("only a window that was edited and has not made its last save may be unsaved", () => {
+  const win = new Window({ frame: { name: "cut off" } });
+  expect(mayBeUnsaved(win)).toBe(false);
+  setWindowDocumentEdited(win, true);
+  expect(mayBeUnsaved(win)).toBe(true);
+  // Saved, and nothing changed since.
+  noteChangesSaved(win, noteChange(win));
+  expect(mayBeUnsaved(win)).toBe(false);
+  // Edited on while the next save was made.
+  const saving = noteChange(win);
+  noteChange(win);
+  noteChangesSaved(win, saving);
+  expect(mayBeUnsaved(win)).toBe(true);
+  expect(noteLastSaved(win)).toBe(true);
+  expect(mayBeUnsaved(win)).toBe(false);
+  expect(noteLastSaved(win)).toBe(false);
+});
+
+test("text that is being typed is in no save, also in a window that was not edited", () => {
+  const win = new Window({ frame: { name: "typing" } });
+  noteTyping(win, true);
+  expect(mayBeUnsaved(win)).toBe(true);
+  // A save that ends meanwhile does not have it.
+  noteChangesSaved(win, noteChange(win));
+  expect(mayBeUnsaved(win)).toBe(true);
+  noteTyping(win, false);
+  expect(mayBeUnsaved(win)).toBe(false);
+  // Left with nothing changed.
+  const other = new Window({ frame: { name: "looked at" } });
+  noteTyping(other, true);
+  noteTyping(other, false);
+  expect(mayBeUnsaved(other)).toBe(false);
+});
+
+test("a window does not wait for ever to hear where its file is, nor twice", async () => {
+  const win = new Window({ frame: { name: "nowhere" } });
+  const warned = spyOn(console, "warn").mockImplementation(() => {});
+  const disk = Promise.withResolvers<string>();
+  let looks = 0;
+  const look = () => {
+    looks++;
+    return disk.promise;
+  };
+  expect(await pathInTime(win, look, 5)).toBeNull();
+  expect(await pathInTime(win, look, 60_000)).toBeNull();
+  expect(looks).toBe(1);
+  disk.resolve("/Home/Plan.txt");
+  await disk.promise;
+  expect(await pathInTime(win, look, 60_000)).toBe("/Home/Plan.txt");
+  warned.mockRestore();
 });
 
 test("a save that waits for the user's answer is unsaved, and no failure yet", () => {

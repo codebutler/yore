@@ -13,6 +13,7 @@ import { fileOperation } from "./files-binding.ts";
 export interface Reworded {
   readonly modifiedAt: number;
   readonly size?: number | undefined;
+  readonly generation?: number | undefined;
 }
 
 /** A symbol, so that no program's options can hold it: they come as JSON. It

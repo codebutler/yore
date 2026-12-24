@@ -120,12 +120,12 @@ test.if(process.platform === "linux")(
       { path: join(home, "Media/Music"), empty: [] },
     ];
     const { folders, covers } = await homeInSandbox(own, "/home", home, given);
-    for (const { from } of folders) if (typeof from === "number") closeSync(from);
+    for (const { from } of folders) if (typeof from !== "string") closeSync(from());
     expect(folders.map(({ to }) => to)).toEqual(["/home", "/home/Documents", "/home/Media/Music"]);
     // The one folder that is given by its path is Yore's.
     expect(folders[0]?.from).toBe(own);
-    expect(folders.slice(1).every(({ from }) => typeof from === "number")).toBe(true);
-    expect(covers).toEqual([{ at: "/home/Documents/dotfiles", isFolder: true }]);
+    expect(folders.slice(1).every(({ from }) => typeof from === "function")).toBe(true);
+    expect(covers).toEqual(["/home/Documents/dotfiles"]);
     expect((await lstat(join(own, "Media/Music"))).isDirectory()).toBe(true);
     expect((await readdir(home)).sort()).toEqual(["Documents", "Media"]);
     expect(await readdir(join(home, "Media"))).toEqual(["Music"]);

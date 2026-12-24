@@ -15,7 +15,8 @@ import {
   flashActivity,
 } from "../../sdk/system/tray.ts";
 import { putIcon } from "../../sdk/system/tray/internal/model.ts";
-import { showsFullScreen } from "../../sdk/gui/internal/full-screen.ts";
+import { fillScreen } from "../../sdk/gui/internal/full-screen.ts";
+import { installScreens } from "../../sdk/platform/screens.ts";
 import { Z_LAYERS } from "../../sdk/platform/z-bands.ts";
 import { taskbarCovered, taskbarOverlaid } from "./covered.ts";
 import { createTrayInstance } from "./tray-instance.ts";
@@ -193,13 +194,29 @@ test("over a window that covers the taskbar, only what must stay in sight shows,
       // Another program's panel, or a film of the desktop's own, over the taskbar.
       taskbarOverlaid.set(true);
       expect(ids(corner())).toEqual(["seen"]);
-      const film = showsFullScreen();
+      const film = fillScreen(new Box(), () => ({ left: 0, top: 0, width: 1, height: 1 }));
       taskbarOverlaid.set(false);
       expect(ids(corner())).toEqual(["seen"]);
       const root = corner();
       expect(root && widgetKernel(root).state.layout.zIndex).toBe(Z_LAYERS.inSight);
       film();
       expect(corner()).toBeUndefined();
+      // One on a screen the taskbar is not on leaves the taskbar's own in sight.
+      const one = installScreens({
+        read: () => [
+          { left: 0, top: 0, width: 800, height: 600 },
+          { left: 800, top: 0, width: 800, height: 600 },
+        ],
+        subscribe: () => () => {},
+      });
+      const beside = fillScreen(new Box(), () => ({ left: 900, top: 0, width: 1, height: 1 }));
+      expect(corner()).toBeUndefined();
+      const over = fillScreen(new Box(), () => ({ left: 100, top: 0, width: 1, height: 1 }));
+      expect(ids(corner())).toEqual(["seen"]);
+      over();
+      expect(corner()).toBeUndefined();
+      beside();
+      one();
       taskbarCovered.set(true);
       mounted.dispose();
       expect(corner()).toBeUndefined();

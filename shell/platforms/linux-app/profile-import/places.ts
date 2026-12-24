@@ -179,6 +179,12 @@ function trailOf(items: ReadonlyMap<string, ArchivedItem>, item: ArchivedItem): 
   return null;
 }
 
+/** The app whose data `item` is, or null. */
+export function appOf(item: ArchivedItem, items: ReadonlyMap<string, ArchivedItem>): string | null {
+  const [first, app, ...inApp] = trailOf(items, item) ?? [];
+  return first === "Library" && app !== undefined && inApp.length > 0 ? app : null;
+}
+
 /** What is set aside of `trail`. */
 const aside = (
   trail: readonly string[],

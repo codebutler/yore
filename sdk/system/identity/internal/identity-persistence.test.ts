@@ -199,11 +199,14 @@ test("a shared link that leads to a hidden folder later is not shared any more, 
     stop = tellOfStoppedShares((path) => told.push(path), 5);
     for (const times of [1, 2]) {
       expect(getSharedPathsSync()).toContain("/link");
+      expect(changeablePathsProp.get()).toEqual([]);
+      await setMachinesMayChange("/link", true);
       leads = "/Home/.ssh";
       await until(() => told.length >= times && !store.neighbor()?.stopped);
       expect(told).toEqual(Array.from({ length: times }, () => "/link"));
       expect(getSharedPathsSync()).toEqual(["/Shared"]);
       expect(store.neighbor()?.sharedPaths).toEqual(["/Shared"]);
+      expect(store.neighbor()?.changeablePaths).toBeUndefined();
       leads = "/Home/Music";
       expect(await addSharedPath("/link")).toBe("added");
       // Nor may machines change what is in it now, as they might before.

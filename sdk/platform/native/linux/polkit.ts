@@ -4,7 +4,7 @@
 // desktop only passes it on.
 import { connect } from "node:net";
 import { DBusError, type DBusConnection } from "./dbus/connection.ts";
-import { converse, isOneLine } from "./pam.ts";
+import { converse, isOneLine, lockedMessage, pamMessage } from "./pam.ts";
 import { list, number, properties, text } from "./dbus/objects.ts";
 import { Variant, type DBusValue } from "./dbus/wire.ts";
 import { createTurns, type Turns } from "./turns.ts";
@@ -101,7 +101,7 @@ export async function servePolkitAgent(
     let refused = "";
     try {
       for (;;) {
-        let said = "";
+        const said: string[] = [];
         let gaveUp = false;
         let questions = 0;
         const right = await authenticate({
@@ -111,12 +111,17 @@ export async function servePolkitAgent(
           signal: ending.signal,
           answer: async (question, secret) => {
             questions++;
-            const answer = await prompt.ask(question, secret, refused);
+            const answer = await prompt.ask(
+              question,
+              secret,
+              // One that is locked says so before it asks.
+              lockedMessage(said) || refused,
+            );
             gaveUp ||= answer === null;
             return answer;
           },
           say: (message) => {
-            said = message;
+            said.push(message);
           },
         }).catch((error: unknown) => {
           if (gaveUp || ending.signal.aborted) return null;
@@ -125,8 +130,9 @@ export async function servePolkitAgent(
         if (right) return;
         if (right === null) throw cancelled();
         // Asked again it would say the same, with nobody to stop it.
-        if (!questions) throw new DBusError(`${PK}.Error.Failed`, said || "It cannot be asked");
-        refused = said || "Wrong password. Try again.";
+        if (!questions)
+          throw new DBusError(`${PK}.Error.Failed`, pamMessage(said) || "It cannot be asked");
+        refused = pamMessage(said) || "Wrong password. Try again.";
       }
     } finally {
       prompt.close();

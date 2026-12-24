@@ -1235,7 +1235,10 @@ export function installWorkerServiceProxies(options: {
   const docOpenHandlers = new Map<number, (path: string) => unknown>();
   const docOpenByFn = new WeakMap<(path: string) => unknown, number>();
   type SaveDocument = NonNullable<DocumentCfg["save"]>;
-  const docSaveHandlers = new Map<number, Pick<DocumentCfg, "save" | "stopSharing">>();
+  const docSaveHandlers = new Map<
+    number,
+    Pick<DocumentCfg, "save" | "stopSharing" | "isSharing">
+  >();
   const docSaveByFn = new WeakMap<SaveDocument, number>();
   type BeforeClose = NonNullable<DocumentCfg["beforeClose"]>;
   const docBeforeCloseHandlers = new Map<number, BeforeClose>();
@@ -1392,6 +1395,15 @@ export function installWorkerServiceProxies(options: {
       documentSaved: (win) => {
         const ref = windowRefOf(win);
         if (ref !== null) void call("documents", "saved", [ref]).catch(() => undefined);
+      },
+      changesSaved: (win, areSaved) => {
+        const ref = windowRefOf(win);
+        if (ref !== null)
+          void call("documents", "changesSaved", [ref, areSaved]).catch(() => undefined);
+      },
+      lastSaveOver: (win, name, outcome) => {
+        const ref = windowRefOf(win);
+        void call("documents", "lastSaveOver", [ref, name, outcome]).catch(() => undefined);
       },
       documentSaveFailed: (win, error) => {
         const ref = windowRefOf(win);
@@ -1821,9 +1833,9 @@ export function installWorkerServiceProxies(options: {
   let cachedMailPeers: MailPeer[] = environment.mailPeers ? [...environment.mailPeers] : [];
   cleanups.push(
     setMailWorkerTransport({
-      list: (folder) => call<MailItem[]>("mail", "list", [folder]),
-      read: (id) => call<MailItem | null>("mail", "read", [id]),
-      proofFor: (id) => call<SignedProof | null>("mail", "proofFor", [id]),
+      list: (folder, reader) => call<MailItem[]>("mail", "list", [folder, reader]),
+      read: (id, reader) => call<MailItem | null>("mail", "read", [id, reader]),
+      proofFor: (id, reader) => call<SignedProof | null>("mail", "proofFor", [id, reader]),
       markRead: (id) => callVoid("mail", "markRead", [id]),
       moveToTrash: (id) => callVoid("mail", "moveToTrash", [id]),
       remove: (id) => callVoid("mail", "remove", [id]),
@@ -2109,17 +2121,10 @@ export function installWorkerServiceProxies(options: {
           // Judged here, where the app reports a failure: its word to the
           // desktop may still be on its way.
           try {
-            await lastSave(win, {
-              ...cfg,
-              stopSharing: (closing) =>
-                cfg.stopSharing?.(closing)?.then((left) => {
-                  // The desktop tells the user of a save that fails now.
-                  if (left !== false)
-                    void call("documents", "sharingEnded", [callback.window]).catch(
-                      () => undefined,
-                    );
-                  return left;
-                }),
+            await lastSave(win, cfg, {
+              // The desktop tells the user of a save that fails now.
+              onLeft: () =>
+                void call("documents", "sharingEnded", [callback.window]).catch(() => undefined),
             });
           } catch (error) {
             // The desktop tells the user of this rejection. Noted here too, so

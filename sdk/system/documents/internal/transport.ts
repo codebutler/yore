@@ -5,6 +5,7 @@
 import type { Window } from "../../../gui/toolkit.ts";
 import type { SessionParticipant } from "../../files.ts";
 import type { DocumentCfg } from "../model.ts";
+import type { LastSaveOutcome } from "./last-save.ts";
 
 export interface DocumentDialogTransportOptions {
   readonly parent?: Window | null;
@@ -24,7 +25,11 @@ export interface DocumentsWorkerTransport {
   ): Promise<boolean>;
   markDocumentEdited(win: Window): void;
   documentSaved(win: Window): void;
+  /** Whether the window's file holds all that the window does. */
+  changesSaved(win: Window, areSaved: boolean): void;
   documentSaveFailed(win: Window, error: unknown): void;
+  /** The last save of a window whose app quits is over. */
+  lastSaveOver(win: Window, name: string, outcome: LastSaveOutcome): void;
   noteDocumentParticipants(win: Window, people: readonly SessionParticipant[]): void;
   markRestoredEdited(
     documentCfg: Pick<DocumentCfg, "app" | "draftsFolder">,

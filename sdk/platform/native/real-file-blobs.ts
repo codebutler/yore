@@ -12,12 +12,28 @@
 // number: a copy that a worker still has when the file went finds nothing
 // there, and never another file that has the number now.
 //
+// A file with several names (hard links) is written over where it is. Its Blobs
+// read a copy of what it held from then on (`keepOld`); a worker that has
+// opened the file itself reads what is written.
+//
 // Bun only: it is injected into bunRealFileOperations (real-files.ts).
-import { fstatSync, mkdtempSync, openAsBlob, rmSync, symlinkSync, unlinkSync } from "node:fs";
+import {
+  fstatSync,
+  mkdtempSync,
+  openAsBlob,
+  readlinkSync,
+  renameSync,
+  rmSync,
+  symlinkSync,
+  unlinkSync,
+  type Stats,
+} from "node:fs";
+import { writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { YoreError } from "../../std/errors.ts";
 import { noteBlobFile } from "../blob-files.ts";
+import { onDriveLeaving } from "../drives.ts";
 import { checkJoinedBlobs } from "./joined-blobs.ts";
 import { bunOpenHeld } from "./real-file-holds.ts";
 import type { HeldDescriptor } from "./real-files.ts";
@@ -30,8 +46,9 @@ const IDLE_MS = 10_000;
 const SELDOM_MS = 5 * 60_000;
 
 interface Held {
-  readonly key: string;
-  readonly file: HeldDescriptor;
+  /** Which file it is (`keyOf`), and the file: another once it is a copy. */
+  key: string;
+  file: HeldDescriptor;
   readonly link: string;
   /** The Blobs that read it, those gone among them until they are looked for. */
   blobs: Set<WeakRef<Blob>>;
@@ -44,8 +61,15 @@ interface Held {
   asked: boolean;
 }
 
+/** One file, whatever its names are. */
+const keyOf = ({ dev, ino }: Pick<Stats, "dev" | "ino">) => `${String(dev)}:${String(ino)}`;
+
 export interface FileBlobs {
   readonly open: (path: string, type: string) => Promise<Blob>;
+  /** To be waited for before the file `was` is of is written over where it is:
+   *  its Blobs go on reading `old`, all that it holds. `copy` is a file with just
+   *  that, which may be deleted then. */
+  readonly keepOld: (was: Stats, old: Uint8Array, copy: string | null) => Promise<void>;
   /** How many files are held now. */
   readonly held: () => number;
 }
@@ -64,7 +88,7 @@ export function createFileBlobs(
   let named = 0;
   let timer: ReturnType<typeof setInterval> | null = null;
 
-  const linkTo = (file: HeldDescriptor): string => {
+  const newName = (): string => {
     if (folder === null) {
       const made = mkdtempSync(join(process.env.XDG_RUNTIME_DIR || tmpdir(), "yore-files-"));
       folder = made;
@@ -72,7 +96,10 @@ export function createFileBlobs(
         rmSync(made, { recursive: true, force: true });
       });
     }
-    const link = join(folder, String(++named));
+    return join(folder, String(++named));
+  };
+  const linkTo = (file: HeldDescriptor): string => {
+    const link = newName();
     symlinkSync(`/proc/self/fd/${String(file.fd)}`, link);
     return link;
   };
@@ -122,6 +149,19 @@ export function createFileBlobs(
     timer.unref();
   };
 
+  // A drive that is ejected cannot wait to be asked about: what nobody wants is
+  // looked for at once, in a turn of its own, which has none of them in hand.
+  const letGo = async (folder: string) => {
+    const there = [...files.values()].filter(({ file }) =>
+      readlinkSync(`/proc/self/fd/${String(file.fd)}`).startsWith(`${folder}/`),
+    );
+    if (!there.length) return;
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    Bun.gc(true);
+    for (const held of there) if (files.get(held.key) === held) settle(held);
+  };
+  onDriveLeaving({ letGo });
+
   /** `blob` is one that reads `held`, and so is every part of it. */
   const reading = (blob: Blob, held: Held): Blob => {
     held.blobs.add(new WeakRef(blob));
@@ -162,6 +202,33 @@ export function createFileBlobs(
 
   return {
     held: () => files.size,
+    async keepOld(was, old, copy) {
+      const key = keyOf(was);
+      const held = files.get(key);
+      if (!held) return;
+      const at = copy ?? newName();
+      let file: HeldDescriptor | null;
+      try {
+        if (copy === null) await writeFile(at, old, { flag: "wx", mode: 0o600 });
+        file = await openHeld(at);
+      } finally {
+        if (copy === null) rmSync(at, { force: true });
+      }
+      if (!file) throw new YoreError(`${at} cannot be read`, "EIO");
+      // (Nobody may want it any more, or it reads another copy already: the file
+      // is written under two of its names at once.)
+      if (files.get(key) !== held) {
+        file.close();
+        return;
+      }
+      renameSync(linkTo(file), held.link);
+      held.file.close();
+      held.file = file;
+      files.delete(key);
+      held.key = keyOf(fstatSync(file.fd));
+      files.set(held.key, held);
+      used(held);
+    },
     async open(path, type) {
       const file = await openHeld(path);
       if (!file) throw new YoreError(`${path} is not a file that can be read`, "ENOTSUP");
@@ -170,7 +237,7 @@ export function createFileBlobs(
       try {
         const about = fstatSync(file.fd);
         size = about.size;
-        const key = `${String(about.dev)}:${String(about.ino)}`;
+        const key = keyOf(about);
         held = files.get(key);
         if (!held) {
           held = {

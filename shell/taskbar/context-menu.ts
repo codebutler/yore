@@ -25,22 +25,17 @@ function showDesktop() {
 function openAt(x: number, y: number) {
   const environment = desktopEnvironment();
   environment.retirement.own(
-    import("../../sdk/gui/menu.ts").then(({ openMenu }) => {
-      openMenu(
-        {
-          menu: new Menu().replaceItems([
-            new Menu("Show Desktop").onClick(showDesktop),
-            new Menu("Internals").onClick(() => openApp("internals")),
-            new Menu("Lock").onClick(() => {
-              lockScreen();
-            }),
-          ]),
-          x,
-          y,
-          // Leave a gap between the cursor and whichever side of the menu the
-          // placement engine chooses, so the opening gesture cannot land on Lock.
-          cursorGap: 4,
-        },
+    import("../../sdk/gui/menu.ts").then(({ openContextMenu }) => {
+      openContextMenu(
+        x,
+        y,
+        new Menu().replaceItems([
+          new Menu("Show Desktop").onClick(showDesktop),
+          new Menu("Internals").onClick(() => openApp("internals")),
+          new Menu("Lock").onClick(() => {
+            lockScreen();
+          }),
+        ]),
         environment,
       );
     }),

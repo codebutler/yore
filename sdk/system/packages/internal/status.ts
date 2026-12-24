@@ -6,12 +6,8 @@
 // VFS/registry reads, so it's headless-importable per the bun-test rule.
 
 import { type PackageKind, listPackages } from "./registry.ts";
-import {
-  askNobody,
-  resolvePackageEntry,
-  withinLimit,
-  type ResolvedPackageEntry,
-} from "./channel.ts";
+import { askNobody, withinLimit } from "./ask-host.ts";
+import { resolvePackageEntry, type ResolvedPackageEntry } from "./channel.ts";
 import { filesStatus, readReceipt, removeFiles, type FilesStoreKind } from "./files-install.ts";
 import { NO_FILE_STORE, packageFileStore } from "./file-store.ts";
 import { stat } from "../../files.ts";

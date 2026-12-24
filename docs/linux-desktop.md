@@ -27,7 +27,7 @@ Not to be confused with the Linux app, which runs a guest Linux in a window.
 All of them run one shared Bun with one copy of the native libraries in
 `/usr/lib/yore`. `libyore-skia.so` holds the renderer, the input and the
 Wayland server (Smithay, in `yore-native/src/linux/`); `libyore-cast.so`
-(PipeWire) is opened when first needed. FFmpeg is in none of these processes, but
+(PipeWire) and `libyore-eis.so` (libei) are opened when first needed. FFmpeg is in none of these processes, but
 in `yore-media`, started for each film and each sound, and for the pictures of
 other programs.
 
@@ -381,6 +381,10 @@ file. So the desktop looks after the files in `~/.local/share/keyrings/v1`
   `<file>.broken-1` and so on, since it may be all there is. Where there is no
   copy, oo7 cannot start with such a file: the notification's Start Over sets it
   aside.
+- When that was is noted beside it, in time since the computer started, which
+  nobody can set: `<file>.yore-put-back`, a link that leads nowhere, for which a
+  full disk still has room. So the desktop knows after it has started again, or the
+  clock was set, whether the running oo7 has more than the file.
 - oo7 still has what was new. The desktop says that passwords are not saved, and
   has oo7 write again once there is room (it sets one password's name to what it
   is). If oo7 ends before that, what was new is lost, and the desktop says so.
@@ -400,7 +404,9 @@ next two changes.
 the desktop's notification says otherwise. The last password of a keyring that was
 removed on a full disk is there again after the next login. A keyring that is
 locked while something in it is not saved forgets that with the first wrong
-password, since oo7 reads its file again then.
+password, since oo7 reads its file again then. Yore gives it none of which the
+file says that it is wrong; but `pam_oo7` tries the login's password on every
+locked keyring, also on one that has another.
 
 *A keyring asks through the desktop*, as `org.gnome.keyring.SystemPrompter`
 (`secret-prompter.ts`, the way oo7 and GNOME Keyring ask). The dialog is the
@@ -714,15 +720,21 @@ was: a session leaves that word in a file of its user's in `/var/lib/yore-looks`
 (`login-look.ts`). It is installed and not switched on (`yore-login-screen`,
 below).
 
-**From the login to the desktop** the display is not switched off. The login
-leaves its last picture on it (`ys_display_stay`, which takes Linux 6.8), and a
-desktop leaves what it finds there until its own first frame. It starts from a
-dark display only where a screen is to be lit another way than it is, or where the
-hardware refuses that first frame. The picture itself does not stay until then:
-greetd gives the session its console as text, cleared, so there is an empty
-console for as long as the desktop takes to draw. Only a program of the system's
-that holds the display meanwhile could hide that, as plymouth does before the
-login.
+**From the login to the desktop** the login's last picture stays on the display
+(`ys_display_stay`), and a desktop leaves what it finds there until its own first
+frame. It starts from a dark display only where a screen is to be lit another way
+than it is, where another program's plane lies over it, or where the hardware
+refuses that first frame.
+
+Two things would show the empty console in between (`display/leaving.rs`). A
+console that turns from pictures to text comes over whatever is on the screens,
+and both logind and greetd turn it. So the login does it itself, while the display
+is still its own, and shows its picture over it again: the console is there for a
+frame or two. The kernel also shows it when nobody has the graphics card open any
+more. So a `sleep` of 15 seconds has the card as its input, which outlives the
+login; a desktop opens the card long before that. The console is back after it
+where the session shows nothing at all, and before that where `yore-session` has
+to ask something on it: it has logind turn the console once more (`show_console`).
 
 **The start-up picture** is a theme of plymouth (`scripts/native/linux/start-up/`):
 the ground of the Log On screen and its window, rolled up to the banner, from the
@@ -867,6 +879,32 @@ a submenu opens beside its row there. A full-screen
 window covers the taskbar, and its menus may too. The taskbar's own menus are the
 desktop's and lie over it: `floatingArea` (`sdk/gui/internal/floating-layer.ts`)
 has the same rule for everything the desktop, or Yore in a browser, draws itself.
+
+With several monitors, what the desktop puts in the middle of everything goes to
+the middle of one of them (`followScreen` in `sdk/platform/screens.ts`): Quick
+Look, the window switcher and the list of keys to the one with the window the user
+is in, or to the main one from the bare desktop; Run, the start-up picture's bar
+and the crash screen's report to the main one. What dims or covers the desktop
+still does so on all of them.
+
+Each monitor has its own background, whole and at its size: a picture is fitted to
+each (`shell/desktop/blueprint.ts`), and the darkening at the edges goes round each
+(`vignette.ts`). A wallpaper or a saver of Yore's runs once for each monitor
+(`shell/platforms/linux-desktop/visuals.ts`), a process each. It knows of no other
+monitor: what stands on the desktop and the pointer come to it in its own places,
+and only when they are there. It hears the keys of the bare desktop where the
+pointer is. One that ends, on any monitor, ends on all. Monitors that show the same
+have one.
+
+What an app shows over the whole screen (Slide's Present, a film's Full Screen,
+Amp's picture, a web page's own full screen) is a layer in its window
+(`sdk/gui/internal/full-screen.ts`). The window asks the desktop to cover its
+monitor for as long as such a layer is up (`reconcileFullScreen` in
+`native-window-host.ts`). Under the layer the window's own frame keeps its place
+and size, so nothing of the app is laid out anew and what is saved of the window
+stays right. Menus and panels that were open before are hidden meanwhile. Escape is
+the desktop's side of it: a web page cannot keep it, and a page that fills the
+screen says for five seconds whose it is.
 
 A menu's window takes the keyboard while it is open. One that belongs to the
 field being typed in (completions, suggestions, a hint: `keyboard: "opener"`)
@@ -1236,6 +1274,20 @@ Two switches give the same folders to others, over SMB, from Yore's own server
 only look. Links are neither shown nor followed. Files whose names begin with a dot
 are hidden files for the network and not there for machines.
 
+**A disk that does not answer** (a network share whose server is gone, a broken USB
+stick) stops only the folders on it. Whoever asks for something there gets an error
+after 20 seconds, 60 while something is being stored, and after 2 while it stays that
+way. In one folder at most eight things are under way (`folder-calls.ts`), so there
+are threads left for the others. What was given up can still end later: until it
+has, nothing else is changed in that folder, so an old write never lands on a newer
+one. The servers for machines and old Macs in the Machines app do the work on one
+folder in order (`folder-queues.ts`); when they stop, the user is told of each file
+that a disk did not take. Quitting Machines may have to wait for that: after five
+seconds a window says which file is still being saved, and its button, Quit Without
+Saving, ends the wait (`quit-wait.ts`). One thing can still stop `yore-share` as a
+whole: a disk that dies in the very moment of a rename there, which the runtime
+can't do beside its other work.
+
 How it runs: systemd holds the ports (`yore-share@<uid>.socket`,
 `yore-share-machines@<uid>.socket`, enabled by the switches, for which polkit asks
 an administrator) and starts `yore-share` as the user when somebody comes; it has no
@@ -1540,8 +1592,21 @@ For more than was allowed then, the user is asked again, and each time for a win
 whole screen has a name that stays.
 
 Keys go by the layout in use. What a program types by its sign goes to the key
-that has it, with Shift or AltGr, and is written where no key has it. What this
-does not do: input over `libei` (`ConnectToEIS`), the clipboard of the session,
+that has it, with Shift or AltGr, and is written where no key has it.
+
+A program that is allowed may ask for a connection of its own for its input
+(`ConnectToEIS`, what Deskflow and KDE Connect use) in place of a call over D-Bus
+for each thing it does. The desktop's end is `libeis`, in `libyore-eis.so`
+(`sdk/platform/native/linux/eis/`), with a thread for each connection: the program
+has a pointer, one that goes to places on the monitors, a keyboard with the
+layouts that are set, and a touch screen, of these what the user allowed. What it
+does with them goes the way of the calls, by the same gate. While that says
+wait, the program has no devices, and gets new ones after; it gets new ones also
+when the monitors or the layouts change. The connection ends with the session, and
+the session with the connection. While it is there the calls are refused, as the
+portal's rules want it.
+
+What this does not do: the clipboard of the session,
 accents that wait for their letter, and keys held in the desktop's own fields do
 not repeat. The pointer a game holds still stops at the edge of the screens. A
 program can not take the keyboard and mouse of this computer for another
@@ -1980,7 +2045,7 @@ Everything is built in a container (`Containerfile`), nothing in the guest.
 `build.sh` does it all, over Arch Linux ARM's own root filesystem
 (`base-image.sh` checks its signature):
 
-1. `build-skia.sh`, then `build-natives.sh sdl yoga ffi rtc cast media web engines angle llama`: the
+1. `build-skia.sh`, then `build-natives.sh sdl yoga ffi rtc cast eis media web engines angle llama`: the
    native libraries, from sources fetched at pinned commits.
 2. `vendor/bun/build-linux.sh`: the Bun that compiles Yore and runs it, from the
    pinned commit of our fork.
@@ -2105,8 +2170,10 @@ Whether the folder a program is in is its own is said by `programPlace`
 Documents on another disk, or a home folder that is a link, too. A program on
 another computer (a neighbor's share, a file server, whatever `/proc/self/mounts`
 says comes over a network) is copied here with its folder, and the copy is what
-is asked about and started: over there it could change in between. The user's
-home folder is their own even so.
+is asked about and started: over there it could change in between. A link comes as
+the file it leads to when that is in the folder too; any other stays out, and the
+log says which library the copy is without. The user's home folder is their own even
+so.
 
 Two rules for whoever adds one. A guest can leave a link in any folder it writes
 to, so nothing in there is written, copied or thrown away by a path from outside:

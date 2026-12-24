@@ -28,7 +28,8 @@
 // the app to push updates here — followById on the app side keeps the
 // label fresh, and pathFor keeps menu actions correct.
 
-import { errorText } from "../std/errors.ts";
+import { errorText, YoreError } from "../std/errors.ts";
+import { withinTime } from "../std/internal/time-limit.ts";
 import { environmentOf } from "../gui/environment.ts";
 import { appFolderIcon } from "./files.ts";
 import { boundFileSystem } from "./files/internal/files-binding.ts";
@@ -67,13 +68,18 @@ import { desktopEnvironment } from "./environment/internal/ui-environment.ts";
 import { notify, type Notification } from "./notify.ts";
 import {
   awaitsAnswer,
+  closesUnfound,
   hasEndedSharing,
   hasFailedSave,
   isUnaskedSave,
   lastSave,
+  LIMITS,
   noteFailedSave,
   noteSave,
   noteSaving,
+  pathForClose,
+  pathInTime,
+  takeSharingEnd,
 } from "./documents/internal/last-save.ts";
 import { readLocalStorage, writeLocalStorage } from "../platform/storage.ts";
 import {
@@ -95,9 +101,19 @@ import {
   moveToFreeName,
 } from "./documents/internal/document-move.ts";
 import { restoreOrAsk } from "./documents/internal/restore-version.ts";
-import { recoveryAction, saveFailureNotice } from "./documents/internal/save-failure.ts";
+import {
+  recoveryAction,
+  saveFailureNotice,
+  sharingEndedText,
+} from "./documents/internal/save-failure.ts";
 import { documentVersions } from "./documents/internal/version-availability.ts";
 import { documentsWorkerTransport } from "./documents/internal/transport.ts";
+import {
+  areChangesSaved,
+  noteChange,
+  noteChangesSaved,
+  noteTyping,
+} from "./documents/internal/unsaved-changes.ts";
 import { windowSystem } from "../gui/internal/widgets/window.ts";
 import {
   consumeRestoredDocumentEdited,
@@ -903,10 +919,11 @@ async function doRevert(
     if (!(await restoreOrAsk((options) => vfs.restoreVersionById(inode, vid, options), win)))
       return;
     getWindowHistory(win)?.record?.(restoreStepLabel(ts, name));
-    await getWindowRevert(win)?.apply?.();
     // Reverted content is user-chosen content — an untouched draft that
-    // gets reverted has earned the close-prompt.
+    // gets reverted has earned the close-prompt. (Before it is shown: then the
+    // window holds what its file does.)
     markDocumentEdited(win);
+    await getWindowRevert(win)?.apply?.();
   } catch (e) {
     reportFailure(win, "Revert", "The document could not be reverted.", e);
   }
@@ -1145,7 +1162,10 @@ async function doDuplicate(win: DocWin, documentCfg: DocumentCfg) {
     const appId = win.app() ?? "";
     if (!s) throw new Error("Duplicated document is missing");
     const newWin = getInstanceWindow(appId, s.id);
-    if (newWin) markDocumentEdited(newWin);
+    if (!newWin) return;
+    const isAsItsFile = areChangesSaved(newWin) !== false;
+    markDocumentEdited(newWin);
+    if (isAsItsFile) noteChangesSaved(newWin, noteChange(newWin));
   } catch (e) {
     console.warn("[document] mark duplicate edited failed:", e);
   }
@@ -1232,7 +1252,8 @@ export function installDocumentClose(
 ) {
   const vfs = documentVfs(documentCfg);
   setWindowClosePrompt(win, async () => {
-    const path = await currentPath(win, vfs);
+    // (Null: a draft that is not found in time stays one.)
+    const path = await pathForClose(win, () => currentPath(win, vfs));
     try {
       return await authorizeDocumentClose({
         draft: isDraftPath(documentCfg, path) && !isSessionEnding(),
@@ -1257,6 +1278,7 @@ export function installDocumentClose(
     } catch (error) {
       // The window stays, as after Cancel.
       console.error("[documents] a window stays open: its last save failed:", error);
+      if (takeSharingEnd(win)) tellSharingEnded(win);
       return false;
     }
   });
@@ -1265,12 +1287,7 @@ export function installDocumentClose(
       await ownerClose();
       return;
     }
-    try {
-      await removeDocumentDraft(win, { ...documentCfg, vfs });
-    } catch (error) {
-      // It loses nothing: the draft is still there, and opens with the app.
-      console.error("[documents] a closed draft could not be removed:", error);
-    }
+    await removeClosedDraft(win, documentCfg);
     // Keep physical teardown with the close operation that owns authorization.
     // Starting a separate animated destroy here lets native close resolve while
     // the document editor is still mounted.
@@ -1278,8 +1295,25 @@ export function installDocumentClose(
   });
 }
 
+/** Removes the draft of a window that closes, for as long as that may take. */
+async function removeClosedDraft(win: DocWin, documentCfg: DocumentCfg): Promise<void> {
+  if (closesUnfound(win)) return;
+  const vfs = documentVfs(documentCfg);
+  try {
+    if ((await pathInTime(win, () => currentPath(win, vfs))) === null) return;
+    await withinTime(() => removeDocumentDraft(win, { ...documentCfg, vfs }), {
+      ms: LIMITS.save,
+      late: () => new YoreError("The draft was not removed in time", "ETIMEDOUT"),
+      discard: () => {},
+    });
+  } catch (error) {
+    // It loses nothing: the draft is still there, and opens with the app.
+    console.error("[documents] a closed draft could not be removed:", error);
+  }
+}
+
 async function discardAndDestroy(win: DocWin, documentCfg: DocumentCfg): Promise<void> {
-  await removeDocumentDraft(win, { ...documentCfg, vfs: documentVfs(documentCfg) });
+  await removeClosedDraft(win, documentCfg);
   // closeWindow already ran the draft-delete prompt and
   // fired TOPIC_BEFORE_CLOSE (where the app stops collab + destroys its
   // editor) before invoking the close action, so destroy the window now.
@@ -1367,17 +1401,34 @@ export function installDocumentDirtyTracking(win: DocWin, documentCfg: DocumentC
 // the question was the notice, and the window shows that it is not saved.
 const saveNotices = new WeakMap<DocWin, Notification>();
 
+function tellSharingEnded(win: DocWin): void {
+  const shown = notify(sharingEndedText(win.label()), {
+    title: windowCfgs.get(win)?.appLabel ?? "Document",
+  });
+  win.own(() => {
+    shown.dismiss();
+  });
+}
+
 /** Reports that the window's latest edits could not be saved. Shown once
- *  until `documentSaved`; later failures are quiet. */
+ *  until `documentSaved`; later failures are quiet, but for one with which the
+ *  window's sharing has ended. */
 export function documentSaveFailed(win: DocWin, error: unknown): void {
-  if (win.isClosed() || !noteFailedSave(win, error)) return;
+  if (win.isClosed()) return;
+  const isNew = noteFailedSave(win, error);
+  const hasLeft = takeSharingEnd(win);
+  if (!isNew && !hasLeft) return;
   const remote = documentsWorkerTransport();
   if (remote) {
     remote.documentSaveFailed(win, error);
     return;
   }
   setWindowDirty(win, true);
-  if (awaitsAnswer(win)) return;
+  if (awaitsAnswer(win)) {
+    if (hasLeft) tellSharingEnded(win);
+    return;
+  }
+  saveNotices.get(win)?.dismiss();
   const cfg = windowCfgs.get(win);
   const recovery = cfg?.exporter?.recovery;
   const notice = saveFailureNotice(
@@ -1402,8 +1453,10 @@ export function documentSaveFailed(win: DocWin, error: unknown): void {
   });
 }
 
-/** The window's save succeeded: a failure reported earlier is over. */
-export function documentSaved(win: DocWin): void {
+/** The window's save succeeded: a failure reported earlier is over. `changes`:
+ *  the number that `noteChange` gave as the save began. */
+export function documentSaved(win: DocWin, changes?: number): void {
+  if (changes !== undefined) noteChangesSaved(win, changes);
   if (!noteSave(win)) return;
   saveNotices.get(win)?.dismiss();
   saveNotices.delete(win);
@@ -1412,9 +1465,14 @@ export function documentSaved(win: DocWin): void {
     remote.documentSaved(win);
     return;
   }
-  void applyWindowDocumentDirty(win)?.catch((error: unknown) => {
-    console.warn("[document] dirty state failed:", error);
-  });
+  const applied = applyWindowDocumentDirty(win);
+  // A window without the document chrome (a sticky) has only what its failed
+  // save said.
+  if (!applied) setWindowDirty(win, false);
+  else
+    void applied.catch((error: unknown) => {
+      console.warn("[document] dirty state failed:", error);
+    });
 }
 
 const RECENTS_LIMIT = 10;
@@ -1459,10 +1517,17 @@ function noteRecent(documentCfg: DocumentCfg, path: string | null) {
 
 // Apps call this on the first user-driven content change. Flips a
 // monotonic "edited this session" flag on the window and recomputes
-// data-dirty. Subsequent calls are no-ops, so wiring it into a hot
-// input handler is fine.
+// data-dirty. Later calls only note that there is a change to save, so wiring
+// it into a hot input handler is fine, and right: call it on every one.
 export function markDocumentEdited(win: DocWin) {
   markPolicyDocumentEdited(win);
+}
+
+/** Says whether the user is typing in a box of the document whose text is in no
+ *  save until the box is left. The document is told as unsaved meanwhile, when
+ *  its app stops; it is no edit yet. */
+export function setDocumentTyping(win: DocWin, isTyping: boolean): void {
+  noteTyping(win, isTyping);
 }
 
 /** Whether the window's document was edited this session (markDocumentEdited). */

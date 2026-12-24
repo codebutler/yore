@@ -33,6 +33,7 @@ import type {
   Outcome,
   VolumeVfs,
 } from "../../../sdk/system/appletalk/internal/volumes.ts";
+import { AT_ONCE } from "../../../sdk/system/neighbors/internal/folder-calls.ts";
 import type { FileEntry, FileRecord } from "../../../sdk/system/files.ts";
 import type { RealShare } from "./real-shares.ts";
 import { letGoOfKept, OWN_KEPT, settleKept, type Aside, type Left } from "./kept-files.ts";
@@ -175,7 +176,9 @@ async function changeBeside(
       (had ? await readAt(file, had.resource.at, had.resource.size) : new Uint8Array(0));
     const bytes = appleDouble(finder, resource);
     if (there)
-      await rewriteInPlace(place, await file.stat(), bytes, () => Promise.resolve(), OWN_KEPT);
+      await rewriteInPlace(place, await file.stat(), bytes, () => Promise.resolve(), {
+        owner: OWN_KEPT,
+      });
     else await file.writeFile(bytes);
   } catch (error) {
     // A part of one would be taken for another program's file from here on.
@@ -194,7 +197,6 @@ async function removeMade(place: string, made: Stats): Promise<void> {
 
 // ── The files ────────────────────────────────────────────────────────────────
 
-const AT_ONCE = 64;
 /** How long a disk may take to say what is free: the Macs' calls wait for it. */
 const SPACE_MS = 2000;
 
@@ -520,7 +522,7 @@ export function macFiles(
         if (idOf(was) !== id) throw failure("ENOENT", "it was replaced");
         // It stays the file the Mac knows, and what it held is beside it until
         // the new bytes are on the disk.
-        await rewriteInPlace(by, was, bytes, () => Promise.resolve(), OWN_KEPT);
+        await rewriteInPlace(by, was, bytes, () => Promise.resolve(), { owner: OWN_KEPT });
         return path;
       });
       return mustStat(path);

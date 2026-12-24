@@ -22,8 +22,16 @@ import type {
 } from "../../../../sdk/system/profile-migration.ts";
 import { profileBundleSigner } from "../../../../sdk/system/profile-migration/internal/bundle-signature.ts";
 import { readArchive, type ArchiveEnd } from "./archive.ts";
-import { placeOf, realName, type ArchivedItem, type RealPlaces, type Whose } from "./places.ts";
+import {
+  appOf,
+  placeOf,
+  realName,
+  type ArchivedItem,
+  type RealPlaces,
+  type Whose,
+} from "./places.ts";
 import { moveBeside, putFile } from "./put.ts";
+import { sealedFor } from "./sealed.ts";
 import {
   appsWithRows,
   bringBuddies,
@@ -295,6 +303,12 @@ export async function openProfileArchive(
   async function bringFiles(
     choices: ProfileImportChoices,
     whose: Whose,
+    keys: {
+      /** Of who the user is once it is brought. */
+      readonly to: Uint8Array | null;
+      /** Of the profile, where its passphrase was given. */
+      readonly by: Uint8Array | null;
+    },
     tally: Tally,
     progress: (bytes: number) => void,
   ): Promise<void> {
@@ -320,7 +334,13 @@ export async function openProfileArchive(
             await files.mkdir(place.path, true);
           return;
         }
-        const bytes = await bytesIn(value);
+        const { bytes, closed } = await sealedFor(
+          appOf(item, seen.items),
+          await bytesIn(value),
+          keys.to,
+          keys.by,
+        );
+        if (closed) tally.closed++;
         const modifiedAt = amount(value["modifiedAt"]);
         if (place.kind === "aside" || !(await settles(place))) {
           const at = place.kind === "aside" ? place.path : elsewhere(place.path);
@@ -356,13 +376,20 @@ export async function openProfileArchive(
       const file = where.get(text(value["recordId"]));
       const { snapshot } = value;
       if (file === undefined || !isRow(snapshot)) return;
+      const item = seen.items.get(text(value["recordId"]));
+      const { bytes } = await sealedFor(
+        item ? appOf(item, seen.items) : null,
+        await bytesIn(snapshot),
+        keys.to,
+        keys.by,
+      );
       const kept = await to
         .keepVersion(file, {
           ts: amount(value["ts"]),
           name: realName(text(snapshot["name"]), text(snapshot["mime"])),
           reason: text(value["reason"]) || "burst",
           label: text(value["label"]) || null,
-          bytes: await bytesIn(snapshot),
+          bytes,
         })
         .catch(() => false);
       if (kept) tally.versions++;
@@ -428,7 +455,16 @@ export async function openProfileArchive(
     const whose: Whose = own !== null ? "own" : letters !== null ? "said" : "unproven";
     const tally = new Tally();
     if (choices.documents || choices.apps)
-      await bringFiles(choices, whose, tally, telling("Importing the files…", tell));
+      await bringFiles(
+        choices,
+        whose,
+        {
+          to: (becomes ? theirs : ours)?.nostrPrivKey ?? null,
+          by: theirs?.nostrPrivKey ?? null,
+        },
+        tally,
+        telling("Importing the files…", tell),
+      );
     if (choices.apps) {
       const apart = to.appSettings();
       try {
@@ -460,6 +496,7 @@ export async function openProfileArchive(
     }
     return tally.report(choices, {
       proof: whose !== "unproven" ? whose : signer === null ? "unsigned" : "others",
+      hadKeys: theirs !== null,
       beside: shown(places.beside),
       folders: seen.header.hostMounts.grants.map(({ key, name }) => name ?? key),
       parts: seen.parts,

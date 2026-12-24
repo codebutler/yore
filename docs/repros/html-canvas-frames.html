@@ -1,0 +1,60 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>drawElementImage: a frame whose page has an origin of its own is left empty</title>
+<!--
+  HTML-in-Canvas (drawElementImage) and frames, by the page's origin.
+  Each box below is a frame with one blue page, drawn into the canvas. The
+  text underneath reads the canvas back at the middle of each box.
+
+  Chromium 158: the frames that share this page's origin are blue
+  (136,204,255). The ones sandboxed into an origin of their own are left
+  empty: the white of their box shows (255,255,255).
+
+  The desktop therefore shows such a page in a frame over its canvas
+  (sdk/platform/renderer/dom/web-view-frame.ts). Delete that once every box
+  here is blue.
+-->
+<style>
+  body { margin: 0; background: #ddd; }
+  canvas { position: absolute; left: 0; top: 0; }
+  .box { position: absolute; width: 200px; height: 140px; background: #fff; }
+  iframe { width: 200px; height: 120px; border: 0; }
+  pre { position: absolute; top: 180px; left: 10px; }
+</style>
+<canvas id="canvas" layoutsubtree content="drawable" width="900" height="170"></canvas>
+<pre id="result">drawElementImage is not available in this browser</pre>
+<script>
+  const canvas = document.getElementById("canvas");
+  const result = document.getElementById("result");
+  const context = canvas.getContext("2d");
+  const kinds = [
+    ["allow-same-origin", "allow-same-origin"],
+    ["no sandbox", null],
+    ["sandbox", ""],
+    ["allow-scripts", "allow-scripts"],
+  ];
+  kinds.forEach(([name, sandbox], index) => {
+    const box = document.createElement("div");
+    box.className = "box";
+    box.setAttribute("drawable", "");
+    box.dataset.x = String(10 + index * 220);
+    const frame = document.createElement("iframe");
+    if (sandbox !== null) frame.setAttribute("sandbox", sandbox);
+    frame.srcdoc = '<body style="background:#8cf;margin:0">page';
+    box.append(name, frame);
+    canvas.append(box);
+  });
+  canvas.onpaint = () => {
+    context.reset();
+    const lines = [];
+    for (const box of canvas.children) {
+      const x = Number(box.dataset.x);
+      const transform = context.drawElementImage(box, x, 10);
+      if (transform) box.style.transform = transform.toString();
+      const pixel = [...context.getImageData(x + 100, 90, 1, 1).data].join();
+      lines.push(`${box.firstChild.data}: ${pixel}`);
+    }
+    result.textContent = `${lines.join("\n")}\n${navigator.userAgent}`;
+  };
+  if (context.drawElementImage) setInterval(() => canvas.requestPaint(), 300);
+</script>

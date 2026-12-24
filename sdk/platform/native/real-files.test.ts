@@ -24,6 +24,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { brokenLinks } from "./broken-links.fixture.ts";
 import { brokenBy, bunRealFileOperations, openHeld } from "./real-files.ts";
+import { createFileBlobs } from "./real-file-blobs.ts";
 import { bunOpenHeld } from "./real-file-holds.ts";
 import { bunExchange } from "./real-file-rename.ts";
 import { macInodePath } from "./macos/inode-path.ts";
@@ -64,6 +65,37 @@ test("writing over a file leaves no temporary file beside it", async () => {
   await ops().write(path, bytes("two"));
   expect(await readdir(root)).toEqual(["a.txt"]);
   expect(new TextDecoder().decode(await ops().read(path))).toBe("two");
+});
+
+const linuxTest = test.skipIf(process.platform !== "linux");
+linuxTest("two large files can take each other's content, whatever names they have", async () => {
+  const blobs = createFileBlobs();
+  const files = bunRealFileOperations(macInodePath, { blobs });
+  const [a, b, again] = ["a", "b", "again"].map((name) => join(root, name)) as [
+    string,
+    string,
+    string,
+  ];
+  const swap = async () => {
+    const [ofA, ofB] = [await blobs.open(a, ""), await blobs.open(b, "")];
+    await files.write(a, await ofB.bytes());
+    await files.write(b, await ofA.bytes());
+    // It can still be put back.
+    expect(await ofA.text()).toBe(await readFile(b, "utf8"));
+    expect(await ofB.text()).toBe(await readFile(a, "utf8"));
+  };
+  await writeFile(a, "of a");
+  await writeFile(b, "what b holds");
+  await link(a, again);
+  await swap();
+  expect(await readFile(again, "utf8")).toBe("what b holds");
+  expect(await readFile(b, "utf8")).toBe("of a");
+  // Both with several names, and as they were.
+  await link(b, join(root, "b again"));
+  await swap();
+  expect(await readFile(again, "utf8")).toBe("of a");
+  expect(await readFile(join(root, "b again"), "utf8")).toBe("what b holds");
+  expect((await readdir(root)).sort()).toEqual(["a", "again", "b", "b again"]);
 });
 
 test("a save keeps the file's permissions", async () => {
@@ -536,6 +568,10 @@ test("a file is written over in place, and past its end with zeros between", asy
   expect((await stat(path)).ino).toBe(before.ino);
   await ops().sync?.(path);
   expect(await readFile(path, "utf8")).toBe("012abc6789\0\0z");
+  for (const mode of [0o444, 0o200, 0o644]) {
+    await chmod(path, mode); // (what was written before is synced all the same)
+    await ops().sync?.(path);
+  }
   const unsynced = await ops()
     .sync?.(join(root, "none.img"))
     .catch((error: unknown) => String(error));

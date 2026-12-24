@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import type { DBusConnection } from "../../../sdk/platform/native/linux/dbus/connection.ts";
+import type { EisDevices, EisEvent } from "../../../sdk/platform/native/linux/eis.ts";
 import { createMemoryBus } from "../../../sdk/platform/native/linux/dbus/memory-bus.ts";
 import { properties } from "../../../sdk/platform/native/linux/dbus/objects.ts";
 import { Variant, type DBusValue } from "../../../sdk/platform/native/linux/dbus/wire.ts";
@@ -36,6 +37,15 @@ let closed: string[];
 let sees: boolean;
 let sharedAgain: (string | undefined)[];
 let shownId: string;
+let devicesChanged: () => void;
+let layout: number;
+/** What programs with a connection of their own were told, and do with it. */
+let connected: {
+  readonly told: EisDevices[];
+  readonly does: (event: EisEvent) => void;
+  readonly hangUp: () => void;
+  closed: boolean;
+}[];
 let dispose: () => void;
 
 const share: Share = {
@@ -66,6 +76,8 @@ beforeEach(async () => {
   closed = [];
   sharedAgain = [];
   shownId = "screen:A";
+  layout = 0;
+  connected = [];
   gate = createVisitorGate({ away: () => away });
   const programs = createProgramGate(gate, () => dark);
   darkChanged = programs.changed;
@@ -92,6 +104,23 @@ beforeEach(async () => {
         altGr: false,
         text: symbol === AE ? "ä" : "",
       }),
+      keymap: () => "xkb_keymap {}",
+      layout: () => layout,
+    },
+    onDevicesChange(listener) {
+      devicesChanged = listener;
+      return () => {};
+    },
+    openEis(devices, does, hangUp) {
+      const connection = { told: [devices], does, hangUp, closed: false };
+      connected.push(connection);
+      return {
+        file: 40,
+        say: (changed) => void connection.told.push(changed),
+        close() {
+          connection.closed = true;
+        },
+      };
     },
     screens: () => [
       { left: 0, top: 0, width: 800, height: 600 },
@@ -356,6 +385,109 @@ test("what is no number stops at the door, and a huge one is no farther than an 
     "wheel 0,-100",
     "finger 1199,0",
   ]);
+});
+
+const connect = () => call("ConnectToEIS", "osa{sv}", ["/s", "helper", new Map()]);
+
+test("a program's own connection is the same program at the same gate", async () => {
+  expect(await refusal(connect())).not.toBe("");
+  await begin("helper", "/s", { types: new Variant("u", 3) });
+  expect(await connect()).toEqual([40]);
+  const [own] = connected;
+  if (!own) throw new Error("no connection");
+  expect(own.told).toEqual([
+    {
+      allowed: 3,
+      on: true,
+      screens: [
+        { x: 0, y: 0, width: 800, height: 600 },
+        { x: 800, y: 0, width: 400, height: 300 },
+      ],
+      keymap: "xkb_keymap {}",
+      layout: 0,
+    },
+  ]);
+  own.does({ type: "move", x: 10, y: -20 });
+  own.does({ type: "moveTo", x: 820, y: 30 });
+  own.does({ type: "button", number: 0x110, down: true });
+  own.does({ type: "button", number: 0x110, down: false });
+  own.does({ type: "wheel", x: 0, y: 1.5 });
+  own.does({ type: "key", number: A, down: true });
+  own.does({ type: "key", number: A, down: false });
+  own.does({ type: "finger", number: 4_000_000_000, at: { x: 5, y: 6 } });
+  own.does({ type: "finger", number: 4_000_000_000, at: null });
+  own.does({ type: "move", x: Number.NaN, y: 0 });
+  own.does({ type: "scroll", x: 0, y: Number.POSITIVE_INFINITY });
+  expect(heard()).toEqual([
+    "to 110,80",
+    "to 820,30",
+    "press 1",
+    "release 1",
+    "wheel 0,-1.5",
+    `down ${String(A)} 0`,
+    "text a",
+    `up ${String(A)} 0`,
+    "finger 5,6",
+    "finger 5,6",
+    "wheel 0,-6250",
+  ]);
+  // One way or the other, and one connection.
+  expect(await refusal(does("NotifyPointerMotion", "dd", 1, 1))).toContain("of its own");
+  expect(await refusal(connect())).toContain("already");
+  // It hears of another layout once, and of nothing that is as it was.
+  devicesChanged();
+  layout = 1;
+  devicesChanged();
+  devicesChanged();
+  expect(own.told.map((each) => each.layout)).toEqual([0, 1]);
+  // It has nothing while a password is asked for, and does nothing.
+  const letGo = gate.keepPrivate();
+  own.does({ type: "key", number: A, down: true });
+  letGo(Promise.resolve());
+  await Promise.resolve();
+  await Promise.resolve();
+  expect(own.told.slice(2).map(({ on }) => on)).toEqual([false, true]);
+  expect(heard()).toEqual([]);
+  away = true;
+  gate.changed();
+  expect(own.closed).toBe(true);
+  own.does({ type: "move", x: 1, y: 1 });
+  expect(heard()).toEqual([]);
+});
+
+test("what a program holds goes up with its devices, after all it did before", async () => {
+  await begin("helper", "/s", { types: new Variant("u", 7) });
+  await connect();
+  const [own] = connected;
+  if (!own) throw new Error("no connection");
+  own.does({ type: "key", number: Q, down: true });
+  own.does({ type: "key", number: Q, down: false });
+  own.does({ type: "key", number: CONTROL, down: true });
+  own.does({ type: "key", number: A, down: true });
+  own.does({ type: "button", number: 0x110, down: true });
+  own.does({ type: "finger", number: 7, at: { x: 5, y: 6 } });
+  own.does({ type: "letGo" });
+  const all = heard();
+  expect(all.slice(0, 3)).toEqual([`down ${String(Q)} 0`, "text q", `up ${String(Q)} 0`]);
+  expect(all.slice(-4)).toEqual([
+    `up ${String(A)} 0`,
+    `up ${String(CONTROL)} 0`,
+    "finger 5,6",
+    "taken back",
+  ]);
+  // The next key is itself alone, and the finger of that number a new one.
+  own.does({ type: "key", number: Q, down: true });
+  own.does({ type: "finger", number: 7, at: null });
+  expect(heard()).toEqual([`down ${String(Q)} 0`, "text q"]);
+});
+
+test("a program that hangs up has ended", async () => {
+  await begin("helper", "/s");
+  await connect();
+  connected[0]?.hangUp();
+  await Promise.resolve();
+  expect(closed).toEqual(["/s"]);
+  expect(tray.at(-1)).toBe("no program-control");
 });
 
 test("a window is asked about again: another may have its number now", async () => {

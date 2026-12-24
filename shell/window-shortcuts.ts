@@ -11,8 +11,9 @@ import { desktopEnvironment } from "../sdk/system/environment/internal/ui-enviro
 // menus push above this, so they only see the keys we don't claim.
 
 import { pushHandler, isTextInput } from "../sdk/system/keyboard.ts";
-import { listSemanticWindows } from "../sdk/system/windows/internal/index.ts";
+import { activeWindowPlace, listSemanticWindows } from "../sdk/system/windows/internal/index.ts";
 import { minimizeWindow } from "../sdk/system/windows.ts";
+import { holdOnScreen } from "../sdk/gui/internal/on-screen.ts";
 import { windowSystem } from "../sdk/gui/internal/window-system.ts";
 
 function activeWindow() {
@@ -220,6 +221,7 @@ function buildShell(tk: Engine) {
       .justify("center")
       .background(rgbColor(0, 0, 0, 0.35))
       .onClick(closeHelp);
+    holdOnScreen(surface, activeWindowPlace);
     // Click ANYWHERE dismisses — including the panel itself (parity with the
     // classic `root.addEventListener("click", closeHelp)`, where the panel
     // was a descendant of the full-viewport root so every click bubbled to

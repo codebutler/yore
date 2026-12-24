@@ -43,7 +43,7 @@ export async function copyHeld(from: string, to: string, coming: string): Promis
   await inComing(coming, async (folder) => {
     await runApart(
       [
-        { from: holdAnyFolder(dirname(from)), to: "/in" },
+        { from: () => holdAnyFolder(dirname(from)), to: "/in" },
         { from: folder, to: "/out", writable: true },
       ],
       ["cp", "-a", "--", `/in/${name}`, "/out/"],

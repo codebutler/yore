@@ -3,7 +3,7 @@ import { propertyAt } from "../../../std/record.ts";
 // read-only role enforcement; `.syncignore`; same-account peers; idle synced state;
 // optional encrypted Blossom offline blob & manifest relay.
 
-import { nameToUser } from "../../../platform/real-files.ts";
+import { mayBeOf, nameToUser } from "../../../platform/real-files.ts";
 import { promiseFrom } from "../../../std/promise.ts";
 import { watch as vfsWatch, type FileWatch, folder } from "../../files.ts";
 import {
@@ -980,6 +980,21 @@ async function copyName(
   throw new Error(`no free name beside ${entry.path}`);
 }
 
+/** The paths of the files that `left` can have been exchanged for: the one that
+ *  its name says, or, where that has only the end of a long one, each beside it
+ *  that is there or was in step. */
+async function exchangedFor(share: ShareRecord, left: string): Promise<string[]> {
+  const name = basename(left);
+  const folder = left.slice(0, left.length - name.length);
+  const around = folder ? joinRoot(share.localRoot, folder.slice(0, -1)) : share.localRoot;
+  const listed = (await list(around, { hidden: true })).map((entry) => folder + String(entry.name));
+  const paths = [...new Set([...listed, ...Object.keys(share.synced)])].filter((path) => {
+    const its = basename(path);
+    return path === folder + its && !isOwnName(path) && mayBeOf(name, its);
+  });
+  return paths.length ? paths : [folder + nameToUser(name)];
+}
+
 /** Gives what Yore was stopped with a name that the user sees: a file that was
  *  exchanged for one that came, and may be a save from that very moment. One
  *  that is known, the version that was in step or a second copy of what is
@@ -988,18 +1003,22 @@ async function showLeft(share: ShareRecord, ignore: SyncIgnoreMatcher): Promise<
   const root = share.localRoot;
   for (const left of await leftExchanged(root, ignore)) {
     try {
-      const name = basename(left);
-      const path = left.slice(0, left.length - name.length) + nameToUser(name);
+      const paths = await exchangedFor(share, left);
       const at = joinRoot(root, left);
       const look = await lookAt(root, left);
       const its = look.at === "there" ? look : { hash: "", size: 0, mtime: 0, sight: null };
       // (One too large to be sent is known by nothing, and stays.)
       if (look.at === "gone" || (look.at === "unknown" && look.why !== "large")) continue;
       const { hash, size, mtime } = its;
+      // (With several of one end it goes beside the first.)
+      const path = paths[0] ?? left;
       const entry: SyncEntry = { path, type: "file", hash, size, mtime, peer: me(), seq: 0 };
-      const there = await lookAt(root, path);
-      const known = [propertyAt(share.synced, path), there.at === "there" ? there : null];
-      const isKnown = known.some((one) => one && versionOf(one) === versionOf(entry));
+      let isKnown = false;
+      for (const each of paths) {
+        const there = await lookAt(root, each);
+        const known = [propertyAt(share.synced, each), there.at === "there" ? there : null];
+        isKnown ||= known.some((one) => one && versionOf(one) === versionOf(entry));
+      }
       const copy = isKnown ? null : await copyName(root, entry, hostnameCache);
       if (!copy?.free) {
         await vfsRemove(at);

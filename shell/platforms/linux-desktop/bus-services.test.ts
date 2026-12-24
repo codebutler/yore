@@ -10,7 +10,8 @@ import {
 } from "../../../sdk/platform/native/linux/dbus/connection.ts";
 import { Variant, type DBusValue } from "../../../sdk/platform/native/linux/dbus/wire.ts";
 import { pngDataUrlFromRgba } from "../../../sdk/platform/pixels-png.ts";
-import { menuRows } from "../../../sdk/gui/internal/menu-tree.ts";
+import { menuOpening, menuRows, watchMenu } from "../../../sdk/gui/internal/menu-tree.ts";
+import { liveMenu } from "../../../sdk/gui/menu.ts";
 import { Menu } from "../../../sdk/gui/toolkit.ts";
 import type { notifyGuest } from "../../../sdk/system/notify/internal/guest.ts";
 import {
@@ -20,18 +21,13 @@ import {
   trayIcons,
 } from "../../../sdk/system/tray/internal/model.ts";
 import { busNotices } from "../linux-app/notices.ts";
-import { layoutOf, showStatusIcons } from "../linux-app/status-icons.ts";
+import { menuLayouts, showStatusIcons } from "../linux-app/status-icons.ts";
 import { installAppRuntimeFixture } from "../../../sdk/system/apps/internal/app-service-test-fixture.ts";
 import { showsNotice } from "../../../sdk/system/notices.ts";
 import { createNoticeLog } from "./notice-log.ts";
 import { plainBody, readActions, serveNotifications } from "./notifications.ts";
-import {
-  itemAddress,
-  menuOfLayout,
-  pickPixmap,
-  serveStatusItems,
-  themePicture,
-} from "./status-items.ts";
+import { itemAddress, pickPixmap, serveStatusItems, themePicture } from "./status-items.ts";
+import { statusMenu } from "./status-menu.ts";
 
 installAppRuntimeFixture(beforeAll, afterAll);
 
@@ -65,9 +61,10 @@ test("a menu goes to another tray and comes back the same", () => {
   menu.add(new Menu().separator());
   menu.add(new Menu("Mute").indicator("check").checked(true).enabled(false));
   menu.add(new Menu("More").add(new Menu("Quit").onClick(() => void ran.push("quit"))));
-  const { layout, run } = layoutOf(menu);
-  const back = menuOfLayout(layout, (id) => run.get(id)?.());
-  const rows = menuRows(back);
+  const { nodes, run } = menuLayouts()(menu);
+  const back = statusMenu({ activate: (id) => run.get(id)?.() });
+  back.show(nodes.get(0));
+  const rows = menuRows(back.menu);
   expect(rows.map((row) => (row.separator ? "—" : row.label))).toEqual([
     "Show _all",
     "—",
@@ -80,6 +77,45 @@ test("a menu goes to another tray and comes back the same", () => {
   if (!(more instanceof Menu)) throw new Error("More is not a submenu");
   void menuRows(more)[0]?.action?.();
   expect(ran).toEqual(["all", "quit"]);
+});
+
+test("an open menu follows the program's, and a row that is gone is not taken for another", () => {
+  const ran: string[] = [];
+  const pick = (name: string) => new Menu(name).onClick(() => void ran.push(name));
+  const files = new Menu("Files").icon("folder").add(pick("a.txt"));
+  const menu = new Menu().replaceItems([new Menu("Now Playing").header(), pick("Play"), files]);
+  const read = menuLayouts();
+  let { nodes, run } = read(menu);
+  const back = statusMenu({ activate: (id) => run.get(id)?.() });
+  const show = () => {
+    ({ nodes, run } = read(menu));
+    back.show(nodes.get(0));
+  };
+  show();
+  const before = menuRows(back.menu);
+  expect(before.map((row) => row.header ?? row.label)).toEqual(["Now Playing", "Play", "Files"]);
+  expect(before[2]?.iconName).toBe("folder");
+  let drawn = 0;
+  watchMenu(back.menu, () => drawn++);
+
+  // Only the submenu changes: the menu above it is not drawn again.
+  files.replaceItems([pick("a.txt"), pick("b.txt")]);
+  show();
+  expect(drawn).toBe(0);
+  const submenu = before[2]?.items;
+  if (!(submenu instanceof Menu)) throw new Error("Files is not a submenu");
+  expect(menuRows(submenu).map((row) => row.label)).toEqual(["a.txt", "b.txt"]);
+
+  // It plays now. Whoever still sees the old row does not pause it.
+  menu.replaceItems([new Menu("Now Playing").header(), pick("Pause"), files]);
+  ({ nodes, run } = read(menu));
+  void before[1]?.action?.();
+  expect(ran).toEqual([]);
+  back.show(nodes.get(0));
+  const after = menuRows(back.menu);
+  expect(after[2]?.items).toBe(submenu);
+  void after[1]?.action?.();
+  expect(ran).toEqual(["Pause"]);
 });
 
 let daemon: ChildProcess | null = null;
@@ -175,6 +211,26 @@ test("a program's notice is shown, replaced, answered and closed", async () => {
   stop();
 });
 
+test("an app that quits hears when its last notification is with the desktop", async () => {
+  if (!address) return;
+  const { shown, show } = noticeBoard();
+  const stop = await serveNotifications(await bus(), {
+    activationToken: () => "token",
+    pictures: { ofProgram: () => null, named: () => Promise.resolve(null) },
+    nameOf: () => "",
+    shows: () => true,
+    log: createNoticeLog(),
+    show,
+  });
+  // The bus is opened with the first one.
+  const notices = busNotices(bus, { id: "machines", name: "Machines" });
+  notices.show("text", { title: "one" });
+  notices.show("text", { title: "two" });
+  await notices.told();
+  expect(shown.map(({ title }) => title).sort()).toEqual(["one", "two"]);
+  stop();
+});
+
 test("what is not shown is kept to read later, and whoever waits hears that it is over", async () => {
   if (!address) return;
   const { shown, show } = noticeBoard();
@@ -237,11 +293,21 @@ test("an app's tray icon shows in the desktop's tray, with its menu", async () =
   const at = address;
   const stop = await serveStatusItems(await bus(), { icon: () => Promise.resolve(null) });
   const ran: string[] = [];
+  let opened = 0;
+  const files = new Menu("Files");
+  files.onOpen(() => {
+    // What it shows is there a moment later.
+    setTimeout(() => files.replaceItems([new Menu("a.txt")]), 5);
+  });
   putIcon({
     id: "demo",
     label: "Demo",
     icon: "px-heart",
-    menu: new Menu().add(new Menu("Quit").onClick(() => void ran.push("quit"))),
+    menu: liveMenu("", () => [
+      new Menu("Quit").onClick(() => void ran.push("quit")),
+      new Menu(`Opened ${String(++opened)}`),
+      files,
+    ]),
   });
   const mine = iconById("demo");
   const hide = showStatusIcons(() => at, "demo");
@@ -252,6 +318,17 @@ test("an app's tray icon shows in the desktop's tray, with its menu", async () =
   const rows = spec?.menu ? menuRows(spec.menu) : [];
   void rows[0]?.action?.();
   await until(() => ran.length === 1);
+  // It is made anew as the desktop opens it, and a submenu as that is opened.
+  const menu = spec?.menu;
+  if (!menu) throw new Error("No menu");
+  const now = opened;
+  menuOpening(menu);
+  await until(() => menuRows(menu)[1]?.label === `Opened ${String(now + 1)}`);
+  const submenu = menuRows(menu)[2]?.items;
+  if (!(submenu instanceof Menu)) throw new Error("Files is not a submenu");
+  menuOpening(submenu);
+  await until(() => menuRows(submenu)[0]?.label === "a.txt");
+  expect(theirs()?.spec.get().menu).toBe(menu);
   expect(mine).toBe(iconById("demo"));
   hide();
   removeIcon("demo");

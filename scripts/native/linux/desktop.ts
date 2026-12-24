@@ -44,9 +44,14 @@ import {
 import type { LinuxDisplay, LinuxScreen } from "../../../sdk/platform/native/linux/display.ts";
 import { leaveLoginLook } from "../../../sdk/platform/native/linux/login-look.ts";
 import { openKeyboardList } from "../../../sdk/platform/native/linux/bluetooth-keyboards.ts";
+import { eisConnections } from "../../../sdk/platform/native/linux/eis.ts";
 import { openLinuxKeyboard } from "../../../sdk/platform/native/linux/keyboard.ts";
 import { listLayouts } from "../../../sdk/platform/native/linux/keyboard-layouts.ts";
-import { onPointerSettingsChange, pointerSettings } from "../../../sdk/system/input.ts";
+import {
+  onKeyboardInUseChange,
+  onPointerSettingsChange,
+  pointerSettings,
+} from "../../../sdk/system/input.ts";
 import { followKeyboard, ownKeyboard } from "../../../shell/platforms/linux-desktop/typing.ts";
 import { createUninstaller } from "../../../shell/platforms/linux-desktop/uninstall.ts";
 import { keepOutOfDumps } from "../../../sdk/platform/native/linux/core-dumps.ts";
@@ -442,7 +447,7 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
       exchange: platform.exchange ?? null,
       within: platform.within ?? null,
       openHeld: platform.openHeld,
-      ...(platform.openBlob ? { openBlob: platform.openBlob } : {}),
+      blobs: platform.blobs ?? null,
       ...(platform.inodePathNeedsHold ? { inodePathNeedsHold: true } : {}),
     });
     push(bindRealFileOperations(ops));
@@ -975,7 +980,9 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
                     visual: (kind, launch) =>
                       createVisual(
                         {
-                          showAs: (pid, layer) => shown().showAs(pid, layer),
+                          showAs: (pid, layer, screen) => shown().showAs(pid, layer, screen),
+                          screens,
+                          onScreensChange,
                           obstacles: getObstacleRects,
                           isSeen: () => surface.isSeen(),
                           taken: roomTaken,
@@ -1283,6 +1290,13 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
             gate: programGate,
             keyboard,
             screens,
+            onDevicesChange(changed) {
+              const stops = [onScreensChange(changed), onKeyboardInUseChange(changed)];
+              return () => {
+                for (const stop of stops) stop();
+              };
+            },
+            openEis: eisConnections(join(dirname(process.execPath), "libyore-eis.so")),
             pointer: () => surface.pointer(),
             wake: () => {
               surface.wake();

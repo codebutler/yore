@@ -271,6 +271,9 @@ export class FakeOsWindow {
       },
       maximize: op("maximize"),
       restore: op("restore", true),
+      fullScreen: (on) => {
+        op(on ? "full screen" : "no full screen")();
+      },
       raise: op("raise"),
       show: () => {
         op("show", true)();

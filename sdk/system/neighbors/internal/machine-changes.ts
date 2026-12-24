@@ -21,6 +21,7 @@ import {
 } from "../../emulated/internal/folder.ts";
 import type { KeptFiles, KeptIds } from "../../emulated/keep.ts";
 import type { FileEntry, FileRecord } from "../../files.ts";
+import type { MayServe } from "../../sharing/internal/where-it-leads.ts";
 import { machineMark, type MachineFiles } from "./made-by-machine.ts";
 
 type ChangeFiles = Pick<
@@ -57,6 +58,15 @@ export function mayChangeIn(
 
 /** A record as a server writes it: its contents may come with it. */
 export type MachineRecord = FileRecord & { readonly blob?: Blob };
+
+/** `isInShare` of a server for the shared folders `folders`. */
+export const isInOneOf =
+  (folders: readonly string[], mayServe: MayServe) =>
+  async (path: string): Promise<boolean> => {
+    for (const folder of folders)
+      if (isWithin(path, folder) && (await mayServe(folder, path))) return true;
+    return false;
+  };
 
 /** A server's own view of the files, and what it knows of them. */
 export interface MachineServer {

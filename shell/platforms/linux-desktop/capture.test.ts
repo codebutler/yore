@@ -78,7 +78,7 @@ function setUp(answer: string | null) {
     openFile() {},
     tray: {
       add({ label }) {
-        now.marked = label;
+        now.marked = label ?? "";
       },
       remove() {
         now.marked = "";

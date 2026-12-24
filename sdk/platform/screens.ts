@@ -70,6 +70,39 @@ export function screenOf(at: DesktopRect, among: readonly DesktopRect[] = screen
   return best;
 }
 
+/** Whether `inner` lies in `outer`, edges and all. */
+export const holdsRect = (outer: DesktopRect, inner: DesktopRect): boolean =>
+  inner.left >= outer.left &&
+  inner.top >= outer.top &&
+  inner.left + inner.width <= outer.left + outer.width &&
+  inner.top + inner.height <= outer.top + outer.height;
+
+/** The screens that show what no other does: of those that show the same part
+ *  of the desktop, the largest, or the first. */
+export function ownScreens(among: readonly DesktopRect[] = screens()): readonly DesktopRect[] {
+  return among.filter(
+    (screen, at) =>
+      !among.some(
+        (other, its) =>
+          its !== at && holdsRect(other, screen) && (its < at || !holdsRect(screen, other)),
+      ),
+  );
+}
+
+/** How far a screen is from each side of the desktop. */
+export interface ScreenInset {
+  readonly top: number;
+  readonly right: number;
+  readonly bottom: number;
+  readonly left: number;
+}
+
+export function insetOf({ left, top, width, height }: DesktopRect): ScreenInset {
+  if (screens().length < 2) return { top: 0, right: 0, bottom: 0, left: 0 };
+  const all = viewport();
+  return { top, right: all.width - left - width, bottom: all.height - top - height, left };
+}
+
 /** Whether any screen shows some of a rectangle. */
 export function isOnScreen(at: DesktopRect): boolean {
   const screen = screenOf(at);
@@ -79,6 +112,25 @@ export function isOnScreen(at: DesktopRect): boolean {
     at.top < screen.top + screen.height &&
     at.top + at.height > screen.top
   );
+}
+
+/** Keeps something on the one screen it belongs to: the one that shows the most
+ *  of `at`, as it was asked for, or the primary one, where there is no such
+ *  place. `place` is told of that screen now and at every change, until the
+ *  answer is run. */
+export function followScreen(
+  place: (screen: DesktopRect, inset: ScreenInset) => void,
+  at?: () => DesktopRect | null,
+): () => void {
+  // One screen needs no measuring.
+  let own = screens().length > 1 ? (at?.() ?? null) : null;
+  const look = () => {
+    if (own) own = screenOf(own);
+    const screen = own ?? primaryScreen();
+    place(screen, insetOf(screen));
+  };
+  look();
+  return onScreensChange(look);
 }
 
 /** Hears every change of the screens, a lone viewport's included. */

@@ -28,6 +28,7 @@ import type { WindowManifest } from "../../../windows/internal/window-mount-cont
 import type { WorkerAppMeta } from "../../../../gui/internal/app-worker-protocol.ts";
 import type { DocumentCfg } from "../../../documents/model.ts";
 import { hasEndedSharing, lastSave } from "../../../documents/internal/last-save.ts";
+import { setWindowDocumentEdited } from "../../../windows/internal/window-policy-state.ts";
 import {
   getWindowHistory,
   getWindowRevert,
@@ -1269,3 +1270,54 @@ test("a worker app's last save ends the sharing, and the desktop knows it before
     desktop.dispose();
   }
 });
+
+test("the user hears which documents an app that is ended did not save", async () => {
+  const vfs = new MemoryDocVfs();
+  const desktop = createDesktop(vfs);
+  const unbindStorage = bindTestStorage(new Map());
+  const unbindFs = bindFileSystem(vfs.asAppVfs() as unknown as FileSystemHost);
+  const told: string[] = [];
+  const unsetNotices = setNotifyWorkerTransport({
+    show(text, opts) {
+      told.push(`${String(opts.title)}: ${text}`);
+      return { dismiss() {} };
+    },
+    progress: () => expect.unreachable(),
+  });
+  const handle = spawnAppWorker({
+    app: "shared-documents-fixture",
+    label: "Shared Documents",
+    entry: SHARED_DOCUMENTS_ENTRY,
+    context: { ...desktop.context, appId: "shared-documents-fixture" },
+    current: () => true,
+    apps: makeAppsRuntime(desktop),
+    appsCatalog: STAGE6A_CATALOG,
+    onDeath: () => {},
+    budgetMs: 2000,
+  });
+  try {
+    await handle.ready;
+    const app = required(handle.module.create?.(desktop.context), "fixture create") as unknown as {
+      show(): Promise<void>;
+      showStuck(): Promise<void>;
+      onQuit(): Promise<void>;
+    };
+    await app.show();
+    await app.showStuck();
+    await until(() => desktop.mountedWindows.length === 4, 10_000, "the windows");
+    for (const win of desktop.mountedWindows) setWindowDocumentEdited(win, true);
+    await app.onQuit();
+    // (Not of “Kept”, which had been saved and not changed since.)
+    await until(() => told.length === 2, 10_000, "both notices");
+    expect(told.sort()).toEqual([
+      "Not Saved: Your latest changes to “Refused” were not saved.",
+      "Not Saved: Your latest changes to “Stuck” may be missing. Open it to check.",
+    ]);
+  } finally {
+    await handle.terminate();
+    unsetNotices();
+    unbindFs();
+    unbindStorage();
+    desktop.dispose();
+  }
+}, 30_000);

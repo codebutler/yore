@@ -392,6 +392,18 @@ test("another window's save of the same file is no other program's change", asyn
   await second.close();
 });
 
+test("a program's late save is refused over what the user saved in a window", async () => {
+  const path = join(docs, "a.txt");
+  await fs.writeText(path, "start");
+  const window = await showing(path);
+  const base = await fs.readById(window.id);
+  await window.save("from the window");
+  expect(await refusal(fs.patchById(window.id, { body: "too late" }, { base }))).toBe("ECHANGED");
+  expect(await readFile(path, "utf8")).toBe("from the window");
+  expect(await readdir(docs)).toEqual(["a.txt"]);
+  await window.close();
+});
+
 test("a window that has not seen what another program wrote asks, whatever another window did", async () => {
   const path = join(docs, "a.txt");
   await fs.writeText(path, "start");
@@ -1725,6 +1737,13 @@ const copying = (own = Infinity) =>
     },
   });
 
+/** As on a disk without clones: the system refuses each. */
+const refusing = () =>
+  realFileClones(CLONES(), {
+    clone: () => Promise.reject(new Error("ENOTSUP")),
+    space: () => Promise.resolve(null),
+  });
+
 /** Copies for clones, as if on a disk that shares: what the file at `path` holds
  *  now takes nothing beside it, and anything else all of its size. */
 const sharingWith = (path: () => string) =>
@@ -1934,24 +1953,30 @@ test("a clone over the limit goes, pushes no other out, and that is said once", 
   expect((await fs.listVersions(path)).filter(({ size }) => size === LARGE)).toEqual([]);
   expect(await kept(other)).toEqual(["old"]);
   expect(await cloned()).toEqual([]);
-  expect(told).toEqual(["No earlier version of “disk.img” was kept."]);
+  expect(told).toEqual(["“disk.img” is too large to keep its earlier version."]);
 });
 
-test("where a large file cannot be cloned each save is a save, and it is said once", async () => {
+test.each([
+  ["nothing clones", () => ({})],
+  ["the disk refuses to clone", () => ({ clones: refusing() })],
+])("where %s a large file is saved, and that nothing is kept is said once", async (_, make) => {
+  const program = make();
+  await restart(program);
   const [path, other] = [join(docs, "disk.img"), join(docs, "other.img")];
   for (const text of ["one", "two"]) {
     await makeLarge(path, "large");
     await fs.writeText(path, text);
     expect(await readFile(path, "utf8")).toBe(text);
-    await restart();
+    await restart(program);
   }
   expect((await fs.listVersions(path)).filter(({ size }) => size === LARGE)).toEqual([]);
   // A new file replaced nothing.
   await fs.writeText(join(docs, "new.txt"), "new");
   await makeLarge(other, "large");
   await fs.writeText(other, "small");
-  await restart();
-  const none = (name: string) => `No earlier version of “${name}” was kept.`;
+  await restart(program);
+  expect(await cloned()).toEqual([]);
+  const none = (name: string) => `“${name}” is too large to keep its earlier version.`;
   expect(told).toEqual([none("disk.img"), none("other.img")]);
 });
 

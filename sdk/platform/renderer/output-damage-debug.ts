@@ -12,6 +12,7 @@
 // Installed by the first `drawSurface`.
 import { storageHost, storageHostBound } from "../storage-host.ts";
 import { debugValue } from "../perf-debug.ts";
+import type { ChangedBox } from "../drawing/picture-change.ts";
 import type { Rect } from "./types.ts";
 
 /** One composed frame, as the renderer saw it. */
@@ -121,7 +122,8 @@ const CLIPPED_EDGE = 0.6;
  *  contrast around the pixel, rounded rectangles by 0.36, rectangles by one
  *  step, and none where the picture around is flat. So an edge pixel has that
  *  much room, and a flat place, where something left behind shows, has none.
- *  A sharp point of a free path can differ by more, and is told. */
+ *  A sharp point of a free path can differ by more, and is told. (A line left
+ *  behind along an edge has that room too: `leftBehind` finds it.) */
 export function pictureDelta(drawn: Uint8Array, whole: Uint8Array, width: number): number {
   if (drawn.length !== whole.length) return Infinity;
   const row = width * 4;
@@ -143,8 +145,32 @@ export function pictureDelta(drawn: Uint8Array, whole: Uint8Array, width: number
   return most;
 }
 
+/** The most any channel of `after` differs from `before` outside `again`, the
+ *  pixels that were drawn anew to make the one of the other: that much of the
+ *  last picture was left behind. Both are drawn whole, so that no clip has
+ *  changed an edge, and nothing may differ. */
+export function leftBehind(
+  before: Uint8Array,
+  after: Uint8Array,
+  width: number,
+  again: ChangedBox,
+): number {
+  if (before.length !== after.length) return Infinity;
+  let most = 0;
+  for (let i = 0; i < after.length; i++) {
+    const delta = Math.abs((before[i] ?? 0) - (after[i] ?? 0));
+    if (delta <= most) continue;
+    const pixel = i >> 2;
+    const x = pixel % width;
+    const y = Math.floor(pixel / width);
+    if (x < again.left || x >= again.right || y < again.top || y >= again.bottom) most = delta;
+  }
+  return most;
+}
+
 /** A canvas's picture that was drawn over in a part was compared with it drawn
- *  whole (verify): `delta` is their `pictureDelta`. The oracle cannot
+ *  whole (verify): `delta` is their `pictureDelta`, or what was `leftBehind`
+ *  where that is more. The oracle cannot
  *  see such a fault: both of its frames show that picture. */
 export function noteCanvasCheck(canvas: number, delta: number): void {
   // A blur worked out within a clip rounds otherwise.

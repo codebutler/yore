@@ -49,6 +49,7 @@ import {
   type BoardSize,
   type StrokeEnvelope,
 } from "./strokes.ts";
+import { createSharedBoard, type SharedBoard } from "./shared-board.ts";
 import type { BrushViewHandle } from "./view.ts";
 import type { BrushShareState } from "./share.ts";
 import {
@@ -154,8 +155,8 @@ export interface BrushDriver {
   prepCanvas(): Promise<void>;
   /** Collab: the part of the host's picture that is shared, and its size. */
   boardSnapshot(): Pick<BrushDraft, "dataURL" | "end">;
-  /** Collab: draws what somebody else drew on the shared board. */
-  drawShared(stroke: StrokeEnvelope): void;
+  /** Collab: the shared board of this window, drawn from this list. */
+  shareBoard(strokes: () => readonly StrokeEnvelope[]): SharedBoard;
   onShareStart(mod: BrushShareModule): void;
   onShareStop(mod: BrushShareModule): void;
   onShareStatus(s: unknown): void;
@@ -173,6 +174,10 @@ class BrushResizeRejectedError extends Error {
     super("Brush canvas resize was rejected", { cause });
     this.name = "BrushResizeRejectedError";
   }
+}
+
+function isSameBytes(a: Uint8Array, b: Uint8Array): boolean {
+  return a.length === b.length && a.every((byte, at) => byte === b[at]);
 }
 
 function isExpectedCanvasAllocationRejection(error: unknown): boolean {
@@ -434,14 +439,16 @@ export function createBrushDriver(
   /** The file as this window last read or wrote it. */
   const saves = documentSaves(
     entry.win,
-    (bytes: Uint8Array, to) => {
+    async (bytes: Uint8Array, to) => {
       if (!entry.id) throw new TypeError("Brush document has no file id");
       const blob = new Blob([bytes.slice().buffer], { type: "image/png" });
-      return vfs.writeById(
+      const file = await vfs.writeById(
         entry.id,
         { type: "image", creator: "brush", blob, mime: "image/png", size: blob.size },
         to,
       );
+      inFile = bytes;
+      return file;
     },
     {
       file: entry.id,
@@ -451,6 +458,8 @@ export function createBrushDriver(
   );
   /** The file holds something Brush cannot show: it is left as it is. */
   let unreadable = false;
+  /** The picture's bytes as this window last read or wrote them. */
+  let inFile: Uint8Array | null = null;
 
   function encodeBoard(): Uint8Array {
     const encoded = encodeSave(currentBase());
@@ -503,6 +512,12 @@ export function createBrushDriver(
       setUnreadable(false);
       return;
     }
+    // Written again as it was, or only touched: nothing to show, and no step.
+    const isUnmoved = ifUnedited && !unreadable && saveRevision === revision;
+    if (isUnmoved && bytes && inFile && isSameBytes(bytes, inFile)) {
+      take();
+      return;
+    }
     const target = currentBase();
     let image;
     try {
@@ -531,6 +546,7 @@ export function createBrushDriver(
       setUnreadable(true, error);
       return;
     }
+    inFile = bytes;
     setUnreadable(false);
   }
 
@@ -593,6 +609,7 @@ export function createBrushDriver(
   }
 
   async function flushSave(): Promise<void> {
+    entry.share?.board.finish();
     if (entry.saveTimer) {
       saveClock.clearTimeout(entry.saveTimer);
       entry.saveTimer = null;
@@ -666,6 +683,25 @@ export function createBrushDriver(
     }
   }
 
+  /** Where a freehand stroke is drawn until it is let go: while the board is
+   *  shared, on top of the picture, in which others draw meanwhile. */
+  function underWay(): CanvasDrawing {
+    return entry.draft ? currentPreview() : currentBase();
+  }
+
+  /** The stroke is let go: it gets its place among those of the others. */
+  function endDraft(): void {
+    const { draft } = entry;
+    if (!draft) return;
+    entry.draft = null;
+    if (draft.points) {
+      clearPreview();
+      applyStroke(draft, currentBase());
+      scheduleSave();
+    }
+    broadcastDraft(draft);
+  }
+
   let drawingPointer: { pointerId: number; button: number } | null = null;
 
   function onPointerDown(p: PointerSample, capture: () => void): void {
@@ -701,6 +737,10 @@ export function createBrushDriver(
       pushUndo();
       const size = entry.tool === "pencil" ? 1 : entry.size;
       const c = entry.tool === "eraser" ? entry.bg : color;
+      if (entry.share) {
+        entry.draft = startDraft(entry.tool, c, size);
+        entry.draft.points = [{ x, y }];
+      }
       applyStroke(
         {
           tool: entry.tool === "eraser" ? "brush" : entry.tool,
@@ -708,13 +748,9 @@ export function createBrushDriver(
           size,
           points: [{ x, y }],
         },
-        currentBase(),
+        underWay(),
       );
       scheduleSave();
-      if (entry.share) {
-        entry.draft = startDraft(entry.tool, c, size);
-        entry.draft.points = [{ x, y }];
-      }
       return;
     }
     if (entry.tool === "line" || entry.tool === "rect" || entry.tool === "ellipse") {
@@ -747,7 +783,7 @@ export function createBrushDriver(
             { x, y },
           ],
         },
-        currentBase(),
+        underWay(),
       );
       scheduleSave();
       const draft = entry.draft;
@@ -826,10 +862,7 @@ export function createBrushDriver(
       clearPreview();
       scheduleSave();
     }
-    if (entry.draft) {
-      broadcastDraft(entry.draft);
-      entry.draft = null;
-    }
+    endDraft();
   }
 
   function onPointerCancel(p: PointerSample): void {
@@ -844,10 +877,7 @@ export function createBrushDriver(
     // Freehand pixels are committed as they are drawn. Preserve them and make
     // this exact terminal state visible to the serialized save queue.
     scheduleSave();
-    if (entry.draft) {
-      broadcastDraft(entry.draft);
-      entry.draft = null;
-    }
+    endDraft();
   }
 
   // ── tool / color state (display via the view) ────────────────────────────
@@ -940,15 +970,34 @@ export function createBrushDriver(
     };
   }
 
-  function drawShared(stroke: StrokeEnvelope): void {
-    if (entry.isPeer && stroke.tool === "image" && stroke.end) {
-      // The host's picture may be smaller than the largest board.
-      const side = (value: number, most: number) =>
-        Number.isInteger(value) && value > 0 ? Math.min(value, most) : most;
-      const size = { width: side(stroke.end.x, SHARE_W), height: side(stroke.end.y, SHARE_H) };
-      if (size.width !== board.width || size.height !== board.height) blankBoard(size);
-    }
-    applyStroke(stroke, sharedPart(currentBase(), board));
+  /** The board of a guest gets the size of the host's picture, which may be
+   *  smaller than the largest board. True when it had another. */
+  function takeBoardSize(image: StrokeEnvelope): boolean {
+    if (!entry.isPeer || !image.end) return false;
+    const side = (value: number, most: number) =>
+      Number.isInteger(value) && value > 0 ? Math.min(value, most) : most;
+    const size = { width: side(image.end.x, SHARE_W), height: side(image.end.y, SHARE_H) };
+    if (size.width === board.width && size.height === board.height) return false;
+    blankBoard(size);
+    return true;
+  }
+
+  function shareBoard(strokes: () => readonly StrokeEnvelope[]): SharedBoard {
+    return createSharedBoard({
+      strokes,
+      board: () => sharedPart(currentBase(), board),
+      resize: takeBoardSize,
+      // Under the host's picture is nothing, or it would not be the same again.
+      empty: (part) => {
+        if (entry.isPeer) fillBrushSurface(part, "#ffffff");
+        else clearBrushSurface(part);
+      },
+      onWhole: remoteDrawn,
+    });
+  }
+
+  function remoteDrawn(): void {
+    if (!entry.isPeer) queueSave();
   }
 
   function onShareStart(mod: BrushShareModule): void {
@@ -1056,13 +1105,11 @@ export function createBrushDriver(
     canvasSize,
     prepCanvas,
     boardSnapshot,
-    drawShared,
+    shareBoard,
     onShareStart,
     onShareStop,
     onShareStatus,
-    remoteDrawn: () => {
-      if (!entry.isPeer) queueSave();
-    },
+    remoteDrawn,
   };
   return driver;
 }

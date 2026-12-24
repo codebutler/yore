@@ -5,7 +5,8 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { memoryWidgetState } from "../../gui/internal/host-services.ts";
 import { recordingWindowEnvironment } from "../../gui/test-environment.ts";
-import { Box, Button, Checkbox, type Widget, type Window } from "../../gui/toolkit.ts";
+import { Box, Button, Checkbox, type Window } from "../../gui/toolkit.ts";
+import type { WidgetNode } from "../../gui/widget-kernel.ts";
 import { required } from "../../std/testing/required.ts";
 import { bindAppRuntime } from "../apps.ts";
 import type { AppRuntime } from "../apps/internal/app-runtime.ts";
@@ -66,7 +67,7 @@ afterEach(() => {
   host.environment.dispose();
 });
 
-const inside = (node: Widget): Widget[] => [node, ...node.childNodes.flatMap(inside)];
+const inside = (node: WidgetNode): WidgetNode[] => [node, ...node.childNodes.flatMap(inside)];
 
 /** The dialog once it is open: the button Enter presses, and the one that was
  *  given the focus. */

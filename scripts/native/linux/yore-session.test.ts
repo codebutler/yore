@@ -254,6 +254,7 @@ async function goingBack(options: {
   program(
     "busctl",
     `case "$*" in
+*TakeControl*) echo shown >> "${home}/console" ;;
 *GoBack)
   echo 1-1 > "${home}/version"
   ${options.old ? `cp "${home}/older" "${home}/yore-session"` : ""} ;;
@@ -290,11 +291,14 @@ ${options.locks ? 'echo locked > "$YORE_SESSION/locked"' : ""}
   const status = await login.exited;
   login.terminal?.close();
   const desktops = readFileSync(join(home, "desktops"), "utf8").trim().split("\n");
-  return { status, desktops, screen };
+  return { status, desktops, screen, console: readFileSync(join(home, "console"), "utf8") };
 }
 
 test("a way back starts the version before", async () => {
-  const { status, desktops, screen } = await goingBack({ locks: false, old: false });
+  const back = await goingBack({ locks: false, old: false });
+  const { status, desktops, screen } = back;
+  // Asked once, where it can be read.
+  expect(back.console).toBe("shown\n");
   expect(screen).toContain("Go back to it?");
   expect(desktops).toEqual(["2-1 open", "2-1 open", "2-1 open", "1-1 open"]);
   expect(status).toBe(0);

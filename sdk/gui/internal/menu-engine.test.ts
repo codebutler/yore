@@ -352,8 +352,8 @@ test("Space goes on with a name that has one there, and picks the row otherwise"
     await settleMenu();
   };
   try {
-    await type(..."save a ", "Enter");
-    await type(..."save as", "Enter");
+    await type(...Array.from("save a "), "Enter");
+    await type(...Array.from("save as"), "Enter");
     // No name has a space there.
     await type("o", " ");
     await type(" ");

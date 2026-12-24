@@ -1,6 +1,7 @@
 // What the user is being asked right now, and on which window: a dialog or a
 // file panel, wherever it is drawn. The program that asked goes on with the
 // answer, so the document it asked about must still be the one there.
+import { onAbort } from "../../std/internal/abort.ts";
 import type { Window } from "./widgets/window.ts";
 
 interface Question {
@@ -26,7 +27,7 @@ export function noteQuestion(
     setTimeout(() => questions.delete(question), 0);
   };
   void answer.then(end, end);
-  signal?.addEventListener("abort", end, { once: true });
+  if (signal) onAbort(signal, end);
 }
 
 /** Whether the user is asked something on `win` or before every window. */

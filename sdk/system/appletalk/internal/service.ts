@@ -329,6 +329,23 @@ export class AppleTalkService {
     return this.#enqueue(() => this.#stopStation("off", null, null));
   }
 
+  /** Resolves when the station and the server are as the LAN and sharing want
+   *  them now: after the last guest has left, when all it wrote is stored. */
+  settled(): Promise<void> {
+    return this.#enqueue(() => Promise.resolve());
+  }
+
+  /** The file that a stop still waits for, as the user is told it; null for none. */
+  get saving(): string | null {
+    return this.#station?.server?.host.saving ?? null;
+  }
+
+  /** Nobody waits for a stop any more: it ends at once. The user is told what was
+   *  not stored. */
+  giveUp(): void {
+    this.#station?.server?.host.giveUp();
+  }
+
   /** Brings the station and server in line with the LAN and sharing (queued). */
   reconcile(): Promise<void> {
     return this.#enqueue(() => this.#step());
@@ -842,9 +859,8 @@ export class AppleTalkService {
     void this.#enqueue(async () => {
       if (this.#station !== station) return;
       // The worker is gone: nothing to ask it. The volumes still finish.
-      const server = station.server;
+      await station.server?.host.close();
       station.server = null;
-      if (server) await server.host.close();
       this.#station = null;
       station.detached = true;
       station.port?.detach();

@@ -108,6 +108,7 @@ pub const SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED: u32 = 0x207;
 pub const SDL_EVENT_WINDOW_MINIMIZED: u32 = 0x209;
 pub const SDL_EVENT_WINDOW_MAXIMIZED: u32 = 0x20a;
 pub const SDL_EVENT_WINDOW_RESTORED: u32 = 0x20b;
+pub const SDL_EVENT_WINDOW_MOUSE_LEAVE: u32 = 0x20d;
 pub const SDL_EVENT_WINDOW_FOCUS_GAINED: u32 = 0x20e;
 pub const SDL_EVENT_WINDOW_FOCUS_LOST: u32 = 0x20f;
 pub const SDL_EVENT_WINDOW_CLOSE_REQUESTED: u32 = 0x210;
@@ -500,6 +501,7 @@ unsafe extern "C" {
     pub fn SDL_MinimizeWindow(window: *mut SDL_Window) -> bool;
     pub fn SDL_MaximizeWindow(window: *mut SDL_Window) -> bool;
     pub fn SDL_RestoreWindow(window: *mut SDL_Window) -> bool;
+    pub fn SDL_SetWindowFullscreen(window: *mut SDL_Window, fullscreen: bool) -> bool;
     pub fn SDL_ShowWindow(window: *mut SDL_Window) -> bool;
     pub fn SDL_HideWindow(window: *mut SDL_Window) -> bool;
     pub fn SDL_RaiseWindow(window: *mut SDL_Window) -> bool;

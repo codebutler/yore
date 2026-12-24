@@ -1733,6 +1733,7 @@ impl MetalApp {
                     out.values[13] = ed.start as f64;
                     out.values[14] = ed.length as f64;
                 }
+                SDL_EVENT_WINDOW_MOUSE_LEAVE => out.values[0] = 44.0,
                 SDL_EVENT_WINDOW_FOCUS_LOST => out.values[0] = 10.0,
                 SDL_EVENT_WINDOW_FOCUS_GAINED => out.values[0] = 11.0,
                 SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED | SDL_EVENT_WINDOW_RESIZED => {
@@ -4652,6 +4653,10 @@ pub extern "C" fn ys_window_op(w: u32, op: c_int) -> c_int {
             4 => require(unsafe { SDL_ShowWindow(window) }, sdl_error())?,
             5 => require(unsafe { SDL_HideWindow(window) }, sdl_error())?,
             6 => require(unsafe { SDL_RaiseWindow(window) }, sdl_error())?,
+            7 | 8 => require(
+                unsafe { SDL_SetWindowFullscreen(window, op == 7) },
+                sdl_error(),
+            )?,
             _ => return Err("unknown window operation".to_string()),
         }
         Ok(1)

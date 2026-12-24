@@ -27,12 +27,15 @@ import { copyRangeHost } from "../copy-range.ts";
 import { copySteps, type CopySteps, type CopyWatch } from "../copy-steps.ts";
 import {
   EXCHANGED,
+  LONGEST_NAME,
   REAL_WRITE_TEMP_PREFIX,
+  type IsContent,
   type RealFileAttributes,
   type RealMoveOptions,
 } from "../real-files.ts";
 import { anotherByNow, placeOf, sameInode, withFolder, withNewFolder } from "./open-folders.ts";
 import { asideOf } from "./aside-name.ts";
+import type { FileBlobs } from "./real-file-blobs.ts";
 import { copyYoreAttributes } from "./real-file-attribute-copy.ts";
 import { areTwoEntries } from "./two-entries.ts";
 import { volumeKind, type VolumeKind } from "./volume-kind.ts";
@@ -75,9 +78,6 @@ const messageOf = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);
 
 const taken = (path: string) => new YoreError(`EEXIST: ${path} already exists`, "EEXIST");
-
-/** The longest name every volume takes, in bytes (an encrypted home's). */
-const LONGEST_NAME = 143;
 
 let sequence = 0;
 /** A name of our own for what is not whole yet. `owner` begins what one program
@@ -242,6 +242,29 @@ async function putBack(
   }
 }
 
+const { O_RDONLY, O_NOFOLLOW, O_NONBLOCK } = constants;
+/** What the item at `path` is, as a file server says when the file is opened,
+ *  and not as it was heard to be a moment ago. */
+async function lookAnew(path: string): Promise<Stats> {
+  const file = await open(path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK).catch(() => null);
+  if (!file) return lstat(path);
+  try {
+    return await file.stat();
+  } finally {
+    await file.close();
+  }
+}
+
+/** What the file at `path` holds; not through a link. */
+async function contentOf(path: string): Promise<Blob> {
+  const file = await open(path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK);
+  try {
+    return new Blob([new Uint8Array(await file.readFile())]);
+  } finally {
+    await file.close();
+  }
+}
+
 /** Has the file at `from`, one of our own names, take the place of the item at
  *  `to` that `isMeant` knows (null: of none). Another item that is there keeps
  *  its name, and this rejects with `EBUSY`.
@@ -249,13 +272,24 @@ async function putBack(
  *  A look and a rename are two steps, and somebody may save between them. So
  *  the two items take each other's name, and what was there is looked at when
  *  nobody can put another in its place. Where that cannot be, what is there is
- *  set aside first, under a name that the user finds if it comes to that. */
+ *  set aside first, under a name that the user finds if it comes to that.
+ *
+ *  What was there is read before it is deleted, and `isOld` asked of that. */
 export async function replaceMeant(
   from: string,
   to: string,
   isMeant: (item: Stats | null) => boolean,
   { renameNew, exchange, volumeKind: kindOf = volumeKind }: MoveTools,
+  isOld?: IsContent,
 ): Promise<void> {
+  /** Whether `item` is what was there, and holds what it held: not known of one
+   *  that cannot be read. */
+  const isStillOld = async (item: string): Promise<boolean> => {
+    if (!isMeant(await lstat(item))) return false;
+    if (!isOld) return true;
+    const content = await contentOf(item).catch(() => null);
+    return content !== null && (await isOld(content)) && isMeant(await lstat(item));
+  };
   /** Gives `item` the name `to` if nothing has it. */
   const give = (item: string) =>
     renameToNew(item, to, renameNew, kindOf).then(
@@ -294,7 +328,7 @@ export async function replaceMeant(
       const refused = exchange(place, to);
       if (refused === "ENOENT") throw anotherByNow(to);
       if (refused === null) {
-        if (isMeant(await lstat(place))) {
+        if (await isStillOld(place)) {
           isOver = true;
           await letGo(place);
           return;
@@ -315,13 +349,18 @@ export async function replaceMeant(
   await renameToNew(to, aside, renameNew, kindOf).catch((error: unknown) => {
     throw codeOf(error) === "ENOENT" ? anotherByNow(to) : error;
   });
-  const had = await lstat(aside);
+  const had = await lookAnew(aside);
   const came =
     isMeant(had) &&
     (await give(from).catch((error: unknown) =>
       error instanceof Error ? error : new Error(String(error)),
     ));
-  if (came === true) return letGo(aside);
+  if (came === true) {
+    // (Read now, when the name is not missing any more.)
+    if (!isOld || (await isStillOld(aside))) return letGo(aside);
+    console.warn(`[real-files] what was saved at ${to} meanwhile is at ${aside}`);
+    return;
+  }
   // With another file at its name by now it keeps the other one: nobody knows
   // whether who made that one had seen this one.
   const isBack = await give(aside).catch(() => false);
@@ -542,19 +581,41 @@ export async function keepCopyBeside(path: string, was: Stats, owner = ""): Prom
   }
 }
 
+/** All that an open file holds, wherever it was read to. */
+async function readAnew(file: FileHandle): Promise<Blob> {
+  const parts: Uint8Array<ArrayBuffer>[] = [];
+  for (let at = 0; ; ) {
+    const part = new Uint8Array(1 << 20);
+    const { bytesRead } = await file.read(part, 0, part.length, at);
+    if (!bytesRead) return new Blob(parts);
+    parts.push(part.subarray(0, bytesRead));
+    at += bytesRead;
+  }
+}
+
+export interface RewriteOptions {
+  /** See `temporaryIn`. */
+  readonly owner?: string;
+  /** Asked of the file right before the first byte is written: `EBUSY` when it
+   *  is not the one that was meant, for somebody else wrote into it. */
+  readonly isMeant?: ((now: Stats) => boolean) | undefined;
+  /** Asked before that of what the file holds, which is read once more for it. */
+  readonly isOld?: IsContent | undefined;
+  /** Waited for before both. It gets what the file holds, for those that read it
+   *  still, and a file with a copy of it, or null where there is none. */
+  readonly keepOld?: FileBlobs["keepOld"] | undefined;
+}
+
 /** Gives the file at `path`, which `was` is of, new bytes and leaves it the
  *  same file (one with several names is one file under all of them). What it
  *  held is kept beside it until the new bytes are on the disk, and put back
- *  when they cannot be. `after` gets the file once that is done, still open.
- *  `owner`: see `temporaryIn`. `isMeant` is asked of the file right before the
- *  first byte is written: `EBUSY` when somebody else wrote into it. */
+ *  when they cannot be. `after` gets the file once that is done, still open. */
 export async function rewriteInPlace<T>(
   path: string,
   was: Stats,
   bytes: Uint8Array,
   after: (file: FileHandle) => Promise<T>,
-  owner = "",
-  isMeant: (now: Stats) => boolean = () => true,
+  { owner = "", isMeant = () => true, isOld, keepOld }: RewriteOptions = {},
 ): Promise<T> {
   const file = await openAsSeen(path, was, constants.O_RDWR);
   try {
@@ -568,9 +629,14 @@ export async function rewriteInPlace<T>(
         // A file may be the user's to write in a folder that is not.
         if (!["EACCES", "EPERM", "EROFS"].includes(String(codeOf(error)))) throw error;
       }
-    if (!isMeant(await file.stat())) {
+    try {
+      await keepOld?.(was, old, kept && join(kept.at, basename(path)));
+      if (isOld && !(await isOld(await readAnew(file)))) throw anotherByNow(path);
+      // Last, for reading takes its time.
+      if (!isMeant(await file.stat())) throw anotherByNow(path);
+    } catch (error) {
       await kept?.letGo();
-      throw anotherByNow(path);
+      throw error;
     }
     try {
       await writeOver(file, bytes);

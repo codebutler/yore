@@ -16,6 +16,7 @@ import {
 import { bindComputerNameHost } from "../../../sdk/platform/computer-name.ts";
 import { keepOutOfDumps } from "../../../sdk/platform/native/linux/core-dumps.ts";
 import { linuxComputerName } from "../../../sdk/platform/native/linux/computer-name.ts";
+import { hearDrivesLeave } from "../../../sdk/platform/native/linux/drives.ts";
 import { createXdgTrash } from "../../../sdk/platform/native/linux/trash.ts";
 import { mountedVolumes } from "../../../sdk/platform/native/linux/mounts.ts";
 import { watchFolder } from "../../../sdk/platform/native/linux/folder-watch.ts";
@@ -283,6 +284,7 @@ export async function runYoreNetDaemon(options: {
       bus.close();
     });
     if (!alone) throw new Error(ANOTHER_RUNS);
+    push(hearDrivesLeave(bus));
     const store = openSharedYoreStore(own.appData, bunSqliteFileHost, own.settings);
     push(() => {
       store.dispose();
@@ -318,7 +320,7 @@ export async function runYoreNetDaemon(options: {
       renameNew: bunRenameNew(),
       exchange: bunExchange(),
       within: withinFolders,
-      openBlob: createFileBlobs().open,
+      blobs: createFileBlobs(),
       watchPath: watchFolder,
     });
     push(bindSeam("bindRealFileOperations", () => bindRealFileOperations(ops)));

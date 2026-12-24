@@ -3,7 +3,8 @@
 import { readdir, readFile } from "node:fs/promises";
 import { basename, dirname, join, sep } from "node:path";
 import { contentDigest, programPlace } from "../../../../sdk/system/emulated.ts";
-import { copyFolder, copyInto, filledFolder } from "../shelf/copy.ts";
+import { copyFolder, copyInto } from "../shelf/copy.ts";
+import { filledFolder } from "../shelf/folders.ts";
 import { dosName } from "./configuration.ts";
 
 const PROGRAM = /\.(?:exe|com|bat)$/i;

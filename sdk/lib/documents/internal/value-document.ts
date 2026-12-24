@@ -89,8 +89,10 @@ export interface DocumentFileDeps {
     record: Record<string, unknown>,
     opts: { window?: Window; base?: FileBase },
   ): Promise<FileBase>;
+  /** A save of the window begins; `saved` gets the number. */
+  saving?(win: Window): number;
   /** The window's last save worked, or failed: its edits are only there. */
-  saved?(win: Window): void;
+  saved?(win: Window, changes?: number): void;
   saveFailed?(win: Window, error: unknown): void;
   /** What the window does when another program has changed the file. */
   changedFile?(win: Window): ChangedFile;
@@ -189,11 +191,16 @@ export async function openDocumentFile(
   const rec = await deps.readById(id);
   if (!rec) throw new Error("The file is gone.");
   const value = decodeDocument(spec.content, bodyText(rec));
+  /** The window that shows it, or did last. The last save is made as that goes,
+   *  and is its save still: when another program has changed the file, what it
+   *  held is kept. */
+  let shownIn: Window | null = null;
+  const writer = () => (shownIn = windowOf() ?? shownIn);
   // One write at a time: the next one starts from the file the last one made,
   // so it never takes that for another program's change.
   const saves = saveQueue(
     (encoded, base, answer) => {
-      const win = windowOf();
+      const win = writer();
       const options = { ...(base ? { base } : {}), ...(win ? { window: win } : {}) };
       return deps.writeById(
         id,
@@ -202,9 +209,13 @@ export async function openDocumentFile(
       );
     },
     {
-      saved: () => {
+      saving: () => {
         const win = windowOf();
-        if (win) deps.saved?.(win);
+        return win ? deps.saving?.(win) : undefined;
+      },
+      saved: (changes) => {
+        const win = windowOf();
+        if (win) deps.saved?.(win, changes);
       },
       failed: (error) => {
         const win = windowOf();
@@ -212,7 +223,7 @@ export async function openDocumentFile(
       },
     },
     () => {
-      const win = windowOf();
+      const win = writer();
       return win ? deps.changedFile?.(win) : null;
     },
   );
@@ -276,8 +287,9 @@ export async function openDocumentFile(
       windowFrame: () =>
         events.window?.frame() ?? { label: path, document: false, documentIcon: null },
       attached: (win) => {
+        shownIn = win;
         events.window?.attached(win);
-        deps.watch?.(win, id, saves.fileChanged);
+        deps.watch?.(win, id, (look) => saves.fileChanged(look));
       },
     },
     value,

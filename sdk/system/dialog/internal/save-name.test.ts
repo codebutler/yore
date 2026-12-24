@@ -16,7 +16,10 @@ import { bindWindowMounts } from "../../windows/mount.ts";
 import { providePickerBrowseView } from "./file-picker-browse.ts";
 import { yoreFilePanelHost } from "./file-picker.ts";
 
-const all = (node: Widget): Widget[] => [node, ...node.childNodes.flatMap(all)];
+const all = (node: Widget): Widget[] => [
+  node,
+  ...node.childNodes.flatMap((child) => all(child as Widget)),
+];
 
 /** Opens Save As with `name` in the field, and has `look` at the window. */
 async function saveAs(name: string, look: (win: Window) => void): Promise<string[] | null> {

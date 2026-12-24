@@ -304,6 +304,11 @@ test("original default manifests use host assets, retry failed reads and preserv
     expect((await getIdentity()).pubkey).toBe(pubkey);
     expect(await getSharedPaths()).toEqual([]);
     expect(await vfs.stat(sample)).not.toBeNull();
+    // Nor does another version of what is seeded share it again.
+    local.set("yore.shared-seed-version", "9");
+    await seedSystemDefaults(assets);
+    expect(local.get("yore.shared-seed-version")).toBe("1");
+    expect(await getSharedPaths()).toEqual([]);
 
     // A new tree in the same profile seeds independently of all prior flags.
     const newHome = createNativeVfs({

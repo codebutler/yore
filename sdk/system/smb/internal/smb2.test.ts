@@ -372,6 +372,19 @@ describe("SMB2/3 server connection ([MS-SMB2])", () => {
     const fsAttrs = new DataView(fsAttrBuf.buffer, fsAttrBuf.byteOffset).getUint32(0, true);
     expect((fsAttrs & 0x00040000) === 0).toBe(true);
 
+    // No file has a second, short name.
+    const shortName = await server.handleMessage(
+      buildSmb2QueryInfoRequest({
+        messageId: msgId++,
+        sessionId,
+        treeId: diskTreeId,
+        fileId: rootFid,
+        infoType: SMB2_INFO_TYPE.FILE,
+        infoClass: FILE_INFO_CLASS.ALTERNATE_NAME,
+      }),
+    );
+    expect(parseSmb2Header(shortName ?? new Uint8Array(0))?.status).toBe(NTSTATUS.NOT_SUPPORTED);
+
     // 6. Compounded related request: CREATE + READ + CLOSE in a single message
     const c1 = buildSmb2CreateRequest({
       messageId: msgId++,

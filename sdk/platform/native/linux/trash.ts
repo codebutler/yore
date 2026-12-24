@@ -7,7 +7,7 @@ import { lstat, mkdir, open, readdir, readFile, realpath, rm, unlink } from "nod
 import { basename, dirname, join, relative } from "node:path";
 import { YoreError } from "../../../std/errors.ts";
 import type { RealMoving } from "../../real-files.ts";
-import { inFolderMade, withFolder } from "../open-folders.ts";
+import { anotherByNow, inFolderMade, withFolder } from "../open-folders.ts";
 import { renameToNew } from "../real-file-move.ts";
 import { bunRenameNew } from "../real-file-rename.ts";
 
@@ -250,33 +250,39 @@ export function createXdgTrash(options: XdgTrashOptions): XdgTrash {
       const root = dirname(files);
       if (basename(files) !== "files") throw new Error(`${trashed} is not a trashed item`);
       const info = join(root, "info", `${basename(trashed)}.trashinfo`);
-      return inTrash(root, async (_files, records) => {
-        const record = join(records, basename(info));
+      /** The place its record names, as it is now. */
+      const named = async (record: string): Promise<string> => {
         const from = await recorded(record);
         if (from === null) throw new Error(`${info} does not say where the item was`);
-        let path: string;
         if ((await realpath(root)) === (await realpath(options.home))) {
           if (!from.startsWith("/")) throw new Error(`${info} does not name an absolute place`);
-          path = from;
-        } else {
-          // A volume's record can come from any machine: it may only name a
-          // place on that volume, and not through a link that leads off it.
-          const top = await realpath(dirname(root));
-          path = join(top, from);
-          if (from.startsWith("/") || !within(top, path) || !within(top, await landing(path)))
-            throw new Error(`${info} names a place outside its volume`);
+          return from;
         }
-        await moving(trashed, path, async (item, place) => {
+        // A volume's record can come from any machine: it may only name a
+        // place on that volume, and not through a link that leads off it.
+        const top = await realpath(dirname(root));
+        const path = join(top, from);
+        if (from.startsWith("/") || !within(top, path) || !within(top, await landing(path)))
+          throw new Error(`${info} names a place outside its volume`);
+        return path;
+      };
+      const path = await inTrash(root, (_files, records) => named(join(records, basename(info))));
+      // The user may be asked about the place: no folder is held open for as
+      // long as that takes, and what was read is read again afterwards.
+      await moving(trashed, path, (item, place) =>
+        inTrash(root, async (_files, records) => {
+          const record = join(records, basename(info));
+          if ((await named(record)) !== path) throw anotherByNow(info);
           // Before any folder is made for it.
           if (await exists(place)) throw new YoreError(`“${path}” already exists`, "EEXIST");
           await inFolderMade(dirname(place), (folder) =>
             // In one step: what took its place meanwhile is not replaced either.
             renameToNew(item, join(folder, basename(place)), renameNew),
           );
-        });
-        await unlink(record);
-        return path;
-      });
+          await unlink(record);
+        }),
+      );
+      return path;
     },
 
     async cameFrom(trashed) {

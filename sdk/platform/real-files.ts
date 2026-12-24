@@ -122,6 +122,10 @@ export interface RealFileOperations {
   within?<T>(uses: readonly RealUse[], run: (at: string[]) => Promise<T>): Promise<T>;
   /** The item at `path`, or null when there is none. */
   stat(path: string): Promise<RealStat | null>;
+  /** The names in a folder, in no particular order, and what the folder itself
+   *  says each is: no item is asked, so one that does not answer (a server
+   *  that is gone) holds nothing up. A link is a `file`. */
+  names(path: string): Promise<{ name: string; kind: RealStat["kind"] }[]>;
   /** A folder's items, in no particular order. */
   list(path: string): Promise<{ name: string; stat: RealStat }[]>;
   read(path: string): Promise<Uint8Array>;

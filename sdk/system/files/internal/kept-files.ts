@@ -389,6 +389,7 @@ export function keepYoreFiles(ops: RealFileOperations, given: Given): KeptFiles 
         set: (path, name, value) => open(path, (at) => attributes.set(at, name, value)),
         remove: (path, name) => open(path, (at) => attributes.remove(at, name)),
       },
+      names: (path) => read(path, (at) => ops.names(at)),
       list: (path) => read(path, (at) => ops.list(at)),
       read: (path) => read(path, (at) => ops.read(at)),
       readAt: (path, offset, length) => read(path, (at) => ops.readAt(at, offset, length)),

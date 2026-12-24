@@ -176,3 +176,19 @@ test("nothing below /Neighbors is listed to draw a triangle", async () => {
     unbindFs();
   }
 });
+
+test("a folder that does not say what is in it holds up none of the others", async () => {
+  const unbind = bindFakeFolders((path) => (path === "/Home/Music" ? 60_000 : 0));
+  const store = createTreeStore({ onChange: () => {} });
+  await store.setCurrentPath("/Home/Documents");
+  const home = store.roots()[0]?.children?.find(({ id }) => id === "/Home");
+  const kids = home?.children ?? [];
+  // It may have some.
+  expect(kids.map(({ id, children }) => [id, children !== undefined])).toEqual([
+    ["/Home/Desktop", false],
+    ["/Home/Documents", true],
+    ["/Home/Music", true],
+  ]);
+  store.destroy();
+  unbind();
+});

@@ -36,6 +36,7 @@ import {
 import { Menu } from "../../sdk/gui/toolkit.ts";
 import type { DialogParent } from "../../sdk/system/dialog.ts";
 import { readLocalStorage } from "../../sdk/platform/storage.ts";
+import { createLateAnswers } from "../../sdk/platform/late-answers.ts";
 import {
   ensureMounted,
   hostAt,
@@ -277,6 +278,19 @@ export function createTreeStore(opts: {
     return out;
   }
 
+  /** Whether folders have folders in them. */
+  const hasFolders = createLateAnswers<boolean>();
+  async function hasFolder(entry: FileEntry): Promise<boolean> {
+    // One that does not answer is not asked for what is in it, too.
+    if (entry["isLate"] === true) return true;
+    try {
+      const items = shownEntries(await vfsList(entry.path as string));
+      return items.some((item) => item.type === "folder");
+    } catch {
+      return false;
+    }
+  }
+
   async function fetchChildren(path: string): Promise<TreeNodeData[]> {
     let items: FileEntry[] = [];
     try {
@@ -296,23 +310,19 @@ export function createTreeStore(opts: {
         ...(e.volume === true && e.mounted === false ? {} : { children: [] }),
       }));
     }
-    return Promise.all(
-      folders.map(async (e) => {
-        const node: TreeNodeData = {
-          id: e.path as string,
-          label: e.name || pathLeaf(e.path as string),
-          ...iconFields(folderIcon(e)),
-        };
-        let hasSub = false;
-        try {
-          hasSub = shownEntries(await vfsList(e.path as string)).some((c) => c.type === "folder");
-        } catch {
-          /* ignore */
-        }
-        if (hasSub) node.children = [];
-        return node;
-      }),
+    // One that does not say holds up none of the others: it may have some.
+    const answers = await hasFolders.ask(
+      folders.map((e) => ({ key: e.path as string, ask: () => hasFolder(e) })),
     );
+    return folders.map((e, index) => {
+      const answer = answers[index];
+      return {
+        id: e.path as string,
+        label: e.name || pathLeaf(e.path as string),
+        ...iconFields(folderIcon(e)),
+        ...(answer && "value" in answer && !answer.value ? {} : { children: [] }),
+      };
+    });
   }
 
   // Build a top-level node for a mounted volume (icon from its root xattrs;

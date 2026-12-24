@@ -2349,3 +2349,46 @@ test("a folder is known again after a restart, at home by its inode and birth al
   await mkdir(path);
   expect(await files(7).lastingId(path)).not.toBe(known);
 });
+
+test("an item that does not answer holds up none of its folder's others", async () => {
+  const dead = join(home, "dead");
+  await mkdir(dead);
+  writeFileSync(join(home, "notes.txt"), "x");
+  const ops = testOps(root, home);
+  const { stat } = ops;
+  let asked = 0;
+  let isDead = false;
+  let wake = () => {};
+  ops.stat = async (path) => {
+    if (isDead && path === dead) {
+      asked++;
+      await new Promise<void>((resolve) => (wake = resolve));
+    }
+    return stat(path);
+  };
+  const files = createRealFileSystem({ ops, appDataRoot: appData, closed: { yore: [] } });
+  const shown = async () =>
+    (await files.list(home)).map(({ name, type, isLate }) => [name, type, isLate ?? false]);
+  const changed: string[] = [];
+  const watched = files.watch(home, ({ path }) => void changed.push(String(path)));
+  listening.add(() => {
+    watched.cancel();
+  });
+  const id = (await files.stat(dead))?.id;
+  isDead = true;
+  const now = [
+    ["dead", "folder", true],
+    ["Documents", "folder", false],
+    ["notes.txt", "file", false],
+  ];
+  expect(await shown()).toEqual(now);
+  // It is the one it was, and is asked no more while it owes its answer.
+  expect(await shown()).toEqual(now);
+  expect((await files.list(home))[0]?.id).toBe(id);
+  expect(asked).toBe(1);
+  isDead = false;
+  wake();
+  for (let turn = 0; turn < 100 && !changed.includes(dead); turn++) await Bun.sleep(10);
+  expect(changed).toContain(dead);
+  expect(await shown()).toEqual(now.map(([name, type]) => [name, type, false]));
+});

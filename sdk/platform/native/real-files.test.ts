@@ -403,3 +403,15 @@ test("a file is cut to a length in place, and a volume says what is free", async
   expect(space?.free).toBeGreaterThan(0);
   expect(space?.total).toBeGreaterThanOrEqual(space?.free ?? Infinity);
 });
+
+test("the names in a folder come without asking what they lead to", async () => {
+  await mkdir(join(root, "names/folder"), { recursive: true });
+  await writeFile(join(root, "names/file"), "");
+  await symlink("nowhere", join(root, "names/link"));
+  const names = await ops().names(join(root, "names"));
+  expect(names.sort((a, b) => a.name.localeCompare(b.name))).toEqual([
+    { name: "file", kind: "file" },
+    { name: "folder", kind: "directory" },
+    { name: "link", kind: "file" },
+  ]);
+});

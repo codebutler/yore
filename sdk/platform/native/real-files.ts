@@ -108,6 +108,15 @@ async function statOf(path: string): Promise<RealStat> {
   };
 }
 
+/** The names in the folder at `path`, and what it says each is. */
+async function namesOf(path: string): ReturnType<RealFileOperations["names"]> {
+  const items = await readdir(path, { withFileTypes: true });
+  return items.map((item) => ({
+    name: item.name,
+    kind: item.isDirectory() ? "directory" : "file",
+  }));
+}
+
 /** The items of the folder at `path`. */
 async function listOf(path: string): Promise<{ name: string; stat: RealStat }[]> {
   const names = await readdir(path);
@@ -329,6 +338,9 @@ export function bunRealFileOperations(
         if (code(error) === "ENOENT" || code(error) === "ENOTDIR") return null;
         throw error;
       }
+    },
+    async names(path) {
+      return isExact(path) ? withFolder(path, null, namesOf) : namesOf(path);
     },
     async list(path) {
       if (isExact(path)) return withFolder(path, null, listOf);

@@ -35,6 +35,7 @@ import {
   type RealMoving,
   type RealStat,
 } from "../../../platform/real-files.ts";
+import { createLateAnswers } from "../../../platform/late-answers.ts";
 import { createReadUrl } from "../../../platform/read-url.ts";
 import { createBlobAddress } from "../../../platform/blob-files.ts";
 import type { FileContentUrl } from "../../../platform/file-content.ts";
@@ -1582,29 +1583,70 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     return entry;
   }
 
+  /** The items of listed folders, of which some may not answer (one behind a
+   *  server that is gone): the rest are not kept waiting for them. */
+  const listed = createLateAnswers<FileEntry | null>();
+  /** The late ones whose answer will be told of. */
+  const awaited = new Set<string>();
+
+  /** An item that does not answer yet (`isLate`), as it was last seen, or as its
+   *  folder has it. What is at `path` is told of like a change once it does. */
+  function lateEntry(path: string, kind: RealStat["kind"], late: Promise<void>): FileEntry {
+    if (!awaited.has(path)) {
+      awaited.add(path);
+      void late.then(() => {
+        awaited.delete(path);
+        notify(path);
+      });
+    }
+    const [id = `late:${path}`, was] = [...seen].find(([, at]) => at.path === path) ?? [];
+    const name = basename(path);
+    const isFolder = was?.folder ?? kind === "directory";
+    return {
+      id,
+      ...(isFolder ? { type: "folder" } : { type: "file", mime: mimeForName(name) }),
+      name,
+      path,
+      parent: dirname(path),
+      writable: false,
+      isLate: true,
+    };
+  }
+
+  /** The item at `path` for a listing, which holds no file (see holdId); null
+   *  when it is left out: it is gone, leads nowhere, or cannot be looked at. */
+  async function listedEntry(path: string): Promise<FileEntry | null> {
+    try {
+      const stat = await ops.stat(path);
+      return stat && (await entryFor(path, stat, false));
+    } catch (error) {
+      if (errorCode(error) !== "ELOOP") console.warn(`[real-files] ${path} is left out:`, error);
+      return null;
+    }
+  }
+
   async function list(path: string): Promise<FileEntry[]> {
     path = normalize(path);
     const inTrash = options.trash && path === folder("trash");
-    const items = await ops.list(path).catch((error: unknown) => {
+    const names = await ops.names(path).catch((error: unknown) => {
       // Nothing was trashed yet.
       if (inTrash && (error as { code?: unknown } | null)?.code === "ENOENT") return [];
       throw error;
     });
     const elsewhere = (inTrash && (await options.trash.elsewhere?.())) || [];
-    // A listing holds no file (see holdId).
-    const entries = await Promise.all(
-      items.map((i) =>
-        entryFor(join(path, i.name), i.stat, false).catch((error: unknown) => {
-          console.warn(`[real-files] ${join(path, i.name)} is left out:`, error);
-          return null;
-        }),
-      ),
+    const items = [
+      ...names.map(({ name, kind }) => ({ at: join(path, name), kind })),
+      ...elsewhere.map((at) => ({ at, kind: "file" as const })),
+    ];
+    const answers = await listed.ask(
+      items.map(({ at }) => ({ key: at, ask: () => listedEntry(at) })),
     );
-    for (const at of elsewhere) {
-      const stat = await ops.stat(at).catch(() => null);
-      if (stat) entries.push(await entryFor(at, stat, false).catch(() => null));
-    }
-    return entries
+    return items
+      .map(({ at, kind }, index) => {
+        const answer = answers[index];
+        if (!answer) throw new Error(`${at} was not asked for`);
+        return "late" in answer ? lateEntry(at, kind, answer.late) : answer.value;
+      })
       .filter((entry) => entry !== null)
       .sort((a, b) => String(a.name).localeCompare(String(b.name)));
   }

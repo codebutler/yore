@@ -10,22 +10,29 @@ import {
   readdirSync,
   readFileSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { gunzipSync, gzipSync } from "node:zlib";
+import { OPTIONAL_PACKAGES } from "../../../../sdk/platform/optional-packages.ts";
 import {
   alone,
   compareVersions,
+  ENGINES,
   entriesOf,
   finish,
+  installable,
   lookAhead,
+  NEEDS,
   numbered,
   packagesIn,
   publish,
   readKeys,
+  recipeOf,
   releaseOf,
+  takePackage,
   type Publishing,
 } from "./publish.ts";
 
@@ -66,6 +73,68 @@ test("versions count up", () => {
   expect(compareVersions(of(1000, "1e"), of(999, "f"))).toBeGreaterThan(0);
   expect(compareVersions(of(5, "a1b"), of(5, "a1b"))).toBe(0);
   expect(compareVersions("1-2", "1-10")).toBeLessThan(0);
+  expect(compareVersions("12.0-1", "12.0.1-1")).toBeLessThan(0);
+  expect(compareVersions("12.0-2", "12.0.1-1")).toBeLessThan(0);
+  expect(compareVersions("2612.1-1", "2611.9-3")).toBeGreaterThan(0);
+});
+
+test("every engine an app offers is one that is published, and has a recipe", () => {
+  const offered = Object.keys(OPTIONAL_PACKAGES).filter((name) => name.startsWith("yore-"));
+  expect(offered.sort()).toEqual([...ENGINES].sort());
+  for (const name of ENGINES) {
+    const folder = join(import.meta.dirname, "../../../../packaging/arch", name.slice(5));
+    const recipe = readFileSync(join(folder, "PKGBUILD"), "utf8");
+    expect(recipe).toContain(`pkgname=${name}\n`);
+    // Its version stands there as it is, or it could never be published.
+    expect(JSON.stringify(recipeOf(recipe))).not.toContain("$");
+  }
+});
+
+test("only a finished release of an engine is published", () => {
+  expect(recipeOf("pkgver=12.0\npkgrel=2\n")).toEqual({ version: "12.0-2" });
+  expect(recipeOf("pkgver=12.0rc3\npkgrel=1\n")).toEqual({
+    missing: "12.0rc3-1 is no finished release",
+  });
+  expect(recipeOf("pkgver=1\npkgrel=1\n_commit=@COMMIT@\n")).toEqual({
+    missing: "its recipe names no commit yet",
+  });
+});
+
+test("an engine is published with what it needs, or not at all", () => {
+  for (const name of ENGINES) {
+    const folder = join(import.meta.dirname, "../../../../packaging/arch", name.slice(5));
+    const recipe = readFileSync(join(folder, "PKGBUILD"), "utf8");
+    const depends = /^depends=\(([^)]*)\)/m.exec(recipe)?.[1] ?? "";
+    expect(depends.match(/yore(-[a-z]+)+/g) ?? []).toEqual(NEEDS[name] ? [NEEDS[name]] : []);
+  }
+  const said: string[] = [];
+  const say = (line: string) => {
+    said.push(line);
+  };
+  const both = ["yore-desktop", "yore-wine", "yore-wine-fex"];
+  expect(installable(both, [], say)).toEqual(both);
+  expect(installable(["yore-wine"], ["yore-wine-fex"], say)).toEqual(["yore-wine"]);
+  expect(said).toEqual([]);
+  expect(installable(["yore-desktop", "yore-wine"], [], say)).toEqual(["yore-desktop"]);
+  expect(said.join()).toContain("yore-wine, which needs yore-wine-fex");
+});
+
+test("of what an engine's build leaves only its one package is taken", () => {
+  const from = mkdtempSync(join(work, "e-"));
+  const to = mkdtempSync(join(work, "e-"));
+  const file = "yore-wine-12.0-1-aarch64.pkg.tar.zst";
+  const other = "yore-desktop-9-1-aarch64.pkg.tar.zst";
+  const take = () => {
+    takePackage(from, file, to);
+  };
+  writeFileSync(join(from, other), "");
+  expect(take).toThrow("was not built");
+  symlinkSync(other, join(from, file));
+  expect(take).toThrow("was not built");
+  rmSync(join(from, file));
+  writeFileSync(join(from, file), "");
+  take();
+  expect(readdirSync(to)).toEqual([file]);
 });
 
 test("a build has one package of each name, and nothing else", () => {
@@ -82,11 +151,23 @@ test("a build has one package of each name, and nothing else", () => {
       file: "yore-repository-1-2-aarch64.pkg.tar.gz",
     },
   ]);
-  for (const more of ["glibc-9-1-aarch64.pkg.tar.zst", "yore-desktop-2-1-aarch64.pkg.tar.zst"]) {
+  for (const more of [
+    "glibc-9-1-aarch64.pkg.tar.zst",
+    "yore-other-9-1-aarch64.pkg.tar.zst",
+    "yore-desktop-2-1-aarch64.pkg.tar.zst",
+  ]) {
     writeFileSync(join(folder, more), "");
     expect(() => packagesIn(folder)).toThrow("is to have");
     rmSync(join(folder, more));
   }
+  for (const engine of ["yore-wine-12.0-1", "yore-wine-fex-2612.1-1"])
+    writeFileSync(join(folder, `${engine}-aarch64.pkg.tar.zst`), "");
+  expect(packagesIn(folder).map(({ name, version }) => `${name} ${version}`)).toEqual([
+    "yore-desktop 0.1.0.r9.gabc-1",
+    "yore-repository 1-2",
+    "yore-wine 12.0-1",
+    "yore-wine-fex 2612.1-1",
+  ]);
 });
 
 test("revoked keys and those whose secret is elsewhere are told apart", () => {
@@ -251,6 +332,46 @@ signing("a first release, and the next with the other key", async () => {
     sha256: digestOf(join(www, file)),
   });
   expect(keys?.version).toBe("1-1");
+});
+
+/** `folder`, with an engine beside what is in it. */
+function withEngine(folder: string, name: string, version: string): string {
+  writeFileSync(join(folder, `${name}-${version}-aarch64.pkg.tar.zst`), `${name} ${version}`);
+  return folder;
+}
+
+signing("an engine is published once for each of its versions", async () => {
+  await publishing(withEngine(built("1-1"), "yore-pumpkin", "2026.12-1"), {
+    firstRelease: true,
+  }).run();
+  const { all } = publishing("");
+  const versions = { "yore-desktop": "2-1", "yore-repository": "1-1" };
+  expect(await lookAhead(all, { ...versions, "yore-pumpkin": "2026.12-1" })).toEqual([
+    "yore-desktop",
+  ]);
+  expect(await lookAhead(all, { ...versions, "yore-pumpkin": "2026.12-2" })).toEqual([
+    "yore-desktop",
+    "yore-pumpkin",
+  ]);
+  // Without it, the one that is served stays.
+  const one = publishing(built("2-1"));
+  await one.run();
+  expect(one.uploaded.filter((name) => name.includes("pumpkin"))).toEqual([]);
+  const engine = () =>
+    entriesOf(join(www, "yore.db")).find(({ name }) => name === "yore-pumpkin")?.version;
+  expect(engine()).toBe("2026.12-1");
+
+  // Over a database that may be a stranger's it is left out, until it is another.
+  gpg("--yes", "--local-user", `${first}!`, "--detach-sign", join(work, "yore.asc"));
+  copyFileSync(join(work, "yore.asc.sig"), join(www, "yore.db.sig"));
+  const accepting = { acceptServed: digestOf(join(www, "yore.db")) };
+  const again = withEngine(built("3-1", "1-2"), "yore-pumpkin", "2026.12-1");
+  const over = publishing(again, accepting);
+  await over.run();
+  expect(over.said.join("\n")).toContain("built again: yore-pumpkin");
+  expect(engine()).toBeUndefined();
+  await publishing(withEngine(built("4-1", "1-2"), "yore-pumpkin", "2026.12-2")).run();
+  expect(engine()).toBe("2026.12-2");
 });
 
 signing("without its number nothing is signed", async () => {

@@ -46,7 +46,7 @@ function rig(states: Record<string, string>) {
       return tell("PropertiesChanged");
     },
     gone: (player: string) => {
-      delete states[player];
+      Reflect.deleteProperty(states, player);
       return tell("NameOwnerChanged", NAME + player, ":1.2", "");
     },
   };

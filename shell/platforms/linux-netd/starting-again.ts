@@ -37,6 +37,9 @@ export function startAgain(
       console.warn("[yore-netd] ending:", error);
     }
   };
-  if (now !== "here") for (const step of Object.values(given)) void take(step);
+  if (now !== "here") {
+    const { networkShares, neighborShares, screen, shells } = given;
+    for (const step of [networkShares, neighborShares, screen, shells]) void take(step);
+  }
   end();
 }

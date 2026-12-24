@@ -47,6 +47,7 @@ export function followPresence(
   { every = LOOK_MS, patience = PATIENCE_MS } = {},
 ): () => void {
   let ended = false;
+  const over = () => ended;
   let looking = false;
   let again = false;
   const read = async () => {
@@ -59,10 +60,10 @@ export function followPresence(
     again = true;
     if (looking) return;
     looking = true;
-    while (again && !ended) {
+    while (again && !over()) {
       again = false;
       const now = await read();
-      if (ended || now === first) continue;
+      if (over() || now === first) continue;
       stop();
       changed(now);
     }

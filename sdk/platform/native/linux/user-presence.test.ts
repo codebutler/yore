@@ -133,7 +133,7 @@ test("a logind that is away for a moment has sent nobody home", async () => {
   const login = await logind({});
   const heard: string[] = [];
   let asked = 0;
-  const { call } = login.asks;
+  const call = login.asks.call.bind(login.asks);
   login.asks.call = (each) => (++asked === 2 ? Promise.reject(new Error("Timed out")) : call(each));
   const follow = followPresence(login.asks, 1000, "here", (now) => heard.push(now), {
     every: 1,

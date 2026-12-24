@@ -266,14 +266,16 @@ test("a locked desktop is locked again after a crash, and no way back opens it",
 }, 90_000);
 
 test("a login that ends with a fault ends what it began too, and the keyring", () => {
-  for (const status of [END_STATUS.fault, END_STATUS.logoff])
-    expect(session([status]).asked).toEqual([
+  for (const status of [END_STATUS.fault, END_STATUS.logoff]) {
+    const { asked } = session([status]);
+    expect(asked.slice(0, -1)).toEqual([
       "--user stop yore-session.target",
       "--user -q is-enabled yore-netd-away.service",
       "--user stop oo7-daemon.service gnome-keyring-daemon.service",
       "--user --no-block start yore-netd-away.service",
-      expect.stringContaining("--user unset-environment WAYLAND_DISPLAY"),
     ]);
+    expect(asked.at(-1)).toContain("--user unset-environment WAYLAND_DISPLAY");
+  }
 }, 90_000);
 
 // macOS has no `flock`.

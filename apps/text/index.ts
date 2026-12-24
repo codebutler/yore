@@ -9,11 +9,7 @@
 // one genuine `window` global (pagehide flush) lives in text-window.ts; collab
 // transport stays in share.js.
 
-import {
-  documentSaves,
-  saveBeforeClose,
-  type DocumentSaves,
-} from "../../sdk/system/documents/saves.ts";
+import { documentSaves, type DocumentSaves } from "../../sdk/system/documents/saves.ts";
 import type { FileBase } from "../../sdk/system/files.ts";
 import { Menu } from "../../sdk/gui/toolkit.ts";
 import { editorLaysOutWholeLines } from "../../sdk/gui/environment.ts";
@@ -47,6 +43,7 @@ import {
   type DocWin,
   type DocumentCfg,
 } from "../../sdk/system/documents.ts";
+import { saveForQuit } from "../../sdk/system/documents/model.ts";
 import { clearDocumentContext, setDocumentContext } from "../../sdk/system/awareness.ts";
 import { TOPIC_WINDOWS_CHANGED } from "../../sdk/system/windows/state.ts";
 import * as share from "./share.ts";
@@ -196,22 +193,23 @@ export function create() {
     folderIcon: "px-file-text",
     draftBody: { type: "txt", creator: "text", body: "" },
     open: (p: string) => show(p),
-    beforeClose: async (win, closing) => {
+    save: (win) => flushSave(entryOf(win)),
+    stopSharing: async (win) => {
+      const entry = entryOf(win);
+      if (!entry) return false;
+      const shared = share.isSharing(entry);
+      // Also a session that is still starting.
+      await share.stopSharing(entry);
+      return shared;
+    },
+    beforeClose: async (win) => {
       const entry = entryOf(win);
       lifecycleTrace("before-close", { id: entry?.id, path: entry?.path });
-      await saveBeforeClose(closing, () => flushSave(entry));
-      await textRetirement([
-        async () => {
-          if (
-            entry === speakingSignal.get() ||
-            liveTexts().every((other) => other === win || other.isClosed())
-          )
-            await retireVoice();
-        },
-        async () => {
-          if (entry) await share.stopSharing(entry);
-        },
-      ])();
+      if (
+        entry === speakingSignal.get() ||
+        liveTexts().every((other) => other === win || other.isClosed())
+      )
+        await retireVoice();
       lifecycleTrace("before-close-complete", { id: entry?.id });
     },
     exporter: {
@@ -716,7 +714,7 @@ export function create() {
     console.error("[text] save failed:", error);
   }
 
-  function flushSave(entry: TextEntry | undefined): Promise<void> | void {
+  function flushSave(entry: TextEntry | undefined): Promise<void> | undefined {
     if (!entry) return;
     if (entry.saveTimer) {
       clearTimeout(entry.saveTimer);
@@ -1052,8 +1050,17 @@ export function create() {
     lifecycleTrace("quit", {
       windows: liveTexts().map((win) => ({ id: entryOf(win)?.id, closed: win.isClosed() })),
     });
-    await Promise.all(liveTexts().map((win) => Promise.resolve(flushSave(entryOf(win)))));
-    await retire();
+    try {
+      // A closed window's save may still be under way.
+      const settled = Promise.all(
+        liveTexts()
+          .filter((win) => win.isClosed())
+          .map(async (win) => flushSave(entryOf(win))),
+      );
+      await Promise.all([saveForQuit(liveTexts(), textDocumentCfg), settled]);
+    } finally {
+      await retire();
+    }
     lifecycleTrace("quit-complete");
   }
 

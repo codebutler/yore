@@ -21,6 +21,7 @@ import {
 } from "./strokes.ts";
 import { createBrushDriver, type BrushEntry, type BrushShareModule } from "./brush-window.ts";
 import type { BrushViewHandle } from "./view.ts";
+import type { BrushShareState } from "./share.ts";
 import type { AppVfs } from "../../sdk/system/files.ts";
 
 const kit = await init({
@@ -520,6 +521,11 @@ test("the production Brush driver draws every tool on the CPU CanvasKit host", a
     newerFailure = error;
   }
   expect(newerFailure).toBeUndefined();
+  // The user is told of the picture that could not be encoded too, last.
+  expect(told.mock.calls.slice(2).map(([, error]) => error)).toEqual([
+    olderWriteFailure,
+    undefined,
+  ]);
   let quitFailure: unknown = Symbol("no failure");
   try {
     await quitFlush;
@@ -533,6 +539,28 @@ test("the production Brush driver draws every tool on the CPU CanvasKit host", a
   writeHandler = () => fixturePromise(() => ({}));
   driver.scheduleSave();
   await driver.flushSave();
+
+  // While the board is shared, the host's file gets what the host draws and
+  // what the others draw; a guest's window writes and marks nothing.
+  let sharedWrites = 0;
+  writeHandler = () => fixturePromise(() => ({ write: ++sharedWrites }));
+  const edits = spyOn(entry, "markEdited");
+  entry.share = {} as BrushShareState;
+  entry.isPeer = false;
+  driver.scheduleSave();
+  await driver.flushSave();
+  expect([sharedWrites, edits.mock.calls.length]).toEqual([1, 1]);
+  driver.remoteDrawn();
+  await driver.flushSave();
+  expect([sharedWrites, edits.mock.calls.length]).toEqual([2, 1]);
+  entry.isPeer = true;
+  driver.scheduleSave();
+  driver.remoteDrawn();
+  await driver.flushSave();
+  expect([sharedWrites, edits.mock.calls.length]).toEqual([2, 1]);
+  entry.share = null;
+  edits.mockRestore();
+  writeHandler = () => fixturePromise(() => ({}));
 
   const beforeFailedResize = readBrushPixels(
     requiredFixtureValue(

@@ -43,6 +43,14 @@ test("a lossy recovery export says so, and is never called a copy", () => {
   expect(notice.text).toContain("not a Page document");
 });
 
+test("the notice says that sharing has ended, only if it has", () => {
+  const notice = (ended?: boolean) =>
+    saveFailureNotice("x", "Sheet", replaced, undefined, undefined, ended).text;
+  expect(notice(true)).toEndWith("Closing the window loses them. Sharing has ended.");
+  expect(notice(false)).toEndWith("Closing the window loses them.");
+  expect(notice()).toBe(notice(false));
+});
+
 test("a document whose folder is another by now offers a copy", () => {
   const notice = saveFailureNotice(
     "settings",

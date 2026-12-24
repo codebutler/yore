@@ -129,6 +129,8 @@ export interface SlideDriver {
   updateStatusLabel(): void;
   scheduleSave(): void;
   flushSave(): Promise<unknown> | undefined;
+  /** Finish an open text edit or paint stroke, into the stack. */
+  endEditing(): void;
   /** Drop an open text edit without writing it into the stack. Restore and
    *  undo call this before replacing the stack, so the editor's commit cannot
    *  land on the version being restored. */
@@ -1433,6 +1435,10 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
     updateStatusLabel,
     scheduleSave,
     flushSave,
+    endEditing() {
+      endTextEdit();
+      endPainting();
+    },
     loaded,
     abandonTextEdit,
     newCard,

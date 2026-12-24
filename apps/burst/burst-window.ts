@@ -163,7 +163,7 @@ interface PenState {
 }
 export interface BurstShareModule {
   broadcastDoc?(entry: BurstEntry): void;
-  stopSharing(entry: BurstEntry): unknown;
+  stopSharing(entry: BurstEntry): Promise<void>;
 }
 export type BurstShareInfo = Pick<ShareInfo, "open" | "toggle" | "update" | "close">;
 // The yore-window handle as Burst uses it (methods/state are stamped by
@@ -235,6 +235,7 @@ export interface BurstDriver {
   setStrokeColor(color: string): void;
   swapColors(): void;
   placeImage(): void;
+  /** Finish editing a symbol, into the document: nothing is saved before. */
   exitSymbolEdit(): void;
   deleteSelection(): void;
   duplicateSelection(): void;

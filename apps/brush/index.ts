@@ -31,9 +31,9 @@ import {
   createDraft,
   markDocumentEdited,
   restoreDrafts,
+  saveForQuit,
   type DocumentCfg,
 } from "../../sdk/system/documents/model.ts";
-import { saveBeforeClose } from "../../sdk/system/documents/saves.ts";
 
 // Promise rejection handlers forward the logger's opaque completion; keep
 // runtime console member lookup, receiver and promise adoption unchanged.
@@ -155,11 +155,10 @@ export function create(context: AppFactoryContext) {
     folderIcon: "px-paint-brush",
     draftBody: { type: "image", creator: "brush", body: "" },
     open: (p: string) => show(p),
-    beforeClose: async (win, closing) => {
+    save: (win) => getWindowInstance(win, brushWindowInstanceKey)?.driver?.flushSave(),
+    stopSharing: (win) => {
       const entry = getWindowInstance(win, brushWindowInstanceKey);
-      if (!entry) return;
-      await saveBeforeClose(closing, () => entry.driver?.flushSave());
-      if (entry.share && entry.shareMod) await shareStop(entry, entry.shareMod);
+      return entry?.share && entry.shareMod ? shareStop(entry, entry.shareMod) : undefined;
     },
     exporter: {
       formats: ["pdf", "png"],
@@ -562,21 +561,14 @@ export function create(context: AppFactoryContext) {
       if (startup) ownStartup(startup);
     }
     const failures: unknown[] = [];
+    try {
+      await saveForQuit(windows, brushDocumentCfg);
+    } catch (error) {
+      failures.push(error);
+    }
     for (const win of windows) {
-      const entry = getWindowInstance(win, brushWindowInstanceKey);
-      if (!entry) continue;
       try {
-        await entry.driver?.flushSave();
-      } catch (error) {
-        failures.push(error);
-      }
-      try {
-        if (entry.share && entry.shareMod) await shareStop(entry, entry.shareMod);
-      } catch (error) {
-        failures.push(error);
-      }
-      try {
-        entry.unfollow?.();
+        getWindowInstance(win, brushWindowInstanceKey)?.unfollow?.();
       } catch (error) {
         failures.push(error);
       }

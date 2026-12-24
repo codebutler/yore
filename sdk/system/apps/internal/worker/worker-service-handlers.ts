@@ -39,6 +39,7 @@ import type {
 } from "../../../../gui/internal/app-worker-protocol.ts";
 import type { DocumentCfg } from "../../../documents/model.ts";
 import type { DocumentClosing } from "../../../documents/internal/document-close-lifecycle.ts";
+import { noteSharingEnded } from "../../../documents/internal/last-save.ts";
 import type { SessionParticipant } from "../../../files.ts";
 import { EMPTY_HISTORY_TIMELINE } from "../../../../gui/internal/history-timeline.ts";
 import { windowSystem } from "../../../../gui/internal/widgets/window.ts";
@@ -172,6 +173,19 @@ export function rehydrateWorkerDocumentCfg(
             },
           };
         })()
+      : {}),
+    ...(raw.saveId !== undefined
+      ? {
+          save: async (win: Window) => {
+            const ref = ctx.resolveWindowRef(win);
+            if (ref === null || raw.saveId === undefined) return;
+            await ctx.invokeDocumentCallback({
+              type: "save",
+              callbackId: raw.saveId,
+              window: ref,
+            });
+          },
+        }
       : {}),
     ...(raw.beforeCloseId !== undefined
       ? {
@@ -1142,6 +1156,12 @@ export function createWorkerServiceHandlers(
       if (!win) return;
       const { documentSaved } = await import("../../../documents.ts");
       documentSaved(win);
+    },
+    // Before anything it waits for: the failure of the save that follows, or
+    // that save's own answer, is told with it.
+    "documents.sharingEnded": (ref) => {
+      const win = ctx.resolveWindow(ref as WindowRef);
+      if (win) noteSharingEnded(win);
     },
     "documents.saveFailed": async (ref, rawErr) => {
       const win = ctx.resolveWindow(ref as WindowRef);

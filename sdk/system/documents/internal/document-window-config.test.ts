@@ -10,7 +10,6 @@ import { expect, mock, test } from "bun:test";
 import { vfsAppDataFolder, vfsFolder } from "../../files/internal/vfs-folders.ts";
 import type { FileBase } from "../../files.ts";
 import type { DocumentSaves } from "../saves.ts";
-import type { DocumentClosing } from "./document-close-lifecycle.ts";
 
 const asked: { message: string; buttons: readonly string[] | undefined }[] = [];
 let answer = "Cancel";
@@ -35,10 +34,11 @@ const { DesktopWindowSystem } = await import("../../windows/internal/desktop-win
 const { createDesktopWindowMounts } =
   await import("../../windows/internal/browser-window-mounts.ts");
 const { environmentRootHost } = await import("../../windows/internal/semantic-window-mounts.ts");
-const { getWindowClosePrompt } = await import("../../windows/internal/window-policy-state.ts");
+const { getWindowCloseAction, getWindowClosePrompt } =
+  await import("../../windows/internal/window-policy-state.ts");
 const { currentPath, markDocumentEdited } = await import("../../documents.ts");
 const { authorizeDocumentClose } = await import("./document-close-lifecycle.ts");
-const { documentSaves, saveBeforeClose } = await import("../saves.ts");
+const { documentSaves } = await import("../saves.ts");
 const { setNotifyWorkerTransport } = await import("../../notify/internal/transport.ts");
 const { setWindowDirty } = await import("../../windows.ts");
 const { documentWindowConfig, setDocumentWindowConfig } =
@@ -67,6 +67,7 @@ async function mountedDocument(path: string, more: object = {}) {
     statById: () => fixturePromise(() => null),
     watch: () => ({ cancel() {} }),
     isWritablePath: () => true,
+    moveToTrash: () => Promise.reject(new Error("no room in the Trash")),
     folder: vfsFolder,
     appDataFolder: vfsAppDataFolder,
   };
@@ -127,21 +128,86 @@ test("a built document window mounts with its file, so an edited draft asks befo
   }
 });
 
-test("a save that fails for the first time as its window closes keeps the window", async () => {
+// Some apps hand the failure on, others only log it once it is reported.
+const appSaves = {
+  "hands its failure on": (saving: Promise<void> | undefined) => saving,
+  "keeps its failure to itself": (saving: Promise<void> | undefined) => saving?.catch(() => {}),
+};
+test.each(Object.entries(appSaves))(
+  "a last save that %s keeps the window when it is the first to fail",
+  async (_name, app) => {
+    asked.length = 0;
+    const notices: string[] = [];
+    const restore = setNotifyWorkerTransport({
+      show() {
+        notices.push("shown");
+        return { dismiss: () => notices.push("gone") };
+      },
+      progress: () => ({ update() {}, done() {}, dismiss() {} }),
+    });
+    let full = true;
+    let ended = 0;
+    let saves: DocumentSaves | null = null;
+    const { win, dispose } = await mountedDocument("/Home/Documents/Notes/List.wrennote", {
+      save: () => app(saves?.save("typed")),
+      beforeClose: () => {
+        ended++;
+      },
+      exporter: {
+        formats: ["html"],
+        recovery: { format: "html", full: false, loses: "its colours" },
+        build: () => null,
+      },
+    });
+    try {
+      saves = documentSaves(win, () =>
+        full
+          ? Promise.reject(new Error("no space"))
+          : Promise.resolve({ modifiedAt: 1, size: 5 } as FileBase),
+      );
+      saves.loaded(null, "");
+      const mayClose = requireFixture(getWindowClosePrompt(win), "the window's close prompt");
+      // Nothing was wrong until now, so nothing is asked: the save decides.
+      // The window stays as after Cancel: a rejection nobody takes is a crash.
+      expect(await mayClose()).toBe(false);
+      expect(asked).toEqual([]);
+      expect(notices).toEqual(["shown"]);
+      expect(ended).toBe(0);
+      // The next close asks, and says what the export is.
+      answer = "Cancel";
+      expect(await mayClose()).toBe(false);
+      expect(asked[0]?.message).toEndWith("This makes a Web Page, not a Notes document.");
+      // Given up, a save that fails again does not hold the window.
+      answer = "Close Without Saving";
+      expect(await mayClose()).toBe(true);
+      expect(ended).toBe(1);
+      // Once there is room, it closes without a question.
+      full = false;
+      await saves.save("typed");
+      expect(notices).toEqual(["shown", "gone"]);
+      expect(await mayClose()).toBe(true);
+      expect(asked).toHaveLength(2);
+    } finally {
+      dispose();
+      restore();
+    }
+  },
+);
+
+test("a save that fails without a word from the app does not hold its window for good", async () => {
   asked.length = 0;
-  const notices: string[] = [];
+  let notices = 0;
   const restore = setNotifyWorkerTransport({
     show() {
-      notices.push("shown");
-      return { dismiss: () => notices.push("gone") };
+      notices++;
+      return { dismiss() {} };
     },
     progress: () => ({ update() {}, done() {}, dismiss() {} }),
   });
-  let full = true;
-  let saves: DocumentSaves | null = null;
   const { win, dispose } = await mountedDocument("/Home/Documents/Notes/List.wrennote", {
-    beforeClose: (_win: unknown, closing: DocumentClosing) =>
-      saveBeforeClose(closing, () => saves?.save("typed")),
+    save: () => {
+      throw new Error("the picture could not be encoded");
+    },
     exporter: {
       formats: ["html"],
       recovery: { format: "html", full: false, loses: "its colours" },
@@ -149,34 +215,29 @@ test("a save that fails for the first time as its window closes keeps the window
     },
   });
   try {
-    saves = documentSaves(win, () =>
-      full
-        ? Promise.reject(new Error("no space"))
-        : Promise.resolve({ modifiedAt: 1, size: 5 } as FileBase),
-    );
-    saves.loaded(null, "");
     const mayClose = requireFixture(getWindowClosePrompt(win), "the window's close prompt");
-    // Nothing was wrong until now, so nothing is asked: the save decides.
-    // The window stays as after Cancel: a rejection nobody takes is a crash.
     expect(await mayClose()).toBe(false);
+    expect(notices).toBe(1);
     expect(asked).toEqual([]);
-    expect(notices).toEqual(["shown"]);
-    // The next close asks, and says what the export is.
-    answer = "Cancel";
-    expect(await mayClose()).toBe(false);
-    expect(asked[0]?.message).toEndWith("This makes a Web Page, not a Notes document.");
-    // Given up, a save that fails again does not hold the window.
     answer = "Close Without Saving";
     expect(await mayClose()).toBe(true);
-    // Once there is room, it closes without a question.
-    full = false;
-    await saves.save("typed");
-    expect(notices).toEqual(["shown", "gone"]);
-    expect(await mayClose()).toBe(true);
-    expect(asked).toHaveLength(2);
+    expect(asked).toHaveLength(1);
   } finally {
     dispose();
     restore();
+  }
+});
+
+test("a deleted draft that cannot go to the Trash lets its window go", async () => {
+  const { win, dispose } = await mountedDocument(
+    "/Home/Library/notes/Drafts/Untitled note.wrennote",
+  );
+  try {
+    markDocumentEdited(win);
+    const close = requireFixture(getWindowCloseAction(win), "the window's close action");
+    expect(await close(win)).toBe("continue-default");
+  } finally {
+    dispose();
   }
 });
 
@@ -186,8 +247,7 @@ test("a draft that is deleted closes though its last save fails; one that is kep
       draft: true,
       edited: true,
       confirmDelete: () => Promise.resolve(confirmed),
-      beforeClose: (closing) =>
-        saveBeforeClose(closing, () => Promise.reject(new Error("no space"))),
+      save: () => Promise.reject(new Error("no space")),
     }).catch(() => "stays");
   expect(await close(true)).toBe(true);
   expect(await close("kept")).toBe("stays");

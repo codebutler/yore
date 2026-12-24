@@ -133,6 +133,8 @@ export interface BrushDriver {
   fitToViewport(): void;
   flushSave(): Promise<void>;
   scheduleSave(): void;
+  /** Somebody else drew on the shared board: the host's file gets it too. */
+  remoteDrawn(): void;
   loadInto(): Promise<void>;
   pushUndo(label?: HistoryLabel): void;
   /** PNG data URL of the current base canvas (exports). */
@@ -502,7 +504,7 @@ export function createBrushDriver(
     if (acceptedSaveRevision >= saveRevision) return saveTail;
     const revision = saveRevision;
     acceptedSaveRevision = revision;
-    if (!entry.path || !entry.id || !vfs.isWritablePath(entry.path) || entry.share) return saveTail;
+    if (!entry.path || !entry.id || !vfs.isWritablePath(entry.path)) return saveTail;
     // The window does not show what is in the file.
     if (unreadable) return saveTail;
     const id = entry.id;
@@ -519,14 +521,12 @@ export function createBrushDriver(
       // failure after that tail instead of replacing it; an older write's
       // eventual rejection cannot overwrite this newer revision's failure.
       recordSaveFailure(revision, error);
-      const failed = saveTail.then(
-        () => {
-          throw error;
-        },
-        () => {
-          throw error;
-        },
-      );
+      // Told after the older write, whose success must not take it back.
+      const fail = () => {
+        documentSaveFailed(entry.win, error);
+        throw error;
+      };
+      const failed = saveTail.then(fail, fail);
       void failed.catch(() => {});
       saveTail = failed;
       return failed;
@@ -570,8 +570,13 @@ export function createBrushDriver(
   }
 
   function scheduleSave(): void {
-    if (entry.share) return;
+    // The board a guest draws on is its host's.
+    if (entry.share && entry.isPeer) return;
     entry.markEdited();
+    queueSave();
+  }
+
+  function queueSave(): void {
     saveRevision++;
     if (entry.saveTimer) saveClock.clearTimeout(entry.saveTimer);
     entry.saveTimer = saveClock.setTimeout(() => {
@@ -1023,6 +1028,9 @@ export function createBrushDriver(
     onShareStart,
     onShareStop,
     onShareStatus,
+    remoteDrawn: () => {
+      if (!entry.isPeer) queueSave();
+    },
   };
   return driver;
 }

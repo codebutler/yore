@@ -17,13 +17,18 @@ export function createControl(write: (bytes: Uint8Array, files?: readonly number
     { resolve(value: JsonValue): void; reject(error: Error): void }
   >();
   const listeners = new Set<(event: string, data: ControlFields) => void>();
-  const greeting = Promise.withResolvers<null>();
+  let greet = (): void => {};
+  let refuse = (_why: Error): void => {};
+  const greeting = new Promise<void>((resolve, reject) => {
+    greet = resolve;
+    refuse = reject;
+  });
   // Heard by `open`, if by anybody.
-  greeting.promise.catch(() => {});
+  greeting.catch(() => {});
   let closed: Error | null = null;
 
   const heard = (message: ControlFields) => {
-    if ("QMP" in message) greeting.resolve(null);
+    if ("QMP" in message) greet();
     const { event, id, error } = message;
     if (typeof event === "string") {
       const data = isFields(message["data"]) ? message["data"] : {};
@@ -75,7 +80,7 @@ export function createControl(write: (bytes: Uint8Array, files?: readonly number
     },
     /** Resolves when it takes commands. */
     async open(): Promise<void> {
-      await greeting.promise;
+      await greeting;
       await run("qmp_capabilities");
     },
     run,
@@ -91,7 +96,7 @@ export function createControl(write: (bytes: Uint8Array, files?: readonly number
       closed ??= error;
       for (const call of waiting.values()) call.reject(error);
       waiting.clear();
-      greeting.reject(error);
+      refuse(error);
     },
   };
 }

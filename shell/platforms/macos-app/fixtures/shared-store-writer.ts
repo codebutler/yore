@@ -7,6 +7,8 @@ import { randomBytes } from "node:crypto";
 import { bunSqliteFileHost } from "../../../../sdk/system/files/internal/backends/bun-sqlite-host.ts";
 import { openSharedYoreStore } from "../shared-store.ts";
 
+declare const Bun: { sleep(ms: number): Promise<void> };
+
 const [root, id, startAt] = process.argv.slice(2);
 if (!root || !id || !startAt) throw new Error("usage: shared-store-writer <root> <id> <startAt>");
 const errors = [];

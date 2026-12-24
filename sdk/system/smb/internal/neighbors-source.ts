@@ -272,21 +272,21 @@ export class SmbNeighbors implements NeighborSource {
     if (changed) this.#emitChange();
   }
 
-  async #probeTcpPort(ip: string, port: number): Promise<boolean> {
-    try {
-      const sock = await Promise.race([
-        this.#transport.connectTcp(ip, port),
-        new Promise<never>((_, reject) => {
-          setTimeout(() => {
-            reject(new Error("timeout"));
-          }, PROBE_TIMEOUT_MS);
-        }),
-      ]);
-      sock.close();
-      return true;
-    } catch {
-      return false;
-    }
+  #probeTcpPort(ip: string, port: number): Promise<boolean> {
+    // Closed whenever it is made, also when nobody waits for it any more.
+    const answers = this.#transport.connectTcp(ip, port).then(
+      (sock) => {
+        sock.close();
+        return true;
+      },
+      () => false,
+    );
+    const silent = new Promise<boolean>((resolve) => {
+      setTimeout(() => {
+        resolve(false);
+      }, PROBE_TIMEOUT_MS);
+    });
+    return Promise.race([answers, silent]);
   }
 
   /** Close all open SMB client sessions (e.g., when vnet disables or service stops). */

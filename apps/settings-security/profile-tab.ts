@@ -226,10 +226,10 @@ export function buildProfileTransferTab(window: Window): ProfileTransferTab {
     const s = status.get();
     if (!s) return loading.get() ? "Checking…" : "Not available";
     if (s.canReauthorizeHostMounts) {
+      // (Those chosen on this computer are allowed too, not only imported ones.)
+      const allowed = s.authorizedHostMounts.length;
       const pend = s.pendingHostMounts.length;
-      const all = s.authorizedHostMounts.length + pend;
-      if (!all) return "No imported folders";
-      const folders = `${String(all)} imported ${all === 1 ? "folder" : "folders"}`;
+      const folders = `${String(allowed)} allowed ${allowed === 1 ? "folder" : "folders"}`;
       return pend ? `${folders} · ${String(pend)} to choose again` : folders;
     }
     if (!s.canExport) return "Not available on this computer";

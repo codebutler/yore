@@ -20,7 +20,7 @@ export async function takeOver(id: string, parent: DialogParent): Promise<boolea
   } catch (error) {
     console.error("[file-history] taking over failed:", error);
     const why = error instanceof Error ? error.message : String(error);
-    await alertDialog(`The versions could not be taken over.\n\n${why}`, {
+    await alertDialog(`Couldn’t take over the versions.\n\n${why}`, {
       parent,
       title: "Take Over",
     });

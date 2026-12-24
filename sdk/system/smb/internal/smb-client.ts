@@ -10,6 +10,7 @@ import { YoreError } from "../../../std/errors.ts";
 import type { OpenedFile } from "../../neighbors/internal/replace.ts";
 import {
   concatBytes,
+  constantTimeEqual,
   encodeOem,
   encodeUtf16Le,
   FILE_ATTR,
@@ -18,7 +19,6 @@ import {
   u8,
   unixMsToFiletime,
 } from "./types.ts";
-import { sp800108Kdf } from "./crypto.ts";
 import {
   buildNtlmAuthenticate,
   buildNtlmNegotiate,
@@ -64,8 +64,11 @@ import {
   buildSmb2TreeConnectRequest,
   buildSmb2TreeDisconnectRequest,
   buildSmb2WriteRequest,
+  COMPOUND_FILE_ID,
   FILE_INFO_CLASS,
   FSCTL,
+  negotiateInfoAnswered,
+  negotiateInfoAsked,
   parseDirectoryEntries,
   parseSmb2CreateResponse,
   parseSmb2Header,
@@ -85,7 +88,8 @@ import {
   SMB2_SHAREFLAG,
   type Smb2FileId,
 } from "./smb2.ts";
-import { Smb2Link } from "./smb2-link.ts";
+import { isSignedWith, Smb2Link, somebodyElse, type SmbSecrets } from "./smb2-link.ts";
+import { PREAUTH_START, preauthNext, SMB3_CIPHER_AES128_GCM, smb3Keys } from "./smb3-keys.ts";
 import {
   buildSmb1ExtSessionSetupRequest,
   buildSmb1NegotiateRequest,
@@ -131,8 +135,9 @@ export interface SmbConnectOptions {
   readonly connectTcp: (host: string, port: number) => Promise<SmbByteStream>;
   readonly timeoutMs?: number;
   readonly forceDialect?: "smb2" | "smb1";
-  /** For a network that others are on, too: what goes to and fro is signed, and
-   *  a server that lets a user in as a guest did not know them. */
+  /** For a network that others are on, too: what goes to and fro is signed, or
+   *  sealed for a server that wants that, and one that lets a user in as a guest
+   *  did not know them. */
   readonly isStrict?: boolean;
 }
 
@@ -161,6 +166,9 @@ export interface SmbShareClient {
   readonly shareName: string;
   listDir(relPath: string): Promise<readonly SmbFileStat[]>;
   stat(relPath: string): Promise<SmbFileStat | null>;
+  /** The length of a file as the server gives it when the file is opened, or
+   *  null for none: what a copy is held to. A listing may have an older one. */
+  sizeOf(relPath: string): Promise<number | null>;
   readRange(relPath: string, offset: number, length: number): Promise<Uint8Array>;
   readAll(relPath: string): Promise<Uint8Array>;
   /** Opens a file for writing: one that is there, or a new one, which must not
@@ -237,11 +245,11 @@ const MAX_WHOLE_BYTES = 1024 * 1024 * 1024;
 /** A whole file, in pieces of at most `MAX_READ_BYTES`. As long as the server
  *  says it is, or an error: never part of one. */
 export async function readWhole(
-  share: Pick<SmbShareClient, "stat" | "readRange">,
+  share: Pick<SmbShareClient, "sizeOf" | "readRange">,
   relPath: string,
 ): Promise<Uint8Array[]> {
-  const size = (await share.stat(relPath))?.size;
-  if (size === undefined) throw new YoreError(`No such file: ${relPath}`, "ENOENT");
+  const size = await share.sizeOf(relPath);
+  if (size === null) throw new YoreError(`No such file: ${relPath}`, "ENOENT");
   // The size is the server's word, so it is looked at before anything is read.
   if (!Number.isSafeInteger(size) || size < 0)
     throw new YoreError(`The server states no usable size for ${relPath}`, "EIO");
@@ -420,9 +428,11 @@ function modifiedInfo(at: number): Uint8Array {
   return basic;
 }
 
-const encryptedOnly = () =>
+const encryptedOnly = (isGuest: boolean) =>
   new YoreError(
-    "This server takes encrypted connections only, which Yore does not make yet",
+    isGuest
+      ? "This server needs a name and a password"
+      : "Yore can’t connect to this server: its encryption is not supported",
     "EPROTONOSUPPORT",
   );
 
@@ -439,12 +449,19 @@ async function handshakeSmb2(
     const clientGuid = new Uint8Array(16);
     crypto.getRandomValues(clientGuid);
 
-    // 1. SMB2 NEGOTIATE (propose 2.0.2, 2.1, 3.0, 3.0.2 — skip 3.1.1 preauth hash signing complexity when not required)
+    // 1. SMB2 NEGOTIATE (3.1.1, whose messages can be sealed, only where others are on the network)
     const negResp = await link.call(
       buildSmb2NegotiateRequest({
         messageId,
         clientGuid,
-        dialects: [SMB2_DIALECT.V202, SMB2_DIALECT.V210, SMB2_DIALECT.V300, SMB2_DIALECT.V302],
+        dialects: [
+          SMB2_DIALECT.V202,
+          SMB2_DIALECT.V210,
+          SMB2_DIALECT.V300,
+          SMB2_DIALECT.V302,
+          ...(isStrict ? [SMB2_DIALECT.V311] : []),
+        ],
+        ciphers: [SMB3_CIPHER_AES128_GCM],
       }),
     );
     const negHdr = parseSmb2Header(negResp);
@@ -452,8 +469,12 @@ async function handshakeSmb2(
       throw new SmbStatusError(negHdr?.status ?? NTSTATUS.NOT_SUPPORTED, "SMB2 negotiate failed");
     }
     const neg = parseSmb2NegotiateResponse(negResp);
-    if (!neg) throw new SmbStatusError(NTSTATUS.INVALID_SMB, "bad SMB2 negotiate response");
+    const [asked] = link.beginning;
+    if (!neg || !asked)
+      throw new SmbStatusError(NTSTATUS.INVALID_SMB, "bad SMB2 negotiate response");
     const dialect = neg.dialectRevision;
+    let secrets: SmbSecrets | null = null;
+    let isSealed = false;
     const maxRead = Math.max(4096, Math.min(neg.maxReadSize, 65536));
     const maxWrite = Math.max(4096, Math.min(neg.maxWriteSize, 65536));
     const signingRequired =
@@ -526,26 +547,82 @@ async function handshakeSmb2(
       }
       const ss2Body = parseSmb2SessionSetupResponse(ss2Resp);
       const sFlags = ss2Body?.sessionFlags ?? 0;
-      if ((sFlags & SMB2_SESSION_FLAG.ENCRYPT_DATA) !== 0) throw encryptedOnly();
       const guestOrNull = (sFlags & (SMB2_SESSION_FLAG.IS_GUEST | SMB2_SESSION_FLAG.IS_NULL)) !== 0;
       // A server that knows no such user may let anybody in as a guest.
       if (isStrict && guestOrNull && !isGuest)
         throw new SmbStatusError(NTSTATUS.LOGON_FAILURE, "only let in as a guest");
-      if (signingRequired && !guestOrNull && !isGuest)
-        link.sign(
-          dialect,
-          dialect >= SMB2_DIALECT.V300
-            ? await sp800108Kdf(
-                exportedSessionKey,
-                encodeOem("SMB2AESCMAC\0"),
-                encodeOem("SmbSign\0"),
-                128,
-              )
-            : exportedSessionKey,
-        );
+      const isKnown = !guestOrNull && !isGuest;
+      if (signingRequired && isKnown) {
+        // (Over all but the last answer.)
+        let preauth = PREAUTH_START;
+        for (const message of link.beginning.slice(0, -1))
+          preauth = await preauthNext(preauth, message);
+        const keys = await smb3Keys(dialect, exportedSessionKey, preauth);
+        secrets = { dialect, sessionId, keys };
+        // From 3.1.1 on this proves that nobody changed how it began.
+        if (dialect >= SMB2_DIALECT.V311 && !(await isSignedWith(secrets, ss2Resp)))
+          throw somebodyElse();
+      }
+      isSealed = (sFlags & SMB2_SESSION_FLAG.ENCRYPT_DATA) !== 0;
     }
+    link.secure(secrets);
+    const seal = () => {
+      if (!secrets) throw encryptedOnly(true);
+      if (!neg.ciphers.includes(SMB3_CIPHER_AES128_GCM)) throw encryptedOnly(false);
+      link.seal();
+    };
+    if (isSealed) seal();
 
     const sendSigned = (req: Uint8Array): Promise<Uint8Array> => link.call(req);
+
+    /** Before 3.1.1 the keys say nothing of how it began, and somebody between
+     *  could have made both sides speak an older version, in which nothing is
+     *  sealed. So the server is asked again, signed ([MS-SMB2] §3.2.5.5). It
+     *  needs a tree, but is of the whole session. */
+    const confirmNow = async (treeId: number): Promise<void> => {
+      if (!secrets || dialect >= SMB2_DIALECT.V311) return;
+      const end = (error: YoreError) => {
+        link.close(error);
+        return error;
+      };
+      const unconfirmed = (cause?: unknown) =>
+        end(
+          new YoreError("The server did not confirm how the connection began", "ENOTCONN", {
+            cause,
+          }),
+        );
+      const answer = await sendSigned(
+        buildSmb2IoctlRequest({
+          messageId,
+          sessionId,
+          treeId,
+          fileId: COMPOUND_FILE_ID,
+          ctlCode: FSCTL.VALIDATE_NEGOTIATE_INFO,
+          input: negotiateInfoAsked(asked),
+          maxOutputResponse: 24,
+        }),
+      ).catch((error: unknown) => {
+        throw error instanceof YoreError ? error : unconfirmed(error);
+      });
+      const status = parseSmb2Header(answer)?.status;
+      // (Its signature says that it is the server that is too old to know it.)
+      if (
+        status === NTSTATUS.NOT_SUPPORTED ||
+        status === NTSTATUS.INVALID_DEVICE_REQUEST ||
+        status === NTSTATUS.FILE_CLOSED
+      )
+        return;
+      if (status === NTSTATUS.ACCESS_DENIED) throw end(somebodyElse());
+      if (status !== NTSTATUS.SUCCESS)
+        throw unconfirmed(
+          new SmbStatusError(status ?? 0, `it answered 0x${(status ?? 0).toString(16)}`),
+        );
+      const again = parseSmb2IoctlResponse(answer);
+      if (!again || !constantTimeEqual(again, negotiateInfoAnswered(negResp)))
+        throw end(somebodyElse());
+    };
+    let confirmed: Promise<void> | null = null;
+    const confirmBeginning = (treeId: number) => (confirmed ??= confirmNow(treeId));
 
     return {
       dialect: "smb2",
@@ -569,6 +646,7 @@ async function handshakeSmb2(
           );
         }
         const treeId = tcHdr.treeId;
+        await confirmBeginning(treeId);
         try {
           const openResp = await sendSigned(
             buildSmb2CreateRequest({
@@ -659,7 +737,9 @@ async function handshakeSmb2(
         }
         const treeId = tcHdr.treeId;
         const { shareFlags = 0 } = parseSmb2TreeConnectResponse(tcResp) ?? {};
-        if ((shareFlags & SMB2_SHAREFLAG.ENCRYPT_DATA) !== 0) throw encryptedOnly();
+        // (All of the session from now on, which is no harm.)
+        if ((shareFlags & SMB2_SHAREFLAG.ENCRYPT_DATA) !== 0) seal();
+        await confirmBeginning(treeId);
 
         const openPath = async (
           relPath: string,
@@ -972,6 +1052,11 @@ async function handshakeSmb2(
             }
           },
 
+          // (Its stat opens the file.)
+          async sizeOf(this: SmbShareClient, relPath: string) {
+            return (await this.stat(relPath))?.size ?? null;
+          },
+
           readRange,
 
           async readAll(this: SmbShareClient, relPath: string) {
@@ -1007,7 +1092,9 @@ async function handshakeSmb2(
                     );
                   }
                   const count = parseSmb2WriteResponse(resp) ?? slice.length;
-                  if (count <= 0) throw new YoreError("The server stopped taking the file", "EIO");
+                  // (One that says it took more would leave a gap that nobody sees.)
+                  if (count <= 0 || count > slice.length)
+                    throw new YoreError("The server stopped taking the file", "EIO");
                   pos += count;
                 }
               },
@@ -1504,13 +1591,14 @@ async function handshakeSmb1(
         const openFile = async (
           relPath: string,
           how: "read" | "there" | "new",
-        ): Promise<number> => {
+        ): Promise<{ readonly fid: number; readonly sizeLow: number }> => {
           const clean = relPath.replace(/^[/\\]+/, "").replace(/\//g, "\\");
           const w = new Uint8Array(30);
           const path = pathBytes(clean, bytesAt(w));
           if (how === "new" && getsAnotherName(clean)) refuseName(clean);
           w[0] = SMB1_CMD.NO_ANDX_COMMAND;
           const dv = new DataView(w.buffer);
+          dv.setUint16(4, 1, true); // REQ_ATTRIB: without it the answer has no size
           dv.setUint16(6, how === "read" ? 0 : 2, true); // AccessMode: 0=R, 2=RW
           dv.setUint16(16, how === "new" ? 0x10 : 0x01, true); // CreateOnly or OpenExisting
           const resp = await transport.roundTrip(
@@ -1534,7 +1622,10 @@ async function handshakeSmb1(
               `SMB1 open ${clean} failed`,
             );
           }
-          return new DataView(resp.buffer, resp.byteOffset + 33).getUint16(4, true);
+          if (resp.length < 33 + 16)
+            throw new SmbStatusError(NTSTATUS.INVALID_SMB, "bad SMB1 open response");
+          const about = new DataView(resp.buffer, resp.byteOffset + 33);
+          return { fid: about.getUint16(4, true), sizeLow: about.getUint32(12, true) };
         };
 
         /** A server may say only now that what was written has no room. */
@@ -1592,7 +1683,7 @@ async function handshakeSmb1(
           ).filter((e) => e.name !== "." && e.name !== "..");
         };
 
-        const stat = async (relPath: string): Promise<SmbFileStat | null> => {
+        const listed = async (relPath: string): Promise<SmbFileStat | null> => {
           const clean = relPath.replace(/^[/\\]+/, "").replace(/\//g, "\\");
           if (!clean) {
             return {
@@ -1615,12 +1706,45 @@ async function handshakeSmb1(
           return siblings.find((e) => e.name.toLowerCase() === leaf.toLowerCase()) ?? null;
         };
 
+        /** NTFS lists an old size for a file that is being written, or that has
+         *  a second name. An open gives the right one, of which SMB1's answer
+         *  has the low 32 bits. */
+        const openedSize = async (relPath: string, entry: SmbFileStat): Promise<number> => {
+          if (entry.isDir || !Number.isSafeInteger(entry.size) || entry.size < 0) return entry.size;
+          const { fid, sizeLow } = await openFile(relPath, "read");
+          await closeFid(fid);
+          const low = entry.size % 0x100000000;
+          if (sizeLow === low) return entry.size;
+          // The listing may be behind by more than these bits can say, and a
+          // server may leave them out: a file does not go on after its end.
+          for (const size of [entry.size - low + sizeLow, entry.size])
+            if (!(await readRange(relPath, size, 1)).length) return size;
+          throw new YoreError(`The server states no usable size for ${relPath}`, "EIO");
+        };
+
+        const sizeOf = async (relPath: string): Promise<number | null> => {
+          const entry = await listed(relPath);
+          return entry && (await openedSize(relPath, entry));
+        };
+
+        const stat = async (relPath: string): Promise<SmbFileStat | null> => {
+          const entry = await listed(relPath);
+          if (!entry || entry.isDir) return entry;
+          try {
+            return { ...entry, size: await openedSize(relPath, entry) };
+          } catch (error) {
+            // One that cannot be read is there all the same.
+            if (error instanceof SmbStatusError || error instanceof YoreError) return entry;
+            throw error;
+          }
+        };
+
         const readRange = async (
           relPath: string,
           offset: number,
           length: number,
         ): Promise<Uint8Array> => {
-          const fid = await openFile(relPath, "read");
+          const { fid } = await openFile(relPath, "read");
           try {
             const chunks: Uint8Array[] = [];
             let pos = offset;
@@ -1727,6 +1851,8 @@ async function handshakeSmb1(
 
           stat,
 
+          sizeOf,
+
           readRange,
 
           async readAll(this: SmbShareClient, relPath: string) {
@@ -1736,7 +1862,7 @@ async function handshakeSmb1(
           // It has no setLength: SMB1's own way to cut a file is a request that
           // this client does not speak.
           async openWriter(relPath, how) {
-            const fid = await openFile(relPath, how);
+            const { fid } = await openFile(relPath, how);
             return {
               async write(at, data) {
                 for (let sent = 0; sent < data.length; ) {
@@ -1774,6 +1900,8 @@ async function handshakeSmb1(
                   const count = new DataView(resp.buffer, resp.byteOffset + 33).getUint16(4, true);
                   if (count === 0)
                     throw new SmbStatusError(NTSTATUS.DISK_FULL, "The server has no room");
+                  if (count > slice.length)
+                    throw new YoreError("The server stopped taking the file", "EIO");
                   sent += count;
                 }
               },

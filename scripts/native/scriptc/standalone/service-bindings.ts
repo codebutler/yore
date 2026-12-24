@@ -48,6 +48,7 @@
 // | sessions host service (engines, | web-engine: Linux only (WebKit). The  |
 // |   web content)                  |   runtime's own sessions say "… is    |
 // |                                 |   not available in a standalone app"  |
+// | bindMeshHost (a MeshView)       | mesh: Linux only                      |
 // | bindQuickLaunch (the taskbar)   | quick-launch: Linux only, where the   |
 // |                                 |   desktop's pins are files it shares  |
 // | bindPortableLinkBase            | always bound by the session           |
@@ -234,6 +235,12 @@ export const SERVICE_BINDINGS: readonly ServiceBinding[] = [
     binding: "shell/platforms/linux-app/services/sync.ts",
     linuxOnly: true,
   },
+  // A MeshView's solids, drawn in a worker.
+  {
+    service: "sdk/gui/internal/mesh-host.ts",
+    binding: "shell/platforms/linux-app/services/mesh.ts",
+    linuxOnly: true,
+  },
   // The user's web site and what else neighbors are served, by `yore-netd`.
   {
     service: "sdk/system/web/config.ts",
@@ -265,6 +272,21 @@ export const SERVICE_BINDINGS: readonly ServiceBinding[] = [
     linuxOnly: true,
   },
   {
+    service: "sdk/platform/system-clock.ts",
+    binding: "shell/platforms/linux-app/services/system-clock.ts",
+    linuxOnly: true,
+  },
+  {
+    service: "sdk/platform/computer-users.ts",
+    binding: "shell/platforms/linux-app/services/computer-users.ts",
+    linuxOnly: true,
+  },
+  {
+    service: "sdk/platform/system-locale.ts",
+    binding: "shell/platforms/linux-app/services/system-locale.ts",
+    linuxOnly: true,
+  },
+  {
     service: "sdk/platform/battery.ts",
     binding: "shell/platforms/linux-app/services/battery.ts",
     linuxOnly: true,
@@ -292,10 +314,28 @@ export const SERVICE_BINDINGS: readonly ServiceBinding[] = [
     binding: "shell/platforms/linux-app/services/camera.ts",
     linuxOnly: true,
   },
+  // What the portal remembers of other programs, for the panel that lists it.
+  {
+    service: "sdk/platform/portal-permissions.ts",
+    binding: "shell/platforms/linux-app/services/portal-permissions.ts",
+    linuxOnly: true,
+  },
   // The passwords other programs keep, for the panel that shows them.
   {
     service: "sdk/platform/secrets.ts",
     binding: "shell/platforms/linux-app/services/secrets.ts",
+    linuxOnly: true,
+  },
+  // Packages that are files of their own (Butler's models), in a folder.
+  {
+    service: "sdk/system/packages/internal/file-store.ts",
+    binding: "shell/platforms/linux-app/services/package-files.ts",
+    linuxOnly: true,
+  },
+  // The language models a program of its own runs, and Ollama's.
+  {
+    service: "sdk/platform/language-models.ts",
+    binding: "shell/platforms/linux-app/services/language-models.ts",
     linuxOnly: true,
   },
   // The computers yore-netd finds, and what they offer.

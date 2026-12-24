@@ -14,9 +14,12 @@ use smithay::reexports::wayland_server::Resource;
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
 
 use super::State;
+use crate::linux::display;
 
 /// About a frame of a display.
 const FRAME_NS: libc::c_long = 16_600_000;
+/// How often it is looked whether the screens are on again.
+const DARK_NS: libc::c_long = 250_000_000;
 
 pub struct Pace {
     /// The loop's own timers do not make the server's descriptor readable;
@@ -40,6 +43,14 @@ impl Pace {
                 let _ = unsafe {
                     libc::read(timer.as_raw_fd(), (&raw mut times).cast(), size_of::<u64>())
                 };
+                // Nobody sees them: they draw no more until somebody does.
+                if display::is_dark() {
+                    state.pace.waiting.retain(Resource::is_alive);
+                    if !state.pace.waiting.is_empty() {
+                        state.pace.wait(DARK_NS);
+                    }
+                    return Ok(PostAction::Continue);
+                }
                 for surface in std::mem::take(&mut state.pace.waiting) {
                     if surface.is_alive() {
                         state.send_frames(&surface);
@@ -53,6 +64,13 @@ impl Pace {
             waiting: HashSet::new(),
         })
     }
+
+    fn wait(&self, nanoseconds: libc::c_long) {
+        let mut when: libc::itimerspec = unsafe { std::mem::zeroed() };
+        when.it_value.tv_nsec = nanoseconds;
+        let timer = self.timer.as_raw_fd();
+        unsafe { libc::timerfd_settime(timer, 0, &raw const when, ptr::null_mut()) };
+    }
 }
 
 impl State {
@@ -60,10 +78,7 @@ impl State {
     /// a frame from now.
     pub(super) fn send_frames_soon(&mut self, surface: WlSurface) {
         if self.pace.waiting.is_empty() {
-            let mut when: libc::itimerspec = unsafe { std::mem::zeroed() };
-            when.it_value.tv_nsec = FRAME_NS;
-            let timer = self.pace.timer.as_raw_fd();
-            unsafe { libc::timerfd_settime(timer, 0, &raw const when, ptr::null_mut()) };
+            self.pace.wait(FRAME_NS);
         }
         self.pace.waiting.insert(surface);
     }

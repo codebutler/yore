@@ -74,7 +74,7 @@ export function dialToastStep(
       state: { phase, failed: true },
       effect: state.failed
         ? { kind: "none" }
-        : { kind: "fail", text: `Couldn't reach the Internet relay (${wan.label}).` },
+        : { kind: "fail", text: `Can’t reach the Internet. Check Network settings.` },
     };
   }
   return {

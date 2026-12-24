@@ -13,7 +13,8 @@
 // entirely through focused platform and semantic-window helpers. The reactive
 // window lives in view.ts/gallery-view.ts/vm-view.ts.
 
-import type { AppFactoryContext } from "../../sdk/system/apps.ts";
+import { registerService, type AppFactoryContext } from "../../sdk/system/apps.ts";
+import { clearInstanceCache } from "../../sdk/system/windows/mount.ts";
 import { mountToolkitInstanceWindow } from "../../sdk/system/windows/toolkit-app.ts";
 import { toolkitApp } from "../../sdk/system/windows/toolkit-app.ts";
 import { environmentOf } from "../../sdk/gui/environment.ts";
@@ -76,9 +77,10 @@ import { storeMacWrites } from "../../sdk/system/appletalk.ts";
 import { storeSmbWrites } from "../../sdk/system/smb.ts";
 import { machineHost } from "../../sdk/lib/emulator/machines.ts";
 import { vmGuestUrl, pickGuestIp6, type VmNetInfo } from "./net-info.ts";
-import { findManagerWindow, bootGuestScreen } from "./screen-host.ts";
+import { findManagerWindow, bootGuestScreen, fitWindowToGuest } from "./screen-host.ts";
 import { formatBootProgress, type BootProgress } from "./boot-progress.ts";
 import { createMonitorParser } from "./monitor-text.ts";
+import { endUnseen } from "./unseen-start.ts";
 import type { VmHandle } from "./backends/backend-types.ts";
 import { folder } from "../../sdk/system/files.ts";
 
@@ -143,6 +145,15 @@ async function sharedFilesStored(): Promise<void> {
   clearTimeout(timer);
 }
 
+/** A machine that runs or starts. */
+interface MachineUse {
+  readonly name: string;
+  /** The packages it runs from. */
+  readonly packages: readonly string[];
+  /** Power Off, to the end of its last save; false when it goes on running. */
+  readonly stop: () => Promise<boolean>;
+}
+
 export function createMachines(context: AppFactoryContext) {
   let view: MachinesViewHandle["handle"] | null = null;
   let catalog: Map<string, Profile> | null = null; // `${backendId}:${profileId}` -> Profile
@@ -156,6 +167,14 @@ export function createMachines(context: AppFactoryContext) {
       lock: ResourceLock;
     }
   >();
+  /** The machines that run or start, and what they need meanwhile. */
+  const using = new Map<string, MachineUse>();
+  /** The machines whose start goes on. Closing its window, or quitting, ends
+   *  the start. */
+  const starting = new Map<string, { done: Promise<void>; closing: AbortController }>();
+  /** The windows that say why a machine did not start. */
+  const failed = new Map<string, Window>();
+  let hasQuit = false;
   /** In-flight persist chains per VM — serialize autosave vs final flush. */
   const flushing = new Map<string, Promise<void>>();
   /** A guest may receive both window-close and app-quit notifications. Its
@@ -168,6 +187,21 @@ export function createMachines(context: AppFactoryContext) {
    *  that the browser is about to kill. */
   const lastDiskOverlay = new Map<string, Blob>();
   let unbindPageHide: (() => void) | null = null;
+
+  /** Tells the desktop which packages the machines run from: removing one
+   *  names them, and powers off only those. */
+  const users = (pkgId: string) =>
+    [...using.values()].filter((machine) => machine.packages.includes(pkgId));
+  registerService("machines", {
+    label: "Machines",
+    isActive: () => false, // (Its windows are listed; it has nothing else.)
+    usesPackage: (pkgId) => users(pkgId).length > 0,
+    runs: (pkgId) => users(pkgId).map((machine) => machine.name),
+    stop: async (pkgId) => {
+      for (const machine of users(pkgId)) if (!(await machine.stop())) return false;
+      return true;
+    },
+  });
 
   /** Web Locks name for a VM — stable across tabs of this origin. */
   const vmLockName = (id: string) => `yore.machines.vm:${id}`;
@@ -539,7 +573,7 @@ export function createMachines(context: AppFactoryContext) {
       const picked = galleryView.handle.engine.get();
       const backendId = picked && entry.engines.includes(picked) ? picked : entry.engines[0];
       if (!backendId) {
-        await alertDialog("No available emulator backend can run this machine profile.");
+        await alertDialog("This computer can’t run that machine.");
         return;
       }
       const rec = await createVm({
@@ -616,7 +650,8 @@ export function createMachines(context: AppFactoryContext) {
         // stack a second sheet on that same manager window — untested, and the
         // shell has no nested-sheet pattern.
         const ok = await confirmDialog(
-          "Changing hardware settings discards this machine's saved state (the hard disk is kept). Continue?",
+          "Change the hardware? The machine’s saved state will be lost. Its disk stays.",
+          { title: "Change Hardware", okLabel: "Change" },
         );
         if (!ok) return;
         await deleteSnapshot(vmId);
@@ -631,7 +666,8 @@ export function createMachines(context: AppFactoryContext) {
     async function resetDisk(): Promise<void> {
       // Screen modal — raised from inside the per-VM Settings sheet (see above).
       const ok = await confirmDialog(
-        "Reset this machine's hard disk to the pristine image and discard its saved state? Installed software and files inside the guest will be lost.",
+        "Erase this machine’s disk? Programs and files in the machine will be lost.",
+        { title: "Reset Disk", okLabel: "Erase" },
       );
       if (!ok) return;
       await deleteDiskOverlay(vmId);
@@ -742,10 +778,7 @@ export function createMachines(context: AppFactoryContext) {
           if (ctl.signal.aborted) return; // the close handler resolved it
           console.error("[machines] image download failed", err);
           const msg = (err as { message?: string } | undefined)?.message ?? String(err);
-          dlView.handle.setError(
-            `Download failed: ${msg}. Everything fetched so far is kept — ` +
-              `Download resumes from there.`,
-          );
+          dlView.handle.setError(`The download stopped: ${msg}. Click Download to continue.`);
         });
     }
     const result = await win.showDialog(
@@ -785,7 +818,8 @@ export function createMachines(context: AppFactoryContext) {
     async function remove(row: InstalledImageRow): Promise<void> {
       // Screen modal — raised from inside the Disk Images sheet (see above).
       const ok = await confirmDialog(
-        `Remove the downloaded image “${row.name}”? A machine that needs it will offer the download again.`,
+        `Remove “${row.name}”? A machine that needs it downloads it again.`,
+        { title: "Remove Image", okLabel: "Remove" },
       );
       if (!ok) return;
       await removeImage(row.dirPath);
@@ -800,12 +834,29 @@ export function createMachines(context: AppFactoryContext) {
   }
 
   async function bootVm(id: string | null): Promise<void> {
-    if (!id || running.has(id)) return;
+    if (!id || hasQuit || running.has(id)) return;
+    const going = starting.get(id);
+    if (going) {
+      if (!going.closing.signal.aborted) return going.done;
+      await going.done.catch(() => {});
+      return bootVm(id);
+    }
+    const closing = new AbortController();
+    const done = startVm(id, closing).finally(() => starting.delete(id));
+    starting.set(id, { done, closing });
+    return done;
+  }
+
+  async function startVm(id: string, closing: AbortController): Promise<void> {
+    const isClosed = () => closing.signal.aborted;
     const previousFinalization = finalizing.get(id);
     if (previousFinalization) {
       await previousFinalization;
       finalizing.delete(id);
     }
+    // A new start gets a window of its own: this one's buttons are the old start's.
+    const old = failed.get(id);
+    if (old && !(await closeWindow(old))) return;
     const vmId = id;
     const vms = await listVms();
     const found = vms.find((v) => v.id === vmId);
@@ -819,10 +870,9 @@ export function createMachines(context: AppFactoryContext) {
     // wedge the VM forever. Same-tab re-entry is already caught by `running`.
     const lock = await acquireResourceLock(vmLockName(vmId));
     if (!lock) {
-      await alertDialog(
-        `"${vm.name}" is already running in another browser tab.\n\nPower it off there before starting it here.`,
-        { parent: findManagerWindow() },
-      );
+      await alertDialog(`“${vm.name}” is running in another tab. Turn it off there first.`, {
+        parent: findManagerWindow(),
+      });
       return;
     }
     const releaseLock = () => lock.release();
@@ -831,10 +881,9 @@ export function createMachines(context: AppFactoryContext) {
     const catalogProfile = backend.catalog().find((p: { id: string }) => p.id === vm.profileId);
     if (!catalogProfile) {
       await releaseLock();
-      await alertDialog(
-        `"${vm.name}" cannot be started here: ${backend.label} cannot run its system.`,
-        { parent: findManagerWindow() },
-      );
+      await alertDialog(`${backend.label} can’t run “${vm.name}”.`, {
+        parent: findManagerWindow(),
+      });
       return;
     }
     // Apply the VM's Settings overrides (keys declared by the backend's
@@ -858,9 +907,18 @@ export function createMachines(context: AppFactoryContext) {
     const diskOverlay = await loadDiskOverlay(id);
     const nvram = await loadNvram(id);
 
+    // Machines was quit meanwhile.
+    if (isClosed()) {
+      await releaseLock();
+      return;
+    }
+
     let handle: VmHandle | null = null;
     let paused = false;
 
+    // A window of this machine that closed a moment ago is still there while it
+    // fades, and its Unload is over: it is not to be this start's.
+    clearInstanceCache("machines", vm.id);
     const {
       win,
       value: { handle: vmView },
@@ -899,7 +957,20 @@ export function createMachines(context: AppFactoryContext) {
             handle?.monitor?.write(new TextEncoder().encode(cmd + "\r"));
           },
         }),
-    );
+    ).catch(async (error: unknown) => {
+      await releaseLock();
+      throw error;
+    });
+
+    // Machines was quit while the window was made.
+    if (isClosed()) {
+      try {
+        await closeWindow(win);
+      } finally {
+        await releaseLock();
+      }
+      return;
+    }
 
     const errMessage = (err: unknown): string =>
       (err as { message?: string } | undefined)?.message ?? String(err);
@@ -999,35 +1070,50 @@ export function createMachines(context: AppFactoryContext) {
     // serial channel (Mini vMac) → hard stop immediately, exactly as before.
     // A second click during the grace period hard-stops at once.
     const vmRetirement = environmentOf(win).retirement;
-    let poweringOff = false;
-    const powerOff = (): void => {
-      if (poweringOff || !handle?.serial) {
-        vmRetirement.own(closeWindow(win));
-        return;
-      }
-      const chan = handle.serial(1);
-      if (!chan) {
-        vmRetirement.own(closeWindow(win));
-        return;
-      }
-      poweringOff = true;
-      vmRetirement.own(
-        (async () => {
-          const qga = createQgaClient(chan);
-          try {
-            await qga.sync({ timeoutMs: QGA_PROBE_TIMEOUT_MS });
-            vmView.statusText.set(`${vm.name} — shutting down…`);
-            await qga.shutdown("powerdown");
-            await new Promise((r) => setTimeout(r, QGA_SHUTDOWN_GRACE_MS));
-          } catch {
-            // no agent (probe timeout) or shutdown refused — hard stop
-          } finally {
-            qga.dispose();
-          }
-          await closeWindow(win);
-        })(),
-      );
+    let shuttingDown: Promise<boolean> | null = null;
+    /** Resolves with false when the window stayed open. */
+    const shutDown = (): Promise<boolean> => {
+      if (shuttingDown) return shuttingDown;
+      const chan = handle?.serial?.(1);
+      if (!chan) return closeWindow(win);
+      shuttingDown = (async () => {
+        const qga = createQgaClient(chan);
+        try {
+          await qga.sync({ timeoutMs: QGA_PROBE_TIMEOUT_MS });
+          vmView.statusText.set(`${vm.name} — shutting down…`);
+          await qga.shutdown("powerdown");
+          await new Promise((r) => setTimeout(r, QGA_SHUTDOWN_GRACE_MS));
+        } catch {
+          // no agent (probe timeout) or shutdown refused — hard stop
+        } finally {
+          qga.dispose();
+        }
+        return closeWindow(win);
+      })().finally(() => {
+        shuttingDown = null;
+      });
+      return shuttingDown;
     };
+    const powerOff = (): void => {
+      vmRetirement.own(shuttingDown ? closeWindow(win) : shutDown());
+    };
+
+    // From here to its end the machine needs the packages it runs from.
+    const use: MachineUse = {
+      name: vm.name,
+      packages: backend.packages?.(profile) ?? [],
+      stop: async () => {
+        if (!isClosed()) await shutDown();
+        if (!isClosed()) return false;
+        await starting.get(id)?.done.catch(() => {});
+        await finalizing.get(id); // its last save
+        return using.get(id) !== use;
+      },
+    };
+    const endUse = (): void => {
+      if (using.get(id) === use) using.delete(id);
+    };
+    using.set(id, use);
 
     vmView.statusText.set(`${vm.name} — booting…`);
     // Boot asset-download progress (the BootProgress seam, #428-A). A backend
@@ -1058,13 +1144,13 @@ export function createMachines(context: AppFactoryContext) {
     };
     // Release the cross-tab claim when the VM window closes — AFTER any
     // disk/snapshot flush so a waiting tab can't load a pre-flush overlay.
-    // Registered before boot() so a failed start still frees the lock when
-    // the user dismisses the window (release is idempotent).
-    let closed = false;
-    const isClosed = () => closed;
+    // Until the machine runs, all of that is its start's to do (below).
     win.onUnload(() => {
-      closed = true;
+      closing.abort();
+      if (failed.get(id) === win) failed.delete(id);
+      if (!handle) return;
       stopAutosave(id);
+      endUse();
       const saving = persistVm(id, handle, {
         mode: "final",
         lock,
@@ -1085,7 +1171,6 @@ export function createMachines(context: AppFactoryContext) {
       // value-only guest geometry used to fit the window.
       handle = await bootGuestScreen(
         vmView.screenHost,
-        win,
         backend,
         profile,
         savedState,
@@ -1093,22 +1178,32 @@ export function createMachines(context: AppFactoryContext) {
         diskOverlay,
         nvram,
         vm.id,
+        closing.signal,
       );
     } catch (err) {
+      // Nothing to flush: free the claim, so that another tab can start this
+      // machine without waiting for the failed window to be closed.
+      endUse();
+      await releaseLock();
+      if (isClosed()) return;
+      failed.set(id, win);
       console.error("[machines] boot failed", err);
       const msg = (err as { message?: string } | undefined)?.message ?? err;
       if (typeof msg === "symbol") throw new TypeError("Cannot convert a Symbol value to a string");
       vmView.statusText.set(`${vm.name} — failed to start: ${String(msg)}`);
-      // Nothing to flush — free the claim so another tab can start this VM
-      // without waiting for the failed window to be closed.
-      await releaseLock();
       return;
     }
-    // The window went while the machine was starting: nothing else ends it.
+    // Its window was closed meanwhile: nobody can see it, or turn it off.
     if (isClosed()) {
-      await handle.destroy();
+      try {
+        await endUnseen(handle);
+      } finally {
+        endUse();
+        await releaseLock();
+      }
       return;
     }
+    if (handle.display) fitWindowToGuest(win, vmView.screenHost, handle.display);
     if (!isDownloading()) vmView.statusText.set(`${vm.name} — running`);
     // The guest turned the machine off itself (Special ▸ Shut Down): that is a
     // Power Off whose save and teardown the manager still owes.
@@ -1179,8 +1274,8 @@ export function createMachines(context: AppFactoryContext) {
     const id = view?.selectedId.get();
     if (!id || running.has(id)) return;
     const ok = await confirmDialog(
-      "Remove this virtual machine, its hard disk, and its saved state from Library/Machines?",
-      { parent: findManagerWindow() },
+      "Delete this machine? Its disk and everything on it will be lost.",
+      { parent: findManagerWindow(), title: "Delete Machine", okLabel: "Delete" },
     );
     if (!ok) return;
     await deleteVm(id);
@@ -1222,6 +1317,7 @@ export function createMachines(context: AppFactoryContext) {
       onShow: () => refresh(),
       onQuit: (quittingView) => {
         quittingView.dispose();
+        hasQuit = true;
         // Force-quit / kill path. Return the disk→snapshot→destroy chain so
         // the registry keeps storage bound until every guest has flushed and
         // released its worker. The same chain runs on Power Off / pagehide.
@@ -1233,6 +1329,11 @@ export function createMachines(context: AppFactoryContext) {
           netPoll = null;
         }
         const saves: Promise<void>[] = [];
+        for (const [id, { done, closing }] of starting) {
+          closing.abort();
+          // (One without a window yet may be asking the user something.)
+          if (using.has(id)) saves.push(done.catch(() => {}));
+        }
         for (const [id, { handle, lock: held }] of running) {
           stopAutosave(id);
           saves.push(
@@ -1244,6 +1345,7 @@ export function createMachines(context: AppFactoryContext) {
           );
         }
         running.clear();
+        using.clear();
         return Promise.all(saves).then(() => {});
       },
     },

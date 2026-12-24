@@ -1475,11 +1475,14 @@ export class Smb1ServerConnection {
     const rdv = new DataView(rWords.buffer);
     rWords[0] = SMB1_CMD.NO_ANDX_COMMAND;
     rdv.setUint16(4, fid, true);
-    rdv.setUint16(6, opened.stat.attributes & 0xffff, true);
-    rdv.setUint32(8, Math.floor(opened.stat.modifiedMs / 1000) >>> 0, true);
-    rdv.setUint32(12, opened.stat.size >>> 0, true);
-    rdv.setUint16(16, accessMode, true);
-    rdv.setUint16(18, 0, true); // FileTypeDisk
+    if (dv.getUint16(4, true) & 0x01) {
+      // REQ_ATTRIB: a client that did not ask gets zeros.
+      rdv.setUint16(6, opened.stat.attributes & 0xffff, true);
+      rdv.setUint32(8, Math.floor(opened.stat.modifiedMs / 1000) >>> 0, true);
+      rdv.setUint32(12, opened.stat.size >>> 0, true);
+      rdv.setUint16(16, accessMode, true);
+      rdv.setUint16(18, 0, true); // FileTypeDisk
+    }
     rdv.setUint16(22, opened.createAction === CREATE_ACTION.CREATED ? 2 : 1, true);
     return { status: NTSTATUS.SUCCESS, words: rWords, data: new Uint8Array(0) };
   }

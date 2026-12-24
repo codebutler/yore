@@ -52,58 +52,30 @@ try {
   await page.waitForTimeout(250);
 
   const intro = dialog.getByText("What do you want the computer to do?", { exact: true });
-  const description = dialog.locator("p").nth(1);
   const select = dialog.locator('[role="button"][tabindex="0"]');
   await intro.waitFor();
-  await description.waitFor();
   await select.waitFor();
-  assert.equal(
-    await description.textContent(),
-    "End this session and return to the Log On screen.",
-  );
   assert.equal(await select.textContent(), "Log off");
 
-  const paragraphState = await description.evaluate((element) => {
-    window.__retainedParagraphDescription = element;
-    const style = getComputedStyle(element);
-    const bounds = element.getBoundingClientRect();
-    return {
-      tagName: element.tagName,
-      fontSize: style.fontSize,
-      minHeight: style.minHeight,
-      margin: style.margin,
-      height: bounds.height,
-    };
-  });
   assert.equal(await intro.evaluate((element) => element.tagName), "P");
-  assert.deepEqual(paragraphState, {
-    tagName: "P",
-    fontSize: "15px",
-    minHeight: "36px",
-    margin: "0px",
-    height: 36,
+  await intro.evaluate((element) => {
+    window.__retainedParagraph = element;
   });
 
   await select.click();
   const menu = page.locator('.yore-surface[role="menu"]:visible');
   await menu.waitFor();
   await menu.getByText("Lock", { exact: true }).click();
-  await page.waitForFunction(
-    () =>
-      window.__retainedParagraphDescription?.textContent ===
-      "Lock the screen — your session stays open.",
-  );
-  assert.equal(await description.textContent(), "Lock the screen — your session stays open.");
   assert.equal(await select.textContent(), "Lock");
 
-  assert.equal(await dialog.locator("p").count(), 2);
+  assert.equal(await dialog.locator("p").count(), 1);
   assert.equal(await dialog.getByRole("button", { name: "Cancel", exact: true }).count(), 1);
   assert.equal(await dialog.getByRole("button", { name: "OK", exact: true }).count(), 1);
   const selectBounds = await select.boundingBox();
-  const descriptionBounds = await description.boundingBox();
+  const introBounds = await intro.boundingBox();
   assert.ok(selectBounds);
-  assert.ok(descriptionBounds);
-  assert.ok(selectBounds.y + selectBounds.height <= descriptionBounds.y);
+  assert.ok(introBounds);
+  assert.ok(introBounds.y + introBounds.height <= selectBounds.y);
 
   await dialog.screenshot({ path: `${out}/pc-950-retained-paragraphs.png` });
 
@@ -111,10 +83,7 @@ try {
   assert.equal(await page.evaluate(() => window.__retainedParagraphDialogResult), true);
   await dialog.waitFor({ state: "detached", timeout: 10_000 });
   await page.waitForFunction(() => !document.querySelector(".boot-curtain"));
-  assert.equal(
-    await page.evaluate(() => window.__retainedParagraphDescription?.isConnected),
-    false,
-  );
+  assert.equal(await page.evaluate(() => window.__retainedParagraph?.isConnected), false);
   assert.deepEqual(errors, []);
   console.log("PASS retained paragraph public API, Log Off interaction, geometry, and lifecycle");
 } finally {

@@ -450,11 +450,11 @@ export function openLinuxSound(options: {
       await refresh();
       const all = kind === "output" ? devices?.outputs : devices?.inputs;
       const wanted = all?.find((each) => each.id === id);
-      if (all && !wanted) throw new Error("It is no longer there.");
+      if (all && !wanted) throw new Error("This device is no longer connected.");
       if (!wanted || wanted.chosen) return;
       await new Promise((resolve) => setTimeout(resolve, SETTLE_MS));
     }
-    throw new Error(kind === "output" ? "The sound does not go there." : "It is not listened to.");
+    throw new Error("Couldn’t switch to this device. Try again.");
   };
 
   const mainPart = (): SoundPart => ({ kind: "output", id: main?.id ?? "@DEFAULT_SINK@" });

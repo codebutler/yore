@@ -103,6 +103,21 @@ test("what cannot be kept at a start waits for the next, and what was kept does 
   expect(readdirSync(scratch).sort()).toEqual(["2", "2.unsent"]);
 });
 
+test("a file whose place was lost with the power is kept all the same", async () => {
+  const scratch = temporary();
+  for (const [name, text] of Object.entries({ 1: "text", 2: "" })) {
+    writeFileSync(join(scratch, name), text);
+    writeFileSync(join(scratch, `${name}.unsent`), "\0\0\0");
+  }
+  const kept: string[] = [];
+  await keepLeft(scratch, leftIn(scratch), (path, name) => {
+    kept.push(path, readFileSync(name, "utf8"));
+    return Promise.resolve();
+  });
+  expect(kept).toEqual(["A file", "text"]);
+  expect(readdirSync(scratch)).toEqual([]);
+});
+
 test("a kept file takes no other's name", async () => {
   const [from, folder] = [join(temporary(), "x"), temporary()];
   writeFileSync(from, "new");

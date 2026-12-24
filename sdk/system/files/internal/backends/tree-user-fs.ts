@@ -2430,6 +2430,7 @@ export function createTreeUserFsStorage(options: TreeUserFsOptions): TreeUserFsS
 
   const storage: TreeUserFsStorage = {
     name: options.name,
+    deletesTrees: true,
     ownerId: options.ownerId,
     aliveOwners: options.aliveOwners,
     get recovery() {

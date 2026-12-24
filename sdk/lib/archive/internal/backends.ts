@@ -50,7 +50,7 @@ export interface Backend {
 
 /** What bytes that are no archive fail with, when their files are asked for. */
 export const notAnArchive = (): YoreError =>
-  new YoreError("This is not an archive that can be read.", "UNSUPPORTED");
+  new YoreError("This archive can’t be read.", "UNSUPPORTED");
 
 /** What reading an encrypted file fails with: no password yet, or a wrong one. */
 export const encryptedError = (wrongPassword: boolean, cause?: unknown): YoreError =>
@@ -271,8 +271,7 @@ function makeHandle(
       recognised = false;
     }
     if (!recognised) throw notAnArchive();
-    if (locked)
-      throw new YoreError("This archive is encrypted in a way that cannot be read.", "UNSUPPORTED");
+    if (locked) throw new YoreError("This archive’s encryption is not supported.", "UNSUPPORTED");
   }
 
   // Extract one listed entry's bytes (pulled on demand).

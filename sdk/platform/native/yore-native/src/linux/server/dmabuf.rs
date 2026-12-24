@@ -2,19 +2,18 @@
 //! ours, with nothing copied.
 
 use std::collections::HashMap;
-use std::os::fd::AsRawFd;
 use std::os::unix::fs::MetadataExt;
 use std::rc::Rc;
 
-use smithay::backend::allocator::dmabuf::{Dmabuf, WeakDmabuf};
 use smithay::backend::allocator::Buffer;
+use smithay::backend::allocator::dmabuf::{Dmabuf, WeakDmabuf};
 use smithay::reexports::wayland_server::DisplayHandle;
 use smithay::wayland::dmabuf::{
     DmabufFeedbackBuilder, DmabufGlobal, DmabufHandler, DmabufState, ImportNotifier,
 };
 
 use crate::linux::gl::Picture;
-use crate::linux::shared::{Calls, Plane};
+use crate::linux::shared::{Calls, planes};
 
 use super::State;
 
@@ -63,21 +62,12 @@ impl GpuBuffers {
         if buffer.y_inverted() {
             return Err("a buffer drawn upside down".into());
         }
-        let planes: Vec<Plane> = buffer
-            .handles()
-            .zip(buffer.offsets())
-            .zip(buffer.strides())
-            .map(|((handle, offset), pitch)| Plane {
-                descriptor: handle.as_raw_fd(),
-                offset,
-                pitch,
-            })
-            .collect();
         let size = buffer.size();
-        let picture = Rc::new(
-            self.calls
-                .import(size.w, size.h, buffer.format(), &planes)?,
-        );
+        let picture =
+            Rc::new(
+                self.calls
+                    .import(size.w, size.h, buffer.format(), &planes(buffer))?,
+            );
         self.pictures.insert(key, picture.clone());
         Ok(picture)
     }

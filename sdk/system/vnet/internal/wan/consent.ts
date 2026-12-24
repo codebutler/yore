@@ -56,9 +56,7 @@ export async function promptUplinkConsent(name?: string): Promise<boolean> {
     });
 
   const intro = new Text(
-    name
-      ? `Something on your computer is trying to reach the internet (${name}). Route off-LAN traffic through a relay?`
-      : "Something on your computer is trying to reach the internet. Route off-LAN traffic through a relay?",
+    `Let programs and machines use the Internet through a relay?${name ? `\n\nNow for: ${name}` : ""}`,
   ).mB(10);
 
   const row = new Box()
@@ -67,12 +65,7 @@ export async function promptUplinkConsent(name?: string): Promise<boolean> {
     .mB(10)
     .children([new Text("Relay").style("inline"), select]);
 
-  const note = new Text(
-    "Off-LAN traffic is tunnelled through this third-party gateway. You can " +
-      "change the relay or turn this off any time in Network settings.",
-  )
-    .m(0)
-    .opacity(0.7);
+  const note = new Text("The relay can see which sites they visit.").m(0).opacity(0.7);
 
   const body = new Box().children([intro, row, note]);
 
@@ -81,7 +74,7 @@ export async function promptUplinkConsent(name?: string): Promise<boolean> {
     title: "Connect to the Internet",
     body,
     agree: "Connect",
-    refuse: "Not now",
+    refuse: "Not Now",
   });
   if (!ok) return false;
 

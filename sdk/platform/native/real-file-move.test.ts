@@ -18,19 +18,28 @@ import {
   utimes,
   writeFile,
 } from "node:fs/promises";
-import { existsSync } from "node:fs";
+import { existsSync, renameSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { execFileSync } from "node:child_process";
 import { basename, dirname, join } from "node:path";
-import type { RealFileAttributes, RealFileOperations, RealMoveOptions } from "../real-files.ts";
+import {
+  nameToUser,
+  type RealFileAttributes,
+  type RealFileOperations,
+  type RealMoveOptions,
+} from "../real-files.ts";
 import {
   copyOpenFile,
+  copyRealItem,
   modeOfCopy,
   modeOfMoved,
+  moveRealItem,
   openAsSeen,
   rewriteInPlace,
+  temporaryFor,
   type RenameNew,
 } from "./real-file-move.ts";
+import { kindOfType, volumeKind, type VolumeKind } from "./volume-kind.ts";
 import { bunRenameNew } from "./real-file-rename.ts";
 import { bunRealFileOperations } from "./real-files.ts";
 
@@ -132,6 +141,21 @@ for (const [name, renameNew] of [
       expect(await names()).toEqual(["a", "b"]);
     });
 
+    test("a name that is taken says so in a folder that nobody may list", async () => {
+      // (The system's own user may list every folder.)
+      if (process.getuid?.() === 0) return;
+      await mkdir(at("shut"));
+      await writeFile(at("shut", "a"), "a");
+      await writeFile(at("shut", "b"), "b");
+      await chmod(at("shut"), 0o300);
+      try {
+        expect(await code(ops.move(at("shut", "a"), at("shut", "b")))).toBe("EEXIST");
+      } finally {
+        await chmod(at("shut"), 0o700);
+      }
+      expect(await names(at("shut"))).toEqual(["a", "b"]);
+    });
+
     test("says what is not there", async () => {
       expect(await code(ops.move(at("gone"), at("b")))).toBe("ENOENT");
       await writeFile(at("a"), "a");
@@ -139,6 +163,46 @@ for (const [name, renameNew] of [
       expect(await names()).toEqual(["a"]);
     });
   });
+
+describe("onto what is there", () => {
+  const onServer = {
+    renameNew: bunRenameNew(),
+    volumeKind: () => Promise.resolve("server" as const),
+  };
+
+  test("an item is never renamed onto what may be itself", async () => {
+    await mkdir(at("Plans"));
+    await writeFile(at("Plans", "a"), "a");
+    // (The link stands for another spelling of the folder.)
+    await symlink("Plans", at("plans-too"));
+    const [from, to] = [at("plans-too", "a"), at("Plans", "a")];
+    // On a disk of this computer too: there it would be offered as its own
+    // replacement.
+    const onDisk = { ...onServer, volumeKind: () => Promise.resolve("disk" as const) };
+    for (const tools of [onServer, onDisk])
+      for (const how of [{}, { overwrite: true }])
+        expect(await code(moveRealItem(from, to, how, tools))).toBe("ENOTSUP");
+    expect(await names(at("Plans"))).toEqual(["a"]);
+    expect(await text(at("Plans", "a"))).toBe("a");
+  });
+
+  test("another name of it in another folder is another item", async () => {
+    await mkdir(at("Plans"));
+    await writeFile(at("a"), "a");
+    await link(at("a"), at("Plans", "a"));
+    expect(await code(moveRealItem(at("a"), at("Plans", "a"), {}, onServer))).toBe("EEXIST");
+  });
+
+  test("another item is replaced when it is told to, and only then", async () => {
+    await writeFile(at("Strasse"), "new");
+    await writeFile(at("Straße"), "old");
+    if ((await names()).length < 2) return; // (a Mac's disk takes them for one)
+    expect(await code(moveRealItem(at("Strasse"), at("Straße"), {}, onServer))).toBe("EEXIST");
+    await moveRealItem(at("Strasse"), at("Straße"), { overwrite: true }, onServer);
+    expect(await names()).toEqual(["Straße"]);
+    expect(await text(at("Straße"))).toBe("new");
+  });
+});
 
 describe("move to another volume", () => {
   const across: RealMoveOptions = { acrossVolumes: true };
@@ -198,6 +262,24 @@ describe("move to another volume", () => {
     expect(await text(at("precious"))).toBe("precious");
   });
 
+  test("removes only from the folders it copied", async () => {
+    await mkdir(at("here", "f", "sub"), { recursive: true });
+    await writeFile(at("here", "f", "sub", "file"), "file");
+    await mkdir(at("other"));
+    await writeFile(at("other", "file"), "precious");
+    // Another program puts a link in a folder's place, once all is copied.
+    const moving = operations((from, to) => {
+      if (basename(to) === "f" && dirname(to) === at("there") && !from.startsWith(at("here"))) {
+        renameSync(at("here", "f", "sub"), at("away"));
+        symlinkSync(at("other"), at("here", "f", "sub"));
+      }
+      return between(from, to);
+    });
+    expect(await code(moving.move(at("here", "f"), at("there", "f"), across))).toBe("EBUSY");
+    expect(await text(at("other", "file"))).toBe("precious");
+    expect(await text(at("away", "file"))).toBe("file");
+  });
+
   test("never replaces another item there", async () => {
     await writeFile(at("here", "a"), "a");
     await writeFile(at("there", "a"), "other");
@@ -253,6 +335,49 @@ describe("move to another volume", () => {
   });
 });
 
+describe("a server that does not take a file", () => {
+  /** Runs `use` with whatever is asked to be on the disk answered by `answer`. */
+  async function synced(answer: () => Promise<void>, use: () => Promise<void>): Promise<number> {
+    await writeFile(at("a"), "precious");
+    const handle = await open(at("a"));
+    const sync = spyOn(Object.getPrototypeOf(handle) as typeof handle, "sync");
+    await handle.close();
+    sync.mockImplementation(answer);
+    try {
+      await use();
+      return sync.mock.calls.length;
+    } finally {
+      sync.mockRestore();
+    }
+  }
+  const full = () => Promise.reject(Object.assign(new Error("full"), { code: "EDQUOT" }));
+  const copyTo = (kind: VolumeKind) =>
+    copyRealItem(at("a"), at("copy"), { volumeKind: () => Promise.resolve(kind) });
+
+  test.each(["server", "program"] as const)("is heard (%s), and no part stays", async (kind) => {
+    await synced(full, async () => {
+      expect(await code(copyTo(kind))).toBe("EDQUOT");
+    });
+    expect(await names()).toEqual(["a"]);
+  });
+
+  test("a disk of this computer is not waited for", async () => {
+    expect(await synced(full, () => copyTo("disk"))).toBe(0);
+    expect(await text(at("copy"))).toBe("precious");
+  });
+
+  test("a folder that does not say what is behind it is taken for a program's", async () => {
+    expect(await volumeKind(root)).toBe("disk");
+    expect(await volumeKind(at("gone"))).toBe("program");
+  });
+
+  test("Linux says what is behind a folder", () => {
+    expect(
+      [0xef53, 0x9123683e, 0x6969, 0xfe534d42, 0xfe534d42 | 0, 0x65735546].map(kindOfType),
+    ).toEqual(["disk", "disk", "server", "server", "server", "program"]);
+  });
+});
+
 describe("copy", () => {
   // Its length is said to be 4096.
   const seqnum = "/sys/kernel/uevent_seqnum";
@@ -298,6 +423,29 @@ describe("copy", () => {
     expect(await code(ops.copy(at("f"), at("f", "in")))).toBe("EINVAL");
   });
 });
+
+test("what is not whole yet says at its end which file it is", async () => {
+  const says = (path: string) => nameToUser(basename(temporaryFor(path)));
+  expect(says("/a/Letter – 1.txt")).toBe("Letter – 1.txt");
+  expect(says("/a/.hidden")).toBe(".hidden");
+  // One with no room for all of it has its end, in whole letters.
+  const long = `${"é".repeat(120)}.txt`;
+  expect(Buffer.byteLength(basename(temporaryFor(`/a/${long}`)))).toBeLessThanOrEqual(143);
+  expect(says(`/a/${long}`)).toMatch(/^é+\.txt$/);
+  expect(nameToUser("Letter.txt")).toBe("Letter.txt");
+  // A copy has its own name in a folder of ours.
+  await writeFile(at("a"), "a");
+  let under = "";
+  await operations((from, to) => {
+    under = basename(from);
+    renameSync(from, to);
+    return null;
+  }).copy(at("a"), at("Letter.txt"));
+  expect(under).toBe("Letter.txt");
+  expect(await names()).toEqual(["Letter.txt", "a"]);
+});
+
+const done = () => Promise.resolve();
 
 describe("whoever else can change the folder", () => {
   test("a copy of another's program does not run as whoever copied it", async () => {
@@ -387,7 +535,7 @@ describe("whoever else can change the folder", () => {
     await rename(at("a"), at("aside"));
     await symlink(at("secret"), at("a"));
     expect(await code(openAsSeen(at("a"), was))).toBe("EBUSY");
-    expect(await code(rewriteInPlace(at("a"), was, new Uint8Array([1])))).toBe("EBUSY");
+    expect(await code(rewriteInPlace(at("a"), was, new Uint8Array([1]), done))).toBe("EBUSY");
     expect(await text(at("secret"))).toBe("secret");
     await rm(at("a"));
     execFileSync("mkfifo", [at("a")]);
@@ -406,7 +554,7 @@ describe("whoever else can change the folder", () => {
     await handle.close();
     const cut = spyOn(handles, "truncate").mockRejectedValue(new Error("the disk is gone"));
     try {
-      const saved = rewriteInPlace(at("a"), was, new TextEncoder().encode("new"), "mine-");
+      const saved = rewriteInPlace(at("a"), was, new TextEncoder().encode("new"), done, "mine-");
       expect(await saved.then(() => "saved", String)).toContain("what it held is in");
     } finally {
       cut.mockRestore();
@@ -417,7 +565,7 @@ describe("whoever else can change the folder", () => {
     expect((await stat(at(kept, "a"))).mode & 0o777).toBe(0o640);
     // One that goes well leaves nothing.
     await rm(at(kept), { recursive: true });
-    await rewriteInPlace(at("a"), was, new TextEncoder().encode("new"), "mine-");
+    await rewriteInPlace(at("a"), was, new TextEncoder().encode("new"), done, "mine-");
     expect(await names()).toEqual(["a"]);
     expect(await text(at("a"))).toBe("new");
   });

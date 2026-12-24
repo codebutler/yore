@@ -47,6 +47,7 @@ record DialogExtraButton {
   label as String
   value as Any
   leading as Bool or Null
+  tooltip as String or Null
 }
 
 record DialogResize {

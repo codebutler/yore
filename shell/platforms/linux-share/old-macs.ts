@@ -105,6 +105,9 @@ export function withOldMacs(
         shares: () => folders,
         renameNew: options.renameNew,
         trash: options.trash,
+        notify: (text) => {
+          options.notify(text);
+        },
       }),
       spawn: options.spawn ?? createStationClient,
       setStatus: () => {},
@@ -116,7 +119,7 @@ export function withOldMacs(
     });
     running = { service, unwatch };
     // First what a save left that a power cut ended: no Mac may write yet.
-    putBackKept(folders, options.trash)
+    putBackKept(folders, options)
       .catch((error: unknown) => {
         console.warn("[old-macs] looking for what was kept:", error);
       })

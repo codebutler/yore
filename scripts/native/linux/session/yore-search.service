@@ -1,0 +1,22 @@
+[Unit]
+Description=Yore's words of the files in the home folder
+Documentation=https://yore.computer/
+PartOf=graphical-session.target
+
+[Service]
+Type=dbus
+BusName=computer.yore.Search
+ExecStart=/usr/bin/yore-search
+# Everything else on the computer comes first.
+Nice=10
+CPUWeight=10
+IOSchedulingClass=idle
+MemoryHigh=500M
+MemoryMax=1G
+# (A file that takes all of it costs only the process that reads it.)
+OOMPolicy=continue
+# It opens files of any origin: nothing it reads can talk to the network.
+# (Nothing that gives it a file tree of its own, as ProtectHome= or PrivateTmp=:
+# it would no longer know Yore's programs, and answer none.)
+NoNewPrivileges=yes
+RestrictAddressFamilies=AF_UNIX

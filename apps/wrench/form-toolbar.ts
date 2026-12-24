@@ -92,5 +92,4 @@ export function formToolbarModel(
 }
 
 /** Said when the store will not take an edit that changes the toolbar. */
-const REFUSED =
-  "The form's toolbar can't be changed now (it is read-only, or its program is running).";
+const REFUSED = "The toolbar can’t be changed while the program runs or the project is read-only.";

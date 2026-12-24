@@ -155,6 +155,9 @@ export interface NativeSkiaStatus {
   dark: boolean;
   reducedMotion: boolean;
   hidden: boolean;
+  /** The last frame has not been shown yet, and the next waits for that: event
+   *  42 says when. */
+  unseen?: boolean;
   focused: boolean;
   /** Commit to GPUEndTime of the last completed present command buffer, ms.
    * Includes Skia's queued work and present pacing: a latency, not a cost. */
@@ -651,6 +654,9 @@ export interface NativeSkiaWindow {
   /** Publishes the desktop's accessibility tree (accessibility-tree.h), as
    *  the JSON the native bridge validates; "" clears it. */
   accessibilityTree(json: string): void;
+  /** Whether anything reads that tree: 0 while nothing does, else a number
+   *  that is another one each time a reader begins (it has seen none of it). */
+  accessibilityWanted(): number;
   /** Answers the bridge's frame requests: where `widget` of `root` is, in
    *  the window's top-left coordinates, or null; null stops answering. */
   accessibilityTreeFrames(
@@ -2129,7 +2135,7 @@ export function createNativeSkiaFromBindings(
     // Acquired frame id -> the profiled frame's start, until its GPU time arrives.
     const gpuFrameStarts = new Map<number, number>();
     // Reused by every poll (the desktop polls at least once per frame).
-    const pollValues = new Float64Array(28);
+    const pollValues = new Float64Array(29);
     const windowFrameValues = new Float64Array(8);
     const gpuRows = new Float64Array(7 * 32);
     let geometryCallback: NativeSkiaCallback | null = null;
@@ -2292,6 +2298,7 @@ export function createNativeSkiaFromBindings(
           reducedMotion: requiredNumberAt(v, 12, "Skia native output") !== 0,
           hidden: requiredNumberAt(v, 13, "Skia native output") !== 0,
           focused: requiredNumberAt(v, 14, "Skia native output") !== 0,
+          unseen: requiredNumberAt(v, 28, "Skia native output") !== 0,
           gpuLatencyMs: requiredNumberAt(v, 15, "Skia native output"),
           gpuFrameMs: requiredNumberAt(v, 16, "Skia native output"),
           gpuBusyMs: requiredNumberAt(v, 17, "Skia native output"),
@@ -2555,6 +2562,10 @@ export function createNativeSkiaFromBindings(
         const bytes = encoder.encode(json);
         status(s.ys_host_accessibility_tree(h, bytes, bytes));
         checkGeometryFailure();
+      },
+      accessibilityWanted() {
+        assertWindow();
+        return status(s.ys_host_accessibility_wanted(h));
       },
       accessibilityTreeFrames(frame) {
         assertWindow();

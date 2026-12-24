@@ -119,7 +119,7 @@ export interface SettingsTo {
   readonly exists: (path: string) => Promise<boolean>;
   /** The savers there are here. */
   readonly savers: readonly string[];
-  /** Whether the archive is proven to be the user's. */
+  /** Whether its letters come, with which were read of them. */
   readonly own: boolean;
 }
 

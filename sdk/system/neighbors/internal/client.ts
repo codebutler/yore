@@ -345,8 +345,8 @@ const PUT_ALIVE_MS = 20_000;
 function whyNot(path: string, code: string | undefined, long: number): string {
   const name = path.slice(path.lastIndexOf("/") + 1);
   if (code === "EFBIG" && long <= MAX_FILE_BYTES)
-    return `“${name}” was not sent: that computer takes files of over ${String(MAX_BYTES / 1024 ** 2)} MB only from people it knows`;
-  if (code === "ENOSPC") return `“${name}” was not sent: that computer has no more room for it`;
+    return `“${name}” was not sent: files over ${String(MAX_BYTES / 1024 ** 2)} MB go only to people who know you`;
+  if (code === "ENOSPC") return `“${name}” was not sent: that computer is full`;
   return `Unable to write ${path}`;
 }
 

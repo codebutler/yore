@@ -16,6 +16,7 @@ import type {
   PrintingState,
   PrintJob,
 } from "../../../printing.ts";
+import { askDirectly } from "../direct-http.ts";
 import type { DBusConnection } from "../dbus/connection.ts";
 import { hearPrinters, type HeardPrinter } from "./avahi.ts";
 import {
@@ -79,20 +80,11 @@ class Refused extends Error {
   }
 }
 
-/** An answer's bytes, up to a length. */
-async function bytesOf(answer: Response, most: number): Promise<Uint8Array> {
-  const reader = answer.body?.getReader();
-  const parts: Uint8Array[] = [];
-  let length = 0;
-  for (;;) {
-    const part = await reader?.read();
-    if (!part || part.done) return Buffer.concat(parts);
-    length += part.value.length;
-    parts.push(part.value);
-    if (length <= most) continue;
-    reader?.cancel().catch(() => {});
-    throw new Error("It says more than a printer has to say.");
-  }
+async function atSocket(socket: string, init: RequestInit) {
+  // Bun's fetch also takes a socket's path.
+  const options: RequestInit & { unix: string } = { ...init, unix: socket };
+  const answer = await fetch("http://localhost/", options);
+  return { ok: answer.ok, status: answer.status, bytes: await answer.bytes() };
 }
 
 async function ask(
@@ -100,33 +92,33 @@ async function ask(
   request: IppRequest,
   { user = "", timeout = ANSWER_MS }: { user?: string; timeout?: number } = {},
 ): Promise<IppAnswer> {
-  const url = "uri" in where ? where.uri.replace(/^ipp/, "http") : "http://localhost/";
-  // Bun's fetch also takes a socket's path, and how a server is trusted.
-  const options: RequestInit & { unix?: string; tls: { rejectUnauthorized: boolean } } = {
-    method: "POST",
-    body: encodeRequest(request),
-    headers: {
-      "Content-Type": "application/ipp",
-      // CUPS sees at its socket who asks: this only says that it may look.
-      ...(user && { Authorization: `PeerCred ${user}` }),
-    },
-    // Whoever has a printer's name on the network does not send this computer
-    // on to another address.
-    ...("socket" in where ? { unix: where.socket } : { redirect: "error" }),
-    // A printer vouches for itself: nobody else does. CUPS takes it so, too.
-    tls: { rejectUnauthorized: false },
-    signal: AbortSignal.timeout(timeout),
+  const body = encodeRequest(request);
+  const headers = {
+    "Content-Type": "application/ipp",
+    // CUPS sees at its socket who asks: this only says that it may look.
+    ...(user && { Authorization: `PeerCred ${user}` }),
   };
-  const answer = await fetch(url, options);
-  const bytes = await bytesOf(answer, "uri" in where ? MOST_ANSWER : Infinity);
+  const signal = AbortSignal.timeout(timeout);
+  const answer =
+    "uri" in where
+      ? await askDirectly(where.uri.replace(/^ipp/, "http"), {
+          method: "POST",
+          body,
+          headers,
+          signal,
+          most: MOST_ANSWER,
+          // A printer vouches for itself: nobody else does. CUPS takes it so, too.
+          anyCertificate: true,
+        })
+      : await atSocket(where.socket, { method: "POST", body, headers, signal });
   if (!answer.ok)
     throw new Refused(
       answer.status,
       answer.status === 401 || answer.status === 403
-        ? "You are not allowed to do this."
-        : `It answered with an error (${String(answer.status)}).`,
+        ? "You don’t have permission to do this."
+        : `Printing reported an error (${String(answer.status)}). Try again.`,
     );
-  const said = decodeAnswer(bytes);
+  const said = decodeAnswer(answer.bytes);
   if (said.status >= 0x0400)
     throw new Refused(said.status, said.message || `It answered ${said.status.toString(16)}.`);
   return said;
@@ -245,13 +237,11 @@ export function openCups(options: CupsOptions): PrintingHost & { dispose(): void
         isOwn: true,
         state: isPrinting ? "printing" : isAway ? "away" : (now?.state ?? "ready"),
         trouble:
-          (isOff ? "Printing is switched off on this computer." : null) ??
-          (isAnother
-            ? "Another printer with its name is here. To print on that one, add it, too."
-            : null) ??
+          (isOff ? "Printing is off on this computer." : null) ??
+          (isAnother ? "This is another printer with the same name. Add it to use it." : null) ??
           now?.trouble ??
           held?.trouble ??
-          (isAway && !isPrinting ? "It does not answer. It may be switched off." : null),
+          (isAway && !isPrinting ? "It does not answer. It may be turned off." : null),
       };
     });
     const others = (queues ?? [])
@@ -643,7 +633,7 @@ export function openCups(options: CupsOptions): PrintingHost & { dispose(): void
   /** CUPS's own queue for a printer, made if there is none: its address. */
   const queueFor = async (printer: KeptPrinter): Promise<string> => {
     const uri = await addressOf(printer);
-    if (!uri) throw new Error(`${printer.label} does not answer. It may be switched off.`);
+    if (!uri) throw new Error(`${printer.label} does not answer. It may be turned off.`);
     const {
       printers: [made],
     } = await cups({
@@ -666,7 +656,8 @@ export function openCups(options: CupsOptions): PrintingHost & { dispose(): void
         about: [["uri", "printer-uri", queue], me, all(PRINTER_FACTS)],
       });
       if (now && factsOf(now, printer.id).state !== "stopped") return queue;
-      if (Date.now() > until) throw new Error(`${printer.label} did not say what it can do.`);
+      if (Date.now() > until)
+        throw new Error(`${printer.label} did not answer as expected. Try again.`);
     }
   };
 
@@ -720,7 +711,7 @@ export function openCups(options: CupsOptions): PrintingHost & { dispose(): void
       const printer = heard.find(
         (each) => !mine.some((own) => isIt(own, each)) && idOf(each) === id,
       );
-      if (!printer) throw new Error("It is no longer there.");
+      if (!printer) throw new Error("This printer is no longer available.");
       const facts = await factsAt(printer.uri, printer.name).catch((error: unknown) => {
         throw new Error("It does not answer.", { cause: error });
       });
@@ -795,7 +786,9 @@ export function openCups(options: CupsOptions): PrintingHost & { dispose(): void
       ).catch((error: unknown) => {
         if (!(error instanceof Error) || error.name !== "TimeoutError") throw error;
         const label = own?.label ?? queues?.find((each) => each.id === id)?.label ?? id;
-        throw new Error(`CUPS did not take the document for ${label} in time.`, { cause: error });
+        throw new Error(`The document did not reach ${label} in time. Try again.`, {
+          cause: error,
+        });
       });
       remember();
       if (stopAll) await readAgain();
@@ -830,6 +823,6 @@ async function factsAt(uri: string, name: string): Promise<PrinterFacts> {
     },
     { timeout: PRINTER_MS },
   );
-  if (!said) throw new Error("It said nothing of itself.");
+  if (!said) throw new Error("This printer gives no information about itself.");
   return factsOf(said, name);
 }

@@ -143,15 +143,13 @@ export type WebResp =
 export type WebRespPayload = WebResp & { v: number; reqId: string };
 
 /** What a visitor reads when nobody is there for the site's key (EOFFLINE). */
-export const SITE_UNREACHABLE = "The computer this site is on cannot be reached now.";
+export const SITE_UNREACHABLE = "This site’s computer is offline.";
 /** When somebody is, who has not proven that key (EOLD, EUNPROVEN). */
-export const SITE_OLD =
-  "The computer this site is on needs a newer Yore: it cannot prove yet that the site is its own.";
-export const SITE_UNPROVEN =
-  "The computer that answers for this site did not prove that the site is its own.";
+export const SITE_OLD = "This site’s computer needs a newer Yore.";
+export const SITE_UNPROVEN = "This may not be the real site: its computer is unverified.";
 /** What a page that could not be made (ERENDER) answers to whoever may not be
  *  the site's owner. Why is in the owner's request log. */
-export const PAGE_FAILED = "The computer that serves this page could not make it.";
+export const PAGE_FAILED = "This page has an error.";
 
 // Host-enforced limits.
 export const MAX_BYTES = 1024 * 1024; // 1 MB per page (post-render)

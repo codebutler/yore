@@ -53,7 +53,7 @@ export const writeKeptServers = (file: string, servers: readonly KeptServer[]): 
   replaceFile(file, `${JSON.stringify(servers, null, 2)}\n`);
 };
 
-const STATES = ["off", "connecting", "on", "lost"] as const;
+const STATES = ["off", "connecting", "on", "lost", "closing"] as const;
 const isState = (word: string): word is FileServer["state"] =>
   (STATES as readonly string[]).includes(word);
 

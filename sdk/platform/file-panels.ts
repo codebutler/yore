@@ -47,8 +47,10 @@ export interface FilePanelHost {
   readonly embeddable: boolean;
   /** The paths picked, or null when the user cancelled. */
   pick(request: FilePanelRequest, signal?: AbortSignal): Promise<string[] | null>;
-  /** Moves an item to the Trash; resolves with where it went. */
-  trash(path: string): Promise<string>;
+  /** Moves an item to the Trash; resolves with where it went. `at` leads to
+   *  the same item through the open folder it is in, for a host that can use
+   *  it: what gets the name `path` meanwhile is not taken. */
+  trash(path: string, at?: string): Promise<string>;
 }
 
 let current: FilePanelHost | null = null;

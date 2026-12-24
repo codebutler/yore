@@ -212,7 +212,7 @@ test("another connection started meanwhile does not answer for this one", async 
     await Bun.sleep(5);
     // Another program's.
     start(other);
-    expect(await tried).toBe("Error: It could not be connected to.");
+    expect(await tried).toBe("Error: Couldn’t connect. Try again.");
     expect([...saved.keys()]).toEqual(["/saved/1"]);
     network.dispose();
   }

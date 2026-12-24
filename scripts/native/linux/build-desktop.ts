@@ -9,6 +9,7 @@
 //   usr/lib/yore/session/netd/         yore-netd, YoreNet's own process
 //   usr/lib/yore/session/mounts/       yore-mounts, the file servers'
 //   usr/lib/yore/session/share/        yore-share, the file server
+//   usr/lib/yore/session/search/       yore-search, what is in files
 //   usr/lib/yore/session/updates/      yore-updates, which installs updates (root)
 //   usr/bin/yore-session               the login session around it
 //   usr/bin/yore-greeter               the login screen, for greetd (yore-login-screen on)
@@ -50,8 +51,8 @@ const LAUNCHER = "scripts/native/linux/desktop-launcher.ts";
 const DESKTOP = ["scripts/native/linux/desktop.ts", "scripts/native/system-worker-factories.ts"];
 
 /** Files that what yore-netd starts reads: Wren, for the scripts in the pages of
- *  the user's web site. */
-const NETD_FILES = ["vendor/wren/wren.wasm"];
+ *  the user's web site, and PDFium, for the pictures neighbors ask for. */
+const NETD_FILES = ["vendor/wren/wren.wasm", "vendor/pdfium/pdfium.wasm"];
 
 /** The folders of what the shell names at run time, not from its code. */
 const CONTENT = ["fonts", "img", "sounds"];
@@ -69,7 +70,8 @@ function contentFiles(): string[] {
 }
 
 /** A process of the system's own (`yore-<name>`, <name>-launcher.ts): one module,
- *  the workers it starts, the files they read, and no app, window or renderer in it. */
+ *  the workers it starts, the files they read, and no app or window in it. (What
+ *  draws a file for a neighbor is in yore-netd's, for a process of its own.) */
 async function buildService(
   usr: string,
   name: string,
@@ -84,7 +86,7 @@ async function buildService(
     ? join(sources, name, "source")
     : mkdtempSync(join(tmpdir(), `yore-linux-${name}-`));
   mkdirSync(folder, { recursive: true });
-  // The renderer's are named in what a service imports, and it draws nothing.
+  // The renderer's are named in what a service imports, and it shows nothing.
   const programs = packagedWorkers([relative(repository, launcher)], []).programs.filter(
     (program) => !program.startsWith("sdk/platform/renderer/"),
   );
@@ -265,6 +267,10 @@ export async function buildLinuxDesktop(root: string, sources?: string): Promise
       ["yore-devices.service", "lib/systemd/user/yore-devices.service"],
       ["yore-unsent.service", "lib/systemd/user/yore-unsent.service"],
       ["70-yore-devices.rules", "lib/udev/rules.d/70-yore-devices.rules"],
+      ["yore-search.service", "lib/systemd/user/yore-search.service"],
+      ["yore-search-look.service", "lib/systemd/user/yore-search-look.service"],
+      ["yore-search-look.timer", "lib/systemd/user/yore-search-look.timer"],
+      ["computer.yore.Search.service", "share/dbus-1/services/computer.yore.Search.service"],
       [
         "computer.yore.FileServers.service",
         "share/dbus-1/services/computer.yore.FileServers.service",
@@ -283,12 +289,16 @@ export async function buildLinuxDesktop(root: string, sources?: string): Promise
       ],
       ["computer.yore.Updates.conf", "share/dbus-1/system.d/computer.yore.Updates.conf"],
       ["computer.yore.updates.policy", "share/polkit-1/actions/computer.yore.updates.policy"],
+      ["computer.yore.users.policy", "share/polkit-1/actions/computer.yore.users.policy"],
+      ["yore-users", "lib/yore/yore-users"],
+      ["yore-own-picture", "lib/yore/yore-own-picture"],
     ] as const) {
       mkdirSync(dirname(join(usr, to)), { recursive: true });
       cpSync(join(session, name), join(usr, to));
     }
     await buildService(usr, "netd", sources, NETD_FILES);
     await buildService(usr, "mounts", sources);
+    await buildService(usr, "search", sources, ["vendor/pdfium/pdfium.wasm"]);
     await buildService(usr, "updates", sources);
     await buildService(usr, "share", sources);
     // The pictures of the start, light and dark, for each scale of the login.

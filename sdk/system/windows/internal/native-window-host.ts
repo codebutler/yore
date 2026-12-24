@@ -1032,6 +1032,8 @@ export function createNativeWindowHost(
         return;
       case 33:
       case 34:
+      // Its last frame was shown: the turn this event makes draws the next.
+      case 42:
         return;
       default:
         render.input(win, event);

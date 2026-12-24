@@ -1,7 +1,9 @@
 import { afterAll, expect, setDefaultTimeout, test } from "bun:test";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { spawn } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { answerReader, openApartFilm, openApartSound } from "./apart.ts";
 
 // Each helper is a program that has to start first, on a busy computer too.
@@ -48,6 +50,127 @@ function helper(name: string, code: string) {
   );
   return { helper: [process.execPath, file] as const, folder };
 }
+
+// With the program itself (build-natives.sh media).
+const realTest = test.skipIf(!process.env["YORE_MEDIA_HELPER"]);
+
+/** A GIF of one pixel: red for half a second, then blue. */
+const pixel = (color: number) =>
+  [
+    [0x21, 0xf9, 4, 0, 50, 0, 0, 0],
+    [0x2c, 0, 0, 0, 0, 1, 0, 1, 0, 0],
+    [2, 2, color ? 0x4c : 0x44, 1, 0],
+  ].flat();
+const TWO_PICTURES = new Uint8Array(
+  [
+    [...new TextEncoder().encode("GIF89a")],
+    [1, 0, 1, 0, 0x80, 0, 0],
+    [255, 0, 0, 0, 0, 255],
+    pixel(0),
+    pixel(1),
+    0x3b,
+  ].flat(),
+);
+
+realTest("a film's pictures come when they are due, and again after a jump", async () => {
+  const film = openApartFilm(TWO_PICTURES, { folder });
+  const colorAt = async (clock: number) => {
+    for (let tries = 0; tries < 200; tries++) {
+      const taken = film.take(clock);
+      if (taken) return { at: taken.at, color: [...taken.pixels.subarray(0, 4)] };
+      await Bun.sleep(5);
+    }
+    return null;
+  };
+  const red = { at: 0, color: [255, 0, 0, 255] };
+  try {
+    expect(await colorAt(0)).toEqual(red);
+    expect(film.format()).toMatchObject({ width: 1, height: 1, sound: false });
+    expect(film.take(0.2)).toBeNull();
+    expect(await colorAt(0.6)).toEqual({ at: 0.5, color: [0, 0, 255, 255] });
+    film.seek(0);
+    expect(await colorAt(0)).toEqual(red);
+  } finally {
+    film.close();
+  }
+});
+
+realTest("what is no film, or names others, is refused with a reason", async () => {
+  const list = join(folder, "list.m3u8");
+  writeFileSync(join(folder, "film.gif"), TWO_PICTURES);
+  writeFileSync(list, "#EXTM3U\n#EXTINF:1,\nfilm.gif\n");
+  for (const source of [list, new TextEncoder().encode("a letter")]) {
+    const film = openApartFilm(source, { folder });
+    expect(await refusal(film.made(20_000))).toStartWith("Not a film: ");
+    film.close();
+  }
+});
+
+realTest("a jump in a sound lands on the frame asked for", async () => {
+  const sound = openApartSound(
+    fileURLToPath(
+      new URL("../../../../blog/assets/2026-10-05-one-speech-pipeline/sam.wav", import.meta.url),
+    ),
+  );
+  try {
+    const { sampleRate, channels } = await sound.ready;
+    expect({ sampleRate, channels }).toEqual({ sampleRate: 22050, channels: 1 });
+    const [whole] = await sound.read(8192);
+    await sound.seek(3000 / sampleRate);
+    const [after] = await sound.read(1024);
+    expect(after).toEqual(whole?.slice(3000, 4024));
+  } finally {
+    await sound.dispose();
+  }
+});
+
+/** Whether a process runs, or is stopped. */
+function isThere(pid: number): boolean {
+  try {
+    // What nobody asked after yet is a "zombie": it ended.
+    return !/\) [ZX] /.test(readFileSync(`/proc/${String(pid)}/stat`, "utf8"));
+  } catch {
+    return false;
+  }
+}
+
+realTest("a decoder that does not listen ends with who started it", async () => {
+  const film = join(folder, "two.gif");
+  writeFileSync(film, TWO_PICTURES);
+  const asks = join(folder, "asks.js");
+  writeFileSync(
+    asks,
+    `
+    const { spawn } = require("node:child_process");
+    const { openSync } = require("node:fs");
+    const file = openSync(${JSON.stringify(film)}, "r");
+    const { pid, stdin, stdout } = spawn(process.env.YORE_MEDIA_HELPER, ["film"], {
+      env: {},
+      stdio: ["pipe", "pipe", "ignore", file],
+    });
+    stdin.write(new Uint8Array(new Float64Array([1, 1, 0, 0]).buffer));
+    stdout.once("data", () => console.log(pid));
+    `,
+  );
+  const parent = spawn(process.execPath, [asks], { stdio: ["ignore", "pipe", "inherit"] });
+  const pid = await new Promise<number>((resolve, reject) => {
+    parent.stdout.once("data", (said: Uint8Array) => {
+      resolve(Number(new TextDecoder().decode(said)));
+    });
+    parent.once("close", () => {
+      reject(new Error("Nobody asked"));
+    });
+  });
+  try {
+    // As in the middle of a long step: it hears nothing from here on.
+    process.kill(pid, "SIGSTOP");
+    parent.kill("SIGKILL");
+    for (let tries = 0; tries < 200 && isThere(pid); tries++) await Bun.sleep(10);
+    expect(isThere(pid)).toBe(false);
+  } finally {
+    if (isThere(pid)) process.kill(pid, "SIGKILL");
+  }
+});
 
 const picture = (tone: number) => `new Uint8Array(4).fill(${String(tone)})`;
 const FILM = new Uint8Array([1]);

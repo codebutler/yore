@@ -21,6 +21,8 @@ const DISK: Readonly<Record<string, string>> = {
   "/home/u/Site/index.html": "<!doctype html>my site",
   "/home/u/Site/drawing.svg": "<svg/>",
   "/home/u/more/index.html": "<!doctype html>more",
+  "/home/u/more/data.txt": "data",
+  "/home/u/notes.txt": "notes",
 };
 let release = () => {};
 beforeAll(() => {
@@ -272,6 +274,19 @@ test("a file is for the page that was opened, and what that is made of", async (
   const secret = "yore-file://local/etc/passwd";
   for (const from of ["https://evil.test", `yore://${KEY}/`, "yore-file://", ""])
     expect((await ask(secret, "GET", {}, { page: from })).status).toBe(403);
+});
+
+test("a folder opened without its slash has what is in it, not what is beside it", async () => {
+  const from = async (page: string, asked: string) =>
+    (await ask(`yore-file://local/home/u/${asked}`, "GET", {}, { page })).status;
+  for (const page of ["yore-file://local/home/u/more", "yore-file://local/home/u/more?a=1"]) {
+    expect([page, await from(page, "notes.txt")]).toEqual([page, 403]);
+    expect([page, await from(page, "more/data.txt")]).toEqual([page, 200]);
+    // Where it is sent on to.
+    expect([page, await from(page, "more/")]).toEqual([page, 200]);
+  }
+  // A page that is a file has what is beside it.
+  expect(await from("yore-file://local/home/u/page.html", "notes.txt")).toBe(200);
 });
 
 test("an address of this computer's files is known however it is written", () => {

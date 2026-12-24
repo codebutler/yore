@@ -1,6 +1,5 @@
 // A phone's or a camera's files as files of this computer. They can be copied
 // off, and new ones on; what was there before is neither changed nor deleted.
-import { randomUUID } from "node:crypto";
 import { createReadStream } from "node:fs";
 import { extname } from "node:path";
 import type {
@@ -13,7 +12,9 @@ import { YoreError } from "../../../sdk/std/errors.ts";
 import { plainName } from "../../../sdk/std/plain-name.ts";
 import { MtpClient, OP, type MtpObject, type MtpStorage, type Pipes } from "./mtp-client.ts";
 import type { RemoteFolder } from "./servers.ts";
-import { stageFiles, writeAll, type KeepUnsent } from "./staged.ts";
+import { writeAll } from "../../../sdk/platform/native/write-all.ts";
+import { asideOf, replaceInSteps, type SayAside, type Steps } from "./replace.ts";
+import { stageFiles, type KeepUnsent } from "./staged.ts";
 
 /** Sending and fetching whole files; the client ends one that stands still. */
 const WHOLE_MS = 60 * 60_000;
@@ -44,8 +45,8 @@ interface Entry extends MtpObject {
 }
 
 const refuse = (code: string, words: string) => new YoreError(words, code);
-const cutShort = () => refuse("EIO", "Only a part of the file came here");
-const theirs = () => refuse("EACCES", "What is on the device already is not changed from here");
+const cutShort = () => refuse("EIO", "The copy is incomplete. Try again");
+const theirs = () => refuse("EACCES", "You can't change files that are already on the device");
 
 /** The names of a folder's objects as files, each one's own. */
 function named(objects: readonly MtpObject[]): Entry[] {
@@ -65,18 +66,12 @@ function named(objects: readonly MtpObject[]): Entry[] {
   });
 }
 
-/** Another name for a while, with the same end: a phone tells by it what a file
- *  is. */
-const asideOf = (name: string) => {
-  const end = extname(name).slice(0, 20);
-  return `${name.slice(0, name.length - end.length).slice(0, 200)}.${randomUUID().slice(0, 8)}${end}`;
-};
-
-/** `scratch` and `keepUnsent`: as for a web folder. */
+/** `scratch`, `keepUnsent` and `sayAside`: as for a web folder. */
 export function openMtpDevice(
   connect: () => Pipes,
   scratch: string,
   keepUnsent: KeepUnsent,
+  sayAside: SayAside,
 ): RemoteFolder {
   let opening: Promise<{ client: MtpClient; storages: ReadonlyMap<string, MtpStorage> }> | null =
     null;
@@ -87,7 +82,7 @@ export function openMtpDevice(
   const listings = new Map<string, { at: number; entries: Promise<readonly Entry[]> }>();
 
   const device = async () => {
-    if (isClosed) throw refuse("ENOTCONN", "The device was let go");
+    if (isClosed) throw refuse("ENOTCONN", "The device was disconnected");
     const had = opening;
     const opened = await had?.catch(() => null);
     // One that stopped answering is connected anew. (It gives its files other
@@ -168,10 +163,9 @@ export function openMtpDevice(
     const folder = await find(parentOf(path));
     if (!folder) throw refuse("ENOENT", path);
     if (folder.is === "file") throw refuse("ENOTDIR", path);
-    if (folder.is === "storages")
-      throw refuse("EACCES", "A file goes into one of the device's storages");
+    if (folder.is === "storages") throw refuse("EACCES", "Choose a folder on the device");
     if (folder.storage.readOnly || !folder.client.can(OP.sendObject))
-      throw refuse("EROFS", "Files can only be copied off this device");
+      throw refuse("EROFS", "You can only copy files from this device");
     if (nameOf(path).length > 254) throw refuse("ENAMETOOLONG", path);
     return folder;
   };
@@ -234,11 +228,11 @@ export function openMtpDevice(
       return at;
     },
     async send(path, { name, length, modifiedAt }) {
-      if (length > MOST) throw refuse("EFBIG", "A file for the device may have 4 GB at most");
+      if (length > MOST) throw refuse("EFBIG", "Files on this device can’t be larger than 4 GB");
       const { client, storage, handle: folder } = await into(path);
       const room = (await client.storages()).find(({ id }) => id === storage.id);
       if (room?.total && length > room.free)
-        throw refuse("ENOSPC", "There is not enough room left on the device");
+        throw refuse("ENOSPC", "Not enough free space on the device");
       // It cannot be written over. The one that is there goes when the new one
       // is; a device that cannot rename has to be rid of it first.
       const old = (await find(path)) && (await own(path)).handle;
@@ -276,10 +270,22 @@ export function openMtpDevice(
     },
   });
 
+  const look = async (path: string): Promise<FileFacts | null> => {
+    const found = await find(path);
+    return found && (found.is === "file" ? fileFacts(found.entry) : FOLDER_FACTS);
+  };
+  const move = async (from: string, to: string) => {
+    if (await find(to)) throw refuse("EEXIST", to);
+    const { client, handle } = await own(from);
+    await renameTo(client, handle, nameOf(to));
+  };
+  // (The listings go with each change.)
+  const steps: Steps = { move, look, remove: removeOwn };
+
   const volume: FileVolume = {
     async stat(path) {
-      const found = await find(path);
-      if (found) return found.is === "file" ? fileFacts(found.entry) : FOLDER_FACTS;
+      const found = await look(path);
+      if (found) return found;
       // (How long it is by now, whoever writes to it is told.)
       return staged.has(path) ? { kind: "file", size: 0, modifiedAt: Date.now() } : null;
     },
@@ -367,27 +373,11 @@ export function openMtpDevice(
       const there = await find(to);
       if (there && !replace) throw refuse("EEXIST", to);
       if (there && there.is !== "file") throw refuse("EISDIR", to);
-      const old = there && (await own(to)).handle;
+      if (there) await own(to);
       if (await find(from)) {
-        const { client, handle } = await own(from);
-        // The one that is there stays until this one has its name.
-        if (old !== null) await renameTo(client, old, asideOf(nameOf(to)));
-        try {
-          await renameTo(client, handle, nameOf(to));
-        } catch (error) {
-          if (old !== null && !client.isOver)
-            await renameTo(client, old, nameOf(to)).catch(() => {});
-          throw error;
-        }
-        if (old !== null)
-          await client.remove(old).then(
-            () => {
-              forget(old);
-            },
-            (error: unknown) => {
-              console.warn("[yore-mounts] a file that was replaced stays:", String(error));
-            },
-          );
+        await own(from);
+        if (there) await replaceInSteps(steps, from, to, sayAside);
+        else await move(from, to);
       }
       // (One that is still here takes the other's place when it is sent.)
       else if (!staged.has(from)) throw refuse("ENOENT", from);
@@ -413,7 +403,7 @@ export function openMtpDevice(
       client.close();
       throw refuse(
         "EAGAIN",
-        "It shows no files yet. Unlock it, and allow this computer to see them. An Android phone asks what the cable is for: choose “File transfer”",
+        "Unlock the device. On a phone, choose “File transfer” or allow access",
       );
     },
     async close() {

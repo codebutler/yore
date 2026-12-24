@@ -1,12 +1,33 @@
 // File-management policy shared by desktop icons and every Filer view.
 import { boundFileSystem } from "../../sdk/system/files/internal/files-binding.ts";
 import { confirmDialog, type DialogParent } from "../../sdk/system/dialog.ts";
+import { errorText } from "../../sdk/std/errors.ts";
 import { notify } from "../../sdk/system/notify.ts";
 import { isInTrash } from "../../sdk/system/files/internal/trash-path.ts";
 import type { AppVfs } from "../../sdk/system/files/internal/vfs-instance.ts";
 
-function describe(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
+const AWAY = "The other computer isn’t responding. Try again when it is back.";
+const REFUSED = "You don’t have permission.";
+/** What the system's own errors say to a user. */
+const SYSTEM_ERRORS: ReadonlyMap<string, string> = new Map([
+  ["EHOSTUNREACH", AWAY],
+  ["ENETUNREACH", AWAY],
+  ["ETIMEDOUT", AWAY],
+  ["ENOTCONN", AWAY],
+  ["EACCES", REFUSED],
+  ["EPERM", REFUSED],
+  ["ENOSPC", "The disk is full. Make room, then try again."],
+  ["ENOENT", "It is no longer there."],
+  ["EROFS", "It is read-only."],
+  ["EIO", "It couldn’t be read or written. Try again."],
+  ["EEXIST", "Another item has this name."],
+]);
+
+/** What to say of a file operation that failed. An error with words of its own
+ *  keeps them ("EIO: i/o error, read" has none). */
+export function failureText(error: unknown): string {
+  const text = errorText(error);
+  return SYSTEM_ERRORS.get(/^(E[A-Z0-9]+): /.exec(text)?.[1] ?? "") ?? text;
 }
 
 export async function reportFileOperation<T>(
@@ -16,7 +37,7 @@ export async function reportFileOperation<T>(
   try {
     return await operation();
   } catch (error) {
-    notify(`${label}: ${describe(error)}`);
+    notify(`${label}: ${failureText(error)}`);
     throw error;
   }
 }
@@ -26,8 +47,8 @@ export async function renameFile(
   name: string,
   files: AppVfs = boundFileSystem(),
 ): Promise<void> {
-  if (!name.trim() || name === "." || name === ".." || name.includes("/") || name.includes("\0"))
-    throw new Error("Choose a name without slashes or null characters.");
+  if (name.includes("/") || name.includes("\0")) throw new Error("A name can’t contain “/”.");
+  if (!name.trim() || name === "." || name === "..") throw new Error("Choose another name.");
   // Collision protection is checked inside the Home storage transaction.
   await files.renameById(id, { name, overwrite: false });
 }
@@ -40,7 +61,7 @@ export function duplicateFile(path: string, files: AppVfs = boundFileSystem()): 
     .catch(() => {})
     .then(async () => {
       const entry = await files.stat(path);
-      if (!entry) throw new Error(`File no longer exists: ${path}`);
+      if (!entry) throw new Error(`“${path}” no longer exists.`);
       const parent = path.slice(0, path.lastIndexOf("/")) || "/";
       const basename = path.slice(path.lastIndexOf("/") + 1);
       const dot = entry.type === "folder" ? -1 : basename.lastIndexOf(".");
@@ -80,7 +101,7 @@ export async function confirmEmptyTrash(parent: DialogParent = null): Promise<vo
   if (!items.length) return;
   if (
     !(await confirmDialog(
-      `Permanently delete ${String(items.length)} item${items.length === 1 ? "" : "s"} from Trash? This can’t be undone.`,
+      `Delete ${String(items.length)} item${items.length === 1 ? "" : "s"} for good? This can’t be undone.`,
       { parent, title: "Empty Trash", okLabel: "Empty Trash" },
     ))
   )

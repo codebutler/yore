@@ -14,13 +14,14 @@ import {
   NativeSkiaGeometryChanged,
   type createNativeSkiaFromBindings,
   type NativeSkiaApp,
-  type NativeSkiaEvent,
   type NativeSkiaStatus,
   type NativeSkiaWindow,
 } from "../../../sdk/platform/native/skia/objects.ts";
 import type { SkiaSurface as Surface } from "../../../sdk/platform/renderer/skia-api.ts";
 import type { KeyStroke } from "./clients.ts";
 import type { LinuxClipboard } from "./clipboard.ts";
+import { createReader, type Readable } from "./reader.ts";
+import { createSeen, createShown } from "./seen.ts";
 import { turnMeterOf } from "./turn-meter.ts";
 import type { OutputDamage } from "../../../sdk/platform/renderer/output-damage.ts";
 import type { SkiaLayoutProvider } from "../../../sdk/platform/renderer/skia-renderer-core.ts";
@@ -31,6 +32,10 @@ import {
   type SkiaDesktopEnvironment,
 } from "../../../sdk/platform/renderer/skia-desktop-environment.ts";
 import {
+  skiaAccessibleAction,
+  skiaAccessibleDesktop,
+  skiaAccessibleDesktopRevision,
+  skiaAccessibleFrame,
   skiaDesktopBackgroundAt,
   skiaKeyboardIngress,
   skiaPointerCursorAt,
@@ -57,7 +62,10 @@ import { createAppearancePreferences } from "../../../sdk/system/appearance/inte
 import { DesktopInputRouter } from "../../../sdk/system/windows/internal/desktop-input-router.ts";
 import type { DesktopWindowSystem } from "../../../sdk/system/windows/internal/desktop-window-system.ts";
 import { createSurfaceInput } from "../surface-input.ts";
-import { bothInputs, isComposed, type RemoteInput } from "./remote-input.ts";
+import { windowSystem } from "../../../sdk/gui/internal/window-system.ts";
+import type { WidgetId } from "../../../sdk/platform/renderer/widget-id-contract.ts";
+import { createSentInput } from "./sent-input.ts";
+import { bothInputs, isComposed, type SentEvent, type VisitorInput } from "./remote-input.ts";
 import { assetService, type AssetReader } from "../macos-app/window.ts";
 import {
   createDisplayPeriod,
@@ -86,9 +94,16 @@ export interface LinuxSurfaceSession {
   /** What clients asked since the last turn. */
   pump(): void;
   /** Takes an event before anything else hears it: the lock screen's. */
-  take(event: NativeSkiaEvent): boolean;
+  take(event: SentEvent): boolean;
   /** Whether typed text is wanted with no field focused (the lock's). */
   typing(): boolean;
+  /** What a screen reader may be told of. */
+  readable(): Readable;
+  /** Whether what `root` shows gives a permission: no visitor answers it, and
+   *  no program. */
+  asksPermission(root: WidgetId): boolean;
+  /** A visitor takes that away: false when it is to hear their Escape. */
+  takeQuestionAway(root: WidgetId): boolean;
   /** What clients were told of the turn's input goes out. */
   flush(): void;
   /** Hands on a key or a press, `route` being the desktop's own handling. */
@@ -105,7 +120,7 @@ export interface LinuxSurfaceSession {
    *  keyboard. */
   write(text: string): void;
   /** Someone who uses the desktop from another computer. */
-  readonly visitor: Pick<RemoteInput, "here" | "events" | "end" | "active">;
+  readonly visitor: VisitorInput;
   /** The visitor moved the pointer there; it is one pointer. */
   placePointer(x: number, y: number): void;
   /** Hands files dragged over a program on to it. */
@@ -141,6 +156,17 @@ export interface LinuxSurfaceHost {
   /** Whether what is drawn is on the screens: not while they are off, or
    *  another session's. */
   isLit(): boolean;
+  /** Since when a picture is on them, by `performance.now()`: lit again they are
+   *  black until the first one. Null while none is. */
+  shownSince(): number | null;
+  /** Hears when that begins and ends. */
+  onShownChange(listener: () => void): () => void;
+  /** Whether anybody sees what is drawn: on the screens, or from elsewhere
+   *  (`watch`) while they are off. */
+  isSeen(): boolean;
+  /** Somebody looks at what is drawn who is not at the screens: with those off
+   *  the desktop and its programs draw on, until the answer is called. */
+  watch(): () => void;
   /** Resolves when what is drawn now is on the screens, or cannot be. */
   shown(): Promise<void>;
   /** Hears each frame once it is drawn, with its picture and what it changed
@@ -178,8 +204,13 @@ export interface LinuxSurfaceOptions {
     display: NativeSkiaWindow,
   ): SkiaWorkerSurfaces & { dispose(): void };
   startSession(host: LinuxSurfaceHost): Promise<LinuxSurfaceSession>;
-  /** Ends each turn, after the frame it drew if it drew one. */
-  turned?(): void;
+  /** Whether a frame can be drawn while no screen shows it. */
+  drawsInTheDark?(): boolean;
+  /** The screens are its own, not another desktop's. */
+  readonly ownScreens?: boolean;
+  /** Ends each turn, after the frame it drew if it drew one. `seen`: somebody sees
+   *  it, which nobody at the screens does before they have a picture. */
+  turned?(seen: boolean): void;
 }
 
 /** `YORE_FRAME_DEBUG=1`: each second something was shown, how many frames and
@@ -243,6 +274,11 @@ export async function presentLinuxSurface(options: LinuxSurfaceOptions): Promise
   const preferences = createAppearancePreferences(storageHost(), app.status());
   const scheme = () => (preferences.read().colorScheme === "dark" ? "dark" : "light");
   const workerSurfaces = options.workerSurfaces(app, peer);
+  const seen = createSeen({
+    inTheDark: () => options.drawsInTheDark?.() ?? false,
+    changed: wake.wake,
+  });
+  const onScreens = createShown({ ownScreens: options.ownScreens ?? false });
   // A frame the display refused is drawn again once it can take one.
   let unshown = false;
   const takeUnshown = () => {
@@ -298,7 +334,7 @@ export async function presentLinuxSurface(options: LinuxSurfaceOptions): Promise
       geometry: status.geometry,
       acquireFrame(geometry) {
         const now = peer.poll();
-        if (now.hidden || now.inFlight >= 2) {
+        if (!seen.canDraw(now)) {
           unshown = true;
           return null;
         }
@@ -316,7 +352,9 @@ export async function presentLinuxSurface(options: LinuxSurfaceOptions): Promise
           bufferAge: frame.bufferAge,
           present(damage) {
             try {
-              unshown = !frame.present(damage);
+              // In the dark it is only for those who hear of each frame. (A
+              // screen that is on again begins with a whole one.)
+              unshown = !frame.present(damage) && !seen.isInTheDark(now);
             } catch (error) {
               if (!(error instanceof NativeSkiaGeometryChanged)) throw error;
               unshown = true;
@@ -355,7 +393,7 @@ export async function presentLinuxSurface(options: LinuxSurfaceOptions): Promise
     onError: (error) => {
       console.error("[linux-desktop] dropped files:", error);
       notify(
-        `Could not take what was dropped: ${error instanceof Error ? error.message : String(error)}`,
+        `Couldn’t read what you dropped: ${error instanceof Error ? error.message : String(error)}`,
       );
     },
   });
@@ -381,6 +419,10 @@ export async function presentLinuxSurface(options: LinuxSurfaceOptions): Promise
         };
       },
       isLit: () => !status.hidden,
+      shownSince: () => onScreens.since(),
+      onShownChange: (listener) => onScreens.onChange(listener),
+      isSeen: () => seen.isSeen(status),
+      watch: () => seen.watch(),
       shown() {
         // Those on their way were drawn before now.
         const after = status.presentedFrame + status.inFlight;
@@ -455,6 +497,7 @@ export async function presentLinuxSurface(options: LinuxSurfaceOptions): Promise
         },
         wheel: (sample, admission) => router.wheel(sample, admission),
         key: (sample, admission) => router.key(sample, admission),
+        admitsText: () => router.admitsText(),
         cancelPointer: (id) => {
           router.cancelPointer(id);
         },
@@ -489,8 +532,33 @@ export async function presentLinuxSurface(options: LinuxSurfaceOptions): Promise
         }
       },
     });
+    const reader = createReader({
+      desktop: {
+        roots: (may) => skiaAccessibleDesktop(host, may),
+        revision: (may) => skiaAccessibleDesktopRevision(host, may),
+        frame: (root, widget) => skiaAccessibleFrame(host, root, widget),
+        action(root, widget, action) {
+          skiaAccessibleAction(host, root, widget, action);
+        },
+      },
+      editor: host.renderer,
+      window: peer,
+      readable: () => running.readable(),
+    });
+    releases.push(() => {
+      reader.dispose();
+    });
+    const reaches = createSentInput({
+      rootAt: (x, y) => router.rootAt(x, y),
+      keyboardRoot() {
+        const lead = running.windows.inputLead();
+        return lead && windowSystem(running.windows.inputWindow(lead)).frameId();
+      },
+      asks: (root) => running.asksPermission(root),
+      takeAway: (root) => running.takeQuestionAway(root),
+    });
     /** `sign` is what a visitor's key types on their keyboard. */
-    const dispatch = (event: NativeSkiaEvent, sign = "") => {
+    const dispatch = (event: SentEvent, sign = "") => {
       const value = (index: number) =>
         requiredValue(event.values[index], `native event slot ${String(index)}`);
       const kind = value(0);
@@ -500,7 +568,8 @@ export async function presentLinuxSurface(options: LinuxSurfaceOptions): Promise
         pointer.known = true;
         pointer.stale = true;
       }
-      if (running.take(event)) return;
+      if (reader.isLate(event) || running.take(event)) return;
+      if (reader.take(event)) return;
       const route = () => {
         input.dispatch(event);
       };
@@ -552,6 +621,7 @@ export async function presentLinuxSurface(options: LinuxSurfaceOptions): Promise
       preferences.updateOs(app.status());
       const changed = next.revision !== status.revision;
       status = next;
+      onScreens.look(status);
       if (changed) {
         busy = true;
         // The picture starts over, at the same size too: the seat came back,
@@ -573,11 +643,13 @@ export async function presentLinuxSurface(options: LinuxSurfaceOptions): Promise
         editing !== null || running.typing(),
         editing?.textEntry,
       );
+      reader.begin();
       for (const { from, event } of bothInputs(app.events(), running.visitor)) {
         busy = true;
         if (from === "visitor") {
           // What fails is their visit, not the desktop.
           try {
+            if (!reaches(event)) continue;
             if (event && isComposed(event) && !host.renderer.editingTarget())
               running.write(event.text);
             else if (event) {
@@ -608,6 +680,8 @@ export async function presentLinuxSurface(options: LinuxSurfaceOptions): Promise
           continue;
         }
         const [kind = 0] = event.values;
+        // Its last frame was shown: this turn draws the next.
+        if (kind === 42) continue;
         if (kind >= MOTION && kind <= WHEEL) pointer.visitor = false;
         dispatch(event);
       }
@@ -619,8 +693,8 @@ export async function presentLinuxSurface(options: LinuxSurfaceOptions): Promise
       if (busy) running.flush();
       parts?.mark("input");
       const before = performance.now();
-      // With the screens another session's, or off, it waits for them.
-      if (!status.hidden && status.inFlight < 2 && takeUnshown()) host.drawNow();
+      // With the screens another session's, or off and nobody looking, it waits.
+      if (seen.canDraw(status) && takeUnshown()) host.drawNow();
       parts?.mark("drawing");
       advance();
       parts?.mark("the desktop's own work");
@@ -649,15 +723,18 @@ export async function presentLinuxSurface(options: LinuxSurfaceOptions): Promise
         );
       }
       parts?.mark("the pointer's picture");
+      reader.update(focused);
       // Answers written this turn go out before the loop sleeps.
       running.pump();
       parts?.mark("programs");
-      options.turned?.();
+      options.turned?.(status.hidden ? seen.isSeen(status) : onScreens.since() !== null);
       parts?.mark("the desktop's own work");
       parts?.end();
       const now = performance.now();
       const nextDueMs = scheduler.nextDue();
-      busy ||= nextDueMs === 0 || (unshown && !status.hidden);
+      busy ||=
+        nextDueMs === 0 ||
+        (unshown && (seen.isInTheDark(status) || (!status.hidden && !status.unseen)));
       if (busy) {
         due = nextTurnDue({ busy, due, now, periodMs: period(), nextDueMs });
         const delay = Math.max(0, due - now);

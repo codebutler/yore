@@ -101,7 +101,7 @@ export function linuxAppInstaller(options: {
       const name = programName(app.id);
       const at = files(name, app.label);
       if (options.taken(name) && !(await read(name)))
-        throw new Error(`Another program is called ${name} here. Give the app another name.`);
+        throw new Error(`The name ${name} is taken by another program. Choose another name.`);
       await put(at.libraries, JSON.stringify(app.libraries));
       await put(at.program, SHEBANG + app.body, 0o755);
       const scripted = Object.keys(app.dictionary ?? {}).length > 0;

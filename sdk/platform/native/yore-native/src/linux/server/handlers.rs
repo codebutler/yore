@@ -460,7 +460,8 @@ impl XdgShellHandler for State {
     fn grab(&mut self, surface: PopupSurface, _seat: WlSeat, serial: Serial) {
         if let Some(id) = self.id_of(surface.wl_surface()) {
             let client = self.client_of(surface.wl_surface());
-            if !self.answers_input(serial, surface.wl_surface())
+            if self.shut
+                || !self.answers_input(serial, surface.wl_surface())
                 || !(self.has_panel(client) || self.is_active_client(client))
             {
                 surface.send_popup_done();
@@ -689,10 +690,10 @@ impl FractionalScaleHandler for State {
 impl SecurityContextHandler for State {
     /// A sandbox (Flatpak, or Yore's own) made a socket for its program.
     fn context_created(&mut self, source: SecurityContextListenerSource, of: SecurityContext) {
-        let kept = match of.sandbox_engine.as_deref() {
-            Some(apart::ENGINE) => Kept::Apart(of.app_id.unwrap_or_default().into()),
-            _ => Kept::Sandboxed,
-        };
+        let ours = of.sandbox_engine.as_deref().and_then(apart::pastes_with);
+        let kept = ours.map_or(Kept::Sandboxed, |with| {
+            Kept::Apart(of.app_id.unwrap_or_default().into(), with)
+        });
         let source = Contained::new(source, "a sandbox's socket", false);
         let listening = self.handle.insert_source(source, move |stream, (), state| {
             if let Err(error) = state.admit(stream, kept.clone()) {

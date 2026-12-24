@@ -84,11 +84,15 @@ interface Held {
   mount: FuseMount | null;
   /** Connecting: whoever asks meanwhile waits for the same. */
   under: Promise<string> | null;
+  /** Going away: whoever connects to it meanwhile waits for the end of that. */
+  leaving: Promise<void> | null;
 }
 
 /** How long the files that programs had open in a folder that goes have to be
  *  sent. (One that is not is kept: see staged.ts.) */
 const FINISH_MS = 15_000;
+/** How long a server or a device has to let us go. */
+const CLOSE_MS = 2000;
 
 /** A name for a folder here, whatever the server's is. */
 const folderName = (label: string) =>
@@ -103,7 +107,7 @@ export function createServers(options: ServersOptions): FileServersService & {
   const held = new Map<string, Held>();
   const addressOf = (typed: string): ServerAddress => {
     const address = parseServerAddress(typed);
-    if (!address) throw new YoreError(`“${typed}” is no server's address`, "EINVAL");
+    if (!address) throw new YoreError(`“${typed}” is not a server address`, "EINVAL");
     return address;
   };
 
@@ -116,7 +120,7 @@ export function createServers(options: ServersOptions): FileServersService & {
     if (!user) return asked;
     const password = await options.passwords.find(address, user);
     if (password === null && !options.protocols[address.kind].hasKeys)
-      throw new YoreError(`The password of ${user} is needed`, "EACCES");
+      throw new YoreError(`Enter the password for ${user}`, "EACCES");
     return { user, password: password ?? "", trust: asked?.trust ?? "" };
   };
 
@@ -128,20 +132,59 @@ export function createServers(options: ServersOptions): FileServersService & {
     }
   };
 
-  /** Takes the folder away, and what stands behind it. */
-  const drop = async (id: string, each: Held, force: boolean) => {
-    await each.mount?.unmount(force);
-    if (held.get(id) === each) held.delete(id);
-    options.changed();
-    if (each.path)
+  /** Resolves when `remote` is closed, or does not answer to that. */
+  const closed = async (remote: RemoteFolder) => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<void>((done) => {
+      timer = setTimeout(done, CLOSE_MS);
+    });
+    await Promise.race([remote.close().catch(() => {}), late]);
+    clearTimeout(timer);
+  };
+
+  const leave = async (id: string, each: Held, force: boolean) => {
+    const { mount, path } = each;
+    await mount?.unmount(force);
+    if (path)
       try {
-        rmdirSync(each.path);
+        rmdirSync(path);
       } catch {
         // It is empty, or was never made.
       }
-    // What was open in it is closed only now that nobody can write to it.
-    await each.mount?.finish(FINISH_MS);
-    void each.remote?.close().catch(() => {});
+    each.mount = null;
+    each.path = null;
+    if (mount) {
+      each.state = "closing";
+      options.changed();
+      // What was open in it is closed only now that nobody can write to it.
+      await mount.finish(FINISH_MS);
+    }
+    // A device takes no second session: whoever wants it again waits for this.
+    if (each.remote) await closed(each.remote);
+    if (held.get(id) === each) held.delete(id);
+    options.changed();
+  };
+
+  /** Takes the folder away, and what stands behind it. */
+  const drop = async (id: string, each: Held, force: boolean): Promise<void> => {
+    if (each.leaving)
+      try {
+        await each.leaving;
+        return;
+      } catch (error) {
+        if (!force) throw error;
+      }
+    each.leaving = leave(id, each, force);
+    try {
+      await each.leaving;
+    } finally {
+      each.leaving = null;
+    }
+  };
+
+  /** Resolves when `id` is not just going away. */
+  const gone = async (id: string) => {
+    await held.get(id)?.leaving?.catch(() => {});
   };
 
   /** Makes it a folder here. */
@@ -156,6 +199,7 @@ export function createServers(options: ServersOptions): FileServersService & {
         ...host,
         ...(remote.limits && { limits: remote.limits }),
         there(isThere) {
+          if (each.state === "closing") return;
           each.state = isThere ? "on" : "lost";
           options.changed();
         },
@@ -206,6 +250,7 @@ export function createServers(options: ServersOptions): FileServersService & {
       remote: null,
       mount: null,
       under: null,
+      leaving: null,
     };
     held.set(id, each);
     options.changed();
@@ -261,6 +306,7 @@ export function createServers(options: ServersOptions): FileServersService & {
     async connect(typed, login) {
       const device = plugged.find(({ id }) => id === typed);
       if (device) {
+        await gone(typed);
         const had = held.get(typed);
         if (had) return had.under ?? had.path ?? "";
         return connecting(typed, { label: device.name, what: "device", user: "" }, (each) =>
@@ -271,11 +317,14 @@ export function createServers(options: ServersOptions): FileServersService & {
       if (!address.folder && !options.protocols[address.kind].hasTop)
         throw new YoreError("Choose one of the server's folders", "EINVAL");
       const id = writeServerAddress(address);
-      const there = held.get(id);
-      if (there?.under) return there.under;
-      // One that is there stays, also while its server does not answer.
-      if (there?.path && !login) return there.path;
-      if (there) await drop(id, there, there.state === "lost");
+      await gone(id);
+      // Somebody else may have connected to it while it went away.
+      for (let there = held.get(id); there; there = held.get(id)) {
+        if (there.under) return there.under;
+        // One that is there stays, also while its server does not answer.
+        if (there.path && !login) return there.path;
+        await drop(id, there, there.state === "lost");
+      }
       return connecting(
         id,
         { label: serverLabel(address), what: "server", user: login?.user ?? "" },
@@ -290,7 +339,10 @@ export function createServers(options: ServersOptions): FileServersService & {
         await drop(id, each, each.state === "lost");
       } catch (error) {
         if ((error as { code?: string }).code !== "EBUSY") throw error;
-        throw new YoreError(`“${each.label}” is in use by a program.`, "EBUSY");
+        throw new YoreError(
+          `“${each.label}” is in use. Close the programs that use it, then try again.`,
+          "EBUSY",
+        );
       }
     },
     async forget(id) {

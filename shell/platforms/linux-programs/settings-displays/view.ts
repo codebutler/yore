@@ -27,6 +27,7 @@ import { note } from "../panel-parts.ts";
 import { arrangement } from "./arrangement.ts";
 import { askToKeep } from "./keep-question.ts";
 import { monitorTrial } from "./monitor-trial.ts";
+import { screenReaderSwitch } from "./screen-reader-switch.ts";
 
 const ROTATIONS: Readonly<Record<MonitorRotation, string>> = {
   0: "None",
@@ -151,7 +152,6 @@ function displaysView(cx: ViewCx): { root: Window } {
   const scale = new Select()
     .w(118)
     .ariaLabel("Scale")
-    .tooltip("Ctrl+Alt with + or - changes it for the display under the pointer")
     .bindEnabled(usable)
     .bindEntries(
       computed(() => {
@@ -235,10 +235,11 @@ function displaysView(cx: ViewCx): { root: Window } {
           .child(pair(row("Resolution", mode).grow(), row("Refresh", rate, 58)))
           .child(pair(row("Scale", scale).grow(), row("Rotation", rotation, 58)))
           .child(
-            note("This computer's graphics cannot turn the picture.").bindVisible(
+            note("This display can’t be rotated.").bindVisible(
               computed(() => current.get()?.cannotTurn === true),
             ),
-          ),
+          )
+          .child(screenReaderSwitch(cx.window)),
       ),
   };
 }

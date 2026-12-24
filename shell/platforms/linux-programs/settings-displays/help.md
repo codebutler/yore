@@ -19,7 +19,10 @@ For each display:
 - **Rotation**: for a display that stands on its side. A panel that is built in
   that way is turned by itself.
 
-A change made here asks to be kept. If you do not answer within 15 seconds
+**Read the screen aloud** starts Orca, the screen reader, and installs it first
+where it is missing. Super+Alt+S does the same from anywhere, at the lock too.
+
+A change of a display asks to be kept. If you do not answer within 15 seconds
 (because you cannot see the question, say) it goes back to what it was, also if
 the computer is turned off meanwhile. Each display's settings are remembered for
 the next time it is connected.

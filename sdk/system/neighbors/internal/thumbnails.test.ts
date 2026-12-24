@@ -10,6 +10,7 @@ import type { CanvasPixels } from "../../../platform/renderer/canvas-values-cont
 import {
   bindThumbnailEngine,
   DrawingOverrun,
+  NoRoomToDraw,
   type ThumbnailSource,
 } from "../../../platform/thumbnails.ts";
 import { bytesToBase64 } from "../../../std/internal/base64.ts";
@@ -41,17 +42,17 @@ const answered: Json[] = [];
 /** Hears the host's answers in place of the client. */
 let hearsAnswer: ((answer: Json) => void) | null = null;
 
-/** Whom each request was sent to: only their answer counts. */
-const sentTo = new Map<unknown, string>();
+/** Which connection each request went to, where its answer comes from. */
+const askedOf = new Map<unknown, unknown>();
 
 const actions = {
-  sendReq(payload: Json, target: string) {
+  sendReq(payload: Json, to: unknown) {
     const request = JSON.parse(JSON.stringify(payload)) as Json;
+    askedOf.set(request["reqId"], to);
     if (request["kind"] === "thumbnail") asked.push(String(request["path"]));
-    sentTo.set(request["reqId"], target);
     const answer = instead?.(request);
     if (answer === undefined) hostHears(request, "me-1");
-    else if (answer) clientHears({ v: 2, reqId: request["reqId"], ...answer }, target);
+    else if (answer) clientHears({ v: 2, reqId: request["reqId"], ...answer }, String(to));
     return Promise.resolve();
   },
   recvReq: (fn: Hear) => (hostHears = fn),
@@ -59,7 +60,7 @@ const actions = {
     const answer = JSON.parse(JSON.stringify(payload)) as Json;
     answered.push(answer);
     if (hearsAnswer) hearsAnswer(answer);
-    else clientHears(answer, sentTo.get(answer["reqId"]) ?? "");
+    else clientHears(answer, String(askedOf.get(answer["reqId"])));
     return Promise.resolve();
   },
   recvResp: (fn: Hear) => (clientHears = fn),
@@ -73,7 +74,7 @@ await mock.module("./lobby.ts", () => ({
     ...others.map(([peerId, pubkey]) => ({ hostname: pubkey, pubkey, peerId })),
   ],
   findPeerByPubkey: () => peer,
-  findByPeerId: (id: string) => (id === peer ? { pubkey: BOB, hostname: "Bob", peerId: id } : null),
+  findByPeerId: (id: string) => (id === peer ? { hostname: "Bob", pubkey: BOB, peerId: id } : null),
   provenKey: (id: string) => new Map(others).get(id) ?? null,
   whenSettled: () => Promise.resolve(true),
   onPeerLeave: (fn: (peer: string) => void) => {
@@ -249,6 +250,15 @@ test("a computer that is only known shares nothing, whatever is set", async () =
     host.start();
   }
   expect(await client.thumbnail(BOB, "/Shared/known.png", ask)).not.toBeNull();
+  // One whose user has gone, while it is still there.
+  client.evictForPubkey(BOB);
+  host.withhold();
+  try {
+    expect(await failure(client.thumbnail(BOB, "/Shared/known.png", ask))).toBe("EOFFLINE");
+  } finally {
+    host.stop();
+    host.start();
+  }
 });
 
 test("notes have one, an alias, a folder and a missing file have none", async () => {
@@ -651,6 +661,26 @@ test("a neighbor whose file took too long waits, and nobody else does", async ()
     expect(answers.get("slow2")).toMatchObject({ error: "EBUSY" });
     expect(answers.get("fine1")).toMatchObject({ ok: true, data: { type: JPEG } });
   } finally {
+    hearsAnswer = null;
+  }
+});
+
+test("a neighbor waits too when memory was short, and their file is drawn later", async () => {
+  await put("/Shared/large1", image());
+  others = [["m", "Mia"]];
+  const answers: Json[] = [];
+  hearsAnswer = (answer) => answers.push(answer);
+  try {
+    drawing = () => Promise.reject(new NoRoomToDraw());
+    askAs("m", "large1");
+    await until(() => answers.length === 1);
+    // Not "it has none", which would be remembered.
+    expect(answers[0]).toMatchObject({ ok: false, error: "EIO" });
+    askAs("m", "large1");
+    await until(() => answers.length === 2);
+    expect(answers[1]).toMatchObject({ ok: false, error: "EBUSY" });
+  } finally {
+    drawing = null;
     hearsAnswer = null;
   }
 });

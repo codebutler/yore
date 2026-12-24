@@ -15,7 +15,7 @@ import {
 } from "../../sdk/gui/toolkit.ts";
 import { onCleanup } from "../../sdk/gui/view.ts";
 import { customDialog } from "../../sdk/system/dialog.ts";
-import { type FolderSharing, SHORTEST_PASSWORD } from "../../sdk/system/folder-sharing.ts";
+import { type FolderSharing } from "../../sdk/system/folder-sharing.ts";
 
 const hint = (text = "") => new Text(text).size(13).lineHeight(1.35).foreground(fg(0.6));
 
@@ -27,27 +27,23 @@ async function askAccount(sharing: FolderSharing, signalled: AbortSignal): Promi
   for (;;) {
     const name = new Input().placeholder("Name").value(user).wFull();
     const password = new Input().type("password").placeholder("Password").wFull();
-    const show = new Checkbox("Show the password").onChange((on) => {
+    const show = new Checkbox("Show password").onChange((on) => {
       password.type(on ? "text" : "password");
     });
     const body = new Box()
       .flexCol()
       .gap(6)
       .w(320)
-      .child(new Text("Other computers say this name and password to reach the shared folders."))
       .child(new Text("Name").style("caption"))
       .child(name)
       .child(new Text("Password").style("caption"))
       .child(password)
-      .child(show)
-      .child(
-        hint(`${String(SHORTEST_PASSWORD)} letters or more, and not the one you log in with.`),
-      );
+      .child(show);
     if (refused) body.child(new Text(refused).foreground(dangerColor()));
     const dialog = customDialog({
-      title: "Name and Password",
+      title: "Sharing Name and Password",
       body,
-      okLabel: "OK",
+      okLabel: "Save",
       cancelLabel: "Cancel",
       initialFocus: user ? password : name,
       signal: signalled,
@@ -115,7 +111,12 @@ export function networkFolders(sharing: FolderSharing, computerName: () => strin
               .bindEnabled(computed(() => asked.get()[which] === undefined))
               .onChange((on) => void turn(which, on)),
           )
-          .child(hint().bindText(computed(says)).padL(22)),
+          .child(
+            hint()
+              .bindText(computed(says))
+              .bindVisible(computed(() => says() !== ""))
+              .padL(22),
+          ),
       );
     return end ? box.child(end) : box;
   };
@@ -133,20 +134,14 @@ export function networkFolders(sharing: FolderSharing, computerName: () => strin
         "network",
         () => {
           const { network, user, connected } = state.get();
-          if (!network) return "Windows, Mac and Linux, with a name and a password.";
+          if (!network) return "";
           const who = connected.length ? ` Connected: ${connected.join(", ")}.` : "";
-          return `As “${computerName()}”, for who says “${user ?? ""}” and the password.${who}`;
+          return `Computer: ${computerName()}. Name: ${user ?? ""}.${who}`;
         },
         new Button("Password…").flexNone().onClick(() => void askAccount(sharing, closed.signal)),
       ),
     )
-    .child(
-      row("Machines on this computer", "machines", () =>
-        state.get().machines
-          ? "Without a password. Old Windows finds it in its network; old Macs see it in the Chooser, only while one of them runs in Machines."
-          : "The ones Machines runs, old Windows and old Macs too, without a password.",
-      ),
-    )
+    .child(row("Machines on this computer", "machines", () => "No password needed."))
     .child(
       new Text()
         .size(13)
@@ -163,7 +158,6 @@ export function networkFolders(sharing: FolderSharing, computerName: () => strin
         .m(0)
         .flexNone()
         .size(13)
-        .tooltip("Also for other computers and machines, not only for you")
         .bindChecked(computed(() => state.get().change.includes(folder)))
         .onChange((on) => {
           sharing.setChange(folder, on);

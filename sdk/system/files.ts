@@ -518,7 +518,8 @@ export async function patch<R extends FileRecord>(
 /** How `move` and `rename` move an item. */
 export interface MoveOptions {
   /** Replace the item at the new path, if there is one (for good: it does not
-   *  go to the Trash). Without it the move aborts with `EEXIST`. */
+   *  go to the Trash). Without it the move aborts with `EEXIST`. A folder that
+   *  holds something is never replaced: the move aborts with `ENOTEMPTY`. */
   overwrite?: boolean;
   /** Where the files are the computer's own and the new path is on another
    *  drive, copy the item there, and then remove it here. Without it the move
@@ -530,8 +531,9 @@ export interface MoveOptions {
  * Renames (or moves, within one volume) the item at srcPath to dstPath; returns it.
  *
  * It keeps its id, so editors holding it follow. Aborts with `EEXIST` when
- * dstPath is another item (see `MoveOptions`), and with `EXDEV` across
- * volumes (copy, then remove).
+ * dstPath is another item (with `overwrite` it is replaced, a folder only while
+ * it is empty: `ENOTEMPTY`), and with `EXDEV` across volumes (copy, then
+ * remove).
  */
 export async function rename(
   srcPath: string,
@@ -567,7 +569,8 @@ export async function copy(srcPath: string, dstPath: string): Promise<FileEntry>
  * Moves the item at srcPath to dstPath within one volume; returns it.
  *
  * Same as rename. It keeps its id and its version history. An item that is
- * already at dstPath is never replaced unless `overwrite` says so.
+ * already at dstPath is never replaced unless `overwrite` says so, and a
+ * folder only while it is empty (`ENOTEMPTY`).
  *
  * @example
  * ```wren
@@ -760,8 +763,8 @@ export async function readURL(path: string) {
 /**
  * Deletes the item at path for good, with its version history. Moving it to the Trash is kinder: `moveToTrash`.
  */
-export async function remove(path: string) {
-  return fileOperation("remove")(path);
+export async function remove(path: string, item?: ItemOptions) {
+  return fileOperation("remove")(path, item);
 }
 
 /**
@@ -808,8 +811,20 @@ export interface RenameOptions {
   name?: string;
   parentId?: string | null;
   /** Replace the item that has the new name, if there is one (for good).
-   *  Without it the rename aborts with `EEXIST`. */
+   *  Without it the rename aborts with `EEXIST`. A folder that holds something
+   *  is never replaced: the rename aborts with `ENOTEMPTY`. */
   overwrite?: boolean;
+  /** Where the files are the computer's own and the new folder is on another
+   *  drive, copy the item there, and then remove it here. Without it the rename
+   *  aborts with `EXDEV`. */
+  acrossVolumes?: boolean;
+}
+
+/** Which item an operation on a path is for. */
+export interface ItemOptions {
+  /** The id of the item that has to be at the path. Another one that is there
+   *  by now is left alone, and the operation aborts with `EBUSY`. */
+  id?: string;
 }
 
 /** Deletes the entry with id for good. Nothing happens if it is already gone. */
@@ -822,7 +837,8 @@ export async function removeById(id: string) {
 /**
  * Renames the entry with id, or moves it into the folder with parentId; returns it.
  *
- * Aborts with `EEXIST` when another item there has that name.
+ * Aborts with `EEXIST` when another item there has that name; with `overwrite`
+ * it is replaced, a folder only while it is empty (`ENOTEMPTY`).
  *
  * @example
  * ```wren
@@ -833,9 +849,9 @@ export async function removeById(id: string) {
  */
 export async function renameById(
   id: string,
-  { name, parentId, overwrite }: RenameOptions = {},
+  { name, parentId, overwrite, acrossVolumes }: RenameOptions = {},
 ): Promise<FileEntry> {
-  return fileOperation("renameById")(id, { name, parentId, overwrite });
+  return fileOperation("renameById")(id, { name, parentId, overwrite, acrossVolumes });
 }
 
 /** The saved versions of the file with id, newest first (see `listVersions`). */
@@ -1030,6 +1046,7 @@ export type FolderName =
   | "home"
   | "documents"
   | "desktop"
+  | "downloads"
   | "music"
   | "movies"
   | "pictures"
@@ -1170,8 +1187,8 @@ export async function uniqueName(parent: string, base: string): Promise<string> 
  * await restoreFromTrash(inTrash); // back where it was
  * ```
  */
-export async function moveToTrash(path: string): Promise<string> {
-  return fileOperation("moveToTrash")(path);
+export async function moveToTrash(path: string, item?: ItemOptions): Promise<string> {
+  return fileOperation("moveToTrash")(path, undefined, item);
 }
 
 /** Moves an item out of the Trash to where it was (beside it, if that name is taken); returns its path. */

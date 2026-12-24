@@ -171,7 +171,7 @@ export function buildRegistryTab(win: Window): Box {
 
   function renderDetail() {
     const sel = selection.get();
-    if (!sel) return new EmptyState("Select a key to view its value.");
+    if (!sel) return new EmptyState("No key selected");
     if (sel.kind === "branch") return renderBranchDetail(sel.path);
     return renderLeafDetail(sel.key);
   }
@@ -260,9 +260,9 @@ export function buildRegistryTab(win: Window): Box {
             try {
               setItem(key, ta.getValue());
             } catch (err) {
-              await alertDialog(`Failed to save: ${(err as Error).message}`, {
+              await alertDialog(`Couldn’t save: ${(err as Error).message}`, {
                 parent: win,
-                title: "Error",
+                title: "Registry",
               });
               return;
             }
@@ -314,23 +314,25 @@ export function buildRegistryTab(win: Window): Box {
   async function onNewKey(): Promise<void> {
     const trimmed = await promptDialog("New key (full path):", {
       parent: win,
-      title: "New key",
+      title: "New Key",
       okLabel: "Create",
     });
     if (!trimmed) return;
     if (
       getItem(trimmed) != null &&
-      !(await confirmDialog(`Key "${trimmed}" already exists. Overwrite with empty value?`, {
+      !(await confirmDialog(`Replace “${trimmed}” with an empty key?`, {
         parent: win,
+        title: "Replace Key",
+        okLabel: "Replace",
       }))
     )
       return;
     try {
       setItem(trimmed, "");
     } catch (err) {
-      await alertDialog(`Failed to create key: ${(err as Error).message}`, {
+      await alertDialog(`Couldn’t create the key: ${(err as Error).message}`, {
         parent: win,
-        title: "Error",
+        title: "Registry",
       });
       return;
     }
@@ -346,7 +348,7 @@ export function buildRegistryTab(win: Window): Box {
     if (
       !(await confirmDialog(`Delete key "${sel.key}"? This cannot be undone.`, {
         parent: win,
-        title: "Delete key",
+        title: "Delete Key",
         okLabel: "Delete",
       }))
     )
@@ -354,9 +356,9 @@ export function buildRegistryTab(win: Window): Box {
     try {
       removeItem(sel.key);
     } catch (err) {
-      await alertDialog(`Failed to delete: ${(err as Error).message}`, {
+      await alertDialog(`Couldn’t delete the key: ${(err as Error).message}`, {
         parent: win,
-        title: "Error",
+        title: "Registry",
       });
       return;
     }

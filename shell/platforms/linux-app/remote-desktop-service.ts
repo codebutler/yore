@@ -5,7 +5,13 @@ import { linuxRemoteDesktop } from "../../../sdk/platform/native/linux/remote-de
 import { errorText } from "../../../sdk/std/errors.ts";
 import { notify } from "../../../sdk/system/notify.ts";
 import type { RemoteDesktopAvailability } from "../../../sdk/system/remote-desktop.ts";
-import { access, enabled, maxViewers } from "../../../sdk/system/remote-desktop/internal/config.ts";
+import {
+  access,
+  clipboardSync,
+  enabled,
+  maxViewers,
+  parseClipboardMode,
+} from "../../../sdk/system/remote-desktop/internal/config.ts";
 import {
   setRemoteDesktopHostWorkerTransport,
   setRemoteDesktopWorkerTransport,
@@ -25,6 +31,7 @@ export function followRemoteDesktop(connection: () => Promise<DBusConnection>): 
     if (!state) return;
     enabled.set(state.enabled);
     maxViewers.set(state.maxViewers);
+    clipboardSync.set(parseClipboardMode(state.clipboard));
     access.state.set({ trusted: state.trusted, blocked: state.blocked });
   };
   const unhear = service.subscribe(show);
@@ -34,7 +41,7 @@ export function followRemoteDesktop(connection: () => Promise<DBusConnection>): 
       .then((yes) => {
         if (yes) return;
         show();
-        notify("It stays as it is while somebody uses this desktop from afar.", {
+        notify("You can't change this during a remote session. Disconnect first.", {
           title: "Remote Desktop",
         });
       })
@@ -62,8 +69,11 @@ export function followRemoteDesktop(connection: () => Promise<DBusConnection>): 
         return change(service.setMaxViewers(count));
       },
       forgetPeer: (pubkey) => change(service.forget(pubkey)),
+      setClipboardSync(mode) {
+        clipboardSync.set(mode);
+        return change(service.setClipboard(mode));
+      },
       // It has none of these (`canOffer("remote-desktop-extras")`).
-      setClipboardSync: () => false,
       setAllowResize: () => false,
       setAudioEnabled: () => false,
       setAllowPointerLock: () => false,

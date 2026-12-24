@@ -30,6 +30,7 @@ import { Color } from "../../../std/color.ts";
 import { YoreError } from "../../../std/errors.ts";
 import type { Program } from "../../../system/program/internal/program.ts";
 import { checkProgramMay } from "../../../system/scripting/internal/permissions.ts";
+import { mustBeTurnedOnByUser } from "../../../system/sharing/internal/letting-in.ts";
 import { parseConflictName } from "./conflicts.ts";
 import { serializeEvent } from "./calendars.ts";
 import type { CalendarCore, CoreFolder } from "./core.ts";
@@ -47,6 +48,7 @@ import { meetingPhase, newPassword, roomNameFor, type BuzzMeeting } from "./meet
 import type { CalendarEventRecord } from "./store.ts";
 import { addDays, startOfDay, toDateInput, toTimeInput } from "./date.ts";
 import { agenda, monthWeeks, timeline } from "./views.ts";
+import { dateTimeText, timeText } from "../../../system/time-format.ts";
 
 /** Which events the views show: the calendars not hidden, the categories shown. */
 export interface CalendarFilter {
@@ -68,16 +70,12 @@ export function bookFor(core: CalendarCore, signal?: AbortSignal, program?: Prog
   return makeBook(core, signal, program);
 }
 
-function clock(ms: number): string {
-  return new Date(ms).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
-}
-
 function infoOf(
   folder: CoreFolder,
   published: { path: string; shared: boolean } | null,
 ): CalendarInfo {
   const sub = folder.subscription;
-  const asOf = sub ? new Date(sub.fetchedAt).toLocaleString() : "";
+  const asOf = sub ? dateTimeText(sub.fetchedAt) : "";
   const kind: CalendarInfo["kind"] =
     folder.id === "mine"
       ? "mine"
@@ -220,12 +218,12 @@ export class CalendarBook {
       readOnly,
       readOnlyNote:
         readOnly && sub
-          ? `${home.name} · subscribed from ${sub.host} · as of ${new Date(sub.fetchedAt).toLocaleString()}`
+          ? `${home.name} · subscribed from ${sub.host} · as of ${dateTimeText(sub.fetchedAt)}`
           : "",
       organizer: attendeeCopy ? `Organized by ${event.organizerName || "(unknown)"}` : "",
       conflict: !!event?.conflict,
       recurring: !!event?.recur,
-      hasRoom: !!event?.meeting,
+      hasRoom: !!event?.meeting?.password,
       roomLabel: event && meetingPhase(event, now) === "over" ? "Minutes" : "Join Room",
       calendars: folders
         .filter((f) => !f.pending && (readOnly || !f.subscription))
@@ -285,7 +283,7 @@ export class CalendarBook {
     if (latest && destination !== (latest.calendarId || "mine")) {
       if (latest.conflict)
         return {
-          problem: "Choose an event version before moving it to another calendar.",
+          problem: "Choose a version of this event first.",
           confirm: null,
           propose: false,
         };
@@ -302,7 +300,7 @@ export class CalendarBook {
         const target = folders.find((f) => f.id === destination)?.name || "My Calendar";
         return {
           problem: null,
-          confirm: `Move “${latest.title || "(untitled)"}” to ${target}? It will disappear from ${source} for everyone.`,
+          confirm: `Move “${latest.title || "(untitled)"}” to ${target}? It leaves ${source} for everyone.`,
           propose: false,
         };
       }
@@ -354,13 +352,13 @@ export class CalendarBook {
     if (wantsRoom) {
       const id = parent?.id || core.newId();
       data.id = id;
-      data.meeting =
-        parent?.meeting ??
-        ({
-          kind: "buzz-room",
-          room: roomNameFor(id),
-          password: newPassword(core.randomBytes(16)),
-        } satisfies BuzzMeeting);
+      data.meeting = parent?.meeting?.password
+        ? parent.meeting
+        : ({
+            kind: "buzz-room",
+            room: roomNameFor(id),
+            password: newPassword(core.randomBytes(16)),
+          } satisfies BuzzMeeting);
     } else data.meeting = null;
     const saved = parent
       ? await core.update(parent.id, data)
@@ -444,9 +442,9 @@ export class CalendarBook {
       out.push({
         path: version.path,
         title: version.event.title || "(untitled)",
-        when: new Date(version.event.dtStart).toLocaleString(),
+        when: dateTimeText(version.event.dtStart),
         detail: [version.event.location ?? "", firstNote].filter(Boolean).join("\n"),
-        saved: `Saved ${when.toLocaleString()} · ${name ? "Saved version" : "Original file"}`,
+        saved: `Saved ${dateTimeText(when.getTime())} · ${name ? "Saved version" : "Original file"}`,
       });
     }
     return out;
@@ -460,7 +458,7 @@ export class CalendarBook {
   /** Opens event `id`'s Buzz room (its minutes once it is over); `start` and `end` are the occurrence's. */
   async openRoom(id: string, start: number, end: number): Promise<void> {
     const event = this.#core.event(id);
-    if (!event?.meeting) return;
+    if (!event?.meeting?.password) return;
     // Buzz joins the room as the user.
     await checkProgramMay(this.#program, "chat");
     await this.#core.openRoom(event, start || event.dtStart, end || event.dtEnd);
@@ -568,7 +566,7 @@ export class CalendarBook {
     const keys = [...new Set(pubkeys.map((key) => key.trim().toLowerCase()))];
     for (const key of keys)
       if (!/^[a-f0-9]{64}$/.test(key))
-        throw new YoreError("That Mail address must be 64 hexadecimal characters.", "BAD_ARGS");
+        throw new YoreError("A Mail address has 64 hex digits.", "BAD_ARGS");
     if (!keys.length) return;
     // A share link is the calendar's key: making one pairs the folder. Each
     // card is a YorePost letter signed as the user.
@@ -606,10 +604,12 @@ export class CalendarBook {
    * Publishes calendar `id` to Neighbors, turning on File Sharing and sharing `publishState(id).publicFolder` when needed, and returns "" or why it could not be.
    *
    * `busyOnly` publishes only when the user is busy; `notes` includes the
-   * events' notes.
+   * events' notes. A program that did not come with Yore cannot turn File
+   * Sharing on: publishing is an error while it is off.
    */
   async publish(id: string, busyOnly: boolean, notes: boolean): Promise<string> {
     // Publishing may turn on File Sharing and share a folder.
+    if (!this.#core.publishState().fileSharing) mustBeTurnedOnByUser(this.#program, "file sharing");
     await checkProgramMay(this.#program, "network");
     return this.#core.publish(id, busyOnly, notes);
   }
@@ -688,7 +688,7 @@ export class CalendarBook {
         online: false,
         state:
           answer?.status === "cached"
-            ? `as of ${clock(answer.fetchedAt ?? 0)}`
+            ? `as of ${timeText(answer.fetchedAt ?? 0)}`
             : answer?.status === "refused"
               ? "Doesn't share with you"
               : answer?.status === "no-answer"
@@ -748,7 +748,7 @@ export class CalendarBook {
       end: at + duration,
       message: busy.length
         ? `${busy.map((l) => l.name).join(", ")} ${busy.length === 1 ? "is" : "are"} busy then`
-        : `Selected ${clock(at)}`,
+        : `Selected ${timeText(at)}`,
     };
   }
 
@@ -773,7 +773,7 @@ export class CalendarBook {
     const next = nextCommonFree(blocks, from, duration);
     if (next === null)
       return { start: 0, end: 0, message: "No common free time in the next 14 days" };
-    return { start: next, end: next + duration, message: `Everyone is free at ${clock(next)}` };
+    return { start: next, end: next + duration, message: `Everyone is free at ${timeText(next)}` };
   }
 
   /** Adds an event to My Calendar (the `addEvent` verb) and returns its id. */

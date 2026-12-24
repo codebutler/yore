@@ -4,8 +4,7 @@
 # yore-wine-fex and yore-wine (packaging/arch/wine-fex and wine), in the build
 # container. An hour or more and about 8 GB in the volume yore-wine-build,
 # which keeps the sources and what is compiled for the next time; remove it
-# with `docker volume rm`. Nothing publishes them yet: publish.ts knows only
-# yore-desktop and yore-repository.
+# with `docker volume rm`. repository/publish.ts builds and publishes them.
 set -euo pipefail
 here="$(cd "$(dirname "$0")/../../.." && pwd)"
 [ $# = 1 ] || [ $# = 2 ] || { sed -n '3p' "$0" >&2; exit 64; }

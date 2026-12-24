@@ -35,6 +35,7 @@ const ROOT = 2;
 let root = "";
 let papers = "";
 beforeEach(() => {
+  told = [];
   root = realpathSync(mkdtempSync(join(tmpdir(), "yore-macs-")));
   papers = join(root, "Papers");
   mkdirSync(join(papers, "Old"), { recursive: true });
@@ -48,13 +49,22 @@ afterEach(() => {
 });
 
 const bin = () => createXdgTrash({ home: join(root, "Trash"), uid: userInfo().uid });
+let told: string[] = [];
+/** Where what is not put back goes. */
+const aside = () => ({
+  renameNew: null,
+  trash: bin(),
+  notify: (text: string) => {
+    told.push(text);
+  },
+});
 const trashed = () =>
   existsSync(join(root, "Trash")) ? readdirSync(join(root, "Trash", "files")).sort() : [];
 
 /** A Mac with the folder mounted. */
 function mount(change = true, keeps = true) {
   const shares: RealShare[] = [{ name: "Papers", path: papers, change }];
-  const files = macFiles({ shares: () => shares, renameNew: null, trash: bin() });
+  const files = macFiles({ shares: () => shares, ...aside() });
   const vfs = keeps ? files : { ...files, keepOld: () => Promise.resolve(false) };
   const host = new VolumeHost({
     vfs,
@@ -200,8 +210,7 @@ test("a folder that became a link meanwhile leads nowhere", async () => {
 test("a file that is moved does not get what another left beside its new name", async () => {
   const files = macFiles({
     shares: () => [{ name: "Papers", path: papers, change: true }],
-    renameNew: null,
-    trash: bin(),
+    ...aside(),
   });
   const type = async (name: string) =>
     ((await files.stat(join(papers, name))) as { macType?: string } | null)?.macType;
@@ -222,8 +231,7 @@ test("a folder is not moved with one in it that is shared to look at only", asyn
       { name: "Papers", path: papers, change: true },
       { name: "Kept", path: inner, change: false },
     ],
-    renameNew: null,
-    trash: bin(),
+    ...aside(),
   });
   const folder = await files.stat(join(papers, "Old"));
   const moved = files.whole?.moveById(folder?.id ?? "", join(papers, "New"));
@@ -249,8 +257,7 @@ test("what is beside a file that was cut short has both its forks", async () => 
 test("a file that could not be made whole is not left there", async () => {
   const files = macFiles({
     shares: () => [{ name: "Papers", path: papers, change: true }],
-    renameNew: null,
-    trash: bin(),
+    ...aside(),
   });
   const rsrc = { arrayBuffer: () => Promise.reject(new Error("the disk is full")) };
   const made = files.write(join(papers, "new.txt"), { type: "file", forks: { rsrc } } as never);
@@ -323,6 +330,23 @@ test("what a Mac empties and closes is in the Trash", async () => {
   }
 });
 
+test("what no Trash takes stays beside the file, and the user is told", async () => {
+  const said = spyOn(console, "warn").mockImplementation(() => {});
+  try {
+    const mac = mount();
+    writeFileSync(join(root, "Trash"), "no folder");
+    const { fork } = await mac.open("note.txt", CHANGE, false, ROOT);
+    await mac.call(OP.forkSetLength, (w) => w.u32(fork).u64(0));
+    await mac.call(OP.forkClose, (w) => w.u32(fork));
+    const [stays = ""] = hidden();
+    expect(hidden()).toEqual([expect.stringMatching(/^\.yore-write-old-/)]);
+    expect(onDisk(`${stays}/note.txt`)).toBe("what the owner wrote");
+    expect(told).toEqual([expect.stringContaining(stays)]);
+  } finally {
+    said.mockRestore();
+  }
+});
+
 test("a save of one fork does not cost the last whole save of the other", async () => {
   const said = spyOn(console, "warn").mockImplementation(() => {});
   try {
@@ -365,8 +389,7 @@ test("where the Mac never closes the file, what it held is in the Trash", async 
 test("a save that fails half way leaves what was there", async () => {
   const files = macFiles({
     shares: () => [{ name: "Papers", path: papers, change: true }],
-    renameNew: null,
-    trash: bin(),
+    ...aside(),
   });
   const note = await files.stat(join(papers, "note.txt"));
   const id = note?.id ?? "";

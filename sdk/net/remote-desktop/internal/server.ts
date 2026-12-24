@@ -101,6 +101,12 @@ export interface RemoteDesktopHostParts {
   changed(): void;
   /** The protocol's extras this desktop has; every one when it is not said. */
   readonly features?: ReadonlySet<RemoteFeature>;
+  /** The desktop's clipboard, where it is not this program's: only whoever has
+   *  control has a part in it. */
+  readonly clipboard?: {
+    write(text: string): void;
+    onCopied(listener: (text: string) => void): () => void;
+  };
   /** Where a question can hold the picture back. */
   readonly waiting?: {
     get(): PrivateQuestion | null;
@@ -226,7 +232,7 @@ let unsubs: Array<() => void> = [];
 export async function createRemoteDesktopInvite(): Promise<string> {
   const joined = () => lobby?.joined;
   if (!enabled.get() || isPageHidden() || !joined() || !desktopCapture()?.available())
-    throw new Error("Enable Remote Desktop and wait for YoreNet before making an invite");
+    throw new Error("Turn on Remote Desktop first, and wait for YoreNet");
   const identity = await loadOrCreate();
   if (!enabled.get() || isPageHidden() || !joined())
     throw new Error("Remote Desktop is no longer available");
@@ -401,6 +407,7 @@ function broadcastClipboard(text: string, excludeSid?: string): void {
       !current.peerBound ||
       !current.peerJoined ||
       !current.features.has("clipboard") ||
+      (host?.clipboard && !current.control) ||
       current.sid === excludeSid
     )
       continue;
@@ -472,10 +479,13 @@ function ensureSharedSubscriptions(): void {
     });
   }
   if (!stopSharedClipboard) {
-    stopSharedClipboard = onClipboardCopied((text) => {
+    const copied = (text: string) => {
       const mode = clipboardSync.get();
       if (mode === "host-to-client" || mode === "bidirectional") broadcastClipboard(text);
-    });
+    };
+    stopSharedClipboard = host?.clipboard
+      ? host.clipboard.onCopied(copied)
+      : onClipboardCopied(copied);
   }
   syncAudioTapSubscription();
 }
@@ -1065,7 +1075,7 @@ async function accept(value: unknown, from: string, room: Room, started: number)
             name: request.name,
             grant: "view",
             title: "Remote Desktop",
-            wants: "view this Yore desktop",
+            wants: "see this desktop",
             signal: approval.abort.signal,
           }),
           cancelled,
@@ -1249,8 +1259,8 @@ async function accept(value: unknown, from: string, room: Room, started: number)
         pubkey: request.pubkey,
         name: request.name,
         grant: "control",
-        title: "Remote Desktop control",
-        wants: "control this Yore desktop",
+        title: "Remote Desktop",
+        wants: "control this desktop",
         denyLabel: "View Only",
         // Control without view is no grant at all: trusting one trusts both.
         trustGrants: ["view", "control"],
@@ -1375,8 +1385,9 @@ async function accept(value: unknown, from: string, room: Room, started: number)
         seq: message.seq,
         bytes: new TextEncoder().encode(message.text).length,
       });
-      rememberCopiedSilent(message.text);
-      if (clipboardHostBound()) {
+      if (host?.clipboard) host.clipboard.write(message.text);
+      else rememberCopiedSilent(message.text);
+      if (!host?.clipboard && clipboardHostBound()) {
         void writeClipboardText(message.text).catch((error: unknown) => {
           console.warn("[remote-desktop] remote clipboard write failed", error);
         });

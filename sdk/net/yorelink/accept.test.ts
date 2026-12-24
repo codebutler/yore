@@ -30,7 +30,7 @@ test("an invite is joined only once the user agrees, and Enter does not", async 
   const no = await withAnswer(false, () => acceptInvite(LINK, "Page"));
   expect(no.value).toBe("declined");
   expect(no.asked).toHaveLength(1);
-  expect(no.asked[0]?.message).toStartWith("Join a live Page document?");
+  expect(no.asked[0]?.message).toStartWith("Join this live Page document?");
   expect(no.asked[0]?.opts.defaultButton).toBe("cancel");
 
   const yes = await withAnswer(true, () => acceptInvite(LINK, "Page"));

@@ -10,7 +10,7 @@ test("what Wine says is told only as far as it helps", () => {
     '0024:err:module:import_dll Library MSVCP60.dll (which is needed by L"C:\\\\a.exe") not found',
     '0024:err:module:import_dll Library MSVCP60.dll (which is needed by L"C:\\\\b.dll") not found',
   ].join("\n");
-  expect(complaint(log)).toBe("It needs MSVCP60.dll, which it did not bring along.");
+  expect(complaint(log)).toBe("Some files it needs are missing: MSVCP60.dll.");
   expect(complaint("wine: failed to open 'x.exe'")).toBe("failed to open 'x.exe'");
   expect(complaint("00d0:err:winediag:nodrv_CreateWindow no driver")).toBeNull();
 });

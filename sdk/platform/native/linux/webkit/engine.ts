@@ -12,6 +12,7 @@ const symbols = {
   yore_web_frame: { args: ["u32", "buffer"], returns: "u32" },
   yore_web_frame_shown: { args: ["u32"], returns: "void" },
   yore_web_frame_done: { args: ["u32"], returns: "void" },
+  yore_web_end: { args: [], returns: "void" },
 } as const;
 
 const graphicsSymbols = {
@@ -44,6 +45,7 @@ interface Calls {
   yore_web_frame(page: number, out: Float64Array): number;
   yore_web_frame_shown(picture: number): void;
   yore_web_frame_done(picture: number): void;
+  yore_web_end(): void;
 }
 interface GraphicsCalls {
   ys_shared_formats(
@@ -323,6 +325,9 @@ export interface WebEngine {
   /** Takes the page another one opened (`new-window`); null once closed. */
   adopt(opened: number): WebPage | null;
   theme(dark: boolean, reducedMotion: boolean): void;
+  /** The process is about to end: nothing stays of a download that is not
+   *  complete. */
+  end(): void;
 }
 
 export interface WebEngineOptions {
@@ -863,6 +868,9 @@ export function startWebEngine(options: WebEngineOptions): WebEngine {
     },
     theme(dark, reducedMotion) {
       send(Command.Theme, 0, [dark ? 1 : 0, reducedMotion ? 1 : 0]);
+    },
+    end() {
+      calls.yore_web_end();
     },
   };
 }

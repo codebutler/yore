@@ -40,6 +40,22 @@ export async function readProperties(
   return properties(all);
 }
 
+/** The connection that has a name now (`:1.42`); "" when none has. */
+export const nameOwner = (bus: DBusConnection, name: string): Promise<string> =>
+  bus
+    .call({
+      destination: "org.freedesktop.DBus",
+      path: "/org/freedesktop/DBus",
+      interface: "org.freedesktop.DBus",
+      member: "GetNameOwner",
+      signature: "s",
+      body: [name],
+    })
+    .then(
+      ([owner]) => text(owner),
+      () => "",
+    );
+
 export async function writeProperty(
   bus: DBusConnection,
   destination: string,

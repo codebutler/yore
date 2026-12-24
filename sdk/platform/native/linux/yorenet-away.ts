@@ -71,7 +71,7 @@ export function yoreNetAway(options: {
         error instanceof DBusError &&
         /AccessDenied|InteractiveAuthorizationRequired|NotAuthorized/.test(error.code)
       )
-        throw new Error("It stays as it is: an administrator has to allow it.", { cause: error });
+        throw new Error("Nothing changed. An administrator has to allow this.", { cause: error });
       throw error;
     }
   };

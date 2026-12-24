@@ -48,6 +48,7 @@ import {
   publishProfile as netPublishProfile,
   requestMedia as netRequestMedia,
 } from "./service/net.ts";
+import { timeText } from "../../sdk/system/time-format.ts";
 
 // Structural slices of the chirp protocol payloads this driver reads
 // (payload typing across chirp is a separate burn-down).
@@ -189,10 +190,10 @@ export async function openEditProfile(deps: EditProfileDeps): Promise<void> {
           // would destroy the half-filled profile form to show an error about it.
           if (err instanceof MediaTooLargeError) {
             await alertDialog(
-              `That image is too large. The limit is ${String(Math.round(MAX_MEDIA_BYTES / (1024 * 1024)))} MB.`,
+              `This image is too large. Choose one under ${String(Math.round(MAX_MEDIA_BYTES / (1024 * 1024)))} MB.`,
             );
           } else {
-            await alertDialog("That file isn't a supported image.");
+            await alertDialog("This is not a picture Chirp can use.");
           }
         }
       })().catch((error: unknown) => {
@@ -343,11 +344,7 @@ function formatBytes(n: number): string {
 function formatWhen(ts: number): string {
   try {
     const d = new Date(ts);
-    return (
-      d.toLocaleDateString(undefined, { month: "short", day: "numeric" }) +
-      " " +
-      d.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })
-    );
+    return d.toLocaleDateString(undefined, { month: "short", day: "numeric" }) + " " + timeText(ts);
   } catch {
     return String(ts);
   }
@@ -403,7 +400,7 @@ export async function openChirpSettings(deps: { parentWin?: Window } = {}): Prom
     relayStatus.text("");
     const url = normalizeRelayUrl(relayInput.getValue());
     if (!url) {
-      relayStatus.text("Enter a wss:// relay URL.");
+      relayStatus.text("Enter an address that starts with wss://.");
       return;
     }
     if (relays.includes(url)) {
@@ -429,9 +426,9 @@ export async function openChirpSettings(deps: { parentWin?: Window } = {}): Prom
       await publish(buildRelayList(relays));
       savedRelays = [...relays];
       syncSave();
-      relayStatus.text("Saved & published to the network (NIP-65).");
+      relayStatus.text("Saved.");
     } catch (e) {
-      relayStatus.text("Publish failed: " + (e instanceof Error ? e.message : String(e)));
+      relayStatus.text("Couldn’t save: " + (e instanceof Error ? e.message : String(e)));
     }
   }
   saveBtn.onClick(() => void onPublishRelays());
@@ -475,12 +472,7 @@ export async function openChirpSettings(deps: { parentWin?: Window } = {}): Prom
             }),
         ),
     )
-    .child(relayStatus)
-    .child(
-      hint(
-        "Relays carry your posts and messages. The list is published as NIP-65 (kind 10002) so peers know where to reach you.",
-      ),
-    );
+    .child(relayStatus);
 
   // ── blossom servers panel ──
   const serversPanel = new Frame("Blossom media servers").look("panel").gap(6);
@@ -490,11 +482,6 @@ export async function openChirpSettings(deps: { parentWin?: Window } = {}): Prom
     row.child(new Text().style("inline").codeFont().size(14).foreground(fg(0.85)).text(url));
     serversPanel.child(row);
   }
-  serversPanel.child(
-    hint(
-      "Media you attach to a post is uploaded to these servers (BUD-02), addressed by its content hash.",
-    ),
-  );
 
   const statusLine = new Text().style("inline").size(13).foreground(accent(0.9));
   const listBox = new Box().flexCol().scrollY().maxH(260).minH(60);
@@ -555,7 +542,7 @@ export async function openChirpSettings(deps: { parentWin?: Window } = {}): Prom
           .foreground(fg(0.5))
           .italic()
           .padY(10)
-          .text("No uploads yet."),
+          .text("No uploads"),
       );
       return;
     }
@@ -567,15 +554,13 @@ export async function openChirpSettings(deps: { parentWin?: Window } = {}): Prom
     // Screen modal on purpose — raised from inside the Chirp Settings sheet;
     // a second sheet on the same parent would tear that settings window down.
     const ok = await confirmDialog(
-      "Ask the Blossom server to delete this blob?\n\n" +
-        "This only removes the copy on that server. Other servers and notes " +
-        "that link the hash may keep it alive.",
-      { title: "Delete upload", okLabel: "Delete" },
+      "Delete this file from the server? Other servers may keep a copy.",
+      { title: "Delete Upload", okLabel: "Delete" },
     );
     if (!ok) return;
     try {
       await deleteUpload(row.id);
-      statusLine.text("Deleted on server (best-effort).");
+      statusLine.text("The server was asked to delete it.");
     } catch (e) {
       statusLine.text("Delete failed: " + (e instanceof Error ? e.message : String(e)));
     }
@@ -589,11 +574,7 @@ export async function openChirpSettings(deps: { parentWin?: Window } = {}): Prom
     .gap(6)
     .child(listBox)
     .child(statusLine)
-    .child(
-      hint(
-        "Every media upload from this desktop is logged here. Delete asks the hosting server to drop its copy — best-effort; other servers may keep theirs.",
-      ),
-    );
+    .child(hint("Other servers may keep a deleted file."));
 
   const body = new Box()
     .flexCol()

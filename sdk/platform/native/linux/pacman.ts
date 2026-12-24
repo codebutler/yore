@@ -242,5 +242,15 @@ export function signatureRefused(error: string, repository?: string): boolean {
   });
 }
 
+/** The files of packages that a server did not go on with where a download
+ *  stopped: it knows no byte ranges, or has another file by that name now.
+ *  pacman keeps what is there and asks for the rest again, so with no other
+ *  server it would fail for good. */
+export function cannotResume(text: string): readonly string[] {
+  const at =
+    /failed retrieving file '([\w@.+:~-]+\.pkg\.tar[\w.]*)' from .*(?:Cannot resume|returned error: 416)/g;
+  return [...new Set([...text.matchAll(at)].map(([, name = ""]) => name))];
+}
+
 /** pacman's last question before it changes anything. */
 export const PROCEED = /^Proceed with (installation|download)\?$/;

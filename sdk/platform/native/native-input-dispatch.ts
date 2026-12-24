@@ -12,13 +12,18 @@ import { mapSdlShortcutKey, nativeShortcutModifiers } from "./native-sdl-shortcu
 import type { SkiaPointerSample, SkiaWheelSample } from "../renderer/skia-renderer-core.ts";
 import type { EditingInput } from "../renderer/editing-contract.ts";
 import type { KeyInput } from "../keyboard.ts";
+import { admittedText, type TypedText } from "../typed-text.ts";
 
 /** The renderer calls input needs (`SkiaWidgetRenderer`'s). */
 export interface NativeInputRenderer<Tree> {
   pointer(tree: Tree, sample: SkiaPointerSample): unknown;
   wheel(tree: Tree, sample: SkiaWheelSample): unknown;
   textInput(input: EditingInput): unknown;
-  editingTarget(): { readonly composing: boolean; readonly multiline: boolean } | null;
+  editingTarget(): {
+    readonly composing: boolean;
+    readonly multiline: boolean;
+    readonly sendsBoth?: true;
+  } | null;
   observeHostBlur(tree: Tree): void;
   observeHostFocus(tree: Tree): void;
 }
@@ -27,6 +32,7 @@ export interface NativeInputRenderer<Tree> {
 export interface NativeInputKeyboard {
   dispatch(event: KeyInput): unknown;
   captureCancellation(): { finish(): void };
+  admitsText(sendsBoth: boolean): boolean;
 }
 
 /** One native window's input state and where its input goes. */
@@ -107,6 +113,21 @@ function hitTree<Tree>(window: NativeInputWindow<Tree>, x: number, y: number): T
     if (window.hit(tree, x, y)) return tree;
   }
   return window.root;
+}
+
+/** Text reaches the focused widget unless its key was taken. */
+function typeText(
+  renderer: Pick<NativeInputRenderer<unknown>, "textInput" | "editingTarget">,
+  keyboard: NativeInputKeyboard,
+  input: TypedText,
+): void {
+  const editor = renderer.editingTarget();
+  const admitted = admittedText(
+    input,
+    keyboard.admitsText(editor?.sendsBoth ?? false),
+    editor?.composing ?? false,
+  );
+  if (admitted) renderer.textInput(admitted);
 }
 
 /**
@@ -203,7 +224,7 @@ export function dispatchNativeInput<Tree>(
     return true;
   }
   if (kind === 8) {
-    renderer.textInput({ type: "text", text: event.text });
+    typeText(renderer, keyboard, { type: "text", text: event.text });
     return true;
   }
   if (kind === 9) {
@@ -211,7 +232,7 @@ export function dispatchNativeInput<Tree>(
     const offset = (count: number) =>
       Array.from(event.text).slice(0, Math.max(0, count)).join("").length;
     const start = eventValue(v, 13);
-    renderer.textInput({
+    typeText(renderer, keyboard, {
       type: "preedit",
       text: event.text,
       start: offset(start),

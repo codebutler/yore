@@ -67,7 +67,7 @@ interface OpenerOpts {
 
 async function openRemoteTab(opts: OpenerOpts): Promise<ShellSession> {
   const { openRemoteSession } = await import("../../sdk/system/shell-server/p2p-client.ts");
-  if (!opts.peer) throw new Error("remote: peer pubkey required");
+  if (!opts.peer) throw new Error("Choose a computer first.");
   return openRemoteSession({ pubkey: opts.peer, winsize: opts.winsize });
 }
 
@@ -471,7 +471,7 @@ export function createTerminalDriver(
       const message = (error as { message?: unknown } | null)?.message ?? error;
       // Preserve native template coercion, including throwing for Symbol values.
       // oxlint-disable-next-line typescript/restrict-template-expressions
-      rec.terminal.write(enc.encode(`\r\n\x1b[31mterminal: ${message}\x1b[0m\r\n`));
+      rec.terminal.write(enc.encode(`\r\n\x1b[31m${message}\x1b[0m\r\n`));
     } finally {
       rec.opening = false;
     }

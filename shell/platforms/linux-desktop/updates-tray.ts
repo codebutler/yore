@@ -10,7 +10,7 @@ import { notify } from "../../../sdk/system/notify.ts";
 import { add, onClick, remove, update } from "../../../sdk/system/tray.ts";
 
 const UPDATES = "system-updates";
-const RESTART = "Restart Yore to finish";
+const RESTART = "Restart Yore";
 
 /** The icon for `state`; null for none. */
 export function updatesLook({
@@ -24,16 +24,16 @@ export function updatesLook({
   if (run?.outcome === null)
     return run.question
       ? {
-          label: `The ${run.kind === "install" ? "installation" : "update"} needs an answer`,
+          label: `The ${run.kind === "install" ? "installation" : "update"} is waiting for your answer`,
           attention: true,
         }
       : { label: run.kind === "install" ? "Installing…" : "Updating…", attention: false };
   // No server that is back tomorrow: it stays so until somebody looks at it.
-  if (signatureRefused(checkError)) return { label: "Updates have stopped", attention: true };
+  if (signatureRefused(checkError)) return { label: "Updates are blocked", attention: true };
   const count = waiting.length;
   if (!count) return null;
   return {
-    label: `${String(count)} ${count === 1 ? "update waits" : "updates wait"}`,
+    label: `${String(count)} ${count === 1 ? "update" : "updates"} available`,
     attention: false,
   };
 }
@@ -58,7 +58,7 @@ export function showUpdates(host: SystemUpdatesHost, open: () => void): () => vo
     told = state.restart;
     if (told === "desktop")
       notify(
-        "The version of Yore that runs was replaced.",
+        "Restart Yore to finish updating.",
         { title: "Software Update", actions: [RESTART], timeout: 0 },
         (action) => {
           if (action === RESTART)
@@ -69,7 +69,7 @@ export function showUpdates(host: SystemUpdatesHost, open: () => void): () => vo
       );
     else if (told === "computer")
       notify(
-        "The system's kernel was updated. Restart the computer soon: until then, some devices may not work when you plug them in.",
+        "Restart the computer to finish updating. Until then, devices you plug in may not work.",
         { title: "Software Update", timeout: 0 },
       );
   };

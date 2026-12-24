@@ -26,12 +26,7 @@ import {
   unlink,
   type FileHandle,
 } from "node:fs/promises";
-import type { XdgTrash } from "../../../sdk/platform/native/linux/trash.ts";
-import {
-  keepCopyBeside,
-  rewriteInPlace,
-  type RenameNew,
-} from "../../../sdk/platform/native/real-file-move.ts";
+import { keepCopyBeside, rewriteInPlace } from "../../../sdk/platform/native/real-file-move.ts";
 import { typeCreatorFor } from "../../../sdk/system/appletalk/internal/types.ts";
 import type {
   ForkBytes,
@@ -40,7 +35,7 @@ import type {
 } from "../../../sdk/system/appletalk/internal/volumes.ts";
 import type { FileEntry, FileRecord } from "../../../sdk/system/files.ts";
 import type { RealShare } from "./real-shares.ts";
-import { letGoOfKept, OWN_KEPT, settleKept, type Left } from "./kept-files.ts";
+import { letGoOfKept, OWN_KEPT, settleKept, type Aside, type Left } from "./kept-files.ts";
 import { folderOf, keyOf, nameOf, openWithin, within } from "./within.ts";
 
 const { O_RDONLY, O_RDWR, O_CREAT, O_EXCL, O_NOFOLLOW, O_NONBLOCK, O_DIRECTORY } = constants;
@@ -172,7 +167,8 @@ async function changeBeside(
       change.resource ??
       (had ? await readAt(file, had.resource.at, had.resource.size) : new Uint8Array(0));
     const bytes = appleDouble(finder, resource);
-    if (there) await rewriteInPlace(place, await file.stat(), bytes, OWN_KEPT);
+    if (there)
+      await rewriteInPlace(place, await file.stat(), bytes, () => Promise.resolve(), OWN_KEPT);
     else await file.writeFile(bytes);
   } catch (error) {
     // A part of one would be taken for another program's file from here on.
@@ -193,14 +189,13 @@ async function removeMade(place: string, made: Stats): Promise<void> {
 
 const AT_ONCE = 64;
 
-export function macFiles(options: {
-  /** Asked at each call: a folder's own path, with no link in it, and whether
-   *  it may be changed. */
-  shares(): readonly RealShare[];
-  /** Renames only where nothing has the name; null where the system cannot. */
-  readonly renameNew: RenameNew | null;
-  readonly trash: Pick<XdgTrash, "trash">;
-}): VolumeVfs {
+export function macFiles(
+  options: Aside & {
+    /** Asked at each call: a folder's own path, with no link in it, and whether
+     *  it may be changed. */
+    shares(): readonly RealShare[];
+  },
+): VolumeVfs {
   /** Where the files a Mac was told of are. */
   const paths = new Map<string, string>();
   /** What the forks of open files held before a Mac wrote over them: at first, and
@@ -397,7 +392,7 @@ export function macFiles(options: {
     for (const left of had ? [...had.data, ...had.rsrc].reverse() : [])
       if (how === "whole") await letGoOfKept(left);
       else {
-        const said = await settleKept(left, options.trash, how === "cut short");
+        const said = await settleKept(left, options, how === "cut short");
         const why = how === "emptied" ? "a file was emptied" : "a save was cut short";
         if (said !== null) console.warn(`[old-macs] ${why}: ${said}`);
       }
@@ -472,7 +467,7 @@ export function macFiles(options: {
         if (idOf(was) !== id) throw failure("ENOENT", "it was replaced");
         // It stays the file the Mac knows, and what it held is beside it until
         // the new bytes are on the disk.
-        await rewriteInPlace(by, was, bytes, OWN_KEPT);
+        await rewriteInPlace(by, was, bytes, () => Promise.resolve(), OWN_KEPT);
         return path;
       });
       return mustStat(path);

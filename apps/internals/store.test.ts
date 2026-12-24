@@ -198,7 +198,7 @@ describe("registry key tree", () => {
     expect(registryValuePreview('{"a":1}')).toBe('{\n  "a": 1\n}');
     expect(registryValuePreview("hello")).toBe("hello");
     const big = "x".repeat(50 * 1024 + 1);
-    expect(registryValuePreview(big)).toContain("large value");
+    expect(registryValuePreview(big)).toContain("characters)");
   });
 });
 

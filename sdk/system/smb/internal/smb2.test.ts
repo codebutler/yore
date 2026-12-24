@@ -385,6 +385,18 @@ describe("SMB2/3 server connection ([MS-SMB2])", () => {
       }),
     );
     expect(parseSmb2Header(shortName ?? new Uint8Array(0))?.status).toBe(NTSTATUS.NOT_SUPPORTED);
+    // Nor extended attributes: Linux takes any other answer for a failed read.
+    const attributes = await server.handleMessage(
+      buildSmb2QueryInfoRequest({
+        messageId: msgId++,
+        sessionId,
+        treeId: diskTreeId,
+        fileId: rootFid,
+        infoType: SMB2_INFO_TYPE.FILE,
+        infoClass: FILE_INFO_CLASS.FULL_EA,
+      }),
+    );
+    expect(parseSmb2Header(attributes ?? new Uint8Array(0))?.status).toBe(NTSTATUS.NO_EAS_ON_FILE);
 
     // 6. Compounded related request: CREATE + READ + CLOSE in a single message
     const c1 = buildSmb2CreateRequest({

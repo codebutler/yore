@@ -148,4 +148,7 @@ export type WriteCtx = {
   /** An explicit moment (restore): always keep the prior state. */
   force?: boolean;
   reason?: CaptureReason;
+  /** The file as the writer read it, when the write only puts that in another
+   *  form (reword.ts): no version of it is kept. */
+  rewords?: { readonly modifiedAt: number };
 };

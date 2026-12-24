@@ -145,7 +145,6 @@ export function buildDirectionsPanel(ctx: AtlasContext): Widget {
         }),
       new Button("Optimize")
         .look("tool")
-        .tooltip("Reorder the stops between the start and the end for the quickest trip")
         .bindEnabled(computed(() => editable.get() && d.canOptimize.get()))
         .onClick(() => {
           if (can()) void d.optimize();

@@ -10,7 +10,7 @@ import {
   setPointerSettings,
   type PointerSettings,
 } from "../../../../sdk/system/input.ts";
-import { note, range, rows } from "../panel-parts.ts";
+import { range, rows } from "../panel-parts.ts";
 
 export function buildMouseView(win: Window): { dispose(): void } {
   const { dispose } = mountView(win, mouseView);
@@ -71,8 +71,8 @@ function mouseView(cx: ViewCx): { root: Window } {
           .child(
             rows(
               speed("mouse"),
-              natural("mouse", "Natural scrolling: the wheel pushes the page"),
-              choice("leftHanded", "Left-handed: the right button is the main one"),
+              natural("mouse", "Natural scrolling"),
+              choice("leftHanded", "Left-handed"),
             ),
           ),
       )
@@ -83,10 +83,9 @@ function mouseView(cx: ViewCx): { root: Window } {
           .child(
             rows(
               speed("touchpad"),
-              natural("touchpad", "Natural scrolling: the page follows the fingers"),
-              choice("tap", "A tap clicks"),
-              choice("pauseWhileTyping", "Pause it while a key is typed"),
-              note("Two fingers scroll, and a tap with two is a right click."),
+              natural("touchpad", "Natural scrolling"),
+              choice("tap", "Tap to click"),
+              choice("pauseWhileTyping", "Turn off while typing"),
             ),
           ),
       ),

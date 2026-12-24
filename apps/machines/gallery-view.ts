@@ -168,9 +168,7 @@ function galleryView(window: Window, opts: GalleryViewOpts): GalleryViewControls
   const note = machineHost()
     ? []
     : [
-        new Text(
-          "A machine on the network can read and change the files in your home folder. So can the programs on a disk you put in it.",
-        )
+        new Text("A machine can read and change the files in your home folder.")
           .size(13)
           .lineHeight(1.3)
           .opacity(0.7)

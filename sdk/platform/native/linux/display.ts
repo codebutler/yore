@@ -14,6 +14,7 @@ const symbols = {
   ys_display_devices: { args: ["buffer", "buffer_length"], returns: "i32" },
   ys_display_let_in: { args: ["buffer", "buffer_length"], returns: "i32" },
   ys_display_sleep: { args: ["i32"], returns: "i32" },
+  ys_display_stay: { args: [], returns: "i32" },
   ys_display_pointer: { args: [], returns: "i32" },
   ys_display_hears: { args: [], returns: "i32" },
   ys_display_place_pointer: { args: ["f64", "f64"], returns: "i32" },
@@ -29,6 +30,7 @@ interface Calls {
   ys_display_devices(json: Uint8Array, bytes: Uint8Array): number;
   ys_display_let_in(json: Uint8Array, bytes: Uint8Array): number;
   ys_display_sleep(asleep: number): number;
+  ys_display_stay(): number;
   ys_display_pointer(): number;
   ys_display_hears(): number;
   ys_display_place_pointer(x: number, y: number): number;
@@ -117,6 +119,9 @@ export interface LinuxDisplay {
   letIn(addresses: readonly string[] | null): void;
   /** Turns the screens off to save power, or on again. */
   sleep(asleep: boolean): void;
+  /** What the screens show stays there when the display is given back, until
+   *  the next program shows something. */
+  stay(): void;
   /** Shows the pointer where it is now, on screens that have no plane for it:
    *  it is part of their picture there. A frame that is presented has it. */
   showPointer(): void;
@@ -172,6 +177,9 @@ export function openLinuxDisplay(library: string): LinuxDisplay {
     },
     sleep(asleep) {
       checked(calls.ys_display_sleep(asleep ? 1 : 0));
+    },
+    stay() {
+      checked(calls.ys_display_stay());
     },
     showPointer() {
       checked(calls.ys_display_pointer());

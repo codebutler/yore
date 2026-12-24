@@ -1,13 +1,13 @@
-// `yore-media film|sound`: decodes one film, or one sound, for a program that
-// must not fall over what is in it (the desktop, and whatever makes the
-// pictures of icons). The kernel lets this process read and write what it was
-// given, and nothing else: it opens no file, starts no program, and has no
-// network. ../apart.ts talks to it.
+// `yore-media film|sound|pictures`: decodes one film, one sound, or one picture
+// after another, for a program that must not fall over what is in them (the
+// desktop, and whatever makes the pictures of icons). The kernel lets this process
+// read and write what it was given, and nothing else: it opens no file, starts no
+// program, and has no network. ../apart.ts and ../pictures-apart.ts talk to it.
 //
 //   0   what is asked: four doubles, the first of which says what
 //   1   what is answered: eight doubles, of which the first says what and the
 //       last how many bytes follow
-//   3   the file
+//   3   the file (a picture's bytes follow the question instead)
 #include <errno.h>
 #include <linux/audit.h>
 #include <linux/filter.h>
@@ -33,7 +33,10 @@
 // What it may fill with a film. Pictures of 8K, sixteen of them, fit.
 #define MOST_MEMORY ((rlim_t)2 << 30)
 
-enum asked { SHOWN = 1, SEEK = 2, FIT = 3, READ = 4 };
+// Of a picture's file.
+#define MOST_PICTURE_BYTES (16 << 20)
+
+enum asked { SHOWN = 1, SEEK = 2, FIT = 3, READ = 4, DRAW = 5 };
 enum told { OPEN = 1, PICTURE = 2, OVER = 3, FAILED = 4, SOUND = 5, DONE = 6 };
 
 struct question {
@@ -49,16 +52,18 @@ static void wait_for(int file, short what) {
   poll(&one, 1, -1);
 }
 
-static void hear(struct question *question) {
+static void take(void *into, size_t length) {
   size_t done = 0;
-  while (done < sizeof *question) {
-    ssize_t count = read(0, (char *)question + done, sizeof *question - done);
+  while (done < length) {
+    ssize_t count = read(0, (char *)into + done, length - done);
     if (count > 0) done += (size_t)count;
     else if (count < 0 && errno == EAGAIN) wait_for(0, POLLIN);
     else if (count < 0 && errno == EINTR) continue;
     else _exit(0); // Nobody asks any more.
   }
 }
+
+static void hear(struct question *question) { take(question, sizeof *question); }
 
 static void put(const void *bytes, size_t length) {
   size_t done = 0;
@@ -87,14 +92,14 @@ static void give_up(const char *why) {
 
 /// What decoding takes of the kernel once the libraries are loaded. (What
 /// `newfstatat` tells of a file is not what is in it; the C library asks it
-/// about files that are open.) Threads have a rule of their own.
+/// about files that are open.) Threads and prctl have rules of their own.
 static const int ALLOWED[] = {
     SYS_read, SYS_write, SYS_readv, SYS_writev, SYS_pread64, SYS_lseek, SYS_close, SYS_ppoll,
     SYS_fstat, SYS_newfstatat, SYS_mmap, SYS_munmap, SYS_mprotect, SYS_mremap, SYS_madvise,
     SYS_brk, SYS_futex, SYS_set_robust_list, SYS_rseq, SYS_exit, SYS_exit_group,
     SYS_rt_sigaction, SYS_rt_sigprocmask, SYS_rt_sigreturn, SYS_sigaltstack, SYS_restart_syscall,
     SYS_sched_getaffinity, SYS_sched_yield, SYS_getpid, SYS_gettid, SYS_clock_gettime,
-    SYS_clock_nanosleep, SYS_nanosleep, SYS_gettimeofday, SYS_getrandom, SYS_prctl, SYS_sysinfo,
+    SYS_clock_nanosleep, SYS_nanosleep, SYS_gettimeofday, SYS_getrandom, SYS_sysinfo,
 #ifdef SYS_poll
     SYS_poll,
 #endif
@@ -113,6 +118,15 @@ static const int ALLOWED[] = {
 #define IF_IS(value, yes, no) BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, (value), (yes), (no))
 #define IF_HAS(bits, yes, no) BPF_JUMP(BPF_JMP | BPF_JSET | BPF_K, (bits), (yes), (no))
 #define ANSWER(what) BPF_STMT(BPF_RET | BPF_K, (what))
+
+/// Whoever started this may be killed while a long step is under way, in which
+/// nobody notices that the questions are over.
+static void end_with_who_asks(void) {
+  if (prctl(PR_SET_PDEATHSIG, SIGKILL, 0, 0, 0) < 0) give_up("The decoder would be left behind");
+  // It may have been before that.
+  struct pollfd asker = {.fd = 0};
+  if (poll(&asker, 1, 0) > 0) _exit(0);
+}
 
 static int shut_in(void) {
   // Where memory runs out this ends, and not a program of the user's.
@@ -138,6 +152,13 @@ static int shut_in(void) {
       IF_IS(SYS_clone, 0, 4),
       LOAD(args[0]),
       IF_HAS(CLONE_THREAD, 0, 1),
+      ANSWER(SECCOMP_RET_ALLOW),
+      ANSWER(SECCOMP_RET_ERRNO | EPERM),
+      // Threads have names. What else it does would take back that this ends
+      // with who started it.
+      IF_IS(SYS_prctl, 0, 4),
+      LOAD(args[0]),
+      IF_IS(PR_SET_NAME, 0, 1),
       ANSWER(SECCOMP_RET_ALLOW),
       ANSWER(SECCOMP_RET_ERRNO | EPERM),
   };
@@ -182,8 +203,8 @@ static void *show(void *of) {
     if (there < 0) give_up(yore_film_error(showing->film));
     if (there == 0) continue;
     if (!opened) {
-      double format[5];
-      yore_film_state(showing->film, format);
+      double format[4];
+      yore_film_format(showing->film, format);
       tell(OPEN, format, 4, NULL, 0);
       opened = 1;
     }
@@ -203,7 +224,7 @@ static void *show(void *of) {
 static void film(void) {
   static struct showing showing = {.lock = PTHREAD_MUTEX_INITIALIZER,
                                    .changed = PTHREAD_COND_INITIALIZER};
-  showing.film = yore_film_open_fd(FILE_GIVEN, 0);
+  showing.film = yore_film_open(FILE_GIVEN);
   pthread_t thread;
   if (!showing.film || pthread_create(&thread, NULL, show, &showing) != 0)
     give_up("The film cannot be opened: out of memory");
@@ -223,7 +244,8 @@ static void film(void) {
       case FIT:
         yore_film_fit(showing.film, (int)question.a, (int)question.b, question.c != 0);
         break;
-      case READ: break;
+      case READ:
+      case DRAW: break;
     }
     pthread_cond_broadcast(&showing.changed);
     pthread_mutex_unlock(&showing.lock);
@@ -233,7 +255,7 @@ static void film(void) {
 // ── A sound ────────────────────────────────────────────────────────────────
 
 static void sound(void) {
-  struct yore_media *media = yore_media_open_fd(FILE_GIVEN);
+  struct yore_media *media = yore_media_open(FILE_GIVEN);
   if (!media) give_up(yore_media_error());
   double format[3];
   yore_media_format(media, format);
@@ -255,14 +277,44 @@ static void sound(void) {
   }
 }
 
+// ── Pictures ───────────────────────────────────────────────────────────────
+
+/// One after another, until nobody asks any more. One that cannot be read is no
+/// reason to end.
+static void pictures(void) {
+  for (;;) {
+    struct question question;
+    hear(&question);
+    if (question.what != DRAW || !(question.a >= 1 && question.a <= MOST_PICTURE_BYTES))
+      give_up("No such picture is read");
+    size_t bytes = (size_t)question.a;
+    uint8_t *data = malloc(bytes);
+    if (!data) give_up("The picture cannot be read: out of memory");
+    take(data, bytes);
+    int width = 0, height = 0, size = question.b >= 1 && question.b <= 4096 ? (int)question.b : 1;
+    uint8_t *pixels = yore_picture(data, bytes, size, &width, &height);
+    free(data);
+    if (pixels) {
+      const double about[2] = {width, height};
+      tell(PICTURE, about, 2, pixels, (size_t)width * (size_t)height * 4);
+    } else {
+      tell_failure(yore_picture_error());
+    }
+    free(pixels);
+  }
+}
+
 int main(int count, char **words) {
-  int is_film = count == 2 && !strcmp(words[1], "film");
-  if (!is_film && (count != 2 || strcmp(words[1], "sound"))) {
-    fputs("usage: yore-media film|sound 3< file\n", stderr);
+  void (*work)(void) = NULL;
+  if (count == 2 && !strcmp(words[1], "film")) work = film;
+  if (count == 2 && !strcmp(words[1], "sound")) work = sound;
+  if (count == 2 && !strcmp(words[1], "pictures")) work = pictures;
+  if (!work) {
+    fputs("usage: yore-media film|sound 3< file, or yore-media pictures\n", stderr);
     return 2;
   }
   signal(SIGPIPE, SIG_IGN);
+  end_with_who_asks();
   if (shut_in() < 0) give_up("The decoder could not be shut in");
-  if (is_film) film();
-  else sound();
+  work();
 }

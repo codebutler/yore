@@ -183,13 +183,6 @@ function speechView(
     alerts.set(setAlertPrefs(patch));
   };
 
-  const alertsIntro = new Text()
-    .size(16)
-    .opacity(0.75)
-    .text(
-      "The Talking Alerts option allows alerts to be announced by speaking a phrase and/or the alert text.",
-    );
-
   const phraseSelect = new Select([
     { value: "random", label: "Random from the list" },
     ...ALERT_PHRASES.map((p: string) => ({ value: p, label: p })),
@@ -289,13 +282,7 @@ function speechView(
         .child(delaySliderCol)
         .child(delaySpeaker);
 
-  const alertsPage = new Box()
-    .flexCol()
-    .gap(12)
-    .child(alertsIntro)
-    .child(phraseRow)
-    .child(textRow)
-    .child(delayRow);
+  const alertsPage = new Box().flexCol().gap(12).child(phraseRow).child(textRow).child(delayRow);
 
   // ── Options popup + page switch ──
   const optionsSelect = new Select([

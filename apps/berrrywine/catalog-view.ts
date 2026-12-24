@@ -18,7 +18,7 @@ import {
 } from "../../sdk/gui/toolkit.ts";
 import { environmentOf, mountedEnvironmentOf } from "../../sdk/gui/environment.ts";
 import { Command } from "../../sdk/gui/commands.ts";
-import { signal, computed, effect, type ReadSignal } from "../../sdk/std/signal.ts";
+import { signal, computed, effect, untrack, type ReadSignal } from "../../sdk/std/signal.ts";
 import { liveMenu, openContextMenu } from "../../sdk/gui/menu.ts";
 import type { Widget, Window } from "../../sdk/gui/toolkit.ts";
 import { mountView, type MountedView } from "../../sdk/gui/view.ts";
@@ -286,6 +286,9 @@ function demosView<P extends ListedProgram>(
     .grow()
     .minH(0)
     .alignContent("start")
+    .arrowKeys()
+    // The icons stay when another is chosen: a double-click is two presses on one.
+    .bindValue(computed(() => [selectedId.get()].filter((id) => id !== null)))
     .onSelectionChange((ids) => {
       selectedId.set(ids[0] ?? null);
     })
@@ -299,7 +302,7 @@ function demosView<P extends ListedProgram>(
     .bindHidden(computed(() => viewMode.get() !== "icons"));
   effect(() => {
     const visible = filtered.get();
-    const current = selectedId.get();
+    const current = untrack(() => selectedId.get());
     grid.clear();
     for (const row of visible) {
       grid.tile(

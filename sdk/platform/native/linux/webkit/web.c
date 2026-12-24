@@ -161,6 +161,9 @@ static char *failure;
 static GHashTable *waiting, *taken;
 static uint32_t next_picture = 1;
 
+/// Where downloads go that are not complete: under `lock`.
+static GHashTable *unfinished;
+
 static GHashTable *pages, *questions, *requests;
 static uint32_t next_number = 1;
 /// Pages a page opened; the app numbers its own from 1.
@@ -638,6 +641,15 @@ static gboolean on_menu(WebKitWebView *web, WebKitOptionMenu *menu, WebKitRectan
   return TRUE;
 }
 
+/// A download to `path` has begun, or has ended.
+static void set_unfinished(const char *path, bool begun) {
+  if (!path) return;
+  pthread_mutex_lock(&lock);
+  if (begun) g_hash_table_add(unfinished, g_strdup(path));
+  else g_hash_table_remove(unfinished, path);
+  pthread_mutex_unlock(&lock);
+}
+
 static void answer(const Message *m, const char **fields) {
   gpointer key = GUINT_TO_POINTER((uint32_t)m->n[0]);
   Question *q = g_hash_table_lookup(questions, key);
@@ -700,6 +712,7 @@ static void answer(const Message *m, const char **fields) {
       if (made >= 0) {
         close(made);
         if (replace) g_object_set_data_full(G_OBJECT(download), "yore-replaces", g_strdup(fields[0]), g_free);
+        set_unfinished(path, true);
         webkit_download_set_allow_overwrite(download, TRUE);
         webkit_download_set_destination(download, path);
         g_free(path);
@@ -1177,13 +1190,16 @@ static void downloaded(WebKitDownload *download, const char *why) {
 static void on_download_failed(WebKitDownload *download, GError *error, gpointer data) {
   (void)data;
   g_object_set_data(G_OBJECT(download), "yore-failed", download);
-  if (g_object_get_data(G_OBJECT(download), "yore-replaces")) unlink(webkit_download_get_destination(download));
+  const char *made = webkit_download_get_destination(download);
+  if (g_object_get_data(G_OBJECT(download), "yore-replaces")) unlink(made);
+  set_unfinished(made, false);
   if (!g_error_matches(error, WEBKIT_DOWNLOAD_ERROR, WEBKIT_DOWNLOAD_ERROR_CANCELLED_BY_USER))
     downloaded(download, error->message);
 }
 
 static void on_download_finished(WebKitDownload *download, gpointer data) {
   (void)data;
+  set_unfinished(webkit_download_get_destination(download), false);
   if (!g_object_get_data(G_OBJECT(download), "yore-failed")) downloaded(download, NULL);
 }
 
@@ -1678,6 +1694,7 @@ static void *run(void *data) {
   waiting = g_hash_table_new(NULL, NULL);
   taken = g_hash_table_new(NULL, NULL);
   newest = g_hash_table_new(NULL, NULL);
+  unfinished = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, NULL);
   begin(options);
   if (state == 1) g_main_loop_run(g_main_loop_new(NULL, FALSE));
   return NULL;
@@ -1829,4 +1846,21 @@ API void yore_web_frame_done(uint32_t number) {
   g_hash_table_remove(taken, key);
   pthread_mutex_unlock(&lock);
   if (picture) post(picture_done, picture, NULL);
+}
+
+/// The process ends, and downloads with it: what there is of those that are not
+/// complete goes. WebKit writes beside the place it was given, and has no time
+/// left to clean up itself. A complete one stays, wherever it is.
+API void yore_web_end(void) {
+  pthread_mutex_lock(&lock);
+  GHashTableIter each;
+  gpointer path;
+  g_hash_table_iter_init(&each, unfinished);
+  while (g_hash_table_iter_next(&each, &path, NULL)) {
+    char *part = g_strdup_printf("%s.wkdownload", (const char *)path);
+    unlink(path), unlink(part);
+    g_free(part);
+  }
+  g_hash_table_remove_all(unfinished);
+  pthread_mutex_unlock(&lock);
 }

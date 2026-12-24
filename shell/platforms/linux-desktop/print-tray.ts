@@ -45,10 +45,10 @@ export function showPrinting(
 
 /** Says that something was not printed: it is in no queue any more. */
 export function tellNotPrinted({ title, printer }: PrintJob): void {
-  notify(`“${plainName(title)}” was not printed.`, { title: plainName(printer) });
+  notify(`“${plainName(title)}” didn't print.`, { title: plainName(printer) });
 }
 
 /** Says that another program's document was not printed, and why. */
 export function tellFailedPrint(title: string, why: string): void {
-  notify(`“${plainName(title)}” was not printed. ${plainName(why)}`, { title: "Print" });
+  notify(`“${plainName(title)}” didn't print. ${plainName(why)}`, { title: "Print" });
 }

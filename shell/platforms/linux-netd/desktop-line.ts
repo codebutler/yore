@@ -10,6 +10,7 @@ import type {
 import type { DesktopRemoteInput } from "../../../sdk/platform/desktop-remote-input.ts";
 import {
   ALIVE_MS,
+  CLIPBOARD_BYTES,
   readVisits,
   sendVisit,
   type VisitNews,
@@ -31,8 +32,11 @@ export interface DesktopLine {
   readonly capture: DesktopCaptureSource;
   readonly input: DesktopRemoteInput;
   /** Everyone who is here now, for the user to see: nobody else gets a
-   *  picture, and only one with control uses the desktop. */
-  visitors(visitors: readonly Visitor[]): void;
+   *  picture, and only one with control uses the desktop. `copies`: that one
+   *  gets what is copied there. */
+  visitors(visitors: readonly Visitor[], copies?: boolean): void;
+  /** What whoever has control copied: it is on the desktop's clipboard then. */
+  bring(text: string): void;
   /** Asks the user; null when nobody was asked or nobody answered. */
   ask(question: VisitQuestion, signal?: AbortSignal): Promise<VisitAnswer | null>;
   /** What a visit waits for: the desktop asks its user something that is not
@@ -122,6 +126,8 @@ export function openDesktopLine(options: {
   }): Promise<Uint8Array>;
   /** What the visits wait for is another. */
   waiting?(waits: Waits | null): void;
+  /** Text was copied on the desktop, while somebody has control. */
+  copied?(text: string): void;
   /** The user ended a visit, or takes only the control. */
   stop(visitor: string, what: "control" | "visit"): void;
   /** The visitor does not use the desktop any more; `taken`: whoever is at it
@@ -133,7 +139,14 @@ export function openDesktopLine(options: {
   const socket = createConnection(options.path);
   const listeners = new Set<() => void>();
   const held = createHeldPicture();
-  const waiting: ((frame: DesktopCaptureFrame | null) => void)[] = [];
+  type Wanted = (frame: DesktopCaptureFrame | null) => void;
+  const waiting: Wanted[] = [];
+  /** Who sees the desktop, by id; and those who want a picture since another
+   *  came: the one under way was taken before the desktop knew of them, when it
+   *  may have shown what is not theirs to see. */
+  let viewers: ReadonlySet<string> = new Set();
+  let another = false;
+  const next: Wanted[] = [];
   const questions = new Map<string, (answer: VisitAnswer | null) => void>();
   let lastQuestion = 0;
   let visiting: "yes" | "waits" | "no" = "no";
@@ -145,8 +158,13 @@ export function openDesktopLine(options: {
   const order = (message: VisitOrder) => {
     if (open) sendVisit(socket, message);
   };
-  const answer = (frame: DesktopCaptureFrame | null) => {
-    for (const each of waiting.splice(0)) each(frame);
+  const answer = (frame: (() => DesktopCaptureFrame) | null) => {
+    for (const each of waiting.splice(0)) each(frame?.() ?? null);
+    another = false;
+    if (!next.length) return;
+    waiting.push(...next.splice(0));
+    if (open && visiting !== "no") order({ type: "picture" });
+    else answer(null);
   };
   const changed = () => {
     for (const listener of Array.from(listeners)) listener();
@@ -167,7 +185,8 @@ export function openDesktopLine(options: {
             return;
           }
           // Several who look get the same picture.
-          if (waiting.push(resolve) === 1) order({ type: "picture" });
+          if (another) next.push(resolve);
+          else if (waiting.push(resolve) === 1) order({ type: "picture" });
         }),
       onChanged(listener) {
         listeners.add(listener);
@@ -201,14 +220,21 @@ export function openDesktopLine(options: {
         order({ type: "cancel" });
       },
     },
-    visitors(visitors) {
-      order({ type: "visitors", visitors });
+    visitors(visitors, copies = false) {
+      order({ type: "visitors", visitors, copies });
+      const now = new Set(visitors.filter(({ shell }) => !shell).map(({ id }) => id));
+      if (waiting.length && [...now].some((id) => !viewers.has(id))) another = true;
+      viewers = now;
       clearInterval(alive);
       alive = undefined;
       if (visitors.some(({ control }) => control))
         alive = setInterval(() => {
           order({ type: "alive" });
         }, ALIVE_MS);
+    },
+    bring(text) {
+      const bytes = new TextEncoder().encode(text);
+      if (open && bytes.length <= CLIPBOARD_BYTES) sendVisit(socket, { type: "clipboard" }, bytes);
     },
     ask(question, signal) {
       if (!open || signal?.aborted) return Promise.resolve(null);
@@ -275,21 +301,23 @@ export function openDesktopLine(options: {
         case "changed":
           changed();
           return;
+        case "clipboard":
+          options.copied?.(new TextDecoder().decode(bytes));
+          return;
         case "picture": {
           const { width, height, logicalWidth, logicalHeight } = news;
           const { pixels, revision, changedSince } = held.take(news, bytes);
-          for (const each of waiting.splice(0))
-            each({
-              width,
-              height,
-              logicalWidth,
-              logicalHeight,
-              // Each has pixels of its own: they are given away to a worker.
-              pixels: { ...pixels, data: pixels.data.slice() },
-              revision,
-              changedSince,
-              encodePng: () => options.encodePng(pixels),
-            });
+          answer(() => ({
+            width,
+            height,
+            logicalWidth,
+            logicalHeight,
+            // Each has pixels of its own: they are given away to a worker.
+            pixels: { ...pixels, data: pixels.data.slice() },
+            revision,
+            changedSince,
+            encodePng: () => options.encodePng(pixels),
+          }));
           return;
         }
         case "no-picture":

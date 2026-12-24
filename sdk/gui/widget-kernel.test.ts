@@ -4699,3 +4699,35 @@ test("root dispose preserves child re-entrant parent disposal and keeps later si
   expect(first.lifecycle).toBe("disposed");
   expect(slider.lifecycle).toBe("disposed");
 });
+
+test("a child whose dispose fails early still lets go of what it holds", () => {
+  const calls: string[] = [];
+  class FailingChild extends WidgetNode {
+    override dispose(): void {
+      calls.push("asked");
+      throw new Error("too early");
+    }
+  }
+  const root = new WidgetNode("column");
+  const child = new FailingChild("box");
+  const nested = new WidgetNode("box");
+  const sibling = new WidgetNode("box");
+  child.own(() => {
+    calls.push("child");
+  });
+  nested.own(() => {
+    calls.push("nested");
+  });
+  sibling.own(() => {
+    calls.push("sibling");
+  });
+  child.append(nested);
+  root.append(child).append(sibling);
+  root.mount(new RecordingRenderer(), "failing-child");
+
+  expect(() => {
+    root.dispose();
+  }).toThrow("too early");
+  expect(calls).toEqual(["asked", "nested", "child", "sibling"]);
+  for (const node of [root, child, nested, sibling]) expect(node.lifecycle).toBe("disposed");
+});

@@ -28,8 +28,10 @@ import {
   type KeyboardLayoutId,
   type KeyboardSettings,
 } from "../../../../sdk/system/input.ts";
-import { note, PANEL_WIDTH, range, row, rows } from "../panel-parts.ts";
+import { PANEL_WIDTH, range, row, rows } from "../panel-parts.ts";
+import { programKeys } from "./program-keys.ts";
 import { shortcutGroups } from "./shortcuts.ts";
+import { shortcutRow } from "./shortcut-row.ts";
 
 const idOf = ({ layout, variant }: KeyboardLayoutId) => `${layout}/${variant}`;
 
@@ -137,7 +139,7 @@ function keyboardView(cx: ViewCx): { root: Window } {
                     .then(add)
                     .catch((error: unknown) => {
                       console.error("[keyboard] no layouts", error);
-                      void alertDialog("The computer's list of layouts cannot be read.", {
+                      void alertDialog("Couldn’t read the list of layouts.", {
                         title: "Keyboard",
                         parent: cx.window,
                       });
@@ -162,7 +164,6 @@ function keyboardView(cx: ViewCx): { root: Window } {
                 .bindEnabled(computed(() => current.get() !== active.get()))
                 .onClick(use),
             ),
-          note("Ctrl+Alt+Space goes to the next one. The login screen has a choice of its own."),
         ),
       ),
     )
@@ -206,15 +207,9 @@ function keyboardView(cx: ViewCx): { root: Window } {
     .scrollY();
   for (const group of shortcutGroups()) {
     keys.child(new Text(group.label).style("section").padY(6));
-    for (const { keys: chord, does } of group.rows)
-      keys.child(
-        new Box()
-          .flexRow()
-          .gap(8)
-          .child(new Text(does).size(16).grow().minW(0))
-          .child(new Text(chord).size(16).flexNone().padR(8)),
-      );
+    for (const { keys: chord, does } of group.rows) keys.child(shortcutRow(does, chord));
   }
+  keys.child(programKeys());
 
   const tab = signal<"typing" | "keys">("typing");
   const tabs = new TabbedPane(

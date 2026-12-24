@@ -72,10 +72,9 @@ function imagesView(window: Window, opts: ImagesViewOpts): ImagesViewControls {
       );
   });
 
-  const empty = new EmptyState(
-    "No disk images downloaded — a machine that needs one offers the download on Start.",
-    { overlay: true },
-  ).bindVisible(computed(() => rows.get().length === 0));
+  const empty = new EmptyState("No disk images", { overlay: true }).bindVisible(
+    computed(() => rows.get().length === 0),
+  );
 
   const body = new Box().grow().minH(0).relative().scroll();
   body.children([list, empty]);

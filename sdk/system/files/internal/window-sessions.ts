@@ -4,6 +4,7 @@
 import type { Window } from "../../../gui/toolkit.ts";
 import type { WriteOptions } from "../../files.ts";
 import type { WriteCtx } from "./file-records.ts";
+import { rewordContext } from "./reword.ts";
 
 export function createWindowSessions() {
   const tables = new WeakMap<Window, Map<string, string>>();
@@ -18,6 +19,7 @@ export function createWindowSessions() {
         session: opts.session ?? null,
         ...(table ? { sessionFor: (id: string) => table.get(id) } : {}),
         ...(source ? { source } : {}),
+        ...rewordContext(opts),
       };
     },
     begin(win: Window, id: string, sid: string): void {

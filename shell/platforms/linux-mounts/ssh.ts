@@ -36,31 +36,32 @@ export function sshFailure(said: string): YoreError {
   const has = (word: RegExp) => word.test(said);
   if (has(/HOST IDENTIFICATION HAS CHANGED/))
     return new YoreError(
-      "The server's key is another one than the last time. Somebody may be in its place, or it was set up anew. If you know why, remove its old key with “ssh-keygen -R” and try again",
+      "This may not be the server you know: its key has changed. If you know why, Filer's Help says how to connect again",
       "EPROTO",
     );
   if (has(/Permission denied|Too many authentication failures/))
-    return new YoreError("The server wants another name or password", "EACCES");
+    return new YoreError("The server refused the name or password", "EACCES");
   if (has(/Could not resolve hostname/))
-    return new YoreError("There is no computer of this name here", "ENOTFOUND");
+    return new YoreError("No computer with this name was found. Check the name", "ENOTFOUND");
   if (has(/Connection refused/))
-    return new YoreError("The computer is there, but shares no files this way", "ECONNREFUSED");
+    return new YoreError("This computer doesn't share files this way", "ECONNREFUSED");
   if (has(/timed out|No route to host|Network is unreachable/))
-    return new YoreError("The computer does not answer", "EHOSTUNREACH");
+    return new YoreError("The computer isn't responding", "EHOSTUNREACH");
   if (has(/Connection (?:reset|closed) by/))
     return new YoreError(
-      "The server closed the connection. Some do for a while after a wrong password: try again in some minutes",
+      "The server closed the connection. Try again in a few minutes",
       "ENOTCONN",
     );
   if (has(/subsystem request failed/i))
-    return new YoreError("The server offers no files over SSH", "ENOTSUP");
+    return new YoreError("This server doesn't share files over SSH", "ENOTSUP");
   const last = said.trim().split("\n").at(-1) ?? "";
   return new YoreError(last || "The connection was lost", "ENOTCONN");
 }
 
 /** What ssh asks, and for whom. */
 export type SshQuestion =
-  /** Whether a server it was never on is the right one. */
+  /** Whether a server it was never on is the right one. "": it can't be told
+   *  which key it has. */
   | { readonly is: "key"; readonly fingerprint: string }
   | { readonly is: "password" }
   /** The same of another computer: one on the way there. */
@@ -101,6 +102,8 @@ export function readQuestion(
   const key = /^The authenticity of host '(.+?) \(/.exec(asked);
   if (key?.[1] || /continue connecting/i.test(asked)) {
     const name = key?.[1] ?? "";
+    // (One that names nobody shows no key either: it gets no yes.)
+    if (!name) return { is: "key", fingerprint: "" };
     return same(name, known)
       ? { is: "key", fingerprint: /\b(SHA256:[A-Za-z0-9+/=]+)/.exec(asked)?.[1] ?? "" }
       : { is: "another", wants: "key", name };
@@ -116,10 +119,25 @@ export function readQuestion(
     : { is: "another", wants: "password", name };
 }
 
-const ASKPASS = `#!/bin/sh
-printf '%s' "$1" > "$YORE_ASK/question" || exit 1
+/** Has a question and its answer go through the two pipes. The question ends
+ *  with a NUL, which no argument can hold: a shell may write each of its lines
+ *  by itself. */
+export const ASKPASS = `#!/bin/sh
+printf '%s\\000' "$1" > "$YORE_ASK/question" || exit 1
 IFS= read -r answer < "$YORE_ASK/answer" && printf '%s\\n' "$answer"
 `;
+
+/** Puts the script's questions together, in however many pieces they come:
+ *  given the next piece, those that are whole now. */
+export function questionReader(): (piece: Uint8Array) => readonly string[] {
+  const decoder = new TextDecoder();
+  let begun = "";
+  return (piece) => {
+    const parts = (begun + decoder.decode(piece, { stream: true })).split("\0");
+    begun = parts.pop() ?? "";
+    return parts;
+  };
+}
 
 /** `folder`: where only this user can enter (the runtime folder). */
 export async function connectSsh(server: SshServer, folder: string): Promise<ByteStream> {
@@ -147,6 +165,8 @@ export async function connectSsh(server: SshServer, folder: string): Promise<Byt
       PermitLocalCommand: "no",
       ControlMaster: "no",
       ControlPath: "none",
+      // The kind the user is shown, whatever the settings say.
+      FingerprintHash: "sha256",
       // A key's own password would be asked for each time: keys that are
       // open already count.
       PreferredAuthentications:
@@ -160,14 +180,21 @@ export async function connectSsh(server: SshServer, folder: string): Promise<Byt
       (error: unknown) => {
         const { stderr = "", message = "" } = error as { stderr?: string; message?: string };
         rmSync(mine, { recursive: true, force: true });
-        throw new YoreError(stderr.trim() || `ssh (openssh) cannot run: ${message}`, "ENOTSUP");
+        throw new YoreError(stderr.trim() || `Couldn’t start ssh: ${message}`, "ENOTSUP");
       },
     ),
   );
   // Kept open for reading and writing, so that neither side waits for the
   // other to open it.
-  const asks = await open(question, "r+");
-  const tells = await open(answer, "r+");
+  const failed = (error: unknown): never => {
+    rmSync(mine, { recursive: true, force: true });
+    throw error;
+  };
+  const asks = await open(question, "r+").catch(failed);
+  const tells = await open(answer, "r+").catch(async (error: unknown) => {
+    await asks.close();
+    return failed(error);
+  });
   const child = spawn("ssh", [...settings, "-s", "--", host, "sftp"], {
     stdio: ["pipe", "pipe", "pipe"],
     env: {
@@ -190,7 +217,7 @@ export async function connectSsh(server: SshServer, folder: string): Promise<Byt
     void asks.write("\n").catch(() => {});
   };
   const late = setTimeout(() => {
-    refusal ??= new YoreError("The computer does not answer", "ETIMEDOUT");
+    refusal ??= new YoreError("The computer isn't responding", "ETIMEDOUT");
     child.kill();
   }, BEGIN_MS);
   const stream: ByteStream = {
@@ -208,36 +235,44 @@ export async function connectSsh(server: SshServer, folder: string): Promise<Byt
     stopAsking();
     rmSync(mine, { recursive: true, force: true });
   };
+  /** What `asked` gets. */
+  const replyTo = (asked: string): string => {
+    const wanted = readQuestion(asked, names);
+    if (wanted.is === "password") return password ?? "";
+    if (wanted.is === "key") {
+      const { fingerprint } = wanted;
+      if (fingerprint && fingerprint === trust) return "yes";
+      refusal ??= fingerprint
+        ? new YoreError(fingerprint, UNKNOWN_SERVER)
+        : new YoreError(
+            `Couldn’t read the key of ${host}. Connect to it with ssh in Terminal first`,
+            "EPROTO",
+          );
+      return "no";
+    }
+    if (wanted.is === "another") {
+      // The password, and the yes to a key, are the named server's alone.
+      const name = plainName(wanted.name);
+      refusal ??= new YoreError(
+        wanted.wants === "key"
+          ? `This server is reached through “${name}”. Connect to that one with ssh in Terminal first`
+          : `${host} is reached through “${name}”, which needs its own password. Set up an SSH key for it`,
+        "EPROTO",
+      );
+      // (Nobody waits for an answer then, and ssh ends by itself.)
+      return wanted.wants === "key" ? "no" : "";
+    }
+    return "";
+  };
   /** Answers what ssh asks, until it has nothing more to ask. */
   const answerAll = async () => {
     const heard = new Uint8Array(8192);
+    const wholeOf = questionReader();
     for (;;) {
       const { bytesRead } = await asks.read(heard, 0, heard.length, null);
       if (!isAsking) return;
-      const asked = new TextDecoder().decode(heard.subarray(0, bytesRead));
-      const wanted = readQuestion(asked, names);
-      let reply = "";
-      if (wanted.is === "password") reply = password ?? "";
-      else if (wanted.is === "key") {
-        const { fingerprint } = wanted;
-        if (fingerprint && fingerprint === trust) reply = "yes";
-        else {
-          refusal ??= new YoreError(fingerprint || "unknown", UNKNOWN_SERVER);
-          reply = "no";
-        }
-      } else if (wanted.is === "another") {
-        // The password, and the yes to a key, are the named server's alone.
-        const name = plainName(wanted.name);
-        refusal ??= new YoreError(
-          wanted.wants === "key"
-            ? `The way there leads over “${name}”, where this computer never was. Connect to it once with ssh in Terminal`
-            : `“${name}”, on the way there, asks for a password of its own. Yore gives yours to ${host} alone; set up a key for the other one`,
-          "EPROTO",
-        );
-        // (Nobody waits for an answer then, and ssh ends by itself.)
-        reply = wanted.wants === "key" ? "no" : "";
-      }
-      await tells.write(`${reply}\n`);
+      for (const asked of wholeOf(heard.subarray(0, bytesRead)))
+        await tells.write(`${replyTo(asked)}\n`);
     }
   };
   answerAll()
@@ -259,7 +294,7 @@ export async function connectSsh(server: SshServer, folder: string): Promise<Byt
     stream.onClose?.(why);
   };
   child.once("error", (error) => {
-    ended(new YoreError(`ssh (openssh) cannot run: ${error.message}`, "ENOTSUP"));
+    ended(new YoreError(`Couldn’t start ssh: ${error.message}`, "ENOTSUP"));
   });
   child.once("close", () => {
     ended(refusal ?? sshFailure(said));

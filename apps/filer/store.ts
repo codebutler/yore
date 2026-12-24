@@ -11,6 +11,7 @@ import {
   statById,
   folder,
 } from "../../sdk/system/files.ts";
+import type { TextHit, TextIndexState } from "../../sdk/system/files/contents.ts";
 import { storage } from "../../sdk/system/prefs/app-state.ts";
 import { folderPolicyForPath } from "../../sdk/system/files/policy.ts";
 
@@ -222,8 +223,51 @@ function shouldSkipChild(path: string, rootPath: string): boolean {
   return false;
 }
 
+const LOOK_INSIDE_KEY = "yore.filer.findInside";
+/** Whether Find looks inside files, too (every Filer window shares it). */
+export const loadLookInside = (): boolean => storage.getBool(LOOK_INSIDE_KEY, false);
+export const saveLookInside = (on: boolean): void => {
+  storage.setBool(LOOK_INSIDE_KEY, on);
+};
+
+/** The files that were found by what is in them, as Find's matches; those that
+ *  are not there any more are left out. */
+export async function insideMatches(hits: readonly TextHit[]): Promise<FindEntry[]> {
+  const entries = await Promise.all(
+    hits.map(async ({ path, around }): Promise<FindEntry | null> => {
+      const entry = (await vfsStat(path).catch(() => null)) as FindEntry | null;
+      return entry && { ...entry, path, around };
+    }),
+  );
+  return entries.filter((entry) => entry !== null);
+}
+
+/** Those whose name matches, then those that only hold it. */
+export function joinMatches(
+  names: readonly FindEntry[],
+  inside: readonly FindEntry[],
+): FindEntry[] {
+  const held = new Map(inside.map((entry) => [entry.path, entry]));
+  const all = names.map((entry) => {
+    const around = held.get(entry.path)?.around;
+    held.delete(entry.path);
+    return around ? { ...entry, around } : entry;
+  });
+  return [...all, ...held.values()];
+}
+
+/** What Find says while not every file was looked into yet. */
+export function insideNote(state: Pick<TextIndexState, "left" | "waits">): string {
+  if (state.waits === "stuck") return "Can’t look inside new files right now";
+  if (!state.left) return "";
+  const why = { "": "", battery: ", when plugged in", busy: ", when the computer is less busy" };
+  return `${state.left.toLocaleString("en")} ${state.left === 1 ? "file" : "files"} still to read${why[state.waits]}`;
+}
+
 export interface FindEntry {
   path: string;
+  /** What is in it around the words that were looked for. */
+  around?: string;
   type: string;
   name?: string;
   label?: string;
@@ -240,6 +284,9 @@ export interface FindRow {
   /** The enclosing folder, relative to the searched folder (whose own name
    *  stands for a match directly inside it). */
   readonly location: string;
+  /** What is in it around the words that were looked for; "" for a match by
+   *  its name alone. */
+  readonly around: string;
   readonly entry: FindEntry;
 }
 
@@ -257,6 +304,7 @@ export function findRows(hits: readonly FindEntry[], root: string, query: string
       name,
       match: at < 0 ? null : [at, at + needle.length],
       location: inside || pathLabel(root),
+      around: entry.around ?? "",
       entry,
     };
   });

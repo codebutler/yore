@@ -191,7 +191,7 @@ async function handleOffer(payload: unknown, peerId: string | typeof SELF) {
       name: screenName,
       grant: "shell",
       title: "Remote Shell",
-      wants: "open a remote shell on this Yore computer",
+      wants: "open a shell on this computer",
       signal: withdrawn.signal,
     });
   } catch {

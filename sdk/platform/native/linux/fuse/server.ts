@@ -2,7 +2,11 @@
 // protocol of <linux/fuse.h>, 7.31): requests are read from `/dev/fuse`, one
 // a read, and each is answered by one write. What it holds is a `FuseVolume`:
 // folders and files read a stretch at a time, and new files written whole.
+import { randomUUID } from "node:crypto";
+import { mkdir, open, unlink, type FileHandle } from "node:fs/promises";
+import { join } from "node:path";
 import { YoreError } from "../../../../std/errors.ts";
+import { writeAll } from "../../write-all.ts";
 import {
   answerBytes,
   cString,
@@ -27,13 +31,20 @@ export interface FuseEntry {
   readonly takesFiles?: boolean;
 }
 
+/** A new file as a program wrote it. */
+export interface WrittenFile {
+  readonly length: number;
+  /** The bytes from `at`; fewer than `count` only at its end. */
+  read(at: number, count: number): Promise<Uint8Array<ArrayBuffer>>;
+}
+
 export interface FuseVolume {
   /** Null: there is none. */
   stat(path: string): Promise<FuseEntry | null>;
   list(path: string): Promise<readonly (FuseEntry & { readonly name: string })[]>;
   read(path: string, at: number, count: number): Promise<Uint8Array>;
   /** Puts a new file at `path`; one that is there is never replaced. */
-  create(path: string, bytes: Uint8Array<ArrayBuffer>): Promise<void>;
+  create(path: string, file: WrittenFile): Promise<void>;
   /** The longest file `create` takes. */
   readonly longest: number;
 }
@@ -41,17 +52,23 @@ export interface FuseVolume {
 /** How long the kernel may trust an answer, in seconds. */
 const TRUST = 1n;
 
-/** What a new file holds until it is closed. */
-interface Draft {
+/** A new file until it is closed. */
+interface Draft extends WrittenFile {
   path: string;
-  bytes: Uint8Array<ArrayBuffer>;
   length: number;
+  /** All of it, on this computer's disk. */
+  readonly file: FileHandle;
   /** Its one save, once it is closed. */
   saved: Promise<void> | null;
   /** Whether its close was answered before it was saved. */
   owed: boolean;
-  /** How many have it open to write it. */
+  /** Its way back to whoever wrote it, once it could not be saved. */
+  back: Promise<void> | null;
+  /** How many have it open, and how many of them to write it. */
+  users: number;
   writers: number;
+  /** A write failed: it is not what its program meant, and goes nowhere. */
+  spoilt: Error | null;
 }
 
 /** A file as one program has it open. */
@@ -68,6 +85,32 @@ const NAMED_WITHIN_MS = 10_000;
  *  whole (`.goutputstream-…`, `.yore-write-…`, rsync's). */
 const isPassing = (path: string): boolean => path.slice(path.lastIndexOf("/") + 1).startsWith(".");
 
+/** An empty file in `folder` that has no name: it is gone with whoever has it
+ *  open, also when that is killed. */
+async function openNameless(folder: string): Promise<FileHandle> {
+  await mkdir(folder, { recursive: true, mode: 0o700 });
+  const name = join(folder, randomUUID());
+  const file = await open(name, "wx+", 0o600);
+  try {
+    await unlink(name);
+    return file;
+  } catch (error) {
+    await file.close();
+    throw error;
+  }
+}
+
+async function readFrom(file: FileHandle, at: number, count: number) {
+  const bytes = new Uint8Array(count);
+  let length = 0;
+  while (length < count) {
+    const { bytesRead } = await file.read(bytes, length, count - length, at + length);
+    if (!bytesRead) break;
+    length += bytesRead;
+  }
+  return bytes.subarray(0, length);
+}
+
 export function createFuseServer(
   volume: FuseVolume,
   options: {
@@ -77,7 +120,9 @@ export function createFuseServer(
     isOpen(path: string): Promise<boolean>;
     /** Takes a file whose close was answered and that could not be saved
      *  after all: whoever wrote it may have deleted the original. */
-    unsent(path: string, bytes: Uint8Array, error: unknown): Promise<void>;
+    unsent(path: string, file: WrittenFile, error: unknown): Promise<void>;
+    /** Where new files are until they are saved: a folder on a disk. */
+    readonly scratch: string;
     readonly uid: number;
     readonly gid: number;
   },
@@ -192,6 +237,7 @@ export function createFuseServer(
   function hold(draft: Draft | null, writes: boolean): bigint {
     const handle = nextHandle++;
     handles.set(handle, { draft, writes });
+    if (draft) draft.users++;
     if (draft && writes) draft.writers++;
     return handle;
   }
@@ -200,37 +246,45 @@ export function createFuseServer(
   const isKept = (draft: Draft) => drafts.get(draft.path) === draft && !draft.saved;
 
   function settle(draft: Draft): Promise<void> {
-    draft.saved ??= volume.create(draft.path, draft.bytes.slice(0, draft.length)).finally(() => {
-      drafts.delete(draft.path);
-    });
+    draft.saved ??= save(draft);
     return draft.saved;
+  }
+
+  async function save(draft: Draft): Promise<void> {
+    try {
+      if (draft.spoilt) throw draft.spoilt;
+      await volume.create(draft.path, draft);
+      draft.owed = false;
+    } catch (error) {
+      await handBack(draft, error);
+      throw error;
+    } finally {
+      drafts.delete(draft.path);
+      // It may be on its way back since the end came.
+      await draft.back;
+      await draft.file.close();
+    }
   }
 
   /** The last who could write it closed it. */
   function closed(draft: Draft): Promise<void> {
-    if (!isPassing(draft.path)) return settle(draft);
+    if (!isPassing(draft.path) || draft.spoilt) return settle(draft);
     draft.owed = true;
     setTimeout(() => {
       // Nobody named it: that is its name.
-      if (isKept(draft) && isPassing(draft.path) && !draft.writers) void pay(draft, settle(draft));
+      if (isKept(draft) && isPassing(draft.path) && !draft.writers) settle(draft).catch(() => {});
     }, NAMED_WITHIN_MS);
     return Promise.resolve();
   }
 
-  /** Sees a save through whose writer was already told it was done. */
-  async function pay(draft: Draft, saving: Promise<void>): Promise<void> {
-    try {
-      await saving;
-      draft.owed = false;
-    } catch (error) {
-      if (!draft.owed) return;
-      draft.owed = false;
-      await options
-        .unsent(draft.path, draft.bytes.slice(0, draft.length), error)
-        .catch((failure: unknown) => {
-          console.error("[fuse] a file is lost:", draft.path, failure);
-        });
-    }
+  /** Its writer was told that all is well, and it is not. */
+  async function handBack(draft: Draft, error: unknown): Promise<void> {
+    // Of a write that failed the program was told.
+    if (draft.owed && !draft.spoilt)
+      draft.back ??= options.unsent(draft.path, draft, error).catch((failure: unknown) => {
+        console.error("[fuse] a file is lost:", draft.path, failure);
+      });
+    await draft.back;
   }
 
   /** Gives a new file its real name, and saves it under that. */
@@ -263,16 +317,14 @@ export function createFuseServer(
     numbers.delete(path);
   }
 
-  function resize(draft: Draft, length: number): void {
-    if (length > volume.longest) throw new YoreError(draft.path, "EFBIG");
-    if (length > draft.bytes.length) {
-      const grown = new Uint8Array(
-        Math.min(volume.longest, Math.max(length, draft.bytes.length * 2, 4096)),
-      );
-      grown.set(draft.bytes.subarray(0, draft.length));
-      draft.bytes = grown;
-    } else if (length < draft.length) draft.bytes.fill(0, length, draft.length);
-    draft.length = length;
+  async function change(draft: Draft, end: number, make: () => Promise<void>): Promise<void> {
+    try {
+      if (end > volume.longest) throw new YoreError(draft.path, "EFBIG");
+      await make();
+    } catch (error) {
+      draft.spoilt ??= error instanceof Error ? error : new Error(String(error));
+      throw error;
+    }
   }
 
   /** The answer to a request, or null for one that has none. */
@@ -331,7 +383,14 @@ export function createFuseServer(
           (asked & UID && view.getUint32(76, true) !== options.uid) ||
           (asked & GID && view.getUint32(80, true) !== options.gid);
         if (!draft || theirs) throw new YoreError(path, "EPERM");
-        if (asked & SIZE) resize(draft, Number(view.getBigUint64(16, true)));
+        const length = Number(view.getBigUint64(16, true));
+        if (asked & SIZE) {
+          if (draft.saved) throw new YoreError(path, "EROFS");
+          await change(draft, length, () => draft.file.truncate(length));
+          draft.length = length;
+          // With nothing left of it, it begins anew.
+          if (length === 0) draft.spoilt = null;
+        }
         return attributes(node, await entryAt(path), true);
       }
       case OP.OPEN: {
@@ -345,13 +404,18 @@ export function createFuseServer(
       case OP.CREATE: {
         const path = childOf(pathOf(node), cString(body.subarray(16)));
         if (drafts.has(path) || (await volume.stat(path))) throw new YoreError(path, "EEXIST");
+        const file = await openNameless(options.scratch);
         const draft: Draft = {
           path,
-          bytes: new Uint8Array(0),
           length: 0,
+          file,
+          read: (at, count) => readFrom(file, at, Math.max(0, Math.min(count, draft.length - at))),
           saved: null,
           owed: false,
+          back: null,
+          users: 0,
           writers: 0,
+          spoilt: null,
         };
         drafts.set(path, draft);
         const out = found(path, await entryAt(path), true, 16);
@@ -364,8 +428,7 @@ export function createFuseServer(
         const at = Number(view.getBigUint64(8, true));
         const count = view.getUint32(16, true);
         const draft = drafts.get(path);
-        if (draft)
-          return draft.bytes.slice(Math.min(at, draft.length), Math.min(at + count, draft.length));
+        if (draft) return draft.read(at, count);
         return (await volume.read(path, at, count)).subarray(0, count);
       }
       case OP.WRITE: {
@@ -373,8 +436,10 @@ export function createFuseServer(
         if (!draft || draft.saved) throw new YoreError("not a new file", "EROFS");
         const at = Number(view.getBigUint64(8, true));
         const count = view.getUint32(16, true);
-        if (at + count > draft.length) resize(draft, at + count);
-        draft.bytes.set(body.subarray(40, 40 + count), at);
+        await change(draft, at + count, () =>
+          writeAll(draft.file, body.subarray(40, 40 + count), at),
+        );
+        draft.length = Math.max(draft.length, at + count);
         const out = new Uint8Array(8);
         new DataView(out.buffer).setUint32(0, count, true);
         return out;
@@ -400,14 +465,17 @@ export function createFuseServer(
         const handle = handles.get(number);
         handles.delete(number);
         const draft = handle?.draft;
-        if (!draft || !handle.writes) return EMPTY;
-        draft.writers--;
-        if (draft.writers || !isKept(draft)) return EMPTY;
-        if (isPassing(draft.path)) await closed(draft);
-        else {
-          draft.owed = true;
-          await pay(draft, settle(draft));
+        if (!draft) return EMPTY;
+        draft.users--;
+        if (handle.writes) draft.writers--;
+        if (!isKept(draft)) {
+          // It was deleted.
+          if (!draft.saved && !draft.users) await draft.file.close();
+          return EMPTY;
         }
+        if (!handle.writes || draft.writers) return EMPTY;
+        draft.owed = true;
+        await closed(draft).catch(() => {});
         return EMPTY;
       }
       case OP.UNLINK: {
@@ -416,6 +484,7 @@ export function createFuseServer(
         if (!draft || draft.saved) throw new YoreError(path, "EROFS");
         drafts.delete(path);
         forgetPath(path);
+        if (!draft.users) await draft.file.close();
         return EMPTY;
       }
       case OP.RENAME:
@@ -507,7 +576,9 @@ export function createFuseServer(
       await Promise.all(
         [...drafts.values()]
           .filter((draft) => draft.owed)
-          .map((draft) => pay(draft, Promise.race([settle(draft), late]))),
+          .map((draft) =>
+            Promise.race([settle(draft), late]).catch((error: unknown) => handBack(draft, error)),
+          ),
       );
     },
     async serve(request) {

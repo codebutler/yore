@@ -385,6 +385,7 @@ declare function sc_ys_host_event(a0: number, a1: Uint8Array, a3: Uint8Array): n
 declare function sc_ys_host_resize(a0: number, a1: number, a2: number): number;
 declare function sc_ys_host_text_accessibility(a0: number, a1: Uint8Array): number;
 declare function sc_ys_host_accessibility_tree(a0: number, a1: Uint8Array): number;
+declare function sc_ys_host_accessibility_wanted(a0: number): number;
 declare function sc_ys_host_text_input_active(a0: number): number;
 declare function sc_ys_host_text_input(a0: number, a1: number, a2: Uint8Array): number;
 declare function sc_ys_host_capture(a0: number, a1: number): number;
@@ -962,6 +963,7 @@ export const staticSymbols: NativeSkiaBindings["symbols"] = {
     sc_ys_host_text_accessibility(a0, span(a1, a2)),
   ys_host_accessibility_tree: (a0: number, a1: NativeSkiaBuffer, a2: NativeSkiaBuffer) =>
     sc_ys_host_accessibility_tree(a0, span(a1, a2)),
+  ys_host_accessibility_wanted: (a0: number) => sc_ys_host_accessibility_wanted(a0),
   ys_host_text_input_active: (a0: number) => sc_ys_host_text_input_active(a0),
   ys_host_text_input: (a0: number, a1: number, a2: NativeSkiaBuffer, a3: NativeSkiaBuffer) =>
     sc_ys_host_text_input(a0, a1, span(a2, a3)),

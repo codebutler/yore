@@ -38,6 +38,7 @@ import {
 } from "./code-editor-presentation.ts";
 import { FIELD_PLACEHOLDER } from "./widget-defaults.ts";
 import type { SkiaText } from "./skia-text.ts";
+import { TAB_SIZE } from "../../std/tabs.ts";
 
 const pendingEditorLayout = Symbol("Pending editor layout");
 
@@ -972,7 +973,8 @@ export class SkiaEditorSurface {
           let rendered = this.password ? "•" : c;
           if (!this.password && c === "\r" && source[i + 1] === "\n") rendered = "";
           else if (!this.password && c === "\r") rendered = "\n";
-          else if (!this.password && c === "\t") rendered = " ".repeat(4 - (column % 4));
+          else if (!this.password && c === "\t")
+            rendered = " ".repeat(TAB_SIZE - (column % TAB_SIZE));
           else if (!this.password && INLINE_BREAKS.has(c)) rendered = " ";
           original.append(i, rendered.length, 0);
           text += rendered;
@@ -1239,6 +1241,18 @@ export class SkiaEditorSurface {
       handled = this.#pointerReady(type, x, y, shift, add, rectangular, scrolling);
     });
     return pending || handled;
+  }
+
+  /** A right press on the text, before its menu opens. */
+  contextPress(x: number, y: number): void {
+    this.dispatchInput(() => {
+      const gutter = [...this.#gutterTargets, ...this.#foldTargets].some(
+        ({ box }) => x >= box.left && x <= box.right && y >= box.top && y <= box.bottom,
+      );
+      if (gutter) return;
+      const { hit } = this.#layout({ x, y });
+      this.apply({ type: "pointer", phase: "context", offset: hit, extend: false, add: false });
+    });
   }
 
   #pointerReady(

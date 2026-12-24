@@ -11,7 +11,9 @@ installed yet, Yore offers to install it the first time you start something.
 - **Add Game…** takes an archive (`.zip`, `.7z`, `.rar`, `.lzh`) or a program
   (`.exe`, `.com`, `.bat`). An archive is unpacked to a folder of its own in
   your Games folder.
-- **Add Folder…** takes a game that is in a folder already. It stays there.
+- **Add Folder…** takes a game that is in a folder already. It stays there. The
+  folder has to be the game's alone, not Downloads or the top of a USB drive.
+  One that is on another computer is copied to your Games folder.
 - Double-click a `.com` or `.bat` file in Filer, or use **Open With ▸ DOSBox**
   on an `.exe` or an archive: it is added and started.
 
@@ -28,7 +30,10 @@ put files on it.
 Pick a game to change how it runs. A game that is too fast wants a slower
 computer: choose an older one under **Speed**. **Start** chooses which of a
 game's programs runs; run its setup program once to choose its sound card
-(address 220, interrupt 7, DMA 1).
+(address 220, interrupt 7, DMA 1 and 5). **Arguments** are what you would type
+after the program's name.
+
+New settings count from the next start.
 
 **In Start menu** lists the game there, beside your other programs.
 

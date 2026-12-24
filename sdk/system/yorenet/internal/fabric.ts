@@ -904,10 +904,7 @@ async function runConnect() {
       return;
     }
     {
-      failConnect(
-        "webrtc-blocked",
-        "YoreNet could not establish a WebRTC connection. Check your network and try again.",
-      );
+      failConnect("webrtc-blocked", "Can’t connect to YoreNet. Check your network and try again.");
       return;
     }
   }
@@ -928,10 +925,7 @@ async function runConnect() {
   }
   if (!relaysOk) {
     {
-      failConnect(
-        "relays-unreachable",
-        "Could not reach any signaling relay. YoreNet is unreachable from here.",
-      );
+      failConnect("relays-unreachable", "Can’t reach YoreNet. Check your network and try again.");
       return;
     }
   }

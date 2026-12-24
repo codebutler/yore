@@ -92,8 +92,11 @@ impl Event {
     /// drawn are said once, and always kept.
     fn may_be_missed(&self) -> bool {
         match self.values[0] as u32 {
-            // The pointer moves, presses or scrolls; a key goes down; text.
-            2 | 3 | 5 | 6 | 8 => true,
+            // The pointer moves, presses or scrolls; text.
+            2 | 3 | 5 | 8 => true,
+            // A key held down says so again. Its press counts: Caps Lock would
+            // stay the wrong way round, and Ctrl+C become a "c".
+            6 => self.values[9] != 0.0,
             // Text being composed, unless it is over.
             9 => !self.text.is_empty(),
             // A drag's place, a window's place.
@@ -2683,7 +2686,6 @@ mod tests {
         for (kind, state, text) in [
             (2, 0.0, ""),
             (3, 1.0, ""),
-            (6, 0.0, "A"),
             (8, 0.0, "a"),
             (9, 0.0, "ka"),
             (20, 0.0, ""),
@@ -2695,6 +2697,7 @@ mod tests {
         for (kind, state) in [
             (1, 0.0),
             (4, 1.0),
+            (6, 0.0),
             (7, 0.0),
             (9, 0.0),
             (10, 0.0),
@@ -2708,5 +2711,8 @@ mod tests {
         ] {
             assert!(!event(kind, state, "").may_be_missed(), "{kind}");
         }
+        let mut held = event(6, 0.0, "A");
+        held.values[9] = 1.0;
+        assert!(held.may_be_missed());
     }
 }

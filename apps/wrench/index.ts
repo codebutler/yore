@@ -26,13 +26,24 @@ import {
 } from "../../sdk/system/files.ts";
 import { controlsFolder, watchControlPacks, watchLibraries } from "./library-watch.ts";
 import * as verbs from "./verbs.ts";
-import { changeByScript, changeFromElsewhere, noteSave, type Provenance } from "./provenance.ts";
+import {
+  agreeTo,
+  askToRun,
+  readRunText,
+  readUnasked,
+  type RunText,
+  changeByScript,
+  changeFromElsewhere,
+  noteSave,
+  takeCode,
+  type Provenance,
+} from "./provenance.ts";
 import { madeVersionLabel } from "./made-version.ts";
 import { followById } from "../../sdk/system/files/follow.ts";
 import { AsyncRetirement } from "../../sdk/std/async-retirement.ts";
 import { errorText, YoreError } from "../../sdk/std/errors.ts";
 import { terminalIO } from "../../sdk/wren/runtime/terminal-io.ts";
-import { bootPreview } from "./live-preview.ts";
+import { bootPreview, NOT_AGREED, type PreviewAnswer } from "./live-preview.ts";
 import {
   editableInstalledCopy,
   snapshotLibraries,
@@ -79,6 +90,7 @@ import {
 import { customDialog } from "../../sdk/system/dialog.ts";
 import { storage } from "../../sdk/system/prefs/app-state.ts";
 import { computed, effect, signal, untrack, type Signal } from "../../sdk/std/signal.ts";
+import { environmentOf } from "../../sdk/gui/environment.ts";
 import { Text } from "../../sdk/gui/toolkit.ts";
 import { APPS, appFolder, getProc, loadAppModule } from "../../sdk/system/apps.ts";
 import { appInstallerHost } from "../../sdk/system/apps/installer.ts";
@@ -90,6 +102,8 @@ import {
 import { createWrenChecker } from "../../sdk/wren/compile-check.ts";
 import { createLiveDiagnostics } from "../../sdk/wren/diagnostics.ts";
 import {
+  checkMayStart,
+  mayStart,
   noteAppMade,
   noteScriptEdited,
   wasWrittenHere,
@@ -181,6 +195,8 @@ import {
 import { SAVE_DEBOUNCE_MS, pathLabel } from "../../sdk/wren/runtime/form-model.ts";
 import { trashedDraftsNotice } from "./draft-recovery.ts";
 import { TEMPLATES } from "./sample-catalog.ts";
+import { isShippedLibrary } from "./sample-files.ts";
+import { packagedProject, takeOneState } from "./make-app.ts";
 import { propertyAt } from "../../sdk/std/record.ts";
 import { itemAt } from "../../sdk/std/array.ts";
 
@@ -215,6 +231,8 @@ interface WrenchEntry extends Provenance {
   appliedCode: Signal<ReadonlyMap<string, string> | null>;
   /** Edit and Continue's typing-pause apply. */
   applyTimer: ReturnType<typeof setTimeout> | null;
+  /** The question whether it may run, while it is open. */
+  asking: Promise<RunText> | null;
   /** The restart reason already reported in Output for a pause apply. */
   restartNoted: string | null;
   /** Live compile checks while typing; a Run's marks between edits. They
@@ -289,9 +307,11 @@ function projectCode(project: ProjectDoc): Map<string, string> {
   ]);
 }
 
-/** One form's or module's code as the editor has it now. */
-function unitCode(entry: { store: ProjectStore }, unit: string): string {
-  return projectCode(entry.store.snapshot()).get(unit) ?? "";
+/** The library files a run has, by path. */
+function libraryTexts({ files }: RunText): Map<string, string> {
+  return new Map(
+    Object.entries(files).flatMap(([path, text]) => (text === null ? [] : [[path, text] as const])),
+  );
 }
 
 /** Whether the program runs exactly the code the editors hold. */
@@ -457,7 +477,14 @@ export function create() {
     fileAccept: ".wrench,.wap",
     templates: TEMPLATES.map((template) => ({
       ...template,
-      draftBody: async () => ({ ...WRENCH_RECORD, body: await templateBody(template.id) }),
+      draftBody: async () => {
+        const body = await templateBody(template.id);
+        // Nobody else's text: what the user makes of it is the user's.
+        await noteScriptEdited(`template:${template.id}`, "", body).catch((e: unknown) => {
+          console.warn("[wrench] could not note the template:", e);
+        });
+        return { ...WRENCH_RECORD, body };
+      },
     })),
     sources: [{ id: "installed", label: "Installed Apps", list: () => installedApps() }],
     help: () => void openHelp(),
@@ -621,6 +648,9 @@ export function create() {
           creator: "wrench",
           body,
         });
+        // Yore's own app: what the user makes of the copy is the user's.
+        const copied = installed.shipped === true ? (await vfsStat(copyPath))?.id : undefined;
+        if (copied) await noteScriptEdited(copied, "", body);
         return openFileAt(copyPath);
       }
       return openFileAt(path);
@@ -818,6 +848,7 @@ export function create() {
       entry.saves.loaded(file, store.serialize());
       setWindowInstance(win, wrenchWindowInstanceKey, entry);
       entryRef = entry;
+      retryPreviews(entry);
       draftDebug("entry set", startPath, "label", win.label());
       checkProject(entry, store.snapshot());
       wireOwnerWindow(entry);
@@ -915,6 +946,11 @@ export function create() {
       libraries: init.libraries ?? {},
       changedElsewhere: false,
       ownText: null,
+      scripts: [],
+      unasked: false,
+      allowedCode: new Map(),
+      agreed: false,
+      agreedLibraries: new Set(),
       unfollow: null,
       unlistenEdit: null,
       run: null,
@@ -922,6 +958,7 @@ export function create() {
       units: [],
       appliedCode: init.appliedCode,
       applyTimer: null,
+      asking: null,
       restartNoted: null,
       isPeer: init.isPeer,
       shareInfo: null,
@@ -1037,6 +1074,11 @@ export function create() {
       projectTitle: title,
       projectPath: path,
       previewBoundValues: bootPreview,
+      mayPreview: () => {
+        const entry = entryOf();
+        return entry ? previewText(entry) : "later";
+      },
+      previewAgain: previewAgain(store),
       isPeer,
       onMakeApp: () => {
         const entry = entryOf();
@@ -1432,75 +1474,68 @@ export function create() {
       }
       if (choice !== true) return;
       const picked = dialog.value();
-      const icon = picked.icon === "wrench" ? "" : picked.icon;
-      const selected = project.project.app.entries.find((item) => item.id === picked.target);
-      let id = selected?.id;
-      if (!id || (propertyAt(APPS, id) && !ownIds.has(id))) {
-        const stem =
-          picked.name
-            .toLowerCase()
-            .normalize("NFKD")
-            .replace(/[^a-z0-9]+/g, "-")
-            .replace(/^-|-$/g, "") || "app";
-        id = stem;
-        for (let suffix = 2; propertyAt(APPS, id) && !ownIds.has(id); suffix++)
-          id = `${stem}-${String(suffix)}`;
-      }
-      const kind = selected?.kind ?? project.project.app.kind;
-      if (kind === "terminal")
-        throw new Error("Terminal projects cannot be installed as a window app yet.");
-      const category = selected?.category ?? (kind === "app" ? "app" : kind);
-      const startup = selected?.startup ?? project.project.startup;
-      const appEntry = {
-        id,
-        label: picked.name,
-        kind,
-        category,
-        startup,
-        ...(picked.startMenu ? {} : { startMenu: false }),
-      };
-      const appEntries = project.project.app.entries.filter((item) => item.id !== selected?.id);
-      for (const other of appEntries)
-        if (propertyAt(APPS, other.id) && !ownIds.has(other.id))
-          throw new Error(`Entry ${other.id} already belongs to another installed app.`);
-      const packaged: ProjectDoc = {
-        ...project,
-        project: {
-          ...project.project,
-          name: picked.name,
-          icon,
-          defaultTarget: id,
-          startup,
-          app: { ...project.project.app, kind, entries: [...appEntries, appEntry] },
+      const oldBacking = installedPath ? installedStorePath(installedPath) : null;
+      const chosen = project.project.app.entries.find((item) => item.id === picked.target);
+      const { state, prepared } = await takeOneState({
+        save: () => flushSave(entry),
+        read: () => {
+          const text = entry.store.serialize();
+          return text === entry.saved ? { text, project: entry.store.snapshot() } : null;
         },
-      };
-      if (installer) {
-        if (kind !== "app")
-          throw new Error(
-            "Only apps can be installed here: a wallpaper or a screen saver needs Yore’s own desktop to run it.",
+        prepare: async ({ project: now }) => {
+          if (isRunning(entry)) throw new Error("The program is running. End it first.");
+          const { packaged, id, category } = packagedProject(now, picked, {
+            targetLabel: chosen?.label,
+            taken: (other) => !!propertyAt(APPS, other) && !ownIds.has(other),
+          });
+          const { kind } = packaged.project.app;
+          if (installer && kind !== "app")
+            throw new Error(
+              "Only apps can be installed here: a wallpaper or a screen saver needs Yore’s own desktop to run it.",
+            );
+          const path = installer ? null : `${appFolder(category)}/${picked.name}.wap`;
+          if (path) {
+            if (!path.startsWith("/Apps/"))
+              throw new Error(`Apps cannot be installed in ${category}.`);
+            const collision = await vfs.stat(path);
+            if (collision && path !== installedPath)
+              throw new Error(`An app already exists at ${path}.`);
+          }
+          const libraries = await snapshotLibraries(packaged, entry.path, async (libraryPath) =>
+            vfsReadText(libraryPath).catch(() => null),
           );
-        const { texts, problems } = await snapshotLibraries(packaged, entry.path, async (library) =>
-          vfsReadText(library).catch(() => null),
-        );
-        if (problems.length)
-          throw new Error(`Libraries: ${problems.map((problem) => problem.message).join("; ")}`);
-        await flushSave(entry);
-        entry.store.restore(packaged, "Make App");
-        await entry.saves.save(serializeProject(packaged));
-        const { description, keywords } = packaged.project;
-        const text = serializeProject(withoutTests(packaged));
-        await noteAppMade(id, text, texts);
+          if (libraries.problems.length)
+            throw new Error(
+              `Libraries: ${libraries.problems.map((problem) => problem.message).join("; ")}`,
+            );
+          return { packaged, id, category, path, libraries };
+        },
+        take: (_state, { packaged }) => {
+          entry.store.restore(packaged, "Make App");
+        },
+      });
+      const { packaged, id, category, path, libraries } = prepared;
+      const { icon, description, keywords } = packaged.project;
+      const appIcon = icon ? (icon.startsWith("px-") ? icon : `px-${icon}`) : "px-wrench";
+      await entry.saves.save(serializeProject(packaged));
+      const text = serializeProject(withoutTests(packaged));
+      const imported: string[] = [];
+      for (const [at, library] of Object.entries(libraries.texts))
+        if (!(await isKnownLibrary(entry, at, library))) imported.push(library);
+      const from = { text: state.text, libraries: entry.libraries, imported };
+      await noteAppMade(id, text, libraries.texts, from);
+      if (installer) {
         const now = await installer.install({
           id,
           label: picked.name,
-          icon: icon ? (icon.startsWith("px-") ? icon : `px-${icon}`) : "px-wrench",
+          icon: appIcon,
           ...(description ? { description } : {}),
           ...(keywords ? { keywords } : {}),
           category,
           startMenu: picked.startMenu,
           onDesktop: picked.desktop,
           body: text,
-          libraries: texts,
+          libraries: libraries.texts,
           source: entry.id,
           dictionary: madeAppDictionary(packaged.project.app, id),
         });
@@ -1513,26 +1548,9 @@ export function create() {
         if (made) await keepMadeVersion(entry, picked.name);
         return;
       }
-      const path = `${appFolder(category)}/${picked.name}.wap`;
-      if (!path.startsWith("/Apps/")) throw new Error(`Apps cannot be installed in ${category}.`);
-      const collision = await vfs.stat(path);
-      if (collision && path !== installedPath) throw new Error(`An app already exists at ${path}.`);
+      if (!path) return;
       const backingPath = installedStorePath(path);
-      const oldBacking = installedPath ? installedStorePath(installedPath) : null;
-      const libraries = await snapshotLibraries(packaged, entry.path, async (libraryPath) =>
-        vfsReadText(libraryPath).catch(() => null),
-      );
-      if (libraries.problems.length)
-        throw new Error(
-          `Libraries: ${libraries.problems.map((problem) => problem.message).join("; ")}`,
-        );
-      await flushSave(entry);
-      const body = serializeProject(packaged);
-      entry.store.restore(packaged, "Make App");
-      await entry.saves.save(body);
       await ensureParentFolders(backingPath);
-      const text = serializeProject(withoutTests(packaged));
-      await noteAppMade(id, text, libraries.texts);
       await vfsWrite(backingPath, {
         type: "wap",
         launchable: true,
@@ -1542,7 +1560,7 @@ export function create() {
         body: text,
         appId: id,
         label: picked.name,
-        icon: { base: icon ? (icon.startsWith("px-") ? icon : `px-${icon}`) : "px-wrench" },
+        icon: { base: appIcon },
         sourceId: entry.id,
         sourcePath: entry.path,
         libraries: libraries.texts,
@@ -1649,8 +1667,10 @@ export function create() {
   function wireOwnerWindow(entry: WrenchEntry): void {
     // The dirty flag drives the close prompt and the draft-promotion rules;
     // markDocumentEdited is idempotent, so every user edit may report.
+    entry.store.onRemote(() => {
+      changeFromElsewhere(entry);
+    });
     entry.unlistenEdit = entry.store.onEdit((project, info) => {
-      if (info.remote) changeFromElsewhere(entry);
       markDocumentEdited(entry.win);
       scheduleSave(entry);
       checkProject(entry, project);
@@ -1894,7 +1914,11 @@ export function create() {
     });
     setWindowInstance(win, wrenchWindowInstanceKey, entry);
     entryRef = entry;
+    retryPreviews(entry);
     checkProject(entry, store.snapshot());
+    store.onRemote(() => {
+      changeFromElsewhere(entry);
+    });
     entry.unlistenEdit = store.onEdit((project, info) => {
       checkProject(entry, project);
       if (entry.run && !info.remote) scheduleApply(entry);
@@ -2038,9 +2062,8 @@ export function create() {
     how: { debug?: boolean; onSave?: boolean } = {},
   ): Promise<void> {
     if (entry.testRun) return;
-    const snapshot = entry.store.snapshot();
     const plan = testOutputPlan({ onSave: !!how.onSave, programRunning: isRunning(entry) });
-    if (!snapshot.tests.length) {
+    if (!entry.store.snapshot().tests.length) {
       if (!plan.sayNoTests) return;
       entry.view.dock.show("output").activatePanel("output");
       entry.view.output({
@@ -2069,12 +2092,15 @@ export function create() {
     /** A Run-time error sheet still up when the run ends goes with it. */
     const sheets = new AbortController();
     try {
-      const [{ runTests }, libraries] = await Promise.all([
-        import("../../sdk/wren/runtime/testing/runner.ts"),
-        // The libraries as Make App reads them; the runner reports any that
-        // do not resolve.
-        snapshotLibraries(snapshot, entry.path, (p) => vfsReadText(p).catch(() => null)),
-      ]);
+      // A test runs the program: that asks as a start does. Tests on save
+      // never ask.
+      const made = await (how.onSave ? unaskedRunText(entry) : allowedRunText(entry));
+      if (!made) {
+        show({ kind: "info", text: `// The tests did not run on save. ${NOT_AGREED}` });
+        return;
+      }
+      const { project: snapshot } = made;
+      const { runTests } = await import("../../sdk/wren/runtime/testing/runner.ts");
       // Closed (or stopped) while the runner loaded.
       if (entry.testRun !== mine) return;
       if (plan.clear) entry.view.clearOutput();
@@ -2099,7 +2125,8 @@ export function create() {
         files: snapshot.tests.map((t) => ({ id: t.id, name: t.name, code: t.code })),
         filter: filters,
         file: entry.path,
-        libraries: new Map(Object.entries(libraries.texts)),
+        // The runner reports any that do not resolve.
+        libraries: libraryTexts(made),
         onResult: (r) => {
           model.result(r);
           if (r.failure?.line) entry.showMarks();
@@ -2182,6 +2209,8 @@ export function create() {
         text: `// ${wasStopped() ? "Stopped. " : ""}${String(summary.passed)} passed, ${String(summary.failed)} failed, ${String(summary.skipped)} skipped (${String(Math.round(summary.ms))} ms)`,
       });
     } catch (error) {
+      // The user just said no.
+      if (error instanceof YoreError && error.code === "CANCELLED") return;
       show({
         kind: "error",
         text: `// The tests could not run: ${error instanceof Error ? error.message : String(error)}`,
@@ -2201,92 +2230,224 @@ export function create() {
     }
   }
 
-  /** Start (F5). One run per designer window: a second Start raises its
-   *  windows. */
+  /** Whether nobody has to be asked about a library: the project's own file
+   *  keeps it, so it is known with that, or it came with Yore. */
+  async function isKnownLibrary(entry: WrenchEntry, path: string, text: string): Promise<boolean> {
+    if (entry.libraries[path] === text) return true;
+    if (await isShippedLibrary(environmentOf(entry.win).services.assets, path, text)) return true;
+    return path.startsWith("/Apps/") && (await vfs.stat(path).catch(() => null))?.shipped === true;
+  }
+
+  /** What the project is made of now. */
+  function runTextOf(entry: WrenchEntry): Promise<RunText> {
+    return readRunText(
+      { text: entry.store.serialize(), project: entry.store.snapshot(), path: entry.path },
+      (path) => vfsReadText(path).catch(() => null),
+      (path, text) => isKnownLibrary(entry, path, text),
+    );
+  }
+
+  /** The project with the libraries its file keeps; an import by itself. */
+  function partOf(entry: WrenchEntry, path: string | null, text: string) {
+    return path === null ? { text, libraries: entry.libraries } : { text };
+  }
+
+  /** Whether nobody has to be asked about the project (null) or a library as
+   *  they are now: the user's or Yore's, or allowed always or in this window.
+   *  A Never stands above all of it. */
+  function knownIn(entry: WrenchEntry): (path: string | null, text: string) => Promise<boolean> {
+    const { assets } = environmentOf(entry.win).services;
+    return async (path, text) => {
+      const part = partOf(entry, path, text);
+      try {
+        const answer = await mayStart(part);
+        if (answer !== "ask") return answer === "yes";
+        if (path === null ? entry.agreed : entry.agreedLibraries.has(text)) return true;
+        if (await wasWrittenHere(part)) return true;
+      } catch (error) {
+        console.warn("[wrench] not known whose the project is:", error);
+        return false;
+      }
+      return path === null && isShippedLibrary(assets, entry.path, text);
+    };
+  }
+
+  /** What the project is made of now when all of it may run with nobody asked,
+   *  else null: for what starts by itself. */
+  function unaskedRunText(entry: WrenchEntry): Promise<RunText | null> {
+    return readUnasked(
+      entry,
+      () => entry.store.serialize(),
+      () => runTextOf(entry),
+      knownIn(entry),
+    );
+  }
+
+  /** What the designer may boot for a preview. */
+  async function previewText(entry: WrenchEntry): Promise<PreviewAnswer> {
+    const made = await unaskedRunText(entry);
+    return made ? { project: made.project, libraries: libraryTexts(made) } : "no";
+  }
+
+  /** Previews that were not allowed look again: the user said yes, or the
+   *  project is theirs by now. By project, for its view is there first. */
+  const previewsAgain = new WeakMap<ProjectStore, Signal<number>>();
+  function previewAgain(store: ProjectStore): Signal<number> {
+    let again = previewsAgain.get(store);
+    if (!again) previewsAgain.set(store, (again = signal(0)));
+    return again;
+  }
+  function retryPreviews(entry: WrenchEntry): void {
+    const again = previewAgain(entry.store);
+    again.set(untrack(() => again.get()) + 1);
+  }
+
+  /** What the project is made of now, once all of it may run; rejects when it
+   *  may not. Only that is then run, whatever changes meanwhile. One question
+   *  at a time: whatever else is started until it is answered has that answer. */
+  function allowedRunText(entry: WrenchEntry): Promise<RunText> {
+    return (entry.asking ??= askForRunText(entry).finally(() => {
+      entry.asking = null;
+    }));
+  }
+
+  async function askForRunText(entry: WrenchEntry): Promise<RunText> {
+    void flushSave(entry);
+    const known = knownIn(entry);
+    const made = await runTextOf(entry);
+    await askToRun(made, known, (path, text) =>
+      checkMayStart({
+        ...partOf(entry, path, text),
+        kind: path === null ? "app" : "library",
+        name:
+          path === null
+            ? projectTitle(made.project, entry.path)
+            : path.slice(path.lastIndexOf("/") + 1).replace(/\.wrench$/i, ""),
+        path: path ?? entry.path,
+        ...(path === null ? { changedBy: entry.scripts } : {}),
+      }),
+    );
+    agreeTo(entry, made, entry.store.serialize());
+    retryPreviews(entry);
+    return made;
+  }
+
+  /** Says why something the user chose did not start, unless they just said
+   *  so themselves. */
+  async function sayNotStarted(entry: WrenchEntry, error: unknown): Promise<void> {
+    if (error instanceof YoreError && error.code === "CANCELLED") return;
+    await alertDialog(error instanceof Error ? error.message : String(error), {
+      title: "Wrench",
+      parent: entry.win,
+    });
+  }
+
+  /** Start (F5), as the user chooses it. */
   function run(
     entry: WrenchEntry,
     breakAtFirstLine = false,
     target?: Pick<AppEntry, "kind" | "startup">,
   ): void {
-    if (entry.run) {
-      for (const running of entry.run.windows()) showWindowGroup(running);
-      return;
-    }
-    if (refuseSession(entry, "run")) return;
-    target ??= defaultRunTarget(entry.store.snapshot()) ?? undefined;
-    if (!target) return;
-    if (target.kind === "terminal") {
-      if (entry.runState.get() === "starting") return;
-      entry.runState.set("starting");
-      void (async () => {
-        const terminal = (await loadAppModule("terminal")) as {
-          openWith?: (options: {
-            command: {
-              title: string;
-              run: (context: {
-                stdin: { read(): Promise<Uint8Array | null> };
-                stdout: { write(bytes: Uint8Array): void };
-                stderr: { write(bytes: Uint8Array): void };
-                signal: AbortSignal;
-              }) => Promise<number>;
-            };
-          }) => Promise<unknown>;
-        };
-        await terminal.openWith?.({
-          command: {
-            title: projectTitle(entry.store.snapshot(), entry.path),
-            run: async (context) => {
-              let status = 0;
-              const handle = startIdeRun(
-                entry,
-                breakAtFirstLine,
-                {
-                  ...terminalIO([], context.stdin, context.stdout),
-                  stdout: context.stdout,
-                  stderr: context.stderr,
-                  onError: () => {
-                    status = 1;
-                  },
-                },
-                target,
-              );
-              if (!handle) return 1;
-              const stop = () => {
-                handle.end();
-              };
-              context.signal.addEventListener("abort", stop, { once: true });
-              if (context.signal.aborted) stop();
-              try {
-                await handle.ended;
-              } finally {
-                context.signal.removeEventListener("abort", stop);
-              }
-              return context.signal.aborted ? 130 : status;
-            },
-          },
-        });
-      })().catch((error: unknown) => {
-        entry.runState.set("idle");
-        entry.view.output({
-          kind: "error",
-          text: `The terminal could not open: ${errorText(error)}`,
-        });
-      });
-      return;
-    }
-    startIdeRun(entry, breakAtFirstLine, undefined, target);
+    void start(entry, breakAtFirstLine, target).catch((error: unknown) =>
+      sayNotStarted(entry, error),
+    );
   }
 
-  function startIdeRun(
+  /** Starts the project, asking first about what in it is not the user's. One
+   *  run per designer window: a second Start raises its windows. */
+  function start(
     entry: WrenchEntry,
     breakAtFirstLine = false,
+    target?: Pick<AppEntry, "kind" | "startup">,
+  ): Promise<void> {
+    if (entry.run) {
+      for (const running of entry.run.windows()) showWindowGroup(running);
+      return Promise.resolve();
+    }
+    if (refuseSession(entry, "run")) return Promise.resolve();
+    const chosen = target ?? defaultRunTarget(entry.store.snapshot());
+    if (!chosen || entry.runState.get() === "starting") return Promise.resolve();
+    return allowedRunText(entry).then((made) => {
+      // Started by another Start, closed, or a test is debugged, since.
+      if (entry.run || entry.runState.get() === "starting") return;
+      if (!liveWindows().includes(entry.win) || refuseSession(entry, "run")) return;
+      startAllowed(entry, made, breakAtFirstLine, chosen);
+    });
+  }
+
+  function startAllowed(
+    entry: WrenchEntry,
+    made: RunText,
+    breakAtFirstLine: boolean,
+    target: Pick<AppEntry, "kind" | "startup">,
+  ): void {
+    if (target.kind !== "terminal") {
+      startIdeRun(entry, made, target, breakAtFirstLine);
+      return;
+    }
+    entry.runState.set("starting");
+    void (async () => {
+      const terminal = (await loadAppModule("terminal")) as {
+        openWith?: (options: {
+          command: {
+            title: string;
+            run: (context: {
+              stdin: { read(): Promise<Uint8Array | null> };
+              stdout: { write(bytes: Uint8Array): void };
+              stderr: { write(bytes: Uint8Array): void };
+              signal: AbortSignal;
+            }) => Promise<number>;
+          };
+        }) => Promise<unknown>;
+      };
+      await terminal.openWith?.({
+        command: {
+          title: projectTitle(made.project, entry.path),
+          run: async (context) => {
+            let status = 0;
+            const handle = startIdeRun(entry, made, target, breakAtFirstLine, {
+              ...terminalIO([], context.stdin, context.stdout),
+              stdout: context.stdout,
+              stderr: context.stderr,
+              onError: () => {
+                status = 1;
+              },
+            });
+            const stop = () => {
+              handle.end();
+            };
+            context.signal.addEventListener("abort", stop, { once: true });
+            if (context.signal.aborted) stop();
+            try {
+              await handle.ended;
+            } finally {
+              context.signal.removeEventListener("abort", stop);
+            }
+            return context.signal.aborted ? 130 : status;
+          },
+        },
+      });
+    })().catch((error: unknown) => {
+      entry.runState.set("idle");
+      entry.view.output({
+        kind: "error",
+        text: `The terminal could not open: ${errorText(error)}`,
+      });
+    });
+  }
+
+  /** Runs what the user was asked about, and only that. */
+  function startIdeRun(
+    entry: WrenchEntry,
+    made: RunText,
+    target: Pick<AppEntry, "kind" | "startup">,
+    breakAtFirstLine: boolean,
     terminal?: ReturnType<typeof terminalIO> & {
       stdout: { write(bytes: Uint8Array): void };
       stderr: { write(bytes: Uint8Array): void };
       onError(): void;
     },
-    target?: Pick<AppEntry, "kind" | "startup">,
-  ): RunHandle | null {
+  ): RunHandle {
     // Output (the run log) and the Immediate window (System.print) share the
     // bottom group; the Immediate window is in front while the program runs,
     // and an error brings Output forward.
@@ -2295,19 +2456,20 @@ export function create() {
     entry.view.clearOutput();
     const token = entry.diagnostics.beginRun();
     entry.store.running.set(true);
-    const saved = entry.store.snapshot();
-    const snapshot = target
-      ? { ...saved, project: { ...saved.project, startup: target.startup } }
-      : saved;
-    const runKind = target?.kind ?? saved.project.app.kind;
-    entry.appliedCode.set(projectCode(snapshot));
+    const { project } = made;
+    const snapshot = { ...project, project: { ...project.project, startup: target.startup } };
+    const runKind = target.kind;
+    entry.allowedCode = projectCode(snapshot);
+    entry.appliedCode.set(entry.allowedCode);
     entry.restartNoted = null;
     let handle: RunHandle | null = null;
-    // What was written here so far is noted with the save (script-run.ts).
-    void flushSave(entry);
     // A peer's window runs the host's project: that text is asked about, and
     // not a name that anybody can give it.
-    const running = { text: entry.store.serialize(), libraries: entry.libraries };
+    const running = {
+      text: made.text,
+      libraries: entry.libraries,
+      imported: Object.values(made.imported),
+    };
     const source = { ...running, own: wasWrittenHere(running), edited: !entry.isPeer };
     const folder = entry.path.slice(0, entry.path.lastIndexOf("/")) || "/";
     const title = projectTitle(snapshot, entry.path);
@@ -2366,7 +2528,7 @@ export function create() {
         bindingFailed: (formId, label) => {
           entry.view.bindingFailed(formId, label);
         },
-        code: (unit) => unitCode(entry, unit),
+        code: (unit) => entry.allowedCode.get(unit) ?? "",
         projectName: () => projectTitle(entry.store.snapshot(), entry.path),
       },
       {
@@ -2376,6 +2538,7 @@ export function create() {
         path: folder,
         source,
         file: entry.path,
+        readLibrary: (path) => Promise.resolve(made.files[path] ?? null),
         placeKey: entry.id,
         page: settings.get().page,
         editAndContinue,
@@ -2451,6 +2614,9 @@ export function create() {
     }, APPLY_DELAY_MS);
   }
 
+  /** The windows whose Apply Code Changes waits for the user's answer. */
+  const applyWaits = new WeakSet<WrenchEntry>();
+
   /** Apply the editor's code to the running program. `explicit` is the
    *  Apply Code Changes button: it reports a compile error in Output and asks
    *  about a restart. A typing pause applies silently when it can, leaves
@@ -2460,6 +2626,33 @@ export function create() {
     entry.applyTimer = null;
     const run = entry.run;
     if (!run) return;
+    if (entry.unasked) {
+      // What somebody else put in waits for the user, and Apply asks about it.
+      // Another Apply is the same one; a start or tests that ask answer it too.
+      if (!explicit || applyWaits.has(entry)) return;
+      applyWaits.add(entry);
+      try {
+        let asked: string;
+        do asked = (await allowedRunText(entry)).text;
+        while (entry.run === run && entry.store.serialize() !== asked);
+      } catch (error) {
+        await sayNotStarted(entry, error);
+        return;
+      } finally {
+        applyWaits.delete(entry);
+      }
+      if (entry.run !== run) return;
+      entry.unasked = false;
+    }
+    takeCode(entry, projectCode(entry.store.snapshot()));
+    await applyAllowed(entry, run, explicit);
+  }
+
+  async function applyAllowed(
+    entry: WrenchEntry,
+    run: RunHandle,
+    explicit: boolean,
+  ): Promise<void> {
     const result = await run.applyCode();
     if (entry.run !== run) return;
     entry.appliedCode.set(run.appliedCode());
@@ -2540,7 +2733,10 @@ export function create() {
    *  one version per burst of autosaves). */
   async function saveNow(entry: WrenchEntry | undefined): Promise<void> {
     if (!entry) return;
-    await flushSave(entry, true);
+    const saved = flushSave(entry, true);
+    // It may be the user's now.
+    retryPreviews(entry);
+    await saved;
     if (entry.isPeer || !isWritablePath(entry.path)) return;
     try {
       await checkpointById(entry.id);
@@ -2672,31 +2868,34 @@ export function create() {
       throw new YoreError(`Wrench could not open ${args.path}.`, "BAD_ARGS");
     return args.path;
   }
-  /** The front project, about to be changed by a script: what the user typed
+  /** The front project, about to be changed by `script`: what the user typed
    *  is saved as theirs first, and what follows is not until they save. */
-  function scriptedEntry(): WrenchEntry {
+  function scriptedEntry(script: string): WrenchEntry {
     const entry = frontEntry();
     void flushSave(entry);
-    changeByScript(entry);
+    changeByScript(entry, script);
     return entry;
   }
-  function addControl(args: { type: string; name?: string; form?: string }): string {
-    return verbs.addControl(scriptedEntry().store, args);
+  function addControl(args: { type: string; name?: string; form?: string }, by = ""): string {
+    return verbs.addControl(scriptedEntry(by).store, args);
   }
-  function setProperty(args: {
-    object?: string;
-    property: string;
-    value: unknown;
-    form?: string;
-  }): void {
-    verbs.setProperty(scriptedEntry().store, args);
+  function setProperty(
+    args: {
+      object?: string;
+      property: string;
+      value: unknown;
+      form?: string;
+    },
+    by = "",
+  ): void {
+    verbs.setProperty(scriptedEntry(by).store, args);
   }
-  function insertCode(args: { code: string; into?: string; line?: number }): number {
-    return verbs.insertCode(scriptedEntry().store, args);
+  function insertCode(args: { code: string; into?: string; line?: number }, by = ""): number {
+    return verbs.insertCode(scriptedEntry(by).store, args);
   }
-  function startProject(): void {
+  async function startProject(): Promise<void> {
     const entry = frontEntry();
-    run(entry, false, selectedRunTarget(entry));
+    await start(entry, false, selectedRunTarget(entry));
   }
   function endProject(): void {
     endSession(frontEntry());

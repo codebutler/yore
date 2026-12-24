@@ -3,6 +3,7 @@
 // CORS fetch already succeeds.
 
 import { createReadUrl } from "../../../platform/read-url.ts";
+import { webFetch } from "../../../platform/web-fetch.ts";
 
 const MAX_PROXY_BYTES = 12 * 1024 * 1024; // keep in sync with sw.js
 
@@ -28,7 +29,7 @@ export async function resolveMediaDisplayUrl(remoteUrl: string): Promise<string>
   if (!remoteUrl || typeof remoteUrl !== "string") throw new Error("resolveMediaDisplayUrl: empty");
   if (remoteUrl.startsWith("blob:") || remoteUrl.startsWith("data:")) return remoteUrl;
   try {
-    const res = await fetch(remoteUrl, { mode: "cors", credentials: "omit" });
+    const res = await webFetch(remoteUrl, { mode: "cors", credentials: "omit" });
     if (res.ok) {
       const len = Number(res.headers.get("content-length") || 0);
       if (len && len > MAX_PROXY_BYTES) throw new Error("too large");

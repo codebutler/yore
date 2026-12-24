@@ -16,7 +16,6 @@ import {
 } from "../../../sdk/system/files/internal/real-file-system.ts";
 import type { FilePanelHost } from "../../../sdk/platform/file-panels.ts";
 import type { StandalonePlatform } from "../unavailable.ts";
-import type { RealFileRecords } from "../../../sdk/system/files/internal/real-file-records.ts";
 import { realFileOperations } from "../../../sdk/platform/real-files.ts";
 import {
   createNativeFilePanelHost,
@@ -129,7 +128,7 @@ export async function presentPackage(
   readAsset: AssetReader,
   /** Where app data folders are (`~/Library/Application Support/Yore`), and
    *  the records of real files every app shares (session-only without). */
-  realFiles: { readonly appDataRoot: string; readonly records?: RealFileRecords },
+  realFiles: Pick<RealFileSystemOptions, "appDataRoot" | "closed" | "records">,
   /** The optional seams the app's code reaches (the build's choice). */
   bindings: readonly SingleAppBinding[],
   /** Hears each run's window host and renderer (a probe's screenshots). */

@@ -69,12 +69,14 @@ import { createAppearancePreferences } from "../../sdk/system/appearance/interna
 import { bindPreferences } from "../../sdk/platform/preferences.ts";
 import { nativeShortcutModifiers } from "../../sdk/platform/native/native-sdl-shortcut-key.ts";
 import { nativeWorkerHost } from "../../sdk/platform/native/worker-host.ts";
+import { createWorkContext } from "../../sdk/platform/native/work-context.ts";
 import { bindPdfExportHost, hasPdfExportHost } from "../../sdk/platform/pdf-export.ts";
 import { jsPdfExportHost } from "../../sdk/platform/vendors/jspdf-export-host.ts";
 import {
   bindProgramDiscInstaller,
   hasProgramDiscInstaller,
 } from "../../sdk/system/program/internal/disc-installer.ts";
+import { bindCallingContext } from "../../sdk/system/program/internal/calling.ts";
 import { packageDiscInstaller } from "../../sdk/system/packages/internal/program-disc-installer.ts";
 import { bindCompressionHost, hasCompressionHost } from "../../sdk/platform/compression.ts";
 import { streamCompressionHost } from "../../sdk/platform/stream-compression.ts";
@@ -917,6 +919,7 @@ export async function startNativeDesktop(options: {
     cleanups.push(() => files.dispose());
     await files.init();
     const vfs = applicationVfs(files);
+    cleanups.push(bindCallingContext(createWorkContext()));
     cleanups.push(bindFileSystem({ ...vfs, invalidate: files.invalidate, mount: files.mount }));
     let preferences!: ReturnType<typeof createAppearancePreferences>;
     const libraryManifest = options.linked

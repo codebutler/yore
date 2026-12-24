@@ -235,6 +235,35 @@ test("media arriving after view disposal never allocates an object URL", async (
   }
 });
 
+test("a picture that could run scripts is shown at no address of the desktop's", async () => {
+  const release = bindServiceStorageHost(createTestServiceStorage());
+  const create = spyOn(URL, "createObjectURL");
+  try {
+    const mime = "image/svg+xml";
+    await putMedia("drawing", { blob: new Blob(["<svg/>"], { type: mime }), mime });
+    const f = fixture({
+      id: "drawing-post",
+      author: "a".repeat(64),
+      kind: "post",
+      ts: 1,
+      media: { hash: "drawing", mime },
+    });
+    try {
+      await f.host.environment.retirement.settled();
+      const sources = nodes(f.root).flatMap((node) =>
+        node instanceof Image ? [node.getSource() ?? ""] : [],
+      );
+      expect(sources.some((source) => source.startsWith(`data:${mime}`))).toBe(true);
+      expect(create).not.toHaveBeenCalled();
+    } finally {
+      f.dispose();
+    }
+  } finally {
+    create.mockRestore();
+    release();
+  }
+});
+
 test("an admitted image URL is reclaimed once across load, error, and view disposal", async () => {
   const release = bindServiceStorageHost(createTestServiceStorage());
   try {

@@ -2,7 +2,7 @@
  * when it expires; the concrete host releases the resource behind it. */
 export interface FileContentUrl {
   readonly url: string;
-  release(): void;
+  readonly release: () => void;
 }
 
 /** Host operations needed by static and URL-backed file reads. Backend-owned

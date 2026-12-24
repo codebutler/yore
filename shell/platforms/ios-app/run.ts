@@ -62,7 +62,7 @@ export async function runIosPackagedAppOn(
               native,
               platform.layout,
               assetReader(platform),
-              { appDataRoot, records: files },
+              { appDataRoot, closed: { yore: [] }, records: files },
               bindings,
               {
                 set(size) {

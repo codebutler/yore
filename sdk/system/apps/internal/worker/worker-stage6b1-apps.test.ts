@@ -41,6 +41,7 @@ import {
   registerDesktopWorkerServiceHandlers,
   registerDesktopWorkerStateBridge,
 } from "./worker-service-handlers.ts";
+import { setPermissionsWorkerTransport } from "../../../scripting/internal/permissions.ts";
 import { required } from "../../../../std/testing/required.ts";
 import {
   vfsAppDataFolder,
@@ -1006,6 +1007,11 @@ test("apps/wrench runs in a real worker: DocumentCfg templates/sources/help, scr
   const unbindApps = bindAppRuntime({ APPS: {} } as unknown as AppRuntime);
   const openedApps: Array<{ id: string; args: unknown[] }> = [];
 
+  // The desktop's saved answers: none. (The worker asks the desktop for them.)
+  const unbindAnswers = setPermissionsWorkerTransport({
+    loadPermissions: () => Promise.resolve([]),
+    setPermission: () => Promise.resolve(),
+  });
   // As the desktop answers them (boot-services-full.ts).
   const unbindDesktopHandlers = registerDesktopWorkerServiceHandlers({
     "droplets.noteScriptEdited": async (...args) => {
@@ -1102,6 +1108,10 @@ test("apps/wrench runs in a real worker: DocumentCfg templates/sources/help, scr
     expect(docJson).toContain("stage6b1-worker-test");
     await wrench.save();
 
+    // What a script put in is asked about; here the user has written the same.
+    const { noteScriptEdited } = await import("../../../scripting.ts");
+    await noteScriptEdited("answered", "", docJson);
+
     // Run the project (F5): Form should mount a new window via mountBuiltWindow -> mountExistingWindow!
     await wrench.startProject();
     await until(
@@ -1129,6 +1139,7 @@ test("apps/wrench runs in a real worker: DocumentCfg templates/sources/help, scr
     await handle.terminate();
     desktop.dispose();
     unbindDesktopHandlers();
+    unbindAnswers();
     unbindApps();
     unbindVfs();
     unbindBridge();

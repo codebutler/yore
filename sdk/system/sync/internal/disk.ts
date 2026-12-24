@@ -2,6 +2,7 @@
 // not look" are never the same answer: only the first can be a deletion.
 
 import { list, readBlob, stat } from "../../files.ts";
+import { checkMayGive } from "../../files/internal/files-binding.ts";
 import { throughLink } from "../../files/links.ts";
 import { sha256Blob } from "./hash.ts";
 import type { DiskState } from "./merge.ts";
@@ -145,6 +146,8 @@ export async function lookAtRoot(
   try {
     const entry = await stat(localRoot);
     if (entry?.type !== "folder") return { stopped: "gone" };
+    // A share kept from before, or a link that leads elsewhere by now.
+    await checkMayGive(localRoot);
     await list(localRoot);
     return { id: entry.id };
   } catch {

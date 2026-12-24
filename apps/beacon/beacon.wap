@@ -1217,7 +1217,7 @@ resources:
       person over YoreNet) and **RSS** (a feed URL polled over plain fetch).
       The desktop's own development blog ships as a built-in Atom subscription,
       "Development Blog" (`blog/feed.xml`; each entry's body is the markdown file
-      the feed points at).
+      the feed points at). An installed desktop reads it from yore.computer.
 
       ## Reading
 

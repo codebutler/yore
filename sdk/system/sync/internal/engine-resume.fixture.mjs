@@ -283,6 +283,9 @@ await mock.module("../../neighbors/identity.ts", () => ({
   getIdentity: () => fixturePromise(() => ({ hostname: "pc" })),
 }));
 
+// Whether a folder may be shared is asked of the bound file system.
+(await import("../../testing/internal/folders.ts")).bindVfsFolders();
+
 const { reloadShare, startAllSessions, stopAllSessions, stopSession, syncTimes } =
   await import("./engine.ts");
 syncTimes.deletionConfirmMs = 100;

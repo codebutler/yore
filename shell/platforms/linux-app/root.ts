@@ -82,7 +82,12 @@ import { bindSystemVolumeHost } from "../../../sdk/platform/system-volume.ts";
 import { restoreAudioPreferences } from "../../../sdk/system/audio/internal/volume.ts";
 import { bindRemoteAppsHost } from "../../../sdk/platform/remote-apps.ts";
 import { linuxRemoteApps } from "../../../sdk/platform/native/linux/scripting-bus.ts";
-import { linuxNamedFolders, linuxYoreFolders, mountedNeighbors } from "./folders.ts";
+import {
+  linuxClosedFolders,
+  linuxNamedFolders,
+  linuxYoreFolders,
+  mountedNeighbors,
+} from "./folders.ts";
 import { linuxNetwork } from "./network.ts";
 import { answerScripts } from "./scripts.ts";
 import { bindSeam } from "../seams.ts";
@@ -382,6 +387,7 @@ export function linuxAppRoot(
     platformName: "linux-app",
     appData: own.appData,
     settings: own.settings,
+    closed: linuxClosedFolders(folders),
     bind: (app) => {
       running = { id: app.id, program: program ?? app.id };
       return bindLinuxAppSeams({

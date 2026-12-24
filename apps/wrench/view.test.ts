@@ -15,6 +15,7 @@ import type { CodeHistory } from "./code-view.ts";
 import { formAppProject } from "../../sdk/wren/runtime/project-model.ts";
 import { codeTabId, createProjectStore } from "./project-store.ts";
 import type { BoundPreview } from "../../sdk/wren/runtime/design-preview.ts";
+import type { PreviewAnswer } from "./live-preview.ts";
 import { buildWrenchView, type WrenchViewOpts } from "./view.ts";
 import { environmentOf } from "../../sdk/gui/environment.ts";
 import { addEditCommands } from "../../sdk/gui/internal/edit-commands.ts";
@@ -149,6 +150,8 @@ function setup(
     tests,
     previewBoundValues,
     previewTimers,
+    mayPreview: () => ({ project: project.project.get() }),
+    previewAgain: signal(0),
     library: signal(null),
     watchLibraries: () => ({ resolved: signal(null), dispose: () => {} }),
     watchControlPacks: () => ({ packs: signal([]), dispose: () => {} }),
@@ -2465,6 +2468,46 @@ test("a preview error is one Output line per distinct message, across forms", as
   await settle();
   const lines = texts(s.view.root).filter((t) => t.includes("Data is not defined"));
   expect(lines).toHaveLength(1);
+  s.dispose();
+});
+
+test("a preview nobody said yes to boots nothing, says so once, and follows a yes", async () => {
+  const requests: string[] = [];
+  const again = signal(0);
+  let may: PreviewAnswer = "later";
+  const s = setup(
+    (_project, form) =>
+      fixturePromise(() => {
+        requests.push(form);
+        return { values: new Map() };
+      }),
+    manualClock(),
+    { mayPreview: () => Promise.resolve(may), previewAgain: again },
+  );
+  s.view.dock.show("output").activatePanel("output");
+  const said = () => texts(s.view.root).filter((t) => t.includes("Design previews are off"));
+  bindOne(s, "Text", "text", "Data.greeting");
+  s.clock.fire();
+  await settle();
+  // The window is only opening: nothing to say yet.
+  expect([requests, said()]).toEqual([[], []]);
+  may = "no";
+  again.set(1);
+  s.clock.fire();
+  await settle();
+  bindOne(s, "Text", "text", "Data.other");
+  s.clock.fire();
+  await settle();
+  expect(requests).toEqual([]);
+  expect(said()).toHaveLength(1);
+  may = { project: s.project.project.get() };
+  again.set(2);
+  s.clock.fire();
+  await settle();
+  expect(requests).toEqual(["Window1"]);
+  // Nothing was off: another yes boots nothing more.
+  again.set(3);
+  expect(s.clock.count()).toBe(0);
   s.dispose();
 });
 

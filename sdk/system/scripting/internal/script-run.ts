@@ -17,10 +17,13 @@
 // and Wrench of an edit, Make App of an app. That is kept on this computer by
 // the text (`WRITTEN_KEY`), never in the file, so a change by any other way
 // (a sync, a neighbor's write, a download over it) is a program not seen
-// before. Run in Scribe or Wrench is the user running the text in front of
-// them, and does not come here; nor does an app the desktop ships.
+// before. Run in Scribe is the user running the text in front of them, and
+// does not come here; nor does an app the desktop ships. Run in Wrench does:
+// a project is more than what is in front, and scripts, partners and other
+// people's libraries change it.
 
 import { YoreError } from "../../../std/errors.ts";
+import { quotedName } from "../../../std/shown-name.ts";
 import { readLocalStorage, writeLocalStorage } from "../../../platform/storage.ts";
 import {
   askPermission,
@@ -38,7 +41,8 @@ export type Libraries = Readonly<Record<string, string>>;
 
 /** A program about to start from a file. */
 export interface FileProgram {
-  readonly kind: "script" | "app";
+  /** A library is asked about by itself, for every program that imports it. */
+  readonly kind: "script" | "app" | "library";
   /** What the question calls it. */
   readonly name: string;
   /** Its file. */
@@ -46,11 +50,25 @@ export interface FileProgram {
   /** The script, or the project. */
   readonly text: string;
   readonly libraries?: Libraries;
+  /** The programs that changed it since the user last saved it, by name ("":
+   *  not known), for the question. */
+  readonly changedBy?: readonly string[];
+}
+
+/** Why the user is asked, as the question ends. */
+function whyAsked({ changedBy = [] }: FileProgram): string {
+  if (!changedBy.length) return "It may not have been written on this computer.";
+  const names = changedBy.map((name) => quotedName(name));
+  const known = names.filter(Boolean);
+  if (known.length < names.length) known.push(known.length ? "a script" : "A script");
+  return `${known.join(" and ")} changed it since you last saved it.`;
 }
 
 /** The digests of what was written here, by who wrote it (a file's id, a made
  *  app), the oldest first. */
 const WRITTEN_KEY = "yore.scripts.written";
+/** Kept for a file in a digest's place: it held a text that is not the user's. */
+const THEIRS = "theirs";
 /** Past this many the oldest are forgotten, and asked about again. */
 const MAX_WRITTEN = 500;
 
@@ -105,10 +123,14 @@ export async function mayStart(
 ): Promise<"yes" | "ask" | "never"> {
   await noting;
   if (program.text === "") return "yes";
-  const hash = await programDigest(program.text, program.libraries);
-  if (writtenHere(hash)) return "yes";
+  return standing(await programDigest(program.text, program.libraries));
+}
+
+/** What is known of a program. A Never stands above having written it. */
+async function standing(hash: string): Promise<"yes" | "ask" | "never"> {
   const saved = await savedAnswer(hash);
-  return saved === "always" ? "yes" : (saved ?? "ask");
+  if (saved === "never") return "never";
+  return saved === "always" || writtenHere(hash) ? "yes" : "ask";
 }
 
 let noting: Promise<void> = Promise.resolve();
@@ -124,7 +146,9 @@ function note(step: () => Promise<void>): Promise<void> {
  * An editor saved a file the user edited: `from` is the text it was, `to` the
  * text it is now. It was written here when the text it came from was, or was
  * empty, or is one the user always allows: editing a stranger's script does
- * not make it the user's. `libraries`: those its file keeps, for a made app.
+ * not make it the user's, and neither does emptying it: the file is somebody
+ * else's until it holds a text that may start. `libraries`: those its file
+ * keeps, for a made app.
  */
 export function noteScriptEdited(
   fileId: string,
@@ -135,9 +159,12 @@ export function noteScriptEdited(
   const remote = dropletWorkerTransport();
   if (remote) return remote.noteScriptEdited(fileId, from, to, libraries);
   return note(async () => {
-    const before = await programDigest(from, libraries);
-    if (from !== "" && !writtenHere(before) && (await savedAnswer(before)) !== "always") return;
-    keepWritten(fileId, await programDigest(to, libraries));
+    const own =
+      from === ""
+        ? written().get(fileId) !== THEIRS
+        : (await standing(await programDigest(from, libraries))) === "yes";
+    const now = await programDigest(to, libraries);
+    keepWritten(fileId, own && (await savedAnswer(now)) !== "never" ? now : THEIRS);
   });
 }
 
@@ -176,15 +203,33 @@ export async function wasWrittenHere(source: ProgramSource): Promise<boolean> {
   if (source.text === "") return false;
   const imported = (source.imported ?? []).map((text) => programDigest(text));
   const all = await Promise.all([programDigest(source.text, source.libraries), ...imported]);
-  return all.every(writtenHere);
+  if (!all.every(writtenHere)) return false;
+  return !(await Promise.all(all.map(savedAnswer))).includes("never");
 }
 
-/** Make App made app `id` from a project and its libraries. */
-export function noteAppMade(id: string, project: string, libraries: Libraries): Promise<void> {
+/**
+ * Make App made app `id`, a project and its libraries, out of `from`: the text
+ * the project's file holds, with the libraries it imports in `imported`. The
+ * app is the user's when all of that may start without a question; one made
+ * from somebody else's project, or with their library, is asked about.
+ */
+export function noteAppMade(
+  id: string,
+  project: string,
+  libraries: Libraries,
+  from: ProgramSource,
+): Promise<void> {
   const remote = dropletWorkerTransport();
-  if (remote) return remote.noteAppMade(id, project, libraries);
+  if (remote) return remote.noteAppMade(id, project, libraries, from);
   return note(async () => {
-    keepWritten(`app:${id}`, await programDigest(project, libraries));
+    if (from.text === "") return;
+    const parts = await Promise.all([
+      programDigest(from.text, from.libraries),
+      ...(from.imported ?? []).map((text) => programDigest(text)),
+    ]);
+    if (!(await Promise.all(parts.map(standing))).every((known) => known === "yes")) return;
+    const made = await programDigest(project, libraries);
+    if ((await savedAnswer(made)) !== "never") keepWritten(`app:${id}`, made);
   });
 }
 
@@ -218,10 +263,10 @@ export async function checkMayStart(program: FileProgram, ask = askPermission): 
     },
     ask: async () => {
       const answer = await ask(
-        program.kind === "script" ? "Run Script" : "Run App",
+        { script: "Run Script", app: "Run App", library: "Use Library" }[program.kind],
         "Allow ",
         name,
-        ` to run? It may not have been written on this computer.${network ? " It can also use the network." : ""}`,
+        ` to run? ${whyAsked(program)}${network ? " It can also use the network." : ""}`,
         { path },
       );
       if (network && answer === "always") await setPermission(networkKey, answer);

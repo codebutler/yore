@@ -29,6 +29,7 @@
 
 import { socketHost } from "../platform/sockets.ts";
 import { isWebAddress } from "../platform/web-address.ts";
+import { webFetch } from "../platform/web-fetch.ts";
 import type { JsonValue } from "../std/json-value.ts";
 import type { Program } from "../system/program/internal/program.ts";
 import { checkProgramMay } from "../system/scripting/internal/permissions.ts";
@@ -180,7 +181,7 @@ async function request(
   const own = options.program ? socketHost() : null;
   if (!own && !web) {
     // Yore's own address may still send the request on to another.
-    const reply = await globalThis.fetch(address, { ...init, redirect: "manual" });
+    const reply = await webFetch(address, { ...init, redirect: "manual" });
     const sentOn = reply.type === "opaqueredirect" || (reply.status >= 301 && reply.status <= 308);
     if (!sentOn || reply.status === 304) return response(reply);
   }
@@ -190,7 +191,7 @@ async function request(
     const mayReachLocal = () => checkProgramMay(options.program, "local-network");
     return response(await own.fetch(address, init, mayReachLocal));
   }
-  return response(await globalThis.fetch(address, init));
+  return response(await webFetch(address, init));
 }
 
 /**

@@ -278,6 +278,9 @@ await mock.module("./lobby.ts", () => ({
   },
 }));
 
+// Whether a folder may be shared is asked of the bound file system.
+(await import("../../testing/internal/folders.ts")).bindVfsFolders();
+
 const status = await import("./status.ts");
 const engine = await import("./engine.ts");
 

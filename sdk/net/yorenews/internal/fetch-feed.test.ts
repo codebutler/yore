@@ -1,5 +1,6 @@
 import { fixturePromise } from "../../../std/testing/promise.ts";
 import { describe, expect, test } from "bun:test";
+import { bindPortableLinkBase } from "../../../platform/portable-link-base.ts";
 import { fetchRssFeed } from "./fetch-feed.ts";
 
 const ATOM = `<?xml version="1.0" encoding="UTF-8"?>
@@ -32,19 +33,19 @@ describe("fetchRssFeed", () => {
         return new Response("missing", { status: 404 });
       });
     }) as typeof fetch;
+    // A program on disk, as this test is.
+    const unbind = bindPortableLinkBase("https://desktop.test/yore/");
     try {
       const feed = await fetchRssFeed("blog/feed.xml");
       const item = feed.items[0];
       expect(item.body).toContain("Hello **world**");
       expect(item.format).toBe("md");
-      // A relative feed resolves against the site root this module is served
-      // from (file:// here), never a page that a host may not have.
-      expect(item.baseUrl).toBe(
-        new URL("../../../../blog/2026-08-01-example.md", import.meta.url).href,
-      );
+      // A relative feed is the public site's: no program carries the blog.
+      expect(item.baseUrl).toBe("https://desktop.test/yore/blog/2026-08-01-example.md");
       expect(item.body).toContain("Pull request");
       expect(item.body).toContain("# Example & sons");
     } finally {
+      unbind();
       globalThis.fetch = origFetch;
     }
   });
@@ -91,12 +92,9 @@ describe("fetchRssFeed out-of-line bodies stay on the feed's own site", () => {
     });
   }
 
-  test("a site-relative feed reads bodies under the site root, not elsewhere on disk", async () => {
-    const root = new URL("../../../../", import.meta.url).href;
-    const inside = await load(`${root}blog/feed.xml`, "a.md");
-    expect(inside.asked).toContain(`${root}blog/a.md`);
-    const outside = await load(`${root}blog/feed.xml`, "file:///etc/passwd");
-    expect(outside.asked).toEqual([`${root}blog/feed.xml`]);
+  test("a feed on disk has no site to read a body from", async () => {
+    const { asked } = await load("file:///home/yore/feed.xml", "a.html");
+    expect(asked).toEqual(["file:///home/yore/feed.xml"]);
   });
 
   for (const link of ["javascript:alert(1)", "file:///etc/passwd", "data:text/html,x"]) {

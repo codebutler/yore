@@ -24,6 +24,31 @@ export const linuxYoreFolders = (folders: XdgFolders) => ({
   records: join(folders.data, "yore/services"),
 });
 
+/** What a program may not reach here, or is asked about, besides the hidden
+ *  files at the top of the home folder (kept-files.ts). */
+export function linuxClosedFolders(folders: XdgFolders) {
+  const mounted = neighborsFolder(folders);
+  return {
+    yore: [
+      join(folders.data, "yore"),
+      join(folders.data, "yore-login"),
+      linuxYoreFolders(folders).settings,
+      // Its sockets.
+      ...(folders.runtime === null ? [] : [join(folders.runtime, "yore")]),
+    ],
+    asked: [
+      // Wherever they are: they may be set to folders that are not hidden.
+      folders.config,
+      folders.data,
+      // What the user is logged in to on the web, in Surf.
+      join(linuxYoreFolders(folders).appData, "surf/Web"),
+      // The programs that start until the computer is switched off.
+      ...(folders.runtime === null ? [] : [join(folders.runtime, "systemd")]),
+    ],
+    open: mounted === null ? [] : [mounted],
+  };
+}
+
 /** Where the neighbors' shared folders are; null outside a session. */
 export const neighborsFolder = (folders: XdgFolders): string | null =>
   folders.runtime && join(folders.runtime, "yore/neighbors");

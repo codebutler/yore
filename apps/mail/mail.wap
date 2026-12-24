@@ -292,7 +292,7 @@ windows:
         props:
           foreground: foreground@0.5
           heightSizing: fill
-          text: Select a message to preview.
+          text: No message selected
           textAlign: center
           verticalAlignment: top
           padding: 24 8
@@ -339,7 +339,7 @@ windows:
           look: ghost
           padding: 0
           widthSizing: hug
-          tooltip: Save the sender to the Address Book, or open their card
+          tooltip: Address Book card
       - id: c_toRow
         type: Box
         name: toRow
@@ -520,7 +520,7 @@ windows:
         props:
           ellipsis: true
           foreground: foreground@0.85
-          tooltip: Click to copy your address
+          tooltip: Copy address
           widthSizing: fill
       - id: c_copy
         type: Button
@@ -759,7 +759,7 @@ windows:
           if (item == null) return
           var proof = Mail.proofFor(item.id)
           if (proof == null) {
-            Dialog.alert("This letter has no inspectable signature.", {"title": "Signature Inspector"})
+            Dialog.alert("This letter has no signature to check.", {"title": "Signature Inspector"})
             return
           }
           ProofInspector.inspectProof(proof)
@@ -927,7 +927,6 @@ windows:
             formula: recipient
             twoWay: true
         props:
-          tooltip: Who the letter is to
           widthSizing: fill
       - id: k_paste
         type: Button
@@ -940,7 +939,6 @@ windows:
           Click: pasteClick
         props:
           text: Paste Key…
-          tooltip: Address the letter to a key you were given
       - id: k_subjectRow
         type: Box
         name: subjectRow
@@ -1208,7 +1206,7 @@ windows:
           if (sending.value) return
           var to = toKey.value.trim()
           if (!Mail.isMailPubkey(to)) {
-            status.set("choose or paste a recipient pubkey")
+            status.set("Choose a recipient first.")
             return
           }
           sending.set(true)
@@ -1256,7 +1254,7 @@ windows:
             saved = Fiber.new { saveDraft_() }.try()
           }
           if (saved != null) {
-            if (!quiet) status.set("could not save the draft: %(saved)")
+            if (!quiet) status.set("Couldn’t save the draft: %(saved)")
             return
           }
           if (this.key == null) this.key = _draftId
@@ -1282,27 +1280,17 @@ windows:
       name: AddRecipient
       text: Add Recipient
       width: 400
-      height: 196
+      height: 154
       resizable: false
       maximizable: false
       handlers:
         Load: formLoad
     controls:
-      - id: a_hint
-        type: Text
-        name: hint
-        x: 16
-        y: 12
-        width: 368
-        height: 36
-        tabIndex: 0
-        props:
-          text: Ask the recipient to copy their Mail address from the Mail toolbar.
       - id: a_key
         type: Input
         name: keyBox
         x: 16
-        y: 54
+        y: 12
         width: 368
         height: 26
         tabIndex: 1
@@ -1317,7 +1305,7 @@ windows:
         type: Checkbox
         name: saveBox
         x: 16
-        y: 90
+        y: 48
         width: 210
         height: 24
         tabIndex: 2
@@ -1331,7 +1319,7 @@ windows:
         type: Input
         name: nameBox
         x: 230
-        y: 90
+        y: 48
         width: 154
         height: 26
         tabIndex: 3
@@ -1347,7 +1335,7 @@ windows:
         type: Button
         name: cancelButton
         x: 212
-        y: 150
+        y: 108
         width: 80
         height: 28
         tabIndex: 4
@@ -1360,7 +1348,7 @@ windows:
         type: Button
         name: addButton
         x: 304
-        y: 150
+        y: 108
         width: 80
         height: 28
         tabIndex: 5
@@ -1499,6 +1487,12 @@ modules:
       import "std/time" for Date
       import "system/contacts" for AddressBookCard
       import "system/mail" for Mail, MailItem, MailPeer
+      import "std/signal" for Signal
+      import "system/time-format" for TimeFormat
+
+      // Whether the user's clocks have twelve hours, followed as they choose.
+      var TwelveHours = Signal.new(TimeFormat.usesTwelveHours())
+      TimeFormat.onHoursChange { TwelveHours.set(TimeFormat.usesTwelveHours()) }
 
       // The compose verb's arguments, as the app declares them.
       record ComposeArgs {
@@ -1609,9 +1603,10 @@ modules:
 
         static clock(ms as Num) as String {
           var d = Date.fromEpoch(ms)
+          var rest = "%(MailView.pad(d.minute)):%(MailView.pad(d.second))"
+          if (!TwelveHours.value) return "%(d.hour):%(rest)"
           var hour = d.hour % 12 == 0 ? 12 : d.hour % 12
-          var half = d.hour < 12 ? "AM" : "PM"
-          return "%(hour):%(MailView.pad(d.minute)):%(MailView.pad(d.second)) %(half)"
+          return "%(hour):%(rest) %(d.hour < 12 ? "AM" : "PM")"
         }
 
         static pad(n as Num) as String { n < 10 ? "0%(n)" : n.toString }
@@ -1723,7 +1718,7 @@ resources:
       ## Composing
 
       - Click **New Message** to open a new message.
-      - Pick a recipient from the Address Book and the people Mail knows, or **Paste Key…** for a key you were given. Fill in a subject and your message, then send.
+      - Pick a recipient from the Address Book and the people Mail knows, or **Paste Key…** for a key you were given (they copy their Mail address from the Mail toolbar). Fill in a subject and your message, then send.
       - What you type is saved to Drafts as you go; open a draft from Mail's Drafts folder in Filer to carry on.
       - Some messages carry structured content (such as calendar invites) and show their app's card, with actions like Accept or Decline, in place of the text. A card shows only for a letter Mail itself delivered or sent, and names the sender by the key that signed it.
 
@@ -1792,7 +1787,7 @@ tests:
         it.should("refuse to send without a recipient") {
           var form = TestRun.open("Compose")
           form.click("sendButton")
-          Expect.value(form["statusText"].text).toEqual("choose or paste a recipient pubkey")
+          Expect.value(form["statusText"].text).toEqual("Choose a recipient first.")
           Expect.value(form.shown).toEqual(true)
         }
         it.should("send to a pasted key and file it in Sent") {

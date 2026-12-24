@@ -90,7 +90,29 @@ export interface RealMoveOptions {
   /** Where the new name is on another volume, copy the item there, and then
    *  remove it here. (Rejects with `EXDEV` otherwise.) */
   readonly acrossVolumes?: boolean;
+  /** Asked there of the item that was copied, before anything is removed: when
+   *  it is not the one meant, nothing has moved (`EBUSY`). */
+  readonly isMeant?: (item: RealStat) => boolean;
 }
+
+/** What a write made, told of the file itself and not of what has its name by
+ *  then. */
+export interface RealWritten {
+  readonly stat: RealStat;
+  /** The file held open, when that was asked for and can be. */
+  readonly hold: RealFileHold | null;
+}
+
+/** One item's copy (`made`), and what the original was when it was copied: other
+ *  programs may have changed it since it was looked at before. */
+export interface RealCopy {
+  readonly was: RealStat;
+  readonly made: RealStat;
+}
+
+/** What was copied, told of the copies themselves: each by the way to it in the
+ *  item, "" the item itself. Empty where nothing had to be. */
+export type RealCopies = ReadonlyMap<string, RealCopy>;
 
 /** Runs `run`, which moves the item at `from` to `to`, on the real places of
  *  both; rejects, and runs nothing, where that may not be. */
@@ -100,11 +122,26 @@ export type RealMoving = (
   run: (from: string, to: string) => Promise<void>,
 ) => Promise<void>;
 
+/** A place that an operation works on. */
+export interface RealUse {
+  /** A real one (`placeOf`). */
+  readonly place: string;
+  /** The operation makes the folders around it that are missing. */
+  readonly makes?: boolean | undefined;
+}
+
 /** The host's real files. Every operation rejects with a Node-style error
  *  whose `code` is the errno name (`ENOENT`, `EEXIST`, `EACCES`, …). */
 export interface RealFileOperations {
   /** Yore attributes, where the host binding has them. */
   readonly attributes?: RealFileAttributes;
+  /** Runs `run` on the places of `uses`, by paths that lead through the folders
+   *  they are in: these are held open meanwhile, so what gets their names is
+   *  not what is used. A link that has the place of such a folder is refused,
+   *  and a folder that is missing rejects with `ENOENT` (see `makes`). The operations do not follow one that an item itself
+   *  became, either, but for `stat` and the attributes that are only read.
+   *  Where a host or a volume cannot do that, `run` gets the places. */
+  within?<T>(uses: readonly RealUse[], run: (at: string[]) => Promise<T>): Promise<T>;
   /** The item at `path`, or null when there is none. */
   stat(path: string): Promise<RealStat | null>;
   /** A folder's items, in no particular order. */
@@ -131,21 +168,22 @@ export interface RealFileOperations {
    *  written through (its target is replaced, the link stays); a file with
    *  several hard links is rewritten in place and keeps its inode. Yore
    *  attributes are carried to the replacement before it is renamed into
-   *  place; other extended attributes and the creation date are not. */
-  write(path: string, bytes: Uint8Array): Promise<void>;
-  /** Appends to the file, creating it when missing. */
-  append(path: string, bytes: Uint8Array): Promise<void>;
-  /** Cuts the file to its first `length` bytes, in place. */
-  truncate?(path: string, length: number): Promise<void>;
+   *  place; other extended attributes and the creation date are not.
+   *  `holds`: whether to hold the file it made. */
+  write(path: string, bytes: Uint8Array, holds?: (stat: RealStat) => boolean): Promise<RealWritten>;
+  /** Appends to the file, creating it when missing; resolves with what it is. */
+  append(path: string, bytes: Uint8Array): Promise<RealStat>;
+  /** Cuts the file to its first `length` bytes, in place; the same. */
+  truncate?(path: string, length: number): Promise<RealStat>;
   mkdir(path: string, recursive: boolean): Promise<void>;
   /** Gives the item at `from` the name `to`, in one step. Another item that
    *  has that name is never replaced (`EEXIST`) unless `overwrite` says so; a
    *  new spelling of the item's own name is no other item. */
-  move(from: string, to: string, options?: RealMoveOptions): Promise<void>;
+  move(from: string, to: string, options?: RealMoveOptions): Promise<RealCopies>;
   /** Copies the item at `from`, a folder with all that is in it, to a new item
    *  at `to`: all of it, or nothing. A link is copied as a link: one that
    *  leads somewhere in the folder leads there in the copy. */
-  copy(from: string, to: string): Promise<void>;
+  copy(from: string, to: string): Promise<RealCopies>;
   /** Removes a file, a folder whose listing is empty, or a link (never what
    *  it leads to). */
   remove(path: string): Promise<void>;
@@ -186,6 +224,14 @@ export interface RealFileOperations {
 /** How the temporary file an atomic `write` renames into place is named
  *  begins: a watcher ignores these. */
 export const REAL_WRITE_TEMP_PREFIX = ".yore-write-";
+
+/** What a file called `name` is to its user: one that is just being saved says
+ *  so at the end of its temporary name. */
+export function nameToUser(name: string): string {
+  if (!name.startsWith(REAL_WRITE_TEMP_PREFIX)) return name;
+  const own = name.slice(REAL_WRITE_TEMP_PREFIX.length);
+  return /^\d+-\d+-[a-z0-9]*-(.+)$/s.exec(own)?.[1] ?? name;
+}
 
 let current: RealFileOperations | null = null;
 

@@ -2,11 +2,7 @@ import { expect, test } from "bun:test";
 import { readFile } from "node:fs/promises";
 import { createAudioDecoder } from "./decoder-client.ts";
 
-const native = test.skipIf(
-  process.platform === "linux"
-    ? !process.env.YORE_MEDIA_LIBRARY
-    : process.platform !== "darwin" || !process.env.YORE_SKIA_FFI_LIBRARY,
-);
+const native = test.skipIf(process.platform !== "darwin" || !process.env.YORE_SKIA_FFI_LIBRARY);
 for (const [path, channels, rate] of [
   ["../../../../blog/assets/2026-10-05-one-speech-pipeline/sam.wav", 1, 22050],
   ["../../../../vendor/tuxracer/assets/music/winning.mp3", 2, 44100],

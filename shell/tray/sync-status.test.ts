@@ -1,7 +1,8 @@
-import { describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { recordingEnvironment } from "../../sdk/gui/test-environment.ts";
 import { Box, Button, Text, Window } from "../../sdk/gui/toolkit.ts";
 import type { WidgetNode } from "../../sdk/gui/widget-kernel.ts";
+import { bindTestStorage } from "../../sdk/platform/storage-test-fixture.ts";
 import { required } from "../../sdk/std/testing/required.ts";
 import { filePathOfUrl } from "../../apps/filer/file-url.ts";
 import type {
@@ -34,6 +35,15 @@ function pressButton(host: ReturnType<typeof recordingEnvironment>, button: Butt
 }
 
 describe("Sync Status window helpers and actions", () => {
+  // The last sync's time is written with the hours the user chose.
+  let releaseStorage = () => {};
+  beforeEach(() => {
+    releaseStorage = bindTestStorage(new Map());
+  });
+  afterEach(() => {
+    releaseStorage();
+  });
+
   test("fileUrlForPath encodes conflict filenames and round-trips through Filer filePathOfUrl", () => {
     const paths = [
       "/Home/Sync/Docs/notes.txt",
@@ -337,7 +347,7 @@ describe("Sync Status window helpers and actions", () => {
       renderSyncStatusBody(body, { transfers: [], shares: [share], conflicts: [] }, actions);
       const all = nodes(body);
       const texts = all.filter((n): n is Text => n instanceof Text).map((t) => t.getText());
-      expect(texts).toContain("25 of 40 files are gone. The other computers were not told.");
+      expect(texts).toContain("25 of 40 files are gone. Nothing was deleted on other computers.");
       expect(texts).toContain("film.mov is larger than 64 MB and is not synced.");
       const buttons = all.filter((n): n is Button => n instanceof Button);
       for (const label of ["Get Them Back", "Delete Everywhere"])

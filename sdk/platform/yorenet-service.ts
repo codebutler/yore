@@ -8,8 +8,8 @@ export type YoreNetOffer =
   | "web"
   | "shell"
   | "remote-desktop"
-  /** Beyond the picture and the input: the clipboard, sound, another size,
-   *  and the pointer held by a game. */
+  /** Beyond the picture, the input and the clipboard: sound, another size, and
+   *  the pointer held by a game. */
   | "remote-desktop-extras"
   | "virtual-lan";
 

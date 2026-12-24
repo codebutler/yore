@@ -20,7 +20,7 @@ This part is there on a computer that has a battery, and says how full it is.
 
 **Go to sleep after** is how long a computer that runs on its battery waits
 before it sleeps. It is **Never** until you choose. A computer that is plugged
-in does not go to sleep by itself.
+in does not go to sleep by itself. Your programs stay open while it sleeps.
 
 A program can keep the computer awake while it does something that must not
 stop, such as installing an update.

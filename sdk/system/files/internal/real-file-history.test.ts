@@ -33,6 +33,7 @@ import { createSqliteVersionStore } from "./backends/sqlite-versions.ts";
 import { createRealFileVersions, leastFree } from "./real-file-history.ts";
 import { createSqliteRealFileRecords } from "./real-file-records.ts";
 import { createRealFileSystem } from "./real-file-system.ts";
+import { rewordById } from "./reword.ts";
 import { clearAllHistory, clearFileHistory, historyUsage, restoreGoneFile } from "../history.ts";
 import { bindFileSystem, type FileSystemHost } from "./files-binding.ts";
 import {
@@ -293,6 +294,26 @@ test("a version put back is a save, and can be undone", async () => {
   expect(await readFile(path, "utf8")).toBe("old");
   expect(await idOf(path)).toBe(id);
   expect(await kept(path)).toEqual(["new", "old"]);
+});
+
+test("a file that is only put in another form keeps no version of the old one", async () => {
+  const path = join(docs, "a.txt");
+  await writeFile(path, "plain");
+  const file = await fs.stat(path);
+  const id = await idOf(path);
+  const read = { modifiedAt: Number(file?.modifiedAt), size: file?.size };
+  await rewordById(id, { type: "note", body: "sealed" }, read);
+  expect(await readFile(path, "utf8")).toBe("sealed");
+  expect(await idOf(path)).toBe(id);
+  await fs.writeText(path, "changed");
+  expect(await kept(path)).not.toContain("plain");
+  // Not over what the writer has not read.
+  const refused = await rewordById(id, { type: "note", body: "old" }, read).then(
+    () => null,
+    (error: unknown) => (error as { code?: unknown }).code,
+  );
+  expect(refused).toBe("ECHANGED");
+  expect(await readFile(path, "utf8")).toBe("changed");
 });
 
 test("a named version stays when the others go", async () => {
@@ -1279,7 +1300,7 @@ test("a file that grew too large has the versions there are, and gets no more", 
   await truncate(path, 64 * 1024 * 1024);
   const id = await idOf(path);
   expect(await fs.listVersionsById(id)).toHaveLength(1);
-  expect(await versionsNotice(id)).toContain("as large as this");
+  expect(await versionsNotice(id)).toContain("too large to keep versions");
   expect(await refusal(fs.checkpoint(path))).toBe("ENOTSUP");
   // What it holds now is not kept: that is asked.
   expect(await refusal(fs.restoreVersionById(id, vid))).toBe("ENOTKEPT");
@@ -1320,7 +1341,7 @@ test("when all versions are too large together the oldest go, and it is said", a
   }
   expect(await kept(a)).toHaveLength(1);
   expect(await kept(b)).toHaveLength(1);
-  expect(await versionsNotice(await idOf(a))).toContain("Older versions were let go");
+  expect(await versionsNotice(await idOf(a))).toContain("Older versions were deleted");
   expect(await versionsNotice(await idOf(b))).toBeNull();
 });
 

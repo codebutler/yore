@@ -85,7 +85,7 @@ describe("compareRoutes", () => {
       ["missing", "Not on the 1992 map", "other"],
     ]);
     expect(c.rows[0]?.detail).toBe("Old Main St → Main St");
-    expect(c.note).toContain("surveyed differently");
+    expect(c.note).toContain("not from the road");
     // The bypass is on the other (newer) route: placed where it left this one.
     expect(c.rows[1]?.tone).toBe("new");
     expect(c.rows[1]?.to ?? 0).toBeGreaterThanOrEqual(c.rows[1]?.at ?? 0);

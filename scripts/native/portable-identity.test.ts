@@ -46,6 +46,17 @@ test("portable identity reopens exact key bytes and neighbors with independent r
     try {
       expect(await reopened.getIdentity()).toEqual(expected);
       expect(await reopened.readNeighborIdentity()).toEqual(peer);
+      // A change is made to what is stored by then, or not at all.
+      const changed = await reopened.updateNeighborIdentity?.((stored) => ({
+        ...(stored ?? peer),
+        hostname: "porch",
+      }));
+      expect(changed).toEqual({ ...peer, hostname: "porch" });
+      const refused = reopened.updateNeighborIdentity?.(() => {
+        throw new Error("changed its mind");
+      });
+      await rejects(refused ?? Promise.resolve(), /changed its mind/);
+      expect(await reopened.readNeighborIdentity()).toEqual({ ...peer, hostname: "porch" });
     } finally {
       await reopened.disposeAsync();
     }

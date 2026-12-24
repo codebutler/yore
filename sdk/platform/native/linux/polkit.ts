@@ -126,7 +126,7 @@ export async function servePolkitAgent(
         if (right === null) throw cancelled();
         // Asked again it would say the same, with nobody to stop it.
         if (!questions) throw new DBusError(`${PK}.Error.Failed`, said || "It cannot be asked");
-        refused = said || "That password is not right.";
+        refused = said || "Wrong password. Try again.";
       }
     } finally {
       prompt.close();

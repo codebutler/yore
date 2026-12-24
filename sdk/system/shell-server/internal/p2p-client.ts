@@ -85,6 +85,18 @@ function isDecidePayload(value: unknown): value is DecidePayload {
   );
 }
 
+/** What the codes of a refusal say here. Anything else a computer may answer is
+ *  its own text, and stays out of the terminal. */
+const REFUSED: ReadonlyMap<string | undefined, string> = new Map([
+  ["EDISABLED", "Remote Shell is off on that computer."],
+  ["EDENIED", "That computer did not allow it."],
+  ["EBUSY", "That computer is still answering another request. Try again later."],
+  ["EBADOFFER", "That computer could not verify this one. Try again."],
+  ["EFAIL", "The shell did not start on that computer. Try again."],
+  [UNPROVEN.old.toCaller, "This computer needs a newer Yore. Update it, or reload the page."],
+  [UNPROVEN.failed.toCaller, "That computer could not verify this one. Try again."],
+]);
+
 function reqId() {
   return Math.random().toString(36).slice(2) + Date.now().toString(36);
 }
@@ -103,7 +115,7 @@ export async function openRemoteSession(opts: {
   const pubkey = (opts.pubkey || "").trim().toLowerCase();
   if (!PUBKEY_RE.test(pubkey)) {
     dbg("connect rejected — normalized:", describeKey(pubkey));
-    throw new Error("remote: pubkey must be 64 hex characters");
+    throw new Error("That is not a computer's key. A key is 64 characters, 0-9 and a-f.");
   }
 
   await ensureOnline();
@@ -121,20 +133,12 @@ export async function openRemoteSession(opts: {
   dbg("peer resolved:", peerId ?? "(none)");
   if (!peerId) {
     const unproven = getUnproven().find((rec) => rec.pubkey === pubkey);
-    if (unproven)
-      throw new Error(`remote: ${unproven.hostname}: ${UNPROVEN[unproven.standing].reason}`);
-    const names = getRoster()
-      .map((r) => r.hostname)
-      .join(", ");
-    throw new Error(
-      names
-        ? `remote: peer not found (serving: ${names})`
-        : "remote: peer not found (no shells announcing)",
-    );
+    if (unproven) throw new Error(UNPROVEN[unproven.standing].reason);
+    throw new Error("Can't find that computer. Is it online, with Remote Shell on?");
   }
 
   const actions = getActions();
-  if (!actions) throw new Error("remote: lobby not ready");
+  if (!actions) throw new Error("YoreNet is not connected. Try again.");
 
   const cols = opts.winsize?.cols ?? 80;
   const rows = opts.winsize?.rows ?? 24;
@@ -144,7 +148,7 @@ export async function openRemoteSession(opts: {
   const decide = await new Promise<DecidePayload>((resolve, reject) => {
     const timer = setTimeout(() => {
       pending.delete(offerId);
-      reject(new Error("remote: offer timed out"));
+      reject(new Error("That computer did not answer. Try again."));
     }, 60_000);
     pending.set(offerId, { resolve, reject, timer, reqId: offerId, peerId, pubkey });
     const offer = {
@@ -165,7 +169,7 @@ export async function openRemoteSession(opts: {
 
   if (!decide.ok || !decide.sid) {
     dbg("host declined:", decide.error || "denied");
-    throw new Error(`remote: ${decide.error || "denied"}`);
+    throw new Error(REFUSED.get(decide.error) ?? "That computer refused the connection.");
   }
   dbg("session open, sid:", decide.sid);
 
@@ -174,9 +178,9 @@ export async function openRemoteSession(opts: {
 
 function attachClientSession(sid: string, peerId: string, pubkey: string): ShellSession {
   const actions = getActions();
-  if (!actions) throw new Error("remote: lobby stopped before session opened");
+  if (!actions) throw new Error("YoreNet is not connected. Try again.");
   if (!isProven(peerId, pubkey))
-    throw new Error("remote: the connection to that computer has ended");
+    throw new Error("The connection to that computer has ended. Try again.");
   let onDataCb: ((b: Uint8Array) => void) | null = null;
   let closed = false;
 

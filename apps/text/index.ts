@@ -12,6 +12,8 @@
 import { documentSaves, type DocumentSaves } from "../../sdk/system/documents/saves.ts";
 import type { FileBase } from "../../sdk/system/files.ts";
 import { Menu } from "../../sdk/gui/toolkit.ts";
+import { editorLaysOutWholeLines } from "../../sdk/gui/environment.ts";
+import { desktopEnvironment } from "../../sdk/system/environment.ts";
 import { itemAt } from "../../sdk/std/array.ts";
 import {
   stat as vfsStat,
@@ -24,6 +26,7 @@ import {
   folder,
 } from "../../sdk/system/files.ts";
 import { followById } from "../../sdk/system/files/follow.ts";
+import { alertDialog } from "../../sdk/system/dialog.ts";
 import { YoreError } from "../../sdk/std/errors.ts";
 import { showWindowGroup, hideWindowGroup, destroyWindowGroup } from "../../sdk/system/windows.ts";
 import { on as busOn } from "../../sdk/system/bus.ts";
@@ -87,6 +90,11 @@ import {
   markdownPreviewNotice,
   LIVE_MARKDOWN_PREVIEW_LIMIT_UNITS,
   statusCounts,
+  FILE_LIMIT_BYTES,
+  linesFit,
+  LONG_LINE_UNITS,
+  LONG_LINES_LIMIT_UNITS,
+  mostLaidOut,
   WORD_WRAP_KEY,
   isReadingAloud,
 } from "./text-model.ts";
@@ -341,6 +349,27 @@ export function create() {
     }
   }
 
+  /** Opens a draft with the app; false for one Text cannot hold, which is said
+   *  and keeps none of the others from opening. */
+  async function openDraft(path: string): Promise<boolean> {
+    try {
+      await show(path);
+      return true;
+    } catch (error) {
+      if (!(error instanceof YoreError) || error.code !== "EFBIG") throw error;
+      const name = path.slice(path.lastIndexOf("/") + 1);
+      void alertDialog(
+        `Text can’t open “${name}”. Try another app.\n\nIt is in ${path.slice(0, path.lastIndexOf("/"))}.`,
+        { title: "Draft Not Opened" },
+      ).catch(reportDialogFailure);
+      return false;
+    }
+  }
+
+  function reportDialogFailure(error: unknown): void {
+    console.error("[text] message failed:", error);
+  }
+
   // ── Mount / show ───────────────────────────────────────────────────────
   async function show(path?: string): Promise<void> {
     bindLifecycleListeners();
@@ -349,7 +378,7 @@ export function create() {
       // Cold launch: restore every persisted draft as its own window.
       const { restoreDrafts, createDraft } = await import("../../sdk/system/documents.ts");
       if (getAllInstanceWindows("text").length === 0) {
-        const opened = await restoreDrafts(textDocumentCfg);
+        const opened = await restoreDrafts({ ...textDocumentCfg, open: openDraft });
         if (opened > 0) return;
       }
       target = await createDraft(textDocumentCfg);
@@ -484,9 +513,7 @@ export function create() {
           e.previewFrozen = true;
           if (e.previewTimer) clearTimeout(e.previewTimer);
           e.previewTimer = null;
-          e.view.setPreviewNotice(
-            "Large Markdown preview is paused after edits. Hide and show it to refresh.",
-          );
+          e.view.setPreviewNotice("The preview is out of date. Hide and show it to refresh.");
         } else schedulePreview(e);
         publishAwareness(e);
       },
@@ -598,7 +625,7 @@ export function create() {
     entry.view.setPreviewToggleActive(entry.previewOn);
     entry.view.setPreviewNotice(
       entry.previewFrozen && active
-        ? "Large Markdown preview is paused after edits. Hide and show it to refresh."
+        ? "The preview is out of date. Hide and show it to refresh."
         : kind === "md" && !active
           ? entry.previewNotice
           : null,
@@ -633,11 +660,7 @@ export function create() {
     const writable = entry.path !== null && isWritablePath(entry.path);
     entry.view.editor.readOnly(undecoded || !writable);
     entry.view.setBanner(
-      undecoded
-        ? "Read only — this file is not UTF-8 text, and saving it would change it."
-        : writable
-          ? null
-          : "Read only — this file lives on another machine.",
+      undecoded ? "Read only: this is not UTF-8 text" : writable ? null : "Read only",
     );
   }
 
@@ -707,21 +730,37 @@ export function create() {
   // Read the file body off VFS so the editor's initial doc is the file's
   // content (native docs store `body` inline; files that arrived another way —
   // terminal redirect, drag-in — are generic records whose bytes live in a blob).
+  // One that would use up the memory is refused here, before an editor holds it.
   async function readFileBody(
     id: string,
     path: string,
   ): Promise<{ file: FileBase; body: string; undecoded: boolean }> {
     const rec = await readById(id);
-    if (typeof rec.body === "string") return { file: rec, body: rec.body, undecoded: false };
+    if (typeof rec.body === "string")
+      return { file: rec, body: withinLimits(rec.body), undecoded: false };
     const blob = path ? await vfsReadBlob(path) : null;
     if (!blob) throw new YoreError(`File content unavailable: ${path}`, "ENOENT");
+    if (blob.size > FILE_LIMIT_BYTES) throw tooLarge();
     const bytes = await blob.arrayBuffer();
+    let body: string;
+    let undecoded = false;
     try {
-      const body = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
-      return { file: rec, body, undecoded: false };
+      body = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
     } catch {
-      return { file: rec, body: new TextDecoder().decode(bytes), undecoded: true };
+      body = new TextDecoder().decode(bytes);
+      undecoded = true;
     }
+    return { file: rec, body: withinLimits(body), undecoded };
+  }
+
+  const tooLarge = () =>
+    new YoreError("This file is too large for Text. Try another app.", "EFBIG");
+
+  function withinLimits(body: string): string {
+    if (body.length > FILE_LIMIT_BYTES) throw tooLarge();
+    if (!linesFit(body) && editorLaysOutWholeLines(desktopEnvironment()))
+      throw new YoreError("This file has lines too long for Text. Try another app.", "EFBIG");
+    return body;
   }
 
   // ── Collab ─────────────────────────────────────────────────────────────
@@ -768,12 +807,30 @@ export function create() {
     entry.view.setBanner(peerReadOnlyBanner(state, s.hostProblem));
   }
 
-  function onShareStopped(entry: TextEntry): void {
+  /** The rule for a text others change, where the editor has one. */
+  function sharedTextRule() {
+    if (!editorLaysOutWholeLines(desktopEnvironment())) return {};
+    return {
+      accepts: (text: { readonly length: number; toString(): string }) =>
+        // Most are too short to be read again at each change.
+        mostLaidOut(text.length) <= LONG_LINES_LIMIT_UNITS || linesFit(text.toString()),
+    };
+  }
+
+  function sayShareRefused(parent: WinHandle): Promise<void> {
+    return alertDialog("The shared text has lines too long for Text.", {
+      title: "YoreLink Stopped",
+      parent,
+    }).catch(reportDialogFailure);
+  }
+
+  function onShareStopped(entry: TextEntry, refused: boolean): void {
     entry.shareInfo?.close();
     entry.shareInfo = null;
     entry.view.setSharing(false);
     entry.view.clearShareStatus();
     applyWritability(entry); // restore editable state + correct banner
+    if (refused && !entry.win.isClosed()) void sayShareRefused(entry.win);
   }
 
   function stopSharingFromInfo(entry: TextEntry): void {
@@ -798,9 +855,10 @@ export function create() {
       onStatus: (s: unknown) => {
         onShareStatus(entry, s as ShareStatusPayload);
       },
-      onStop: () => {
-        onShareStopped(entry);
+      onStop: (refused) => {
+        onShareStopped(entry, refused);
       },
+      ...sharedTextRule(),
     });
     entry.view.setSharing(share.isSharing(entry));
     if (link) {
@@ -896,12 +954,22 @@ export function create() {
       onStatus: (s: unknown) => {
         onShareStatus(entry, s as ShareStatusPayload);
       },
-      onStop: () => {
+      onStop: (refused) => {
         entry.shareInfo?.close();
         entry.shareInfo = null;
         // The semantic window owns its content and retires it exactly once.
-        destroyWindowGroup(entry.win);
+        const close = () => {
+          if (!entry.win.isClosed()) destroyWindowGroup(entry.win);
+        };
+        if (!refused) {
+          close();
+          return;
+        }
+        // Said on the window: closing it may end the app, message and all.
+        entry.view.editor.readOnly(true);
+        void sayShareRefused(entry.win).then(close);
       },
+      ...sharedTextRule(),
     });
   }
 
@@ -1004,10 +1072,10 @@ export function create() {
 
   async function newDoc(args: { text?: string } = {}): Promise<string> {
     bindLifecycleListeners();
+    const text = withinLimits(typeof args.text === "string" ? args.text : "");
     const { createDraft } = await import("../../sdk/system/documents.ts");
     const target = await createDraft(textDocumentCfg);
     await show(target);
-    const text = typeof args.text === "string" ? args.text : "";
     if (text) {
       const entry = liveTexts()
         .map((w) => getWindowInstance(w, textWindowInstanceKey))
@@ -1032,24 +1100,32 @@ export function create() {
     return entry;
   }
 
+  /** Refuses `text` where the document with it would not be within limits. */
+  function withinLimitsOf(entry: TextEntry, text: string): string {
+    // A short piece is no more than typing.
+    if (mostLaidOut(text.length) >= LONG_LINE_UNITS)
+      withinLimits(`${entry.view.editor.getValue()}\n${text}`);
+    return text;
+  }
+
   function insertText({ text }: { text: string }): void {
     const entry = writableFront();
     if (!entry) return;
-    entry.view.editor.insertAtCursor(text);
+    entry.view.editor.insertAtCursor(withinLimitsOf(entry, text));
     markDocumentEdited(entry.win);
   }
 
   function appendLine({ text }: { text: string }): void {
     const entry = writableFront();
     if (!entry) return;
-    entry.view.editor.appendLine(text);
+    entry.view.editor.appendLine(withinLimitsOf(entry, text));
     markDocumentEdited(entry.win);
   }
 
   function setContent({ text }: { text: string }): void {
     const entry = writableFront();
     if (!entry) return;
-    entry.view.editor.replaceAll(text);
+    entry.view.editor.replaceAll(withinLimits(text));
     markDocumentEdited(entry.win);
   }
 

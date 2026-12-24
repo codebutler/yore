@@ -119,7 +119,7 @@ async function listen(bus: DBusConnection, part: Part, uid: number, on: boolean)
     [`${part}@*.socket`],
   ]);
   if (list(enabled).some((each) => !text(list(each)[0]).endsWith(`/${unit}`)))
-    throw new Error("Another user of this computer has it on, and only one can.");
+    throw new Error("Another user already has this turned on. Only one user can.");
   // First: who may do this may do the rest, and is asked once.
   await manager("EnableUnitFiles", "asbb", [[unit], false, false]);
   await manager("Reload", "", []);
@@ -133,7 +133,7 @@ function why(error: unknown): Error {
   if (!(error instanceof DBusError))
     return error instanceof Error ? error : new Error(errorText(error));
   const say = /AccessDenied|InteractiveAuthorizationRequired|NotAuthorized/.test(error.code)
-    ? "It stays off: an administrator has to allow it."
+    ? "Nothing changed. An administrator has to allow this."
     : /NoSuchUnit|FileNotFound/.test(error.code)
       ? "Yore's file server is not installed."
       : /ServiceUnknown/.test(error.code)

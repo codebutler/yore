@@ -267,9 +267,9 @@ export function withRemovableMounts(base: FileSystemHost): FileSystemHost {
     openWrite: (...args) => readOnly("write", [args[0]], () => base.openWrite(...args)),
     mkdir: (...args) => readOnly("create", [args[0]], () => base.mkdir(...args)),
     patch: (...args) => readOnly("change", [args[0]], () => base.patch(...args)),
-    remove: (path) => readOnly("remove", [path], () => base.remove(path)),
-    moveToTrash: (path, was) =>
-      readOnly("move to the Trash", [path], () => base.moveToTrash(path, was)),
+    remove: (path, item) => readOnly("remove", [path], () => base.remove(path, item)),
+    moveToTrash: (path, was, item) =>
+      readOnly("move to the Trash", [path], () => base.moveToTrash(path, was, item)),
     move: (from, to, ...rest) => readOnly("move", [from, to], () => base.move(from, to, ...rest)),
     rename: (from, to, ...rest) =>
       readOnly("rename", [from, to], () => base.rename(from, to, ...rest)),
@@ -278,10 +278,10 @@ export function withRemovableMounts(base: FileSystemHost): FileSystemHost {
     labelVersion: (...args) => readOnly("label", [args[0]], () => base.labelVersion(...args)),
     beginSession: (...args) =>
       readOnly("open a session on", [args[0]], () => base.beginSession(...args)),
-    async copy(from, to) {
+    async copy(from, to, item) {
       if (owner(normalize(to))) throw erofs("copy to", to);
       const m = owner(normalize(from));
-      if (!m) return base.copy(from, to);
+      if (!m) return base.copy(from, to, item);
       const entry = await stat(from);
       if (!entry) throw new YoreError(`ENOENT: ${from}`, "ENOENT");
       if (entry.type === "folder")

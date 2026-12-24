@@ -14,6 +14,7 @@ import type {
   DesktopWheelSample,
 } from "../../../platform/desktop-input-routing.ts";
 import type { KeyDispatchResult } from "../../../platform/keyboard.ts";
+import type { WidgetId } from "../../../platform/renderer/widget-id-contract.ts";
 import type { DesktopWindowRegistration } from "./desktop-window-system.ts";
 import { DesktopWindowSystem } from "./desktop-window-system.ts";
 import { windowSystem } from "../../../gui/internal/widgets/window.ts";
@@ -321,6 +322,13 @@ export class DesktopInputRouter {
     } finally {
       if (this.#keyAdmissionOperation === operation) this.#keyAdmissionOperation = null;
     }
+  }
+
+  /** Whether text a host delivers apart from its key goes to the focused
+   *  widget: not when the key was taken, or while a menu has every key. */
+  admitsText(source?: "remote"): boolean {
+    this.#assertLive();
+    return this.#keyboard.admitsText(source);
   }
 
   /** Cancel only remote-held key routes; local physical keys retain their owners. */
@@ -672,6 +680,14 @@ export class DesktopInputRouter {
       if (this.#hoverRoutes.get(id) === hover) this.#hoverRoutes.delete(id);
       throw error;
     }
+  }
+
+  /** The root a press at a place goes to: null for none, and undefined while
+   *  that cannot be told. */
+  rootAt(x: number, y: number): WidgetId | null | undefined {
+    this.#assertLive();
+    const hit = this.#hit(x, y, { current: () => true });
+    return hit.status === "hit" ? hit.target.root.rootId : hit.status === "miss" ? null : undefined;
   }
 
   #hit(

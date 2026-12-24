@@ -121,10 +121,12 @@ export function presentLinuxBootProgress(
     }
     case "ready":
       return { title, text: `${mode} Linux is ready.`, finished: true };
+    case "stopped":
+      return { title, text: "", finished: true };
     case "error":
       return {
         title,
-        text: `Linux startup needs attention: ${progress.message}`,
+        text: progress.message,
         finished: true,
         failed: true,
       };

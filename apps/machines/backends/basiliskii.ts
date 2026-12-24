@@ -54,7 +54,7 @@ import { getClipboardText as getPcClipboardText } from "../../../sdk/system/clip
 import type { Backend, MachineDevice, Profile, VmHandle } from "./backend-types.ts";
 import { ensureDisc } from "../../../sdk/system/packages.ts";
 import { readCatalogAsset } from "./catalog-asset.ts";
-import { createBackendLifetime, runBackendCleanup } from "./backend-lifetime.ts";
+import { createBackendLifetime, runBackendCleanup, unlessAborted } from "./backend-lifetime.ts";
 import {
   machineAppleTalkNodeHint,
   machineEthernetAddress,
@@ -235,6 +235,9 @@ export const basiliskiiBackend: Backend = {
   catalog(): Profile[] {
     return BASILISKII_PROFILES;
   },
+  packages(profile) {
+    return [(profile.config as unknown as BasiliskConfig).diskPackage];
+  },
   async boot(
     container: Box,
     profile,
@@ -243,6 +246,7 @@ export const basiliskiiBackend: Backend = {
     diskOverlay,
     nvram,
     vmId,
+    signal,
   ): Promise<VmHandle> {
     acquireSlot("basiliskii", "Basilisk II");
     const lifetime = createBackendLifetime();
@@ -296,7 +300,7 @@ export const basiliskiiBackend: Backend = {
       const screen = mountGuestScreen(container, canvas, { width: sw, height: sh });
       mountedScreen = screen;
 
-      const romBytes = await readCatalogAsset(config.rom);
+      const romBytes = await readCatalogAsset(config.rom, signal);
       let diskBytes: Uint8Array;
       let restoredBlocks: { indices: number[]; blockSize: number } | undefined;
       if (savedState && savedState.size > 0 && !(diskOverlay && diskOverlay.size > 0)) {
@@ -306,7 +310,7 @@ export const basiliskiiBackend: Backend = {
         // Base + the machine's own overlay, or the profile's first-boot layer
         // when it has none (disk-overlay.ts bootDiskImage). Either way the
         // next save must still carry those blocks: it replaces the overlay.
-        const root = await ensureDisc(config.diskPackage);
+        const root = await unlessAborted(signal, ensureDisc(config.diskPackage));
         const disk = await readBlob(`${root}/${config.disk}`);
         const stream = disk.stream().pipeThrough(new DecompressionStream("gzip"));
         const base = new Uint8Array(await new Response(stream).arrayBuffer());
@@ -314,7 +318,7 @@ export const basiliskiiBackend: Backend = {
           diskOverlay && diskOverlay.size > 0
             ? new Uint8Array(await diskOverlay.arrayBuffer())
             : null;
-        const layer = config.diskLayer ? await readCatalogAsset(config.diskLayer) : null;
+        const layer = config.diskLayer ? await readCatalogAsset(config.diskLayer, signal) : null;
         const boot = bootDiskImage(base, overlay, layer);
         diskBytes = boot.disk;
         if (boot.carry.length) restoredBlocks = { indices: boot.carry, blockSize: boot.blockSize };
@@ -324,7 +328,7 @@ export const basiliskiiBackend: Backend = {
       if (config.infiniteHd) {
         extraDisks.push({
           name: "/Infinite HD",
-          bytes: await readCatalogAsset(config.infiniteHd),
+          bytes: await readCatalogAsset(config.infiniteHd, signal),
         });
       }
 
@@ -417,7 +421,7 @@ export const basiliskiiBackend: Backend = {
       } else
         try {
           const stream = createV86NetworkStream(netBridge.netShim);
-          if (!vnet.isEnabled()) await vnet.enable({ persist: false });
+          if (!vnet.isEnabled()) await unlessAborted(signal, vnet.enable({ persist: false }));
           netMac = etherMac;
           netPort = vnet.addPort(stream, { mac: netMac });
           // VM DNS label (plan L6): <label>.<host>-<key>.<zone> resolves to this

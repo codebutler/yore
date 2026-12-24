@@ -92,12 +92,9 @@ function grooveView(cx: ViewCx, options: GrooveViewOptions) {
       e.instrument(Number(value));
     });
   // ── Commands ──────────────────────────────────────────────────────────────
-  const libraryCommand = new Command("groove.library", "Library…")
-    .group("File")
-    .tooltip("Open a MIDI from your music library")
-    .onRun(() => {
-      options.library();
-    });
+  const libraryCommand = new Command("groove.library", "Library…").group("File").onRun(() => {
+    options.library();
+  });
   const playCommand = new Command("groove.play", "Play / Pause")
     .icon("play")
     .group("Transport")
@@ -510,15 +507,7 @@ function grooveView(cx: ViewCx, options: GrooveViewOptions) {
       new Text()
         .size(12)
         .grow()
-        .bindText(
-          computed(
-            () =>
-              t.message.get() ||
-              (t.playing.get()
-                ? "Playing · edit a note to stop playback"
-                : "Draw to add · drag to move · drag right edge to resize · Shift-click to select"),
-          ),
-        ),
+        .bindText(computed(() => t.message.get() || (t.playing.get() ? "Playing" : ""))),
     )
     .child(new Text().size(12).bindText(options.saveStatus));
   // Transposing and moving the selection stay keys: nothing else claims the

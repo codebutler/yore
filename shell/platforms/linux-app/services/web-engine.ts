@@ -36,10 +36,10 @@ async function start(
 ): Promise<{ engine: WebEngine; dispose: () => void }> {
   const lib = dirname(process.execPath);
   const library = join(lib, "libyore-web.so");
-  if (!existsSync(library)) throw new Error("this copy of Yore has no web engine");
+  if (!existsSync(library)) throw new Error("This copy of Yore can't show web pages.");
   if (!(await sandboxWorks()))
     throw new Error(
-      "this system does not let programs shut web pages in (unprivileged user namespaces are off), and Yore does not show pages without that",
+      "Web pages can't be shown safely on this computer. Surf's Help says how to change that.",
     );
   const [{ startWebEngine }, { WEB_SCHEMES, answerAddress }, { createNativeWebDocumentHost }] =
     await Promise.all([
@@ -70,6 +70,9 @@ async function start(
     },
     replace: async (made, path) =>
       (await import("../../../../sdk/lib/webkit/downloads.ts")).replaceByDownload(made, path),
+  });
+  process.once("exit", () => {
+    engine.end();
   });
   const theme = () => {
     const { colorScheme, reducedMotion } = preferences().read();

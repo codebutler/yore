@@ -60,7 +60,7 @@ test("a project that keeps changing is left as it is, and that is said", async (
     () => null,
     (reason: unknown) => String(reason),
   );
-  expect(error).toContain("keeps changing");
+  expect(error).toContain("is changing the project");
   expect(store.serialize()).toContain("// 0");
   expect(store.snapshot().project.name).not.toBe("Tidy");
 });

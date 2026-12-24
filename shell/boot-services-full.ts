@@ -28,6 +28,7 @@ import type { JsonValue } from "../sdk/std/json-value.ts";
 import type { ProgramSource } from "../sdk/system/program/internal/program.ts";
 import { on as busOn } from "../sdk/system/bus.ts";
 import { CancelError } from "../sdk/system/packages/cancel.ts";
+import type { RemovalTold } from "../sdk/system/packages/internal/removal.ts";
 import { relayCount } from "../sdk/system/yorenet/internal/relay-count.ts";
 import {
   registerDesktopWorkerServiceHandlers,
@@ -142,9 +143,9 @@ function createWorkerDesktopServices(): DesktopBootService {
             const { install } = await import("../sdk/system/packages.ts");
             return install(id as string);
           },
-          "packages.remove": async (id) => {
-            const { remove } = await import("../sdk/system/packages.ts");
-            return remove(id as string);
+          "packages.remove": async (id, told) => {
+            const { removeById } = await import("../sdk/system/packages/internal/manage.ts");
+            return removeById(id as string, told as RemovalTold | null);
           },
           "packages.ensureDisc": async (id) =>
             wrapPackageCancel(async () => {
@@ -239,9 +240,17 @@ function createWorkerDesktopServices(): DesktopBootService {
             const { confirmMacWritesStop } = await import("../sdk/system/appletalk.ts");
             return confirmMacWritesStop(action as string);
           },
+          "appletalk.storeWrites": async () => {
+            const { storeMacWrites } = await import("../sdk/system/appletalk.ts");
+            await storeMacWrites();
+          },
           "smb.confirmWritesStop": async (action) => {
             const { confirmSmbWritesStop } = await import("../sdk/system/smb.ts");
             return confirmSmbWritesStop(action as string);
+          },
+          "smb.storeWrites": async () => {
+            const { storeSmbWrites } = await import("../sdk/system/smb.ts");
+            await storeSmbWrites();
           },
           "yorenet.ensureOnline": async () => {
             const yorenet = await ensureYorenet();
@@ -270,10 +279,6 @@ function createWorkerDesktopServices(): DesktopBootService {
           "neighbors.getSharedPaths": async () => {
             const { getSharedPaths } = await import("../sdk/system/neighbors/identity.ts");
             return getSharedPaths();
-          },
-          "neighbors.setSharedPaths": async (paths) => {
-            const { setSharedPaths } = await import("../sdk/system/neighbors/identity.ts");
-            return setSharedPaths(paths as string[] | null);
           },
           "neighbors.getSharingEnabled": async () => {
             const { getSharingEnabled } = await import("../sdk/system/neighbors/identity.ts");

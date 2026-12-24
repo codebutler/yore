@@ -461,8 +461,9 @@ async function seedShared(versions: SeedVersions, repairLegacySharing: boolean, 
   }
   // Browser identities are shared by both Homes. getIdentity() initializes
   // new identities and repairs missing share lists; a saved empty list is
-  // an explicit choice, even on the first boot of the fallback Home.
-  if (repairLegacySharing) {
+  // an explicit choice, even on the first boot of the fallback Home. (With an
+  // earlier seed it has been on the list: whoever took it off meant it.)
+  if (repairLegacySharing && !stored) {
     try {
       const current = await getSharedPaths();
       if (!current.includes(DEFAULT_SHARED)) await addSharedPath(DEFAULT_SHARED);

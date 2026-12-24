@@ -11,6 +11,7 @@ import type {
   VfsRecord,
   VfsWriter,
 } from "../../../../vendor/linux-wasm/runtime/ninep/server.ts";
+import { joinableBlob } from "../../../std/joinable-blob.ts";
 import { unkernelDebugEnabled, unkernelLog } from "./debug.ts";
 import { readLocalStorage } from "../../storage.ts";
 
@@ -251,7 +252,7 @@ export function serveFsOverPort(
       }
     }
     if (s.writer) await flush(s, true);
-    await base(s);
+    s.blob = await joinableBlob(await base(s));
     for (let pos = 0; pos < data.length; ) {
       const offset = at + pos,
         index = Math.floor(offset / blockSize),
@@ -277,7 +278,7 @@ export function serveFsOverPort(
     if (s.writer) await flush(s, true);
     if (size === 0)
       s.stale = false; // nothing of it is needed
-    else await base(s);
+    else s.blob = await joinableBlob(await base(s));
     if (size < s.size) {
       s.blob = s.blob.slice(0, size);
       for (const [i, b] of s.blocks) {

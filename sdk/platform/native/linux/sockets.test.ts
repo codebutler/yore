@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
+import { connect as connectTcp, createServer } from "node:net";
 import { bindSocketHost } from "../../sockets.ts";
-import { linuxSocketHost } from "./sockets.ts";
+import { linuxSocketHost, linuxSockets } from "./sockets.ts";
 import { makeProgram } from "../../../system/program/internal/program.ts";
 import { connect, connectUdp, listen, listenUdp } from "../../../net/socket.ts";
 import {
@@ -11,6 +12,142 @@ import {
 const text = (bytes: Uint8Array) => new TextDecoder().decode(bytes);
 const bytes = (value: string) => new TextEncoder().encode(value);
 const port = () => 20_000 + Math.floor(Math.random() * 30_000);
+
+/** Another program's client, which reads after `pause` ms: how much it got, and
+ *  how it ended. With `ask` it sends that and is done sending. */
+function otherClient(at: number, pause: number, ask?: string): Promise<string> {
+  return new Promise((resolve) => {
+    let got = 0;
+    const socket = connectTcp({ host: "127.0.0.1", port: at, allowHalfOpen: true });
+    if (ask) socket.end(ask);
+    socket.pause();
+    setTimeout(() => socket.resume(), pause);
+    socket.on("data", (data) => {
+      got += data.length;
+    });
+    socket.on("end", () => {
+      socket.end();
+      resolve(`${String(got)} and the end`);
+    });
+    socket.on("error", (error) => {
+      resolve(`${String(got)}, then ${error.message}`);
+    });
+  });
+}
+
+// More than the computer itself holds for a connection, and a reader who starts
+// after the time the other end has to hang up.
+const LONG = 8_000_000;
+const LATE_MS = 2500;
+
+test("all that was sent before closing arrives, also at a slow reader", async () => {
+  const at = port();
+  const stop = linuxSocketHost.listen(at, (socket) => {
+    socket.send(new Uint8Array(LONG));
+    socket.close();
+  });
+  try {
+    expect(await otherClient(at, LATE_MS)).toBe(`${String(LONG)} and the end`);
+  } finally {
+    stop();
+  }
+}, 20_000);
+
+test("a client that is done sending gets its whole answer", async () => {
+  const at = port();
+  const closes: boolean[] = [];
+  const stop = linuxSocketHost.listen(at, (socket) => {
+    socket.onData = () => {
+      socket.send(new Uint8Array(LONG));
+    };
+    socket.onClose = (error) => {
+      closes.push(error);
+      // Too late: it is not sent
+      socket.send(bytes("more"));
+    };
+  });
+  try {
+    expect(await otherClient(at, LATE_MS, "ask")).toBe(`${String(LONG)} and the end`);
+    expect(closes).toEqual([false]);
+  } finally {
+    stop();
+  }
+}, 20_000);
+
+test("a reader who takes some all the time gets all, however long it takes", async () => {
+  const at = port();
+  const limit = 2000;
+  const stop = linuxSockets(limit).listen(at, (socket) => {
+    socket.onData = () => {
+      socket.send(new Uint8Array(40_000_000));
+    };
+  });
+  let got = 0;
+  let burst = 0;
+  const socket = connectTcp({ host: "127.0.0.1", port: at, allowHalfOpen: true });
+  // At most 400 KB in 50 ms
+  const reading = setInterval(() => {
+    burst = 0;
+    socket.resume();
+  }, 50);
+  try {
+    socket.end("ask");
+    const start = performance.now();
+    socket.on("data", (data) => {
+      got += data.length;
+      burst += data.length;
+      if (burst >= 400_000) socket.pause();
+    });
+    await new Promise<void>((resolve, reject) => {
+      socket.on("end", resolve);
+      socket.on("error", reject);
+    });
+    expect(got).toBe(40_000_000);
+    expect(performance.now() - start).toBeGreaterThan(limit);
+  } finally {
+    clearInterval(reading);
+    socket.destroy();
+    stop();
+  }
+}, 60_000);
+
+test("who takes nothing for too long is told that bytes are missing", async () => {
+  const at = port();
+  const stop = linuxSockets(200).listen(at, (socket) => {
+    socket.send(new Uint8Array(LONG));
+    socket.close();
+  });
+  try {
+    expect(await otherClient(at, 1500)).toContain("ECONNRESET");
+  } finally {
+    stop();
+  }
+}, 20_000);
+
+test("bytes and an end that came before anybody listened are heard", async () => {
+  const at = port();
+  const server = createServer((socket) => {
+    socket.resume();
+    socket.end("early");
+  });
+  await new Promise<void>((resolve) => {
+    server.listen(at, "127.0.0.1", resolve);
+  });
+  try {
+    const socket = await linuxSocketHost.connect("127.0.0.1", at);
+    await Bun.sleep(100);
+    const heard: string[] = [];
+    socket.onData = (data) => {
+      heard.push(text(data));
+    };
+    socket.onClose = (error) => {
+      heard.push(`closed, error: ${String(error)}`);
+    };
+    expect(heard).toEqual(["early", "closed, error: false"]);
+  } finally {
+    server.close();
+  }
+});
 
 test("a program's sockets are the computer's where it has them", async () => {
   const release = bindSocketHost(linuxSocketHost);

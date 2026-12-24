@@ -194,7 +194,7 @@ function soundView(cx: ViewCx): { root: Window } {
       .flexCol()
       .gap(12)
       .p(12)
-      .child(note("The computer's sound does not answer.").bindVisible(isMissing))
+      .child(note("Sound isn't working. Try restarting the computer.").bindVisible(isMissing))
       .child(
         new Frame()
           .section("speaker", "Speakers")
@@ -228,17 +228,10 @@ function soundView(cx: ViewCx): { root: Window } {
               }).bindVisible(computed(() => typeof output.get()?.level.balance === "number")),
               new Box()
                 .flexRow()
-                .items("center")
-                .gap(8)
                 .child(
                   new Button("Test")
                     .bindEnabled(computed(() => !testing.get() && output.get() !== undefined))
                     .onClick(test),
-                )
-                .child(
-                  new Text("A note at the left, then one at the right.")
-                    .size(14)
-                    .foreground(fg(0.65)),
                 ),
             ),
           ),

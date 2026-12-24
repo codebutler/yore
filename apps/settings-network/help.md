@@ -105,7 +105,8 @@ To trust `Yore Local CA` inside a guest OS:
 - A Wisp uplink carries off-LAN IPv4 and IPv6. It is on by default through
   the first demo relay; turn it off here and the desktop asks before the next
   guest reaches the Internet. Demo relays may only dial IPv4; a dual-stack
-  self-hosted Wisp works with both.
+  self-hosted Wisp works with both. The provider carries the traffic: it can see
+  which sites your machines visit, but not what goes over https.
 - **Provider** — two public demo relays, Puter (paste an API token), or
   **Custom relay**: your own gateway. Pick that and enter its WebSocket URL
   (`wss://relay.example.com/`; an `https://` address is upgraded for you) plus

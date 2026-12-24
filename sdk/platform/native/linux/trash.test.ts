@@ -53,6 +53,22 @@ async function failure(call: () => Promise<unknown>): Promise<string | null> {
   }
 }
 
+test("an item in the Trash says where it was, when its record does", async () => {
+  const path = join(root, "docs/50% off é.txt");
+  await writeFile(path, "x");
+  const trashed = await trash.trash(path);
+  expect(await trash.cameFrom(trashed)).toBe(path);
+  // It is asked of an item, not of what is in one.
+  expect(await trash.cameFrom(join(trashed, "inside"))).toBeNull();
+  const info = join(home, "info", `${basename(trashed)}.trashinfo`);
+  for (const text of ["[Trash Info]\n", "Path=docs/a\n", "Path=/docs/%zz\n"]) {
+    await writeFile(info, text);
+    expect(await trash.cameFrom(trashed)).toBeNull();
+  }
+  await rm(info);
+  expect(await trash.cameFrom(trashed)).toBeNull();
+});
+
 test("a trashed file is in files/, with where it was and when in info/", async () => {
   const path = join(root, "docs/50% off é.txt");
   await writeFile(path, "x");
@@ -103,6 +119,23 @@ test("an item goes back only where it may", async () => {
   // Nothing was made for it, and it can still go back.
   expect(await readdir(join(root, "docs"))).toEqual([]);
   expect(await trash.restore(trashed, moving)).toBe(path);
+});
+
+test("a record that changes while the user is asked puts the item nowhere", async () => {
+  const path = join(root, "docs/a.txt");
+  await writeFile(path, "mine");
+  const trashed = await trash.trash(path);
+  const info = join(home, "info/a.txt.trashinfo");
+  const other = join(root, "docs/other.txt");
+  const changing: RealMoving = async (from, to, run) => {
+    await writeFile(info, `[Trash Info]\nPath=${other}\n`);
+    return run(from, to);
+  };
+  expect(await failure(() => trash.restore(trashed, changing))).toContain("EBUSY");
+  expect(await readFile(trashed, "utf8")).toBe("mine");
+  expect(await readdir(join(root, "docs"))).toEqual([]);
+  // Asked again, it goes where the record says by now.
+  expect(await trash.restore(trashed, moving)).toBe(other);
 });
 
 test("a link is trashed itself, not what it leads to", async () => {

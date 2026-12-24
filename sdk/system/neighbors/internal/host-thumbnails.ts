@@ -6,7 +6,7 @@
 // others together have one place, and never come before them. Who draws it is
 // the desktop's to say (useThumbnailMaker), as is that nobody will.
 
-import { DrawingOverrun } from "../../../platform/thumbnails.ts";
+import { DrawingOverrun, NoRoomToDraw } from "../../../platform/thumbnails.ts";
 import { bytesToBase64 } from "../../../std/internal/base64.ts";
 import { mayHaveThumbnail } from "../../files/internal/file-thumbnail.ts";
 import {
@@ -28,7 +28,8 @@ export interface HostFile {
 /** Draws a file as a THUMBNAIL_TYPE picture that fits a `px` square, at most
  *  MAX_THUMBNAIL_BYTES long, or null when it has none. It limits what it
  *  reads and unpacks: the file may be one a neighbor left here. Fails with a
- *  DrawingOverrun when that took too long. */
+ *  DrawingOverrun when that took too long, or broke what drew it, and with
+ *  NoRoomToDraw when it was ended for want of memory. */
 export type ThumbnailMaker = (file: HostFile, px: number) => Promise<Uint8Array | null>;
 
 /** Who draws: "later" while that is not settled (a desktop that starts),
@@ -173,7 +174,7 @@ export class ThumbnailHost {
     return next;
   }
 
-  /** Lets `who` wait: their file took all the time a drawing may. */
+  /** Lets `who` wait: their file took all that a drawing may. */
   #rest(who: string): void {
     this.#resting.set(who, this.#now() + REST_MS);
     const theirs = this.#waiting.filter((one) => one.request.who === who);
@@ -219,9 +220,11 @@ export class ThumbnailHost {
         made = { picture: fits ? bytesToBase64(bytes) : null };
       } catch (error) {
         console.warn("[net-fs/host] no thumbnail:", error);
-        // It would take too long again: that file has none.
+        // It would again: that file has none.
         const overran = error instanceof DrawingOverrun;
-        if (overran) this.#rest(request.who);
+        // (Where memory is short the file is not to blame. Whoever asked waits
+        // all the same: their next one would take as much.)
+        if (overran || error instanceof NoRoomToDraw) this.#rest(request.who);
         made = overran ? { picture: null } : { failedAt: this.#now() };
       }
       this.#keep(key, made);

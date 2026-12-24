@@ -47,7 +47,11 @@ skia = [
   "dep:libc",
   "dep:serde",
   "dep:serde_json",
-  # Linux only: the desktop's Wayland server, its screens and its devices.
+  # Linux only: what a screen reader is told, and the desktop's Wayland server,
+  # its screens and its devices.
+  "dep:accesskit",
+  "dep:accesskit_unix",
+  "dep:unicode-segmentation",
   "dep:smithay",
   "dep:wayland-backend",
   "dep:wayland-scanner",
@@ -73,6 +77,9 @@ libc = { version = "0.2", optional = true }
 objc2 = { version = "0.6", optional = true }
 
 [target.'cfg(target_os = "linux")'.dependencies]
+accesskit = { version = "0.25", optional = true }
+accesskit_unix = { version = "0.24", optional = true }
+unicode-segmentation = { version = "1", optional = true }
 libc = "0.2"
 smithay = { version = "=0.7.1", default-features = false, optional = true, features = [
   "wayland_frontend",

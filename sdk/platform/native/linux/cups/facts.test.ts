@@ -132,7 +132,10 @@ test("a job is stuck by its printer, or by itself", () => {
     );
   expect(job(3, null)?.state).toBe("waiting");
   expect(job(5, null)).toMatchObject({ title: "Untitled", printer: "Study", state: "printing" });
-  expect(job(5, "It is open.")).toMatchObject({ state: "stuck", trouble: "It is open." });
+  expect(job(5, "Its cover is open.")).toMatchObject({
+    state: "stuck",
+    trouble: "Its cover is open.",
+  });
   expect(job(6, null)?.trouble).toBe("It was not printed. A filter failed.");
   expect(job(9, null)).toBeNull();
 });

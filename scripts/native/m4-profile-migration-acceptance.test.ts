@@ -687,7 +687,7 @@ test.skipIf(process.platform !== "darwin")(
               origin: () => "https://yore.example",
             },
           }),
-          "Preferences or service databases changed during export",
+          "Something changed during the export",
         );
         expect(abortedWriter.aborted).toBe(true);
         expect(await Bun.file(abortedPath).exists()).toBe(false);

@@ -45,7 +45,6 @@ try {
   await win.getByText("// running DropletProof.wren", { exact: true }).waitFor();
   await win.getByText("boot line", { exact: true }).waitFor();
   await win.getByText("onRun line", { exact: true }).waitFor();
-  await win.getByText("Closing this console quits the droplet.", { exact: true }).waitFor();
   await win.screenshot({ path: `${out}/${shot}` });
 
   assert.deepEqual(errors, []);

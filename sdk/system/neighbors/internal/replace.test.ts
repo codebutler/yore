@@ -405,10 +405,10 @@ test("the user is told what a file is now", () => {
   const spell = (path: string) => path.replaceAll("\\", "/");
   const said = (is: "before" | "saved" | "neither", other: string | null) =>
     putRightNotice({ path: "L\\To B", is, other }, spell);
-  expect(said("before", null)).toStartWith("“L/To B” is as it was before");
-  expect(said("saved", null)).not.toContain("before is");
-  expect(said("saved", "L\\Old")).toEndWith("What it was before is “L/Old”.");
-  expect(said("neither", "L\\New")).toContain("What was saved is “L/New”");
+  expect(said("before", null)).toStartWith("The last save of “L/To B” did not finish");
+  expect(said("saved", null)).not.toContain("older version");
+  expect(said("saved", "L\\Old")).toEndWith("The older version is “L/Old”.");
+  expect(said("neither", "L\\New")).toContain("Your version is “L/New”");
 });
 
 test("one that has another name for the old file by now takes the next", async () => {

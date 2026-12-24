@@ -107,8 +107,9 @@ export interface KindDeps extends Omit<DocumentFileDeps, "isDraftPath"> {
   /** The Documents folder (`folder("documents")`): saved documents are kept
    *  in its folder named the kind's label. */
   documentsFolder(): string;
-  /** Remove a draft the user closed: an edited one to the Trash. */
-  removeDraft(path: string, edited: boolean): Promise<void>;
+  /** Remove the draft `id` at `path` that the user closed: an edited one to the
+   *  Trash. */
+  removeDraft(path: string, id: string, edited: boolean): Promise<void>;
   /** Give `win` the document chrome for the file `inode`, its history and revert. */
   install(
     win: Window,
@@ -853,7 +854,7 @@ export class DocumentKind {
       const path = await this.#deps.pathFor(key).catch(() => null);
       if (!path || !this.#deps.isDraftPath(this.#cfg, path)) return;
       try {
-        await this.#deps.removeDraft(path, edited);
+        await this.#deps.removeDraft(path, key, edited);
       } catch (error) {
         logFailure(`removing ${path}`, error);
         this.#deps.report(`The draft “${fileName(path)}” could not be removed.`, null);

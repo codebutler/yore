@@ -202,6 +202,15 @@ export function start(options: { files: boolean } = { files: true }) {
   watchShared();
 }
 
+/** Shares nothing from now on: what others are reading or sending ends, too. */
+export function withhold() {
+  offering = false;
+  watchShared();
+  clearPushState();
+  reads.clear();
+  arrivals.clear();
+}
+
 export function stop() {
   started = false;
   watchShared();

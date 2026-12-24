@@ -42,11 +42,10 @@ export async function switchOnPrinting(bus: DBusConnection): Promise<void> {
   } catch (error) {
     if (!(error instanceof DBusError)) throw error;
     if (/AccessDenied|InteractiveAuthorizationRequired|NotAuthorized/.test(error.code))
-      throw new Error("It stays off: an administrator has to allow it.", { cause: error });
+      throw new Error("An administrator has to allow this.", { cause: error });
     if (/NoSuchUnit|FileNotFound/.test(error.code))
       throw new Error("CUPS or Avahi is not installed.", { cause: error });
-    if (/ServiceUnknown/.test(error.code))
-      throw new Error("Only a computer with systemd can be told to.", { cause: error });
+    if (/ServiceUnknown/.test(error.code)) throw new Error("This needs systemd.", { cause: error });
     throw error;
   }
 }

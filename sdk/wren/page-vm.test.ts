@@ -122,3 +122,30 @@ test("a page is made from a full store: one long value, or very many", async () 
   many.set("last", "here");
   expect(await renderPage(page, { preview: true, storeOverlay: many })).toBe("2 here");
 }, 30_000);
+
+test("a page's script has no way to a file", async () => {
+  let shown = "";
+  const errors: string[] = [];
+  const vm = await timedPageVm(
+    createVM,
+    20_000,
+  )({
+    write: (text) => {
+      shown += text;
+    },
+    methods: {},
+    onError: (_type, _module, _line, message) => {
+      errors.push(message);
+    },
+  });
+  try {
+    await vm.interpret('import "system/files" for Files\nSystem.write(Files.home)');
+    // Nor by the names the library's own calls go by.
+    await vm.interpret('System.write(Host.call("system/files.Files.readText", "{}"))');
+    await vm.interpret('System.write(LocalHost_.local("system/files.Files.readText", "/"))');
+  } finally {
+    await vm.dispose();
+  }
+  expect(shown).toBe("");
+  expect(errors.join()).toContain("Could not load module 'system/files'");
+}, 30_000);

@@ -52,6 +52,40 @@ test("a film of the web is in a file while it is played", async () => {
   }
 });
 
+test("a film of the web that is too large is refused with a sentence, and not kept", async () => {
+  const small = filmLoader(() => Promise.resolve(new Uint8Array(0)), folder, 2000);
+  const server = Bun.serve({
+    port: 0,
+    fetch: (request) => {
+      const { pathname } = new URL(request.url);
+      if (pathname === "/said") return new Response(new Uint8Array(2001));
+      // Nobody says how long it is, and it has no end.
+      if (pathname === "/endless")
+        return new Response(
+          new ReadableStream<Uint8Array>({
+            pull(stream) {
+              stream.enqueue(new Uint8Array(900));
+            },
+          }),
+        );
+      return new Response(new Uint8Array(2000));
+    },
+  });
+  try {
+    const at = (path: string) => `http://127.0.0.1:${String(server.port)}/${path}`;
+    for (const path of ["said", "endless"])
+      expect(await small(at(path), signal).catch(String)).toBe(
+        "Error: This film is larger than 2 KB. Download it to play it",
+      );
+    expect(readdirSync(folder)).toEqual([]);
+    const fits = await small(at("fits"), signal);
+    expect(readFileSync(String(fits.film)).length).toBe(2000);
+    await fits.release();
+  } finally {
+    await server.stop(true);
+  }
+});
+
 test("an address of the computer's own files is none", async () => {
   expect(await load("file:///etc/passwd", signal).catch(String)).toContain("file: address");
 });

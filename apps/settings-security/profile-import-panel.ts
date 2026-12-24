@@ -49,8 +49,8 @@ export function buildProfileImportPanel(
     if (who && !who.isOurs) {
       const name = who.screenName ?? "somebody without a name";
       const sure = await confirmDialog(
-        `Be ${name} on this computer from now on? What you send is signed as ${name} (${who.pubkey.slice(0, 12)}…), and whoever gave you this profile may be ${name} too. Who you are now is kept, to be again. Do this only with a profile of your own.`,
-        { title: "Who You Are", okLabel: `Be ${name}`, parent: window },
+        `Be ${name} (${who.pubkey.slice(0, 12)}…) on this computer?\n\nOnly do this if the profile is yours. Whoever gave it to you may be ${name} too.`,
+        { title: "Change Who You Are", okLabel: `Be ${name}`, parent: window },
       );
       if (!sure) return;
     }
@@ -64,16 +64,20 @@ export function buildProfileImportPanel(
     const shown = names.slice(0, 30).join("\n");
     const more = names.length > 30 ? `\nand ${String(names.length - 30)} others` : "";
     return confirmDialog(
-      `The profile names these as buddies, and nothing showed that it is your own:\n\n${shown}${more}\n\nA buddy may see when you are free. Make them yours?`,
-      { title: "Buddies", okLabel: "Add Them", cancelLabel: "Leave Them Out", parent: window },
+      `Add this profile’s buddies? Buddies can see when you are free.\n\n${shown}${more}`,
+      { title: "Add Buddies", okLabel: "Add", cancelLabel: "Don’t Add", parent: window },
     );
   }
 
-  const check = (state: typeof profile.documents, label: () => string) => {
-    const box = new Checkbox().bindChecked(state).bindEnabled(idle);
-    box.onChange((on) => {
+  const check = (
+    state: typeof profile.documents,
+    label: () => string,
+    set = (on: boolean): void => {
       state.set(on);
-    });
+    },
+  ) => {
+    const box = new Checkbox().bindChecked(state).bindEnabled(idle);
+    box.onChange(set);
     return box.bindText(computed(label));
   };
 
@@ -82,9 +86,10 @@ export function buildProfileImportPanel(
     .size(14)
     .grow()
     .minW(0)
-    .placeholder("The passphrase it was exported with")
+    .placeholder("Passphrase")
     .spellcheck(false)
     .bindEnabled(idle)
+    .bindValue(profile.passphrase)
     .onInput((value) => {
       profile.setPassphrase(value);
     });
@@ -96,6 +101,7 @@ export function buildProfileImportPanel(
       new Box()
         .flexRow()
         .gap(6)
+        .bindVisible(computed(() => contents.get()?.signed !== "user"))
         .child(passphrase)
         .child(
           new Button()
@@ -109,12 +115,12 @@ export function buildProfileImportPanel(
       line().bindText(
         computed(() => {
           const who = owner.get();
-          if (!who)
-            return "If this profile is your own, enter its passphrase. Without it, letters, contacts, calendars, chats and posts are not put in their apps: they speak for other people.";
+          const signed = contents.get()?.signed;
+          if (signed === "user") return "Signed by you";
+          if (!who) return signed === "nobody" ? "Not signed" : "Not signed by you";
           const name = `${who.screenName ?? "Somebody without a name"} (${who.pubkey.slice(0, 12)}…)`;
-          return who.isOurs
-            ? `${name}: that is who you are here already.`
-            : `${name}, and not who you are here. To have its letters, contacts and chats, be them on this computer: who you are now is kept, to be again. Mail and messages for ${who.screenName ?? "them"} go to the computer that came online last, so do not be them on two at once.`;
+          const proof = signed === "nobody" ? ", not signed" : "";
+          return who.isOurs ? `${name}: you${proof}` : `${name}: not you${proof}`;
         }),
       ),
     );
@@ -131,23 +137,31 @@ export function buildProfileImportPanel(
       new Box()
         .padL(20)
         .bindVisible(profile.apps)
-        .child(
-          check(
-            profile.keepOurs,
-            () => "Where an app or a setting is something else here, go on with this computer’s",
-          ),
-        ),
+        .child(check(profile.keepOurs, () => "Where they differ, keep this computer’s")),
     )
     .child(identity)
     .child(
-      check(profile.beThem, () => "Be its user on this computer").bindVisible(
-        computed(() => owner.get() !== null && !owner.get()?.isOurs),
-      ),
+      check(
+        profile.beThem,
+        () => "Be its user on this computer",
+        (on) => {
+          profile.setBeThem(on);
+        },
+      ).bindVisible(computed(() => owner.get() !== null && !owner.get()?.isOurs)),
     )
     .child(
-      hint(
-        "No file of yours is replaced. A document of the same name gets a number, and where an app’s files differ, the ones not used go into a folder in your documents. So does what may be a program: nothing from a profile starts by itself. Settings have no such folder: this computer’s stay unless you say otherwise above.",
-      ),
+      new Box()
+        .flexCol()
+        .gap(2)
+        .padL(20)
+        .bindVisible(profile.canTakeLetters)
+        .child(
+          check(
+            profile.letters,
+            () => "Also bring its letters, contacts, chats, calendars and posts",
+          ),
+        )
+        .child(hint("Someone may have changed this archive.").padL(20)),
     )
     .child(
       new Box().flexRow().child(
@@ -189,8 +203,7 @@ export function buildProfileImportPanel(
         .gap(8)
         .align("center")
         .bindVisible(computed(() => report.get()?.needsRestart === true))
-        .child(restart())
-        .child(line().grow().minW(0).text("Programs that run know of it once Yore starts again.")),
+        .child(restart()),
     );
 
   const earlier = new Box()
@@ -219,8 +232,8 @@ export function buildProfileImportPanel(
               .onClick(() => {
                 void (async () => {
                   const sure = await confirmDialog(
-                    `Be ${one.screenName ?? "this user"} again? Who you are now is kept here. Yore restarts, so save what is open first.`,
-                    { title: "Who You Are", okLabel: "Restart Yore", parent: window },
+                    `Be ${one.screenName ?? "this user"} again? Yore restarts, and unsaved changes will be lost.`,
+                    { title: "Change Who You Are", okLabel: "Restart Yore", parent: window },
                   );
                   if (sure && (await profile.useAgain(one.pubkey))) await profile.restart();
                 })();
@@ -234,11 +247,6 @@ export function buildProfileImportPanel(
   const panel = new Frame("Bring a Profile").look("panel").padX(0).padB(8).gap(8);
   panel.titleWidget?.padX(10);
   return panel
-    .child(
-      hint(
-        "Yore in a web browser exports all it keeps as one file, in Settings, Security, Profile Transfer. Choose that file to bring what is in it to this computer.",
-      ).padX(10),
-    )
     .child(
       new Box()
         .flexRow()

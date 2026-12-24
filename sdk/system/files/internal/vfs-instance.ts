@@ -3,13 +3,16 @@ import { promiseFrom } from "../../../std/promise.ts";
 import type { FileContentHost, FileContentUrl } from "../../../platform/file-content.ts";
 import { FileSession, createFileSession } from "./file-session.ts";
 import type { Window } from "../../../gui/toolkit.ts";
+import { LEFT_OVER, type Leftover } from "./leftovers.ts";
 import type { HistoryUsage, WriteCtx, SessionInfo, SessionParticipant } from "./file-records.ts";
 import type {
   MountInfo,
   WriteOptions,
   PatchOptions,
   MkdirOptions,
+  ItemOptions,
   MoveOptions,
+  RenameOptions,
   CheckpointOptions,
   SessionOptions,
 } from "../../files.ts";
@@ -18,6 +21,7 @@ import { withVfsIcon } from "./icons.ts";
 import type { FileRecord, WriteRecord } from "./entries.ts";
 import { partsByteLength } from "./open-write.ts";
 import { toVfsIcon } from "./icons.ts";
+import { rewordContext } from "./reword.ts";
 import { vfsWatch, type WatchOptions } from "./file-watch.ts";
 // VFS facade + mount table. One mount table here; one dispatcher;
 // every op flows through this module.
@@ -776,20 +780,16 @@ export function createVfsInstance(options: VfsInstanceOptions) {
       throw new YoreError("There is not enough room on this computer", "ENOSPC");
   }
 
-  // Keep this much headroom under the host's available capacity. IDB and
-  // SQLite carry overhead, and filling a volume would break other apps.
-
   /** Quota guard for large downloads. Unknown capacity is an explicit refusal:
    * a multi-GB write must not treat a failed estimate as proof it will fit. */
   async function storageQuotaShortfall(bytesNeeded: number): Promise<string | null> {
     checkByteCount(bytesNeeded);
     if (bytesNeeded === 0) return null;
     if (!options.storageEstimate)
-      return "Storage capacity is unknown on this host. The download cannot start safely.";
+      return "Couldn’t check the free space, so the download did not start.";
     try {
       const est = await options.storageEstimate();
-      if (!est)
-        return "Storage capacity is unavailable on this host. The download cannot start safely.";
+      if (!est) return "Couldn’t check the free space, so the download did not start.";
       return storageShortfall(
         bytesNeeded,
         est.available ??
@@ -882,13 +882,18 @@ export function createVfsInstance(options: VfsInstanceOptions) {
   // mount boundaries — e.g. dragging a local file into /Neighbors/<peer>/Drop
   // Box. Source need not be writable (read-only mounts are valid sources);
   // destination must be writable.
-  async function copy(srcPath: string, dstPath: string): Promise<FileEntry> {
+  async function copy(
+    srcPath: string,
+    dstPath: string,
+    item: ItemOptions = {},
+  ): Promise<FileEntry> {
     srcPath = normalize(srcPath);
     dstPath = normalize(dstPath);
     const rec = await stat(srcPath);
     if (!rec) {
       throw new YoreError(`No such file: ${srcPath}`, "ENOENT");
     }
+    requireItem(item.id, rec, srcPath);
     if (rec.type === "folder") {
       if (srcPath === "/" || dstPath === srcPath || dstPath.startsWith(srcPath + "/"))
         throw new YoreError("Cannot copy a folder into itself", "EINVAL");
@@ -1440,13 +1445,20 @@ export function createVfsInstance(options: VfsInstanceOptions) {
     return made.url;
   }
 
-  async function remove(path: string) {
+  /** Refuses `rec`, which is at `path`, when it is not the item `id`. */
+  function requireItem(id: string | undefined, rec: FileEntry | null, path: string): void {
+    if (id !== undefined && rec?.id !== id)
+      throw new YoreError(`EBUSY: ${path} is another item by now`, "EBUSY");
+  }
+
+  async function remove(path: string, item: ItemOptions = {}) {
     path = normalize(path);
     const backend = writableBackend("remove", path);
     const sub = subPathFor(backend, path);
     // Capture id before delete so subscribers can identify the gone record.
     const rec = (await backend.fs.stat(sub)) as FileEntry | null;
     const id = rec?.id;
+    requireItem(item.id, rec, path);
     if (!backend.fs.remove) throw new TypeError("Backend does not implement remove");
     await backend.fs.remove(sub);
     notifyChange(path, { kind: "remove", id });
@@ -1573,15 +1585,13 @@ export function createVfsInstance(options: VfsInstanceOptions) {
   // `parentId`) override the existing values. Id stays the same.
   async function renameById(
     id: string,
-    {
-      name,
-      parentId,
-      overwrite,
-    }: { name?: string; parentId?: string | null; overwrite?: boolean } = {},
+    { name, parentId, overwrite }: RenameOptions = {},
   ): Promise<FileEntry> {
     if (isListingId(id)) erofs("renameById", id);
     const backend = backendForId(id);
     if (!backend) throw new Error("ENOENT: id " + id);
+    if (parentId && backendForId(parentId) !== backend)
+      throw new YoreError(`EXDEV: ${id} can't be moved to another place's folder`, "EXDEV");
     if (!backend.fs.statById) throw new TypeError("Backend does not implement statById");
     const before = (await backend.fs.statById(id)) as FileEntry | null;
     if (!before) throw new Error("ENOENT: id " + id);
@@ -1690,6 +1700,44 @@ export function createVfsInstance(options: VfsInstanceOptions) {
     };
   }
 
+  const homeFs = () => MOUNTS.find(({ path }) => path === "/Home")?.fs;
+
+  /** What belongs to no folder of Home any more (leftovers.ts); null where there
+   *  can be nothing of the kind. */
+  async function leftovers(): Promise<readonly Leftover[] | null> {
+    return (await homeFs()?.leftovers?.()) ?? null;
+  }
+
+  /** Puts them, by their ids, into a new folder in the Trash. Its path, or null
+   *  when there was nothing to put there. */
+  async function trashLeftovers(ids: readonly string[]): Promise<string | null> {
+    const fs = homeFs();
+    if (!fs?.adoptLeftovers || ids.length === 0) return null;
+    const made = `${TRASH}/${await uniqueName(TRASH, "Left over from deleted folders")}`;
+    await write(made, { type: "folder", ...LEFT_OVER });
+    /** Whether anything went in; the folder goes again if nothing did. */
+    const settle = async () => {
+      const { length } = await list(made, { hidden: true });
+      if (length === 0) await remove(made);
+      else notifyChange(made);
+      return length > 0;
+    };
+    try {
+      await fs.adoptLeftovers(ids, made.slice("/Home".length));
+    } catch (error) {
+      // What stopped it is what the user is told.
+      await settle().catch((after: unknown) => {
+        console.warn("[vfs] leftovers:", after);
+      });
+      throw error;
+    }
+    return (await settle()) ? made : null;
+  }
+
+  async function deleteLeftovers(ids: readonly string[]): Promise<void> {
+    await homeFs()?.deleteLeftovers?.(ids);
+  }
+
   /** Only where a file's versions outlive it: not on Yore's own disk. */
   function restoreGoneFile(id: string, _path: string): Promise<FileEntry> {
     return Promise.reject(new Error("ENOENT: id " + id));
@@ -1752,10 +1800,11 @@ export function createVfsInstance(options: VfsInstanceOptions) {
 
   // `was`: where the item goes back to, and what it is called in the Trash,
   // when a program has renamed it on the way.
-  async function moveToTrash(path: string, was = path): Promise<string> {
+  async function moveToTrash(path: string, was = path, item: ItemOptions = {}): Promise<string> {
     path = normalize(path);
     was = normalize(was);
     const rec = await read(path);
+    requireItem(item.id, rec, path);
     const base = basename(was);
     const name = await uniqueName(TRASH, base);
     const dst = TRASH + "/" + name;
@@ -1933,6 +1982,7 @@ export function createVfsInstance(options: VfsInstanceOptions) {
       session: opts.session ?? null,
       ...(table ? { sessionFor: (id: string) => table.get(id) } : {}),
       ...(source ? { source } : {}),
+      ...rewordContext(opts),
     };
   }
   async function notifyHistory(id: string) {
@@ -2122,6 +2172,9 @@ export function createVfsInstance(options: VfsInstanceOptions) {
     clearVersionsById,
     clearAllVersions,
     historyUsage,
+    leftovers,
+    trashLeftovers,
+    deleteLeftovers,
     restoreGoneFile,
   };
 
@@ -2226,6 +2279,9 @@ export function createVfsInstance(options: VfsInstanceOptions) {
     clearVersionsById: live(vfs.clearVersionsById),
     clearAllVersions: live(vfs.clearAllVersions),
     historyUsage: live(vfs.historyUsage),
+    leftovers: live(vfs.leftovers),
+    trashLeftovers: live(vfs.trashLeftovers),
+    deleteLeftovers: live(vfs.deleteLeftovers),
     restoreGoneFile: live(vfs.restoreGoneFile),
     dispose() {
       if (disposePromise) return disposePromise;

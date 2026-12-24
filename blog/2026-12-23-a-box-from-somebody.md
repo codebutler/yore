@@ -59,9 +59,18 @@ to take as well.
 The last kind took longest to see, because it is only data. A row in the chat
 database says somebody is a buddy, and a buddy may see when the user is free. A
 folder of letters is what other people said. None of it runs, and all of it is a
-claim. So the archive has to show whose it is: its passphrase opens its keys, and
-they are the user's here or become so. Then the letters and chats go where they
-belong. Otherwise they are set aside, and the buddies are asked about by name.
+claim. So the archive has to show whose it is. My first proof was its passphrase:
+it opens the keys inside, so the archive is theirs. It is not. The keys are one
+part among six, and whoever gets hold of an archive can lay that part, still
+locked, among files of their own. The right passphrase then opens the wrong box.
+
+Now the export signs the hash of everything in it, and the import asks who signed.
+If that is the user here, or somebody the user becomes, the letters and chats go
+where they belong. Otherwise they are set aside, and the buddies are asked about by
+name. An archive from before that is signed by nobody. For somebody whose old browser
+is gone it may be the only one there is, so they can say, as its user and with its
+passphrase, that the letters are theirs. The box for it is off at first and says what
+is missing: nothing proves that the archive is unchanged.
 
 That made four rounds of findings with one sentence behind them, which now stands at
 the top of the code: an archive brings the user's own content and taste; whatever
@@ -92,5 +101,5 @@ heartbeat.
 - When two things fight over one identity, look at who is choosing between them
   before asking either to give way.
 
-The tests for this include an archive written to do harm. They were written here
-and run by CI, and the panel has not yet been driven on a Linux screen.
+The tests for this include an archive written to do harm. They are
+written and have not been run yet, and the panel has not been driven on a Linux screen.

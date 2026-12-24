@@ -1,5 +1,5 @@
 // A film a native host decodes: its pictures, asked for by the time. The Linux
-// one is linux/film.ts. Whoever shows it, and plays its sound, is
+// one is linux/apart.ts. Whoever shows it, and plays its sound, is
 // video-surfaces.ts.
 
 export interface FilmFormat {

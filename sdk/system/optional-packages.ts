@@ -60,13 +60,16 @@ export function installQuestion(
   purpose: string,
   plan: Extract<PackagePlan, { state: "ready" | "with-update" }>,
 ): string {
-  const from = `${labels.length === 1 ? "It comes" : "They come"} from the system's own software repositories`;
-  const text = `${notInstalled(labels)} on this computer. ${purpose}`;
-  if (plan.state === "with-update")
-    return `${text}\n\n${from}, together with every update that waits for this computer: what is new there does not fit what is old here.`;
+  const what = `Install ${listed(labels)}? ${purpose}`;
+  if (plan.state === "with-update") return `${what}\n\nAll waiting updates are installed too.`;
   const count = plan.packages.length;
   const size = byteSize(plan.packages.reduce((sum, each) => sum + each.size, 0));
-  return `${text}\n\n${from}: ${String(count)} package${count === 1 ? "" : "s"}, ${size} to download.`;
+  return `${what}\n\n${String(count)} package${count === 1 ? "" : "s"}, ${size} to download.`;
+}
+
+/** What the user is told of `labels` that no repository of this computer has. */
+export function notPublished(labels: readonly string[], purpose: string): string {
+  return `${notInstalled(labels)}, and not available for this computer yet. ${purpose}`;
 }
 
 const PHASES: Readonly<Record<UpdateRun["phase"], string>> = {
@@ -111,15 +114,16 @@ export async function wantPackages(
     if (dialogs.signal?.aborted) return false;
     if (plan.state === "by-hand") {
       await alertDialog(
-        `${notInstalled(labels)}. ${purpose}\n\nUse this computer's own package manager to install what is missing.`,
+        `${notInstalled(labels)}. ${purpose}\n\nInstall ${labels.length === 1 ? "it" : "them"} with your package manager, then try again.`,
         dialog,
       );
       return false;
     }
     if (plan.state === "unavailable") {
       await alertDialog(
-        `${notInstalled(plan.names.map(labelOf))}. ${purpose}\n\nThe software repositories of this computer have none for its kind of processor.`,
-        dialog,
+        notPublished(plan.names.map(labelOf), purpose),
+        // It offers nothing to install.
+        { ...dialog, title: what },
       );
       return false;
     }

@@ -19,7 +19,7 @@ export async function restoreOrAsk(
     if (!isNotKept(error)) throw error;
     const why = error instanceof Error ? error.message : String(error);
     const anyway = await confirmDialog(
-      `${why}\n\nRestored now, what the file holds is lost for good.`,
+      `${why}\n\nRestore anyway? What is in the file now will be lost.`,
       { parent, title: "Restore", okLabel: "Restore Anyway" },
     );
     if (!anyway) return false;

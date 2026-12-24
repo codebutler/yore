@@ -299,14 +299,6 @@ export function showLogin({
           form.child(fieldRow);
         }
         bodyBox.child(form);
-        if (!editable)
-          form.child(
-            new Text(
-              "Name editing is not available on this host yet. Use your saved name or choose a random name.",
-            )
-              .size(13)
-              .mT(8),
-          );
 
         // On desktop, OK's left edge lines up with the username field; on
         // mobile, align actions cleanly across the full form width.
@@ -381,7 +373,7 @@ export function showLogin({
 
 // "Log Off pc" dialog — the Win2000-style shut-down panel. A dropdown of
 // system actions (Log Off, Lock, Factory Reset; Shut Down, Restart and Sleep
-// where the computer is the desktop's own) with a one-line description, plus
+// where the computer is the desktop's own), plus
 // OK / Cancel. Routed from the Start menu's "Log Off…" and "Shut Down…" items.
 // Lives here as system chrome alongside the login/boot panels it hands off to.
 export function showLogOffDialog(first: "logoff" | "shutdown" = "logoff") {
@@ -389,53 +381,44 @@ export function showLogOffDialog(first: "logoff" | "shutdown" = "logoff") {
   const ACTIONS = {
     logoff: {
       label: "Log off",
-      desc: "End this session and return to the Log On screen.",
       run: () => endSession("logoff"),
     },
     shutdown: {
       label: "Shut down",
-      desc: "Close all programs and turn the computer off.",
       run: () => actOnComputer("shutdown"),
     },
     reboot: {
       label: "Restart",
-      desc: "Close all programs and start the computer again.",
       run: () => actOnComputer("reboot"),
     },
     sleep: {
       label: "Sleep",
-      desc: "Use little power — your programs stay open, behind the lock.",
       run: () => actOnComputer("sleep"),
     },
     restart: computer.includes("reboot")
       ? {
           label: "Restart Yore only",
-          desc: "Close all programs and start the desktop again. The computer stays on.",
           run: () => endSession("restart"),
         }
       : {
           label: "Restart",
-          desc: "End this session and start the desktop again.",
           run: () => endSession("restart"),
         },
     lock: {
       label: "Lock",
-      desc: "Lock the screen — your session stays open.",
       run: () => {
         lockScreen();
       },
     },
     reset: {
       label: "Factory reset…",
-      desc: "Erase all data and restore this system to first-run defaults.",
       run: async () => {
         // Screen modal by design: this is a system-level question (erase the whole
         // computer) raised from the log-on panel, with no application window it
         // could belong to.
         const ok = await confirmDialog(
-          "This permanently erases your identity and ALL local data — every " +
-            "document, app setting, and saved file. This cannot be undone.\n\n" +
-            "Reset to factory defaults?",
+          "Erase everything? Your account, files and settings will be lost. " +
+            "This cannot be undone.",
           { title: "Factory Reset", okLabel: "Erase Everything" },
         );
         if (ok) await endSession("reset");
@@ -455,7 +438,7 @@ export function showLogOffDialog(first: "logoff" | "shutdown" = "logoff") {
   return new Promise<void>((resolve, reject) => {
     loadToolkit()
       .then((tk) => {
-        const { Box, Text, Select, Button, foregroundColor: fg, em } = tk;
+        const { Box, Text, Select, Button } = tk;
 
         const bodyBox = dialogBodyBox(Box);
 
@@ -471,16 +454,6 @@ export function showLogOffDialog(first: "logoff" | "shutdown" = "logoff") {
           .mB(10);
         select.value(first);
         bodyBox.child(select);
-
-        // Of one width: the panel does not move as another line is chosen.
-        const desc = new Text().m(0).w(288).minH(em(2.4)).size(15).foreground(fg(0.7));
-        bodyBox.child(desc);
-
-        const syncDesc = () => {
-          desc.text(ACTIONS[select.getValue() as keyof typeof ACTIONS].desc);
-        };
-        syncDesc();
-        select.onChange(syncDesc);
 
         const btnsBox = dialogButtonsBox(Box);
         const cancel = new Button("Cancel").cancelButton(true);

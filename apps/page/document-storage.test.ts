@@ -103,3 +103,24 @@ test("unsupported Page versions fail before they reach the editor or a save", as
   await Promise.resolve();
   expect(surface.loads).toEqual([]);
 });
+
+test("typed text is written as whole text, however many letters it has", async () => {
+  const surface = editor();
+  const letters = "Dear Ada, ".repeat(6_000);
+  const { root } = parseRichHtml("<p>x<b>bold</b>x</p>", policy);
+  const paragraph = root.childNodes[0];
+  const [text, bold] = paragraph?.childNodes ?? [];
+  if (!paragraph || !text || !bold) throw new Error("The paragraph has no text");
+  // As the editor holds it: each letter, and an empty text after it.
+  const typed = Array.from(letters).flatMap((data) => [
+    { ...text, data },
+    { ...text, data: "" },
+  ]);
+  await surface.loadTree({
+    ...root,
+    childNodes: [{ ...paragraph, childNodes: [...typed, bold, { ...text, data: "" }] }],
+  });
+  const saved = decodeRichTextDocument(await checkpointPageDocument(surface, policy), policy);
+  expect(saved.html).toBe(`<p>${letters}<b>bold</b></p>`);
+  expect(saved.root.childNodes[0]?.childNodes).toHaveLength(2);
+});

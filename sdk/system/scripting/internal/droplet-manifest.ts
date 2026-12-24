@@ -525,5 +525,5 @@ export function dropletProblem(source: unknown): string | null {
     /class\s+Main\b(\s+is\s+[A-Za-z_][A-Za-z0-9_]*)?/,
     "class Main is Droplet",
   );
-  return `Main is not a Droplet, so the droplet did not run. Change line ${String(line)} to:\n  ${fixed.trim()}\nDroplet declares onRun, onOpen, onIdle and onQuit; no import is needed.`;
+  return `Main is not a Droplet. Change line ${String(line)} to:\n  ${fixed.trim()}`;
 }

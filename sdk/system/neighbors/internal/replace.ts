@@ -216,14 +216,12 @@ export function putRightNotice(
   spell: (path: string) => string = (it) => it,
 ): string {
   const name = `“${spell(path)}”`;
-  if (is === "before")
-    return `${name} is as it was before it was last saved here: that was cut short.`;
+  if (is === "before") return `The last save of ${name} did not finish. The older version is back.`;
   if (is === "saved")
     return (
-      `${name} is there now as it was last saved here, which had been cut short.` +
-      (other === null ? "" : ` What it was before is “${spell(other)}”.`)
+      `${name} is saved now.` + (other === null ? "" : ` The older version is “${spell(other)}”.`)
     );
-  return `Saving ${name} was cut short here. What was saved is “${spell(other ?? "")}” now.`;
+  return `Couldn’t finish saving ${name}. Your version is “${spell(other ?? "")}”.`;
 }
 
 // ── Writing ──────────────────────────────────────────────────────────

@@ -41,7 +41,7 @@ export function keyringPasswords(store: () => Promise<SecretStore>): PasswordKee
       }
       const collections = await secrets.collections();
       const collection = collections.find((each) => each.isDefault) ?? collections[0];
-      if (!collection) throw new Error("Nothing keeps passwords on this computer");
+      if (!collection) throw new Error("This computer has nowhere to save passwords");
       await secrets.create(collection.path, {
         label: `${user} on ${address.host}`,
         attributes: attributes(address, user),

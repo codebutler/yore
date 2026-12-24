@@ -14,6 +14,7 @@ import {
   type SmbCredentials,
   type SmbShareClient,
 } from "../../../sdk/system/smb/internal/smb-client.ts";
+import { replaceInSteps, type SayAside, type Steps } from "./replace.ts";
 import { keepLink, keepOpen, type Place } from "./link.ts";
 import { SmbStatusError, type SmbFileStat } from "../../../sdk/system/smb/internal/shares.ts";
 import { FILE_ATTR, NTSTATUS } from "../../../sdk/system/smb/internal/types.ts";
@@ -151,8 +152,14 @@ export async function smbShares(server: SmbServer, tcp: ConnectTcp): Promise<rea
   }
 }
 
-/** `folder`: a share, or a folder in one (`photos/2024`). */
-export function openSmbShare(server: SmbServer, folder: string, tcp: ConnectTcp): SmbShare {
+/** `folder`: a share, or a folder in one (`photos/2024`). `sayAside`: a file has
+ *  another name than it should. */
+export function openSmbShare(
+  server: SmbServer,
+  folder: string,
+  tcp: ConnectTcp,
+  sayAside: SayAside,
+): SmbShare {
   const [name = "", ...inside] = folder.split("/");
   const pathToServer = (path: string) =>
     [...inside, ...path.split("/").filter(Boolean)].map(toServer).join("\\");
@@ -182,12 +189,12 @@ export function openSmbShare(server: SmbServer, folder: string, tcp: ConnectTcp)
 
   const need = <K extends "openFile" | "setModified" | "space">(share: SmbShareClient, what: K) => {
     const has = share[what];
-    if (!has) throw new YoreError("The server is too old for this", "ENOTSUP");
+    if (!has) throw new YoreError("This server is too old to do this", "ENOTSUP");
     return has.bind(share) as NonNullable<SmbShareClient[K]>;
   };
 
-  /** Gives a file that is still open another name: one that is deleted, or
-   *  replaced, would keep its own until the last program closed it. */
+  /** Gives a file that is still open and is to be deleted a hidden name: it
+   *  would keep its own until the last program closed it. */
   const setAside = async (share: SmbShareClient, path: string): Promise<string | null> => {
     const open = [...opened].filter((each) => each.path === path && !each.isGone);
     if (!open.length) return null;
@@ -205,6 +212,7 @@ export function openSmbShare(server: SmbServer, folder: string, tcp: ConnectTcp)
       await share.rename(pathToServer(aside), pathToServer(path), false);
     } catch (error) {
       console.warn("[yore-mounts] a file kept another name:", aside, String(error));
+      sayAside(path, aside);
       return;
     }
     for (const each of opened)
@@ -230,16 +238,36 @@ export function openSmbShare(server: SmbServer, folder: string, tcp: ConnectTcp)
     };
   }
 
+  const look = (path: string): Promise<FileFacts | null> =>
+    ask(async (share) => {
+      const found = await share.stat(pathToServer(path)).catch((error: unknown) => {
+        if (error instanceof SmbStatusError && error.status === NTSTATUS.DELETE_PENDING)
+          return null;
+        throw error;
+      });
+      return found && factsOf(found);
+    }, true);
+  const move = (from: string, to: string, replace = false) =>
+    ask(async (share) => {
+      await share.rename(pathToServer(from), pathToServer(to), replace);
+      for (const each of opened)
+        if (each.path === from || each.path.startsWith(`${from}/`))
+          each.path = to + each.path.slice(from.length);
+    });
+  const remove = (path: string) =>
+    ask(async (share) => {
+      const aside = await setAside(share, path);
+      try {
+        await share.remove(pathToServer(aside ?? path));
+      } catch (error) {
+        if (aside !== null) await putBack(share, aside, path);
+        throw error;
+      }
+    });
+  const steps: Steps = { move: (from, to) => move(from, to), look, remove };
+
   const volume: FileVolume = {
-    stat: (path) =>
-      ask(async (share) => {
-        const found = await share.stat(pathToServer(path)).catch((error: unknown) => {
-          if (error instanceof SmbStatusError && error.status === NTSTATUS.DELETE_PENDING)
-            return null;
-          throw error;
-        });
-        return found && factsOf(found);
-      }, true),
+    stat: look,
     list: (path) =>
       ask(
         async (share) =>
@@ -252,30 +280,13 @@ export function openSmbShare(server: SmbServer, folder: string, tcp: ConnectTcp)
     open,
     makeFolder: (path) => ask((share) => share.mkdir(pathToServer(path))),
     removeFolder: (path) => ask((share) => share.remove(pathToServer(path), true)),
-    remove: (path) =>
-      ask(async (share) => {
-        const aside = await setAside(share, path);
-        try {
-          await share.remove(pathToServer(aside ?? path));
-        } catch (error) {
-          if (aside !== null) await putBack(share, aside, path);
-          throw error;
-        }
-      }),
-    rename: (from, to, replace) =>
-      ask(async (share) => {
-        const aside = replace ? await setAside(share, to) : null;
-        try {
-          await share.rename(pathToServer(from), pathToServer(to), replace);
-        } catch (error) {
-          if (aside !== null) await putBack(share, aside, to);
-          throw error;
-        }
-        for (const each of opened)
-          if (each.path === from || each.path.startsWith(`${from}/`))
-            each.path = to + each.path.slice(from.length);
-        if (aside !== null) await share.remove(pathToServer(aside)).catch(() => {});
-      }),
+    remove,
+    async rename(from, to, replace) {
+      // The server does it in one step, but not with one that is open.
+      if (replace && [...opened].some((each) => each.path === to && !each.isGone))
+        await replaceInSteps(steps, from, to, sayAside);
+      else await move(from, to, replace);
+    },
     setModified: (path, at) =>
       ask((share) => need(share, "setModified")(pathToServer(path), at), true),
     space: () => ask((share) => need(share, "space")(), true),

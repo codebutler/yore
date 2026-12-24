@@ -28,6 +28,13 @@ export interface LinuxClipboard {
   /** At once, for a text field of the desktop's own. */
   readText(): string | null;
   writeText(text: string): boolean;
+  /** Hears each text that is copied, by a program or the desktop, as it is
+   *  copied; what it is comes when the program gives it, and null when it does
+   *  not, or something else was copied since. Not for a password a program says
+   *  is one. */
+  onText(listener: (text: Promise<string | null>) => void): () => void;
+  /** Puts text there that somebody else's clipboard had: no news to them. */
+  bring(text: string): boolean;
   /** A program copied something, or (null) left with what it had copied. */
   copied(types: readonly string[] | null): void;
   /** The secret a program has just copied, one with a password manager's hint,
@@ -40,6 +47,10 @@ export function createLinuxClipboard(
   server: () => Pick<WaylandServer, "copy" | "clipboardTypes" | "paste">,
 ): LinuxClipboard {
   let kept: ReadonlyMap<string, Uint8Array> = new Map();
+  const listeners = new Set<(text: Promise<string | null>) => void>();
+  const tell = (text: Promise<string | null>) => {
+    for (const listener of Array.from(listeners)) listener(text);
+  };
   let turn = 0;
   /** The copied secret: the turn it was copied in (null: not heard of yet), and
    *  until when word of it may still come. */
@@ -131,6 +142,11 @@ export function createLinuxClipboard(
     server().copy(data);
     return true;
   }
+  function writeOwn(data: ClipboardData): boolean {
+    if (!write(data)) return false;
+    if (data.text && !data.mimes?.[SECRET]) tell(Promise.resolve(data.text));
+    return true;
+  }
 
   const has = (type: string) => server().clipboardTypes().includes(type);
 
@@ -142,8 +158,8 @@ export function createLinuxClipboard(
         const plain = await text();
         return plain === null ? null : { text: plain, html: html ?? "" };
       },
-      writeText: (value) => Promise.resolve(write({ text: value })),
-      writeRich: (value, html) => Promise.resolve(write({ text: value, html })),
+      writeText: (value) => Promise.resolve(writeOwn({ text: value })),
+      writeRich: (value, html) => Promise.resolve(writeOwn({ text: value, html })),
       readImage: () => (has(PNG) ? readSoon(PNG) : Promise.resolve(null)),
       writeImage: (png) => Promise.resolve(write({ mimes: { [PNG]: png } })),
       async readData() {
@@ -157,14 +173,21 @@ export function createLinuxClipboard(
           ...(png?.length ? { mimes: { [PNG]: png } } : {}),
         };
       },
-      writeData: (data) => Promise.resolve(write(data)),
+      writeData: (data) => Promise.resolve(writeOwn(data)),
       holdsSecret: () => Promise.resolve(has(SECRET)),
     },
     readText() {
       const type = textType();
       return type === undefined ? null : decode(readNow(type));
     },
-    writeText: (value) => write({ text: value }),
+    writeText: (value) => writeOwn({ text: value }),
+    onText(listener) {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+    bring: (value) => write({ text: value }),
     copied(types) {
       const mine = ++turn;
       if (types === null) {
@@ -180,14 +203,25 @@ export function createLinuxClipboard(
         }
         return;
       }
+      const plain = textOf(types);
+      let given: (text: string | null) => void = () => {};
+      if (plain !== undefined)
+        tell(
+          new Promise((resolve) => {
+            given = resolve;
+          }),
+        );
       void (async () => {
         const found = new Map<string, Uint8Array>();
         let room = KEPT_BYTES;
-        const plain = textOf(types);
         for (const type of [plain, ...KEPT]) {
           if (type === undefined || !types.includes(type)) continue;
-          const data = await readSoon(type, room);
-          if (mine !== turn) return;
+          const data = await readSoon(type, room).catch(() => null);
+          if (mine !== turn) {
+            given(null);
+            return;
+          }
+          if (type === plain) given(decode(data));
           if (!data) continue;
           room -= data.length;
           for (const name of type === plain ? TEXT : [type]) found.set(name, data);

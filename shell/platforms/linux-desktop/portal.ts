@@ -23,6 +23,8 @@ export interface Look {
   readonly dark: boolean;
   /** The accent colour's channels, 0 to 255. */
   readonly accent: readonly [number, number, number];
+  /** Whether a clock has twelve hours. */
+  readonly twelveHours: boolean;
 }
 
 export interface PortalOptions {
@@ -164,7 +166,7 @@ export async function servePortal(
   };
   /** By namespace: what every desktop says, and what GTK 3 reads instead. */
   const settings = (): Record<string, Record<string, Variant>> => {
-    const { dark, accent } = options.look();
+    const { dark, accent, twelveHours } = options.look();
     return {
       "org.freedesktop.appearance": {
         "color-scheme": new Variant("u", dark ? 1 : 2),
@@ -178,6 +180,7 @@ export async function servePortal(
         "color-scheme": new Variant("s", dark ? "prefer-dark" : "prefer-light"),
         "gtk-theme": new Variant("s", dark ? "Adwaita-dark" : "Adwaita"),
         "icon-theme": new Variant("s", "Adwaita"),
+        "clock-format": new Variant("s", twelveHours ? "12h" : "24h"),
       },
     };
   };

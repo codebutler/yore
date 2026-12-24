@@ -5,6 +5,9 @@ import type { DBusConnection } from "../../../sdk/platform/native/linux/dbus/con
 import { list, number, properties, text } from "../../../sdk/platform/native/linux/dbus/objects.ts";
 import type { DBusValue } from "../../../sdk/platform/native/linux/dbus/wire.ts";
 import type { NoticeLog } from "./notice-log.ts";
+import { noticePictures, squared, type NoticePictures } from "./notice-pictures.ts";
+import type { StatusPicture } from "./status-items.ts";
+import { plainName } from "../../../sdk/std/plain-name.ts";
 import * as time from "../../../sdk/std/time.ts";
 import { notifyGuest, type GuestNotification } from "../../../sdk/system/notify/internal/guest.ts";
 
@@ -39,6 +42,10 @@ export function readActions(actions: DBusValue | undefined) {
   return { whole, buttons };
 }
 
+/** A picture that is not square keeps its shape. */
+const whole = (picture: StatusPicture | null) =>
+  picture && "pixels" in picture ? { pixels: squared(picture.pixels) } : picture;
+
 export async function serveNotifications(
   bus: DBusConnection,
   options: {
@@ -49,6 +56,7 @@ export async function serveNotifications(
     /** Whether a program's notifications are shown now. */
     shows(program: string, urgent: boolean): boolean;
     readonly log: NoticeLog;
+    readonly pictures: NoticePictures;
     show?: typeof notifyGuest;
   },
 ): Promise<() => void> {
@@ -70,7 +78,11 @@ export async function serveNotifications(
     {
       name: NAME,
       methods: {
-        GetCapabilities: { in: "", out: "as", call: () => [["body", "actions", "persistence"]] },
+        GetCapabilities: {
+          in: "",
+          out: "as",
+          call: () => [["body", "actions", "persistence", "icon-static"]],
+        },
         GetServerInformation: { in: "", out: "ssss", call: () => ["Yore", "Yore", "1", "1.2"] },
         CloseNotification: {
           in: "u",
@@ -85,7 +97,7 @@ export async function serveNotifications(
         Notify: {
           in: "susssasa{sv}i",
           out: "u",
-          call([name, replaces, , summary, body, actions, hints, expires]) {
+          call([name, replaces, icon, summary, body, actions, hints, expires]) {
             const before = number(replaces);
             const replaced = shown.get(before);
             // One that was not shown is still the same one when it changes.
@@ -94,19 +106,20 @@ export async function serveNotifications(
             // Its closing is not the new one's.
             shown.delete(id);
             replaced?.dismiss();
-            const { whole, buttons } = readActions(actions);
+            const { whole: all, buttons } = readActions(actions);
             const about = properties(hints);
             const urgency = number(about["urgency"] ?? 1);
             const timeout = number(expires);
             const entry = text(about["desktop-entry"] ?? "").replace(/\.desktop$/, "");
             const program = entry || text(name);
+            const programName = text(name) || (entry && options.nameOf(entry)) || "A program";
             const shows = options.shows(program, urgency === 2);
             // One that is news only for a moment is not looked up later.
             if (about["transient"] !== true)
               options.log.put({
                 id,
                 program,
-                programName: text(name) || (entry && options.nameOf(entry)) || "A program",
+                programName,
                 title: text(summary),
                 text: plainBody(text(body)),
                 at: time.now(),
@@ -120,10 +133,18 @@ export async function serveNotifications(
               });
               return [id];
             }
+            const drawn = noticePictures(
+              about,
+              { program, entry, icon: text(icon) },
+              options.pictures,
+            );
             const notice = show(
               plainBody(text(body)) || text(summary),
               {
                 ...(text(body) ? { title: text(summary) } : {}),
+                from: { name: plainName(programName), icon: drawn.icon },
+                laterIcon: drawn.laterIcon.then(whole),
+                picture: drawn.picture.then(whole),
                 actions: buttons.map((button) => button.label),
                 urgency: urgency === 0 || urgency === 2 ? urgency : 1,
                 // -1 leaves it to us; a critical one stays until it is seen.
@@ -136,7 +157,7 @@ export async function serveNotifications(
               (reason) => {
                 if (shown.get(id) === notice) close(id, reason);
               },
-              whole
+              all
                 ? () => {
                     invoke(id, "default");
                   }

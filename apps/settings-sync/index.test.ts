@@ -62,7 +62,7 @@ test("an invite that comes by link joins nothing until the user says so", async 
     await dispatchUrl(toExternalLink(invite));
     expect(asked).toHaveLength(2);
     expect(asked[0]).toContain("ab12cd34…ab12cd34");
-    expect(asked[0]).toContain("a new folder on this computer, /Home/Sync/Shared Sync 3,");
+    expect(asked[0]).toContain("Folder: /Home/Sync/Shared Sync 3");
     expect(joined).toEqual([]);
     answer = true;
     await dispatchUrl(invite);
@@ -83,7 +83,7 @@ test("a link that is no invite says so, and asks nothing", async () => {
     const app = create({ appId: "settings-sync" } as unknown as AppFactoryContext);
     const links = ["sync:join?s=secret", "sync:elsewhere", "not a link"];
     for (const link of links) await app.openUrl(link);
-    expect(alerts).toEqual(links.map(() => "This link is not an invite to a synced folder."));
+    expect(alerts).toEqual(links.map(() => "This is not an invite link."));
   } finally {
     release();
   }
@@ -91,9 +91,9 @@ test("a link that is no invite says so, and asks nothing", async () => {
 
 test("a failure says why only when the reason is one we know", () => {
   const full = new YoreError("Not enough storage to write /Home/Library/sync/x", "ENOSPC");
-  expect(failureText("Could not join share.", full)).toBe(
-    "Could not join share. There is not enough space on this computer.",
+  expect(failureText("Couldn’t join the folder.", full)).toBe(
+    "Couldn’t join the folder. Not enough disk space.",
   );
   for (const other of [new Error("boom"), new YoreError("odd", "toString"), "EEXIST", null])
-    expect(failureText("Could not join share.", other)).toBe("Could not join share.");
+    expect(failureText("Couldn’t join the folder.", other)).toBe("Couldn’t join the folder.");
 });

@@ -39,10 +39,11 @@ const SAID_BYTES = 4096;
 const LOOK_MS = 2000;
 
 /** How the names of the scopes of the program `id` begin. */
-export const guestPrefix = (id: string) => scopeName(id, "").slice(0, -".scope".length);
+export const guestPrefix = (id: string) =>
+  scopeName(id, "", "yoreguest").slice(0, -".scope".length);
 
 /** A name for the scope the program `id` is about to be started in. */
-export const guestUnit = (id: string) => scopeName(id, randomBytes(4).toString("hex"));
+export const guestUnit = (id: string) => scopeName(id, randomBytes(4).toString("hex"), "yoreguest");
 
 /** What `systemd-run` itself needs to reach the user's services. */
 export function sessionEnvironment(): Record<string, string> {

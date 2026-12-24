@@ -96,7 +96,7 @@ export function createSdlAudio(path: string, as?: SoundIdentity) {
     open(rate, channels) {
       driver.ensure();
       const opened = s.SDL_OpenAudioDeviceStream(0xffffffff, spec(rate, channels), null, null);
-      if (!opened) throw new Error(`Open SDL audio output: ${lastError()}`);
+      if (!opened) throw new Error("This computer has no sound output", { cause: lastError() });
       if (typeof opened === "bigint") throw new Error("Open SDL audio output: pointer past 2^53");
       // Set initial silence before resuming; the owner installs its effective gain before queueing.
       try {

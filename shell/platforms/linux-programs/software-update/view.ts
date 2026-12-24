@@ -25,6 +25,8 @@ import { errorText } from "../../../../sdk/std/errors.ts";
 import { byteSize } from "../../../../sdk/std/number-format.ts";
 import { now } from "../../../../sdk/std/time.ts";
 import { alertDialog, confirmDialog } from "../../../../sdk/system/dialog.ts";
+import { moreText } from "../../../../sdk/system/dialog/internal/more.ts";
+import { Help } from "../../../../sdk/system/scripting/clients.ts";
 import { explained, FRESH_MS, notShown, progressOf, restartText, updateLook } from "./look.ts";
 
 export interface UpdateView {
@@ -39,11 +41,7 @@ export function buildUpdateView(frame: Window): UpdateView {
     const { dispose } = mountView(frame, ({ window: root }: ViewCx) => {
       root
         .fill()
-        .child(
-          new EmptyState(
-            "Yore updates computers whose software comes from pacman. This one's does not.",
-          ),
-        );
+        .child(new EmptyState("Yore can't update this computer. Use your system's own updater."));
       return { root };
     });
     return { shown() {}, dispose };
@@ -221,11 +219,28 @@ function updateView(cx: ViewCx, host: SystemUpdatesHost) {
     explained(ended.get()?.error || (idle.get() ? state.get().checkError : "")),
   );
   const failed = new Notice("error")
+    .flexCol()
+    .items("start")
+    .gap(8)
     .p(10)
     .marginX(12)
     .mB(12)
-    .bindVisible(computed(() => problem.get() !== "" && !running.get()))
-    .child(new Text().preWrap().selectable().bindText(problem));
+    .bindVisible(computed(() => problem.get().says !== "" && !running.get()))
+    .child(
+      new Text()
+        .preWrap()
+        .selectable()
+        .bindText(computed(() => problem.get().says)),
+    )
+    .child(
+      new Button("Help").bindVisible(computed(() => problem.get().hasHelp)).onClick(
+        () =>
+          void attempt(async () => {
+            await Help.open({ app: "software-update" });
+          }),
+      ),
+    )
+    .child(moreText(computed(() => problem.get().more)));
 
   const restart = computed(() => (running.get() ? "none" : state.get().restart));
   const again = new Notice()
@@ -243,7 +258,7 @@ function updateView(cx: ViewCx, host: SystemUpdatesHost) {
         .bindText(computed(() => restartText(restart.get()))),
     )
     .child(
-      new Button("Restart Yore to finish")
+      new Button("Restart Yore")
         .bindVisible(computed(() => restart.get() === "desktop"))
         .onClick(() => void attempt(() => host.restartDesktop())),
     );
@@ -295,18 +310,20 @@ function updateView(cx: ViewCx, host: SystemUpdatesHost) {
     const to = previous.get();
     if (!to) return;
     const ok = await confirmDialog(
-      `Yore ${to} takes the place of ${state.get().installed ?? "this version"}.\nEverything else stays as it is.\nUpdates leave out the version you go back from.`,
+      `Go back to Yore ${to}?\n\nUpdates will skip the version you have now.`,
       { title: "Go Back", okLabel: "Go Back", parent: root },
     );
     if (ok) await begin(() => host.goBack());
   };
-  const total = computed(() => waiting.get().reduce((sum, { size }) => sum + size, 0));
+  const total = computed(() =>
+    waiting.get().reduce((sum, { size }) => sum + size, state.get().wayBack?.size ?? 0),
+  );
   const status = new StatusBar()
     .child(
       new Text().grow().bindText(
         computed(() => {
           const { installed } = state.get();
-          const yore = installed ? `Yore ${installed}` : "Yore is no package here";
+          const yore = installed ? `Yore ${installed}` : "Yore isn't installed as a package";
           return total.get() ? `${yore} · ${byteSize(total.get())} to download` : yore;
         }),
       ),
@@ -317,9 +334,7 @@ function updateView(cx: ViewCx, host: SystemUpdatesHost) {
         .padY(0)
         .bindTooltip(
           computed(() =>
-            previous.get()
-              ? `To Yore ${previous.get() ?? ""}`
-              : "No earlier version of Yore is kept here",
+            previous.get() ? `To Yore ${previous.get() ?? ""}` : "No earlier version available",
           ),
         )
         .bindEnabled(computed(() => idle.get() && previous.get() !== null))

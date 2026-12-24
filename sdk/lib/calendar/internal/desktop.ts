@@ -72,6 +72,7 @@ import {
   newId,
   refreshSubscription,
   resolveConflict,
+  sealOlderRooms,
   setCalendarInfo,
   TOPIC_EVENTS_CHANGED,
   updateEvent,
@@ -136,7 +137,7 @@ function createDesktopCore(): { core: CalendarCore; start: () => Promise<void> }
     dtEnd: number,
   ): Promise<void> {
     const meeting = event.meeting;
-    if (!meeting) return;
+    if (!meeting?.password) return;
     const minutes = meetingPhase({ ...event, dtStart, dtEnd }, now()) === "over";
     traceCalendar("openRoom requested", meeting.room, minutes ? "minutes" : "join");
     await Buzz.openRoom({
@@ -198,6 +199,7 @@ function createDesktopCore(): { core: CalendarCore; start: () => Promise<void> }
     if (running) return;
     running = true;
     await loadAll();
+    observe(sealOlderRooms(), "[calendar] meeting rooms were not sealed:");
     await readShares();
     watchVfs();
     offs.push(

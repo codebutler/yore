@@ -25,6 +25,7 @@ export function linuxStartMenuItems(programs: LinuxPrograms, home: string): Star
   const program = ({ id, entry }: { id: string; entry: { name: string } }): StartMenuItem => ({
     label: entry.name,
     icon: glyphForApp(id),
+    appId: id,
     activate: () => openApp(id),
   });
   const folder = (label: string, icon: GlyphIcon, category: string): StartMenuItem[] => {

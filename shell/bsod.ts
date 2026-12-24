@@ -205,11 +205,10 @@ function reportCapabilityGap(error: unknown): boolean {
   capabilityNotices.add(required);
   void import("../sdk/system/dialog.ts")
     .then(({ alertDialog }) =>
-      alertDialog(
-        `This program uses a ${kind} widget, which the Skia renderer cannot draw ` +
-          `yet (it needs ${required}). Its window was not shown.`,
-        { title: "Can't show this window", parent: null },
-      ),
+      alertDialog(`This window can’t be shown here: its ${kind} needs ${required}.`, {
+        title: "Can’t Show Window",
+        parent: null,
+      }),
     )
     .finally(() => capabilityNotices.delete(required));
   return true;

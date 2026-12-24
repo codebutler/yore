@@ -100,7 +100,7 @@ test("the right password allows it, and a wrong one is asked for again", async (
     ["ada", "c1", "wrong"],
     ["ada", "c1", "right"],
   ]);
-  expect(it.refusals).toEqual(["", "That password is not right."]);
+  expect(it.refusals).toEqual(["", "Wrong password. Try again."]);
   expect(it.opened()).toBe(0);
   it.stop();
   expect(it.calls.at(-1)?.member).toBe("UnregisterAuthenticationAgent");

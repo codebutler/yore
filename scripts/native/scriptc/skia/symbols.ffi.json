@@ -939,6 +939,12 @@
       "returns": "i32"
     },
     {
+      "name": "sc_ys_host_accessibility_wanted",
+      "symbol": "ys_host_accessibility_wanted",
+      "params": ["u32"],
+      "returns": "i32"
+    },
+    {
       "name": "sc_ys_host_text_input_active",
       "symbol": "ys_host_text_input_active",
       "params": ["u32"],

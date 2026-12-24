@@ -35,8 +35,9 @@ class Sharing {
   static setFileSharing(on as Bool)
 
   // Shares the folder `path` with neighbors: "added", "reserved" (one that
-  // may never be shared) or "duplicate".
-  static shareFolder(path as String) as "added" or "reserved" or "duplicate"
+  // may never be shared), "duplicate" or "unshared" (somebody stopped sharing
+  // it before its disk had answered).
+  static shareFolder(path as String) as "added" or "reserved" or "duplicate" or "unshared"
 
   // Stops sharing the folder `path` (its files stay).
   static unshareFolder(path as String)

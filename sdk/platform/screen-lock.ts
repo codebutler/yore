@@ -4,6 +4,11 @@
 
 export interface ScreenLockHost {
   lock(): void;
+  /** Whether it is locked now, over windows that are open and in front. Only
+   *  in the process of the lock: an app's window loses the keyboard with it. */
+  locked?(): boolean;
+  /** Hears each time it locked or opened. */
+  onLockedChange?(listener: () => void): () => void;
 }
 
 let current: ScreenLockHost | null = null;

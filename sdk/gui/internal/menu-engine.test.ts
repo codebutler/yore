@@ -11,7 +11,6 @@ import {
   clampToViewport,
   pointInTriangle,
   SafeZone,
-  jumpToLetter,
   MenuStack,
   openMenu,
   type Viewport,
@@ -314,27 +313,70 @@ test("SafeZone.end() clears the active zone and notifies onActive(false)", () =>
   expect(ran).toBe(true);
 });
 
-// ── jumpToLetter (typeahead, parity item #6) ──
-
-test("jumpToLetter finds the next matching item, wrapping around", () => {
-  const labels = ["Apple", "Banana", "Cherry", "Avocado"];
-  // active=0 (Apple); next 'a' match wrapping past the end is Avocado (i=3).
-  expect(jumpToLetter(labels, 0, "a")).toBe(3);
+test("a letter that does not go on from the one before starts a new search in the menu", async () => {
+  const host = recordingEnvironment(500, false);
+  const chosen: string[] = [];
+  const behind: string[] = [];
+  host.keyboard.push(
+    "behind",
+    (event) => {
+      if (event.kind === "down") behind.push(event.key);
+      return false;
+    },
+    { tier: "semantic" },
+  );
+  const item = (label: string) => ({ label, action: () => void chosen.push(label) });
+  try {
+    openMenu({ x: 10, y: 10, items: [item("Cut"), item("Copy"), item("Paste")] }, host.environment);
+    await settleMenu();
+    // No pause between the letters.
+    for (const key of ["p", "c", "z", "Enter"])
+      host.keyboard.dispatch({ ...arrowRight, key, code: key });
+    await settleMenu();
+    expect(chosen).toEqual(["Cut"]);
+    expect(behind).toEqual([]);
+  } finally {
+    host.environment.dispose();
+  }
 });
 
-test("jumpToLetter is case-insensitive", () => {
-  const labels = ["Apple", "Banana"];
-  expect(jumpToLetter(labels, 0, "B")).toBe(1);
-});
-
-test("jumpToLetter returns null when nothing matches — caller must not consume the key", () => {
-  const labels = ["Apple", "Banana"];
-  expect(jumpToLetter(labels, 0, "z")).toBeNull();
-});
-
-test("jumpToLetter wraps to find a match before the active index", () => {
-  const labels = ["Apple", "Banana", "Avocado"];
-  expect(jumpToLetter(labels, 2, "a")).toBe(0);
+test("an open menu keeps every key from what is behind it, and type-ahead still works", async () => {
+  const host = recordingEnvironment(500, false);
+  const chosen: string[] = [];
+  const behind: string[] = [];
+  host.keyboard.push(
+    "behind",
+    (event) => {
+      if (event.kind === "down") behind.push(event.key);
+      return false;
+    },
+    { tier: "semantic" },
+  );
+  const press = async (key: string, held: Partial<KeyInput> = {}) => {
+    const down = { ...arrowRight, key, code: key, ...held };
+    const answer = host.keyboard.dispatch(down).nativeDefault;
+    host.keyboard.dispatch({ ...down, kind: "up" });
+    await settleMenu();
+    return answer;
+  };
+  const item = (label: string) => ({ label, action: () => void chosen.push(label) });
+  const unused = ["Backspace", "Delete", "z", "1", "ArrowLeft", "ArrowRight", "PageDown", "F2"];
+  try {
+    openMenu({ x: 10, y: 10, items: [item("Open"), item("Rename")] }, host.environment);
+    await settleMenu();
+    for (const key of unused) expect(`${key} ${await press(key)}`).toBe(`${key} suppress`);
+    expect(await press("v", { meta: true })).toBe("suppress");
+    expect(behind).toEqual([]);
+    expect(chosen).toEqual([]);
+    await press("r");
+    await press("Enter");
+    expect(chosen).toEqual(["Rename"]);
+    // Closed, it hears nothing more.
+    expect(await press("Backspace")).toBe("allow");
+    expect(behind).toEqual(["Backspace"]);
+  } finally {
+    host.environment.dispose();
+  }
 });
 
 // ── MenuStack (pure stack controller, parity items #14/#15) ──

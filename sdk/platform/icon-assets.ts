@@ -181,6 +181,7 @@ export const ICON_ASSETS = {
   folder: "img/icons/pixelarticons/folder.svg",
   "folder-plus": "img/icons/pixelarticons/folder-plus.svg",
   home: "img/icons/pixelarticons/home.svg",
+  languages: "img/icons/pixelarticons/languages.svg",
   toolcase: "img/icons/pixelarticons/tool-case-sharp.svg",
   sunglasses: "img/icons/pixelarticons/sunglasses.svg",
   terminal: "img/icons/pixelarticons/terminal.svg",

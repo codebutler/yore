@@ -783,7 +783,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     const p0 = untrack(() => project.project.get());
     let n = 1;
     while (validateModuleName(p0, "", `UserControl${String(n)}`)) n++;
-    const name = await promptDialog("Name the new UserControl (its class):", {
+    const name = await promptDialog("Name:", {
       title: "Make UserControl",
       defaultValue: `UserControl${String(n)}`,
       okLabel: "Next",
@@ -799,21 +799,22 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       name.trim(),
     );
     if (!result.ok) {
-      await alertDialog(`It cannot be made:\n\n${result.reasons.map((r) => `• ${r}`).join("\n")}`, {
-        title: "Make UserControl",
-        parent: window,
-      });
+      await alertDialog(
+        `This can’t become a UserControl:\n\n${result.reasons.map((r) => `• ${r}`).join("\n")}`,
+        {
+          title: "Make UserControl",
+          parent: window,
+        },
+      );
       return;
     }
     const formName = p.forms.find((f) => f.id === formId)?.doc.form.name ?? "The form";
     const lines = [
       `${result.plan.name} gets ${result.plan.controls.join(", ")}.`,
       result.plan.handlers.length
-        ? `Its handlers, and what only they use, move with them: ${result.plan.handlers.join(", ")}.`
+        ? `Its handlers move too: ${result.plan.handlers.join(", ")}.`
         : "",
-      result.plan.forwarded.length
-        ? `${formName}'s code goes through ${result.plan.instanceName}, by these properties (rename any of them):`
-        : "",
+      result.plan.forwarded.length ? `Properties ${formName} uses:` : "",
     ].filter(Boolean);
     // Each forwarded property's name is a field: the plan is made again as
     // it is typed, so a name the class cannot have says why and Make waits.
@@ -1682,13 +1683,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
         .flexCol()
         .gap(8)
         .w(360)
-        .children([
-          new Text(noun),
-          picker,
-          new Text(
-            `${entry.spec.label} follow the Record fields. Items and Selected are bound to the ${noun}.`,
-          ).size(12),
-        ]),
+        .children([new Text(noun), picker]),
       okLabel: "Connect",
       parent: window,
     });
@@ -3968,7 +3963,6 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       .look("tool")
       .dropdown()
       .bindText(computed(() => `Layout: ${mobilePreview.get() ? "Mobile" : "Desktop"}`))
-      .tooltip("Preview mobile layout and overrides; edit values in Properties")
       .menu(new Menu().replaceItems([choice(false), choice(true)]));
   }
 
@@ -3991,7 +3985,6 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
           return `State: ${state ? STATE_LABELS[state] : "Normal"}`;
         }),
       )
-      .tooltip("Show the selected controls in a state, to design its look")
       .menu(new Menu().replaceItems([choice(null), ...STATE_NAMES.map(choice)]));
   }
 
@@ -4009,7 +4002,6 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       .look("tool")
       .dropdown()
       .bindText(computed(() => `Preview: ${labels[designScheme.get() ?? "desktop"]}`))
-      .tooltip("Preview the form in light or dark mode")
       .menu(
         new Menu().replaceItems([
           new Menu("Appearance").header(),
@@ -4245,7 +4237,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     // looks like it half-worked.
     onSkipped: (skipped, label, undo) =>
       void notify(
-        `${undo ? "Undo" : "Redo"} of "${label}" left ${skipped.join(", ")} as ${skipped.length === 1 ? "it is" : "they are"}: ${skipped.length === 1 ? "it was" : "they were"} edited since.`,
+        `${undo ? "Undo" : "Redo"} of “${label}” skipped ${skipped.join(", ")}, edited since.`,
         { title: "Wrench" },
       ),
   });
@@ -4755,13 +4747,11 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
             ),
         )
         .child(mesh)
-        .child(error)
-        .child(new Text("Wavefront OBJ · Drag to orbit · Geometry preview").p(6));
+        .child(error);
     }
     const value = resourceText(name);
     const bytes = projectResource(project.project.get(), name)?.length ?? 0;
-    if (value === null)
-      return new EmptyState(`${name} · ${bytes.toLocaleString()} bytes · Binary resource`);
+    if (value === null) return new EmptyState(`${name} · ${bytes.toLocaleString()} bytes`);
     const isMarkdown = name.toLowerCase().endsWith(".md");
     const preview = isMarkdown ? new MarkdownView().markdown(value) : null;
     const editor = new CodeEditor()
@@ -4893,7 +4883,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
             : info.kind === "data"
               ? form && trayEditor && info.item !== undefined
                 ? trayEditor.view(project, form, info.item)
-                : new Text("This component has no editor.").p(12)
+                : new Text("No editor").p(12)
               : info.kind === "record"
                 ? recordView(project, info.unit)
                 : info.kind === "design" && form
@@ -4976,11 +4966,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     new Box()
       .flexCol()
       .fill()
-      .child(
-        new EmptyState(
-          "Open a form or a module from the Project Explorer (double-click it).",
-        ).bindVisible(project.hasForms),
-      )
+      .child(new EmptyState("Nothing open").bindVisible(project.hasForms))
       .child(
         addFormNote(
           "This project has no forms: its program starts at Main.run() and builds its windows in code. Open a module from the Project Explorer, or add a form to design one.",
@@ -5671,9 +5657,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
         .minH(0)
         .child(properties.bindVisible(propertiesActive))
         .child(
-          new EmptyState("Select a Window Designer tab to inspect its properties.").bindVisible(
-            computed(() => !propertiesActive.get()),
-          ),
+          new EmptyState("No properties").bindVisible(computed(() => !propertiesActive.get())),
         ),
     })
     .panel({
@@ -5836,7 +5820,6 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
         })
         .bindEnabled(computed(() => hasRunTargets.get() && !running.get()))
         .ariaLabel("Run target")
-        .tooltip("Run target for Start (F5)")
         .w(150)
         .flexNone(),
     ),
@@ -6359,25 +6342,18 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
 
   // ── Status bar: the selection readout + the armed tool's hint ─────────────
   const hint = computed(() => {
-    if (tabOrderMode.get())
-      return "Tab Order: click controls in the order Tab visits them — Esc when done";
+    if (tabOrderMode.get()) return "Tab Order: Esc when done";
     const tool = store.tool.get();
     if (tool.kind !== "create") return store.doc.get().form.locked ? "Controls are locked" : "";
     const label = controlShape(tool.token).label;
-    return store.sticky.get()
-      ? `Placing ${label} controls — Esc to stop`
-      : `Click or drag on the form to place a ${label}`;
+    return store.sticky.get() ? `Placing ${label}: Esc to stop` : `Placing ${label}`;
   });
   const statusbar = new StatusBar()
     .items("center")
     .child(
       new Text()
         .bindText(
-          computed(() =>
-            project.hasForms.get()
-              ? store.status.get()
-              : "No designed windows: windows built in code",
-          ),
+          computed(() => (project.hasForms.get() ? store.status.get() : "No designed windows")),
         )
         .tabularNums()
         .selectable(),

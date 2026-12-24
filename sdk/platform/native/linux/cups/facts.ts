@@ -29,12 +29,12 @@ const PRINTING = 4;
 /** The first that is there is told. */
 const TROUBLE: readonly (readonly [RegExp, string])[] = [
   [/^(media-jam|media-path-.*-jam)/, "Paper is stuck in it."],
-  [/^(cover|door|interlock|.*-cover|.*-door)-open/, "It is open."],
+  [/^(cover|door|interlock|.*-cover|.*-door)-open/, "Its cover is open."],
   [/^media-(empty|needed)/, "It is out of paper."],
   [/^(input-tray-missing|.*-tray-missing)/, "Its paper tray is missing."],
   [/^(toner|marker-supply|developer|marker-.*)-empty/, "It is out of ink or toner."],
-  [/^(marker-waste|.*-waste)(-.*)?-full/, "Its container for waste ink is full."],
-  [/^(output-area|output-tray|.*-output)-(almost-)?full/, "Take the printed pages out of it."],
+  [/^(marker-waste|.*-waste)(-.*)?-full/, "Its waste ink container is full."],
+  [/^(output-area|output-tray|.*-output)-(almost-)?full/, "Remove the printed pages."],
   [/^(offline|timed-out|connecting-to-device|shutdown)/, "It does not answer."],
 ];
 
@@ -96,7 +96,7 @@ export function jobOf(
     state === 6
       ? `It was not printed. ${textOf(attributes, "job-printer-state-message")}`.trim()
       : state === 4
-        ? "It is held back until somebody lets it print."
+        ? "It is on hold."
         : printer.trouble;
   return {
     id,

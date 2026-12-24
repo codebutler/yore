@@ -7,7 +7,7 @@ import { documentWindowConfig } from "../../documents/internal/document-window-c
 import { destroyWindowGroup, hideWindowGroup, showWindowGroup } from "../../windows.ts";
 import { mountBuiltWindow } from "../mount.ts";
 import { resolveDialogMountPresentation } from "./sheet-reachability.ts";
-import { windowDeparture } from "./window-departures.ts";
+import { noteWindowLeaving, windowDeparture } from "./window-departures.ts";
 import { closeWindowPresentation, hasWindowPresentation } from "./window-presentation-state.ts";
 
 declare const console: Omit<typeof globalThis.console, "warn"> & {
@@ -125,6 +125,7 @@ export function createMountedWindowHost(options: MountedWindowHostOptions = {}):
       // Put away, not closed: no unsaved-changes question.
       hideWindowGroup(win, { skipDirtyCheck: true });
     },
+    leaving: noteWindowLeaving,
     close(win) {
       const pending = presenting.get(win);
       if (pending) {

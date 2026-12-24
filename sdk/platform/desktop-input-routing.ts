@@ -73,6 +73,9 @@ export interface DesktopKeyboardCancellation {
 export interface DesktopKeyboardIngress {
   dispatch(sample: DesktopKeySample, source?: "remote"): KeyDispatchResult;
   captureCancellation(source?: "remote"): DesktopKeyboardCancellation;
+  /** Whether text that arrives apart from its key goes to the focused widget
+   *  (`UiKeyboard.admitsText`). */
+  admitsText(source?: "remote"): boolean;
 }
 
 /** Explicit bridge for pointer-only compositions. Key delivery fails instead
@@ -84,6 +87,7 @@ export const DESKTOP_KEYBOARD_INGRESS_UNAVAILABLE: DesktopKeyboardIngress = Obje
   captureCancellation(): DesktopKeyboardCancellation {
     return Object.freeze({ finish() {} });
   },
+  admitsText: () => true,
 });
 
 /** Exact measurement of one root generation. */

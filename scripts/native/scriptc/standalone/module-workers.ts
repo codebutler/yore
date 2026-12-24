@@ -49,9 +49,12 @@ import {
   valueGraph,
 } from "./module-urls.ts";
 
-/** The calls that start a module worker, and which argument is its URL
- *  (`new Worker`'s is its first). */
-const STARTS: ReadonlyMap<string, number> = new Map([["createModuleWorker", 0]]);
+/** The calls that start a module worker or name a module one imports, and which
+ *  argument is its URL (`new Worker`'s is its first). */
+const STARTS: ReadonlyMap<string, number> = new Map([
+  ["createModuleWorker", 0],
+  ["workerModule", 0],
+]);
 
 /** What one file says about module workers: the programs it names where
  *  one starts, the functions of its that hand a URL on to a start (by name,

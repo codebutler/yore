@@ -136,6 +136,54 @@ Not covered, by design or yet:
 - Engines/emulators that reach WebGL through Emscripten glue (ClassiCube,
   DOOM, ScummVM, TIC-80) were out of scope and remain on their existing paths.
 
+## On Linux
+
+An app's worker that draws with WebGL (`openWorkerWebGL`, `sdk/lib/webgl.ts`) gets it
+as on the Mac: the same worker code, the same registry and drawing buffer
+(`webgl.rs`), over another backend (`webgl/card.rs` beside `webgl/metal.rs`).
+
+**ANGLE** is built by `scripts/native/linux/build-angle.sh` in the build container,
+at the commit macOS uses, with one more source (`vendor/angle/linux.json`: libdrm,
+for its headers) and the container's own clang. It is two files, 4.8 MB, in
+`/usr/lib/yore/angle`. An app loads them when it first asks for WebGL
+(`sdk/platform/native/linux/webgl-surfaces.ts`); nothing else does.
+
+**Below it: the system's OpenGL ES, through the system's EGL**, and not Vulkan:
+Yore's Skia draws with the same driver, so where the desktop has a card, so has this.
+ANGLE asks for no window (`EGL_PLATFORM_SURFACELESS_MESA`). Every context has a
+native one of its own (`EGL_ANGLE_context_virtualization`): ANGLE's own way, one for
+all, is for one thread, and here each worker is one.
+
+**A frame** is a buffer of the card's memory (a DMA-BUF) that both sides open. ANGLE's
+display and the app's are two, so an EGL image of one is none of the other:
+
+1. The worker allocates the buffer with GBM on the device the app draws with, in a
+   format both take, and ANGLE opens it as a texture.
+2. `yw_commit` resolves the drawing buffer into it and makes a fence
+   (`EGL_ANDROID_native_fence_sync`); without that extension it flushes, and the
+   kernel's own order of the buffer's users holds.
+3. The app opens it as it opens a web page's, and waits for the fence on the card
+   (`yw_surface_picture`). The buffer is drawn in again once the app lets go of it.
+
+Where no buffer can be shared (no card, or two different ones), the frame is read
+back and uploaded: the same picture, slower.
+
+**That is off by default**, because it has not been seen on a real card yet: every
+frame is copied unless `YORE_WEBGL_CARD=1` is in the app's environment.
+
+**Which way a canvas gets.** `MeshView` asks for `webgl-or-software`, and draws by
+itself on the processor. With `YORE_WEBGL_CARD=1` it gets WebGL from a graphics card,
+though not where Mesa's software renderer (llvmpipe) would draw in its place. An app
+that asks for `webgl` or `webgl2` gets it from a card or from llvmpipe. Where ANGLE
+does not start, it is told "This computer's graphics driver has no WebGL.", and the
+reason is in the app's log (`[webgl]`).
+
+**Measured** in a container without a card, so with llvmpipe and copied frames: two
+canvases of 360×360 in one window, one WebGL 2 and one WebGL 1, each a shaded ring of
+9,216 triangles with four samples: 13 to 31 frames a second each, 17 to 48 ms a frame,
+2.5 of 4 processors, on a computer that was busy with other work. ANGLE is 1.3 MB of
+the package. **Not run yet:** the shared buffer, which needs a card.
+
 ## Packaging
 
 The launcher builds and verifies everything from pinned inputs on the

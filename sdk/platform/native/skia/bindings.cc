@@ -199,6 +199,7 @@ YORE_EXPORT int ys_paragraph_layout(uint32_t h, float width, double *out,
 #include "include/core/SkTextBlob.h"
 #include "modules/skparagraph/include/ParagraphPainter.h"
 #include "modules/skparagraph/src/ParagraphImpl.h"
+#include "pixel-letters.h"
 #include <algorithm>
 #include <map>
 #include <span>
@@ -314,6 +315,9 @@ YORE_EXPORT int ys_paragraph_paint(uint32_t h, uint32_t c, float x,
     auto &paragraph = *get<Text>(h)->paragraph;
     if (get<Canvas>(c)->keepsText()) {
       TextKeepingPainter painter(canvas(c), paragraph);
+      paragraph.paint(&painter, x, y);
+    } else if (const float scale = PixelLetters::scale(*canvas(c))) {
+      PixelLettersPainter painter(canvas(c), paragraph, scale);
       paragraph.paint(&painter, x, y);
     } else
       paragraph.paint(canvas(c), x, y);

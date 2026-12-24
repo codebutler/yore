@@ -29,7 +29,7 @@ function refuseInside(folder: string, shares: Placed): void {
   const around = shares.find(({ localRoot }) => liesIn(localRoot, folder));
   if (around)
     throw new YoreError(
-      `${around.localRoot} is a shared folder itself, and another one cannot go inside it. Stop sharing it first: Settings ▸ Sync ▸ Leave.`,
+      `${around.localRoot} is shared already. Stop sharing it first: Settings ▸ Sync ▸ Leave.`,
       FOLDER_TAKEN,
     );
 }
@@ -38,10 +38,7 @@ function refuseInside(folder: string, shares: Placed): void {
 export function requireOwnRoot(folder: string, shares: Placed): void {
   refuseInside(folder, shares);
   if (folderTaken(folder, shares))
-    throw new YoreError(
-      `There is a shared folder in ${folder}, and another one cannot go around it.`,
-      FOLDER_TAKEN,
-    );
+    throw new YoreError(`A folder in ${folder} is shared already.`, FOLDER_TAKEN);
 }
 
 /** A folder for a new share called `name`: `name` in the sync folder, numbered

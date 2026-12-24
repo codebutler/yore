@@ -71,7 +71,7 @@ import {
 } from "../system/scripting/internal/script-run.ts";
 import { dropletWorkerTransport } from "../system/scripting/internal/droplet-transport.ts";
 import { showWindowGroup, hideWindowGroup } from "../system/windows.ts";
-import { Console, StatusBar, type Window, type ConsoleEntryKind } from "../gui/toolkit.ts";
+import { Console, type Window, type ConsoleEntryKind } from "../gui/toolkit.ts";
 import { createVM, WATCHDOG_MESSAGE, type WrenVM } from "./index.ts";
 import { ON_OPEN, openedFiles } from "./opened-files.ts";
 import { notRespondingSheet } from "./not-responding.ts";
@@ -190,11 +190,7 @@ function makeDropletModule(id: string, stem: string, inode: unknown) {
           (consoleWindow) => {
             conOut = new Console({ prompt: null, appearance: "transcript" });
             dropletConsoles.set(consoleWindow, conOut);
-            consoleWindow
-              .flexCol()
-              .h("100%")
-              .minH(0)
-              .children([conOut, new StatusBar().text("Closing this console quits the droplet.")]);
+            consoleWindow.flexCol().h("100%").minH(0).child(conOut);
           },
         );
         conWin = mounted.win;

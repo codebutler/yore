@@ -128,9 +128,10 @@ type WinHandle = Window;
 
 const SIGNON_PHASE_FLOOR_MS = { contacting: 800, authing: 900, buddyList: 700, done: 400 };
 const ERROR_MESSAGES: Record<string, string> = {
-  "network-unavailable": "YoreNet is offline — could not sign on.",
-  "storage-unavailable": "Could not sign on — local storage unavailable (private browsing?).",
-  "relays-unreachable": "Could not reach the Buzz lobby.",
+  "network-unavailable": "Couldn’t sign on. YoreNet is offline.",
+  "storage-unavailable":
+    "Couldn’t sign on. The browser does not let Yore keep data; a private window may be why.",
+  "relays-unreachable": "Couldn’t reach Buzz. Try again.",
   cancelled: "Sign-on cancelled.",
 };
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -200,7 +201,7 @@ export function create() {
       askUnproven({
         name: shownName(buddy.screenName) || "This user",
         unproven: buddy.unproven,
-        risk: "Somebody else could read what you send. It is not sent until the computer has proven it, unless you send it now.",
+        risk: "Somebody else could read your message.",
         yes: "Send Now",
         parent: imWins.get(buddy.pubkey) ?? null,
       }),
@@ -528,7 +529,7 @@ export function create() {
     const rec = getByPubkey(pubkey);
     const name = shownName(rec?.screenName) || "this user";
     if (
-      !(await confirmDialog(`Warn ${name}? This will publicly raise their warning level by 10%.`, {
+      !(await confirmDialog(`Warn ${name}? Everyone will see their warning level go up by 10%.`, {
         parent: from,
         title: "Warn",
         okLabel: "Warn",
@@ -536,7 +537,10 @@ export function create() {
     )
       return;
     const ok = await issueWarn(pubkey);
-    if (!ok) await alertDialog("You've already warned this user recently.", { parent: from });
+    if (!ok)
+      await alertDialog("You warned this user a short time ago. Try again later.", {
+        parent: from,
+      });
     else store.refreshRoster();
   }
 
@@ -544,7 +548,7 @@ export function create() {
     const rec = getByPubkey(pubkey);
     if (
       !(await confirmDialog(
-        `Block ${shownName(rec?.screenName) || "this user"}? Their messages will be hidden from your view.`,
+        `Block ${shownName(rec?.screenName) || "this user"}? You will no longer see their messages.`,
         { parent: from, title: "Block", okLabel: "Block" },
       ))
     )
@@ -697,7 +701,7 @@ export function create() {
       JSON.stringify(sanitizeMessageBody(signedBody)) !== JSON.stringify(message.body)
     ) {
       const { alertDialog } = await import("../../sdk/system/dialog.ts");
-      await alertDialog("This proof does not match the selected room line.", {
+      await alertDialog("This signature belongs to another message.", {
         title: "Signature Inspector",
       });
       return;
@@ -895,16 +899,16 @@ export function create() {
   async function sendInvite(recipientPubkey: string, from: WinHandle | null): Promise<void> {
     const slug = await promptDialog("Invite to which room? (e.g. cool-lounge)", {
       parent: from,
-      title: "Send invite",
+      title: "Send Invite",
       okLabel: "Next",
     });
     if (!slug) return;
     let password: string | null = null;
     if (!chatRooms().includes(slug)) {
       password =
-        (await promptDialog("Room password (if any):", {
+        (await promptDialog("Room password, if it has one:", {
           parent: from,
-          title: "Send invite",
+          title: "Send Invite",
           okLabel: "Send",
           password: true,
         })) || null;
@@ -1536,7 +1540,7 @@ export function create() {
         })
         .catch(() => {
           void handleSignOff({
-            reason: "Lost connection to the chat network. Sign on again to reconnect.",
+            reason: "Connection lost. Sign on again.",
           });
         });
     }
@@ -1581,7 +1585,7 @@ export function create() {
         return;
       const description = meetingText(meeting.until, null, now());
       notify(
-        `Buzz is showing everyone on YoreNet that you're ${description.replace(/^In a meeting/, "in a meeting")}.`,
+        `Everyone on YoreNet can see that you're ${description.replace(/^In a meeting/, "in a meeting")}.`,
         { title: "Buzz", timeout: 0, actions: ["OK", "Stop Sharing"] },
         (action) => {
           setAppValue("buzz", "meetingNoticeShown", true);

@@ -81,7 +81,7 @@ test("a file chosen for another program comes back as an address", async () => {
       asked.push(request);
       return Promise.resolve(answer);
     },
-    look: () => ({ dark: true, accent: [0, 0, 0] }),
+    look: () => ({ dark: true, accent: [0, 0, 0], twelveHours: true }),
     onLook: () => () => {},
     stayAwake: () => () => {},
   });
@@ -153,7 +153,7 @@ test("a caller that closes its request takes the picker away", async () => {
           resolve(["/home/ada/late.txt"]);
         });
       }),
-    look: () => ({ dark: true, accent: [0, 0, 0] }),
+    look: () => ({ dark: true, accent: [0, 0, 0], twelveHours: true }),
     onLook: () => () => {},
     stayAwake: () => () => {},
   });
@@ -164,7 +164,7 @@ test("a caller that closes its request takes the picker away", async () => {
 
 test("the look is told as it is, and again when it changes", async () => {
   const { bus, call, told } = fakeBus();
-  let look: Look = { dark: true, accent: [255, 0, 51] };
+  let look: Look = { dark: true, accent: [255, 0, 51], twelveHours: true };
   let changed = () => {};
   await servePortal(bus, {
     pick: () => Promise.resolve(null),
@@ -188,6 +188,12 @@ test("the look is told as it is, and again when it changes", async () => {
   changed();
   expect(told.map((each) => each.body[1])).toEqual(["color-scheme", "color-scheme", "gtk-theme"]);
   expect(told[0]?.body[2]).toEqual(new Variant("u", 2));
+  told.length = 0;
+  look = { ...look, twelveHours: false };
+  changed();
+  expect(told.map((each) => each.body.slice(1))).toEqual([
+    ["clock-format", new Variant("s", "24h")],
+  ]);
 });
 
 test("names that lead out of the folder the user picks are refused before they are asked", async () => {
@@ -198,7 +204,7 @@ test("names that lead out of the folder the user picks are refused before they a
       askers.push(asker);
       return Promise.resolve(["/home/ada/Pictures"]);
     },
-    look: () => ({ dark: false, accent: [0, 0, 0] }),
+    look: () => ({ dark: false, accent: [0, 0, 0], twelveHours: true }),
     onLook: () => () => {},
     stayAwake: () => () => {},
   });
@@ -238,7 +244,7 @@ test("files saved together never go to a name that is taken", async () => {
     const { bus, call } = fakeBus();
     await servePortal(bus, {
       pick: () => Promise.resolve([folder]),
-      look: () => ({ dark: false, accent: [0, 0, 0] }),
+      look: () => ({ dark: false, accent: [0, 0, 0], twelveHours: true }),
       onLook: () => () => {},
       stayAwake: () => () => {},
       keepFromSleep: () => () => {},
@@ -270,7 +276,7 @@ test("a program that keeps the screen on does so until it closes its request", a
   const awake: string[] = [];
   await servePortal(bus, {
     pick: () => Promise.resolve(null),
-    look: () => ({ dark: false, accent: [0, 0, 0] }),
+    look: () => ({ dark: false, accent: [0, 0, 0], twelveHours: true }),
     onLook: () => () => {},
     stayAwake() {
       held++;
@@ -300,7 +306,7 @@ test("a portal that ends lets the screen go off again", async () => {
   let held = 0;
   const stop = await servePortal(bus, {
     pick: () => Promise.resolve(null),
-    look: () => ({ dark: false, accent: [0, 0, 0] }),
+    look: () => ({ dark: false, accent: [0, 0, 0], twelveHours: true }),
     onLook: () => () => {},
     stayAwake() {
       held++;

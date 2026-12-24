@@ -10,13 +10,16 @@ import { sayEach } from "./say-each.ts";
 import type { EndPurpose } from "./session-end.ts";
 
 const WORDS: Readonly<
-  Record<EndPurpose | ComputerAction, { readonly title: string; readonly anyway: string }>
+  Record<
+    EndPurpose | ComputerAction,
+    { readonly title: string; readonly verb: string; readonly anyway: string }
+  >
 > = {
-  logoff: { title: "Log Off", anyway: "Log Off Anyway" },
-  restart: { title: "Restart Yore", anyway: "Restart Anyway" },
-  shutdown: { title: "Shut Down", anyway: "Shut Down Anyway" },
-  reboot: { title: "Restart", anyway: "Restart Anyway" },
-  sleep: { title: "Sleep", anyway: "Sleep Anyway" },
+  logoff: { title: "Log Off", verb: "Log off", anyway: "Log Off Anyway" },
+  restart: { title: "Restart Yore", verb: "Restart Yore", anyway: "Restart Anyway" },
+  shutdown: { title: "Shut Down", verb: "Shut down", anyway: "Shut Down Anyway" },
+  reboot: { title: "Restart", verb: "Restart", anyway: "Restart Anyway" },
+  sleep: { title: "Sleep", verb: "Go to sleep", anyway: "Sleep Anyway" },
 };
 const ANYWAY = "anyway";
 
@@ -51,9 +54,9 @@ export const askToLeave = (
   ask(
     purpose,
     new Box()
-      .child(new Text("These programs are still open. Some may be asking you to save your work:"))
-      .child(new Text().preWrap().bindText(computed(() => sayEach(programs.get()))))
-      .child(new Text("What is not saved in them is lost if you go on.")),
+      .child(new Text(`${WORDS[purpose].verb} without saving?`))
+      .child(new Text("These programs are still open:"))
+      .child(new Text().preWrap().bindText(computed(() => sayEach(programs.get())))),
     calledOff,
   );
 
@@ -64,22 +67,25 @@ export const askDespite = (
   blockers: readonly Blocker[],
   calledOff?: AbortSignal,
 ): Promise<boolean> => {
-  const body = new Box();
+  const body = new Box().child(new Text(`${WORDS[purpose].verb} now?`));
   if (blockers.length)
     body
       .child(
-        new Text(`${blockers.length > 1 ? "These programs ask" : "A program asks"} you to wait:`),
+        new Text(
+          purpose === "sleep"
+            ? "These programs are still busy:"
+            : "These programs are still busy. Stopping them may cause damage:",
+        ),
       )
       .child(
         new Text(sayEach(blockers.map(({ who, why }) => (why ? `${who}: ${why}` : who)))).preWrap(),
-      )
-      .child(new Text("What is being done there may be damaged if you go on."));
+      );
+  // The programs are gone when it is asked for, and without it the computer stays on.
   body.child(
     new Text(
       purpose === "sleep"
-        ? "An administrator's password may be asked for."
-        : "An administrator's password may be asked for once your programs have closed. " +
-            "Without it the computer stays on.",
+        ? "You may need an administrator's password."
+        : "Your programs close first. Then you may need an administrator's password.",
     ),
   );
   return ask(purpose, body, calledOff);

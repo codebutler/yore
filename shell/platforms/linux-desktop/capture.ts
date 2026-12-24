@@ -11,9 +11,11 @@ import type { CastPixels, PipeWireCast } from "../../../sdk/platform/native/linu
 import type { WidgetId } from "../../../sdk/platform/renderer/widget-id-contract.ts";
 import { now } from "../../../sdk/std/time.ts";
 import { copyImage } from "../../../sdk/system/clipboard.ts";
+import type { NeverAgain } from "../../../sdk/system/dialog/internal/ask-to-allow.ts";
 import { notify } from "../../../sdk/system/notify.ts";
 import type { TrayIconSpec } from "../../../sdk/system/tray.ts";
 import type { Offered } from "./capture-view.ts";
+import type { AskingProgram, ProgramQuestions } from "./program-questions.ts";
 import type { PictureSource, ScreenPixels } from "./screen-pixels.ts";
 
 const FPS = 30;
@@ -49,7 +51,10 @@ export interface CaptureOptions {
     okLabel: string;
     offered: readonly Offered[];
     signal?: AbortSignal;
+    neverAgain?: NeverAgain | undefined;
   }): Promise<string | null>;
+  /** When a program may have the user asked. */
+  readonly questions: ProgramQuestions;
   askWhere(options: { point: boolean; signal?: AbortSignal }): Promise<DesktopRect | null>;
   openFile(path: string): void;
   readonly tray: { add(icon: TrayIconSpec): void; remove(id: string): void };
@@ -57,10 +62,14 @@ export interface CaptureOptions {
 
 /** A screen or window a program reads. */
 export interface Share {
+  /** What it is of, by a name that a screen keeps. */
+  readonly id: string;
   readonly node: number;
   readonly kind: "screen" | "window";
   /** Its size, and place on the desktop, in the desktop's pixels. */
   readonly area: DesktopRect;
+  /** Where that is now; null while it is nowhere. */
+  place(): DesktopRect | null;
   stop(): void;
 }
 
@@ -72,19 +81,22 @@ export interface Capture {
    *  none. */
   picture(options: {
     readonly choose: boolean;
-    readonly app: string;
+    readonly program: AskingProgram;
     readonly signal: AbortSignal;
   }): Promise<string | null>;
   /** The colour of a place the user presses, each channel 0 to 1. */
   color(options: {
+    readonly program: AskingProgram;
     readonly signal: AbortSignal;
   }): Promise<readonly [number, number, number] | null>;
-  /** Asks what to share with `app` and shares it; null when nothing. */
+  /** Asks what to share with `program` and shares it; null when nothing. */
   share(options: {
-    readonly app: string;
+    readonly program: AskingProgram;
     readonly screens: boolean;
     readonly windows: boolean;
     readonly pointer: boolean;
+    /** The `id` of what is shared without asking, if it is there. */
+    readonly again?: string;
     readonly signal: AbortSignal;
     readonly ended: () => void;
   }): Promise<Share | null>;
@@ -177,6 +189,21 @@ export function createCapture(options: CaptureOptions): Capture {
     return found;
   };
 
+  /** Asks which of `found` a program may have; null when none. */
+  async function pick<Found extends { readonly offered: Offered }>(
+    found: ReadonlyMap<string, Found>,
+    program: AskingProgram,
+    signal: AbortSignal,
+    asked: { readonly title: string; readonly message: string; readonly okLabel: string },
+  ): Promise<Found | null> {
+    const id = await options.questions.ask(program, signal, async (neverAgain) => {
+      if (options.locked()) return null;
+      const offered = [...found.values()].map((each) => each.offered);
+      return (await options.ask({ ...asked, offered, signal, neverAgain })) ?? false;
+    });
+    return typeof id === "string" && !signal.aborted ? (found.get(id) ?? null) : null;
+  }
+
   /** Takes one and keeps it as a file of the user's. */
   async function keep(source: PictureSource): Promise<{ path: string; png: Uint8Array } | null> {
     const taken = await pixels.still(source, { pointer: false });
@@ -217,8 +244,8 @@ export function createCapture(options: CaptureOptions): Capture {
     if (!kept) return;
     await copyImage(kept.png);
     notify(
-      `It is on the clipboard, and in ${basename(options.folder)}.`,
-      { title: "Screenshot taken", actions: ["Open", "Show Folder"] },
+      `In ${basename(options.folder)}, and on the clipboard.`,
+      { title: "Screenshot saved", actions: ["Open", "Show Folder"] },
       (action) => {
         options.openFile(action === "Open" ? kept.path : options.folder);
       },
@@ -248,26 +275,25 @@ export function createCapture(options: CaptureOptions): Capture {
     print(what) {
       if (options.locked()) return;
       print(what).catch((error: unknown) => {
-        notify(`No picture was taken: ${error instanceof Error ? error.message : String(error)}`);
+        notify(
+          `Couldn't take a screenshot: ${error instanceof Error ? error.message : String(error)}`,
+        );
       });
     },
-    async picture({ choose, app, signal }) {
+    async picture({ choose, program, signal }) {
       if (options.locked()) return null;
       if (!choose) return (await keep(everything()))?.path ?? null;
-      const found = offers(true, true);
-      const id = await options.ask({
+      const picked = await pick(offers(true, true), program, signal, {
         title: "Take a Screenshot",
-        message: `${app} wants a picture of the screen. What should be in it?`,
-        okLabel: "Take It",
-        offered: [...found.values()].map((each) => each.offered),
-        signal,
+        message: `What should ${program.name} get a picture of?`,
+        okLabel: "Take Screenshot",
       });
-      const picked = id === null || signal.aborted ? undefined : found.get(id);
       return picked ? ((await keep(picked.source))?.path ?? null) : null;
     },
-    async color({ signal }) {
-      if (options.locked()) return null;
-      const at = await options.askWhere({ point: true, signal });
+    async color({ program, signal }) {
+      const at = await options.questions.ask(program, signal, async () =>
+        options.locked() ? null : ((await options.askWhere({ point: true, signal })) ?? false),
+      );
       if (!at || signal.aborted) return null;
       const taken = await pixels.still({ kind: "area", area: () => at }, { pointer: false });
       const [red, green, blue] = taken?.data ?? [];
@@ -275,17 +301,16 @@ export function createCapture(options: CaptureOptions): Capture {
         ? null
         : [red / 255, green / 255, blue / 255];
     },
-    async share({ app, screens, windows, pointer, signal, ended }) {
+    async share({ program, screens, windows, pointer, again: last, signal, ended }) {
       if (options.locked()) return null;
       const found = offers(screens, windows);
-      const id = await options.ask({
-        title: "Share the Screen",
-        message: `${app} wants to see your screen. What may it see?`,
-        okLabel: "Share",
-        offered: [...found.values()].map((each) => each.offered),
-        signal,
-      });
-      const picked = id === null || signal.aborted ? undefined : found.get(id);
+      const picked =
+        (last === undefined || signal.aborted ? undefined : found.get(last)) ??
+        (await pick(found, program, signal, {
+          title: "Share Your Screen",
+          message: `What do you want to share with ${program.name}?`,
+          okLabel: "Share",
+        }));
       if (!picked) return null;
       const { source, win } = picked;
       const first = await pixels.still(source, { pointer });
@@ -319,9 +344,11 @@ export function createCapture(options: CaptureOptions): Capture {
         }
       }, LOOK_MS);
       const share: Share = {
+        id: picked.offered.id,
         node: cast.node,
         kind: win ? "window" : "screen",
         area,
+        place: () => picked.area(),
         stop() {
           if (over) return;
           over = true;

@@ -77,6 +77,9 @@ function mount(change = true) {
   return {
     call,
     named,
+    open,
+    /** The server stops, with whatever is open. */
+    stop: () => host.close(),
     async list(dir = ROOT) {
       const { status, r } = await named(OP.volumeEnumerate, dir, "");
       expect(status).toBe(0);
@@ -216,6 +219,21 @@ test("a folder is not moved with one in it that is shared to look at only", asyn
   const moved = files.whole?.moveById(folder?.id ?? "", join(papers, "New"));
   expect(await moved?.then(() => "moved", String)).toContain("EACCES");
   expect(existsSync(inner)).toBe(true);
+});
+
+test("what is beside a file that was cut short has both its forks", async () => {
+  const mac = mount();
+  expect(await mac.write("note.txt", "old styles", true)).toBe(0);
+  const { fork } = await mac.open("note.txt", CHANGE, true, ROOT);
+  await mac.call(OP.forkWrite, (w) =>
+    w.u32(fork).u64(0).bytes(new TextEncoder().encode("new styles")),
+  );
+  await mac.stop();
+  const again = mount();
+  expect(await again.read("note (incomplete).txt")).toBe("what the owner wrote");
+  expect(await again.read("note (incomplete).txt", true)).toBe("new styles");
+  expect(await again.read("note.txt")).toBe("what the owner wrote");
+  expect(await again.read("note.txt", true)).toBe("old styles");
 });
 
 test("a save that fails half way leaves what was there", async () => {

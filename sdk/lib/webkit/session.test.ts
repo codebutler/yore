@@ -115,7 +115,7 @@ test("a permission is asked for by the site's name, and Enter and Escape mean no
     expect(await ask()).toEqual([false]);
     answer = (buttons) => buttons[1] ?? null;
     expect(await ask()).toEqual([true]);
-    expect(asked[0]?.message).toBe("meet.test asks to use your camera.");
+    expect(asked[0]?.message).toBe("Allow meet.test to use your camera?");
   } finally {
     release();
   }

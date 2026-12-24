@@ -187,15 +187,6 @@ async function showQuestion(
   const body = new Box().child(new TextLabel(lead, run(name).bold(), tail));
   if (path) body.child(new TextLabel(shownName(path, 1024)).wordBreak("break-word"));
   if (about) body.child(new TextLabel(about));
-  body.child(
-    new TextLabel()
-      .text(
-        transient
-          ? "It has no file yet, so the answer lasts until it ends."
-          : "“Always” and “Never” are remembered — change them later in Security settings.",
-      )
-      .dialogNote(),
-  );
   if (transient)
     return await openDialog({
       mode: "custom",
@@ -203,6 +194,7 @@ async function showQuestion(
       body,
       parent,
       cancel: false,
+      grants: true,
       defaultButton: "none",
       okLabel: "Allow",
       // The program chose the moment, not the user (in-front.ts).
@@ -218,6 +210,7 @@ async function showQuestion(
     body,
     parent,
     cancel: false,
+    grants: true,
     defaultButton: "none",
     okLabel: "Always",
     agree: ["Always", "Once"],
@@ -279,16 +272,20 @@ export const PROGRAM_ACTIONS = {
   },
   network: {
     title: "Change Network Settings",
-    doing: "change your network settings and what this desktop shares",
+    doing: "change your network settings and what you share",
   },
   sync: {
     title: "Pair Folders",
     doing: "sync your folders with other desktops, and read their invites",
   },
   internet: { title: "Use the Network", doing: "use the network" },
+  control: {
+    title: "Use Your Desktop",
+    doing: "use your mouse and keyboard, and see the screen when it asked to",
+  },
   packages: {
     title: "Install Programs",
-    doing: "install and remove packages (large downloads and their data)",
+    doing: "install and remove programs and their data",
   },
   "hidden-files": {
     title: "Open Hidden Files",
@@ -388,6 +385,23 @@ export function emulatedKey(access: EmulatedAccess, digest: string, name: string
   return `${access === "own" ? "program" : "program-files"}:${digest}/${name}`;
 }
 
+/** The saved-decision key for a program that may use the mouse and keyboard
+ *  without a question: the SHA-256 of what it was given to come back with, a
+ *  secret and what it may use and see, and its name then. */
+export function controlKey(digest: string, name: string): string {
+  return `control:${digest}/${name}`;
+}
+
+/** What a saved "never" about a program of the computer's keeps it from, as
+ *  Settings words it. */
+export const ASKING_DOING = "ask to see or use your desktop";
+
+/** The saved-decision key for a program that asks the user too often: the name
+ *  the portal has for it, and what the user calls it. Only "never" is kept. */
+export function askingKey(app: string, name: string): string {
+  return `asking:${app}/${name}`;
+}
+
 /** Who a saved decision is about: an app scripts control, a program acting as
  *  the user, a script that may run, or an emulated program that may. */
 export type SavedDecisionSubject =
@@ -399,6 +413,7 @@ export type SavedDecisionSubject =
       readonly name: string;
     }
   | { readonly kind: "app"; readonly appId: string }
+  | { readonly kind: "asking"; readonly app: string; readonly name: string }
   | {
       readonly kind: "program";
       readonly action: ProgramAction;
@@ -420,6 +435,8 @@ export function decisionSubject(key: string): SavedDecisionSubject {
       digest: emulated[2] ?? "",
       name: emulated[3] ?? "",
     };
+  const asking = /^asking:([^/]+)\/([^]*)$/.exec(key);
+  if (asking) return { kind: "asking", app: asking[1] ?? "", name: asking[2] ?? "" };
   const colon = key.indexOf(":");
   const action = colon > 0 ? key.slice(0, colon) : "";
   if (!isProgramAction(action)) return { kind: "app", appId: key };
@@ -443,6 +460,32 @@ export interface PermissionsWorkerTransport {
 
 let permissionsTransport: PermissionsWorkerTransport | null = null;
 
+/** What the user saved for the program that brings back what has this digest,
+ *  whatever it is called now; null when nothing is. */
+export async function savedControl(digest: string): Promise<SavedPermission | null> {
+  const all = await loadPermissions();
+  return all.find(({ appId }) => appId.startsWith(controlKey(digest, "")))?.value ?? null;
+}
+
+/** Saves that it may, and forgets the digest it had before. */
+export async function allowControl(
+  digest: string,
+  name: string,
+  instead: string | null,
+): Promise<void> {
+  await setPermission(controlKey(digest, name), "always");
+  if (instead === null || instead === digest) return;
+  for (const { appId } of await loadPermissions())
+    if (appId.startsWith(controlKey(instead, ""))) await setPermission(appId, "ask");
+}
+
+/** Whether the user does not want to be asked by this program, whatever it is
+ *  called now. */
+export async function mayNotAsk(app: string): Promise<boolean> {
+  const all = await loadPermissions();
+  return all.some(({ appId, value }) => value === "never" && appId.startsWith(askingKey(app, "")));
+}
+
 /** Install the remote permissions transport for an isolated app worker realm. */
 export function setPermissionsWorkerTransport(next: PermissionsWorkerTransport): () => void {
   permissionsTransport = next;
@@ -465,6 +508,20 @@ export async function loadPermissions(): Promise<Array<{ appId: string; value: S
       const value = map[appId];
       return value === "always" || value === "never" ? [{ appId, value }] : [];
     });
+}
+
+/** Hears that a saved choice may have changed, in Settings for one. (Not in an
+ *  app worker, which owns none.) */
+export function onPermissionsChange(listener: () => void): () => void {
+  let stop = () => {};
+  let over = false;
+  void import("../../identity/internal/keys.ts").then(({ onPrefsChange }) => {
+    if (!over) stop = onPrefsChange(listener);
+  });
+  return () => {
+    over = true;
+    stop();
+  };
 }
 
 /** Saves one app's choice; "ask" forgets the saved one. */

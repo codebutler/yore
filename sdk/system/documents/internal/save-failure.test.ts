@@ -14,8 +14,8 @@ test("a full recovery copy is offered as Save a Copy", () => {
   );
   expect(notice.action).toBe("Save a Copy…");
   expect(notice.text).toContain("not saved");
-  expect(notice.text).toContain("replaced or removed outside Yore");
-  expect(notice.text).toContain("new Plain Text file");
+  expect(notice.text).toContain("replaced or removed");
+  expect(notice.text).toContain("Save a copy to keep them");
 });
 
 test("a lossy recovery export says so, and is never called a copy", () => {
@@ -31,8 +31,20 @@ test("a lossy recovery export says so, and is never called a copy", () => {
     "Web Page",
   );
   expect(notice.action).toBe("Export as Web Page…");
-  expect(notice.text).not.toContain("Save a Copy");
+  expect(notice.text).not.toMatch(/save a copy/i);
   expect(notice.text).toContain("not a Page document");
+});
+
+test("a document whose folder is another by now offers a copy", () => {
+  const notice = saveFailureNotice(
+    "settings",
+    "Text",
+    Object.assign(new Error("EMOVED"), { code: "EMOVED" }),
+    { format: "txt", full: true },
+    "Plain Text",
+  );
+  expect(notice.action).toBe("Save a Copy…");
+  expect(notice.text).toContain("Its folder was replaced.");
 });
 
 test("without a recovery export the notice still says the edits are not saved", () => {
@@ -44,7 +56,7 @@ test("without a recovery export the notice still says the edits are not saved", 
     undefined,
   );
   expect(notice.action).toBeNull();
-  expect(notice.text).toContain("can't be written");
+  expect(notice.text).toContain("read-only");
 });
 
 test("closing a window whose save failed asks first; Cancel keeps it", async () => {

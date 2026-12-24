@@ -12,7 +12,12 @@ import {
 } from "../../../sdk/platform/native/linux/dbus/connection.ts";
 import { raiseWithToken } from "../../../sdk/platform/native/linux/desktop-bus.ts";
 import { makeUserFolders, xdgFolders } from "../../../sdk/platform/native/linux/xdg.ts";
-import { createMadePictures } from "../../../sdk/platform/native/pixels/made-pictures.ts";
+import { linuxWebGLSurfaces } from "../../../sdk/platform/native/linux/webgl-surfaces.ts";
+import {
+  createMadePictures,
+  type MadePictures,
+} from "../../../sdk/platform/native/pixels/made-pictures.ts";
+import { setOutputDamageDebug } from "../../../sdk/platform/renderer/output-damage-debug.ts";
 import { runPackagedAppOn } from "../../../shell/platforms/macos-app/run.ts";
 import type { SingleAppBinding } from "../../../shell/platforms/macos-app/runtime.ts";
 import { linuxAppRoot } from "../../../shell/platforms/linux-app/root.ts";
@@ -27,7 +32,22 @@ export async function runLinuxPackagedApp(
 ) {
   const app = dirname(Bun.main);
   const lib = dirname(process.execPath);
-  const pictures = createMadePictures();
+  const skia = join(lib, "libyore-skia.so");
+  const made = createMadePictures();
+  const pictures: MadePictures = {
+    claim: (take, handOver) => made.claim(take, handOver),
+    over: (rest, adopt) =>
+      made.over(
+        linuxWebGLSurfaces({
+          library: skia,
+          angleDirectory: join(lib, "angle"),
+          tryCard: process.env["YORE_WEBGL_CARD"] === "1",
+          rest,
+          adopt,
+        }),
+        adopt,
+      ),
+  };
   const folders = xdgFolders(process.env, homedir());
   makeUserFolders(folders);
   // One that runs from a file goes by that file's name (yore-launch.c).
@@ -37,13 +57,12 @@ export async function runLinuxPackagedApp(
   // Which of two files of one name it is.
   const running = process.env["YORE_INSTANCE"] ?? name;
   delete process.env["YORE_INSTANCE"];
+  // As the desktop does (desktop.ts): what is drawn in part is checked.
+  if (process.env["YORE_SKIA_OUTPUT_DAMAGE_VERIFY"] === "1") setOutputDamageDebug({ verify: true });
   const told = process.env["YORE_TOLD"] !== undefined;
   delete process.env["YORE_TOLD"];
-  const instance = await openAppInstance(
-    folders.runtime,
-    running,
-    process.argv.slice(2),
-    (token) => {
+  const instance = await openAppInstance(folders.runtime, running, process.argv.slice(2), {
+    raise(token) {
       if (token)
         connectDBus(sessionBusAddress())
           .then(async (bus) => {
@@ -52,11 +71,14 @@ export async function runLinuxPackagedApp(
           })
           .catch(() => {});
     },
-  );
+    onlyRun: told,
+    beside: process.env["YORE_WALLPAPER"] !== undefined,
+  });
+  if (!instance) process.exit(0);
   try {
     await withBunPackagedPlatform(
       {
-        library: join(lib, "libyore-skia.so"),
+        library: skia,
         yoga: join(lib, "libyore-yoga.so"),
         sdl: join(lib, "libSDL3.so.0"),
         soundAs: {

@@ -217,7 +217,7 @@ export function createDocumentHost(options: {
         },
         isDraftPath,
         documentsFolder: () => vfsFolder("documents"),
-        removeDraft: (path, edited) => {
+        removeDraft: (path, _id, edited) => {
           return promiseFrom(() => {
             if (edited) trash(path);
             else remove(path);

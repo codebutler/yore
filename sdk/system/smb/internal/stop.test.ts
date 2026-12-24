@@ -3,7 +3,7 @@
 // (`createNativeVfs`) to prove:
 //   1. A finished SMB2 guest copy commits cleanly to the real VFS.
 //   2. Stopping the server while an SMB2 guest still has an open write handle
-//      aborts the write and removes the placeholder by id (no half-copied file).
+//      stores what it had written, and says that the file may be incomplete.
 //   3. Stopping the server while a commit is already in flight waits for that
 //      commit to finish cleanly without losing or corrupting the file.
 
@@ -61,12 +61,14 @@ async function makeRealVfs(commitDelayMs = 0) {
 }
 
 describe("SMB ordered stop over real SQLite VFS", () => {
-  test("completed guest write commits cleanly; unfinished write is deleted by id on stop", async () => {
+  test("a finished write and one cut off by the stop are both stored; the user hears of the second", async () => {
     const { files, vfs } = await makeRealVfs(0);
+    const notices: string[] = [];
     const host = new ShareHost({
       vfs,
       shares: shareSpecs(["/Shared"], (p) => vfs.isWritablePath(p), "/Home"),
       isShared: () => true,
+      tell: ({ text }) => notices.push(text),
     });
 
     // 1. Completed write commits cleanly to real VFS
@@ -87,7 +89,7 @@ describe("SMB ordered stop over real SQLite VFS", () => {
       "complete payload",
     );
 
-    // 2. Unfinished write (open at server stop) is cleaned up by id
+    // 2. A write cut off by the stop
     const partial = await host.open({
       ownerSession: "sess-1",
       shareName: "Shared",
@@ -102,9 +104,103 @@ describe("SMB ordered stop over real SQLite VFS", () => {
 
     await host.close();
     expect(host.filesBeingWritten).toBe(0);
-    expect(await files.stat("/Home/Shared/Partial.bin")).toBeNull();
-    // Completed file remains intact
-    expect(await files.stat("/Home/Shared/Finished.txt")).not.toBeNull();
+    const stored = async (name: string) => (await files.readBlob(`/Home/Shared/${name}`)).text();
+    expect(await stored("Partial.bin")).toBe("half written");
+    expect(await stored("Finished.txt")).toBe("complete payload");
+    expect(notices).toEqual(["“Partial.bin” may be incomplete."]);
+  });
+
+  test("a document left open: flushed or left alone it is stored, and a lost connection takes nothing", async () => {
+    const { files, vfs } = await makeRealVfs(0);
+    const notices: string[] = [];
+    const host = new ShareHost({
+      vfs: { ...vfs, keepOld: async (id) => (await files.checkpointById(id)) !== null },
+      shares: shareSpecs(["/Shared"], (p) => vfs.isWritablePath(p), "/Home"),
+      isShared: () => true,
+      tell: ({ text }) => notices.push(text),
+      storeTimes: { quietMs: 50 },
+    });
+    const { handleId } = await host.open({
+      ownerSession: "sess-1",
+      shareName: "Shared",
+      relativePath: "Letter.txt",
+      desiredAccess: ACCESS_MASK.GENERIC_WRITE,
+      createDisposition: CREATE_DISP.CREATE,
+      createOptions: CREATE_OPT.NON_DIRECTORY_FILE,
+    });
+    const stored = async () => (await files.readBlob("/Home/Shared/Letter.txt")).text();
+    await host.write(handleId, 0, enc.encode("one"));
+    await host.flush(handleId);
+    expect(await stored()).toBe("one");
+    await host.write(handleId, 3, enc.encode(" two"));
+    for (let i = 0; i < 200 && host.filesBeingWritten; i++)
+      await new Promise((r) => setTimeout(r, 10));
+    expect(await stored()).toBe("one two");
+    // Emptied to be written anew, and then the computer is switched off.
+    await host.setEndOfFile(handleId, 0);
+    await host.closeSessionHandles("sess-1");
+    expect(await stored()).toBe("one two");
+    expect(notices).toEqual([]);
+    await host.close();
+  });
+
+  test("no history: the new contents wait beside the file, unless the user takes them", async () => {
+    const { files, vfs } = await makeRealVfs(0);
+    const notices: string[] = [];
+    const host = new ShareHost({
+      vfs,
+      shares: shareSpecs(["/Shared"], (p) => vfs.isWritablePath(p), "/Home"),
+      isShared: () => true,
+      tell: ({ text }) => notices.push(text),
+    });
+    const open = async (createDisposition: number) =>
+      (
+        await host.open({
+          ownerSession: "sess-1",
+          shareName: "Shared",
+          relativePath: "Letter.txt",
+          desiredAccess: ACCESS_MASK.GENERIC_WRITE,
+          createDisposition,
+          createOptions: CREATE_OPT.NON_DIRECTORY_FILE,
+        })
+      ).handleId;
+    const text = async (path: string) => (await files.readBlob(path)).text();
+    const inShare = async () => (await files.list("/Home/Shared")).map(({ name }) => name ?? "");
+    const beside = "/Home/Shared/Letter (incomplete).txt";
+    const first = await open(CREATE_DISP.CREATE);
+    await host.write(first, 0, enc.encode("old"));
+    await host.closeHandle(first);
+
+    // Two stores go into one file, and the close removes it.
+    let letter = await open(CREATE_DISP.OPEN);
+    await host.write(letter, 0, enc.encode("new"));
+    await host.flush(letter);
+    await host.write(letter, 3, enc.encode("er"));
+    await host.flush(letter);
+    expect(await text("/Home/Shared/Letter.txt")).toBe("old");
+    expect(await text(beside)).toBe("newer");
+    expect(await inShare()).toHaveLength(2);
+    await host.closeHandle(letter);
+    expect(await text("/Home/Shared/Letter.txt")).toBe("newer");
+    expect(await inShare()).toEqual(["Letter.txt"]);
+
+    // Moved away: another one is made. Edited: it stays at the close.
+    letter = await open(CREATE_DISP.OPEN);
+    await host.write(letter, 0, enc.encode("third"));
+    await host.flush(letter);
+    await files.mkdir("/Home/Kept");
+    await files.move(beside, "/Home/Kept/Mine.txt");
+    await host.write(letter, 5, enc.encode("!"));
+    await host.flush(letter);
+    expect(await text(beside)).toBe("third!");
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    await files.write(beside, { type: "file", blob: new Blob(["my own"]), size: 6 });
+    await host.closeHandle(letter);
+    expect(await text("/Home/Shared/Letter.txt")).toBe("third!");
+    expect(await text("/Home/Kept/Mine.txt")).toBe("third");
+    expect(await text(beside)).toBe("my own");
+    expect(notices).toEqual([]);
+    await host.close();
   });
 
   test("server stop waits for an in-flight commit without corrupting it", async () => {

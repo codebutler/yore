@@ -28,13 +28,15 @@ export function saveFailureNotice(
   const code = errorCode(error);
   const why =
     code === "ENOENT"
-      ? "Its file was replaced or removed outside Yore, so they were not written over it."
+      ? "The file was replaced or removed."
       : code === "ECHANGED"
-        ? "Another program changed its file, so they were not written over that. To see the change, close the window without saving and open the file again."
-        : code === "EROFS" || code === "EACCES" || code === "EPERM"
-          ? "Its file can't be written."
-          : "The save failed.";
-  const kept = "The window keeps them until it is closed.";
+        ? "Another program changed the file."
+        : code === "EMOVED"
+          ? "Its folder was replaced."
+          : code === "EROFS" || code === "EACCES" || code === "EPERM"
+            ? "The file is read-only."
+            : "Something went wrong.";
+  const kept = "Closing the window loses them.";
   if (!recovery || !formatLabel)
     return {
       title: appLabel,
@@ -42,8 +44,8 @@ export function saveFailureNotice(
       action: null,
     };
   const how = recovery.full
-    ? `Save a Copy writes them to a new ${formatLabel} file.`
-    : `Export as ${formatLabel} writes them to a new file, but ${recovery.loses}.`;
+    ? "Save a copy to keep them."
+    : `Export to keep them, but ${recovery.loses}.`;
   return {
     title: appLabel,
     text: `Your latest changes to “${name}” are not saved. ${why} ${how} ${kept}`,

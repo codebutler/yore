@@ -110,7 +110,7 @@ export function openPipes(device: FileDevice, library: string): Socket {
     made === -EBUSY
       ? "Another program is using it"
       : made === -EACCES
-        ? "This computer lets no user at it"
+        ? "You are not allowed to use it"
         : "It was unplugged",
   );
 }

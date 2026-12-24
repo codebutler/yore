@@ -1053,10 +1053,14 @@ export class Smb1ServerConnection {
       }
 
       case SMB1_CMD.FLUSH: {
-        const fid =
-          words.length < 2 ? 0 : new DataView(words.buffer, words.byteOffset).getUint16(0, true);
-        const open = this.#opens.get(fid)?.hostHandleId ?? null;
-        if (open !== null) await this.#backend.flush?.(open);
+        if (words.length < 2) throw new SmbStatusError(NTSTATUS.INVALID_PARAMETER, "short flush");
+        const fid = new DataView(words.buffer, words.byteOffset).getUint16(0, true);
+        // [MS-CIFS] 2.2.4.6: FID 0xFFFF is every file the client has open.
+        const opens = fid === 0xffff ? [...this.#opens.values()] : [this.#opens.get(fid)];
+        for (const open of opens) {
+          if (!open) throw new SmbStatusError(NTSTATUS.INVALID_HANDLE, "bad fid");
+          if (open.hostHandleId !== null) await this.#backend.flush(open.hostHandleId);
+        }
         return { status: NTSTATUS.SUCCESS, words: new Uint8Array(0), data: new Uint8Array(0) };
       }
 
@@ -1471,11 +1475,14 @@ export class Smb1ServerConnection {
     const rdv = new DataView(rWords.buffer);
     rWords[0] = SMB1_CMD.NO_ANDX_COMMAND;
     rdv.setUint16(4, fid, true);
-    rdv.setUint16(6, opened.stat.attributes & 0xffff, true);
-    rdv.setUint32(8, Math.floor(opened.stat.modifiedMs / 1000) >>> 0, true);
-    rdv.setUint32(12, opened.stat.size >>> 0, true);
-    rdv.setUint16(16, accessMode, true);
-    rdv.setUint16(18, 0, true); // FileTypeDisk
+    if (dv.getUint16(4, true) & 0x01) {
+      // REQ_ATTRIB: a client that did not ask gets zeros.
+      rdv.setUint16(6, opened.stat.attributes & 0xffff, true);
+      rdv.setUint32(8, Math.floor(opened.stat.modifiedMs / 1000) >>> 0, true);
+      rdv.setUint32(12, opened.stat.size >>> 0, true);
+      rdv.setUint16(16, accessMode, true);
+      rdv.setUint16(18, 0, true); // FileTypeDisk
+    }
     rdv.setUint16(22, opened.createAction === CREATE_ACTION.CREATED ? 2 : 1, true);
     return { status: NTSTATUS.SUCCESS, words: rWords, data: new Uint8Array(0) };
   }

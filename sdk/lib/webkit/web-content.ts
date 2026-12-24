@@ -27,7 +27,8 @@ import { pageCanvas, pageSize, pasteInto, type WebHost } from "./page-canvas.ts"
 const OWN_ORIGIN = "https://document.invalid/";
 
 /** How a sandbox is kept: the policy on what the page loads, and whether the
- *  engine runs its scripts at all. */
+ *  engine runs its scripts at all. A page that may run scripts has an origin of
+ *  its own whatever else was asked for, as in the browser (`sandboxTokens`). */
 export function sandboxPolicy(sandbox: WebViewSandbox | undefined): {
   readonly policy: string;
   readonly noScripts: boolean;
@@ -43,7 +44,6 @@ export function sandboxPolicy(sandbox: WebViewSandbox | undefined): {
     };
   const allowed = [
     ...(sandbox.scripts ? ["allow-scripts"] : []),
-    ...(sandbox.sameOrigin ? ["allow-same-origin"] : []),
     ...(sandbox.forms ? ["allow-forms"] : []),
   ];
   return { policy: ["sandbox", ...allowed].join(" "), noScripts };
@@ -241,7 +241,6 @@ export async function startWebContent(
       });
     },
     postMessage(message) {
-      // As the browser, which posts only to a page of the same origin.
       if (!bridged(current.sandbox)) return;
       on?.page.evaluate(postScript(message), true).catch((error: unknown) => {
         console.error("[webkit] a message was not posted:", error);

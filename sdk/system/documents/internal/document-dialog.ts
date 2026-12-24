@@ -289,7 +289,7 @@ export async function showDocumentDialog(
       recentChoice.set({ kind: "file", path });
     })
     .onItemDoubleClick(() => accept())
-    .empty("No recent documents yet. Documents you open appear here.")
+    .empty("No recent documents")
     .grow()
     .minH(0)
     .scrollY();

@@ -80,6 +80,44 @@ test("of a folder with other things in it only the files there are read", async 
   expect([...taken.keys()].sort()).toEqual(["/Home/Game/game", "/Home/Game/other"]);
 });
 
+test("a link that leads back up is left out, one that leads aside is followed", async () => {
+  const links: Record<string, string> = {
+    "/Home/Game/again": "/Home/Game",
+    "/Home/Game/Levels/up": "/Home/Game",
+    "/Home/Game/Levels/more": "/Home/Game/Extra",
+    "/Home/Game/Extra/back": "/Home/Game/Levels",
+    "/Home/Game/gone": "",
+  };
+  put("/Home/Game/Extra", "", { type: "folder" });
+  put("/Home/Game/Extra/two", "2");
+  for (const [path, linkTarget] of Object.entries(links))
+    put(path, "", { type: "folder", linkTarget });
+  /** Every link on the way followed, as a disk does. */
+  const real = (path: string): string => {
+    const link = Object.keys(links).find((it) => path === it || path.startsWith(`${it}/`));
+    return link ? real(required(links[link]) + path.slice(link.length)) : path;
+  };
+  const taken = await takeFolder(
+    {
+      realPath: (path) => Promise.resolve(real(path) || null),
+      list: (path) => files.list(real(path)),
+      readBlob: (path) => files.readBlob(real(path)),
+    },
+    "/Home/Game",
+  );
+  expect([...taken.keys()].sort()).toEqual([
+    "/Home/Game/Extra",
+    "/Home/Game/Extra/back",
+    "/Home/Game/Extra/back/one",
+    "/Home/Game/Extra/two",
+    "/Home/Game/Levels",
+    "/Home/Game/Levels/more",
+    "/Home/Game/Levels/more/two",
+    "/Home/Game/Levels/one",
+    "/Home/Game/game",
+  ]);
+});
+
 test("a large file is not opened, and the program and the small ones come first", async () => {
   const GB = 1024 ** 3;
   const sizes = { film: 50 * GB, photo: 300, "game.exe": 200, "lib.dll": 100 };

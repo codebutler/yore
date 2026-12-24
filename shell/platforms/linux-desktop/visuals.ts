@@ -23,6 +23,8 @@ interface Run {
 export interface VisualsOptions {
   showAs(pid: number, layer: OwnLayer): () => void;
   obstacles(): readonly DesktopObstacleRect[];
+  /** Whether anybody sees the desktop now. */
+  isSeen(): boolean;
   taken(): readonly Taken[];
   onInput(heard: (sample: RawInputSample) => void): () => void;
 }
@@ -72,6 +74,7 @@ export function createVisual(
       };
       let said = "";
       const look = () => {
+        if (said && !options.isSeen()) return;
         const feed: DesktopFeed = {
           type: "desktop",
           standing: options

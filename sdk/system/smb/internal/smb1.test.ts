@@ -139,6 +139,7 @@ function makeSmb1Backend(): {
     statHandle: (h) => host.statHandle(h),
     queryDirectory: (h, pat, o) => host.queryDirectory(h, pat, o),
     fsSpace: (_s, name) => host.fsSpace(name),
+    flush: (h) => host.flush(h),
     closeHandle: (h, a) => host.closeHandle(h, a),
     closeSession: (k) => host.closeSessionHandles(k),
   };
@@ -408,6 +409,24 @@ describe("SMB1 / CIFS server ([MS-CIFS] & [MS-SMB])", () => {
     expect(await read(0, 0x10000, 1)).toEqual(sent.slice(0, 0x10000));
     // An older client has a timeout in that place.
     expect(await read(0x10000, 1000, 0xffffffff)).toEqual(sent.slice(0x10000, 0x10000 + 1000));
+
+    // Flushed, by its number or as one of all, it is in the user's file.
+    const stored = () => files.get("/Home/Shared/Large.bin")?._bytes;
+    expect(stored()).toEqual(new Uint8Array(0));
+    await ask(SMB1_CMD.FLUSH, Uint8Array.from([fid & 0xff, fid >> 8]));
+    expect(stored()).toEqual(sent);
+    await ask(
+      SMB1_CMD.WRITE_ANDX,
+      wordsOf(28, (words) => {
+        words.setUint16(4, fid, true);
+        words.setUint16(20, 1, true);
+        words.setUint16(22, 32 + 1 + 28 + 2, true);
+      }),
+      Uint8Array.of(99),
+    );
+    sent[0] = 99;
+    await ask(SMB1_CMD.FLUSH, Uint8Array.of(0xff, 0xff));
+    expect(stored()).toEqual(sent);
 
     await ask(SMB1_CMD.CLOSE, Uint8Array.from([fid & 0xff, fid >> 8, 0, 0, 0, 0]));
     expect(files.get("/Home/Shared/Large.bin")?._bytes).toEqual(sent);

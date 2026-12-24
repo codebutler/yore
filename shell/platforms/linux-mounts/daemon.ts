@@ -37,11 +37,13 @@ import { YoreError } from "../../../sdk/std/errors.ts";
 import type { Pipes } from "./mtp-client.ts";
 import { openMtpDevice } from "./mtp.ts";
 import type { ServerAddress } from "../../../sdk/platform/file-servers.ts";
+import { nameToUser } from "../../../sdk/platform/real-files.ts";
 import type { XdgFolders } from "../../../sdk/platform/native/linux/xdg.ts";
 import { serversFolder } from "../linux-app/folders.ts";
 import { busNotices } from "../linux-app/notices.ts";
 import { keyringPasswords } from "./passwords.ts";
 import { createServers, type Login, type Protocol, type RemoteFolder } from "./servers.ts";
+import type { SayAside } from "./replace.ts";
 import { openSftpFolder, sftpFolders, type SftpServer } from "./sftp.ts";
 import { openSmbShare, smbShares, type ConnectTcp } from "./smb.ts";
 import { copyInto, keepLeft, leftIn, type KeepUnsent } from "./staged.ts";
@@ -76,11 +78,11 @@ const findName =
     }
   };
 
-const smb = (find: FindName): Protocol => {
+const smb = (sayAside: SayAside, find: FindName): Protocol => {
   const tcp: ConnectTcp = async (host, port) => connectTcp((await find(host)) ?? host, port);
   return {
     open: ({ host, port, folder }, login) =>
-      openSmbShare({ host: hostOf(host), port, login }, folder, tcp),
+      openSmbShare({ host: hostOf(host), port, login }, folder, tcp, sayAside),
     folders: ({ host, port }, login) => smbShares({ host: hostOf(host), port, login }, tcp),
   };
 };
@@ -105,7 +107,7 @@ const sftp = (asks: string, find: FindName): Protocol => {
 };
 
 /** `scratch`: where a file that is written to is until it is sent. */
-const web = (scratch: string, unsent: KeepUnsent, find: FindName): Protocol => {
+const web = (scratch: string, unsent: KeepUnsent, sayAside: SayAside, find: FindName): Protocol => {
   const server = ({ kind, host, port }: ServerAddress, login: Login): WebServer => ({
     secure: kind === "davs",
     host: hostOf(host),
@@ -116,7 +118,7 @@ const web = (scratch: string, unsent: KeepUnsent, find: FindName): Protocol => {
   return {
     hasTop: true,
     open: (address, login) =>
-      openWebFolder(server(address, login), address.folder, scratch, unsent),
+      openWebFolder(server(address, login), address.folder, scratch, unsent, sayAside),
     folders: (address, login) => webFolders(server(address, login)),
   };
 };
@@ -147,7 +149,13 @@ function pipesOf(socket: Socket): Pipes {
 }
 
 /** The phones and cameras that are plugged in; `gone` when one is no more. */
-function pluggedDevices(library: string, scratch: string, unsent: KeepUnsent, gone: () => void) {
+function pluggedDevices(
+  library: string,
+  scratch: string,
+  unsent: KeepUnsent,
+  sayAside: SayAside,
+  gone: () => void,
+) {
   let devices: readonly FileDevice[] = [];
   const watches = new Map<string, FSWatcher>();
   const forget = (node: string) => {
@@ -178,7 +186,7 @@ function pluggedDevices(library: string, scratch: string, unsent: KeepUnsent, go
     open(id: string): RemoteFolder {
       const device = devices.find((each) => each.id === id);
       if (!device) throw new YoreError("It was unplugged", "ENODEV");
-      return openMtpDevice(() => pipesOf(openPipes(device, library)), scratch, unsent);
+      return openMtpDevice(() => pipesOf(openPipes(device, library)), scratch, unsent, sayAside);
     },
     dispose() {
       for (const node of watches.keys()) forget(node);
@@ -240,19 +248,28 @@ export async function runMounts(options: {
   let systemBus: Promise<DBusConnection> | null = null;
   const find = findName(() => (systemBus ??= connectDBus(systemBusAddress())));
   const notices = busNotices(() => Promise.resolve(bus), { id: "filer", name: "File servers" });
+  const called = (path: string) => nameToUser(basename(path));
   /** A hidden name would hide it from the user, too. */
   const keep = (path: string, name: string) =>
-    copyInto(folders.user.downloads, basename(path).replace(/^\.+/, "") || "File", name);
+    copyInto(folders.user.downloads, called(path).replace(/^\.+/, "") || "File", name);
   /** Puts it into Downloads, and tells the user where it is either way. */
-  const keepAndTell = async (path: string, name: string, title: string, what: string) => {
+  const keepAndTell = async (path: string, name: string, title: string, isWhole: boolean) => {
+    const doubt = isWhole ? "" : " It may be incomplete.";
     try {
-      notices.show(`${what} is kept as ${await keep(path, name)}.`, { title, timeout: 0 });
+      const kept = await keep(path, name);
+      notices.show(
+        `A copy is in ${basename(folders.user.downloads)}, as “${basename(kept)}”.${doubt}`,
+        {
+          title,
+          timeout: 0,
+        },
+      );
     } catch (why) {
       const said = why instanceof Error ? why.message : String(why);
-      notices.show(
-        `${what} could not be put into Downloads (${said}). It is kept as ${name}, and Yore tries again when it starts the next time.`,
-        { title, timeout: 0 },
-      );
+      notices.show(`A copy is in ${name}.${doubt} Couldn’t move it to Downloads: ${said}`, {
+        title,
+        timeout: 0,
+      });
       throw why;
     }
   };
@@ -260,18 +277,24 @@ export async function runMounts(options: {
     console.warn("[yore-mounts] a file was not taken:", path, String(error));
     // Nobody would see the notice. The next start keeps it, and says so.
     if (ended.aborted) throw new Error("the session is over");
-    await keepAndTell(path, name, `“${basename(path)}” could not be put where it was to go`, "It");
+    await keepAndTell(path, name, `Couldn’t save “${called(path)}”`, true);
   };
-  const devices = pluggedDevices(options.usb, scratch, unsent, () => {
+  const sayAside: SayAside = (path, aside) => {
+    notices.show(`The earlier file is now called “${called(aside)}”.`, {
+      title: `“${called(path)}” was renamed`,
+      timeout: 0,
+    });
+  };
+  const devices = pluggedDevices(options.usb, scratch, unsent, sayAside, () => {
     void servers.lookForDevices().catch(() => {});
   });
   const servers = createServers({
     devices,
     protocols: {
-      smb: smb(find),
+      smb: smb(sayAside, find),
       sftp: sftp(folder, find),
-      davs: web(scratch, unsent, find),
-      dav: web(scratch, unsent, find),
+      davs: web(scratch, unsent, sayAside, find),
+      dav: web(scratch, unsent, sayAside, find),
     },
     passwords: keyringPasswords(() => Promise.resolve((secrets ??= openSecretService(bus)))),
     folder,
@@ -282,7 +305,11 @@ export async function runMounts(options: {
       } catch (error) {
         // Nobody can read it. It is begun anew, and this one kept beside it.
         console.warn(`[yore-mounts] ${file} is damaged:`, String(error));
-        renameSync(file, `${file}.damaged`);
+        try {
+          renameSync(file, `${file}.damaged`);
+        } catch (moving) {
+          console.warn(`[yore-mounts] ${file} stays where it is:`, String(moving));
+        }
         return [];
       }
     },
@@ -321,12 +348,7 @@ export async function runMounts(options: {
       void counted(
         whenOnBus(bus, "org.freedesktop.Notifications", DESKTOP_MS).then(() =>
           keepLeft(scratch, left, (path, name) =>
-            keepAndTell(
-              path,
-              name,
-              `“${basename(path)}” was not sent to its server`,
-              "Yore or the computer stopped before it was. What there was of it",
-            ),
+            keepAndTell(path, name, `Couldn’t save “${called(path)}”`, false),
           ),
         ),
       ).catch((error: unknown) => {

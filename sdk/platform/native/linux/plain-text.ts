@@ -6,6 +6,8 @@ export function plainText(value: string, most: number): string {
     value
       // Enough to be cut below, however much was sent.
       .slice(0, most * 8)
+      // Half a character, which the cut may have left.
+      .replace(/\p{Cs}/gu, "")
       // The joiners are letters' own in some scripts.
       .replace(/(?![\u200c\u200d])\p{Cf}/gu, "")
       .replace(/[\p{Cc}\s\u2800]+/gu, " ")

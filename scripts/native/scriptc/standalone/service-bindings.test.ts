@@ -9,6 +9,7 @@ import { join } from "node:path";
 import { inspectImportGraph } from "../../../renderer/import-graph.mjs";
 import { mainEntrySource, writeAppPackage } from "./build-app.ts";
 import { repository } from "./build.ts";
+import { packagedWorkers } from "./module-workers.ts";
 import {
   loadBindings,
   packageRows,
@@ -61,6 +62,14 @@ test("an app with files keeps their versions, and cuts large ones up in a worker
   expect(
     named(await reachedBindings("apps/settings-security/manifest.ts", SERVICE_BINDINGS)),
   ).toContain("file-versions.ts");
+  // On Linux it lists what the portal remembers too, which no other app needs.
+  const linux = packageRows(SERVICE_BINDINGS, { kind: "manifest", bun: true, linux: true });
+  expect(named(await reachedBindings("apps/settings-security/manifest.ts", linux))).toContain(
+    "portal-permissions.ts",
+  );
+  expect(named(await reachedBindings("apps/text/manifest.ts", linux))).not.toContain(
+    "portal-permissions.ts",
+  );
   const scriptc = packageRows(SERVICE_BINDINGS, { kind: "manifest", bun: false });
   expect(named(await reachedBindings("apps/text/manifest.ts", scriptc))).not.toContain(
     "file-versions.ts",
@@ -83,6 +92,20 @@ test("an app that shows films is given what plays them, on Linux", async () => {
     expect(chirp).toContain(binding);
   const mac = packageRows(SERVICE_BINDINGS, { kind: "manifest", bun: true });
   expect(named(await reachedBindings("apps/chirp/manifest.ts", mac))).not.toContain("video.ts");
+});
+
+test("an app that shows a solid is given the worker that draws it, on Linux", async () => {
+  // Viewer shows models itself; a Wrench program reaches MeshView through its adapter.
+  const viewer = ["apps/viewer/manifest.ts"];
+  const program = ["sdk/wren/generated/gui/mesh/host.ts"];
+  const rows = (kind: "manifest" | "wap", linux: boolean) =>
+    packageRows(SERVICE_BINDINGS, { kind, bun: true, linux });
+  expect(named(await reachedBindings(viewer, rows("manifest", true)))).toContain("mesh.ts");
+  expect(named(await reachedBindings(program, rows("wap", true)))).toContain("mesh.ts");
+  expect(named(await reachedBindings(viewer, rows("manifest", false)))).not.toContain("mesh.ts");
+  const { programs } = packagedWorkers(["shell/platforms/linux-app/services/mesh.ts"]);
+  // Beside the renderer's own, which whatever starts a worker carries.
+  expect(programs).toContain("sdk/platform/renderer/mesh-worker.ts");
 });
 
 test("an app that speaks is given speech", async () => {
@@ -157,12 +180,19 @@ test("the emitted main.ts imports just the bindings the app reaches", async () =
       .sort((a, b) => a.localeCompare(b));
   const folder = mkdtempSync(join(tmpdir(), "yore-entry-bindings-"));
   try {
-    const entry = async (id: string, bun: boolean) => {
+    const written = async (id: string) => {
       mkdirSync(join(folder, id), { recursive: true });
-      return imports(
-        await mainEntrySource(await writeAppPackage(id, join(folder, id, "package.ts")), { bun }),
-      );
+      return writeAppPackage(id, join(folder, id, "package.ts"));
     };
+    // Both builds make their main.ts from the one package.
+    const packages = {
+      glyphs: await written("glyphs"),
+      text: await written("text"),
+      calc: await written("calc"),
+      viewer: await written("viewer"),
+    };
+    const entry = async (id: keyof typeof packages, bun: boolean) =>
+      imports(await mainEntrySource(packages[id], { bun }));
     for (const bun of [false, true]) {
       const glyphs = await entry("glyphs", bun);
       expect(glyphs).toContain("clipboard.ts");

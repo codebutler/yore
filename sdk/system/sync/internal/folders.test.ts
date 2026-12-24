@@ -19,7 +19,7 @@ test("a share's folder is kept as one plain path", () => {
 
 test("a folder that holds every program's data is never synced, however it is spelled", () => {
   for (const path of ["/", "/Home", "//Home/", "/Home/Library", "/Home//Library/"])
-    expect(() => syncRoot(path), path).toThrow("holds every program's data and can't be synced");
+    expect(() => syncRoot(path), path).toThrow("holds the data of your apps and can’t be synced");
 });
 
 test("the folder with every share's keys is never synced", () => {

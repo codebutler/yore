@@ -576,6 +576,34 @@ test("word and line pointer selections extend by their original unit in both dir
   session.dispose();
 });
 
+test("a right press moves the caret there, unless it is inside the selection", () => {
+  const { session, apply } = driver("one two three");
+  const press = (offset: number) =>
+    apply({ type: "pointer", phase: "context", offset, extend: false, add: false }).selections;
+  const select = (anchor: number, focus: number) =>
+    apply({ type: "select-ranges", ranges: [{ anchor, focus }], primary: 0 });
+  expect(press(5)).toEqual([{ anchor: 5, focus: 5 }]);
+  select(7, 4);
+  for (const inside of [4, 5, 7]) expect(press(inside)).toEqual([{ anchor: 7, focus: 4 }]);
+  expect(press(9)).toEqual([{ anchor: 9, focus: 9 }]);
+  // It starts no drag.
+  expect(
+    apply({ type: "pointer", phase: "move", offset: 2, extend: false, add: false }).handled,
+  ).toBe(false);
+  // Several carets become the one that was pressed.
+  apply({
+    type: "select-ranges",
+    ranges: [
+      { anchor: 0, focus: 0 },
+      { anchor: 4, focus: 7 },
+    ],
+    primary: 0,
+  });
+  expect(press(5)).toHaveLength(2);
+  expect(press(0)).toEqual([{ anchor: 0, focus: 0 }]);
+  session.dispose();
+});
+
 test("host reconciliation applies input constraints and maps directional selections atomically", () => {
   const session = new TextEditingSession("abXYcd");
   const constraints = { singleLine: true, maxLength: 8 };

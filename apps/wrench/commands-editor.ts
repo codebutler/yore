@@ -654,12 +654,10 @@ export function buildCommandsEditor(
       .onRun(add),
     "add-submenu": new Command("commands.add-submenu", "Add Submenu Command")
       .icon("section-plus")
-      .tooltip("Add Submenu Command (inside the selected command)")
       .bindEnabled(isCommand)
       .onRun(addSubmenu),
     delete: new Command("commands.delete", "Delete")
       .icon("trash")
-      .tooltip("Delete (a command, or a reference in a list)")
       .bindEnabled(
         computed(() => {
           const kind = current.get()?.kind;
@@ -683,21 +681,18 @@ export function buildCommandsEditor(
       }),
     outdent: new Command("commands.outdent", "Outdent")
       .icon("arrow-left")
-      .tooltip("Outdent (out of its submenu)")
       .bindEnabled(computed(() => canStep("outdent")))
       .onRun(() => {
         step("outdent");
       }),
     indent: new Command("commands.indent", "Indent")
       .icon("arrow-right")
-      .tooltip("Indent (into the submenu above)")
       .bindEnabled(computed(() => canStep("indent")))
       .onRun(() => {
         step("indent");
       }),
     "view-code": new Command("commands.view-code", "View Code")
       .icon("script")
-      .tooltip("View Code (the command's Run handler)")
       .bindEnabled(isCommand)
       .onRun(() => {
         const at = currentCommand.get();
@@ -705,7 +700,6 @@ export function buildCommandsEditor(
       }),
     "add-separator": new Command("commands.add-separator", "Add Separator")
       .icon("minus")
-      .tooltip("Add Separator (to the selected list)")
       .bindEnabled(inList)
       .onRun(addSeparator),
     "add-popup": new Command("commands.add-popup", "Add Popup")

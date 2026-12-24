@@ -340,7 +340,7 @@ export interface ProjectStore {
   remoteComing(): undefined;
 }
 
-const READ_ONLY = "This copy is read only until the host is back.";
+const READ_ONLY = "This copy is read-only until the host is back.";
 
 /** A project store's options: its forms' stores', and its file. */
 export interface ProjectStoreOptions extends WrenchStoreOptions {

@@ -6,8 +6,9 @@
 //
 // It holds: the frame Yore draws around another program's window is, pixel for
 // pixel, the one its own apps draw; an app that dies takes nothing with it; what
-// is typed is in the real file; and no frame that drew only a part of the
-// screen differs from one that draws all of it.
+// is typed is in the real file, and in no other when a link gets its folder's
+// name; and no frame that drew only a part of the screen differs from one that
+// draws all of it.
 import { type ChildProcess, spawn, spawnSync } from "node:child_process";
 import {
   chmodSync,
@@ -15,11 +16,17 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { bunSqliteFileHost } from "../../sdk/system/files/internal/backends/bun-sqlite-host.ts";
+import { pageLines, RICH_TEXT_TREE_HEADER } from "../../sdk/platform/page-text.ts";
+import { programDigest } from "../../sdk/system/scripting/internal/script-run.ts";
+import { openSharedYoreStore } from "../../shell/platforms/macos-app/shared-store.ts";
 import { createNativeStorage } from "../native/storage.ts";
 
 const SIZE = { width: 1280, height: 800 };
@@ -242,8 +249,93 @@ function skipWelcome(): void {
   storage.dispose();
 }
 
+const LETTERS = join(import.meta.dir, "letters.wap");
+
+/** Notes the app as one made here: it starts with no question. */
+async function madeHere(app: string): Promise<void> {
+  const hash = await programDigest(readFileSync(app, "utf8"));
+  const store = openSharedYoreStore(
+    join(home, ".local/share/yore/apps"),
+    bunSqliteFileHost,
+    join(home, ".config/yore"),
+  );
+  store.preferences.local.set("yore.scripts.written", JSON.stringify([["check", hash]]));
+  store.dispose();
+}
+
+/** Exchanges what `$A` and `$B` name every 2 ms for `$SECONDS`, and leaves each
+ *  where it was. */
+const EXCHANGE = `
+  import { dlopen } from "bun:ffi";
+  const { symbols } = dlopen("libc.so.6", {
+    renameat2: { args: ["i32", "cstring", "i32", "cstring", "u32"], returns: "i32" },
+  });
+  const [a, b] = [process.env.A, process.env.B].map((path) => Buffer.from(path + "\\0"));
+  const end = performance.now() + Number(process.env.SECONDS) * 1000;
+  let turns = 0;
+  for (; performance.now() < end || turns % 2; turns++) {
+    if (symbols.renameat2(-100, a, -100, b, 2) !== 0) throw new Error("renameat2 failed");
+    Bun.sleepSync(2);
+  }
+  console.log(turns + " exchanges");`;
+
+/** What a document says: of Page's own form, the words in it. */
+function words(document: string): string {
+  const saved = readFileSync(document, "utf8");
+  return saved.startsWith(RICH_TEXT_TREE_HEADER) ? pageLines(saved, 100).join(" ") : saved;
+}
+
+const type = (text: string) => spawnSync("wtype", ["-d", "20", text], { env });
+
+/** Types into a document while its folder and a link beside it, which leads to
+ *  another folder with a file of its name, change names all the time. */
+async function exchanged(
+  app: string,
+  name: string,
+  content: string,
+  command: string,
+  ...given: string[]
+): Promise<void> {
+  const [folder, link] = [join(home, "exchange", app), join(home, "exchange", `${app}-link`)];
+  const elsewhere = join(home, ".config", `${app}-check`);
+  mkdirSync(folder, { recursive: true });
+  mkdirSync(elsewhere, { recursive: true });
+  const document = join(folder, name);
+  writeFileSync(document, content);
+  writeFileSync(join(elsewhere, name), "KEEP");
+  symlinkSync(elsewhere, link);
+  const child = start(app, command, ...given, document);
+  await sleep(9000);
+  type("before ");
+  await until(`${app} to save`, () => words(document).includes("before"), 20);
+  const between = [`A=${folder}`, `B=${link}`, "SECONDS=25"];
+  const exchange = start(`${app}-exchange`, "env", ...between, process.execPath, "-e", EXCHANGE);
+  for (let word = 1; alive(exchange); word++) {
+    type(`w${String(word)} `);
+    await sleep(1700);
+  }
+  running.delete(`${app}-exchange`);
+  type("after");
+  await sleep(4000);
+  keep(`6-${app}`);
+  const kept = readFileSync(join(elsewhere, name), "utf8");
+  const saved = words(document);
+  hold(
+    `${app}: nothing is saved where a link in its folder's place leads`,
+    exchange.exitCode === 0 && kept === "KEEP" && readdirSync(elsewhere).length === 1,
+    `${said(`${app}-exchange`).trim()}; ${JSON.stringify(kept)}`,
+  );
+  hold(
+    `${app}: the document has what was typed`,
+    alive(child) && /before w1 .*after/.test(saved),
+    JSON.stringify(saved),
+  );
+  await stop(app, "SIGKILL");
+}
+
 async function check(): Promise<void> {
   skipWelcome();
+  await madeHere(LETTERS);
   const bus = start(
     "bus",
     "dbus-daemon",
@@ -372,8 +464,13 @@ async function check(): Promise<void> {
   );
   hold("Text still runs", alive(text));
 
-  // --- damage ---
+  // --- a document's folder ---
   await stop("text", "SIGKILL");
+  await exchanged("text", "settings", "", "yore-text");
+  await exchanged("page", "settings", "<p></p>", "yore-page");
+  await exchanged("letters", "settings.letter", "", "yore-wap", LETTERS);
+
+  // --- damage ---
   await finish();
   hold(
     "no frame that drew a part of the screen differs from a whole one",

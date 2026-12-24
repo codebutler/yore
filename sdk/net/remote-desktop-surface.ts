@@ -42,6 +42,9 @@ import { remoteKeyChord } from "./remote-desktop/internal/key-chord.ts";
 const LEAVE_CHORD = "ctrl+alt+home";
 const leaveChord = parseChord(LEAVE_CHORD);
 
+/** A key pressed this soon after the host's question came up was not meant for it. */
+const NOTICE_DELAY = 1000;
+
 type ScreenKey = Omit<KeyStrokeSample, "inLocalControl">;
 
 /**
@@ -61,6 +64,8 @@ export class RemoteDesktopSurface extends Widget {
   readonly #waitingText = new Text("").textAlign("center").maxW(320);
   readonly #waitingCancel = new Button("Cancel").hidden();
   #waits: HostWaits | null = null;
+  /** When the question that may be cancelled came up here. */
+  #waitsSince = 0;
   readonly #promptLifetime = new AbortController();
   readonly #heldPointers = new Map<number, { id: number; last: { x: number; y: number } }>();
   readonly #statusHandlers = new Set<(text: string) => void>();
@@ -74,7 +79,7 @@ export class RemoteDesktopSurface extends Widget {
   #pendingRequest: AbortController | null = null;
   #frame: RemoteFrame | null = null;
   #hostCaps: HostCaps | null = null;
-  #status = "Waiting for this desktop to advertise on YoreNet…";
+  #status = "Waiting for this desktop…";
   #connecting = false;
   #control = false;
   /** Control was asked for, and is not answered yet. */
@@ -124,10 +129,7 @@ export class RemoteDesktopSurface extends Widget {
       .child(this.#waitingCancel)
       .hidden();
     this.#waitingCancel.onClick(() => {
-      const question = this.#waits?.question;
-      if (!question || !this.#connection?.dismiss(question)) return;
-      // Whoever sits there may have answered it meanwhile.
-      this.#waitingCancel.enabled(false);
+      this.#cancelQuestion();
     });
     this.fill()
       .flexCol()
@@ -360,7 +362,15 @@ export class RemoteDesktopSurface extends Widget {
       });
   }
 
+  #cancelQuestion(): void {
+    const question = this.#waits?.question;
+    if (!question || !this.#control || !this.#connection?.dismiss(question)) return;
+    // Whoever sits there may have answered it meanwhile.
+    this.#waitingCancel.enabled(false);
+  }
+
   #showWaits(waits: HostWaits): void {
+    if (waits.question !== (this.#waits?.question ?? null)) this.#waitsSince = performance.now();
     this.#waits = waits.waits ? waits : null;
     this.#waiting.hidden(!waits.waits);
     // A desktop drawn by a compositor puts a canvas above what lies over it.
@@ -369,11 +379,11 @@ export class RemoteDesktopSurface extends Widget {
     const password = waits.question !== null;
     this.#waitingText.text(
       waits.refused
-        ? "Somebody is using that computer: the question is theirs to answer."
+        ? "Waiting for whoever is using that computer."
         : password
-          ? "This computer is asking for a password. It can only be typed there."
+          ? "Type the password on that computer."
           : this.#asking
-            ? "Whoever is there is asked whether you may use this computer."
+            ? "Waiting for permission on that computer."
             : "This computer shows its user something private.",
     );
     this.#waitingCancel.enabled(true).hidden(!password || !this.#control);
@@ -430,10 +440,14 @@ export class RemoteDesktopSurface extends Widget {
     if (has === (this.#returnKeyboard !== null)) return;
     if (has) {
       this.#returnKeyboard =
-        this.environment?.services.keyboard.push("remote-desktop", (event) => {
-          this.#key(event);
-          return true;
-        }) ?? (() => {});
+        this.environment?.services.keyboard.push(
+          "remote-desktop",
+          (event) => {
+            this.#key(event);
+            return true;
+          },
+          { keepsText: true },
+        ) ?? (() => {});
     } else {
       const back = this.#returnKeyboard;
       this.#returnKeyboard = null;
@@ -467,6 +481,12 @@ export class RemoteDesktopSurface extends Widget {
         // Where the browser holds the pointer it takes this Escape itself.
         if (event.key === "Escape" && this.#pointerLocked) {
           this.#unlockPointer();
+          return;
+        }
+        // The notice's own, unless it was meant for what the notice covered.
+        if (event.key === "Escape" && this.#waits) {
+          if (!event.repeat && performance.now() - this.#waitsSince >= NOTICE_DELAY)
+            this.#cancelQuestion();
           return;
         }
       }

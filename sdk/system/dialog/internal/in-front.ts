@@ -3,6 +3,8 @@
 // meant for the window below it, so its agreeing buttons wait for this.
 
 import type { Window } from "../../../gui/toolkit.ts";
+import { isOnScreen, onScreenChange } from "../../../platform/lifecycle.ts";
+import { screenLockHost } from "../../../platform/screen-lock.ts";
 import { after, type Timer } from "../../../std/timers.ts";
 import { on } from "../../bus.ts";
 import { isPageHidden, onVisibilityChange } from "../../host-lifecycle.ts";
@@ -49,9 +51,10 @@ function settle(): void {
 
 /**
  * Calls `changed(true)` once `win` has been on the screen and in front for
- * READ_MS, and `changed(false)` as soon as it no longer is; it starts over each
- * time it comes back. Ends with the window. `floats`: it belongs to no window,
- * and is in front without being the active one.
+ * READ_MS (a locked screen shows none, nor one that is off or has no picture
+ * yet), and `changed(false)` as soon as it no longer is; it starts over each time
+ * it comes back. Ends with the window. `floats`: it belongs to no window, and is
+ * in front without being the active one.
  */
 export function whenReadable(
   win: Window,
@@ -59,11 +62,12 @@ export function whenReadable(
   changed: (readable: boolean) => void,
 ): void {
   let timer: Timer | null = null;
+  const lock = screenLockHost();
   const question: Question = {
     win,
     floats,
     look() {
-      const shown = front === question && !isPageHidden();
+      const shown = front === question && !isPageHidden() && isOnScreen() && !lock?.locked?.();
       if (shown === (timer !== null)) return;
       timer?.cancel();
       timer = null;
@@ -81,6 +85,15 @@ export function whenReadable(
       question.look();
     }),
   );
+  win.own(
+    onScreenChange(() => {
+      question.look();
+    }),
+  );
+  const unfollow = lock?.onLockedChange?.(() => {
+    question.look();
+  });
+  if (unfollow) win.own(unfollow);
   // A screen modal came or went. A handler of its own: the bus keeps each
   // function once, so the first question to close would take a shared one along.
   win.own(

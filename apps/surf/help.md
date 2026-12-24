@@ -79,3 +79,22 @@ follow your theme and accent.
 
 Surf exposes navigation verbs (`open`, `back`, `forward`, `reload`,
 `currentUrl`) — see the [Scripting Reference](help://scripting-ref).
+
+## Web pages can't be shown safely (Linux)
+
+Surf keeps each web page in a sandbox: a page that breaks out of its program
+still cannot reach your files. The system has to allow programs to make one
+(*unprivileged user namespaces*). Where it does not, Surf shows no pages.
+
+An administrator can allow it in Terminal. Which line helps depends on the
+system; one that says "No such file or directory" is not for yours:
+
+```sh
+sudo sysctl kernel.unprivileged_userns_clone=1
+sudo sysctl kernel.apparmor_restrict_unprivileged_userns=0
+sudo sysctl user.max_user_namespaces=15000
+```
+
+It lasts until the computer restarts. To keep it, put the same line, without
+`sudo sysctl`, into a file in `/etc/sysctl.d/`. Every program can then make
+sandboxes, which some administrators do not want.

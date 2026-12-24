@@ -84,7 +84,10 @@ export function createComputer(options: ComputerOptions): Computer {
     },
     async sleepNow() {
       const [against] = await blockers("sleep");
-      if (against) throw new Error([against.who, against.why].filter(Boolean).join(": "));
+      if (against)
+        throw new Error(
+          `${against.who || "A program"} is keeping the computer awake${against.why ? `: “${against.why}”` : "."}`,
+        );
       await actOnComputer(await options.bus(), "sleep", { alone: true });
     },
     async doze() {
@@ -96,9 +99,9 @@ export function createComputer(options: ComputerOptions): Computer {
 }
 
 const FAILED: Readonly<Record<ComputerAction, string>> = {
-  shutdown: "The computer was not shut down.",
-  reboot: "The computer was not restarted.",
-  sleep: "The computer does not sleep.",
+  shutdown: "Couldn't shut down.",
+  reboot: "Couldn't restart.",
+  sleep: "Couldn't go to sleep.",
 };
 
 /** The computer as the Start menu and the Log Off panel have it. `tell` says

@@ -10,6 +10,58 @@ title's palette to see them.
 To give a file another name, select it and press **F2**, or right-click it and
 choose **Rename**. With no file selected, F2 opens Run.
 
+## Find
+
+**Find** (the magnifier in the toolbar) looks for a name in the folder that is
+open, and in every folder in it.
+
+On a computer of your own it can **look inside files, too**: tick the box, and it
+finds texts, documents and PDFs in your own folder by the words in them. The first
+time, Yore reads them all, which takes a while. It waits while the computer runs
+on its battery or is busy, and Find says how many files are still to read. All the
+words you type must be in a file; the beginning of a word is enough.
+
+Hidden folders, the Library, very large files and files that keep keys and
+passwords are never read. The list of words stays on this computer. **Settings ▸
+Security ▸ File History** switches it off, which deletes the list.
+
+## File servers, phones and cameras
+
+On a computer of your own, **Connect to File Server…** (in the title's palette)
+makes a folder of another computer one of yours, for every program. It lists the
+servers it finds on the network, or takes an address:
+
+| Address                        | What it is                                  |
+| ------------------------------ | ------------------------------------------- |
+| `nas`, `smb://nas/photos`      | Windows, a NAS, or Samba                    |
+| `sftp://ada@nas/home/ada`      | Any computer you can reach with SSH         |
+| `https://cloud.example/files`  | A web folder (WebDAV), such as Nextcloud    |
+
+The first time you are on a server over SSH, Yore shows its key: compare it with
+what the person who looks after the server says. Yore sends no password to a web
+folder whose address begins with `http`, because others could read it on the way.
+A password is kept only if you tick **Keep the password in Secrets**.
+
+If Yore says that the key of a server you know has changed, somebody may have
+put another computer in its place, or the server was set up again. Ask whoever
+looks after it. When the change is right, take the old key away in Terminal, and
+connect again:
+
+```sh
+ssh-keygen -R the-servers-address
+```
+
+A server on a port of its own is `"[the-servers-address]:2222"` there, with its
+port.
+
+A phone or a camera on a USB cable stands in Places while it is plugged in. Unlock
+a phone first; an Android phone also asks what the cable is for: choose **File
+transfer**. You can copy files off it and on to it. What was on it already is not
+changed or deleted from here.
+
+If a server or a phone does not take a file you saved there, Yore keeps the file
+in your Downloads and says so.
+
 ## Neighbors
 
 **Neighbors** lists the computers you can reach: YoreNet peers, and file

@@ -71,15 +71,17 @@ export function relate(ours: SyncEntry, remote: SyncEntry, hadOurs: boolean): Re
   if (own === theirs) return "same";
   const covers = replaced(remote).includes(own);
   const covered = replaced(ours).includes(theirs);
+  // A Yore that does not count may have gone back to an earlier text, or have
+  // deleted again what was taken back.
+  const later = remote.rev === undefined && hadOurs && remote.mtime > ours.mtime;
   if (covers && covered) {
+    if (later) return "newer";
     // Each was in the other's place once: the later one, and where neither is
     // later they went apart, or both would wait for the other for good.
     if (remote.rev === ours.rev) return "apart";
     return (remote.rev ?? 0) > (ours.rev ?? 0) ? "newer" : "older";
   }
   if (covers) return "newer";
-  // A Yore that does not count may have gone back to an earlier text.
-  const later = remote.rev === undefined && hadOurs && remote.mtime > ours.mtime;
   if (covered) return later ? "newer" : "older";
   if (remote.rev !== undefined || remote.deleted || ours.deleted) return "apart";
   return hadOurs ? "newer" : "apart";

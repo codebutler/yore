@@ -7,13 +7,19 @@ import { join } from "node:path";
 import { isNear } from "./near-files.ts";
 
 /** The scope unit a program runs in (systemd's desktop environment names:
- *  `app-<launcher>-<id>-<random>.scope`). */
-export function scopeName(id: string, random: string): string {
+ *  `app-<launcher>-<id>-<random>.scope`). The desktop is `yore`. An app that
+ *  starts a program for one of its own menu entries is another launcher:
+ *  the desktop started the app itself in a scope with that entry's id. */
+export function scopeName(
+  id: string,
+  random: string,
+  launcher: "yore" | "yoreguest" = "yore",
+): string {
   const escaped = id.replace(
     /[^A-Za-z0-9:_.]/g,
     (char) => `\\x${(char.codePointAt(0) ?? 0).toString(16).padStart(2, "0")}`,
   );
-  return `app-yore-${escaped}-${random}.scope`;
+  return `app-${launcher}-${escaped}-${random}.scope`;
 }
 
 /** The arguments of a `systemd-run` of release `systemd` that starts `command`
@@ -23,6 +29,8 @@ export function scopeArguments(
   description: string,
   command: readonly string[],
   systemd: number,
+  /** What the scope holds the program to (`MemoryMax=…`). */
+  properties: readonly string[] = [],
 ): string[] {
   return [
     "--user",
@@ -34,6 +42,7 @@ export function scopeArguments(
     ...(systemd >= 254 ? ["--expand-environment=no"] : []),
     "--slice=app.slice",
     `--unit=${unit}`,
+    ...properties.map((property) => `--property=${property}`),
     `--description=${description}`,
     "--",
     ...command,

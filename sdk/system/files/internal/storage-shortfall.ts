@@ -17,16 +17,15 @@ export function storageShortfall(
   storage: "disk space" | "browser storage",
 ): string | null {
   if (free === undefined || !Number.isFinite(free) || free < 0)
-    return "Storage capacity is unknown on this host. The download cannot start safely.";
+    return "Couldn’t check the free space, so the download did not start.";
   const available = Math.max(0, free - HEADROOM);
   if (needed <= available) return null;
   const gb = (n: number) => (n / (1024 * 1024 * 1024)).toFixed(1);
   return (
     `Not enough ${storage}: ` +
-    `need ${gb(needed)} GB but only ${gb(available)} GB is available. ` +
+    `${gb(needed)} GB needed, ${gb(available)} GB free. ` +
     "Free up space and try again."
   );
 }
 
-export const SHORTFALL_UNCHECKED =
-  "The storage capacity check failed. The download cannot start safely; try again.";
+export const SHORTFALL_UNCHECKED = "Couldn’t check the free space. Try again.";

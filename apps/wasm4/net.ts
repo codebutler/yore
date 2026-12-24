@@ -203,7 +203,7 @@ export function createWasm4Netplay(hooks: Wasm4NetplayHooks): Wasm4NetplayContro
     } catch (error) {
       if (active === session)
         hooks.onNotice?.(
-          `Netplay sync failed: ${error instanceof Error ? error.message : String(error)}`,
+          `Couldn’t send the game: ${error instanceof Error ? error.message : String(error)}`,
         );
     }
   };
@@ -227,7 +227,7 @@ export function createWasm4Netplay(hooks: Wasm4NetplayHooks): Wasm4NetplayContro
     const wanted = hostIn(roomCode);
     if (role === "host" && wanted !== null) {
       if (keyStart((await publicIdentity()).pubkey) !== wanted)
-        throw new Error("This room code is another computer's. Join it instead.");
+        throw new Error("This room belongs to another computer. Join it instead.");
       if (mine !== generation) return roomCode;
     }
     const room = await join(ROOM_PREFIX + roomCode, { app: APP_ID });
@@ -269,7 +269,7 @@ export function createWasm4Netplay(hooks: Wasm4NetplayHooks): Wasm4NetplayContro
       // One that still has time to prove its key is not somebody else yet.
       if (warned || (keys.keyOf(peer) === null && !keys.unproven(peer, ""))) return;
       warned = true;
-      hooks.onNotice?.("Somebody else in this room says they host it. Waiting for the real host.");
+      hooks.onNotice?.("Somebody else says they host this room. Waiting for the real host.");
     };
 
     control.onMessage(({ from, data }) => {
@@ -328,7 +328,7 @@ export function createWasm4Netplay(hooks: Wasm4NetplayHooks): Wasm4NetplayContro
       void hooks.importState(state).catch((error: unknown) => {
         if (active === session)
           hooks.onNotice?.(
-            `Netplay state apply failed: ${error instanceof Error ? error.message : String(error)}`,
+            `Couldn’t load the host’s game: ${error instanceof Error ? error.message : String(error)}`,
           );
       });
     });

@@ -120,6 +120,32 @@ export function createBrowserIdentityPersistence(): IdentityPersistence & {
         };
       });
     },
+    async updateNeighborIdentity(change) {
+      const db = await openNeighbors();
+      assertLive();
+      return new Promise<NetFsIdentity>((resolve, reject) => {
+        const transaction = db.transaction("identity", "readwrite");
+        const store = transaction.objectStore("identity");
+        const request = store.get("me") as IDBRequest<NetFsIdentity | undefined>;
+        request.onsuccess = () => {
+          try {
+            const next = change(request.result ?? null);
+            store.put(next, "me");
+            transaction.oncomplete = () => {
+              resolve(next);
+            };
+          } catch (error) {
+            reject(error instanceof Error ? error : new Error(String(error)));
+            transaction.abort();
+          }
+        };
+        transaction.onabort = () => {
+          // Preserve the native IndexedDB failure, including its nullable error value.
+          // oxlint-disable-next-line typescript/prefer-promise-reject-errors
+          reject(transaction.error);
+        };
+      });
+    },
     dispose() {
       if (disposal) return disposal;
       disposed = true;

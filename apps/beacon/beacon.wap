@@ -182,7 +182,7 @@ windows:
         tabIndex: 10
         parent: c_listPane
         binds:
-          empty: BeaconView.emptyText(feed.value, query.value)
+          empty: BeaconView.emptyText(query.value)
           items: headlines
           selected:
             formula: picked
@@ -275,7 +275,7 @@ windows:
           visible: "!composing.value && article.value == null"
         props:
           heightSizing: fill
-          text: Select a post to read.
+          text: No post selected
           widthSizing: fill
       - id: c_article
         type: Box
@@ -907,7 +907,7 @@ windows:
           if (news == null) return
           this.show()
           var who = news.linkFollows(url)
-          if (who != null && !Dialog.confirm("Follow this feed?\n\n%(who)\n\nIts posts are kept here, and it is caught up over YoreNet.", {"title": "Follow This Feed?", "okLabel": "Follow", "defaultButton": "cancel"})) return
+          if (who != null && !Dialog.confirm("Follow this feed?\n\n%(who)", {"title": "Follow Feed", "okLabel": "Follow", "defaultButton": "cancel"})) return
           var target = news.openLink(url)
           if (target.post != null) {
             feed.set("all")
@@ -970,7 +970,7 @@ windows:
         followRun(e as CommandRunEvent) {
           var news = _news
           if (news == null) return
-          var answer = Dialog.prompt("Paste a feed's pubkey, a Beacon follow link, or an RSS URL:",
+          var answer = Dialog.prompt("Feed key, link or RSS address:",
             {"title": "Follow Feed", "okLabel": "Follow"})
           if (answer == null || answer.trim() == "") return
           var problem = news.followProblem(answer.trim())
@@ -997,8 +997,8 @@ windows:
 
         shareFeedRun(e as CommandRunEvent) {
           if (_news == null) return
-          copy_(_news.feedLink(), "A link to your feed has been copied to the clipboard.",
-            "Copy this link to share your feed:", "Share Feed")
+          copy_(_news.feedLink(), "Link copied.",
+            "Link to your feed:", "Share Feed")
         }
 
         toggleReadRun(e as CommandRunEvent) {
@@ -1014,8 +1014,8 @@ windows:
           var p = picked.value
           if (news == null) return
           if (p == null) return
-          copy_(news.postLink(p.id), "A link to this post has been copied to the clipboard.",
-            "Copy this link to share the post:", "Copy Link")
+          copy_(news.postLink(p.id), "Link copied.",
+            "Link to this post:", "Copy Link")
         }
 
         deletePostRun(e as CommandRunEvent) {
@@ -1024,7 +1024,7 @@ windows:
           if (news == null) return
           if (p == null) return
           if (!p.mine) return
-          var ok = Dialog.confirm("Delete this post? It's removed from your device, but peers who already received it keep their copy.",
+          var ok = Dialog.confirm("Delete this post? People who already have it keep their copy.",
             {"title": "Delete Post", "okLabel": "Delete"})
           if (!ok) return
           news.deletePost(p.id)
@@ -1180,11 +1180,9 @@ modules:
           return id
         }
 
-        static emptyText(feed as String, query as String) as String {
-          if (query.trim() != "") return "No matching posts. Try a different search."
-          if (feed == "mine") return "You haven't posted yet. Use the compose button to publish."
-          if (feed == "public") return "No public posts seen yet. They'll appear here as peers broadcast."
-          return "No posts yet. Subscribe to a feed or wait for posts to arrive."
+        static emptyText(query as String) as String {
+          if (query.trim() != "") return "No matching posts"
+          return "No posts"
         }
 
         // "Loading <feed>…" while the feed shown (or, for All Items, any
@@ -1286,12 +1284,10 @@ tests:
           Expect.value(form["postList[0].rowTitle"].font.bold).toEqual(true)
           Expect.value(form["postList[0].unreadDot"].opacity).toEqual(1)
         }
-        it.should("say what each empty view is for") {
+        it.should("say that there are no posts, or none that match") {
           var form = TestRun.open("BeaconWindow")
-          Expect.value(form["postList"].empty).toEqual("No posts yet. Subscribe to a feed or wait for posts to arrive.")
-          form.select("feedList", "public")
-          Expect.value(form["postList"].empty).toEqual("No public posts seen yet. They'll appear here as peers broadcast.")
-          Expect.value(BeaconView.emptyText("all", "nothing")).toEqual("No matching posts. Try a different search.")
+          Expect.value(form["postList"].empty).toEqual("No posts")
+          Expect.value(BeaconView.emptyText("nothing")).toEqual("No matching posts")
         }
       }
 
@@ -1299,7 +1295,7 @@ tests:
         it.should("follow a person and receive their posts") {
           var grace = FakeNet.news.peer("Grace")
           var form = TestRun.open("BeaconWindow")
-          Fake.dialogs.answer("Paste a feed", grace.pubkey)
+          Fake.dialogs.answer("Feed key, link or RSS address", grace.pubkey)
           form.run("follow")
           Expect.value(form["feedList"].value).toEqual(grace.pubkey)
           Fake.clock.advance(1000)
@@ -1317,7 +1313,7 @@ tests:
           var grace = FakeNet.news.peer("Grace")
           grace.post("Before", "Posted before Beacon opened.")
           var form = TestRun.open("BeaconWindow")
-          Fake.dialogs.answer("Paste a feed", grace.pubkey)
+          Fake.dialogs.answer("Feed key, link or RSS address", grace.pubkey)
           form.run("follow")
           Expect.value(form["postList[0].rowTitle"].text).toEqual("Before")
         }
@@ -1331,9 +1327,9 @@ tests:
         }
         it.should("refuse what is not a feed") {
           var form = TestRun.open("BeaconWindow")
-          Fake.dialogs.answer("Paste a feed", "nonsense")
+          Fake.dialogs.answer("Feed key, link or RSS address", "nonsense")
           form.run("follow")
-          Expect.value(Fake.dialogs.shown[-1]).toEqual("That doesn't look like a feed pubkey, follow link, or RSS URL.")
+          Expect.value(Fake.dialogs.shown[-1]).toEqual("This is not a feed key, link or RSS address.")
         }
         it.should("offer the post of someone not followed to subscribe to") {
           var grace = FakeNet.news.peer("Grace")
@@ -1375,7 +1371,7 @@ tests:
           Expect.value(form.command("deletePost").isEnabled()).toEqual(true)
           Fake.dialogs.answer("Delete this post?", true)
           form.run("deletePost")
-          Expect.value(form["postList"].empty).toEqual("You haven't posted yet. Use the compose button to publish.")
+          Expect.value(form["postList"].empty).toEqual("No posts")
           Expect.value(form["emptyReader"].visible).toEqual(true)
         }
         it.should("copy links to the feed and to a post") {

@@ -384,3 +384,31 @@ test("the keys with a lamp stay as they are here", () => {
   key("down", "NumLock", "NumLock");
   expect(heard()).toEqual([]);
 });
+
+test("what a person sends is told from what a program does", () => {
+  const program = createRemoteInput({
+    gate,
+    area: () => ({ left: 0, top: 0, width: 800, height: 600 }),
+    wake() {},
+    ended() {},
+    beside: true,
+  });
+  program.start();
+  const escape = {
+    kind: "down",
+    key: "Escape",
+    code: "Escape",
+    keyCode: 27,
+    location: 0,
+    repeat: false,
+    composing: false,
+    modifiers: NONE,
+  } as const;
+  const madeBy = (input: RemoteInput) => {
+    input.input.key(escape);
+    return Array.from(input.events(), (event) => event?.person);
+  };
+  expect(madeBy(remote)).toEqual([true]);
+  expect(madeBy(program)).toEqual([false]);
+  program.dispose();
+});

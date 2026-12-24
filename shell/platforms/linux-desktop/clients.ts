@@ -1056,6 +1056,7 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
       // A dialog belongs to its parent's button.
       hideFromTaskbar: hideFromTaskbar(title) || ownerOf(top) !== null,
       bodySize: { width: content.width, height: content.height },
+      limits: top.limits,
       ...(sheet ? { sheet } : {}),
     });
     const { window: win, surface } = mounted;

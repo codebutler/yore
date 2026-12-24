@@ -422,6 +422,8 @@ export const waylandWindowHost: WaylandWindowHost = {
       // Only its program closes it: a press beside it is no answer to it.
       ...(under ? { sheet: under, noClose: true } : {}),
       prepare(appWindow) {
+        // Before it is placed: whether it can be maximized comes from them.
+        if (options.limits) appWindow.appearance({ contentSizeLimits: options.limits });
         if (!sheet) return;
         appWindow.appearance(look);
         mounted = { window: waylandWindowFor(appWindow), surface };

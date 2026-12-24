@@ -42,12 +42,18 @@ export async function superviseNativeSessions(options: {
   await rmdir(lock);
 }
 
+/** Longer than a session gives itself (`watchExit`). */
+const ENDED_MS = 10_000;
+
 export async function launchNativeSession(
   config: NativeSessionConfig,
   command = [process.execPath, resolve(import.meta.dir, "desktop-session.ts")],
+  endedWithin = ENDED_MS,
 ): Promise<SessionAction | null> {
   let receipt: { action: SessionAction | null } | null = null;
   let invalid = false;
+  let stopped = false;
+  let limit: ReturnType<typeof setTimeout> | undefined;
   const child = Bun.spawn([...command, JSON.stringify(config)], {
     stdin: "inherit",
     stdout: "inherit",
@@ -59,6 +65,13 @@ export async function launchNativeSession(
         return;
       }
       receipt = parsed.data;
+      // Everything is saved and closed. A process that cannot end itself, with
+      // a thread stuck in a call, must not hold the next session or the quit.
+      limit = setTimeout(() => {
+        stopped = true;
+        console.error("[native] the session's process did not end, and is stopped");
+        child.kill("SIGKILL");
+      }, endedWithin);
     },
   });
   let interrupted = false;
@@ -76,12 +89,13 @@ export async function launchNativeSession(
   process.on("SIGTERM", terminate);
   try {
     const status = await child.exited;
-    const readState = () => ({ receipt, invalid, interrupted });
+    const readState = () => ({ receipt, invalid, interrupted, stopped });
     const state = readState();
-    if (status !== 0 || state.invalid || !state.receipt)
+    if ((status !== 0 && !state.stopped) || state.invalid || !state.receipt)
       throw new Error(`Native session failed (exit ${String(status)}); restart cancelled`);
     return state.interrupted ? null : state.receipt.action;
   } finally {
+    clearTimeout(limit);
     process.off("SIGINT", interrupt);
     process.off("SIGTERM", terminate);
   }

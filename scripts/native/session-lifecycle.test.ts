@@ -246,6 +246,8 @@ if (import.meta.main && process.argv[2] === "early-close") {
         expect({ exit, errors: exit ? stderr : "" }).toEqual({ exit: 0, errors: "" });
         expect(stopped).toBe(true);
         expect(output).toContain("SUPERVISOR_CLOSED");
+        // It ended by itself: no limit had to end it or go on without a part.
+        expect(stderr).not.toMatch(/still open|did not end|not waited for/);
       } finally {
         if (child.exitCode === null) {
           child.kill("SIGTERM");

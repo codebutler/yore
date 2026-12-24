@@ -121,6 +121,10 @@ interface Use {
   /** The path may lead to another item afterwards: nobody else uses the place
    *  meanwhile. */
   readonly alone?: boolean;
+  /** The operation makes the folders around it that are missing. */
+  readonly makes?: boolean;
+  /** It is judged, and the operation does not work on it. */
+  readonly judged?: boolean;
 }
 
 /** A place in use. */
@@ -290,9 +294,10 @@ export function keepYoreFiles(ops: RealFileOperations, given: Given): KeptFiles 
 
   const inUse = new Set<Holding>();
 
-  /** Runs `run` on the real places of `uses`, in their order, for `program`:
-   *  on `at`, which leads to them through the folders they are in where the
-   *  host can do that. They lead nowhere else until it is done. */
+  /** Runs `run` on the real places of `uses` that are not only `judged`, in
+   *  their order, for `program`: on `at`, which leads to them through the
+   *  folders they are in where the host can do that. They lead nowhere else
+   *  until it is done. */
   async function using<T>(
     uses: readonly Use[],
     run: (at: string[], places: string[]) => Promise<T>,
@@ -333,8 +338,12 @@ export function keepYoreFiles(ops: RealFileOperations, given: Given): KeptFiles 
         // Between the look and the hold it may have become another item.
         const now = await Promise.all(uses.map(placesOf));
         if (now.flat().join("\0") === admitted) {
-          const real = now.map(([place]) => place);
-          return await (ops.within ? ops.within(real, (at) => run(at, real)) : run(real, real));
+          const work = uses.flatMap(({ makes, judged }, n) => {
+            const place = now[n]?.[0];
+            return judged || place === undefined ? [] : [{ place, makes }];
+          });
+          const real = work.map(({ place }) => place);
+          return await (ops.within ? ops.within(work, (at) => run(at, real)) : run(real, real));
         }
       } finally {
         if (uses.some(({ alone }) => alone)) known = null;
@@ -350,7 +359,7 @@ export function keepYoreFiles(ops: RealFileOperations, given: Given): KeptFiles 
     using(
       [
         { path: from, as: "itself", alone: true },
-        { path: to, as: "new", alone: true },
+        { path: to, as: "new", alone: true, makes: true },
       ],
       ([source = from, target = to]) => run(source, target),
     );
@@ -400,14 +409,19 @@ export function keepYoreFiles(ops: RealFileOperations, given: Given): KeptFiles 
               await ops.truncate?.(at, length);
             })
         : undefined,
-      mkdir: (path, recursive) => open(path, (at) => ops.mkdir(at, recursive)),
+      mkdir: (path, recursive) =>
+        using(
+          [{ path, as: "open", makes: recursive }],
+          ([at = path]) => ops.mkdir(at, recursive),
+          program(),
+        ),
       move: (from, to, options) =>
         using(
           [
             { path: from, as: "itself", alone: true },
             { path: to, as: "new", alone: true },
             // What has the new name is taken away.
-            ...(options?.overwrite ? [{ path: to, as: "itself" } as const] : []),
+            ...(options?.overwrite ? [{ path: to, as: "itself", judged: true } as const] : []),
           ],
           ([source = from, target = to]) => ops.move(source, target, options),
           program(),
@@ -418,7 +432,7 @@ export function keepYoreFiles(ops: RealFileOperations, given: Given): KeptFiles 
             { path: from, as: "itself" },
             { path: to, as: "new", alone: true },
             // A link is copied as one: not one that leads to what is closed.
-            { path: from, as: "open" },
+            { path: from, as: "open", judged: true },
           ],
           ([source = from, target = to]) => ops.copy(source, target),
           program(),
@@ -432,7 +446,7 @@ export function keepYoreFiles(ops: RealFileOperations, given: Given): KeptFiles 
                 { path, as: "new", alone: true },
                 // A program could put a link to the home folder in the place of
                 // another folder: what is closed there would be one name away.
-                { path: target, as: program() === null ? "open" : "whole" },
+                { path: target, as: program() === null ? "open" : "whole", judged: true },
               ],
               async ([at = path]) => {
                 await ops.link?.(at, target);

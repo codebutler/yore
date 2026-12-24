@@ -288,10 +288,6 @@ export function bunRealFileOperations(
   /** Whether `path` is an item in a folder that is held open for this: it was
    *  no link when it was judged, and one that is there now is not followed. */
   const isExact = (path: string): boolean => Boolean(options.within) && isNameInOpen(path);
-  /** Rejects where a folder of a path is missing, as `isExact` does. */
-  const requireFolders = (...paths: string[]): void => {
-    paths.forEach(isExact);
-  };
   /** Opens the file at `path`, to read it. */
   const openToRead = async (path: string): Promise<FileHandle> => {
     if (!isExact(path)) {
@@ -486,21 +482,15 @@ export function bunRealFileOperations(
     },
     async mkdir(path, recursive) {
       if (recursive) await inFolderMade(path, () => Promise.resolve());
-      else {
-        requireFolders(path);
-        await mkdir(path);
-      }
+      else await mkdir(path);
     },
     async move(from, to, how = {}) {
-      requireFolders(from, to);
       await moveRealItem(from, to, how, tools);
     },
     async copy(from, to) {
-      requireFolders(from, to);
       await copyRealItem(from, to, tools);
     },
     async link(path, target) {
-      requireFolders(path);
       await symlink(target, path);
     },
     async remove(path) {
@@ -522,17 +512,14 @@ export function bunRealFileOperations(
       } else await unlink(path);
     },
     async hold(path): Promise<RealFileHold | null> {
-      let exact: boolean;
-      try {
-        exact = isExact(path);
-      } catch {
-        return null;
-      }
+      const exact = isExact(path);
       const info = await (exact ? lstat(path) : stat(path)).catch(() => null);
       if (!info?.isFile()) return null;
       const held = await openHold(path).catch(() => null);
       if (!held) return null;
-      if (exact && !sameInode(fstatSync(held.fd), info)) {
+      try {
+        if (exact && !sameInode(fstatSync(held.fd), info)) throw anotherByNow(path);
+      } catch {
         held.close();
         return null;
       }

@@ -14,6 +14,7 @@ import { constants, type Stats } from "node:fs";
 import { mkdir, open, readlink, stat, type FileHandle } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { YoreError } from "../../std/errors.ts";
+import type { RealUse } from "../real-files.ts";
 
 const isLinux = process.platform === "linux";
 const { O_RDONLY, O_DIRECTORY, O_NOFOLLOW } = constants;
@@ -48,15 +49,8 @@ const WAY = /^(\/proc\/self\/fd\/\d+|\/\.vol\/\d+\/\d+)(?:\/(.+))?$/s;
 /** Whether `path` leads through an open folder. */
 export const leadsThroughOpen = (path: string): boolean => WAY.test(path);
 
-/** Whether `path` is the name of an item in an open folder. One deeper than
- *  that was not there when the folder was opened: it rejects, as nobody knows
- *  what the folders between lead to. */
-export function isNameInOpen(path: string): boolean {
-  const rest = WAY.exec(path)?.[2];
-  if (rest?.includes("/"))
-    throw new YoreError(`ENOENT: no such file or directory, ${path}`, "ENOENT");
-  return rest !== undefined;
-}
+/** Whether `path` is the name of an item in an open folder. */
+export const isNameInOpen = (path: string): boolean => WAY.exec(path)?.[2] !== undefined;
 
 /** `error` with the folders' own names in the place of the ways through them. */
 function named(error: unknown, ways: Iterable<readonly [way: string, folder: string]>): unknown {
@@ -157,45 +151,53 @@ async function openPlace(path: string): Promise<FileHandle> {
   return openStepwise(path);
 }
 
-/** Runs `run` with the folders that `places` are in open, on paths that lead
- *  through them: see `RealFileOperations.within`. */
-export async function withinFolders<T>(
-  places: readonly string[],
-  run: (at: string[]) => Promise<T>,
-): Promise<T> {
-  // Each once: two items in one folder stay that.
-  const opened = new Map<string, { readonly folder: FileHandle; way: string | null }>();
-  const reach = async (place: string): Promise<string> => {
-    let around = dirname(place);
-    let rest = basename(place);
-    if (!rest) return place; // (the root)
-    for (;;) {
-      let known = opened.get(around);
-      if (!known)
-        try {
-          known = { folder: await openPlace(around), way: null };
-          opened.set(around, known);
-          known.way = await wayOf(known.folder);
-        } catch (error) {
-          // Folders may be missing that are to be made.
-          if (codeOf(error) !== "ENOENT" || around === "/") throw error;
-          rest = join(basename(around), rest);
-          around = dirname(around);
-          continue;
-        }
-      return known.way === null ? place : join(known.way, rest);
+/** `RealFileOperations.within`, with the folders opened by `openFolder`.
+ *  `byName`: where the system refuses that for want of a right, the operation
+ *  goes by the item's name, and the system says whether it may. An app on macOS
+ *  or iOS may be let at a file that the user picked, and not at the folder it
+ *  is in. On Linux whoever may not go through a folder reaches nothing in it. */
+export const holdingFolders = (openFolder = openPlace, byName = !isLinux) =>
+  async function within<T>(
+    uses: readonly RealUse[],
+    run: (at: string[]) => Promise<T>,
+  ): Promise<T> {
+    // Each once: two items in one folder stay that.
+    const opened = new Map<string, { readonly folder: FileHandle; way: string | null }>();
+    const reach = async ({ place, makes = false }: RealUse): Promise<string> => {
+      let around = dirname(place);
+      let rest = basename(place);
+      if (!rest) return place; // (the root)
+      for (;;) {
+        let known = opened.get(around);
+        if (!known)
+          try {
+            known = { folder: await openFolder(around), way: null };
+            opened.set(around, known);
+            known.way = await wayOf(known.folder);
+          } catch (error) {
+            if (byName && ["EPERM", "EACCES"].includes(String(codeOf(error)))) return place;
+            // One that is missing now may be a link by the time it is used: only
+            // who makes the folders, each in the one before it, goes on.
+            if (!makes || codeOf(error) !== "ENOENT" || around === "/") throw error;
+            rest = join(basename(around), rest);
+            around = dirname(around);
+            continue;
+          }
+        return known.way === null ? place : join(known.way, rest);
+      }
+    };
+    try {
+      const at: string[] = [];
+      for (const use of uses) at.push(await reach(use));
+      return await run(at);
+    } catch (error) {
+      throw named(
+        error,
+        [...opened].flatMap(([path, { way }]) => (way === null ? [] : [[way, path] as const])),
+      );
+    } finally {
+      await Promise.all([...opened.values()].map(({ folder }) => folder.close()));
     }
   };
-  try {
-    const at: string[] = [];
-    for (const place of places) at.push(await reach(place));
-    return await run(at);
-  } catch (error) {
-    throw named(
-      error,
-      [...opened].flatMap(([path, { way }]) => (way === null ? [] : [[way, path] as const])),
-    );
-  } finally {
-    await Promise.all([...opened.values()].map(({ folder }) => folder.close()));
-  }
-}
+
+export const withinFolders = holdingFolders();

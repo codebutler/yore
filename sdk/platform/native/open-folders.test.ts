@@ -3,6 +3,7 @@ import {
   lstat,
   mkdir,
   mkdtemp,
+  open,
   readdir,
   readFile,
   realpath,
@@ -13,11 +14,12 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { inFolderMade, withFolder, withinFolders } from "./open-folders.ts";
+import { holdingFolders, inFolderMade, withFolder, withinFolders } from "./open-folders.ts";
 import { bunRealFileOperations } from "./real-files.ts";
 
 let root = "";
 const at = (...names: string[]) => join(root, ...names);
+const uses = (...places: string[]) => places.map((place) => ({ place }));
 const text = (path: string) => readFile(path, "utf8");
 const code = (call: Promise<unknown>) =>
   call.then(
@@ -44,7 +46,7 @@ async function exchange(): Promise<void> {
 
 test("what is done through a folder stays in it, whatever gets its name", async () => {
   const places = [at("folder", "a"), at("folder", "b")];
-  await withinFolders(places, async ([a = "", b = ""]) => {
+  await withinFolders(uses(...places), async ([a = "", b = ""]) => {
     await exchange();
     expect(await text(a)).toBe("mine");
     await rename(a, b);
@@ -65,13 +67,15 @@ test("a link on the way is refused, in the last folder and before it", async () 
     ran = true;
     return Promise.resolve();
   };
-  expect(await code(withinFolders([at("folder", "a")], run))).not.toBe("done");
-  expect(await code(withinFolders([at("folder", "in", "a")], run))).not.toBe("done");
+  expect(await code(withinFolders(uses(at("folder", "a")), run))).not.toBe("done");
+  expect(await code(withinFolders(uses(at("folder", "in", "a")), run))).not.toBe("done");
   expect(ran).toBe(false);
 });
 
 test("an error names the item, and not the way to it", async () => {
-  const failed = await withinFolders([at("folder", "none")], ([path = ""]) => readFile(path)).then(
+  const failed = await withinFolders(uses(at("folder", "none")), ([path = ""]) =>
+    readFile(path),
+  ).then(
     () => null,
     (error: unknown) => error as Error & { path?: string },
   );
@@ -80,14 +84,17 @@ test("an error names the item, and not the way to it", async () => {
 });
 
 test("folders that are missing are made one in the other, and never through a link", async () => {
-  await withinFolders([at("folder", "x", "y", "z")], ([path = ""]) =>
+  await withinFolders([{ place: at("folder", "x", "y", "z"), makes: true }], ([path = ""]) =>
     inFolderMade(path, (folder) => writeFile(join(folder, "f"), "deep")),
   );
   expect(await text(at("folder", "x", "y", "z", "f"))).toBe("deep");
-  const linked = withinFolders([at("folder", "l", "y")], async ([path = ""]) => {
-    await symlink(at("other"), at("folder", "l"));
-    await inFolderMade(path, () => Promise.resolve());
-  });
+  const linked = withinFolders(
+    [{ place: at("folder", "l", "y"), makes: true }],
+    async ([path = ""]) => {
+      await symlink(at("other"), at("folder", "l"));
+      await inFolderMade(path, () => Promise.resolve());
+    },
+  );
   expect(await code(linked)).not.toBe("done");
   expect(await readdir(at("other"))).toEqual(["a"]);
 });
@@ -107,22 +114,25 @@ test("an operation through an open folder does not follow a link that an item be
   await rm(at("folder", "a"));
   await symlink(at("other", "a"), at("folder", "a"));
   await symlink(at("other"), at("folder", "in"));
-  await withinFolders([at("folder", "a"), at("folder", "in")], async ([a = "", inside = ""]) => {
-    const calls: Record<string, () => Promise<unknown>> = {
-      read: () => ops.read(a),
-      readAt: () => ops.readAt(a, 0, 1),
-      list: () => ops.list(inside),
-      write: () => ops.write(a, bytes),
-      append: () => ops.append(a, bytes),
-      truncate: async () => ops.truncate?.(a, 0),
-    };
-    for (const [name, call] of Object.entries(calls))
-      expect([name, await code(call())]).not.toEqual([name, "done"]);
-    expect(await ops.hold?.(a)).toBeNull();
-    // What is there is the link: that is what goes, or gets another name.
-    await ops.remove(inside);
-    await ops.move(a, join(dirname(a), "b"));
-  });
+  await withinFolders(
+    uses(at("folder", "a"), at("folder", "in")),
+    async ([a = "", inside = ""]) => {
+      const calls: Record<string, () => Promise<unknown>> = {
+        read: () => ops.read(a),
+        readAt: () => ops.readAt(a, 0, 1),
+        list: () => ops.list(inside),
+        write: () => ops.write(a, bytes),
+        append: () => ops.append(a, bytes),
+        truncate: async () => ops.truncate?.(a, 0),
+      };
+      for (const [name, call] of Object.entries(calls))
+        expect([name, await code(call())]).not.toEqual([name, "done"]);
+      expect(await ops.hold?.(a)).toBeNull();
+      // What is there is the link: that is what goes, or gets another name.
+      await ops.remove(inside);
+      await ops.move(a, join(dirname(a), "b"));
+    },
+  );
   expect(await text(at("other", "a"))).toBe("another's");
   expect((await lstat(at("folder", "b"))).isSymbolicLink()).toBe(true);
   // A path that nobody holds a folder open for leads where it leads.
@@ -135,7 +145,7 @@ test("files are written, read and copied through an open folder as by their name
   await writeFile(at("folder", "in", "c"), "deep");
   await symlink("in/c", at("folder", "link"));
   const places = [at("folder", "a"), at("folder"), at("other", "copy")];
-  await withinFolders(places, async ([a = "", folder = "", copy = ""]) => {
+  await withinFolders(uses(...places), async ([a = "", folder = "", copy = ""]) => {
     await ops.write(a, new TextEncoder().encode("one"));
     await ops.append(a, new TextEncoder().encode(" two"));
     await ops.truncate?.(a, 5);
@@ -149,4 +159,49 @@ test("files are written, read and copied through an open folder as by their name
   });
   expect((await readdir(at("other", "copy"))).sort()).toEqual(["a", "in", "link"]);
   expect(await text(at("other", "copy", "link"))).toBe("deep");
+});
+
+test("nothing is done in a folder that was missing: a link may have its name by then", async () => {
+  let ran = false;
+  const run = () => {
+    ran = true;
+    return Promise.resolve();
+  };
+  expect(await code(withinFolders(uses(at("folder", "none", "a")), run))).toBe("ENOENT");
+  expect(await code(withinFolders(uses(at("folder", "a", "b")), run))).toBe("ENOTDIR");
+  expect(ran).toBe(false);
+});
+
+test("where the system lets nobody at the folder an item goes by its name, on macOS alone", async () => {
+  const place = at("folder", "a");
+  const refusing = (why: string) => () =>
+    Promise.reject(Object.assign(new Error(why), { code: why }));
+  const run = ([path = ""]: string[]) => Promise.resolve(path);
+  for (const why of ["EPERM", "EACCES"]) {
+    expect(await holdingFolders(refusing(why), true)([{ place }], run)).toBe(place);
+    expect(await code(holdingFolders(refusing(why), false)([{ place }], run))).toBe(why);
+  }
+  for (const why of ["EBUSY", "ENOENT", "EIO"])
+    expect(await code(holdingFolders(refusing(why), true)([{ place }], run))).toBe(why);
+});
+
+test("every folder that was opened is closed, whatever goes wrong", async () => {
+  // (The runtime ends the program when it finds one that nobody has any more.)
+  let [opened, closed] = [0, 0];
+  const within = holdingFolders(async (path) => {
+    const folder = await open(path, "r");
+    const close = folder.close.bind(folder);
+    opened++;
+    return Object.assign(folder, {
+      close: () => {
+        closed++;
+        return close();
+      },
+    });
+  });
+  const two = [at("folder", "a"), at("other", "a")];
+  await within(uses(...two), () => Promise.resolve());
+  expect(await code(within(uses(...two), () => Promise.reject(new Error("no"))))).not.toBe("done");
+  expect(await code(within(uses(...two, at("none", "a")), () => Promise.resolve()))).toBe("ENOENT");
+  expect([opened, closed]).toEqual([6, 6]);
 });

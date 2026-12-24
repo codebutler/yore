@@ -69,6 +69,9 @@ pub(super) fn now_ms() -> f64 {
     time.tv_sec as f64 * 1e3 + time.tv_nsec as f64 / 1e6
 }
 
+/// How many events wait to be read before some are dropped.
+const MOST_EVENTS: usize = 8192;
+
 /// One event as `ys_app_event` gives it (`abi.ts`).
 pub(super) struct Event {
     pub values: [f64; 16],
@@ -80,6 +83,28 @@ impl Event {
         Self {
             values: [0.0; 16],
             text: Vec::new(),
+        }
+    }
+
+    /// Whether a full queue may do without it: it only begins something, or
+    /// the next of its kind says it anew. What ends something (a key or a
+    /// button let go, the focus lost), a close, a size and a frame that may be
+    /// drawn are said once, and always kept.
+    fn may_be_missed(&self) -> bool {
+        match self.values[0] as u32 {
+            // The pointer moves, presses or scrolls; a key goes down; text.
+            2 | 3 | 5 | 6 | 8 => true,
+            // Text being composed, unless it is over.
+            9 => !self.text.is_empty(),
+            // A drag's place, a window's place.
+            14 | 28 => true,
+            // What a screen reader asks for.
+            17..=21 => true,
+            // A gamepad's button goes down.
+            24 => self.values[4] != 0.0,
+            // A finger comes down or moves.
+            39 => self.values[4] == 1.0 || self.values[4] == 2.0,
+            _ => false,
         }
     }
 }
@@ -131,6 +156,8 @@ struct LinuxApp {
     context: Cell<*mut c_void>,
     event_clock_offset: f64,
     events: RefCell<VecDeque<Event>>,
+    /// That events were dropped has been said.
+    overflowed: Cell<bool>,
     windows: RefCell<HashMap<SDL_WindowID, Weak<LinuxHost>>>,
     cursors: RefCell<CursorState>,
     gamepads: RefCell<HashMap<SDL_JoystickID, *mut SDL_Gamepad>>,
@@ -221,11 +248,16 @@ struct FrameCtx {
 }
 
 impl LinuxApp {
-    fn push_event(&self, event: Event) -> Result<(), String> {
+    /// Never fails: whoever sends too much must not end the desktop.
+    fn push_event(&self, event: Event) {
         let mut events = self.events.borrow_mut();
-        require(events.len() < 8192, "native input queue overflow")?;
+        if events.len() >= MOST_EVENTS && event.may_be_missed() {
+            if !self.overflowed.replace(true) {
+                eprintln!("[input] {MOST_EVENTS} events wait to be read: some are dropped");
+            }
+            return;
+        }
         events.push_back(event);
-        Ok(())
     }
 
     fn display_geometry(&self) -> Option<(display::Geometry, u32)> {
@@ -289,7 +321,7 @@ impl LinuxApp {
         let mut e: SDL_Event = unsafe { std::mem::zeroed() };
         while unsafe { SDL_PollEvent(&mut e) } {
             if let Some(event) = self.translate(&e)? {
-                self.push_event(event)?;
+                self.push_event(event);
             }
         }
         unsafe { yore_wayland_drags_pump() };
@@ -301,7 +333,7 @@ impl LinuxApp {
                 event.values[0] = 42.0;
                 event.values[1] = now_ms();
                 event.values[15] = f64::from(host.handle.get());
-                self.push_event(event)?;
+                self.push_event(event);
             }
         }
         if self.owns_display {
@@ -317,9 +349,9 @@ impl LinuxApp {
             let mut event = Event::new();
             event.values[0] = 37.0;
             event.values[1] = now_ms();
-            self.push_event(event)?;
+            self.push_event(event);
         }
-        self.hear_readers()?;
+        self.hear_readers();
         if let Some(wake) = &*self.wake.borrow() {
             wake.arm();
         }
@@ -328,8 +360,13 @@ impl LinuxApp {
 
     /// Tells the screen reader what the windows published, and takes what it
     /// asks for.
-    fn hear_readers(&self) -> Result<(), String> {
-        self.reader.take();
+    fn hear_readers(&self) {
+        // A wait for a frame pumps and reads no events: what is asked meanwhile
+        // stays where it is, its signal too, and leaves the queue to the keys.
+        let crowded = self.events.borrow().len() >= MOST_EVENTS / 8;
+        if !crowded {
+            self.reader.take();
+        }
         let hosts: Vec<_> = self
             .windows
             .borrow()
@@ -337,7 +374,7 @@ impl LinuxApp {
             .filter_map(Weak::upgrade)
             .collect();
         if hosts.iter().all(|host| host.reader.borrow().is_none()) {
-            return Ok(());
+            return;
         }
         let desktop = super::server::descriptor().is_some();
         let keyboard = self.keyboard_window();
@@ -354,6 +391,9 @@ impl LinuxApp {
                     keyboard == Some(host.handle.get())
                 };
                 reader.tell(focused, desktop);
+                if crowded {
+                    continue;
+                }
                 reader.requests()
             };
             for request in requests {
@@ -362,10 +402,9 @@ impl LinuxApp {
                 event.values[12] = request.text.len() as f64;
                 event.values[15] = f64::from(host.handle.get());
                 event.text = request.text.into_bytes();
-                self.push_event(event)?;
+                self.push_event(event);
             }
         }
-        Ok(())
     }
 
     /// The window with the keyboard: a menu's is the one it opened from.
@@ -397,7 +436,7 @@ impl LinuxApp {
             }
             event.values[12] = event.text.len() as f64;
             event.values[15] = f64::from(host.handle.get());
-            self.push_event(event)?;
+            self.push_event(event);
         }
         Ok(())
     }
@@ -1039,6 +1078,7 @@ fn make_app(fail_stage: c_int, system_requests: bool) -> Result<Rc<LinuxApp>, St
         context: Cell::new(ptr::null_mut()),
         event_clock_offset: now_ms() - unsafe { SDL_GetTicksNS() } as f64 / 1e6,
         events: RefCell::new(VecDeque::new()),
+        overflowed: Cell::new(false),
         windows: RefCell::new(HashMap::new()),
         cursors: RefCell::new(CursorState::default()),
         gamepads: RefCell::new(HashMap::new()),
@@ -2624,4 +2664,49 @@ pub unsafe extern "C" fn ys_loop_frame(_out: *mut f64, _bytes: usize) -> c_int {
 #[unsafe(no_mangle)]
 pub extern "C" fn ys_loop_wait(_flags: c_int, _seconds: f64) -> c_int {
     0
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn event(kind: u32, state: f64, text: &str) -> Event {
+        let mut event = Event::new();
+        event.values[0] = f64::from(kind);
+        event.values[4] = state;
+        event.text = text.as_bytes().to_vec();
+        event
+    }
+
+    #[test]
+    fn a_full_queue_misses_beginnings_and_no_ends() {
+        for (kind, state, text) in [
+            (2, 0.0, ""),
+            (3, 1.0, ""),
+            (6, 0.0, "A"),
+            (8, 0.0, "a"),
+            (9, 0.0, "ka"),
+            (20, 0.0, ""),
+            (24, 1.0, ""),
+            (39, 2.0, ""),
+        ] {
+            assert!(event(kind, state, text).may_be_missed(), "{kind}");
+        }
+        for (kind, state) in [
+            (1, 0.0),
+            (4, 1.0),
+            (7, 0.0),
+            (9, 0.0),
+            (10, 0.0),
+            (12, 0.0),
+            (16, 0.0),
+            (24, 0.0),
+            (37, 0.0),
+            (39, 3.0),
+            (39, 4.0),
+            (42, 0.0),
+        ] {
+            assert!(!event(kind, state, "").may_be_missed(), "{kind}");
+        }
+    }
 }

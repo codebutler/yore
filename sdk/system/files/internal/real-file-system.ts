@@ -2666,15 +2666,15 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
       { ...own(info), exact: itemId !== undefined },
       asSeen !== undefined,
     );
-    // Nothing went: a link leads to the Trash, and the item is there already.
-    const still = await ops.stat(path);
-    if (still && inodeKey(still) === inodeKey(info)) return trashed;
     // The system's own call may take a path, and with it what has the name by
     // then. (Who saw the item before looks for more than that.)
     if (!asSeen && !(await isInTrashAs(info, normalize(trashed)))) {
       await takeBack(normalize(trashed), path);
       throw anotherItem(path);
     }
+    // Nothing went: a link leads to the Trash, and the item is there already.
+    const still = await ops.stat(path);
+    if (still && inodeKey(still) === inodeKey(info)) return trashed;
     // It keeps its inode (and so its id) in the Trash.
     records.movePaths(path, normalize(trashed));
     if (options.trash) trashChanged(normalize(trashed));

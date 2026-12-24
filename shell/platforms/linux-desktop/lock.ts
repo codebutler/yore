@@ -4,17 +4,16 @@
 // of the desktop gets one. What is on the screens is under a surface over
 // them all.
 //
-// It fails closed: a file says the screen is locked, and a desktop that
-// starts and finds it (yore-session starts it again after a crash) is locked
-// before it shows anything. Only a new login removes it.
-import { mkdirSync, rmSync, existsSync, writeFileSync } from "node:fs";
-import { dirname } from "node:path";
+// It fails closed: a mark says whether the screen is locked (own-login.ts), and
+// a desktop that starts again after a crash (yore-session starts it) is locked
+// before it shows anything, unless the mark says that it was open.
 import { latinKey } from "../../../sdk/platform/native/latin-keys.ts";
 import { nativeShortcutModifiers } from "../../../sdk/platform/native/native-sdl-shortcut-key.ts";
 import type { NativeSkiaEvent } from "../../../sdk/platform/native/skia/objects.ts";
 import type { KeyInput } from "../../../sdk/platform/keyboard.ts";
 import { EMPTY_LINE, editLine, selectAll, selected, typeInto } from "./typed-line.ts";
 import type { Typing } from "./typing.ts";
+import type { LockMark } from "./own-login.ts";
 import { LOCK_STATE, type LockControl, type LockScreen, type LockState } from "./lock-state.ts";
 
 const KEY_DOWN = 6;
@@ -82,8 +81,9 @@ export const isLockKey = (key: KeyInput): boolean =>
   key.key.toLowerCase() === "l";
 
 export function createScreenLock(options: {
-  /** The file that says the screen is locked. */
-  readonly marker: string;
+  /** Told before anything else that the screen is locked, and of a password
+   *  before the screen opens. */
+  readonly mark: Pick<LockMark, "set">;
   /** Puts the lock screen up, over everything. */
   readonly open: () => LockScreen;
   /** Whether `password` is the user's, or why it could not be asked. Empty,
@@ -158,12 +158,7 @@ export function createScreenLock(options: {
     if (!locked) return;
     line = EMPTY_LINE;
     giveUp();
-    // The file first: one that stays would lock a desktop started later.
-    try {
-      rmSync(options.marker, { force: true });
-    } catch (error) {
-      console.warn("[lock] the next desktop starts locked:", error);
-    }
+    options.mark.set(false);
     locked = false;
     screen?.close();
     screen = null;
@@ -287,14 +282,7 @@ export function createScreenLock(options: {
     lock() {
       if (locked) return;
       locked = true;
-      // Whatever comes of the file, the screen is locked: without it only a
-      // desktop that starts again after a crash would not know.
-      try {
-        mkdirSync(dirname(options.marker), { recursive: true, mode: 0o700 });
-        writeFileSync(options.marker, "");
-      } catch (error) {
-        console.warn("[lock] nothing says the screen is locked:", error);
-      }
+      options.mark.set(true);
       line = EMPTY_LINE;
       state = LOCK_STATE;
       screen = options.open();
@@ -366,12 +354,9 @@ export function createScreenLock(options: {
     },
     dispose() {
       giveUp();
-      // Still locked: the file stays for the desktop that starts next.
+      // Still locked: the mark stays for the desktop that starts next.
       screen?.close();
       screen = null;
     },
   };
 }
-
-/** Whether a desktop before this one was locked when it ended. */
-export const wasLocked = (marker: string) => existsSync(marker);

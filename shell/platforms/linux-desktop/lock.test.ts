@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, expect, jest, spyOn, test } from "bun:test";
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { LockControl, LockState } from "./lock-state.ts";
 import type { KeyInput } from "../../../sdk/platform/keyboard.ts";
-import { createScreenLock, isLockKey, wasLocked, type LockHelp } from "./lock.ts";
+import { createScreenLock, isLockKey, type LockHelp } from "./lock.ts";
+import { openLogin } from "./own-login.ts";
 
 let folder = "";
 beforeEach(() => {
@@ -17,19 +18,20 @@ afterEach(() => {
 function open(
   check: (password: string, help: LockHelp) => Promise<{ right: boolean }>,
   {
-    marker = join(folder, "yore/locked"),
+    runtime = folder,
     sleep,
     keyboard,
   }: {
-    marker?: string;
+    runtime?: string;
     sleep?: { offered(): boolean; act(): Promise<void> };
     keyboard?: { inUse(): string | null; next(): void; look(): void };
   } = {},
 ) {
   const shown: LockState[] = [];
   let screens = 0;
+  const { lock: mark } = openLogin(runtime, undefined);
   const lock = createScreenLock({
-    marker,
+    mark,
     open: () => {
       screens += 1;
       return {
@@ -65,7 +67,7 @@ function open(
     event(6, { 6: code, 7: scan }),
     event(7, { 6: code, 7: scan }),
   ];
-  return { lock, marker, shown, event, press, screens: () => screens };
+  return { lock, mark, shown, event, press, screens: () => screens };
 }
 /** As the key events have them (yore-native's input.rs). */
 const [ALT, CTRL, CAPS_LOCK] = [1 << 1, 1 << 2, 1 << 4];
@@ -122,9 +124,9 @@ test("a check that fails keeps it shut, and a desktop started again is locked", 
   expect(it.lock.locked()).toBe(true);
   expect(it.shown.at(-1)).toMatchObject({ mode: "failed", message: "no helper" });
   it.lock.dispose();
-  expect(wasLocked(it.marker)).toBe(true);
+  expect(it.mark.wasLocked()).toBe(true);
   it.lock.unlock();
-  expect(existsSync(it.marker)).toBe(false);
+  expect(it.mark.wasLocked()).toBe(false);
 });
 
 test("a finger put down on a locked screen is the lock's until it is lifted", () => {
@@ -146,7 +148,7 @@ test("it locks though the file that says so cannot be written", () => {
   const warned = spyOn(console, "warn").mockImplementation(() => {});
   writeFileSync(join(folder, "file"), "");
   const it = open(() => Promise.resolve({ right: true }), {
-    marker: join(folder, "file/locked"),
+    runtime: join(folder, "file"),
   });
   it.lock.lock();
   expect(it.lock.locked()).toBe(true);

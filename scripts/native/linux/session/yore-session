@@ -72,9 +72,17 @@ if command -v flock >/dev/null && (: >>"$held") 2>/dev/null; then
   counted=1
 fi
 
+# What is this login's own beside another one of the user's (own-login.ts). The
+# number is still this one when the script starts itself anew.
+export YORE_SESSION="$XDG_RUNTIME_DIR/yore/session-${XDG_SESSION_ID:-0}-$$"
+mkdir -p "$YORE_SESSION"
+
 # However this login ends. Where the user's services stay without them, nothing
 # else ends what it began.
 leave() {
+  rm -f "$YORE_SESSION/locked" "$YORE_SESSION/begun"
+  # The desktop of another login hears of this, and says which display is left.
+  rmdir "$YORE_SESSION" 2>/dev/null
   # The last one of them does.
   [ -z "$counted" ] || flock -n -x 9 || return 0
   command -v systemctl >/dev/null && [ -S "$XDG_RUNTIME_DIR/systemd/private" ] || return 0
@@ -90,9 +98,10 @@ leave() {
 }
 trap leave EXIT
 
-# Whoever logged in just gave a password. A desktop started again below finds
-# the file its lock left, and starts locked.
-rm -f "$XDG_RUNTIME_DIR/yore/locked" "$XDG_RUNTIME_DIR/yore/begun"
+# Whoever logged in just gave a password. A desktop started again below is open
+# only where the one before it left this so.
+rm -f "$YORE_SESSION/begun"
+echo open >"$YORE_SESSION/locked"
 
 # A Yore that does not start has no window to go back from. The version the last
 # update replaced is offered here, on the text screen, by the same service the
@@ -175,6 +184,8 @@ while :; do
     go_back || exit 1
     # Its start is a login's, and unlocks. A desktop that was locked comes back
     # by way of the login screen, whichever version's script would be next.
+    [ "$(cat "$YORE_SESSION/locked" 2>/dev/null)" = open ] || exit 0
+    # Where a desktop of a version before this one has it.
     [ ! -e "$XDG_RUNTIME_DIR/yore/locked" ] || exit 0
     # This script is another version's now, too.
     exec "$0" "$@"

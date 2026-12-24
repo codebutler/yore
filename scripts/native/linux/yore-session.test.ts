@@ -2,7 +2,15 @@
 // ends as it is told to.
 import { afterEach, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { END_STATUS } from "./ending.ts";
@@ -215,13 +223,12 @@ async function goingBack(options: {
 *Kind*) printf 's "go-back"\\ns "done"\\n' ;;
 esac`,
   );
-  const locked = join(home, "yore/locked");
   program(
     "yore-compositor",
-    `[ -e "${locked}" ] && lock=locked || lock=open
+    `read -r lock < "$YORE_SESSION/locked"
 read -r version < "${home}/version"
 echo "$version $lock" >> "${home}/desktops"
-${options.locks ? `touch "${locked}"` : ""}
+${options.locks ? 'echo locked > "$YORE_SESSION/locked"' : ""}
 [ "$version" = 1-1 ] || exit 70`,
   );
   chmodSync(join(home, "yore-session"), 0o755);
@@ -263,6 +270,48 @@ test("a locked desktop is locked again after a crash, and no way back opens it",
     expect(desktops).toEqual(["2-1 open", "2-1 locked", "2-1 locked"]);
     expect(status).toBe(0);
   }
+}, 90_000);
+
+test("a second login of the user leaves the first one's lock alone", () => {
+  const home = mkdtempSync(join(tmpdir(), "yore-login-"));
+  made.push(home);
+  const script = join(import.meta.dir, "session/yore-session");
+  const said = join(home, "said");
+  writeFileSync(said, "");
+  // The first one's desktop is locked, sees the second login come and go, and
+  // crashes. A session's number may be the same: one runs in the other's window.
+  writeFileSync(
+    join(home, "yore-compositor"),
+    `#!/bin/sh
+read -r lock < "$YORE_SESSION/locked"
+echo "\${SECOND:-first} $lock" >> "${said}"
+[ "$lock" = open ] || exit 0
+echo locked > "$YORE_SESSION/locked"
+[ -z "$SECOND" ] || exit 0
+SECOND=second sh "${script}"
+exit 70
+`,
+  );
+  chmodSync(join(home, "yore-compositor"), 0o755);
+  const { status } = spawnSync("sh", [script], {
+    timeout: 60_000,
+    env: {
+      HOME: home,
+      PATH: `${home}:/usr/bin:/bin`,
+      XDG_RUNTIME_DIR: home,
+      XDG_STATE_HOME: home,
+      XDG_SESSION_ID: "2",
+      DBUS_SESSION_BUS_ADDRESS: "unix:path=/nowhere",
+    },
+  });
+  expect(status).toBe(0);
+  expect(readFileSync(said, "utf8").trim().split("\n")).toEqual([
+    "first open",
+    "second open",
+    "first locked",
+  ]);
+  // Each takes what is its own along.
+  expect(readdirSync(join(home, "yore")).filter((name) => name.startsWith("session-"))).toEqual([]);
 }, 90_000);
 
 test("a login that ends with a fault ends what it began too, and the keyring", () => {

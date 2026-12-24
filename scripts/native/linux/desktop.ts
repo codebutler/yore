@@ -10,7 +10,7 @@
 // for itself (YoreNet, mail, the virtual network, disc packages) is not here.
 import { dirname, join } from "node:path";
 import { execFile } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { networkInterfaces, userInfo } from "node:os";
 import { pathToFileURL } from "node:url";
@@ -91,11 +91,8 @@ import { bindPrivateContentHost } from "../../../sdk/platform/private-content.ts
 import { bindScreenLockHost } from "../../../sdk/platform/screen-lock.ts";
 import { checkPassword, uncounted } from "../../../sdk/platform/native/linux/pam.ts";
 import { taskbarCovered } from "../../../shell/taskbar/covered.ts";
-import {
-  createScreenLock,
-  isLockKey,
-  wasLocked,
-} from "../../../shell/platforms/linux-desktop/lock.ts";
+import { createScreenLock, isLockKey } from "../../../shell/platforms/linux-desktop/lock.ts";
+import { openLogin } from "../../../shell/platforms/linux-desktop/own-login.ts";
 import { askAboutStrangers } from "../../../shell/platforms/linux-desktop/stranger-view.ts";
 import { createStrangers } from "../../../shell/platforms/linux-desktop/strangers.ts";
 import { openLockScreen } from "../../../shell/platforms/linux-desktop/lock-view.ts";
@@ -239,7 +236,8 @@ export interface LinuxDesktopOptions {
 }
 
 /** Tells the user's services which display is theirs (a portal, a program the
- *  bus starts), and that the graphical session has begun. */
+ *  bus starts), and that the graphical session has begun. They are one set for
+ *  all logins of the user, and go by the one that said so last. */
 function announceSession(display: string, x11: string | null): void {
   const environment = {
     ...process.env,
@@ -345,6 +343,10 @@ function userName(): string {
 /** Runs the session; how it ended. */
 export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<DesktopEnd> {
   const { platform, folders } = options;
+  const runtime = process.env["XDG_RUNTIME_DIR"] ?? `/run/user/${String(process.getuid?.() ?? 0)}`;
+  const login = openLogin(runtime, process.env["YORE_SESSION"]);
+  // A desktop started in a window of this one is not this login's.
+  delete process.env["YORE_SESSION"];
   makeUserFolders(folders);
   const root = linuxAppRoot(folders, process.getuid?.() ?? 0);
   const cleanups: Array<() => void | Promise<void>> = [];
@@ -512,7 +514,15 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
         console.log(
           `[linux-desktop] WAYLAND_DISPLAY=${server.socket}${server.x11 ? ` DISPLAY=${server.x11}` : ""}`,
         );
-        if (options.display) announceSession(server.socket, server.x11);
+        if (options.display) {
+          const { socket, x11 } = server;
+          const announce = () => {
+            announceSession(socket, x11);
+          };
+          announce();
+          // The display of a login that ended is gone.
+          push(login.onOtherLeft(announce));
+        }
         const made = createClientSurfaces({
           native,
           window,
@@ -542,10 +552,6 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
         };
         let clients: LinuxClients | null = null;
         let programs: LinuxPrograms | null = null;
-        const runtime =
-          process.env["XDG_RUNTIME_DIR"] ?? `/run/user/${String(process.getuid?.() ?? 0)}`;
-        /** Says that this login's startup items have run. */
-        const begun = join(runtime, "yore/begun");
         const systemBus = Promise.resolve().then(() => connectDBus(systemBusAddress()));
         systemBus.then(
           (bus) => {
@@ -575,8 +581,7 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
             turnOff: (purpose, despite) => computer.act(purpose, despite),
           },
           end(how) {
-            // The programs ended: the next desktop starts them as a login does.
-            rmSync(begun, { force: true });
+            login.programsEnded();
             ended = how;
             told = true;
             watchEnding(how, () => ending);
@@ -690,16 +695,13 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
           releases.push(bindInputObservers(observed.observers));
           let screen: ReturnType<typeof createScreen> | null = null;
           let tellLogin: ((locked: boolean) => void) | null = null;
-          const marker = join(runtime, "yore/locked");
           /** Ends when no password is typed at the lock any more. */
           let dumpsHeld: (() => void) | null = null;
           // One started again after a crash finds its programs running.
-          const firstOfLogin = !existsSync(begun);
-          mkdirSync(dirname(begun), { recursive: true, mode: 0o700 });
-          writeFileSync(begun, "");
+          const firstOfLogin = login.begin();
           const helper = join(dirname(process.execPath), "yore-pam-helper");
           const lock = createScreenLock({
-            marker,
+            mark: login.lock,
             open: () => openLockScreen(surface.environment, userName(), strangers?.typing),
             check: (password, help) =>
               checkPassword(helper, password, {
@@ -943,7 +945,7 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
           });
           releases.push(() => session.dispose());
           // Before it boots, so before anything is shown.
-          if (wasLocked(marker)) lock.lock();
+          if (login.lock.wasLocked()) lock.lock();
           if (!surfaces) throw new Error("The clients' surfaces were not made");
           const made: LinuxClients = createLinuxClients({
             server: running(),

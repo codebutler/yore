@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { screensaverActive } from "../../../sdk/system/screensaver/internal/active.ts";
 import type { LockState } from "./lock-state.ts";
 import { createScreenLock } from "./lock.ts";
+import { openLogin } from "./own-login.ts";
 import { createScreen } from "./screen.ts";
 
 const A = 4;
@@ -46,7 +47,7 @@ beforeEach(() => {
   checked = [];
   dark = false;
   lock = createScreenLock({
-    marker: join(folder, "locked"),
+    mark: openLogin(folder, undefined).lock,
     open: () => ({ show: (state) => (shown = state), at: () => null, close() {} }),
     check(password) {
       checked.push(password);

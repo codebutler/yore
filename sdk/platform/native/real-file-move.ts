@@ -100,8 +100,14 @@ async function isRespelling(from: string, to: string): Promise<boolean> {
   if (a === null || b === null) return false;
   const names = await readdir(dirname(to));
   if (sameInode(a, b)) return !names.includes(basename(to));
-  // (A server's folder may number an item by how it was asked for.)
-  return dirname(from) === dirname(to) && isOnlyRespelled(basename(from), basename(to), names);
+  // A server's folder may number an item by how it was asked for. Whether the
+  // two are one is not certain then, and a rename would replace the other.
+  if (dirname(from) === dirname(to) && isOnlyRespelled(basename(from), basename(to), names))
+    throw new YoreError(
+      "Only the capitals would change, which doesn’t work in this folder. Choose another name first.",
+      "EEXIST",
+    );
+  return false;
 }
 
 /** What a volume says that has no such rename. */

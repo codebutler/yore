@@ -399,6 +399,8 @@ function addPeel(
   let drag: { pointerId: number; left: number; bottom: number } | null = null;
   let tearing = false;
   let gone = false;
+  /** Asked after a wait, in which it may have gone. */
+  const isGone = () => gone;
 
   // While the sheet is in hand it is drawn on a layer over the whole
   // desktop, so the flap can hang past the note's edge; at rest it is drawn
@@ -582,7 +584,7 @@ function addPeel(
       return;
     }
     springBack();
-    if (saved === null && (await torn.saved) && !gone) await torn.land();
+    if (saved === null && (await torn.saved) && !isGone()) await torn.land();
   };
 
   sheet.onResize((r) => {

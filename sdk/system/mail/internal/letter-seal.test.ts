@@ -93,7 +93,7 @@ async function older(folder: string, letter: StoredEnvelope): Promise<string> {
 }
 const letters = async () =>
   (await files.list(files.appDataFolder("mail")))
-    .map(({ name }) => name)
+    .map(({ name }) => name ?? "")
     .sort((a, b) => (a < b ? -1 : 1));
 
 test("a letter between apps says in its file who, when and what kind, and is whole in memory", async () => {

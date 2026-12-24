@@ -4,16 +4,7 @@ import { mkdtempSync, realpathSync } from "node:fs";
 import { link, mkdir, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import {
-  copyInto,
-  folderName,
-  freshFolder,
-  isIn,
-  isName,
-  onlyFiles,
-  unpack,
-  wayOut,
-} from "./folders.ts";
+import { folderName, freshFolder, isIn, isName, onlyFiles, unpack, wayOut } from "./folders.ts";
 
 async function inFolder(work: (top: string, game: string) => Promise<void>) {
   const top = realpathSync(mkdtempSync(join(tmpdir(), "yore-shelf-")));
@@ -29,21 +20,13 @@ async function inFolder(work: (top: string, game: string) => Promise<void>) {
 }
 
 test("no name somebody else chose leads out of a folder", () =>
-  inFolder(async (top, game) => {
+  inFolder(async (top) => {
     for (const name of ["", ".", "..", " ..", "...", "/", "../..", ". . /x", ".hidden"]) {
       const safe = folderName(name);
       expect([name, isName(safe), safe.startsWith(".")]).toEqual([name, true, false]);
       expect(dirname(await freshFolder(join(top, "new"), name))).toBe(join(top, "new"));
     }
     expect(["", ".", "..", "a/b"].filter(isName)).toEqual([]);
-    await mkdir(join(top, "to"));
-    await copyInto(game, join(top, "to"), ["../secret"]).then(
-      () => expect.unreachable(),
-      (error: unknown) => {
-        expect(String(error)).toContain("../secret");
-      },
-    );
-    expect(await readdir(join(top, "to"))).toEqual([]);
   }));
 
 test("a link that leads out of a folder that was there is told, and one inside is not", () =>

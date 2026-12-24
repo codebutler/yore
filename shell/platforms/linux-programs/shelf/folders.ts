@@ -1,6 +1,6 @@
 // Where a shelf's games are on the disk.
 import { execFile } from "node:child_process";
-import { cp, lstat, mkdir, readdir, realpath, rename, rm, stat } from "node:fs/promises";
+import { lstat, mkdir, readdir, realpath, rename, rm, stat } from "node:fs/promises";
 import { basename, join, relative } from "node:path";
 import { promisify } from "node:util";
 import { errorText } from "../../../../sdk/std/errors.ts";
@@ -28,35 +28,6 @@ export async function freshFolder(parent: string, name: string): Promise<string>
     } catch (error) {
       if ((error as { code?: unknown }).code !== "EEXIST") throw error;
     }
-  }
-}
-
-/** Copies what is in the folder `from`, or only the files `names` of it, into the
- *  new folder `to`. Links stay out, also one that somebody puts there meanwhile:
- *  what they lead to is not in the folder. */
-export async function copyInto(from: string, to: string, names?: readonly string[]): Promise<void> {
-  if (names) {
-    for (const name of names) {
-      if (!isName(name)) throw new Error(`${name} is not the name of a file.`);
-      await cp(join(from, name), join(to, name));
-    }
-  } else
-    await cp(from, to, {
-      recursive: true,
-      filter: async (path) => !(await lstat(path)).isSymbolicLink(),
-    });
-  await onlyFiles(to);
-}
-
-/** A copy of the folder `from` in `parent`, by where it really is. */
-export async function copyFolder(from: string, parent: string): Promise<string> {
-  const folder = await realpath(await freshFolder(parent, basename(from)));
-  try {
-    await copyInto(from, folder);
-    return folder;
-  } catch (error) {
-    await rm(folder, { recursive: true, force: true });
-    throw error;
   }
 }
 

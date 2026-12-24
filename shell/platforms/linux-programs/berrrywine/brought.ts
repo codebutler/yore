@@ -8,14 +8,16 @@
 // else, is copied anew. That copy has none of what the earlier one saved, which
 // is still in the folder of that one.
 import { createHash } from "node:crypto";
-import { lstat, mkdir, rename, rm } from "node:fs/promises";
+import { lstat, mkdir, readdir, rename, rm } from "node:fs/promises";
 import { basename, dirname, extname, join } from "node:path";
+import { isRunning } from "../../../../sdk/platform/native/linux/scopes.ts";
 import {
   codeFiles,
   type WindowsCode,
 } from "../../../../sdk/platform/native/linux/wine/code-files.ts";
 import { digestOfCode, type ProgramPlace } from "../../../../sdk/system/emulated.ts";
-import { copyInto, folderName, isName } from "../shelf/folders.ts";
+import { copyInto } from "../shelf/copy.ts";
+import { folderName, isName } from "../shelf/folders.ts";
 
 /** The names of the libraries that lie beside a program. */
 const libraries = (code: readonly WindowsCode[]) =>
@@ -31,6 +33,21 @@ const isThere = (path: string) =>
   );
 
 const codeOf = (error: unknown) => String((error as { code?: unknown }).code);
+
+/** A copy that is being made, by the process that makes it. */
+const unfinished = () => `new-${String(process.pid)}-${crypto.randomUUID()}`;
+const UNFINISHED = /^new-(?:(\d+)-)?[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/;
+
+/** Removes the copies in `top` that nobody finishes: who made them is gone. */
+async function removeUnfinished(top: string): Promise<void> {
+  for (const name of await readdir(top).catch(() => [])) {
+    const [is, maker] = UNFINISHED.exec(name) ?? [];
+    if (is === undefined || (maker !== undefined && isRunning(Number(maker)))) continue;
+    await rm(join(top, name), { recursive: true, force: true }).catch((error: unknown) => {
+      console.warn("[berrrywine] an unfinished copy stays:", error);
+    });
+  }
+}
 
 /** The path of the copy of the program at `path` in the folder `top`, made if
  *  there is none of what it is now. `folder`: its own folder, which is copied;
@@ -67,7 +84,9 @@ export async function bring(
   const known = await placeOf(await idOf(now));
   if (known.made) return join(known.at, inside);
 
-  const next = join(top, `new-${crypto.randomUUID()}`);
+  // It may take the room that this one needs.
+  await removeUnfinished(top);
+  const next = join(top, unfinished());
   const to = join(next, called);
   if (dirname(to) !== next) throw new Error(`${path} cannot be copied.`);
   try {

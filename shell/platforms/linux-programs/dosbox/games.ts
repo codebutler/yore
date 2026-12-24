@@ -1,9 +1,9 @@
 // What a DOS game is on the disk: a folder, which becomes its C:, and the
 // program in it that is started.
-import { readdir, realpath } from "node:fs/promises";
+import { readdir, readFile } from "node:fs/promises";
 import { basename, dirname, join, sep } from "node:path";
-import { programPlace } from "../../../../sdk/system/emulated.ts";
-import { copyFolder, copyInto, freshFolder } from "../shelf/folders.ts";
+import { contentDigest, programPlace } from "../../../../sdk/system/emulated.ts";
+import { copyFolder, copyInto, filledFolder } from "../shelf/copy.ts";
 import { dosName } from "./configuration.ts";
 
 const PROGRAM = /\.(?:exe|com|bat)$/i;
@@ -67,7 +67,16 @@ export interface FoundProgram {
   readonly program: string;
   /** Where it was copied from, if it was. */
   readonly from?: string;
+  /** What was in it there, of one that was copied without its folder. */
+  readonly was?: string;
 }
+
+const contentOf = async (file: string) => contentDigest([await readFile(file)]);
+
+/** Whether `from` still has in it what was copied from there. A program alone may
+ *  be another by now that is only called the same, as in Downloads. */
+export const isAsItWas = async (from: string, was: unknown): Promise<boolean> =>
+  typeof was !== "string" || was === (await contentOf(from));
 
 /** The disk of the program `file`: the folder it is in, when that is the
  *  program's own and the user `agrees` to it; else a new one in `parent` with
@@ -83,7 +92,10 @@ export async function diskOf(
   const name = basename(file);
   if (own && isShared) return { folder: await copyFolder(own, parent), program: name, from: file };
   if (own) return (await agrees(own)) ? { folder: own, program: name } : null;
-  const folder = await realpath(await freshFolder(parent, name.replace(/\.[^.]*$/, "")));
-  await copyInto(dirname(file), folder, [name]);
-  return { folder, program: name, from: file };
+  let was = "";
+  const folder = await filledFolder(parent, name.replace(/\.[^.]*$/, ""), async (to) => {
+    await copyInto(dirname(file), to, [name]);
+    was = await contentOf(join(to, name));
+  });
+  return { folder, program: name, from: file, was };
 }

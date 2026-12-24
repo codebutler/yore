@@ -22,8 +22,10 @@ export const HEARTBEAT_MS = 500;
  *  single host GDI call past the old budget even with sliced run(); false
  *  "not responding" prompts were worse than a slightly slower hang detect. */
 export const WATCHDOG_TIMEOUT_MS = 8000;
-/** Grace the shell gives a graceful shutdown before terminate(). */
+/** How long a program that is being closed may say nothing before terminate(). */
 export const SHUTDOWN_GRACE_MS = 1500;
+/** How long it may go on saving its files while it is being closed. */
+export const LAST_SAVES_MS = 30_000;
 
 export interface BootSibling {
   relPath: string;
@@ -236,6 +238,13 @@ export interface ClipboardHostMessage {
   text: string;
 }
 
+/** Something in the folder that is C:\ was changed on the desktop, by the program
+ *  itself or by others. `rel`: where, "" for all of it. */
+export interface FilesChangedMessage {
+  type: "files-changed";
+  rel: string;
+}
+
 export interface DebugHangMessage {
   type: "debug-hang";
 }
@@ -310,6 +319,7 @@ export type MainToWorker =
   | AudioEndedMessage
   | AudioDecodedMessage
   | ClipboardHostMessage
+  | FilesChangedMessage
   | PickedFileMessage
   | UplinkEventMessage
   | HostFocusMessage

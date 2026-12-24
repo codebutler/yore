@@ -55,6 +55,8 @@ export interface AsyncSyncVfs {
   move(src: string, dst: string): Promise<void>;
   /** Saves what was written; only with `deferred`. */
   sync?(): Promise<void>;
+  /** Moves an item to the Trash; only where the files can. */
+  throwAway?(path: string): Promise<void>;
 }
 
 /** `vfsSyncBacking`'s return: the async SyncVfs ops plus read-cache eviction
@@ -81,6 +83,8 @@ export interface VfsBackingApi {
   mkdir(path: string): Promise<unknown>;
   remove(path: string): Promise<void>;
   move(src: string, dst: string, opts: { overwrite: boolean }): Promise<unknown>;
+  /** Moves an item to the Trash. `was` is where it goes back to from there. */
+  throwAway?(path: string, was: string): Promise<unknown>;
 }
 
 /** Re-throw a js/vfs error as a VfsError carrying a POSIX `.code` the servicer
@@ -289,6 +293,17 @@ export function vfsSyncBacking(
       evictUnder(keyFor(src));
       evictUnder(keyFor(dst));
     },
+
+    ...(vfs.throwAway && {
+      async throwAway(path: string) {
+        try {
+          await vfs.throwAway?.(full(path), full(path));
+        } catch (e) {
+          wrap(e, path);
+        }
+        evictUnder(keyFor(path));
+      },
+    }),
 
     ...(deferred && {
       async sync() {

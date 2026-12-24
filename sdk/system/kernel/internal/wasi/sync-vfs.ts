@@ -70,6 +70,8 @@ export interface SyncVfs {
   remove(path: string): void;
   move?(src: string, dst: string): void;
   sync?(): void;
+  /** Moves an item to the Trash, a folder with all that is in it. */
+  throwAway?(path: string): void;
 }
 
 /** The same operations when serviced by the host across a blocking worker bridge. */

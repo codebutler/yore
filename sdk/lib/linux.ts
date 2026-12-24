@@ -183,6 +183,7 @@ export type LinuxBootProgress =
     }
   | { stage: "saving"; mode: LinuxEngineChoice; written?: number; total?: number }
   | { stage: "ready"; mode: LinuxEngineChoice }
+  | { stage: "stopped"; mode: LinuxEngineChoice }
   | { stage: "error"; mode: LinuxEngineChoice; message: string; fallbackOffered?: boolean };
 
 /**
@@ -206,6 +207,9 @@ export interface KernelServiceOptions {
   ctl?: CtlSeams;
   mode?: () => NixWasmMode;
   onBootProgress?: (progress: LinuxBootProgress) => void;
+  /** A new system does not come up. Answers whether to start it again; the
+   *  signal says that the question is over. */
+  onStartTrouble?: (message: string, closed: AbortSignal) => Promise<boolean>;
   /** 9P2000.L guest root over `appDataFolder("linux")` (#2562).
    *  Enabled by default; pass `false` or set `localStorage["yore.linux.ninepRoot"] = "0"`
    *  to fall back to the legacy state-disk path. */
@@ -865,14 +869,14 @@ export function createKernelService(opts: KernelServiceOptions = {}) {
       if (!ninepRootCfg.enabled) startDiskAutosave();
       if (firstStart && ninepRootSession) {
         stopFirstStart = followFirstStart(ninepRootSession, {
-          onConsole: (hear) => h.console(0).onData(hear),
           onUp: () => {
             reportBootProgress({ stage: "ready", mode });
           },
-          onTrouble: (error) => {
-            void shutdown().then(() => {
-              reportBootProgress({ stage: "error", mode, message: error.message });
-            });
+          onTrouble: async (message, closed) => {
+            const again = await opts.onStartTrouble?.(message, closed);
+            if (!again || closed.aborted) return;
+            await shutdown();
+            await ensureBooted();
           },
         });
       } else if (bootInstalled && !guestBootDirHidden) reportBootProgress({ stage: "ready", mode });
@@ -1235,6 +1239,7 @@ export function createKernelService(opts: KernelServiceOptions = {}) {
   async function shutdown({ releaseLock = true }: { releaseLock?: boolean } = {}) {
     stopDiskAutosave();
     const h = handle;
+    const stoppedMode = bootPromise ? (activeMode ?? opts.mode?.() ?? "mmu") : null;
     const usingNinePRoot = ninepRootSession != null;
     if (h && stateDiskInstalled && !usingNinePRoot) {
       try {
@@ -1302,6 +1307,7 @@ export function createKernelService(opts: KernelServiceOptions = {}) {
     activeMode = null;
     stateDiskInstalled = false;
     pendingDiskOverlays = [];
+    if (stoppedMode) reportBootProgress({ stage: "stopped", mode: stoppedMode });
     if (activity) {
       activity = null;
       emitActivity();

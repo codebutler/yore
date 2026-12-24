@@ -12,6 +12,8 @@ import {
 import { createLinuxRootFs } from "./linux-root-fs.ts";
 import { createNinePRootClient, type NinePRootClientOptions } from "./ninep-root-client.ts";
 import {
+  beginFirstStart,
+  hasSystemProfile,
   purgeNinePRootSubtree,
   readNinePRootFileText,
   readNinePRootProfile,
@@ -391,18 +393,23 @@ describe("where a system comes from", () => {
       readOnly: true,
     });
     await missing.getattr("/77777777777777777777777777777777-part").catch(() => undefined);
-    const trouble = await new Promise<unknown>((resolve) => {
-      followFirstStart(first.session, {
-        onConsole: () => () => {},
+    const trouble = await new Promise<string>((resolve) => {
+      const stop = followFirstStart(first.session, {
         onUp: () => {
           resolve("up");
         },
-        onTrouble: resolve,
+        onTrouble: (message) => {
+          stop();
+          resolve(message);
+          return Promise.resolve();
+        },
         everyMs: 1,
-        quietMs: 5,
+        missingMs: 5,
       });
     });
-    expect(trouble).toBeInstanceOf(LinuxSystemGoneError);
+    expect(trouble).toBe("Part of the Linux system is no longer on the server.");
+    // It is told, and the guest goes on.
+    expect(await profile(first.root)).toBe("system-1-link");
     await first.session.dispose();
 
     // The next start is a first one again, and chooses its system anew.
@@ -410,25 +417,112 @@ describe("where a system comes from", () => {
     expect(await prepareSystem(second.session, SYSTEM, CACHE, answers(404))).toBe(true);
     expect(await profile(second.root)).toBeNull();
     await guestLinks(second.root);
+    await second.root.mkdir("/etc", 0o755);
+    await second.root.symlink("/etc/profile", "/etc/static/profile");
+    // What a login shell does first, whatever prompt its user has.
+    await second.root.readlink("/etc/profile");
     await new Promise<void>((resolve) => {
       followFirstStart(second.session, {
-        onConsole: (hear) => {
-          queueMicrotask(() => {
-            hear(new TextEncoder().encode("~ # "));
-            hear(new TextEncoder().encode("\r\n\u001b[1;32mroot@yore\u001b[0m:~# "));
-          });
-          return () => {};
-        },
         onUp: resolve,
-        onTrouble: () => {},
+        onTrouble: () => Promise.resolve(),
+        everyMs: 1,
       });
     });
+    while (
+      await second.root.getattr("/.yore-first-start").then(
+        () => true,
+        () => false,
+      )
+    )
+      await Bun.sleep(1);
     await second.session.dispose();
 
     const third = await start();
     expect(await prepareSystem(third.session, undefined, undefined)).toBe(false);
     expect(await profile(third.root)).toBe("system-1-link");
     await third.session.dispose();
+  });
+
+  test("a slow start is left alone while anything moves, and nothing is said after it", async () => {
+    const { startSession } = makeInMemoryWorkerFactory();
+    const session = await startSession({ engine: "nommu" });
+    const real = await session.stats();
+    const follow = (stats: (minute: number) => { requests: number; shells: number }) => {
+      let time = 0;
+      const said: string[] = [];
+      const done = new Promise<number>((resolve) => {
+        const stop = followFirstStart(
+          {
+            ...session,
+            stats: () =>
+              Promise.resolve({ ...real, server: { ...real.server, ...stats(time / 60_000) } }),
+          },
+          {
+            onUp: () => {
+              resolve(time / 60_000);
+            },
+            onTrouble: (message) => {
+              said.push(message);
+              stop();
+              resolve(time / 60_000);
+              return Promise.resolve();
+            },
+            everyMs: 0,
+            clock: () => (time += 5_000),
+          },
+        );
+      });
+      return { said, done };
+    };
+    // One request a minute, and a shell after ten.
+    const slow = follow((minute) => ({
+      requests: Math.floor(minute),
+      shells: minute < 10 ? 0 : 1,
+    }));
+    expect(await slow.done).toBeGreaterThanOrEqual(10);
+    expect(slow.said).toEqual([]);
+
+    const still = follow(() => ({ requests: 7, shells: 0 }));
+    expect(await still.done).toBeGreaterThanOrEqual(5);
+    expect(still.said).toEqual(["Linux is taking longer than usual to start."]);
+
+    // A guest that is gone does not come up any more.
+    let answer = (_stats: typeof real) => {};
+    let up = false;
+    const stop = followFirstStart(
+      { ...session, stats: () => new Promise((resolve) => (answer = resolve)) },
+      {
+        onUp: () => {
+          up = true;
+        },
+        onTrouble: () => Promise.resolve(),
+      },
+    );
+    stop();
+    answer({ ...real, server: { ...real.server, shells: 1 } });
+    await Bun.sleep(1);
+    expect(up).toBe(false);
+    await session.dispose();
+  });
+
+  test("a mark that cannot be read leaves an installed system as it is", async () => {
+    const { startSession } = makeInMemoryWorkerFactory();
+    const session = await startSession({ engine: "nommu" });
+    const root = createNinePPortFs(session.rootChannel.port, { aname: "/" });
+    for (const dir of ["/nix", "/nix/var", "/nix/var/nix", "/nix/var/nix/profiles"])
+      await root.mkdir(dir, 0o755);
+    await root.symlink("/nix/var/nix/profiles/system", "system-1-link");
+    const unreadable: NinePPortFs = {
+      ...root,
+      getattr: (path) =>
+        path === "/.yore-first-start"
+          ? Promise.reject(Object.assign(new Error("EIO"), { code: "EIO" }))
+          : root.getattr(path),
+    };
+    expect(await hasSystemProfile(unreadable)).toBe(true);
+    expect(await failure(beginFirstStart(unreadable))).toBeInstanceOf(Error);
+    expect(await root.readlink("/nix/var/nix/profiles/system")).toBe("system-1-link");
+    await session.dispose();
   });
 
   test("names the packages the cache lists and no longer has", async () => {

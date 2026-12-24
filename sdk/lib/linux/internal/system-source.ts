@@ -95,62 +95,92 @@ export async function prepareSystem(
   return true;
 }
 
-/** The prompt of a system's own shell; the one of a root without a system is
- *  only "~ # ". */
-const PROMPT = /[\w.-]+@[^:\s]+:[^\n]*[#$] $/;
-const COLOR = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, "g");
+const PART_GONE = "Part of the Linux system is no longer on the server.";
+const UNREACHABLE = "Can't reach the download server.";
+const SLOW = "Linux is taking longer than usual to start.";
 
-/** Follows a first start until the system has come up, or until nothing more
- *  arrives of a system with a missing part. Answers how to stop following. */
+/** Follows a first start until the system has come up: until a login shell
+ *  runs in it. Says when a part of it is missing or nothing moves any more,
+ *  and never ends it. Answers how to stop following. */
 export function followFirstStart(
   session: NinePRootSession,
   opts: {
-    readonly onConsole: (hear: (bytes: Uint8Array) => void) => () => void;
     readonly onUp: () => void;
-    readonly onTrouble: (error: Error) => void;
+    /** Settles when the question is answered or `closed`. */
+    readonly onTrouble: (message: string, closed: AbortSignal) => Promise<void>;
     readonly everyMs?: number;
+    /** How long a missing part may be made good before it is told. */
+    readonly missingMs?: number;
+    /** How long nothing may move, and how long an answer holds. */
     readonly quietMs?: number;
+    readonly clock?: () => number;
   },
 ): () => void {
-  const { everyMs = 5_000, quietMs = 120_000 } = opts;
-  const decoder = new TextDecoder();
-  let tail = "";
-  let arrived = -1;
+  const { everyMs = 1_000, missingMs = 60_000, quietMs = 300_000 } = opts;
+  const clock = opts.clock ?? (() => performance.now());
+  const ended = new AbortController();
+  const answered = new AbortController();
+  let up = false;
+  let asking = false;
+  let received = -1;
+  let requests = -1;
   let errors = 0;
-  let since = performance.now();
-  let over = false;
-  let stopHearing = () => {};
-  const stop = () => {
-    over = true;
-    clearInterval(timer);
-    stopHearing();
-  };
+  let looked = clock();
+  let arrivedAt = looked;
+  let movedAt = looked;
+  let notBefore = 0;
+
   const look = async () => {
-    const stats = (await session.stats()).nixStore;
-    if (over || !stats) return;
-    if (stats.bytesDownloaded !== arrived) {
-      arrived = stats.bytesDownloaded;
-      errors = stats.fetchErrors;
-      since = performance.now();
+    const { server, nixStore } = await session.stats();
+    if (ended.signal.aborted) return;
+    if (server.shells > 0) {
+      if (!up) {
+        up = true;
+        answered.abort();
+        opts.onUp();
+      }
+      await withMount(session, "root", endFirstStart);
+      ended.abort();
       return;
     }
-    if (performance.now() - since < quietMs) return;
-    // An error before the last arrival has been made good.
-    if (!stats.misses && stats.fetchErrors === errors) return;
-    stop();
-    opts.onTrouble(stats.misses ? new LinuxSystemGoneError() : new LinuxSystemUnreachableError());
+    const now = clock();
+    const slept = now - looked > 10 * everyMs + 10_000;
+    looked = now;
+    const bytes = nixStore?.bytesReceived ?? 0;
+    if (slept || bytes !== received) {
+      received = bytes;
+      errors = nixStore?.fetchErrors ?? 0;
+      arrivedAt = movedAt = now;
+    }
+    if (server.requests !== requests) {
+      requests = server.requests;
+      movedAt = now;
+    }
+    if (asking || now < notBefore) return;
+    // A system without one of its programs may start it again and again, so
+    // only what arrives counts here.
+    const missing = Boolean(nixStore?.misses) && now - arrivedAt >= missingMs;
+    if (!missing && now - movedAt < quietMs) return;
+    const failed = (nixStore?.fetchErrors ?? 0) > errors;
+    asking = true;
+    void opts
+      .onTrouble(missing ? PART_GONE : failed ? UNREACHABLE : SLOW, answered.signal)
+      .catch(() => undefined)
+      .then(() => {
+        asking = false;
+        notBefore = clock() + quietMs;
+      });
   };
-  const timer = setInterval(() => void look().catch(() => undefined), everyMs);
-  stopHearing = opts.onConsole((bytes) => {
-    if (over) return;
-    tail = (tail + decoder.decode(bytes, { stream: true })).slice(-2048);
-    if (!PROMPT.test(tail.replace(COLOR, ""))) return;
-    stop();
-    withMount(session, "root", endFirstStart).then(opts.onUp, (error: unknown) => {
-      console.warn("[linux] the first start could not be noted:", error);
-      opts.onUp();
-    });
-  });
+  const stop = () => {
+    ended.abort();
+    answered.abort();
+  };
+  void (async () => {
+    while (!ended.signal.aborted) {
+      await look().catch(() => undefined);
+      await new Promise((resolve) => setTimeout(resolve, everyMs));
+    }
+  })();
   return stop;
 }
 

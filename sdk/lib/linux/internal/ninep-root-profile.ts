@@ -111,13 +111,14 @@ function isMissing(error: unknown): boolean {
   return error instanceof Error && "code" in error && error.code === "ENOENT";
 }
 
-/** Whether a path is there. One that cannot be read counts as there. */
+/** Whether a path is there; rejects when that cannot be told. */
 async function isThere(look: Promise<unknown>): Promise<boolean> {
   try {
     await look;
     return true;
   } catch (error) {
-    return !isMissing(error);
+    if (isMissing(error)) return false;
+    throw error;
   }
 }
 
@@ -127,16 +128,22 @@ const FIRST_START_PATH = "/.yore-first-start";
 /** The generation a guest links on its first start. */
 const FIRST_LINK = "system-1-link";
 
-/** Whether a root has a system that has come up at least once. */
+/** Whether a root has a system that has come up at least once. One that cannot
+ *  be read counts as having one: it is left to its guest. */
 export async function hasSystemProfile(root: NinePPortFs): Promise<boolean> {
-  if (!(await isThere(root.readlink(SYSTEM_LINK_PATH)))) return false;
-  if (!(await isThere(root.getattr(FIRST_START_PATH)))) return true;
-  // Only a running system links another generation.
-  return (await root.readlink(SYSTEM_LINK_PATH).catch(() => null)) !== FIRST_LINK;
+  try {
+    if (!(await isThere(root.readlink(SYSTEM_LINK_PATH)))) return false;
+    if (!(await isThere(root.getattr(FIRST_START_PATH)))) return true;
+    // Only a running system links another generation.
+    return (await root.readlink(SYSTEM_LINK_PATH)) !== FIRST_LINK;
+  } catch {
+    return true;
+  }
 }
 
 /** Marks a root before its first start, and lets the guest choose the system
- *  anew when an earlier first start linked one. */
+ *  anew when an earlier first start linked one. Rejects, with nothing removed,
+ *  when the mark cannot be read. */
 export async function beginFirstStart(root: NinePPortFs): Promise<void> {
   if (await isThere(root.getattr(FIRST_START_PATH))) {
     for (const link of [SYSTEM_LINK_PATH, `${PROFILES_DIR}/${FIRST_LINK}`]) {

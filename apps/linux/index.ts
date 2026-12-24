@@ -58,7 +58,10 @@ export function create() {
       const toast = bootToast;
       bootToast = null;
       if (tray.has(TRAY_ID)) tray.update(TRAY_ID, { label: "Linux", attention: false });
-      if (progress.stage === "error" && progress.fallbackOffered) {
+      if (
+        progress.stage === "stopped" ||
+        (progress.stage === "error" && progress.fallbackOffered)
+      ) {
         toast?.dismiss();
         return;
       }
@@ -102,6 +105,14 @@ export function create() {
     ctl,
     engine: () => selectedMode,
     onBootProgress,
+    onStartTrouble: (message, signal) =>
+      confirmDialog(message, {
+        title: "Linux",
+        okLabel: "Try Again",
+        cancelLabel: "Keep Waiting",
+        defaultButton: "cancel",
+        signal,
+      }),
   });
 
   let unbindPageHide: (() => void) | null = onPageHide(() => {

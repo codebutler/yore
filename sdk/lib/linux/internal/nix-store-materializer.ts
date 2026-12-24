@@ -112,6 +112,8 @@ export interface NixStoreMaterializerMetrics {
   readonly integrityFailures: number;
   readonly fetchErrors: number;
   readonly bytesDownloaded: number;
+  /** Those of a download still under way included. */
+  readonly bytesReceived: number;
   readonly bytesExtracted: number;
 }
 
@@ -722,6 +724,20 @@ export function createNixStoreMaterializer(
   let integrityFailures = 0;
   let fetchErrors = 0;
   let bytesDownloaded = 0;
+  let bytesReceived = 0;
+
+  async function readBody(response: Response): Promise<Uint8Array<ArrayBuffer>> {
+    const reader = response.body?.getReader();
+    if (!reader) return new Uint8Array(await response.arrayBuffer());
+    const parts: Uint8Array<ArrayBuffer>[] = [];
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      parts.push(value);
+      bytesReceived += value.byteLength;
+    }
+    return new Uint8Array(await new Blob(parts).arrayBuffer());
+  }
   let bytesExtracted = 0;
 
   async function ensureStoreDir(): Promise<string> {
@@ -831,7 +847,16 @@ export function createNixStoreMaterializer(
       throw new YoreError(`EIO: NAR HTTP ${String(narResp.status)} for ${entryName}`, "EIO");
     }
 
-    const wireBytes = new Uint8Array(await narResp.arrayBuffer());
+    let wireBytes: Uint8Array<ArrayBuffer>;
+    try {
+      wireBytes = await readBody(narResp);
+    } catch (error) {
+      fetchErrors += 1;
+      throw new YoreError(
+        `EIO: failed to fetch NAR ${narUrl}: ${error instanceof Error ? error.message : String(error)}`,
+        "EIO",
+      );
+    }
     bytesDownloaded += wireBytes.byteLength;
 
     if (info.fileSize !== undefined && wireBytes.byteLength !== info.fileSize) {
@@ -944,6 +969,7 @@ export function createNixStoreMaterializer(
         integrityFailures,
         fetchErrors,
         bytesDownloaded,
+        bytesReceived,
         bytesExtracted,
       };
     },

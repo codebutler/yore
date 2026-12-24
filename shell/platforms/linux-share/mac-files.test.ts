@@ -307,6 +307,45 @@ test("what an open file held is kept until the Mac closes it", async () => {
   expect(trashed()).toEqual([]);
 });
 
+test("what a Mac empties and closes is in the Trash", async () => {
+  const said = spyOn(console, "warn").mockImplementation(() => {});
+  try {
+    const mac = mount();
+    const { fork } = await mac.open("note.txt", CHANGE, false, ROOT);
+    await mac.call(OP.forkSetLength, (w) => w.u32(fork).u64(0));
+    expect((await mac.call(OP.forkClose, (w) => w.u32(fork))).status).toBe(0);
+    expect(onDisk("note.txt")).toBe("");
+    expect(hidden()).toEqual([]);
+    expect(trashed()).toEqual(["note.txt"]);
+    expect(inTrash("note.txt")).toBe("what the owner wrote");
+  } finally {
+    said.mockRestore();
+  }
+});
+
+test("a save of one fork does not cost the last whole save of the other", async () => {
+  const said = spyOn(console, "warn").mockImplementation(() => {});
+  try {
+    const mac = mount();
+    expect(await mac.write("note.txt", "old styles", true)).toBe(0);
+    const data = await mac.open("note.txt", CHANGE, false, ROOT);
+    const styles = await mac.open("note.txt", CHANGE, true, ROOT);
+    const put = (fork: number, text: string) =>
+      mac.call(OP.forkWrite, (w) => w.u32(fork).u64(0).bytes(new TextEncoder().encode(text)));
+    // Half of the data, then the styles.
+    await put(data.fork, "WHAT");
+    await mac.stored();
+    await put(styles.fork, "new styles");
+    await mac.stored();
+    await mac.stop();
+    expect(trashed()).toEqual(["._note.txt", "note.txt"]);
+    expect(inTrash("note.txt")).toBe("what the owner wrote");
+    expect(inTrash("._note.txt")).toContain("old styles");
+  } finally {
+    said.mockRestore();
+  }
+});
+
 test("where the Mac never closes the file, what it held is in the Trash", async () => {
   const said = spyOn(console, "warn").mockImplementation(() => {});
   try {

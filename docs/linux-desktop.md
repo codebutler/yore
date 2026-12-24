@@ -909,9 +909,10 @@ SMB, from Yore's own server (`yore-share`, no Samba):
   deleting the old file; where a disk has no Trash, the Mac is refused. What a Mac
   writes to a file it keeps open is in the file soon after. What the file held before
   is beside it meanwhile, in a folder `.yore-write-macs-…`, and goes once the Mac
-  closes the file. If the Mac never does, or the power goes, the old file goes in the
-  Trash, or back in its place when the new one is empty; the app's log says so.
-  Quitting Machines waits until all of it is stored.
+  closes the file. If the Mac empties the file and closes it, never closes it, or
+  the power goes, the old file goes in the Trash, or back in its place when the new
+  one was cut short and is empty; the app's log says so. Quitting Machines waits
+  until all of it is stored.
 
 **Others may change it** at a folder lets all change what is in it; without it they
 only look. Links are neither shown nor followed. Files whose names begin with a dot

@@ -81,13 +81,14 @@ async function* leftIn(
   }
 }
 
-/** Puts the file kept in the folder `path` back in its place, or in the Trash,
- *  and answers what the log is told. Both folders are held open: whoever may
- *  write there can give a folder's name to a link meanwhile, and what that leads
- *  to is not ours to move. */
+/** Puts the file kept in the folder `path` back in its place, if there is an empty
+ *  one and `mayPutBack`, or else in the Trash, and answers what the log is told.
+ *  Both folders are held open: whoever may write there can give a folder's name to
+ *  a link meanwhile, and what that leads to is not ours to move. */
 export const settleKept = (
   { root, path }: Left,
   trash: Pick<XdgTrash, "trash">,
+  mayPutBack = true,
 ): Promise<string | null> =>
   within(root, path, leadsOut, (by) =>
     within(root, `${path}/.`, leadsOut, async (inside) => {
@@ -100,7 +101,7 @@ export const settleKept = (
         const old = await lstat(kept);
         // (Until all of it was on the disk it had no name but the folder's.)
         const now =
-          old.isFile() && !name.startsWith(REAL_WRITE_TEMP_PREFIX)
+          mayPutBack && old.isFile() && !name.startsWith(REAL_WRITE_TEMP_PREFIX)
             ? await ifThere(`${folderOf(by)}/${name}`)
             : null;
         if (now?.isFile() && !now.size) {

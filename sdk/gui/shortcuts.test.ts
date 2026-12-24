@@ -154,3 +154,63 @@ test("a trailing ++ is a modifier chord on the plus key", async () => {
   expect(parseChord("+")).toMatchObject({ key: "+", mod: false });
   expect(parseChord("mod+-")).toMatchObject({ key: "-", mod: true });
 });
+
+test("Shift counts on a letter, and Caps Lock is no Shift", async () => {
+  const { chordMatches, parseChord } = await import("./shortcuts.ts");
+  const runs = (chord: string, key: string, shift: boolean, ctrl = true) =>
+    chordMatches(parseChord(chord), {
+      key,
+      code: "KeyP",
+      ctrl,
+      meta: false,
+      alt: false,
+      shift,
+      inText: false,
+    });
+  expect(runs("mod+p", "p", false)).toBe(true);
+  expect(runs("mod+p", "P", true)).toBe(false);
+  expect(runs("mod+shift+p", "P", true)).toBe(true);
+  expect(runs("mod+shift+p", "p", false)).toBe(false);
+  // Caps Lock turns the character round and leaves Shift alone.
+  expect(runs("mod+p", "P", false)).toBe(true);
+  expect(runs("mod+p", "p", true)).toBe(false);
+  expect(runs("mod+shift+p", "p", true)).toBe(true);
+  expect(runs("mod+shift+p", "P", false)).toBe(false);
+  // A letter alone, too.
+  expect(runs("p", "p", false, false)).toBe(true);
+  expect(runs("p", "P", false, false)).toBe(true);
+  expect(runs("p", "P", true, false)).toBe(false);
+});
+
+test("on a Mac ⇧⌥ and a letter is no ⌥ chord", async () => {
+  const { chordMatches, parseChord } = await import("./shortcuts.ts");
+  const press = { key: "Ï", code: "KeyF", ctrl: false, meta: false, alt: true, inText: false };
+  expect(chordMatches(parseChord("alt+f"), { ...press, shift: true })).toBe(false);
+  expect(chordMatches(parseChord("alt+f"), { ...press, key: "ƒ", shift: false })).toBe(true);
+});
+
+test("a sign or digit that a keyboard types with Shift still runs its chord", async () => {
+  const { chordMatches, parseChord } = await import("./shortcuts.ts");
+  const runs = (chord: string, key: string, code: string, shift: boolean) =>
+    chordMatches(parseChord(chord), {
+      key,
+      code,
+      ctrl: chord.startsWith("mod+"),
+      meta: false,
+      alt: false,
+      shift,
+      inText: false,
+    });
+  // "+" is Shift+"=" on a US keyboard, a key of its own on a German one.
+  expect(runs("mod++", "+", "Equal", true)).toBe(true);
+  expect(runs("mod++", "+", "BracketRight", false)).toBe(true);
+  expect(runs("+", "+", "Equal", true)).toBe(true);
+  expect(runs("?", "?", "Slash", true)).toBe(true);
+  // "/" is Shift+7 on a German keyboard, "1" is Shift+"&" on a French one.
+  expect(runs("/", "/", "Digit7", true)).toBe(true);
+  expect(runs("mod+1", "1", "Digit1", true)).toBe(true);
+  // A chord that names Shift needs it.
+  expect(runs("mod+shift+.", ".", "Period", false)).toBe(false);
+  // A named key counts Shift as a letter does.
+  expect(runs("arrowdown", "ArrowDown", "ArrowDown", true)).toBe(false);
+});

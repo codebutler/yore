@@ -568,7 +568,8 @@ function surfView(cx: ViewCx, opts: SurfViewOpts): SurfViewControls & { root: Wi
   const reloadCommand = new Command("surf.reload", "Reload")
     .icon("reload")
     .group("Navigate")
-    .shortcut("mod+r")
+    // ⇧⌘R too: every browser reloads on it, and one around Yore would reload Yore.
+    .shortcut("mod+r", "mod+shift+r")
     .onRun(() => void front()?.reload());
   const goCommand = new Command("surf.go", "Go")
     .icon("enter-key")

@@ -1,8 +1,10 @@
 import { expect, test } from "bun:test";
+import { Command } from "../commands.ts";
 import {
   genericKeyDefault,
   holdKey,
   holdForCommandKey,
+  matchesLiveCommandKey,
   windowKey,
   type KeySample,
 } from "./key-hold-policy.ts";
@@ -52,4 +54,11 @@ test("a live navigation or Alt command waits for KeyDown's first refusal", () =>
   expect(holdForCommandKey(up, "native", false, true, false)).toBe(false);
   expect(holdForCommandKey(up, "native", false, false, true)).toBe(false);
   expect(holdForCommandKey(key({ kind: "up" }), "native", false, true, true)).toBe(false);
+});
+
+test("a command on ⌘P is no live command for ⇧⌘P", () => {
+  const print = new Command("page.print", "Print…").shortcut("mod+p");
+  const press = { key: "p", code: "KeyP", ctrl: true, meta: false, alt: false, inText: true };
+  expect(matchesLiveCommandKey([print], { ...press, shift: false })).toBe(true);
+  expect(matchesLiveCommandKey([print], { ...press, key: "P", shift: true })).toBe(false);
 });

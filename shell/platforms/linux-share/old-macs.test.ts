@@ -22,6 +22,27 @@ afterEach(() => {
   rmSync(root, { recursive: true, force: true });
 });
 
+const wire = { send: () => {}, unplug: () => {} };
+const bare = { plug: () => Promise.resolve(wire) } as unknown as MachineHost;
+
+/** The app that runs the Macs, and how often something keeps it. */
+function app() {
+  const kept = { count: 0 };
+  return {
+    kept,
+    app: {
+      stay: () => {
+        kept.count++;
+        return () => void kept.count--;
+      },
+      hasWindow: () => false,
+      show: () => {
+        throw new Error("Nothing takes long");
+      },
+    },
+  };
+}
+
 /** The names of the volumes in a serverStart. */
 function volumesIn(payload: Uint8Array): string[] {
   const r = new RecordReader(payload);
@@ -67,24 +88,13 @@ test("a folder whose disk does not answer comes later, and the others do not wai
     },
     close: () => Promise.resolve(),
   });
-  const wire = { send: () => {}, unplug: () => {} };
-  const bare = { plug: () => Promise.resolve(wire) } as unknown as MachineHost;
-  let stays = 0;
+  const { app: running, kept } = app();
   const macs = withOldMacs(bare, {
     file,
     renameNew: null,
     trash: { trash: () => trash.promise } as never,
     notify: () => {},
-    app: {
-      stay: () => {
-        stays++;
-        return () => void stays--;
-      },
-      hasWindow: () => false,
-      show: () => {
-        throw new Error("Nothing takes long");
-      },
-    },
+    app: running,
     spawn,
     waitMs: 20,
   });
@@ -100,9 +110,35 @@ test("a folder whose disk does not answer comes later, and the others do not wai
   expect(given[1]).toEqual(["Quick", "Around", "Slow"]);
 
   // The app stays until what the last Mac wrote is stored.
-  expect(stays).toBe(1);
+  expect(kept.count).toBe(1);
   mac.unplug();
   await macs.host.quitting?.();
-  expect(stays).toBe(0);
+  expect(kept.count).toBe(0);
   await macs.end();
 });
+
+anywhere(
+  "a file that can't be watched costs a Mac neither its network nor the app its end",
+  async () => {
+    // The folder of the file can't be made: a file has its name.
+    writeFileSync(join(root, "run"), "");
+    const { app: running, kept } = app();
+    const macs = withOldMacs(bare, {
+      file: join(root, "run", "sharing.json"),
+      renameNew: null,
+      trash: {} as never,
+      notify: () => {},
+      app: running,
+      spawn: () => {
+        throw new Error("Nothing is shared");
+      },
+      waitMs: 0,
+    });
+    const mac = await macs.host.plug("mac", "02:00:00:00:00:01", () => {});
+    expect(kept.count).toBe(1);
+    mac.unplug();
+    await macs.host.quitting?.();
+    expect(kept.count).toBe(0);
+    await macs.end();
+  },
+);

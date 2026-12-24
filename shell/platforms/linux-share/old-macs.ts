@@ -84,10 +84,11 @@ export function withOldMacs(
    *  Macs wrote, or the end of its last window would be its own. */
   let leave: (() => void) | null = null;
   let isQuitting = false;
-  let storing: Promise<void> = Promise.resolve();
-  /** After the last Mac. (The station stops by itself then.) */
-  const store = async (service: AppleTalkService): Promise<void> => {
-    const waited = waitInSight(
+  let storing: Promise<void> | null = null;
+  /** Goes up with each Mac that is the last one to go. */
+  let ends = 0;
+  const wait = (service: AppleTalkService): Promise<void> =>
+    waitInSight(
       {
         done: service.settled(),
         saving: () => service.saving,
@@ -100,11 +101,19 @@ export function withOldMacs(
       },
       options.quitTimes,
     );
-    // (Without its window the app still ends once all is stored.)
-    await waited.catch(async (error: unknown) => {
-      console.error("[old-macs]", error);
-      await service.settled();
-    });
+  /** After the last Mac. (The station stops by itself then.) */
+  const store = async (service: AppleTalkService): Promise<void> => {
+    let seen: number;
+    do {
+      seen = ends;
+      // (Without its window the app still ends once all is stored.)
+      await wait(service).catch(async (error: unknown) => {
+        console.error("[old-macs]", error);
+        await service.settled();
+      });
+      // Another Mac may have come, written and gone meanwhile.
+    } while (seen !== ends);
+    storing = null;
     if (plugged.size) return;
     leave?.();
     leave = null;
@@ -198,9 +207,15 @@ export function withOldMacs(
       ...host,
       async plug(id, address, heard) {
         const wire = await host.plug(id, address, heard);
+        try {
+          start();
+        } catch (error) {
+          // The Mac has no network then, and nobody unplugs it.
+          wire.unplug();
+          throw error;
+        }
         plugged.add(id);
         leave ??= options.app.stay();
-        start();
         tell();
         return {
           send: (frame) => {
@@ -210,7 +225,9 @@ export function withOldMacs(
             wire.unplug();
             if (!plugged.delete(id)) return;
             tell();
-            if (!plugged.size && running) storing = store(running.service);
+            if (plugged.size || !running) return;
+            ends++;
+            storing ??= store(running.service);
           },
         };
       },

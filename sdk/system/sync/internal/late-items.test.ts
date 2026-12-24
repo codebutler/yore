@@ -23,7 +23,10 @@ beforeEach(async () => {
   await mkdir(join(root, "private"));
   await writeFile(join(root, "private/key"), "secret");
   await symlink(join(root, "private"), join(share, "far"));
-  files = sleepingFiles({ ...bunRealFileOperations(), homeDirectory: () => root });
+  files = sleepingFiles({
+    ...bunRealFileOperations(() => Promise.resolve(null)),
+    homeDirectory: () => root,
+  });
   release = bindFileSystem(
     createRealFileSystem({
       ops: files.ops,

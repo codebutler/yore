@@ -1,17 +1,16 @@
 // A test fixture: real files of which some do not answer, as behind a server
 // that is gone, or cannot be looked at.
 import { YoreError } from "../std/errors.ts";
-import { fixturePromise } from "../std/testing/promise.ts";
 import type { RealFileOperations } from "./real-files.ts";
 
 export function sleepingFiles(files: RealFileOperations) {
-  const asleep = new Map<string, ReturnType<typeof fixturePromise<void>>>();
+  const asleep = new Map<string, { readonly answer: Promise<void>; readonly wake: () => void }>();
   const broken = new Set<string>();
   /** How often each was asked about. */
   const asked = new Map<string, number>();
   async function answer(path: string): Promise<void> {
     asked.set(path, (asked.get(path) ?? 0) + 1);
-    await asleep.get(path)?.promise;
+    await asleep.get(path)?.answer;
     if (broken.has(path)) throw new YoreError(`EIO: ${path}`, "EIO");
   }
   const ops: RealFileOperations = {
@@ -29,10 +28,14 @@ export function sleepingFiles(files: RealFileOperations) {
     ops,
     asked: (path: string) => asked.get(path) ?? 0,
     sleep(path: string) {
-      asleep.set(path, fixturePromise());
+      let wake = () => {};
+      const answer = new Promise<void>((resolve) => {
+        wake = resolve;
+      });
+      asleep.set(path, { answer, wake });
     },
     wake(path: string) {
-      asleep.get(path)?.resolve();
+      asleep.get(path)?.wake();
       asleep.delete(path);
     },
     break: (path: string) => void broken.add(path),

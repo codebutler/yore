@@ -36,11 +36,18 @@ import { makeShareInfo } from "../../sdk/net/yorelink/share.ts";
 import { peerReadOnlyBanner } from "../../sdk/net/yorelink/collab.ts";
 import { buildJoinUrl } from "../../sdk/net/yorelink/invite.ts";
 import { buildPageView, type PageViewHandle, type PageViewOpts } from "./view.ts";
-import { createPageDriver, pageWindowInstanceKey, type PageEntry, type PageWin } from "./driver.ts";
+import {
+  createPageDriver,
+  documentPolicy,
+  pageWindowInstanceKey,
+  type PageEntry,
+  type PageWin,
+} from "./driver.ts";
 import { onPageHide } from "../../sdk/system/lifecycle.ts";
 import { getWindowInstance, setWindowInstance } from "../../sdk/system/windows/state.ts";
 import { setWindowHistory, setWindowRevert } from "../../sdk/system/windows/state.ts";
 import { pathLabel } from "./page-model.ts";
+import { importedBody } from "./document-storage.ts";
 import { clearDocumentContext } from "../../sdk/system/awareness.ts";
 import { documentSaveFailing, type DocumentCfg } from "../../sdk/system/documents.ts";
 import type * as ShareModule from "./share.ts";
@@ -450,6 +457,14 @@ export function create() {
     if (typeof record.body !== "string")
       throw new YoreError(`Page content unavailable: ${String(startPath)}`, "ENOENT");
     const initial = record.body;
+    const imported = importedBody({ ...record, body: initial }, documentPolicy);
+    if (imported !== null) {
+      const { createDraft } = await import("../../sdk/system/documents.ts");
+      const draftBody = { type: "page", creator: "page", body: imported };
+      const name = pathLabel(startPath).replace(/(.)\.[^.]*$/, "$1");
+      await show(await createDraft({ ...pageDocumentCfg, draftBody }, name));
+      return;
+    }
     let entryRef: PageEntry | undefined;
     const { win, value: view } = await mountToolkitInstanceWindow(
       {

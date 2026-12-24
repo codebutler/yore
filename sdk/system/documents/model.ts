@@ -232,6 +232,7 @@ async function mkdirIfMissing(
 export async function nextDraftName(
   documentCfg: Pick<DocumentCfg, "app" | "draftsFolder">,
   vfs: AppVfs,
+  name = "Draft",
 ): Promise<string> {
   let entries: VfsListEntry[] = [];
   try {
@@ -240,18 +241,19 @@ export async function nextDraftName(
     entries = [];
   }
   const used = new Set(entries.map((entry) => entry.name));
-  if (!used.has("Draft")) return "Draft";
+  if (!used.has(name)) return name;
   for (let number = 2; number < 10_000; number++) {
-    const candidate = `Draft ${String(number)}`;
+    const candidate = `${name} ${String(number)}`;
     if (!used.has(candidate)) return candidate;
   }
-  return `Draft ${String(Date.now())}`;
+  return `${name} ${String(Date.now())}`;
 }
 
-export async function createDraft(documentCfg: DocumentCfg): Promise<string> {
+/** A new draft called `named` ("Draft"), or that with a number. */
+export async function createDraft(documentCfg: DocumentCfg, named?: string): Promise<string> {
   const vfs = requiredVfs(documentCfg);
   const directory = await ensureDraftsDir(documentCfg);
-  const name = await nextDraftName(documentCfg, vfs);
+  const name = await nextDraftName(documentCfg, vfs, named);
   const path = `${directory}/${name}`;
   const body =
     typeof documentCfg.draftBody === "function"

@@ -152,9 +152,9 @@ export async function nextDraftName(app: string, vfs: AppVfs = boundFileSystem()
 }
 
 // Allocate a draft path + write the initial record. Returns the
-// absolute path of the newly-created draft.
-export async function createDraft(documentCfg: DocumentCfg) {
-  return createPolicyDraft({ ...documentCfg, vfs: documentVfs(documentCfg) });
+// absolute path of the newly-created draft. `named`: what to call it ("Draft").
+export async function createDraft(documentCfg: DocumentCfg, named?: string) {
+  return createPolicyDraft({ ...documentCfg, vfs: documentVfs(documentCfg) }, named);
 }
 
 // Returns the current absolute path of the document this yore-window is

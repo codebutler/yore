@@ -8,6 +8,7 @@ export type {
   RichTextHtmlPolicy,
   RichTextTreeNode,
 } from "../platform/renderer/rich-text-contract.ts";
+export { RICH_TEXT_TREE_HEADER } from "../platform/page-text.ts";
 import { RICH_TEXT_TREE_HEADER as HEADER } from "../platform/page-text.ts";
 import { admitRichHtmlTree, parseRichHtml } from "../platform/renderer/rich-text-html.ts";
 import { wordProcessorPolicy } from "../platform/renderer/rich-text-policy.ts";

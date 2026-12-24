@@ -176,6 +176,12 @@ export interface PageFile {
   readonly body: string;
 }
 
+const customLinkAllowed = (raw: string): boolean => {
+  const parsed = parseSchemeUrl(raw);
+  return !!parsed && hasScheme(parsed.scheme);
+};
+export const documentPolicy = richTextDocumentPolicy(customLinkAllowed);
+
 export function createPageDriver(entry: PageEntry, initial?: PageFile): PageDriver {
   const view = entry.view;
   function ownPageOperation(run: () => Promise<unknown> | undefined): void {
@@ -202,10 +208,6 @@ export function createPageDriver(entry: PageEntry, initial?: PageFile): PageDriv
     return id;
   }
 
-  const customLinkAllowed = (raw: string): boolean => {
-    const parsed = parseSchemeUrl(raw);
-    return !!parsed && hasScheme(parsed.scheme);
-  };
   const sanitizeLinkUrl = (raw: string): string | null =>
     modelSanitizeLinkUrl(raw, customLinkAllowed);
   const internalSchemes = listSchemes();
@@ -222,7 +224,6 @@ export function createPageDriver(entry: PageEntry, initial?: PageFile): PageDriv
       { key: "Backspace", when: "embed-selected", response: "prevent-default" },
       { key: "Delete", when: "embed-selected", response: "prevent-default" },
     ]);
-  const documentPolicy = richTextDocumentPolicy(customLinkAllowed);
   entry.surface = surface;
   let retired = false;
   const readRetired = () => retired;

@@ -43,6 +43,9 @@ test("an app's own drafts stay in its Drafts folder", async () => {
   expect(draftsDir(own, own.vfs ?? applicationVfs(instance))).toBe(
     `${vfsAppDataFolder("textish")}/Drafts`,
   );
+  // One made from a file goes by its name.
+  expect(await createDraft(own, "notes")).toBe(`${vfsAppDataFolder("textish")}/Drafts/notes`);
+  expect(await createDraft(own, "notes")).toBe(`${vfsAppDataFolder("textish")}/Drafts/notes 2`);
 });
 
 test("two kinds of one program keep and restore only their own drafts", async () => {

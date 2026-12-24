@@ -2,7 +2,7 @@ import { expect, spyOn, test } from "bun:test";
 import { endUnseen } from "./unseen-start.ts";
 
 /** A host that deletes the saved state once the machine runs from it. */
-function host(save: () => Promise<void>) {
+function host(save: () => Promise<unknown>) {
   const done: string[] = [];
   return {
     done,
@@ -20,12 +20,12 @@ function host(save: () => Promise<void>) {
 }
 
 test("a machine closed while it started is saved, to the end, before it is turned off", async () => {
-  const write = Promise.withResolvers<void>();
+  const write = Promise.withResolvers<null>();
   const { machine, done } = host(() => write.promise);
   const ended = endUnseen(machine);
   await Promise.resolve();
   expect(done).toEqual([]);
-  write.resolve();
+  write.resolve(null);
   await ended;
   expect(done).toEqual(["saved", "off"]);
 });

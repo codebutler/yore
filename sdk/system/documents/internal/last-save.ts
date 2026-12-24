@@ -83,17 +83,21 @@ export function isDocumentShared(win: DocWin): boolean {
   return savings.get(win)?.isSharing?.(win) ?? false;
 }
 
-/** The questions a save has put to the user, by the window they are about. */
-const questions = new WeakMap<DocWin, number>();
+/** The questions a save has put to the user, by the window they are about: how
+ *  many are open, and when the last one was answered. */
+const questions = new WeakMap<DocWin, { open: number; answeredAt: number }>();
 
-/** Asks the user something that a save of `win` waits for: its time does not
- *  run meanwhile. */
+/** Asks the user something that a save of `win` waits for: its time starts anew
+ *  with the answer. */
 export async function askForSave<T>(win: DocWin, ask: () => Promise<T>): Promise<T> {
-  questions.set(win, (questions.get(win) ?? 0) + 1);
+  const asked = questions.get(win) ?? { open: 0, answeredAt: -Infinity };
+  questions.set(win, asked);
+  asked.open++;
   try {
     return await ask();
   } finally {
-    questions.set(win, (questions.get(win) ?? 1) - 1);
+    asked.open--;
+    asked.answeredAt = performance.now();
   }
 }
 
@@ -121,10 +125,12 @@ async function saveInTime(win: DocWin, { save }: Saving, ms: number): Promise<vo
   }
   let timer: ReturnType<typeof setTimeout> | undefined;
   const tooLate = new Promise<never>((_resolve, reject) => {
-    const wait = () => {
+    const wait = (left: number) => {
       timer = setTimeout(() => {
-        if (questions.get(win)) {
-          wait();
+        const asked = questions.get(win);
+        const since = asked?.open ? 0 : performance.now() - (asked?.answeredAt ?? -Infinity);
+        if (since < ms) {
+          wait(ms - since);
           return;
         }
         const error = new YoreError("The save did not end in time", "ETIMEDOUT");
@@ -132,9 +138,9 @@ async function saveInTime(win: DocWin, { save }: Saving, ms: number): Promise<vo
         const over = () => overdue.delete(win);
         saving.then(over, over);
         reject(error);
-      }, ms);
+      }, left);
     };
-    wait();
+    wait(ms);
   });
   try {
     await Promise.race([saving, tooLate]);

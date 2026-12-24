@@ -153,7 +153,7 @@ test("a save that never ends fails, and is not waited for again until it has end
   expect(saves).toBe(2);
 });
 
-test("a save that waits for the user's answer has time", async () => {
+test("a save has all its time once the user has answered", async () => {
   const win = new Window({ frame: { name: "asking" } });
   const answer = Promise.withResolvers<string>();
   const saving = lastSave(
@@ -161,13 +161,15 @@ test("a save that waits for the user's answer has time", async () => {
     {
       save: async () => {
         await askForSave(win, () => answer.promise);
+        await new Promise((resolve) => setTimeout(resolve, 100));
       },
     },
-    { limits: { leave: 5, save: 5 } },
+    { limits: { leave: 5, save: 300 } },
   );
+  // Right before the time would be up for a save that asks nothing.
   setTimeout(() => {
     answer.resolve("mine");
-  }, 40);
+  }, 280);
   expect(await failureOf(saving)).toBeNull();
 });
 

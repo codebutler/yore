@@ -14,7 +14,8 @@ test("document departure waits for sends, transport and teardown without retaini
     import { strict as assert } from "node:assert";
     import { mock } from "bun:test";
     import { Y, awarenessProtocol } from ${JSON.stringify(yjs)};
-    const sent = Promise.withResolvers(), departed = Promise.withResolvers(), retired = Promise.withResolvers();
+    const sent = Promise.withResolvers(), retired = Promise.withResolvers();
+    let departed = Promise.withResolvers();
     const receivers = new Map(), sends = [], warnings = [];
     let leaveCount = 0, teardownCount = 0, unsubscribeCount = 0;
     console.warn = (...args) => warnings.push(args);
@@ -48,6 +49,16 @@ test("document departure waits for sends, transport and teardown without retaini
     assert.equal(done, true);
     assert(warnings.some(args => args[1] === sendError));
     awareness.destroy(); doc.destroy();
+    // A room that never lets go is left all the same.
+    const soon = setTimeout;
+    globalThis.setTimeout = (fn, ms, ...args) => soon(fn, ms === 5000 ? 5 : ms, ...args);
+    departed = Promise.withResolvers();
+    const next = new Y.Doc(), nobody = new awarenessProtocol.Awareness(next);
+    const stuck = await joinSession({ roomId: "stuck", appId: "test", role: "host", ydoc: next, awareness: nobody, hooks: {} });
+    await stuck.leave();
+    assert.equal(leaveCount, 2);
+    assert(warnings.some(args => String(args[0]).includes("left all the same")));
+    nobody.destroy(); next.destroy();
   `,
     ],
     { stdout: "pipe", stderr: "pipe" },

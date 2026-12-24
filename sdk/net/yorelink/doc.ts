@@ -27,6 +27,7 @@
 
 import { shownName } from "../../std/shown-name.ts";
 import { promiseFrom } from "../../std/promise.ts";
+import { withinTime } from "../../std/internal/time-limit.ts";
 import {
   syncProtocol,
   awarenessProtocol,
@@ -74,6 +75,24 @@ async function loadIdentity(): Promise<void> {
 // goes (auto-recover); a peer that never finds a host within
 // CONNECT_TIMEOUT_MS gives up to 'disconnected'.
 const CONNECT_TIMEOUT_MS = 8000;
+
+/** How long a room may take to let go: whoever leaves it closes a window or
+ *  quits, and it gets nothing from here any more. */
+const LEAVE_ROOM_MS = 5000;
+
+async function leaveRoom(room: { leave(): void | Promise<void> }): Promise<void> {
+  const late = new Error("The room did not let go in time");
+  try {
+    await withinTime(() => promiseFrom(() => room.leave()), {
+      ms: LEAVE_ROOM_MS,
+      late: () => late,
+      discard: () => {},
+    });
+  } catch (error) {
+    if (error !== late) throw error;
+    console.warn("[yorelink] left all the same:", late);
+  }
+}
 
 /** Why a host that is there is not taken for the one of the invite. */
 const HOST_PROBLEM = {
@@ -407,7 +426,7 @@ export async function joinSession(opts: {
       } catch {}
       trial?.stop();
       proof.stop();
-      const transport = promiseFrom(() => room.leave());
+      const transport = leaveRoom(room);
       const teardown = promiseFrom(() => hooks.onTeardown?.(refused ? "refused" : undefined));
       return Promise.allSettled([transport, teardown, ...pending]).then((results) => {
         const failures: unknown[] = [];

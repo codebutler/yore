@@ -62,22 +62,9 @@ async function loadIdentity(): Promise<void> {
   await loadLocalIdentity();
 }
 
-/** How long each step of leaving a session may take: a room that never lets go
- *  would hold the app that quits, and the next session. */
-const LEAVE_STEP_MS = 5000;
-
-function inTime(step: () => void | Promise<void>): Promise<void> {
-  return withinTime(
-    async () => {
-      await step();
-    },
-    {
-      ms: LEAVE_STEP_MS,
-      late: () => new YoreError("The session was not left in time", "ETIMEDOUT"),
-      discard: () => {},
-    },
-  );
-}
+/** How long the last changes may take to get into a document that leaves its
+ *  session: the app that quits, and the next session, wait for them. */
+const LAST_CHANGES_MS = 5000;
 
 /** Set in a side's presence as its session ends by a fault. Older Yore reads
  *  only the names it knows there. */
@@ -448,12 +435,21 @@ export function createYoreLink<TEntry extends object>({
     current.leaving = true;
     current.retirement = (async () => {
       try {
-        await inTime(() => current.binding.unobserve?.());
+        await withinTime(
+          async () => {
+            await current.binding.unobserve?.();
+          },
+          {
+            ms: LAST_CHANGES_MS,
+            late: () => new YoreError("They took too long", "ETIMEDOUT"),
+            discard: () => {},
+          },
+        );
       } catch (error) {
         console.error(`[${scheme}/collab] the last changes did not get in:`, error);
       }
       try {
-        await inTime(() => current.transport?.leave());
+        await current.transport?.leave();
       } catch {}
       try {
         current.awareness.destroy();

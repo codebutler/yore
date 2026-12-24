@@ -18,3 +18,29 @@ export function focusOnRightPress(
     { signal },
   );
 }
+
+/** A press that opens the editor's menu, at its place in the window: the right
+ *  button's, or a finger held down, which the browser and
+ *  `browser-long-press.ts` tell with a `contextmenu` and no right press. */
+export function onContextPress(
+  area: Pick<EventTarget, "addEventListener">,
+  press: (x: number, y: number) => void,
+  signal: AbortSignal,
+): void {
+  area.addEventListener(
+    "pointerdown",
+    (event) => {
+      const { button, clientX, clientY } = event as PointerEvent;
+      if (button === 2) press(clientX, clientY);
+    },
+    { signal },
+  );
+  area.addEventListener(
+    "contextmenu",
+    (event) => {
+      const { pointerType, clientX, clientY } = event as PointerEvent;
+      if (pointerType === "touch") press(clientX, clientY);
+    },
+    { signal },
+  );
+}

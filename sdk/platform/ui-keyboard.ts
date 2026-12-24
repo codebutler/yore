@@ -171,14 +171,19 @@ export class UiKeyboard {
    * program of its own in it), so a key it took still types.
    */
   admitsText(sendsBoth = false, source: "local" | "remote" = "local"): boolean {
+    if (this.holdsEveryKey()) return false;
+    const taken = this.#taken.get(source);
+    return !taken || taken.by.kept || (sendsBoth && taken.by.focus);
+  }
+
+  /** Whether something open has every key (`keys: "all"`): a menu. */
+  holdsEveryKey(): boolean {
     // An exclusive mode shuts out what is open under it, and with it its hold on text.
     const { first, semantic, transient, global } = this.#handlers;
     const asked = first.some((registration) => registration.exclusive)
       ? [...first, ...semantic]
       : [...first, ...transient, ...semantic, ...global];
-    if (asked.some((registration) => registration.text.everyKey)) return false;
-    const taken = this.#taken.get(source);
-    return !taken || taken.by.kept || (sendsBoth && taken.by.focus);
+    return asked.some((registration) => registration.text.everyKey);
   }
 
   #noteTaken(

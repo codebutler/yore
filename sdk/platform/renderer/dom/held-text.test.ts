@@ -1,0 +1,115 @@
+import { expect, test } from "bun:test";
+import { installHeldText } from "./held-text.ts";
+
+/** A browser field in a page, with an input method's events. */
+function page() {
+  const field = Object.assign(new EventTarget(), {
+    value: "ab",
+    selectionStart: 1,
+    selectionEnd: 1,
+    setSelectionRange(start: number, end: number) {
+      field.selectionStart = start;
+      field.selectionEnd = end;
+    },
+  });
+  let held = false;
+  const heard: string[] = [];
+  // The page's window hears an event before the field does: `source` stands for it.
+  const source = new EventTarget();
+  const send = (type: string, init: { inputType?: string; cancelable?: boolean } = {}) => {
+    const event = Object.assign(new Event(type, { cancelable: init.cancelable ?? false }), {
+      inputType: init.inputType ?? "",
+      isComposing: type === "input" || type === "beforeinput" ? composing : false,
+    });
+    event.composedPath = () => [field, source];
+    let passed = true;
+    const { stopImmediatePropagation } = event;
+    event.stopImmediatePropagation = () => {
+      passed = false;
+      stopImmediatePropagation.call(event);
+    };
+    source.dispatchEvent(event);
+    if (passed) heard.push(type);
+    return event;
+  };
+  let composing = false;
+  const stop = installHeldText(source, () => held);
+  return {
+    field,
+    heard,
+    stop,
+    hold: (on: boolean) => (held = on),
+    type(text: string) {
+      if (send("beforeinput", { inputType: "insertText", cancelable: true }).defaultPrevented)
+        return;
+      field.value += text;
+      send("input", { inputType: "insertText" });
+    },
+    begin() {
+      send("compositionstart");
+      composing = true;
+    },
+    compose(text: string) {
+      send("beforeinput", { inputType: "insertCompositionText" });
+      send("compositionupdate");
+      field.value = `a${text}b`;
+      field.setSelectionRange(1 + text.length, 1 + text.length);
+      send("input", { inputType: "insertCompositionText" });
+    },
+    end() {
+      composing = false;
+      send("compositionend");
+    },
+  };
+}
+
+test("text composed while a menu has the keys leaves the field as it was", () => {
+  const p = page();
+  p.hold(true);
+  p.begin();
+  p.compose("か");
+  // The menu is gone before the composition ends: it was still the menu's.
+  p.hold(false);
+  p.compose("かな");
+  p.end();
+  expect(p.heard).toEqual([]);
+  expect([p.field.value, p.field.selectionStart, p.field.selectionEnd]).toEqual(["ab", 1, 1]);
+  // The next one is the field's.
+  p.begin();
+  p.compose("か");
+  p.end();
+  expect(p.field.value).toBe("aかb");
+  expect(p.heard).toEqual([
+    "compositionstart",
+    "beforeinput",
+    "compositionupdate",
+    "input",
+    "compositionend",
+  ]);
+  p.stop();
+});
+
+test("a composition that began before the menu goes on", () => {
+  const p = page();
+  p.begin();
+  p.hold(true);
+  p.compose("か");
+  p.end();
+  expect(p.field.value).toBe("aかb");
+  expect(p.heard.at(-1)).toBe("compositionend");
+  p.stop();
+});
+
+test("text with no composition is kept out too, and only while a menu has the keys", () => {
+  const p = page();
+  p.hold(true);
+  p.type("x");
+  expect(p.field.value).toBe("ab");
+  p.hold(false);
+  p.type("y");
+  expect(p.field.value).toBe("aby");
+  p.hold(true);
+  p.stop();
+  p.type("z");
+  expect(p.field.value).toBe("abyz");
+});

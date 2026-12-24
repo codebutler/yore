@@ -451,6 +451,8 @@ export class MenuStack<T = unknown> {
 interface MenuContext {
   readonly stack: MenuStack<MenuSurface>;
   readonly safeZone: SafeZone;
+  /** Closes each menu that shows here and is drawn by somebody else. */
+  readonly foreign: Set<() => void>;
   sequence: number;
 }
 const contexts = new WeakMap<UiEnvironment, MenuContext>();
@@ -473,6 +475,7 @@ function menuContext(environment: UiEnvironment): MenuContext {
     context = {
       stack: new MenuStack<MenuSurface>(),
       safeZone: new SafeZone(environment.services.scheduler),
+      foreign: new Set(),
       sequence: 0,
     };
     contexts.set(environment, context);
@@ -484,6 +487,15 @@ export function closeAllMenus(environment: UiEnvironment): void {
   const context = menuContext(environment);
   context.sequence++;
   context.stack.closeAll();
+  for (const close of Array.from(context.foreign)) close();
+}
+
+/** A menu shown in this environment whose rows are elsewhere (an app in a
+ *  worker has its own): `closeAllMenus` closes it with the others. */
+export function addForeignMenu(environment: UiEnvironment, close: () => void): () => void {
+  const { foreign } = menuContext(environment);
+  foreign.add(close);
+  return () => foreign.delete(close);
 }
 
 /** Whether a menu is open in this environment. */

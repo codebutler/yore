@@ -47,11 +47,19 @@ export function boundFileSystem(): AppVfs {
 export function yoreFolders(): readonly string[] {
   return current?.yoreFolders?.() ?? [];
 }
+/** What judges `path`. A host over the computer's own files has to have it:
+ *  nothing passes there because it was forgotten. */
+function judgeOf(name: "mayOpen" | "mayGive", path: string) {
+  const host = boundFileSystem() as FileSystemHost;
+  if (!host[name] && host.realPath)
+    throw new YoreError(`EACCES: ${path}: this computer's files are not judged`, "EACCES");
+  return host[name];
+}
 /** Rejects when the program at work may not open the file at `path`: before the
  *  path goes to somebody who opens it later, for no program (the desktop, for
  *  its picture). With no filesystem to ask it rejects too. */
 export async function checkMayOpen(path: string): Promise<void> {
-  await (boundFileSystem() as FileSystemHost).mayOpen?.(path);
+  await judgeOf("mayOpen", path)?.(path);
 }
 /** Rejects when the folder at `path` may not leave this computer with all that
  *  is in it (it is shared, or synced): one of Yore's own, whoever asks, and one
@@ -59,7 +67,7 @@ export async function checkMayOpen(path: string): Promise<void> {
  *  request, before it goes to another process or thread, and again by who
  *  carries it out. With no filesystem to ask it rejects too. */
 export async function checkMayGive(path: string): Promise<void> {
-  await (boundFileSystem() as FileSystemHost).mayGive?.(path);
+  await judgeOf("mayGive", path)?.(path);
 }
 /** Asks the user for files with `pick`, and lets the program at work open what
  *  they picked. The dialog's own look at the disk is theirs, not its. */

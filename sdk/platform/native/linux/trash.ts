@@ -20,6 +20,8 @@ export interface XdgTrash {
    *  anybody may have written where it says the item was. Resolves with where
    *  it is. */
   restore(trashed: string, moving: RealMoving): Promise<string>;
+  /** Where an item in the home Trash was, by its record; null when none says. */
+  cameFrom(trashed: string): Promise<string | null>;
   /** Deletes everything in the home Trash and in the trash of each volume. */
   empty(): Promise<void>;
   /** The trashed items on other volumes. */
@@ -135,6 +137,12 @@ export function createXdgTrash(options: XdgTrashOptions): XdgTrash {
       });
   }
 
+  /** Where the record at `info` says that its item was. */
+  async function recorded(info: string): Promise<string | null> {
+    const written = /^Path=(.*)$/m.exec(await readFile(info, "utf8"))?.[1];
+    return written ? decodeURIComponent(written) : null;
+  }
+
   /** Volumes that were asked and have not answered yet. */
   const asked = new Set<string>();
 
@@ -244,10 +252,8 @@ export function createXdgTrash(options: XdgTrashOptions): XdgTrash {
       const info = join(root, "info", `${basename(trashed)}.trashinfo`);
       return inTrash(root, async (_files, records) => {
         const record = join(records, basename(info));
-        const text = await readFile(record, "utf8");
-        const written = /^Path=(.*)$/m.exec(text)?.[1];
-        if (!written) throw new Error(`${info} does not say where the item was`);
-        const from = decodeURIComponent(written);
+        const from = await recorded(record);
+        if (from === null) throw new Error(`${info} does not say where the item was`);
         let path: string;
         if ((await realpath(root)) === (await realpath(options.home))) {
           if (!from.startsWith("/")) throw new Error(`${info} does not name an absolute place`);
@@ -271,6 +277,20 @@ export function createXdgTrash(options: XdgTrashOptions): XdgTrash {
         await unlink(record);
         return path;
       });
+    },
+
+    async cameFrom(trashed) {
+      try {
+        const files = await realpath(join(options.home, "files"));
+        if (dirname(trashed) !== files) return null;
+        const info = `${basename(trashed)}.trashinfo`;
+        const from = await recorded(join(dirname(files), "info", info));
+        return from?.startsWith("/") ? from : null;
+      } catch (error) {
+        // (One another program put there may have none, or one that says nothing.)
+        if (missing(error) || error instanceof URIError) return null;
+        throw error;
+      }
     },
 
     async empty() {

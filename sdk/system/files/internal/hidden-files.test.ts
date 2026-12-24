@@ -1,8 +1,18 @@
 import { rejection } from "../../../std/testing/promise.ts";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, mock, test } from "bun:test";
-import { mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
+import {
+  mkdir,
+  mkdtemp,
+  readFile,
+  realpath,
+  rename,
+  rm,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { createXdgTrash } from "../../../platform/native/linux/trash.ts";
 import { createWorkContext } from "../../../platform/native/work-context.ts";
 import { bunRealFileOperations } from "../../../platform/native/real-files.ts";
 import { bindCallingContext, callingProgram, forProgram } from "../../program/internal/calling.ts";
@@ -195,6 +205,87 @@ test("a file the user picked is not asked about, and only that one", async () =>
   expect(
     await rejection(forProgram(script(), () => files.readText(join(home, ".bashrc")))),
   ).toMatchObject(denied);
+});
+
+test("an address that somebody else was given is asked about too", async () => {
+  const bashrc = join(home, ".bashrc");
+  const address = await files.readURL(bashrc);
+  expect(await rejection(forProgram(script(), () => files.readURL(bashrc)))).toMatchObject(denied);
+  expect(asked).toHaveLength(1);
+  answer = true;
+  expect(await forProgram(script(), () => files.readURL(bashrc))).toBe(address);
+});
+
+/** Binds the files of a computer with a Trash like Linux's. */
+function withTrash() {
+  const thrown = join(home, ".local/share/Trash");
+  const trash = createXdgTrash({ home: thrown, uid: process.getuid?.() ?? 0 });
+  const all = join(thrown, "files");
+  releaseFiles();
+  files = createRealFileSystem({
+    ops: { ...bunRealFileOperations(() => Promise.resolve(null)), homeDirectory: () => home },
+    appDataRoot: join(home, ".local/share/yore/apps"),
+    closed: { yore: [join(home, ".config/yore")] },
+    folders: { trash: all },
+    trash,
+  });
+  releaseFiles = bindFileSystem(files);
+  return { trash, thrown, all };
+}
+
+test("what was thrown away is asked about by where it was", async () => {
+  const { trash, all } = withTrash();
+  const documents = join(home, "Documents");
+  const letter = await trash.trash(join(documents, "letter.txt"));
+  // Before there is a hidden one, all of it may be copied.
+  await forProgram(script(), () => files.copy(all, join(documents, "all")));
+  const ssh = await trash.trash(join(home, ".ssh"));
+  const program = script();
+  for (const go of [
+    () => files.readText(join(ssh, "id")),
+    () => files.list(ssh),
+    () => files.copy(ssh, join(documents, "ssh")),
+    () => files.copy(all, join(documents, "again")),
+  ])
+    expect(await rejection(forProgram(program, go))).toMatchObject(denied);
+  expect(asked).toHaveLength(4);
+  asked.length = 0;
+  expect(await forProgram(program, () => files.readText(letter))).toBe("a letter");
+  expect((await forProgram(program, () => files.list(all))).map(({ name }) => name)).toContain(
+    ".ssh",
+  );
+  // What the user picks there is not asked about, here as elsewhere.
+  await forProgram(program, () => userPicked(() => Promise.resolve([join(ssh, "id")])));
+  expect(await forProgram(program, () => files.readText(join(ssh, "id")))).toBe("a key");
+  // The desktop deletes it like any other.
+  await files.remove(ssh);
+  expect(asked).toEqual([]);
+});
+
+test("a record of the Trash that came through a link is understood", async () => {
+  const { thrown } = withTrash();
+  const link = join(root, "home by another way");
+  await symlink(home, link);
+  await mkdir(join(thrown, "files"), { recursive: true });
+  await mkdir(join(thrown, "info"));
+  await rename(join(home, ".bashrc"), join(thrown, "files", "bashrc"));
+  await writeFile(
+    join(thrown, "info", "bashrc.trashinfo"),
+    `[Trash Info]\nPath=${encodeURI(join(link, ".bashrc"))}\nDeletionDate=2026-12-24T10:00:00\n`,
+  );
+  expect(
+    await rejection(forProgram(script(), () => files.readText(join(thrown, "files", "bashrc")))),
+  ).toMatchObject(denied);
+});
+
+test("Yore's own goes nowhere from the Trash either", async () => {
+  const { trash, all } = withTrash();
+  await mkdir(join(home, ".config/yore"), { recursive: true });
+  await trash.trash(join(home, "Documents", "letter.txt"));
+  await checkMayGive(all);
+  const own = await trash.trash(join(home, ".config/yore"));
+  for (const folder of [own, all])
+    expect(await rejection(checkMayGive(folder))).toMatchObject({ code: "EACCES" });
 });
 
 test("a picked folder counts with what is in it", async () => {

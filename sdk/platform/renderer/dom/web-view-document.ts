@@ -40,7 +40,7 @@ export function frameSource(source: string, base: string): string | null {
  *  origin of its own, so the desktop cannot listen in it. */
 export function withNavigationReports(html: string): string {
   const script =
-    `<script>(${reportNavigation.toString()})(document, (navigation) =>` +
+    `<script>(${reportNavigation.toString()})(window, (navigation) =>` +
     `parent.postMessage({ ${JSON.stringify(NAVIGATION_REPORT)}: navigation }, "*"));</script>`;
   const doctype = /^\s*<!doctype[^>]*>/i.exec(html)?.[0] ?? "";
   return doctype + script + html.slice(doctype.length);

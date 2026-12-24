@@ -367,7 +367,7 @@ export function pruneVersions(
     }
   }
   const spared = new Set<number>();
-  for (const v of sorted.toReversed()) {
+  for (const v of [...sorted].reverse()) {
     spared.add(v.vid);
     keep.add(v.vid);
     if (!v.live && !v.pending) break;

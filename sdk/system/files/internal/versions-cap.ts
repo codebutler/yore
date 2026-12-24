@@ -33,7 +33,7 @@ export function lettingGoOrder(rows: readonly CapRow[], most = Infinity): number
   const last = new Map<string, CapRow>();
   const lasting = new Set<number>();
   const named = new Set(oldestFirst.flatMap((row) => (row.label ? [row.recordId] : [])));
-  for (const row of oldestFirst.toReversed()) {
+  for (const row of [...oldestFirst].reverse()) {
     if (named.has(row.recordId)) continue;
     const later = last.get(row.recordId);
     if (later && !later.live) continue;

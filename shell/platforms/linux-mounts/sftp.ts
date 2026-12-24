@@ -16,8 +16,8 @@ import { connectSsh, type SshServer } from "./ssh.ts";
 const ANSWER_MS = 9000;
 const NO_SPACE = 64 * 1024;
 
-const codeOf = (error: unknown) => (error instanceof YoreError ? error.code : "");
-const meaning = (error: unknown) => error;
+const codeOf = (error: unknown) => (error instanceof YoreError ? String(error.code) : "");
+const meaning = (error: unknown): unknown => error;
 const isOver = (client: SftpClient) => client.isOver;
 
 const factsOf = ({ kind, size, modifiedAt, mode }: SftpFacts): FileFacts | null =>

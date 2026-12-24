@@ -68,6 +68,17 @@ const kitMatrix = ([a, b, c, d, e, f]: Affine): number[] => [a, c, e, b, d, f, 0
 function channel(value: number): number {
   return Math.max(0, Math.min(255, Math.round(value))) / 255;
 }
+/** The pixels that are drawn anew for `within`. Whole ones: a clip through one
+ *  would leave some of the last frame. */
+export function pixelsWithin(within: ChangedBox, density: number): ChangedBox {
+  return {
+    left: Math.floor(within.left * density) - 1,
+    top: Math.floor(within.top * density) - 1,
+    right: Math.ceil(within.right * density) + 1,
+    bottom: Math.ceil(within.bottom * density) + 1,
+  };
+}
+
 export class SkiaDrawingSurface implements DrawingSurface, DrawingBackend {
   readonly #kit: CanvasKit;
   readonly #makeSurface: SurfaceMaker;
@@ -179,19 +190,9 @@ export class SkiaDrawingSurface implements DrawingSurface, DrawingBackend {
       const c = this.#c;
       c.restoreToCount(1);
       if (within) {
-        // Whole pixels: a clip through one would leave some of the last frame.
-        const { density } = this.#size;
+        const { left, top, right, bottom } = pixelsWithin(within, this.#size.density);
         c.save();
-        c.clipRect(
-          this.#kit.LTRBRect(
-            Math.floor(within.left * density) - 1,
-            Math.floor(within.top * density) - 1,
-            Math.ceil(within.right * density) + 1,
-            Math.ceil(within.bottom * density) + 1,
-          ),
-          this.#kit.ClipOp.Intersect,
-          false,
-        );
+        c.clipRect(this.#kit.LTRBRect(left, top, right, bottom), this.#kit.ClipOp.Intersect, false);
       }
       c.clear(this.#kit.TRANSPARENT);
       c.save();

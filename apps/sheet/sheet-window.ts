@@ -37,8 +37,11 @@ import {
   emptyBody,
   emptyBodyJson,
   summarize,
+  usedBounds,
   DEFAULT_COL_WIDTH,
+  DEFAULT_COLS,
   DEFAULT_ROW_HEIGHT,
+  DEFAULT_ROWS,
   MIN_COL_WIDTH,
   MIN_ROW_HEIGHT,
   SAVE_DEBOUNCE_MS,
@@ -184,7 +187,7 @@ export function createSheetDriver(sheet: Sheet, formula: Input, entry: SheetEntr
     sheet.editable(entry.writable);
   }
 
-  function syncToolbar(): void {
+  function syncToolbar({ keepsTyped = false } = {}): void {
     const cell = propertyAt(entry.state.cells, cellRef(entry.active.col, entry.active.row)) || {};
     const ids = new Set<string>();
     if (cell.bold) ids.add("bold");
@@ -193,6 +196,7 @@ export function createSheetDriver(sheet: Sheet, formula: Input, entry: SheetEntr
     if (cell.fmt) ids.add("fmt:" + cell.fmt);
     entry.view.setCellRef(cellRef(entry.active.col, entry.active.row));
     entry.view.setActiveButtons(ids);
+    if (keepsTyped && isFormulaTyped) return;
     formula.setValue(cell.f != null ? cell.f : cell.v == null ? "" : String(cell.v));
     isFormulaTyped = false;
   }
@@ -200,9 +204,9 @@ export function createSheetDriver(sheet: Sheet, formula: Input, entry: SheetEntr
   /** The formula field holds what the user typed, and no cell does yet. */
   let isFormulaTyped = false;
 
-  function updateStatus(): void {
+  function updateStatus(options?: { keepsTyped: boolean }): void {
     entry.view.setStatus(summarize(entry.state), entry.path || "");
-    syncToolbar();
+    syncToolbar(options);
   }
 
   function activeRange() {
@@ -597,7 +601,9 @@ export function createSheetDriver(sheet: Sheet, formula: Input, entry: SheetEntr
     request.preventDefault();
   });
   sheet.onCellCommit((commit) => {
-    setCellValue(commit.position.col, commit.position.row, commit.text);
+    // The active cell is the one that was edited. When somebody has just
+    // inserted a row before it, the grid still has it in its old place.
+    setCellValue(entry.active.col, entry.active.row, commit.text);
   });
   sheet.onCellResize((resize) => {
     if (!entry.writable) return;
@@ -666,22 +672,37 @@ export function createSheetDriver(sheet: Sheet, formula: Input, entry: SheetEntr
   entry.scheduleSave = scheduleSave;
   entry.recordHistory = () => entry.history?.record();
   entry.applyCollab = (moved) => {
-    // What is selected stays selected when somebody inserts a row before it.
     const { active, selection } = entry;
-    entry.active = { col: moved("col", active.col), row: moved("row", active.row) };
-    entry.selection = selection && {
-      startCol: moved("col", selection.startCol),
-      startRow: moved("row", selection.startRow),
-      endCol: moved("col", selection.endCol),
-      endRow: moved("row", selection.endRow),
-    };
+    const used = usedBounds(entry.state);
+    const cols = Math.max(DEFAULT_COLS, used.maxCol);
+    const rows = Math.max(DEFAULT_ROWS, used.maxRow);
+    if (sheet.isEditing() || isFormulaTyped) {
+      // What is being typed goes along with its cell. When somebody deleted
+      // that, it goes to the next empty one below: never over other text.
+      const [col, row] = [moved("col", active.col), moved("row", active.row)];
+      entry.active = { col: col.place, row: row.place };
+      if (col.isGone || row.isGone)
+        while (propertyAt(entry.state.cells, cellRef(entry.active.col, entry.active.row)))
+          entry.active.row++;
+    } else {
+      // What is selected stays selected when somebody inserts a row before it.
+      const col = (place: number) => Math.min(cols, moved("col", place).place);
+      const row = (place: number) => Math.min(rows, moved("row", place).place);
+      entry.active = { col: col(active.col), row: row(active.row) };
+      entry.selection = selection && {
+        startCol: col(selection.startCol),
+        startRow: row(selection.startRow),
+        endCol: col(selection.endCol),
+        endRow: row(selection.endRow),
+      };
+    }
     try {
       recalc(entry.state);
     } catch {
       /* preserve malformed formula display */
     }
     ownDocumentWork(syncSurface);
-    updateStatus();
+    updateStatus({ keepsTyped: true });
   };
   entry.history = createHistory({
     snapshot: () => serializeBody(),

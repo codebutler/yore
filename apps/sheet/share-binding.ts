@@ -34,11 +34,13 @@ import { isRecord } from "../../sdk/std/record.ts";
 import type { Y } from "../../vendor/yjs/yjs.mjs";
 import type { RefShift } from "./formula.ts";
 import { fromShared, newGrid, toShared, type Grid, type PlacedSheet } from "./shared-grid.ts";
-import { DEFAULT_COLS, DEFAULT_ROWS } from "./sheet-model.ts";
 
 /** Where a row or a column is now that was at `place` until now, or the next
- *  one when it is gone. */
-export type SheetPlaceMove = (axis: RefShift["axis"], place: number) => number;
+ *  one when it is gone. That can be behind the last one. */
+export type SheetPlaceMove = (
+  axis: RefShift["axis"],
+  place: number,
+) => { place: number; isGone: boolean };
 
 /** The window's sheet, as far as this binding needs it: plain JSON. */
 export interface SheetShareEntry {
@@ -208,11 +210,12 @@ export function createSheetBinding(
     try {
       Object.assign(entry.state, sheet);
       entry.applyCollab((axis, place) => {
-        const [from, to, size] =
-          axis === "row"
-            ? [before.rows, grid.rows, DEFAULT_ROWS]
-            : [before.cols, grid.cols, DEFAULT_COLS];
-        return Math.max(1, Math.min(size, to.near(from.at(place), 1) ?? place));
+        const kind = axis === "row" ? "rows" : "cols";
+        const id = before[kind].at(place);
+        return {
+          place: grid[kind].near(id, 1) ?? place,
+          isGone: grid[kind].place(id) === null,
+        };
       });
       // After the recalculation, so that a new value of a formula does not
       // read as a change made here.

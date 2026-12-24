@@ -6,6 +6,7 @@ import { Window } from "../../sdk/gui/toolkit.ts";
 import { windowSystem } from "../../sdk/gui/internal/window-system.ts";
 import { buildSheetView, type SheetViewOpts } from "./view.ts";
 import { STRUCTURE_COMMANDS, structureShortcut } from "./structure.ts";
+import type { SheetPlaceMove } from "./share-binding.ts";
 import { createSheetDriver, type SheetEntry } from "./sheet-window.ts";
 import { emptyBody } from "./sheet-model.ts";
 
@@ -140,7 +141,7 @@ async function withDriver(renderer: RecordingRenderer, calls: string[]) {
   await entry.driver.ready;
   // A peer opens read-only until its host connects.
   entry.driver.setPeerEditable(true);
-  return view;
+  return Object.assign(view, { entry });
 }
 
 function keyStroke(
@@ -227,6 +228,64 @@ test("a structure chord does nothing while a text field in the sheet has the foc
   keyStroke(renderer, view.handle.sheet.id, { key: "=", code: "Equal" });
   expect(calls).toEqual(["insert:row"]);
   view.dispose();
+});
+
+test("what is typed goes along with its row, and never over what somebody else wrote", async () => {
+  const renderer = new RecordingRenderer();
+  const view = await withDriver(renderer, []);
+  const { entry } = view;
+  const { sheet, formula } = view.handle;
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+  const press = (id: string, key: string) =>
+    renderer.emit({
+      type: "key",
+      id,
+      kind: "down",
+      key,
+      code: "",
+      modifiers: { shift: false, ctrl: false, alt: false, meta: false },
+      repeat: false,
+      composing: false,
+    });
+  const inserted: SheetPlaceMove = (axis, place) => ({
+    place: axis === "row" ? place + 1 : place,
+    isGone: false,
+  });
+  const deleted: SheetPlaceMove = (axis, place) => ({ place, isGone: axis === "row" });
+  try {
+    // In the cell: a row is inserted before it. Enter counts at once.
+    press(sheet.id, "7");
+    entry.state.cells = { A1: { v: "theirs" } };
+    entry.applyCollab(inserted);
+    press(sheet.id, "Enter");
+    expect(entry.state.cells).toEqual({ A1: { v: "theirs" }, A2: { v: 7 } });
+    await settle();
+
+    // Its row is deleted, and the next one has something in it.
+    entry.active = { col: 1, row: 1 };
+    entry.applyCollab((_, place) => ({ place, isGone: false }));
+    await settle();
+    press(sheet.id, "8");
+    entry.applyCollab(deleted);
+    await settle();
+    expect(sheet.isEditing()).toBe(true);
+    expect(entry.active).toEqual({ col: 1, row: 3 });
+    press(sheet.id, "Enter");
+    expect(entry.state.cells).toEqual({ A1: { v: "theirs" }, A2: { v: 7 }, A3: { v: 8 } });
+    await settle();
+
+    // In the formula field.
+    entry.active = { col: 2, row: 1 };
+    renderer.emit({ type: "input", id: formula.id, value: "typed" });
+    entry.applyCollab(inserted);
+    await settle();
+    expect(formula.getValue()).toBe("typed");
+    press(formula.id, "Enter");
+    expect(entry.state.cells.B2).toEqual({ v: "typed" });
+  } finally {
+    if (entry.saveTimer) clearTimeout(entry.saveTimer);
+    view.dispose();
+  }
 });
 
 test("a peer edit owns its original publish completion and preserves null file identity", async () => {

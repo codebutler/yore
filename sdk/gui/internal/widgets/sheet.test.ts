@@ -278,3 +278,58 @@ test("a retained image follows its record's description", () => {
   expect(picture()).toBe(first);
   expect(widgetKernel(picture()).state.content.imageAlt).toBe("Company logo");
 });
+
+test("what is typed in a cell stays when the document changes, and goes along with the cell", () => {
+  const sheetWith = (cells: SheetDocument["cells"]): SheetDocument => ({
+    version: 1,
+    cells,
+    cols: {},
+    rows: {},
+    images: [],
+  });
+  const { renderer, sheet, seen, key, editor } = mounted(sheetWith({ A1: { v: "one" } }));
+  const field = () => widgetKernel(editor).state;
+  const commits = () => seen.filter(([type]) => type === "commit").map(([, commit]) => commit);
+  key("n");
+  renderer.emit({ type: "input", id: editor.id, value: "new" });
+  const top = field().layout.top;
+
+  // Somebody else writes elsewhere, then inserts a row before this one.
+  sheet
+    .document(sheetWith({ A1: { v: "one" }, C3: { v: "theirs" } }))
+    .activeCell({ col: 1, row: 1 });
+  expect([sheet.isEditing(), field().control.value, field().layout.top]).toEqual([
+    true,
+    "new",
+    top,
+  ]);
+  sheet
+    .document(sheetWith({ A2: { v: "one" }, C4: { v: "theirs" } }))
+    .activeCell({ col: 1, row: 2 });
+  expect([sheet.isEditing(), field().control.value]).toEqual([true, "new"]);
+  expect(field().layout.top).not.toEqual(top);
+  key("Enter", {}, editor.id);
+  expect(commits()).toEqual([{ position: { col: 1, row: 2 }, text: "new" }]);
+
+  // An edit in which nothing was typed does not undo what somebody else wrote there.
+  sheet.document(sheetWith({ A3: { v: "old" } }));
+  key("F2");
+  sheet.document(sheetWith({ A3: { v: "theirs" } }));
+  key("Enter", {}, editor.id);
+  expect(commits()).toHaveLength(1);
+  expect(sheet.isEditing()).toBe(false);
+});
+
+test("a cell beyond the usual rows is shown and can be reached", () => {
+  const { sheet, key } = mounted({
+    version: 1,
+    cells: { A101: { v: "last" } },
+    cols: {},
+    rows: {},
+    images: [],
+  });
+  key("ArrowDown", { ctrl: true });
+  expect(sheet.getActiveCell()).toEqual({ col: 1, row: 101 });
+  key("ArrowDown");
+  expect(sheet.getActiveCell()).toEqual({ col: 1, row: 101 });
+});

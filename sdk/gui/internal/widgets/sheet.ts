@@ -369,6 +369,8 @@ export class Sheet extends Widget {
   #scroll = { left: 0, top: 0 };
   #viewport: { width: number; height: number } = FALLBACK_VIEWPORT;
   #editing: SheetPosition | null = null;
+  /** What the cell had when its edit began. */
+  #textBefore = "";
   #gesture: Gesture | null = null;
 
   readonly #selectionHandlers = new Listeners<(change: SheetSelectionChange) => void>();
@@ -581,10 +583,11 @@ export class Sheet extends Widget {
 
   /** Shows a document: its cells, column widths, row heights and images. */
   document(document: SheetDocument): this {
-    if (this.#editing) this.#cancelEdit(false);
     this.#document = copyDocument(document);
     this.#measureGrid();
     this.#render();
+    // What the user is typing stays, whatever somebody else changed.
+    if (this.#editing) this.#placeEditor(this.#editing);
     return this;
   }
 
@@ -599,6 +602,13 @@ export class Sheet extends Widget {
     if (position.col > this.#axes.cols.count || position.row > this.#axes.rows.count) {
       this.#measureGrid();
       this.#render();
+    }
+    const { col, row } = position;
+    if (this.#editing && (this.#editing.col !== col || this.#editing.row !== row)) {
+      // The cell that is edited is the active one, so what is typed goes along.
+      this.#editing = { col, row };
+      this.#placeEditor(position);
+      this.#reveal(position);
     }
     this.#renderSelection();
     return this;
@@ -831,7 +841,8 @@ export class Sheet extends Widget {
       this.#select({ col: point.col, row: point.row }, null);
     else this.#reveal(point);
     this.#editing = { col: point.col, row: point.row };
-    const text = initial ?? this.#editTextAt(point);
+    this.#textBefore = this.#editTextAt(point);
+    const text = initial ?? this.#textBefore;
     this.#placeEditor(point);
     this.#editor.value(text).hidden(false);
     if (this.lifecycle === "mounted") {
@@ -868,7 +879,9 @@ export class Sheet extends Widget {
     const position = this.#stopEdit();
     if (!position) return;
     const commit: SheetCellCommit = { position: copyPosition(position), text };
-    for (const handler of this.#commitHandlers.values()) handler(commit);
+    // Nothing was typed, and the cell has changed since: what it has now stays.
+    const isStale = text === this.#textBefore && text !== this.#editTextAt(position);
+    if (!isStale) for (const handler of this.#commitHandlers.values()) handler(commit);
     if (dCol || dRow)
       this.#select(
         {

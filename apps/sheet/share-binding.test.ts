@@ -17,7 +17,7 @@ class Person {
   constructor(public state: SheetState) {}
   applyCollab = (moved: SheetPlaceMove) => {
     this.shown++;
-    this.selected = moved("row", this.selected);
+    this.selected = moved("row", this.selected).place;
     recalc(this.state);
   };
   /** Inserts or deletes, as the window does. */

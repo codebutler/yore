@@ -148,7 +148,7 @@ test("files are found by the beginnings of their words, the newest first, where 
   db.close();
 });
 
-test("a folder that a link leads to is asked for as the one it is", () => {
+test("a folder that a link leads to is asked for as the one it is", async () => {
   const top = temporary();
   const home = join(top, "home");
   mkdirSync(join(home, "Desktop"), { recursive: true });
@@ -156,22 +156,22 @@ test("a folder that a link leads to is asked for as the one it is", () => {
   mkdirSync(join(top, "elsewhere"));
   symlinkSync(home, join(home, "Desktop/Home"));
   const file = join(home, "Documents/a.txt");
-  const ask = (folder: string) => {
-    const asked = askedFolder(folder, home);
+  const ask = async (folder: string) => {
+    const asked = await askedFolder(folder, home);
     return asked && [asked.folder, asked.named(file)];
   };
-  expect(ask(join(home, "Desktop/Home"))).toEqual([
+  expect(await ask(join(home, "Desktop/Home"))).toEqual([
     home,
     join(home, "Desktop/Home/Documents/a.txt"),
   ]);
-  expect(ask(join(home, "Desktop/Home/Documents"))).toEqual([
+  expect(await ask(join(home, "Desktop/Home/Documents"))).toEqual([
     join(home, "Documents"),
     join(home, "Desktop/Home/Documents/a.txt"),
   ]);
-  expect(ask(home)).toEqual([home, file]);
-  expect(ask(top)).toEqual([home, file]);
-  expect(ask(join(top, "elsewhere"))).toBeNull();
-  expect(ask(join(top, "gone"))).toBeNull();
+  expect(await ask(home)).toEqual([home, file]);
+  expect(await ask(top)).toEqual([home, file]);
+  expect(await ask(join(top, "elsewhere"))).toBeNull();
+  expect(await ask(join(top, "gone"))).toBeNull();
 });
 
 test("only what the user keeps is walked through", async () => {

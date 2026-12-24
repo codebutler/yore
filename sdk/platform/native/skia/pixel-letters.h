@@ -227,7 +227,7 @@ private:
   static constexpr int PAGE = 64;
   using Key = std::tuple<SkTypefaceID, float, int>;
 
-  /** Null where the page has no letter that could be made. */
+  /** Null where it could not be made. */
   sk_sp<SkTypeface> faceOf(const SkFont &of, float scale, int page) {
     const float size = of.getSize() * scale;
     const Key key{of.getTypeface()->uniqueID(), size, page};
@@ -239,11 +239,15 @@ private:
     SkFont font(sk_ref_sp(of.getTypeface()), size);
     font.setHinting(SkFontHinting::kNone);
     SkCustomTypefaceBuilder builder;
-    const int end = std::min((page + 1) * PAGE, of.getTypeface()->countGlyphs());
-    for (int glyph = page * PAGE; glyph < end; ++glyph) {
-      const auto shape = font.getPath(SkGlyphID(glyph));
+    // All of a page has its place: a broken font names letters past its last,
+    // and a made face is asked for them without a look at how many it has.
+    const int count = of.getTypeface()->countGlyphs();
+    for (int place = 0; place < PAGE; ++place) {
+      const int glyph = page * PAGE + place;
+      const auto shape =
+          glyph < count ? font.getPath(SkGlyphID(glyph)) : std::nullopt;
       // A letter of this face is one em large, and is drawn `size` large.
-      builder.setGlyph(SkGlyphID(glyph % PAGE), 0,
+      builder.setGlyph(SkGlyphID(place), 0,
                        (shape ? fittedLetter(*shape, size) : SkPath())
                            .makeTransform(SkMatrix::Scale(1 / size, 1 / size)));
     }

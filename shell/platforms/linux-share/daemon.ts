@@ -32,6 +32,7 @@ import {
 import { BRIDGE, isOwnBridge } from "../../../sdk/platform/native/linux/qemu/network.ts";
 import { bunRenameNew } from "../../../sdk/platform/native/real-file-rename.ts";
 import { toNetBiosName } from "../../../sdk/system/smb/internal/netbios.ts";
+import { MOST_CONNECTIONS, MOST_FROM_ONE } from "../../../sdk/system/smb/internal/limits.ts";
 import {
   buildAllBrowserAnnouncements,
   handleBrowserDatagram,
@@ -49,9 +50,7 @@ export type ShareKind = "network" | "machines";
 
 const WORKGROUP = "WORKGROUP";
 const [NAMES, BROWSING, SESSIONS] = [137, 138, 139];
-const MOST_CONNECTIONS = 64;
-const MOST_FROM_ONE = 16;
-/** Of them, those who have not said yet who they are. */
+/** Of its connections, those who have not said yet who they are. */
 const MOST_STRANGERS = 32;
 const STRANGERS_FROM_ONE = 8;
 /** How long one may take to say who it is. */

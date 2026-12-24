@@ -91,7 +91,7 @@ export async function wireSmb(setStatus: (status: SmbStatus) => void): Promise<S
           label,
           service: "smb",
           onConnection(rawConn) {
-            onConn(connSurface(rawConn));
+            onConn({ ...connSurface(rawConn), from: rawConn.remote?.address });
           },
         }),
       listenUdp: (port, label, onDatagram) =>

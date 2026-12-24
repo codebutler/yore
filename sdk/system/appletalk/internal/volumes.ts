@@ -150,11 +150,11 @@ export interface VolumeVfs {
   /** No Mac has the file open for writing any more: what `keepOld` kept may go
    *  if the file is whole, and is still needed otherwise. */
   settled?(id: string, how: Outcome): Promise<void>;
-  /** Bytes still free for new files in the store, or null when the host
-   *  cannot say. */
-  freeBytes?(): Promise<number | null>;
-  /** Why `bytes` more would not fit, or null (files.storageQuotaShortfall). */
-  quotaShortfall?(bytes: number): Promise<string | null>;
+  /** Bytes still free for new files where the shared folder `path` is, or null
+   *  when the host cannot say. */
+  freeBytes?(path: string): Promise<number | null>;
+  /** Why `bytes` more would not fit there, or null (files.storageQuotaShortfall). */
+  quotaShortfall?(bytes: number, path: string): Promise<string | null>;
   /** There where a folder the VFS will write is the Macs' as a disk of their own
    *  is: they change, move and delete what is in it and make folders. Without it
    *  every folder is a drop box. */
@@ -1526,7 +1526,7 @@ export class VolumeHost {
   async #commit(fork: Fork, id: string, path: string): Promise<FileEntry | null> {
     if (!fork.buffer) return null;
     const bytes = fork.buffer.slice();
-    const shortfall = await this.#vfs.quotaShortfall?.(bytes.length);
+    const shortfall = await this.#vfs.quotaShortfall?.(bytes.length, fork.volume.spec.path);
     if (shortfall) fail(AFP.diskFull, shortfall);
     const opts = await this.#sessionOpts(id, path);
     let before = 0;
@@ -1690,7 +1690,7 @@ export class VolumeHost {
     const used = await this.#usedBytes(volume);
     let free = 0;
     if (!volume.spec.readOnly) {
-      const real = (await this.#vfs.freeBytes?.()) ?? null;
+      const real = (await this.#vfs.freeBytes?.(volume.spec.path)) ?? null;
       free = Math.min(
         real ?? Number.POSITIVE_INFINITY,
         this.#limits.fork,

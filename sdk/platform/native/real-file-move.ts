@@ -31,7 +31,7 @@ import {
   type RealFileAttributes,
   type RealMoveOptions,
 } from "../real-files.ts";
-import { anotherByNow, sameInode, withFolder, withNewFolder } from "./open-folders.ts";
+import { anotherByNow, placeOf, sameInode, withFolder, withNewFolder } from "./open-folders.ts";
 import { asideOf } from "./aside-name.ts";
 import { copyYoreAttributes } from "./real-file-attribute-copy.ts";
 import { areTwoEntries } from "./two-entries.ts";
@@ -522,9 +522,9 @@ async function keepBeside(path: string, was: Stats, old: Uint8Array, owner: stri
       letGo: () =>
         withFolder(at, own, (its) => unlink(join(its, name)))
           .then(() => rmdir(at))
-          .catch((error: unknown) => {
+          .catch(async (error: unknown) => {
             // The file itself is as it should be.
-            console.warn(`[real-files] ${at} was left behind:`, error);
+            console.warn(`[real-files] ${await placeOf(at)} was left behind:`, error);
           }),
     };
   });

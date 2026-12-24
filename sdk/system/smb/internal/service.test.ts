@@ -16,6 +16,7 @@ import { SmbStatusError, type ShareVfs } from "./shares.ts";
 import { connectSmbClient, type SmbByteStream } from "./smb-client.ts";
 import { createDirectSmbEngine } from "./worker-client.ts";
 import { SmbPeerGateway } from "./peer-gateway.ts";
+import { MOST_CONNECTIONS, MOST_FROM_ONE } from "./limits.ts";
 import { UNTAKEN_LIMIT_MS } from "./outgoing-answers.ts";
 import {
   SmbService,
@@ -111,7 +112,7 @@ function makeFakeLan(initial: SmbLanState) {
   };
 
   /** `takes` false is a visitor who takes nothing of what is sent. */
-  const dialTcp = (port: number, takes = true): SmbByteStream => {
+  const dialTcp = (port: number, takes = true, from?: string): SmbByteStream => {
     const handler = tcpHandlers.get(port);
     if (!handler) throw new Error(`port ${String(port)} not listening`);
     let srvOnData: ((b: Uint8Array) => void) | null = null;
@@ -132,6 +133,7 @@ function makeFakeLan(initial: SmbLanState) {
       },
     };
     const srvConn: SmbTcpConn = {
+      from,
       onData: (cb) => {
         srvOnData = cb;
       },
@@ -317,6 +319,69 @@ describe("SmbService & SmbPeerGateway", () => {
     // Unused imports sanity
     expect(encodeNetBiosName("A", 0).length).toBe(34);
     expect(NBNS_TYPE.NB).toBe(0x0020);
+    await service.dispose();
+  });
+
+  test("the connection quiet longest gives way to a new one, and none that is in use", async () => {
+    const lan = makeFakeLan({ enabled: true, guests: 1, ip: "10.0.2.1" });
+    let answering: readonly number[] = [];
+    let time = 0;
+    const closed: string[] = [];
+    const service = new SmbService({
+      lan: lan.hooks,
+      sharing: {
+        state: () => ({ on: true, folders: ["/Shared"], home: "/Home", name: "Yore-Box" }),
+        onChange: () => () => {},
+      },
+      vfs: makeMockVfs(),
+      spawnEngine: (backend) => {
+        const engine = createDirectSmbEngine(backend);
+        return Promise.resolve({
+          ...engine,
+          answering: () => Promise.resolve(new Set(answering.map((n) => `smb-${String(n)}`))),
+          closeConn: (id, abort) => {
+            closed.push(id);
+            engine.closeConn(id, abort);
+          },
+        });
+      },
+      setStatus: () => {},
+      clock: () => ++time,
+    });
+    service.start();
+    while (service.status.state !== "serving") await new Promise((r) => setTimeout(r));
+    const count = () => service.status.clients.length;
+    const settled = () => new Promise((r) => setTimeout(r));
+    /** Dials, and answers whom the server hung up on: by number, as they came. */
+    let dialled = 0;
+    const dial = async (from?: string) => {
+      closed.length = 0;
+      const stream = lan.dialTcp(445, true, from);
+      dialled++;
+      await settled();
+      return { stream, gone: closed.map((id) => Number(id.slice("smb-".length))) };
+    };
+    const [one, other] = ["10.0.2.15", "10.0.2.16"];
+    const first = await dial(one);
+    for (let i = 1; i < MOST_FROM_ONE; i++) expect((await dial(one)).gone).toEqual([]);
+    // The first has said something since: the second is the one quiet longest.
+    first.stream.send(new Uint8Array(1));
+    await settled();
+    expect((await dial(one)).gone).toEqual([2]);
+    // The next one is being answered.
+    answering = [3];
+    expect((await dial(one)).gone).toEqual([4]);
+    expect((await dial(other)).gone).toEqual([]);
+    expect(count()).toBe(MOST_FROM_ONE + 1);
+    // All of its own are in use: then the new one has to go.
+    answering = Array.from({ length: dialled }, (_, i) => i + 1);
+    expect((await dial(one)).gone).toEqual([dialled]);
+    // Full: the machine with the most gives way, whoever comes.
+    answering = [];
+    while (count() < MOST_CONNECTIONS)
+      expect((await dial(`10.0.2.${String(20 + count())}`)).gone).toEqual([]);
+    expect((await dial("10.0.2.200")).gone).toEqual([3]);
+    expect(count()).toBe(MOST_CONNECTIONS);
     await service.dispose();
   });
 

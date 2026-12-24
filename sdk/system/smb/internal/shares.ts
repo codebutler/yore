@@ -278,6 +278,8 @@ export interface ShareHostOptions {
   readonly warn?: (line: string) => void;
   /** Tells the user of a file that was not stored, or not finished. */
   readonly tell?: (notice: HeldNotice) => void;
+  /** So many files are open that no more can be: closes some that nobody uses. */
+  readonly makeRoom?: () => Promise<void>;
   /** Tests only: shorter times than STORE_TIMES. */
   readonly storeTimes?: Partial<StoreTimes>;
 }
@@ -289,6 +291,7 @@ export class ShareHost {
   readonly #isShared: (path: string) => boolean;
   readonly #log?: (line: string) => void;
   readonly #warn?: (line: string) => void;
+  readonly #makeRoom?: () => Promise<void>;
 
   readonly #handles = new Map<number, OpenHandle>();
   /** VFS record ids created by guests during this server run (drop-box ownership). */
@@ -308,6 +311,7 @@ export class ShareHost {
     this.#isShared = opts.isShared;
     this.#log = opts.log;
     this.#warn = opts.warn;
+    this.#makeRoom = opts.makeRoom;
     for (const s of opts.shares) this.#shares.set(s.name.toLowerCase(), s);
     this.#held = new HeldWrites<OpenHandle>(
       {
@@ -347,6 +351,22 @@ export class ShareHost {
     let n = 0;
     for (const h of this.#handles.values()) if (h.held.writing) n++;
     return n;
+  }
+
+  /** What a connection has open (its sessions' names begin with its own). */
+  #openOf(connId: string): OpenHandle[] {
+    return [...this.#handles.values()].filter((h) => h.ownerSession.startsWith(`${connId}:`));
+  }
+
+  /** Whether a connection has a file open, and whether it is writing one. */
+  useOf(connId: string): { readonly isOpen: boolean; readonly isWriting: boolean } {
+    const open = this.#openOf(connId);
+    return { isOpen: open.length > 0, isWriting: open.some((h) => h.held.writing) };
+  }
+
+  /** Closes what a connection that ended has open. */
+  closeConnection(connId: string): Promise<void> {
+    return this.#closeCutOff(() => this.#openOf(connId));
   }
 
   findShare(name: string): ShareSpec | null {
@@ -505,7 +525,7 @@ export class ShareHost {
   }
 
   /** Open or create a file/directory inside a share (SMB2 CREATE / SMB1 NT_CREATE_ANDX). */
-  open(params: {
+  async open(params: {
     readonly ownerSession: string;
     readonly shareName: string;
     readonly relativePath: string;
@@ -513,7 +533,9 @@ export class ShareHost {
     readonly createDisposition: number;
     readonly createOptions: number;
   }): Promise<OpenHandleResult> {
-    return this.#run(`open(${params.shareName}:${params.relativePath})`, async () => {
+    // (Before its turn comes: closing files has to have one too.)
+    if (this.#handles.size >= MAX_OPEN_HANDLES) await this.#makeRoom?.();
+    return await this.#run(`open(${params.shareName}:${params.relativePath})`, async () => {
       if (this.#stopping) {
         throw new SmbStatusError(NTSTATUS.NETWORK_NAME_DELETED, "server stopping");
       }
@@ -1116,10 +1138,15 @@ export class ShareHost {
   }
 
   /** Store and release every handle a disconnected TCP/SMB session left open. */
-  async closeSessionHandles(ownerSession: string): Promise<void> {
+  closeSessionHandles(ownerSession: string): Promise<void> {
+    return this.#closeCutOff(() =>
+      [...this.#handles.values()].filter((h) => h.ownerSession === ownerSession),
+    );
+  }
+
+  async #closeCutOff(which: () => OpenHandle[]): Promise<void> {
     await this.#later(async () => {
-      const owned = [...this.#handles.values()].filter((h) => h.ownerSession === ownerSession);
-      for (const h of owned) {
+      for (const h of which()) {
         this.#handles.delete(h.id);
         await this.#finalizeHandle(h, true).catch(() => {});
       }

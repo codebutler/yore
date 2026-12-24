@@ -147,11 +147,15 @@ in the same way, and so does the Trash. An item is changed only if it is the one
 that was meant: a document is the file that was opened, wherever its folder is by
 then, so its save finds it again when the folder got another name, and is refused
 (`EMOVED`: the window offers Save a Copy…) when another item stands where it was;
-the one that has its name now is not touched (`isSeen`, `documentAt`). In a folder
-of another computer, where a file may have another number at each look, only the
-place is judged. What this does not stop: another app that
-a script was allowed to control opens files as itself, and a path that is handed
-to another process is looked up again there.
+the one that has its name now is not touched (`isSeen`, `documentAt`). The folder
+that a new, moved or restored item goes into is held to in the same way (`into`).
+In a folder of another computer a file may have another number at each look, so a
+file given by its path is told there by its volume, size and time; a folder and a
+document are still known by their numbers. Yore's own mounts of another Yore
+number a file by its path: a folder exchanged on that computer is noticed only
+when the file's time or size is not what the window last saw (`ECHANGED`). What
+this does not stop: another app that a script was allowed to control opens files
+as itself, and a path that is handed to another process is looked up again there.
 
 **Letting others in.** A program that did not come with Yore can turn file
 sharing, the web site and the remote shell off, not on (`letting-in.ts`). Remote

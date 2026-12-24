@@ -309,13 +309,15 @@ async function keepBeside(
 /** Gives the file at `path`, which `was` is of, new bytes and leaves it the
  *  same file (one with several names is one file under all of them). What it
  *  held is kept beside it until the new bytes are on the disk, and put back
- *  when they cannot be. `owner`: see `temporaryIn`. */
-export async function rewriteInPlace(
+ *  when they cannot be. `after` gets the file once that is done, still open.
+ *  `owner`: see `temporaryIn`. */
+export async function rewriteInPlace<T>(
   path: string,
   was: Stats,
   bytes: Uint8Array,
+  after: (file: FileHandle) => Promise<T>,
   owner = "",
-): Promise<void> {
+): Promise<T> {
   const file = await openAsSeen(path, was, constants.O_RDWR);
   try {
     const old = new Uint8Array(await file.readFile());
@@ -347,6 +349,7 @@ export async function rewriteInPlace(
       throw error;
     }
     await letGo();
+    return await after(file);
   } finally {
     await file.close();
   }

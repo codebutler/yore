@@ -389,6 +389,8 @@ test("what is not whole yet says at its end which file it is", async () => {
   expect(await names()).toEqual(["Letter.txt", "a"]);
 });
 
+const done = () => Promise.resolve();
+
 describe("whoever else can change the folder", () => {
   test("a copy of another's program does not run as whoever copied it", async () => {
     const was = { mode: 0o106755, uid: 1, gid: 2 };
@@ -477,7 +479,7 @@ describe("whoever else can change the folder", () => {
     await rename(at("a"), at("aside"));
     await symlink(at("secret"), at("a"));
     expect(await code(openAsSeen(at("a"), was))).toBe("EBUSY");
-    expect(await code(rewriteInPlace(at("a"), was, new Uint8Array([1])))).toBe("EBUSY");
+    expect(await code(rewriteInPlace(at("a"), was, new Uint8Array([1]), done))).toBe("EBUSY");
     expect(await text(at("secret"))).toBe("secret");
     await rm(at("a"));
     execFileSync("mkfifo", [at("a")]);
@@ -496,7 +498,7 @@ describe("whoever else can change the folder", () => {
     await handle.close();
     const cut = spyOn(handles, "truncate").mockRejectedValue(new Error("the disk is gone"));
     try {
-      const saved = rewriteInPlace(at("a"), was, new TextEncoder().encode("new"), "mine-");
+      const saved = rewriteInPlace(at("a"), was, new TextEncoder().encode("new"), done, "mine-");
       expect(await saved.then(() => "saved", String)).toContain("what it held is in");
     } finally {
       cut.mockRestore();
@@ -507,7 +509,7 @@ describe("whoever else can change the folder", () => {
     expect((await stat(at(kept, "a"))).mode & 0o777).toBe(0o640);
     // One that goes well leaves nothing.
     await rm(at(kept), { recursive: true });
-    await rewriteInPlace(at("a"), was, new TextEncoder().encode("new"), "mine-");
+    await rewriteInPlace(at("a"), was, new TextEncoder().encode("new"), done, "mine-");
     expect(await names()).toEqual(["a"]);
     expect(await text(at("a"))).toBe("new");
   });

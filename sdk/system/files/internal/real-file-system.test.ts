@@ -525,7 +525,15 @@ test("openWrite appends to the file", async () => {
 
 test("openWrite says when a folder did not take what was written", async () => {
   // A server that is full: closing the file fails, and nobody is told.
-  const ops = { ...testOps(root, home), append: () => Promise.resolve() };
+  const host = testOps(root, home);
+  const ops: RealFileOperations = {
+    ...host,
+    append: async (path) => {
+      const stat = await host.stat(path);
+      if (!stat) throw new Error(`${path} is not there`);
+      return stat;
+    },
+  };
   const files = createRealFileSystem({ ops, appDataRoot: appData, closed: { yore: [] } });
   const writer = await files.openWrite(`${home}/Documents/log.bin`);
   expect((await failure(() => writer.write(new Uint8Array([1, 2]))))?.code).toBe("EIO");
@@ -833,12 +841,13 @@ function racingOps(slowAfter: string) {
   let slowInode: number | null = null;
   const ops: RealFileOperations = {
     ...base,
-    async write(path, bytes) {
-      await base.write(path, bytes);
+    async write(path, bytes, holds) {
+      const made = await base.write(path, bytes, holds);
       if (text(bytes) === slowAfter) {
-        slowInode = (await base.stat(path))?.inode ?? null;
+        slowInode = made.stat.inode;
         written.resolve(null);
       }
+      return made;
     },
     async stat(path) {
       const info = await base.stat(path);
@@ -902,12 +911,13 @@ test("a watcher report of a save, before the save finishes, adds no id and no ev
   let slowNextStat = false;
   const ops: RealFileOperations = {
     ...base,
-    async write(at, bytes) {
-      await base.write(at, bytes);
-      if (text(bytes) !== "two") return;
+    async write(at, bytes, holds) {
+      const made = await base.write(at, bytes, holds);
+      if (text(bytes) !== "two") return made;
       slowNextStat = true;
       // The host reports the rename at once (inotify does).
       setTimeout(() => reporters.get(docs)?.(at), 0);
+      return made;
     },
     async stat(at) {
       const info = await base.stat(at);
@@ -1734,11 +1744,13 @@ function fakeVolume(births = true) {
         }
       return null;
     },
-    write: async (path, bytes) => {
+    write: async (path, bytes, holds) => {
       const before = await realInode(path);
-      await base.write(path, bytes);
-      if (before !== undefined && before !== (await realInode(path))) reported.delete(before);
+      const made = await base.write(path, bytes, holds);
+      if (before !== undefined && before !== made.stat.inode) reported.delete(before);
+      return { ...made, stat: dress(made.stat) };
     },
+    append: async (path, bytes) => dress(await base.append(path, bytes)),
     remove: async (path) => {
       const before = await realInode(path);
       await base.remove(path);

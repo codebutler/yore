@@ -38,10 +38,10 @@
 // item says which one was seen (`was`), and another at its place is refused.
 import { YoreError } from "../../../std/errors.ts";
 import type {
-  RealFileHold,
   RealFileOperations,
   RealMoving,
   RealStat,
+  RealWritten,
 } from "../../../platform/real-files.ts";
 import { caller } from "../../program/internal/calling.ts";
 import type { Program } from "../../program/internal/program.ts";
@@ -81,6 +81,8 @@ interface Given extends Omit<KeptPlaces, "home"> {
   /** Where the item at this real path in the Trash folder was; null when that
    *  is not known. */
   readonly cameFrom?: (trashed: string) => Promise<string | null>;
+  /** Whether another computer has what is at this real place. */
+  readonly isShared?: ((place: string) => boolean) | undefined;
 }
 
 type PlaceKind = "kept" | "records" | "hidden";
@@ -138,10 +140,18 @@ interface Use {
   /** The item that was seen there (`null`: there was none): the operation is
    *  not done to another. A link that is not followed is itself. */
   readonly was?: SeenItem | null | undefined;
+  /** The folder that was seen around it, for an item that is new there. */
+  readonly into?: SeenItem | null | undefined;
 }
 
-/** What tells an item from another. */
-export type SeenItem = Pick<RealStat, "device" | "inode" | "createdAt">;
+/** What tells an item from another. Where another computer has it, it may have
+ *  another number at each look: there its volume, its size and its time do.
+ *  (Those of a folder change with what is in it: it goes by its number.) */
+export type SeenItem = Pick<RealStat, "device" | "inode" | "createdAt"> &
+  Partial<Pick<RealStat, "kind" | "size" | "modifiedAt">> & {
+    /** It is known by its number, on another computer too. */
+    readonly exact?: boolean;
+  };
 
 /** Another item is at `path` than the one an operation is for. */
 export const anotherItem = (path: string) =>
@@ -150,7 +160,7 @@ export const anotherItem = (path: string) =>
 /** The operations, those that change an item for one that was seen. */
 export interface KeptOperations extends Omit<
   RealFileOperations,
-  "attributes" | "list" | "read" | "write" | "append" | "truncate" | "move" | "remove"
+  "attributes" | "list" | "read" | "write" | "append" | "truncate" | "move" | "copy" | "remove"
 > {
   readonly attributes?: Omit<NonNullable<RealFileOperations["attributes"]>, "set" | "remove"> & {
     set(path: string, name: string, value: Uint8Array, was?: SeenItem | null): Promise<void>;
@@ -158,22 +168,27 @@ export interface KeptOperations extends Omit<
   };
   list(path: string, was?: SeenItem | null): ReturnType<RealFileOperations["list"]>;
   read(path: string, was?: SeenItem | null): Promise<Uint8Array>;
-  /** Resolves with the file as it is then, held when `holds` says so. */
+  /** `into`: the folder that was seen, for a new file. */
   write(
     path: string,
     bytes: Uint8Array,
-    was?: SeenItem | null,
-    holds?: (stat: RealStat) => boolean,
-  ): Promise<{ readonly stat: RealStat | null; readonly hold: RealFileHold | null }>;
-  append(path: string, bytes: Uint8Array, was?: SeenItem | null): Promise<RealStat | null>;
-  truncate?(path: string, length: number, was?: SeenItem | null): Promise<RealStat | null>;
-  /** `was`: the item that moves, and with `overwrite` the one it replaces. */
+    how?: Pick<Use, "was" | "into"> & { readonly holds?: (stat: RealStat) => boolean },
+  ): Promise<RealWritten>;
+  append(path: string, bytes: Uint8Array, seen?: Pick<Use, "was" | "into">): Promise<RealStat>;
+  truncate?(path: string, length: number, was?: SeenItem | null): Promise<RealStat>;
+  /** `was` moves into the folder `into`, with `overwrite` over the item
+   *  `replaces`. Resolves with what the item is there, and those in it that
+   *  `inside` names, by the ways to them. */
   move(
     from: string,
     to: string,
     options?: Parameters<RealFileOperations["move"]>[2],
-    was?: { readonly from: SeenItem | undefined; readonly to: SeenItem | null | undefined },
-  ): Promise<void>;
+    seen?: Pick<Use, "was" | "into"> & {
+      readonly replaces?: SeenItem | null;
+      readonly inside?: readonly string[];
+    },
+  ): Promise<{ readonly stat: RealStat | null; readonly inside: readonly (RealStat | null)[] }>;
+  copy(from: string, to: string, into?: SeenItem | null): Promise<void>;
   remove(path: string, was?: SeenItem | null): Promise<void>;
 }
 
@@ -221,7 +236,8 @@ export interface KeptFiles {
     was?: SeenItem,
   ): Promise<T>;
   /** For who moves an item by other ways than the operations. */
-  readonly moving: RealMoving;
+  /** For the item `was`; `moved` hears what it is in its new place. */
+  readonly moving: (was: SeenItem, moved: (stat: RealStat | null) => void) => RealMoving;
   /** The user picked `paths` for `program`: these are not asked about. A
    *  hidden folder counts with all that is in it; who picks the home folder
    *  has not picked what is hidden there. */
@@ -247,10 +263,20 @@ type Judged = {
 };
 
 /** Whether `found` is the item `was` (none: neither is). */
-const isSeen = (found: SeenItem | null, was: SeenItem | null): boolean =>
-  found?.device === was?.device &&
-  found?.inode === was?.inode &&
-  found?.createdAt === was?.createdAt;
+const isSeen = (found: SeenItem | null, was: SeenItem | null, shared: boolean): boolean => {
+  if (!found || !was) return found === was;
+  if (found.device !== was.device) return false;
+  return (
+    (found.inode === was.inode && found.createdAt === was.createdAt) ||
+    // (Of a link itself nothing more is known.)
+    (shared &&
+      was.exact !== true &&
+      was.kind !== "directory" &&
+      found.kind === was.kind &&
+      (found.size ?? 0) === (was.size ?? 0) &&
+      (found.modifiedAt ?? 0) === (was.modifiedAt ?? 0))
+  );
+};
 
 const PLACES_MS = 1000;
 
@@ -353,11 +379,15 @@ export function keepYoreFiles(ops: RealFileOperations, given: Given): KeptFiles 
   };
 
   /** Refuses another item at `at`, a way to `place`, than the one that `use`
-   *  is for. */
-  async function requireSeen({ as, was }: Use, at: string, place = at): Promise<void> {
+   *  is for, and another folder around it. */
+  async function requireSeen({ as, was, into }: Use, at: string, place = at): Promise<void> {
+    const shared = given.isShared?.(place) ?? false;
+    if (into !== undefined && !isSeen(await ops.stat(dirname(at)), into, shared))
+      throw anotherItem(dirname(place));
     if (was === undefined) return;
     const found = await ops.stat(at);
-    if (!isSeen(as === "open" ? found : (found?.link ?? found), was)) throw anotherItem(place);
+    const its = as === "open" ? found : (found?.link ?? found);
+    if (!isSeen(its, was, shared)) throw anotherItem(place);
   }
 
   const inUse = new Set<Holding>();
@@ -436,14 +466,20 @@ export function keepYoreFiles(ops: RealFileOperations, given: Given): KeptFiles 
     using([{ path, as: "itself", alone: true, was }], ([at = path], [place = path]) =>
       take(at, place),
     );
-  const moving: RealMoving = (from, to, run) =>
-    using(
+  const moving: KeptFiles["moving"] = (was, moved) => async (from, to, run) => {
+    // The folder that has the name now, or none, whatever is there after a question.
+    const into = await ops.stat(dirname(to));
+    return using(
       [
-        { path: from, as: "itself", alone: true },
-        { path: to, as: "new", alone: true, makes: true },
+        { path: from, as: "itself", alone: true, was },
+        { path: to, as: "new", alone: true, makes: true, into },
       ],
-      ([source = from, target = to]) => run(source, target),
+      async ([source = from, target = to]) => {
+        await run(source, target);
+        moved(await ops.stat(target));
+      },
     );
+  };
 
   /** Whether what is at `path` is closed to `program`, asked or not. */
   async function closed(path: string, program: Program | null | undefined): Promise<boolean> {
@@ -494,33 +530,21 @@ export function keepYoreFiles(ops: RealFileOperations, given: Given): KeptFiles 
               return ops.openBlob(at, type);
             })
         : undefined,
-      write: (path, bytes, was, holds) =>
-        open(
-          path,
-          async (at) => {
-            await ops.write(at, bytes);
-            const stat = await ops.stat(at);
-            const hold = stat && holds?.(stat) ? await ops.hold?.(at).catch(() => null) : null;
-            return { stat, hold: hold ?? null };
-          },
-          was,
+      write: (path, bytes, { was, into, holds } = {}) =>
+        using(
+          [{ path, as: "open", was, into }],
+          ([at = path]) => ops.write(at, bytes, holds),
+          program(),
         ),
-      append: (path, bytes, was) =>
-        open(
-          path,
-          async (at) => {
-            await ops.append(at, bytes);
-            return ops.stat(at);
-          },
-          was,
-        ),
+      append: (path, bytes, { was, into } = {}) =>
+        using([{ path, as: "open", was, into }], ([at = path]) => ops.append(at, bytes), program()),
       truncate: ops.truncate
         ? (path, length, was) =>
             open(
               path,
-              async (at) => {
-                await ops.truncate?.(at, length);
-                return ops.stat(at);
+              (at) => {
+                if (!ops.truncate) throw new Error("The file operation is gone");
+                return ops.truncate(at, length);
               },
               was,
             )
@@ -531,27 +555,31 @@ export function keepYoreFiles(ops: RealFileOperations, given: Given): KeptFiles 
           ([at = path]) => ops.mkdir(at, recursive),
           program(),
         ),
-      move: (from, to, options, was) =>
+      move: (from, to, options, { was, into, replaces, inside = [] } = {}) =>
         using(
           [
-            { path: from, as: "itself", alone: true, was: was?.from },
-            { path: to, as: "new", alone: true, was: was?.to },
+            { path: from, as: "itself", alone: true, was },
+            { path: to, as: "new", alone: true, was: replaces, into },
             // What has the new name is taken away.
             ...(options?.overwrite ? [{ path: to, as: "itself", judged: true } as const] : []),
           ],
-          ([source = from, target = to], [place = from, end = to]) => {
+          async ([source = from, target = to], [place = from, end = to]) => {
             // Another name in one folder: not in the one its path leads to by now.
             if (dirname(from) === dirname(to) && dirname(place) !== dirname(end))
               throw anotherItem(from);
-            return ops.move(source, target, options);
+            await ops.move(source, target, options);
+            return {
+              stat: await ops.stat(target),
+              inside: await Promise.all(inside.map((way) => ops.stat(target + way))),
+            };
           },
           program(),
         ),
-      copy: (from, to) =>
+      copy: (from, to, into) =>
         using(
           [
             { path: from, as: "itself" },
-            { path: to, as: "new", alone: true },
+            { path: to, as: "new", alone: true, into },
             // A link is copied as one: not one that leads to what is closed.
             { path: from, as: "open", judged: true },
           ],

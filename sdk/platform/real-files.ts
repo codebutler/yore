@@ -92,6 +92,14 @@ export interface RealMoveOptions {
   readonly acrossVolumes?: boolean;
 }
 
+/** What a write made, told of the file itself and not of what has its name by
+ *  then. */
+export interface RealWritten {
+  readonly stat: RealStat;
+  /** The file held open, when that was asked for and can be. */
+  readonly hold: RealFileHold | null;
+}
+
 /** Runs `run`, which moves the item at `from` to `to`, on the real places of
  *  both; rejects, and runs nothing, where that may not be. */
 export type RealMoving = (
@@ -146,12 +154,13 @@ export interface RealFileOperations {
    *  written through (its target is replaced, the link stays); a file with
    *  several hard links is rewritten in place and keeps its inode. Yore
    *  attributes are carried to the replacement before it is renamed into
-   *  place; other extended attributes and the creation date are not. */
-  write(path: string, bytes: Uint8Array): Promise<void>;
-  /** Appends to the file, creating it when missing. */
-  append(path: string, bytes: Uint8Array): Promise<void>;
-  /** Cuts the file to its first `length` bytes, in place. */
-  truncate?(path: string, length: number): Promise<void>;
+   *  place; other extended attributes and the creation date are not.
+   *  `holds`: whether to hold the file it made. */
+  write(path: string, bytes: Uint8Array, holds?: (stat: RealStat) => boolean): Promise<RealWritten>;
+  /** Appends to the file, creating it when missing; resolves with what it is. */
+  append(path: string, bytes: Uint8Array): Promise<RealStat>;
+  /** Cuts the file to its first `length` bytes, in place; the same. */
+  truncate?(path: string, length: number): Promise<RealStat>;
   mkdir(path: string, recursive: boolean): Promise<void>;
   /** Gives the item at `from` the name `to`, in one step. Another item that
    *  has that name is never replaced (`EEXIST`) unless `overwrite` says so; a

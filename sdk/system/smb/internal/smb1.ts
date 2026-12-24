@@ -739,6 +739,9 @@ interface Smb1Search {
   cursor: number;
 }
 
+/** What one answer to a read may hold: NetBIOS counts 17 bits, headers too. */
+const MOST_READ = 0x1fc00;
+
 export class Smb1ServerConnection {
   readonly #backend: SmbServerBackend;
   readonly #connId: string;
@@ -1483,7 +1486,10 @@ export class Smb1ServerConnection {
     const dv = new DataView(words.buffer, words.byteOffset);
     const fid = dv.getUint16(4, true);
     const offsetLow = dv.getUint32(6, true);
-    const maxCountLow = dv.getUint16(10, true);
+    // [MS-SMB] §2.2.4.2.1 MaxCountHigh, where [MS-CIFS] has a timeout: older
+    // clients write one there, which is no length.
+    const isLarge = dv.getUint16(14, true) === 1;
+    const maxCount = Math.min((isLarge ? 0x10000 : 0) + dv.getUint16(10, true), MOST_READ);
     const offsetHigh = words.length >= 24 ? dv.getUint32(20, true) : 0;
     const offset = offsetHigh * 0x100000000 + offsetLow;
 
@@ -1493,9 +1499,9 @@ export class Smb1ServerConnection {
     let chunk: Uint8Array;
     if (open.isPipe) {
       const next = open.pipeOutQueue.shift();
-      chunk = next ? next.subarray(0, maxCountLow) : new Uint8Array(0);
+      chunk = next ? next.subarray(0, maxCount) : new Uint8Array(0);
     } else if (open.hostHandleId !== null) {
-      chunk = await this.#backend.read(open.hostHandleId, offset, maxCountLow);
+      chunk = await this.#backend.read(open.hostHandleId, offset, maxCount);
     } else {
       chunk = new Uint8Array(0);
     }
@@ -1517,17 +1523,20 @@ export class Smb1ServerConnection {
     const dv = new DataView(words.buffer, words.byteOffset);
     const fid = dv.getUint16(4, true);
     const offsetLow = dv.getUint32(6, true);
-    const dataLenLow = dv.getUint16(20, true);
+    // [MS-SMB] §2.2.4.3.1 DataLengthHigh, which [MS-CIFS] reserves: it counts
+    // only in a message that can hold so much.
+    const lengthHigh = packet.length > 0xffff ? dv.getUint16(18, true) : 0;
+    const dataLength = lengthHigh * 0x10000 + dv.getUint16(20, true);
     const dataOffset = dv.getUint16(22, true);
     const offsetHigh = words.length >= 28 ? dv.getUint32(24, true) : 0;
     const offset = offsetHigh * 0x100000000 + offsetLow;
 
     const open = this.#opens.get(fid);
     if (!open) throw new SmbStatusError(NTSTATUS.INVALID_HANDLE, "bad fid");
-    if (dataOffset + dataLenLow > packet.length) {
+    if (dataOffset + dataLength > packet.length) {
       throw new SmbStatusError(NTSTATUS.INVALID_PARAMETER, "write_andx out of bounds");
     }
-    const payload = packet.subarray(dataOffset, dataOffset + dataLenLow);
+    const payload = packet.subarray(dataOffset, dataOffset + dataLength);
 
     let written: number;
     if (open.isPipe) {

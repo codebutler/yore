@@ -20,7 +20,7 @@ use smithay::wayland::input_method::{
 };
 use smithay::wayland::text_input::TextInputSeat;
 
-use super::{Kind, Role, State, surfaces};
+use super::{Role, State, surfaces};
 use crate::linux::late;
 
 /// The most text that is written at once, in bytes: more is left out.
@@ -113,7 +113,17 @@ impl State {
         let parent = Self::composing_on(popup)
             .and_then(|parent| self.id_of(&parent))
             .unwrap_or(0);
-        self.emit(Kind::PopupPlace, id, &[f64::from(parent)], &[]);
+        self.emit_popup_place(id, parent, Self::cursor_of(popup));
+    }
+
+    /// Where the text cursor is, in the window composed on.
+    fn cursor_of(popup: &PopupSurface) -> Rectangle<i32, Logical> {
+        let origin = Self::composing_on(popup)
+            .map(|parent| surfaces::geometry(&parent).loc)
+            .unwrap_or_default();
+        let mut cursor = popup.text_input_rectangle();
+        cursor.loc -= origin;
+        cursor
     }
 
     pub(super) fn place_candidates(
@@ -122,13 +132,8 @@ impl State {
         popup: &PopupSurface,
         room: Rectangle<i32, Logical>,
     ) {
-        let origin = Self::composing_on(popup)
-            .map(|parent| surfaces::geometry(&parent).loc)
-            .unwrap_or_default();
-        let mut cursor = popup.text_input_rectangle();
-        cursor.loc -= origin;
         let size = surfaces::geometry(popup.wl_surface()).size;
-        popup.set_location(beside(cursor, size, room));
+        popup.set_location(beside(Self::cursor_of(popup), size, room));
         self.publish(id);
     }
 

@@ -139,7 +139,8 @@ enum Kind {
     Drawn = 15,
     /// `[4]` 1: cover the display, 0: go back.
     Fullscreen = 16,
-    /// A popup wants a place: answer with `PlacePopup`. `[4]` its parent.
+    /// A popup wants a place: answer with `PlacePopup`. `[4]` its parent,
+    /// `[5..9]` the place and size it would have in it, were there room.
     PopupPlace = 17,
     /// The titlebar menu, at `[4,5]`.
     WindowMenu = 18,

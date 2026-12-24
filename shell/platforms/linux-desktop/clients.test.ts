@@ -18,6 +18,7 @@ import type {
   WaylandServer,
   WaylandServerEvent,
 } from "../../../sdk/platform/native/linux/wayland/server.ts";
+import { installScreens } from "../../../sdk/platform/screens.ts";
 import { createLinuxClients, type KeyStroke } from "./clients.ts";
 
 /** A part of `T` a test needs; anything else read from it throws. */
@@ -35,7 +36,14 @@ function partial<T extends object>(name: string, given: Partial<T>): T {
 /** The process X11 programs' windows are of. */
 const X11 = 600;
 
-function rig() {
+function rig(
+  free: Parameters<typeof createLinuxClients>[0]["free"] = () => ({
+    left: 0,
+    top: 0,
+    width: 1000,
+    height: 670,
+  }),
+) {
   const queue: WaylandServerEvent[] = [];
   const calls: string[] = [];
   /** What programs were told their windows are. */
@@ -187,7 +195,10 @@ function rig() {
       },
       repeat: (evdev, time) => typed.push(`${String(evdev)} held at ${String(time)}`),
       close: (id) => calls.push(`asked ${String(id)} to close`),
-      placePopup: (id) => calls.push(`placed ${String(id)}`),
+      placePopup: (id, { x, y, width, height }) =>
+        calls.push(
+          `room for ${String(id)}: ${String(width)}x${String(height)} at ${String(x)},${String(y)}`,
+        ),
       button: (button, up) => calls.push(`button ${String(button)} ${up ? "up" : "down"}`),
       dropHere: () => calls.push("asked for the files"),
       x11Speaker: () => X11,
@@ -275,7 +286,7 @@ function rig() {
     }),
     display: () => ({ width: 1000, height: 700 }),
     screen: () => ({ left: 0, top: 0, width: 1000, height: 700 }),
-    free: () => ({ left: 0, top: 0, width: 1000, height: 670 }),
+    free,
     bare: () => active === null,
     shut: () => shut,
     pictureMs: () => pictureMs,
@@ -1747,6 +1758,65 @@ test("the open windows are told with whose they are, and can be asked to close",
   expect(clients.windows()[1]?.label).toBe("Program");
   clients.close(2);
   expect(calls.at(-1)).toBe("asked 2 to close");
+});
+
+test("a window's menus have the room beside the taskbar", async () => {
+  const { calls, say, appear, make, popup } = rig();
+  appear(1);
+  say({ type: "zoned", id: 1, x: 300, y: 500 });
+  await make();
+  const roomFor = (id: number, parent: number) => {
+    calls.length = 0;
+    say({ type: "place-popup", id, parent, x: 10, y: 90, width: 60, height: 40 });
+    return calls;
+  };
+  // In its parent's own coordinates.
+  expect(roomFor(2, 1)).toEqual(["room for 2: 1000x670 at -300,-500"]);
+  popup(2, 1);
+  expect(roomFor(3, 2)).toEqual(["room for 3: 1000x670 at -310,-510"]);
+  // A window over the whole screen covers the taskbar too.
+  say({ type: "fullscreen", id: 1, on: true });
+  expect(roomFor(4, 1)).toEqual(["room for 4: 1000x700 at 0,0"]);
+});
+
+test("a menu has the room of the screen it is opened on", async () => {
+  const left = { left: 0, top: 0, width: 600, height: 700 };
+  const right = { left: 600, top: 0, width: 400, height: 500 };
+  const remove = installScreens({ read: () => [left, right], subscribe: () => () => {} });
+  try {
+    const { calls, say, appear, make } = rig((at) =>
+      at && at.left + at.width / 2 >= 600 ? right : { ...left, height: 670 },
+    );
+    appear(1);
+    // Across both: the menu is moved to the one that shows most of it.
+    say({ type: "zoned", id: 1, x: 550, y: 100 });
+    await make();
+    calls.length = 0;
+    say({ type: "place-popup", id: 2, parent: 1, x: 10, y: 0, width: 60, height: 40 });
+    say({ type: "place-popup", id: 3, parent: 1, x: 30, y: 0, width: 60, height: 40 });
+    expect(calls).toEqual(["room for 2: 600x670 at -550,-100", "room for 3: 400x500 at 50,-100"]);
+  } finally {
+    remove();
+  }
+});
+
+test("a menu of a panel over the taskbar has the whole screen", () => {
+  const { calls, say, draw } = rig();
+  say({
+    type: "layer",
+    id: 2,
+    pid: 3,
+    level: "overlay",
+    edges: { top: false, bottom: false, left: false, right: false },
+    zone: 0,
+    margin: { top: 0, right: 0, bottom: 0, left: 0 },
+    keys: "none",
+    size: { width: 200, height: 100 },
+  });
+  draw(2, 200, 100);
+  calls.length = 0;
+  say({ type: "place-popup", id: 3, parent: 2, x: 0, y: 0, width: 60, height: 40 });
+  expect(calls).toEqual(["room for 3: 1000x700 at -400,-285"]);
 });
 
 test("a popup that cannot be placed costs itself, never the desktop or its window", async () => {

@@ -6,6 +6,7 @@ import {
   DESKTOP_BUS,
   DESKTOP_PATH,
   senderPid,
+  type PopupRoom,
 } from "../../../sdk/platform/native/linux/desktop-bus.ts";
 import { execFile } from "node:child_process";
 import { userInfo } from "node:os";
@@ -131,6 +132,9 @@ export interface BusServicesOptions {
   readonly library: string;
   readonly screen: DesktopScreen & StayAwake & { sleeping(): void; awake(): void };
   readonly visits: DesktopVisits;
+  /** The largest a menu may be on any monitor. */
+  popupRoom(): PopupRoom;
+  onPopupRoom(changed: () => void): () => void;
   /** This is the session's desktop: no other has its name on the bus. */
   owned(): void;
   /** Keeps those who look from another computer out of a question, which
@@ -223,6 +227,7 @@ export function startBusServices(options: BusServicesOptions): BusServices {
     const stop = await serveDesktop(bus, options.focus, options.screen, {
       notices,
       visits: options.visits,
+      popupRoom: () => options.popupRoom(),
       restart: () => {
         options.restart();
       },
@@ -232,6 +237,9 @@ export function startBusServices(options: BusServicesOptions): BusServices {
     const stops = [
       options.screen.onHolders(() => {
         bus.emit(DESKTOP_PATH, DESKTOP_BUS, "ScreenHoldersChanged");
+      }),
+      options.onPopupRoom(() => {
+        bus.emit(DESKTOP_PATH, DESKTOP_BUS, "RoomChanged");
       }),
       notices.onChange(() => {
         bus.emit(DESKTOP_PATH, DESKTOP_BUS, "NoticesChanged");

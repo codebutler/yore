@@ -835,6 +835,40 @@ test("a sheet on paper stays where it is as the paper's titlebar comes and goes"
   }
 });
 
+test("paper that moved for its sheet goes home though its titlebar has come since", async () => {
+  const stopViewport = withViewport(1024, 720);
+  const host = fixture();
+  try {
+    const paper = await host.mounts.mountWindow(
+      { app: "notes", title: "Note", paper: true, width: 300, height: 100, body: new Box() },
+      null,
+    );
+    frameSystem(paper).applyFrameState({ active: false });
+    paper.setGeometry({ left: 100, top: 600 });
+    const sheet = await host.mounts.mountWindow(
+      { app: "dialog", title: "Sheet", sheet: paper, width: 180, height: 150, body: new Box() },
+      null,
+    );
+    frameSystem(paper).applyFrameState({ active: false });
+    for (let i = 0; i < 20; i++) host.scheduler.advance(16);
+    const moved = paper.frame().top;
+    expect(moved).toBeLessThan(600);
+    frameSystem(paper).applyFrameState({ active: true });
+    paper.setGeometry({ top: moved - 14 });
+    host.scheduler.advance(16);
+    const closing = closeWindowPresentation(sheet);
+    for (let i = 0; i < 20; i++) {
+      await Promise.resolve();
+      host.scheduler.advance(16);
+    }
+    await closing;
+    expect(paper.frame()).toMatchObject({ left: 100, top: paper.isActive() ? 586 : 600 });
+  } finally {
+    host.dispose();
+    stopViewport();
+  }
+});
+
 test("a parent the user moved while its sheet was open stays where they put it", async () => {
   const stopViewport = withViewport(1024, 720);
   const host = fixture();

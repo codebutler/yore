@@ -20,7 +20,7 @@ export async function restoreOrAsk(
     const why = error instanceof Error ? error.message : String(error);
     const anyway = await confirmDialog(
       `${why}\n\nRestore anyway? What is in the file now will be lost.`,
-      { parent, title: "Restore", okLabel: "Restore Anyway" },
+      { parent, title: "Restore", okLabel: "Restore Anyway", destructive: true },
     );
     if (!anyway) return false;
     await restore({ anyway: true });

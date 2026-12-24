@@ -324,6 +324,7 @@ export function buildRegistryTab(win: Window): Box {
         parent: win,
         title: "Replace Key",
         okLabel: "Replace",
+        destructive: true,
       }))
     )
       return;
@@ -350,6 +351,7 @@ export function buildRegistryTab(win: Window): Box {
         parent: win,
         title: "Delete Key",
         okLabel: "Delete",
+        destructive: true,
       }))
     )
       return;

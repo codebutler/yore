@@ -417,6 +417,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts) {
             parent: cx.window,
             title: "Delete Note",
             okLabel: "Delete",
+            destructive: true,
           });
           if (!ok) return;
           try {
@@ -1361,7 +1362,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts) {
         const list = (await getLists()).find((l) => l.id === id);
         const ok = await confirmDialog(
           `Delete the list “${list ? list.name : ""}”? You still follow the people in it.`,
-          { parent: cx.window, title: "Delete List", okLabel: "Delete" },
+          { parent: cx.window, title: "Delete List", okLabel: "Delete", destructive: true },
         );
         if (!ok) return;
         await deleteList(id);

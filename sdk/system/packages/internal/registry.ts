@@ -34,6 +34,8 @@ export type PackageKind =
       makeOffline(): Promise<void>;
       remove(): Promise<void>;
       removalNote: string;
+      /** Whether removing it deletes what the user made there. */
+      removalDestroys?: boolean;
     };
 
 /**
@@ -157,6 +159,7 @@ const PACKAGES: Record<string, PackageEntry> = {
     makeOffline: async () => (await import("./linux-debian-package.ts")).makeDebianOffline(),
     remove: async () => (await import("./linux-debian-package.ts")).removeDebian(),
     removalNote: "Your Linux home folder and installed packages will be lost.",
+    removalDestroys: true,
     channel: true,
     bytes: 0,
     version: "0",

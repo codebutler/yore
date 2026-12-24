@@ -25,6 +25,8 @@ export interface RemovalQuestion extends RemovalTold {
   readonly bytes: number;
   /** What goes with this package. */
   readonly note?: string | undefined;
+  /** Whether that is deleted for good. */
+  readonly destroys?: boolean | undefined;
 }
 
 /** “a”, “b” and “c”. */

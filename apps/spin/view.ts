@@ -247,6 +247,7 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
                 parent: cx.window,
                 title: "Preview Data",
                 okLabel: "Erase",
+                destructive: true,
               })
             ) {
               if (!isLive()) return;

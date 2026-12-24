@@ -8,7 +8,7 @@ import { clearFileHistory } from "../../files/history.ts";
 export async function askToClearHistory(id: string, parent: DialogParent): Promise<boolean> {
   const sure = await confirmDialog(
     "Delete all older versions of this file, named ones too? This cannot be undone.",
-    { parent, title: "Clear History", okLabel: "Delete" },
+    { parent, title: "Clear History", okLabel: "Delete", destructive: true },
   );
   if (!sure) return false;
   try {

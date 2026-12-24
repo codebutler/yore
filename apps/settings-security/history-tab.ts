@@ -132,7 +132,7 @@ export function buildFileHistoryTab(window: Window, isOpen: ReadSignal<boolean>)
   async function clearAll(): Promise<void> {
     const sure = await confirmDialog(
       "Delete all older versions of all files, including named ones? You can’t undo this.",
-      { parent: window, title: "Clear All History", okLabel: "Clear All" },
+      { parent: window, title: "Clear All History", okLabel: "Clear All", destructive: true },
     );
     if (sure) await change("Clear All History", clearAllHistory);
   }
@@ -143,7 +143,7 @@ export function buildFileHistoryTab(window: Window, isOpen: ReadSignal<boolean>)
       file.state === "gone"
         ? `Delete the versions of “${name}”? The file itself is gone. You can’t undo this.`
         : `Delete all older versions of “${name}”, including named ones? You can’t undo this.`,
-      { parent: window, title: "Clear History", okLabel: "Clear" },
+      { parent: window, title: "Clear History", okLabel: "Clear", destructive: true },
     );
     if (sure) await change("Clear History", () => clearFileHistory(file.id));
   }

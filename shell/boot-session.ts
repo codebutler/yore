@@ -419,7 +419,7 @@ export function showLogOffDialog(first: "logoff" | "shutdown" = "logoff") {
         const ok = await confirmDialog(
           "Erase everything? Your account, files and settings will be lost. " +
             "This cannot be undone.",
-          { title: "Factory Reset", okLabel: "Erase Everything" },
+          { title: "Factory Reset", okLabel: "Erase Everything", destructive: true },
         );
         if (ok) await endSession("reset");
       },

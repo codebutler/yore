@@ -651,7 +651,7 @@ export function createMachines(context: AppFactoryContext) {
         // shell has no nested-sheet pattern.
         const ok = await confirmDialog(
           "Change the hardware? The machine’s saved state will be lost. Its disk stays.",
-          { title: "Change Hardware", okLabel: "Change" },
+          { title: "Change Hardware", okLabel: "Change", destructive: true },
         );
         if (!ok) return;
         await deleteSnapshot(vmId);
@@ -667,7 +667,7 @@ export function createMachines(context: AppFactoryContext) {
       // Screen modal — raised from inside the per-VM Settings sheet (see above).
       const ok = await confirmDialog(
         "Erase this machine’s disk? Programs and files in the machine will be lost.",
-        { title: "Reset Disk", okLabel: "Erase" },
+        { title: "Reset Disk", okLabel: "Erase", destructive: true },
       );
       if (!ok) return;
       await deleteDiskOverlay(vmId);
@@ -1275,7 +1275,12 @@ export function createMachines(context: AppFactoryContext) {
     if (!id || running.has(id)) return;
     const ok = await confirmDialog(
       "Delete this machine? Its disk and everything on it will be lost.",
-      { parent: findManagerWindow(), title: "Delete Machine", okLabel: "Delete" },
+      {
+        parent: findManagerWindow(),
+        title: "Delete Machine",
+        okLabel: "Delete",
+        destructive: true,
+      },
     );
     if (!ok) return;
     await deleteVm(id);

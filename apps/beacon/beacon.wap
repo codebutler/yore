@@ -1025,7 +1025,7 @@ windows:
           if (p == null) return
           if (!p.mine) return
           var ok = Dialog.confirm("Delete this post? People who already have it keep their copy.",
-            {"title": "Delete Post", "okLabel": "Delete"})
+            {"title": "Delete Post", "okLabel": "Delete", "destructive": true})
           if (!ok) return
           news.deletePost(p.id)
         }

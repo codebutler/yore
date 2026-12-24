@@ -40,7 +40,11 @@ export async function askWhereToSave(options: SaveFileOptions): Promise<string |
     if (there.type === "folder")
       await alertDialog(`“${name}” is a folder. Pick another name.`, over);
     else if (
-      await confirmDialog(`“${name}” already exists. Replace it?`, { okLabel: "Replace", ...over })
+      await confirmDialog(`“${name}” already exists. Replace it?`, {
+        okLabel: "Replace",
+        destructive: true,
+        ...over,
+      })
     )
       return path;
   }

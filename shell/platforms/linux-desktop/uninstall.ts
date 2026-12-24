@@ -56,6 +56,7 @@ export function createUninstaller(options: {
       title: `${TITLE} ${entry.name}?`,
       body,
       okLabel: TITLE,
+      destructive: kept > 0,
       cancelLabel: "Cancel",
     });
     if (!(await dialog.result())) return;

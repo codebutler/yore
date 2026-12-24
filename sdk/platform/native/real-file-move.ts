@@ -547,7 +547,9 @@ export async function keepCopyBeside(path: string, was: Stats, owner = ""): Prom
  *  held is kept beside it until the new bytes are on the disk, and put back
  *  when they cannot be. `after` gets the file once that is done, still open.
  *  `owner`: see `temporaryIn`. `isMeant` is asked of the file right before the
- *  first byte is written: `EBUSY` when somebody else wrote into it. */
+ *  first byte is written: `EBUSY` when somebody else wrote into it. Before that
+ *  `keepOld` gets what the file holds, for those that read it still, and a file
+ *  with a copy of it, or null where there is none. */
 export async function rewriteInPlace<T>(
   path: string,
   was: Stats,
@@ -555,6 +557,7 @@ export async function rewriteInPlace<T>(
   after: (file: FileHandle) => Promise<T>,
   owner = "",
   isMeant: (now: Stats) => boolean = () => true,
+  keepOld?: (was: Stats, old: Uint8Array, copy: string | null) => Promise<void>,
 ): Promise<T> {
   const file = await openAsSeen(path, was, constants.O_RDWR);
   try {
@@ -568,9 +571,12 @@ export async function rewriteInPlace<T>(
         // A file may be the user's to write in a folder that is not.
         if (!["EACCES", "EPERM", "EROFS"].includes(String(codeOf(error)))) throw error;
       }
-    if (!isMeant(await file.stat())) {
+    try {
+      await keepOld?.(was, old, kept && join(kept.at, basename(path)));
+      if (!isMeant(await file.stat())) throw anotherByNow(path);
+    } catch (error) {
       await kept?.letGo();
-      throw anotherByNow(path);
+      throw error;
     }
     try {
       await writeOver(file, bytes);

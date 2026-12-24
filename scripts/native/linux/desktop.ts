@@ -442,7 +442,7 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
       exchange: platform.exchange ?? null,
       within: platform.within ?? null,
       openHeld: platform.openHeld,
-      ...(platform.openBlob ? { openBlob: platform.openBlob } : {}),
+      blobs: platform.blobs ?? null,
       ...(platform.inodePathNeedsHold ? { inodePathNeedsHold: true } : {}),
     });
     push(bindRealFileOperations(ops));

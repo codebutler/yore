@@ -626,6 +626,24 @@ describe("whoever else can change the folder", () => {
     expect(await text(at("a"))).toBe("new");
   });
 
+  test("who reads the file gets what it held before a byte is written", async () => {
+    await writeFile(at("a"), "old");
+    const was = await lstat(at("a"));
+    const write = (keepOld: Parameters<typeof rewriteInPlace>[6]) =>
+      rewriteInPlace(at("a"), was, new TextEncoder().encode("new"), done, "", undefined, keepOld);
+    const refused = write(() => Promise.reject(new Error("no room")));
+    expect(await refused.then(() => "saved", String)).toContain("no room");
+    expect(await names()).toEqual(["a"]);
+    const heard: string[] = [];
+    await write(async (file, old, copy) => {
+      expect(file.ino).toBe(was.ino);
+      heard.push(await text(at("a")), new TextDecoder().decode(old), await text(copy ?? ""));
+    });
+    expect(heard).toEqual(["old", "old", "old"]);
+    expect(await text(at("a"))).toBe("new");
+    expect(await names()).toEqual(["a"]);
+  });
+
   test("a copy is made in the folder of its own, whatever gets that one's name", async () => {
     await mkdir(at("elsewhere"));
     await writeFile(at("a"), "a");

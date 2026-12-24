@@ -1,5 +1,6 @@
 import { richEmbedLayoutAttributes } from "../../../platform/renderer/rich-text-style.ts";
 import { isRichEmbed } from "../../../platform/renderer/rich-text-embeds.ts";
+import { movedOffset } from "./moved-offset.ts";
 import { richReplacementRanges } from "../../../platform/renderer/rich-text-replacements.ts";
 import { normalizeRichPasteHtml } from "../../../platform/renderer/rich-paste-normalize.ts";
 import type { RichDocumentSnapshot } from "../../../platform/renderer/rich-editing-contract.ts";
@@ -123,8 +124,8 @@ function createRichDocumentFromAdmitted(
 /** Adopt a complete remote snapshot. Coarse collaboration cannot replay local
  * history across an unrelated tree, so an actual change establishes a new
  * history baseline. Equivalent admitted markup preserves the current source.
- * Flat selection direction survives, clamped to the new offset space; old
- * structural paths and bidi geometry do not address the replacement tree. */
+ * The selection stays at the text it was at, in its direction; old structural
+ * paths and bidi geometry do not address the replacement tree. */
 export function receiveRichDocument(
   state: RichDocumentState,
   source: string,
@@ -196,7 +197,12 @@ function receiveAdmittedDocument(
     (!adoptEquivalentStructure || sameRichTree(received.current.root, state.current.root))
   )
     return state;
-  const length = buildOffsetMap(received.current.root, options.offsets).length;
+  const before = buildOffsetMap(state.current.root, options.offsets).text;
+  const after = buildOffsetMap(received.current.root, options.offsets).text;
+  const selection = Object.freeze({
+    anchor: movedOffset(before, after, state.current.selection.anchor),
+    focus: movedOffset(before, after, state.current.selection.focus),
+  });
   return Object.freeze({
     ...received,
     revision: state.revision + 1,
@@ -204,15 +210,10 @@ function receiveAdmittedDocument(
       html: received.current.html,
       root: received.current.root,
       source: received.current.source,
-      ...(Math.min(state.current.selection.anchor, length) === 0 &&
-      Math.min(state.current.selection.focus, length) === 0 &&
-      received.current.treeSelection
+      ...(selection.anchor === 0 && selection.focus === 0 && received.current.treeSelection
         ? { treeSelection: received.current.treeSelection }
         : {}),
-      selection: Object.freeze({
-        anchor: Math.min(state.current.selection.anchor, length),
-        focus: Math.min(state.current.selection.focus, length),
-      }),
+      selection,
     }),
   });
 }

@@ -184,8 +184,8 @@ export class RichEditingSession {
         typingFont = Object.freeze({});
         break;
       case "receive-document":
+        // What others changed leaves what is typed next in the format chosen.
         next = receiveRichDocument(before, command.source, this.#options);
-        if (next !== before) typingFont = Object.freeze({});
         break;
       case "receive-tree":
         next = receiveRichTreeDocument(
@@ -194,7 +194,6 @@ export class RichEditingSession {
           this.#options,
           command.adoptEquivalentStructure,
         );
-        if (next !== before) typingFont = Object.freeze({});
         break;
       case "read-selection-fragment": {
         const selection =

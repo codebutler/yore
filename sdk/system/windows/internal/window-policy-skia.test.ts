@@ -566,8 +566,8 @@ test("a progress dialog that opens by itself is in front without the keyboard", 
   const d = await desktop();
   const announced: string[] = [];
   const release = bindInactiveWindowHost({
-    announce() {
-      announced.push(`with ${String(d.system.windows().length)} windows`);
+    announce(title) {
+      announced.push(`${title}, with ${String(d.system.windows().length)} windows`);
       return Promise.resolve();
     },
   });
@@ -587,7 +587,7 @@ test("a progress dialog that opens by itself is in front without the keyboard", 
     const dialog = requireFixture(found, "window-policy-skia.test.ts: expected dialog");
     await d.settle(300);
     // Its desktop was told before it was there.
-    expect(announced).toEqual(["with 1 windows"]);
+    expect(announced).toEqual(["Copying, with 1 windows"]);
     expect([main.isActive(), dialog.isActive()]).toEqual([true, false]);
     const [front, behind] = [dialog, main].map(
       (win) => windowSystem(win).authoredGeometry().zIndex ?? 0,

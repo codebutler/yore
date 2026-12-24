@@ -14,7 +14,7 @@ async function desktop(focused: number) {
   const forgotten: number[] = [];
   const kept: string[] = [];
   const asking: string[] = [];
-  const inactive: number[] = [];
+  const inactive: unknown[] = [];
   let gone = (_name: string) => {};
   const bus = {
     call: ({ body }: { body?: readonly unknown[] }) =>
@@ -47,7 +47,7 @@ async function desktop(focused: number) {
         asking.push(`${String(pid)} asks`);
         return () => void asking.push(`${String(pid)} is done`);
       },
-      opensInactive: (pid) => void inactive.push(pid),
+      opensInactive: (pid, title) => void inactive.push([pid, title]),
       programs: () => ["text", "firefox", "text"],
       run: () => void runs++,
       forgetCopied: (ms) => void forgotten.push(ms),
@@ -169,8 +169,8 @@ test("a program's question is known before it shows, once, and until it is gone"
 
 test("a program says of its own next window that it comes by itself", async () => {
   const it = await desktop(7);
-  await it.call("OpenInactive", 8);
-  expect(it.inactive).toEqual([8]);
+  await it.call("OpenInactive", 8, "Copying Files");
+  expect(it.inactive).toEqual([[8, "Copying Files"]]);
 });
 
 test("a program keeps visitors from its secret until it says so, or is gone", async () => {

@@ -332,6 +332,7 @@ export function createPageDriver(entry: PageEntry, initial?: PageFile): PageDriv
   function scheduleSave(label?: HistoryLabel): void {
     if (!active()) return;
     if (entry.shareMod?.isSharing(entry)) ownPageOperation(() => entry.shareMod?.pushLocal(entry));
+    markDocumentEdited(entry.win);
     entry.history?.commit?.(label);
     entry.history?.changed?.();
     if (entry.saveTimer) clearTimeout(entry.saveTimer);
@@ -400,7 +401,6 @@ export function createPageDriver(entry: PageEntry, initial?: PageFile): PageDriv
     try {
       await surface.insertInline(markup, saved ?? undefined);
       if (!active()) return;
-      markDocumentEdited(entry.win);
       scheduleSave(label);
       updateStatus();
     } catch (error) {
@@ -627,7 +627,6 @@ export function createPageDriver(entry: PageEntry, initial?: PageFile): PageDriv
     notify("Could not apply the editor operation.", { title: "Page", timeout: 5000 });
   });
   surface.onInput((sample) => {
-    markDocumentEdited(entry.win);
     scheduleSave(pageInputLabel(sample.inputType) ?? undefined);
     updateStatus(sample);
     refreshActiveState();
@@ -643,7 +642,6 @@ export function createPageDriver(entry: PageEntry, initial?: PageFile): PageDriv
           .removeEmbed(selected.id)
           .then(async () => {
             if (!active()) return;
-            markDocumentEdited(entry.win);
             scheduleSave(EMBED_DELETE_LABELS[selected.kind]);
             updateStatus();
             const floats = await import("./float.ts");
@@ -673,7 +671,6 @@ export function createPageDriver(entry: PageEntry, initial?: PageFile): PageDriv
     if (!sample.html) return "default";
     // Sanitized markup insert is Range surgery — it does NOT fire `input`, so
     // schedule the save/status the way the old paste handler did explicitly.
-    // (It also did not call markDocumentEdited; that stays as it was.)
     queueMicrotask(() => {
       if (!active()) return;
       scheduleSave("Paste");
@@ -744,7 +741,6 @@ export function createPageDriver(entry: PageEntry, initial?: PageFile): PageDriv
         const replaced = await surface.replaceEmbed(e.id, markup);
         if (!active() || !replaced) return;
         surface.setEmbedSelected(replaced);
-        markDocumentEdited(entry.win);
         scheduleSave("Edit Fancy Text");
         updateStatus();
       } catch (error) {
@@ -775,7 +771,6 @@ export function createPageDriver(entry: PageEntry, initial?: PageFile): PageDriv
     updateStatus();
   };
   entry.scheduleSaveOnFloat = () => {
-    markDocumentEdited(entry.win);
     scheduleSave("Wrap");
     updateStatus();
   };

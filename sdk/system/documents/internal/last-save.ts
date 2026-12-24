@@ -214,12 +214,10 @@ export function noteLastSaved(win: DocWin): boolean {
 /** Whether `win`, which goes with its app before the app has answered, may hold
  *  what its file does not. */
 export function mayBeUnsaved(win: DocWin): boolean {
-  return (
-    !win.isClosed() &&
-    !lastSaved.has(win) &&
-    !areChangesSaved(win) &&
-    (isWindowDocumentEdited(win) || hasFailedSave(win))
-  );
+  if (win.isClosed() || lastSaved.has(win)) return false;
+  const areSaved = areChangesSaved(win);
+  if (areSaved !== null) return !areSaved;
+  return isWindowDocumentEdited(win) || hasFailedSave(win);
 }
 
 /** Writes what the window holds to its file. Rejects when that failed, also

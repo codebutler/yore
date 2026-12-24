@@ -15,6 +15,12 @@ import {
   bindFileSystem,
   type FileSystemHost,
 } from "../../sdk/system/files/internal/files-binding.ts";
+import { isDocumentEdited } from "../../sdk/system/documents.ts";
+import {
+  areChangesSaved,
+  noteChange,
+  noteChangesSaved,
+} from "../../sdk/system/documents/internal/unsaved-changes.ts";
 
 function recordingWindow(renderer = new RecordingRenderer()): Window {
   const root = new Window({ frame: { name: "burst-commands", noTitlebar: true, noResize: true } });
@@ -801,5 +807,114 @@ test("another program's drawing is shown, unless the user is at it", async () =>
     window.dispose();
     host.environment.dispose();
     release();
+  }
+});
+
+test("a text counts as unsaved while it is typed, and one whose words were deleted is saved", async () => {
+  const host = recordingEnvironment(800);
+  const window = new Window({ frame: { name: "burst-typing" } });
+  host.environment.mount(window);
+  const view = buildBurstView(window, opts());
+  const entry = {
+    win: window,
+    view,
+    driver: null,
+    path: null,
+    id: null,
+    doc: null,
+    panels: null,
+    saves: null,
+    tool: "select",
+    snap: false,
+    selectedId: null,
+    selectedIds: new Set(),
+    activeLayerId: null,
+    saveTimer: null,
+    history: null,
+    unfollow: null,
+    drag: null,
+    marquee: null,
+    pen: null,
+    editing: null,
+    symbolEdit: null,
+    share: null,
+    shareMod: null,
+    shareInfo: null,
+    readOnly: false,
+    isPeer: false,
+    serializeDoc: null,
+  } as BurstEntry;
+  const none = { shift: false, alt: false, ctrl: false, meta: false };
+  const allSaved = () => {
+    noteChangesSaved(window, noteChange(window));
+    return areChangesSaved(window);
+  };
+  /** Types `text` into the open box and leaves it. */
+  const type = (text: string) => {
+    const field = requiredFixtureValue(
+      burstDescendants(view.canvas).find((node) => node.kind === "text-area"),
+      "the text's box is open",
+    );
+    host.renderer.emit({ type: "input", id: field.id, value: text });
+    host.renderer.emit({ type: "focus", id: field.id, focused: true });
+    host.renderer.emit({ type: "focus", id: field.id, focused: false });
+  };
+  try {
+    const driver = createBurstDriver(
+      {
+        artboard: view.artboard,
+        canvas: view.canvas,
+        props: view.propsHost,
+        layers: view.layersHost,
+        layerTools: view.layerToolsHost,
+      },
+      entry,
+    );
+    await driver.ready;
+    const objects = () => driver.getDoc()?.layers[0].objects ?? [];
+    driver.pickTool("text");
+    host.renderer.emit({
+      type: "vector-canvas-pointer",
+      id: view.canvas.id,
+      sample: {
+        phase: "down",
+        x: 20,
+        y: 20,
+        pointerId: 1,
+        pointerType: "mouse",
+        button: 0,
+        buttons: 1,
+        pressure: 0.5,
+        modifiers: none,
+        hit: null,
+      },
+    });
+    // A save that ends now does not have what is typed.
+    expect(allSaved()).toBe(false);
+    type("Hello");
+    host.scheduler.advance(16);
+    expect(objects().map(({ text }) => text)).toEqual(["Hello"]);
+    expect(isDocumentEdited(window)).toBe(true);
+    expect(allSaved()).toBe(true);
+
+    const [text] = objects();
+    // (Nothing measures it here.)
+    Object.assign(text, { x: 20, y: 20, w: 50, h: 20 });
+    host.renderer.emit({
+      type: "vector-canvas-double-click",
+      id: view.canvas.id,
+      click: { x: text.x + 1, y: text.y + 1, button: 0, modifiers: none, hit: null },
+    });
+    expect(allSaved()).toBe(false);
+    if (entry.saveTimer) clearTimeout(entry.saveTimer);
+    entry.saveTimer = null;
+    type("");
+    expect(objects()).toEqual([]);
+    expect(entry.saveTimer).not.toBeNull();
+    expect(allSaved()).toBe(true);
+  } finally {
+    if (entry.saveTimer) clearTimeout(entry.saveTimer);
+    window.dispose();
+    host.environment.dispose();
   }
 });

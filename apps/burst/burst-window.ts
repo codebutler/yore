@@ -96,7 +96,7 @@ import {
 } from "../../sdk/gui/toolkit.ts";
 import { measureImage } from "../../sdk/system/canvas.ts";
 import { createHistory, type HistoryLabel } from "../../sdk/lib/history.ts";
-import { markDocumentEdited, type DocWin } from "../../sdk/system/documents.ts";
+import { markDocumentEdited, setDocumentTyping, type DocWin } from "../../sdk/system/documents.ts";
 import { readById, readBlob, writeById, isWritablePath, folder } from "../../sdk/system/files.ts";
 import { promptDialog, openFileDialog, saveFileDialog } from "../../sdk/system/dialog.ts";
 import { ZOOM_LEVELS, type BurstViewHandle } from "./view.ts";
@@ -1364,7 +1364,12 @@ function onPointerUp(entry: BurstEntry): void {
 // ── Text editing ──────────────────────────────────────────────────────
 function openTextEditor(entry: BurstEntry, obj: BurstObj, isNew: boolean): void {
   entry.editing = { obj, isNew };
+  noteTyping(entry);
   renderCanvasOnly(entry);
+}
+
+function noteTyping(entry: BurstEntry): void {
+  if (!entry.isPeer) setDocumentTyping(entry.win, entry.editing !== null);
 }
 
 function commitText(entry: BurstEntry, text: string): void {
@@ -1377,6 +1382,8 @@ function commitText(entry: BurstEntry, text: string): void {
     if (entry.selectedId === ed.obj.id) entry.selectedId = null;
     renderAll(entry);
     if (ed.isNew) setTool(entry, "select");
+    else scheduleSave(entry);
+    noteTyping(entry);
     return;
   }
   ed.obj.text = text;
@@ -1392,6 +1399,7 @@ function commitText(entry: BurstEntry, text: string): void {
       renderAll(entry);
     }
     scheduleSave(entry);
+    noteTyping(entry);
   });
 }
 

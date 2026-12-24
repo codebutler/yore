@@ -34,11 +34,13 @@ const { DesktopWindowSystem } = await import("../../windows/internal/desktop-win
 const { createDesktopWindowMounts } =
   await import("../../windows/internal/browser-window-mounts.ts");
 const { environmentRootHost } = await import("../../windows/internal/semantic-window-mounts.ts");
-const { getWindowCloseAction, getWindowClosePrompt } =
+const { getWindowCloseAction, getWindowClosePrompt, setWindowRevert } =
   await import("../../windows/internal/window-policy-state.ts");
-const { currentPath, markDocumentEdited } = await import("../../documents.ts");
+const { currentPath, isDocumentEdited, markDocumentEdited, restoreDocumentVersion } =
+  await import("../../documents.ts");
 const { authorizeDocumentClose } = await import("./document-close-lifecycle.ts");
 const { documentSaves } = await import("../saves.ts");
+const { mayBeUnsaved } = await import("./last-save.ts");
 const { setNotifyWorkerTransport } = await import("../../notify/internal/transport.ts");
 const { setWindowDirty } = await import("../../windows.ts");
 const { documentWindowConfig, setDocumentWindowConfig } =
@@ -225,6 +227,24 @@ test("a save that fails without a word from the app does not hold its window for
   } finally {
     dispose();
     restore();
+  }
+});
+
+test("a document that was reverted holds what its file does", async () => {
+  const { win, vfs, dispose } = await mountedDocument("/Home/Documents/Notes/List.wrennote");
+  try {
+    Object.assign(vfs, { restoreVersionById: () => Promise.resolve() });
+    const saves = documentSaves(win, () => Promise.reject(new Error("nothing is saved")));
+    setWindowRevert(win, {
+      apply: () => {
+        saves.loaded(null, "the old text");
+      },
+    });
+    await restoreDocumentVersion(win, 3, 1);
+    expect(isDocumentEdited(win)).toBe(true);
+    expect(mayBeUnsaved(win)).toBe(false);
+  } finally {
+    dispose();
   }
 });
 

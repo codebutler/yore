@@ -96,7 +96,7 @@ const reads = new RequestLines();
 const strangers = new StrangerRoom({
   async find(id, path) {
     const file = await fileOperation("statById")(id);
-    if (file) return file.path;
+    if (file?.path) return file.path;
     // Linux finds a file by its id only once it has seen it.
     return (await vfsStat(path))?.id === id ? path : null;
   },

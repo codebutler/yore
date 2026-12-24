@@ -148,7 +148,17 @@ async function turnedAway(address: string): Promise<number> {
   return gone;
 }
 
+/** Somebody listens at PORT (state 0A). */
+const isListening = () =>
+  readFileSync("/proc/net/tcp", "utf8")
+    .split("\n")
+    .map((line) => line.trim().split(/\s+/))
+    .some(
+      ([, own, , state]) => own?.endsWith(`:${PORT.toString(16).toUpperCase()}`) && state === "0A",
+    );
+
 async function run(): Promise<void> {
+  await until("it listens", isListening);
   const ada = { kind: "user", user: "ada", password: PASSWORD } as const;
   const inside = await enter("127.0.0.2", ada);
   const share1 = await inside.connectShare("Papers");

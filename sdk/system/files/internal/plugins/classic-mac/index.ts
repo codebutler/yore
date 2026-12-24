@@ -133,6 +133,7 @@ interface InspectIo {
   readBlob(path: string): Promise<Blob | null>;
   readFork(path: string, name: string): Promise<Blob | null>;
   readHead(path: string, n?: number): Promise<Uint8Array | null>;
+  isFar?(path: string): Promise<boolean>;
 }
 
 // Minimal structural view of a VFS entry — typed at the seam instead of
@@ -301,8 +302,10 @@ export async function inspect(entry: VfsEntryish, io: InspectIo): Promise<Inspec
   }
 
   // 3. A Mac program on a disk that knows no forks: what is not data is in an
-  //    AppleDouble file beside it.
+  //    AppleDouble file beside it. It takes all of that file, so one on another
+  //    computer is not asked about: each look would be a wait for nothing.
   if (!hasExtension(name)) {
+    if (await io.isFar?.(entry.path)) return null;
     const cut = entry.path.lastIndexOf("/") + 1;
     for (const beside of doubleNames(entry.path.slice(cut))) {
       const path = entry.path.slice(0, cut) + beside;

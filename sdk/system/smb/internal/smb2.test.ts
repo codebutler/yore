@@ -490,7 +490,6 @@ describe("SMB2/3 server connection ([MS-SMB2])", () => {
       buildSmb2TreeDisconnectRequest({ messageId: msgId++, sessionId, treeId: diskTreeId }),
     );
     await server.handleMessage(buildSmb2LogoffRequest({ messageId: msgId++, sessionId }));
-    await server.close();
 
     // What the client offered is said again, signed: another offer than the one
     // that came was changed on its way.
@@ -502,24 +501,38 @@ describe("SMB2/3 server connection ([MS-SMB2])", () => {
       body.subarray(2, 4),
       dialects,
     );
-    const again = (input: Uint8Array) =>
-      server.handleMessage(
+    const again = async (as: bigint, input: Uint8Array) => {
+      const answer = await server.handleMessage(
         buildSmb2IoctlRequest({
           messageId: msgId++,
-          sessionId,
+          sessionId: as,
           treeId: ipcTreeId,
           fileId: pipeFid,
           ctlCode: FSCTL.VALIDATE_NEGOTIATE_INFO,
           input,
         }),
       );
-    expect(parseSmb2Header((await again(offer)) ?? new Uint8Array(0))?.status).toBe(
-      NTSTATUS.SUCCESS,
+      return parseSmb2Header(answer ?? new Uint8Array(0))?.status;
+    };
+    // The session that ended is asked nothing more, and the next one is.
+    expect(await again(sessionId, offer)).toBe(NTSTATUS.USER_SESSION_DELETED);
+    const entered = await server.handleMessage(
+      buildSmb2SessionSetupRequest({
+        messageId: msgId++,
+        sessionId: 0n,
+        securityBuffer: new Uint8Array(0),
+      }),
     );
+    const next = parseSmb2Header(entered ?? new Uint8Array(0));
+    if (!next) throw new Error("expected another session");
+    expect(next.status).toBe(NTSTATUS.SUCCESS);
+    expect(next.sessionId).not.toBe(sessionId);
+    expect(await again(next.sessionId, offer)).toBe(NTSTATUS.SUCCESS);
     const changed = offer.slice();
     changed[4] = 0x99;
-    await again(changed);
+    await again(next.sessionId, changed);
     expect(server.isOver).toBe(true);
+    await server.close();
   });
 
   test("SMB1 multi-protocol NEGOTIATE upgrade responds with SMB2 0x02FF wildcard", () => {

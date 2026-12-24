@@ -54,6 +54,9 @@ export interface PluginIo {
   readBlob(path: string): Promise<Blob | null>;
   readFork(path: string, name: string): Promise<Blob | null>;
   readHead(path: string, n?: number): Promise<Uint8Array | null>;
+  /** Whether the file is on another computer: it is told by its start alone,
+   *  and `readBlob` gives nothing of it. */
+  isFar?(path: string): Promise<boolean>;
 }
 
 /** One imported container becomes one writable record, including its xattrs. */

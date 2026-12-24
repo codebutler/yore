@@ -736,18 +736,20 @@ test("a library somebody else wrote is not trusted for being used in an app made
     ...blankProject(),
     project: { ...blankProject().project, name: "Other" },
   });
-  const from: Array<Partial<Rec> & { name: string; body: string }> = [
-    { name: "Other.wrench", type: "wrench", body: other, libraries },
+  const from: Array<Partial<Rec> & { name: string; body: string; asked: number }> = [
+    { name: "Other.wrench", type: "wrench", body: other, libraries, asked: 1 },
     {
       name: "Moved.wrench",
       type: "wrench",
       body: PROJECT,
       libraries: { "/Home/Library/M.wrench": theirs },
+      asked: 1,
     },
-    { name: "Bare.wrench", type: "wrench", body: PROJECT },
+    // Without the library it is the text the user wrote, and nothing else.
+    { name: "Bare.wrench", type: "wrench", body: PROJECT, asked: 0 },
   ];
-  for (const fields of from) {
+  for (const { asked, ...fields } of from) {
     await through((id) => apps.openApp(id), fields);
-    expect({ name: fields.name, asked: questions.length }).toEqual({ name: fields.name, asked: 1 });
+    expect({ name: fields.name, asked: questions.length }).toEqual({ name: fields.name, asked });
   }
 });

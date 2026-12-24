@@ -475,7 +475,8 @@ const DARK_ADDRESSES = [
 ];
 
 /** What the gateway and the ports of the LAN made of their MACs. */
-const LINK_ADDRESSES = ["fe80::5054:ff:fecb:1", "fe80::5054:ff:fecb:201", "fe80::5054:ff:fecb:208"];
+const LINK_GATEWAY = "fe80::5054:ff:fecb:1";
+const LINK_ADDRESSES = [LINK_GATEWAY, "fe80::5054:ff:fecb:201", "fe80::5054:ff:fecb:208"];
 
 /** Who may reach each port, when this computer opens the connection itself. */
 const SITE = ["terminal", "browser"];
@@ -559,15 +560,18 @@ test("a connection of this computer's own reaches a listener by who opened it", 
   for (const host of DARK_ADDRESSES)
     expect([host, await reachedBy(host, "program", [564, 1024])]).toEqual([host, []]);
   // The addresses its interfaces gave themselves, on every interface.
-  let led = 0;
-  for (const { index } of vnet.getHostScopes())
+  const scopes = vnet.getHostScopes();
+  for (const { index } of scopes)
     for (const host of LINK_ADDRESSES) {
       const at = [index, host];
       expect([...at, await reachedBy(host, "program", [564, 1024], index)]).toEqual([...at, []]);
-      led += (await reachedBy(host, "terminal", [80], index)).length;
     }
-  // They do lead here: the gateway's does.
-  expect(led).toBeGreaterThan(0);
+  // They do lead here: the gateway's does, for who may. It is looked for on the
+  // way first, which can take longer than all of the above; so what a program
+  // sent there would have come by now, too.
+  for (const { index } of scopes) void connected(LINK_GATEWAY, 80, "terminal", index);
+  await until(() => reached.has(80));
+  expect([564, 1024].filter((port) => reached.has(port))).toEqual([]);
 }, 60_000);
 
 test("a datagram of this computer's own reaches a listener by who sent it", async () => {

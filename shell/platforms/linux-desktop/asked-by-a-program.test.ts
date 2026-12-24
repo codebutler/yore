@@ -22,6 +22,8 @@ import {
 } from "../../../sdk/system/environment/internal/ui-environment.ts";
 import { promptUplinkConsent } from "../../../sdk/system/vnet/internal/wan/consent.ts";
 import { loadWanPrefs, saveWanPrefs } from "../../../sdk/system/vnet/wan/config.ts";
+import { stat } from "node:fs/promises";
+import { bindLifecycleHost } from "../../../sdk/platform/lifecycle.ts";
 import { createDesktopWindowMounts } from "../../../sdk/system/windows/internal/browser-window-mounts.ts";
 import { bindDesktopWindowSystem } from "../../../sdk/system/windows/internal/desktop-window-binding.ts";
 import { DesktopWindowSystem } from "../../../sdk/system/windows/internal/desktop-window-system.ts";
@@ -30,6 +32,7 @@ import { environmentRootHost } from "../../../sdk/system/windows/internal/semant
 import { bindWindowMounts, mountBuiltWindow } from "../../../sdk/system/windows/mount.ts";
 import { askWhat, askWhere } from "./capture-view.ts";
 
+let host: ReturnType<typeof recordingWindowEnvironment>;
 let system: DesktopWindowSystem;
 let mounted: Window | undefined;
 let releases: (() => void)[];
@@ -48,7 +51,12 @@ const memory = (): KeyValueStorage => {
 };
 /** Lets what waits for no timer go on. */
 const settle = async () => {
-  for (let turn = 0; turn < 50; turn++) await Promise.resolve();
+  // Real time passes, on whatever clock the test has.
+  const end = Bun.nanoseconds() + 25_000_000;
+  for (let turn = 0; turn < 20 || (turn < 2000 && Bun.nanoseconds() < end); turn++) {
+    await stat(import.meta.path);
+    host.scheduler.flush();
+  }
 };
 const buttons = (node: WidgetNode): Button[] => [
   ...(node instanceof Button ? [node] : []),
@@ -58,7 +66,7 @@ const buttons = (node: WidgetNode): Button[] => [
 beforeEach(() => {
   jest.useFakeTimers();
   mounted = undefined;
-  const host = recordingWindowEnvironment(1024, 720, {
+  host = recordingWindowEnvironment(1024, 720, {
     host: { windows: createMountedWindowHost(), widgetState: memoryWidgetState() },
   });
   system = new DesktopWindowSystem(host.scheduler, {
@@ -74,6 +82,12 @@ beforeEach(() => {
     root: environmentRootHost(host.environment),
   });
   const unbind = [
+    bindLifecycleHost({
+      onUnhandledRejection: () => () => {},
+      isPageHidden: () => false,
+      onPageHide: () => () => {},
+      onVisibilityChange: () => () => {},
+    }),
     bindStorageHost({ local: memory(), session: memory(), onLocalChange: () => () => {} }),
     installDesktopEnvironment(host.environment),
     bindDesktopWindowSystem(system),

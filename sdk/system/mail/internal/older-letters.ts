@@ -51,9 +51,10 @@ async function says(record: Stored, letter: StoredEnvelope, isSealed: boolean): 
   );
 }
 
-const asRead = (file: Pick<FileEntry, "modifiedAt" | "size">) => ({
+const asRead = (file: Pick<FileEntry, "modifiedAt" | "size" | "generation">) => ({
   modifiedAt: Number(file.modifiedAt),
   size: file.size,
+  generation: file.generation,
 });
 
 /** Removes the copy of the letter `id` when the letter itself is whole where it

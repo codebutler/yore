@@ -572,6 +572,7 @@ export async function settleRooms(): Promise<void> {
       await rewordById(slot.inodeId, await recordFor(event, file.path), {
         modifiedAt: Number(file.modifiedAt),
         size: file.size,
+        generation: file.generation,
       });
     } catch (error) {
       traceCalendar("room not settled", slot.path, String(error));

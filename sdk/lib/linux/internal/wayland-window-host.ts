@@ -314,6 +314,9 @@ function layerView(z: number, input = true, covers = false): WaylandPopupView {
       height = rect.height;
       surface.left(rect.left).top(rect.top).w(rect.width).h(rect.height);
     },
+    setZ(next) {
+      systemLayer(surface, next);
+    },
     blitPixels(pixels, x, y) {
       canvas.backing(
         x === undefined ? pixels.width : width,

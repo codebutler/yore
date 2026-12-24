@@ -99,10 +99,16 @@ test("a carried project runs its carried libraries, under this realm's import ro
   const text = serializeProject(project);
   setImportRoots({ libraries: "/Users/someone/Libraries" });
   try {
-    const program = await installedAppProgram("/Apps/Program.wap", "Program", "/Apps", undefined, {
+    const carried = {
       text: () => Promise.resolve(text),
       libraries: { "@libraries/Library.wrench": "class Library {}" },
-    })();
+    };
+    const load = (shipped?: boolean) =>
+      installedAppProgram("/Apps/Program.wap", "Program", "/Apps", undefined, carried, shipped)();
+    const program = await load();
+    // Trusted only when the package says it is the desktop's own.
+    expect(program.shipped).toBeUndefined();
+    expect((await load(true)).shipped).toBe(true);
     expect(program.file).toBeUndefined();
     expect(program.libraries).toEqual({
       "/Users/someone/Libraries/Library.wrench": "class Library {}",

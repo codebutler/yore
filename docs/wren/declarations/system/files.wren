@@ -69,6 +69,12 @@ record RenameOptions {
   overwrite as Bool or Null
 }
 
+record RestoreOptions {
+  anyway as Bool or Null
+  session as String or Null
+  base as FileBase or Null
+}
+
 record SessionOptions {
   app as String or Null
   participants as List(of SessionParticipant) or Null
@@ -262,7 +268,7 @@ class Files {
   static restoreVersionById(id as String, vid as Num) as FileEntry
 
   // Puts a saved version back as the file's contents; returns the file.
-  static restoreVersionById(id as String, vid as Num, opts as WriteOptions) as FileEntry
+  static restoreVersionById(id as String, vid as Num, opts as RestoreOptions) as FileEntry
 
   // Forgets one saved version of the file with id.
   static deleteVersionById(id as String, vid as Num)

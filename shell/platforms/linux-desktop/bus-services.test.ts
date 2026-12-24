@@ -8,7 +8,7 @@ import {
   connectDBus,
   type DBusConnection,
 } from "../../../sdk/platform/native/linux/dbus/connection.ts";
-import type { DBusValue } from "../../../sdk/platform/native/linux/dbus/wire.ts";
+import { Variant, type DBusValue } from "../../../sdk/platform/native/linux/dbus/wire.ts";
 import { menuRows } from "../../../sdk/gui/internal/menu-tree.ts";
 import { Menu } from "../../../sdk/gui/toolkit.ts";
 import type { notifyGuest } from "../../../sdk/system/notify/internal/guest.ts";
@@ -21,6 +21,8 @@ import {
 import { busNotices } from "../linux-app/notices.ts";
 import { layoutOf, showStatusIcons } from "../linux-app/status-icons.ts";
 import { installAppRuntimeFixture } from "../../../sdk/system/apps/internal/app-service-test-fixture.ts";
+import { showsNotice } from "../../../sdk/system/notices.ts";
+import { createNoticeLog } from "./notice-log.ts";
 import { plainBody, readActions, serveNotifications } from "./notifications.ts";
 import {
   itemAddress,
@@ -111,8 +113,8 @@ async function until(done: () => boolean) {
   expect(done()).toBe(true);
 }
 
-test("a program's notice is shown, replaced, answered and closed", async () => {
-  if (!address) return;
+/** The desktop's side of a notice, as the test sees and answers it. */
+function noticeBoard() {
   const shown: { text: string; title?: string; press(i: number): void; gone: boolean }[] = [];
   const show: typeof notifyGuest = (text, opts, onAction, onClose) => {
     const notice = {
@@ -133,7 +135,20 @@ test("a program's notice is shown, replaced, answered and closed", async () => {
       },
     };
   };
-  const stop = await serveNotifications(await bus(), { activationToken: () => "token", show });
+  return { shown, show };
+}
+
+test("a program's notice is shown, replaced, answered and closed", async () => {
+  if (!address) return;
+  const { shown, show } = noticeBoard();
+  const stop = await serveNotifications(await bus(), {
+    activationToken: () => "token",
+    nameOf: () => "",
+    programOf: () => null,
+    shows: () => true,
+    log: createNoticeLog(),
+    show,
+  });
   const client = await bus();
   const pressed: string[] = [];
   const notices = busNotices(() => Promise.resolve(client), { id: "mail", name: "Mail" });
@@ -154,6 +169,63 @@ test("a program's notice is shown, replaced, answered and closed", async () => {
   expect([shown[1]?.gone, shown[2]?.text]).toEqual([true, "Copying (25%)"]);
   job.dismiss();
   await until(() => shown[2]?.gone === true);
+  stop();
+});
+
+test("what is not shown is kept to read later, and whoever waits hears that it is over", async () => {
+  if (!address) return;
+  const { shown, show } = noticeBoard();
+  const log = createNoticeLog();
+  let settings = { quiet: true, muted: {} };
+  const stop = await serveNotifications(await bus(), {
+    activationToken: () => "token",
+    nameOf: () => "Mailer",
+    programOf: () => null,
+    shows: (program, urgent) => showsNotice(settings, program, urgent),
+    log,
+    show,
+  });
+  const client = await bus();
+  const closed: number[] = [];
+  const of = { interface: "org.freedesktop.Notifications", member: "NotificationClosed" };
+  client.subscribe(of, ({ body = [] }) => {
+    closed.push(Number(body[0]));
+  });
+  const notify = async (summary: string, hints: [string, string, DBusValue][], replaces = 0) => {
+    const [id] = await client.call({
+      destination: "org.freedesktop.Notifications",
+      path: "/org/freedesktop/Notifications",
+      interface: "org.freedesktop.Notifications",
+      member: "Notify",
+      signature: "susssasa{sv}i",
+      body: [
+        "",
+        replaces,
+        "",
+        summary,
+        "<b>1</b> &lt; 2",
+        [],
+        new Map(hints.map(([key, type, value]) => [key, new Variant(type, value)])),
+        -1,
+      ],
+    });
+    return Number(id);
+  };
+  const entry: [string, string, DBusValue] = ["desktop-entry", "s", "mailer"];
+  const first = await notify("10%", [entry]);
+  await until(() => closed.includes(first));
+  expect(await notify("20%", [entry], first)).toBe(first);
+  expect(log.all()).toMatchObject([
+    { program: "mailer", programName: "Mailer", title: "20%", text: "1 < 2", shown: false },
+  ]);
+  expect(shown).toEqual([]);
+  await notify("Battery empty", [entry, ["urgency", "y", 2]]);
+  expect(shown).toHaveLength(1);
+  settings = { quiet: false, muted: { mailer: "Mailer" } };
+  await notify("Off", [entry, ["urgency", "y", 2]]);
+  await notify("Louder", [entry, ["transient", "b", true]]);
+  expect(shown).toHaveLength(1);
+  expect(log.all().map(({ title }) => title)).toEqual(["Off", "Battery empty", "20%"]);
   stop();
 });
 
@@ -181,6 +253,50 @@ test("an app's tray icon shows in the desktop's tray, with its menu", async () =
   hide();
   removeIcon("demo");
   await until(() => theirs() === undefined);
+  stop();
+});
+
+test("an icon whose picture takes long shows without it, then with it", async () => {
+  if (!address) return;
+  const pixels = { width: 1, height: 1, data: new Uint8ClampedArray(4) };
+  const picture = Promise.withResolvers<{ pixels: typeof pixels }>();
+  const gone: string[] = [];
+  const stop = await serveStatusItems(await bus(), {
+    icon: () => picture.promise,
+    gone: (program) => gone.push(program),
+  });
+  const program = await bus();
+  const read = (signature: string, value: DBusValue) => ({ signature, read: () => value });
+  program.serve("/org/x/Item", [
+    {
+      name: "org.kde.StatusNotifierItem",
+      properties: {
+        Id: read("s", "x"),
+        Status: read("s", "Active"),
+        IconName: read("s", "/tmp/.mount_x/x.png"),
+      },
+    },
+  ]);
+  await program.call({
+    destination: "org.kde.StatusNotifierWatcher",
+    path: "/StatusNotifierWatcher",
+    interface: "org.kde.StatusNotifierWatcher",
+    member: "RegisterStatusNotifierItem",
+    signature: "s",
+    body: ["/org/x/Item"],
+  });
+  const id = `status:${program.name}/org/x/Item`;
+  await until(() => iconById(id) !== null);
+  expect([iconById(id)?.spec.get().icon, iconById(id)?.spec.get().pixels ?? null]).toEqual([
+    "px-app",
+    null,
+  ]);
+  picture.resolve({ pixels });
+  await until(() => iconById(id)?.spec.get().pixels === pixels);
+  const { name } = program;
+  program.close();
+  await until(() => iconById(id) === null);
+  expect(gone).toEqual([name]);
   stop();
 });
 

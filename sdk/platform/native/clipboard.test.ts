@@ -55,6 +55,15 @@ test("nativeClipboardHost bridges readData, writeData, and writeRich across PNG,
   expect(await host.writeRich?.("t", "<u>t</u>")).toBe(true);
   expect(win.writeClipboardRich).toHaveBeenLastCalledWith("t", "<u>t</u>");
 
+  // A window that cannot say it is a password copies none.
+  expect(await host.writeSecret?.("hunter2")).toBe(false);
+  expect(await host.holdsSecret?.()).toBe(false);
+  win.writeClipboardSecret = mock(() => true);
+  win.clipboardHoldsSecret = () => true;
+  expect(await host.writeSecret?.("hunter2")).toBe(true);
+  expect(win.writeClipboardSecret).toHaveBeenCalledWith("hunter2");
+  expect(await host.holdsSecret?.()).toBe(true);
+
   // With no open native window, reads return null and writes return false.
   active = null;
   expect(await host.readData?.()).toBeNull();

@@ -97,6 +97,7 @@ export function desktopSessionFixture(
       },
       lockScreen: unsupported,
       showLogOffDialog: unsupported,
+      canShutDown: unsupported,
       openRunDialog: unsupported,
       onMetaTap: () => () => {},
       onOpened: () => {},

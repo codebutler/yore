@@ -1,3 +1,4 @@
+import { systemPreference } from "../../../platform/system-preferences.ts";
 import { propertyAt } from "../../../std/record.ts";
 // Screen saver orchestrator — the POLICY layer (the public face is
 // ../../screensaver.ts). Tracks user idle, holds the
@@ -20,7 +21,7 @@ import {
 // ── Tunables ─────────────────────────────────────────────────────────
 const DEFAULT_TIMEOUT_SEC = 120;
 /** Where the settings are kept. */
-export const SAVER_KEY = "yore.saver";
+export const SAVER_KEY = systemPreference("yore.saver");
 // ─────────────────────────────────────────────────────────────────────
 
 // Policy lives in sdk/system/environment/internal/boot-flags.ts (bun-tested leaf). Two layers:

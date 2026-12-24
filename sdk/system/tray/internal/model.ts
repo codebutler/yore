@@ -19,6 +19,9 @@ export interface TrayIconState {
   readonly label?: string;
   /** Pixelarticon class string used as the glyph. */
   readonly icon?: string | null;
+  /** Two or three letters instead of a glyph (a keyboard's layout, `DE`); it
+   * goes before everything else. */
+  readonly text?: string | null;
   /** A raster glyph instead of a pixelarticon — a guest program's own
    * notification icon (Wine's Shell_NotifyIcon). Drawn at the tray's glyph
    * size; `icon` is ignored while it is set. */

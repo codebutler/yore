@@ -106,10 +106,21 @@ export async function themePicture(
   return { mask: `data:${mime};base64,${Buffer.from(bytes).toString("base64")}` };
 }
 
+const drawnAs = (picture: StatusPicture | null) => ({
+  pixels: picture && "pixels" in picture ? picture.pixels : null,
+  mask: picture && "mask" in picture ? picture.mask : null,
+});
+
 export interface StatusItemsOptions {
-  /** The picture of an icon theme's icon, or null where there is none. */
-  icon(name: string, folder: string): Promise<StatusPicture | null>;
+  /** The picture of an icon theme's icon, or null where there is none.
+   *  `program`: who names it, by its address on the bus. */
+  icon(name: string, folder: string, program: string): Promise<StatusPicture | null>;
+  /** `program` has no icon here any more. */
+  gone?(program: string): void;
 }
+
+/** How long an icon waits for its picture before it shows without. */
+const PICTURE_MS = 150;
 
 export async function serveStatusItems(
   bus: DBusConnection,
@@ -206,14 +217,19 @@ export async function serveStatusItems(
       const drawn =
         (urgent && pickPixmap(item["AttentionIconPixmap"])) || pickPixmap(item["IconPixmap"]);
       // A name is a sharper picture where the theme has it.
-      const themed = name ? await options.icon(name, text(item["IconThemePath"])) : null;
+      const themed = name ? await options.icon(name, text(item["IconThemePath"]), sender) : null;
       return themed ?? (drawn && { pixels: drawn });
     };
     const refresh = async () => {
       const mine = ++refreshing;
       const item = await readProperties(bus, address.name, address.path, ITEM);
-      const shown = item["YoreIcon"] ? null : await picture(item);
-      if (mine !== refreshing || !items.has(key)) return;
+      const isCurrent = () => mine === refreshing && items.has(key);
+      const drawing = item["YoreIcon"] ? Promise.resolve(null) : picture(item);
+      const shown = await Promise.race([
+        drawing,
+        new Promise<"later">((resolve) => setTimeout(resolve, PICTURE_MS, "later")),
+      ]);
+      if (!isCurrent()) return;
       if (item["Status"] === "Passive") {
         removeIcon(id);
         return;
@@ -223,12 +239,21 @@ export async function serveStatusItems(
       const look = {
         label: plain(text(title)) || text(item["Title"]) || text(item["Id"]),
         icon: text(item["YoreIcon"]) || "px-app",
-        pixels: shown && "pixels" in shown ? shown.pixels : null,
-        mask: shown && "mask" in shown ? shown.mask : null,
+        // Until its picture is there: the one it had, or the glyph.
+        ...(shown === "later" ? {} : drawnAs(shown)),
         attention: item["Status"] === "NeedsAttention",
       };
       if (fresh) putIcon({ id, ...look });
       else patchIcon(id, look);
+      if (shown === "later")
+        drawing.then(
+          (late) => {
+            if (isCurrent() && iconById(id)) patchIcon(id, drawnAs(late));
+          },
+          (error: unknown) => {
+            console.warn(`[tray] ${key}'s picture cannot be shown:`, String(error));
+          },
+        );
       const menuOnly = item["ItemIsMenu"] === true;
       const path = text(item["Menu"]);
       const menuMoved = path !== menuPath;
@@ -288,6 +313,7 @@ export async function serveStatusItems(
     if (!item) return;
     items.delete(key);
     item.stop();
+    if (![...items.values()].some(({ owner }) => owner === item.owner)) options.gone?.(item.owner);
     bus.emit(WATCHER_PATH, WATCHER, "StatusNotifierItemUnregistered", {
       signature: "s",
       body: [key],

@@ -14,10 +14,12 @@ import {
   foregroundColor as fg,
   Style,
   Text,
+  warningColor as warn,
 } from "../../sdk/gui/toolkit.ts";
-import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
+import { mountView, onCleanup, type ViewCx } from "../../sdk/gui/view.ts";
 import { promptDialog, openFolderDialog } from "../../sdk/system/dialog.ts";
 import {
+  answerShare,
   loadShares,
   loadDevices,
   addShare,
@@ -28,10 +30,12 @@ import {
   pauseShare,
   toggleOfflineRelay,
   linkFor,
+  putShareIn,
   type SyncDevice,
   type SyncShare,
 } from "./store.ts";
 import { parseSyncJoinParams } from "../../sdk/system/sync/invite.ts";
+import { watchShares } from "../../sdk/system/sync/watch.ts";
 import { folder } from "../../sdk/system/files.ts";
 import { copyText as copySystemClipboardText } from "../../sdk/system/clipboard.ts";
 
@@ -43,6 +47,11 @@ export interface SyncView {
 interface Hooks {
   requestHide(): void;
 }
+
+/** How long news is gathered before it is shown. */
+const REFRESH_MS = 500;
+/** How many files that are not in step are named for a folder. */
+const PROBLEMS_SHOWN = 8;
 
 async function copyText(text: string): Promise<boolean> {
   try {
@@ -83,6 +92,8 @@ function syncView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<SyncView, "
     .padY(4)
     .padX(6)
     .placeholder("sync:join?s=…&k=…")
+    // The link carries the folder's key.
+    .secret()
     .spellcheck(false)
     .onInput((value) => {
       joinDraft.set(value);
@@ -93,9 +104,25 @@ function syncView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<SyncView, "
 
   async function refresh(): Promise<void> {
     const [nextShares, nextDevices] = await Promise.all([loadShares(), loadDevices()]);
-    shares.set(nextShares);
-    deviceList.set(nextDevices);
+    // A row that says the same stays, with the button being pressed in it.
+    const shown = (list: readonly SyncShare[]) =>
+      JSON.stringify(list.map((share) => ({ ...share, lastSyncAt: 0 })));
+    if (shown(nextShares) !== shown(shares.get())) shares.set(nextShares);
+    if (JSON.stringify(nextDevices) !== JSON.stringify(deviceList.get()))
+      deviceList.set(nextDevices);
   }
+
+  let soon: ReturnType<typeof setTimeout> | null = null;
+  const unwatch = watchShares(() => {
+    soon ??= setTimeout(() => {
+      soon = null;
+      void refresh();
+    }, REFRESH_MS);
+  });
+  onCleanup(() => {
+    unwatch();
+    if (soon) clearTimeout(soon);
+  });
 
   async function onCreate(): Promise<void> {
     const name = await promptDialog("Name for this synced folder:", {
@@ -149,6 +176,44 @@ function syncView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<SyncView, "
       console.warn("[settings-sync] join failed", e);
       status.set(failureText("Could not join share.", e));
     }
+  }
+
+  /** What the user says to a folder that asks something. */
+  async function say(what: () => Promise<void>): Promise<void> {
+    try {
+      await what();
+      await refresh();
+    } catch (e) {
+      console.warn("[settings-sync] answer failed", e);
+      status.set(failureText("Could not go on with this folder.", e));
+    }
+  }
+
+  function questionRows(s: SyncShare): Box[] {
+    const { question } = s;
+    if (!question) return [];
+    const answers = new Box().flexRow().flexWrap("wrap").gap(6);
+    for (const { id, label } of question.answers)
+      answers.child(new Button(label).onClick(() => void say(() => answerShare(s, id))));
+    if (question.folderMissing)
+      answers.child(
+        new Button("Choose Folder…").onClick(async () => {
+          const picked = await openFolderDialog({
+            title: `Where is “${s.name}” now?`,
+            folder: folder("home"),
+            okLabel: "Sync This Folder",
+          });
+          if (picked) await say(() => putShareIn(s.id, picked));
+        }),
+      );
+    return [new Box().foreground(warn()).lineHeight(1.35).text(question.text), answers];
+  }
+
+  function problemRows({ problems }: SyncShare): Text[] {
+    const shown = problems.slice(0, PROBLEMS_SHOWN);
+    const more = problems.length - shown.length;
+    if (more) shown.push(`And ${String(more)} more.`);
+    return shown.map((text) => new Text(text).foreground(warn()).size(13));
   }
 
   const shareList = each(
@@ -213,6 +278,7 @@ function syncView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<SyncView, "
         .hover(new Style().background(accent(0.08)))
         .child(new Text().style("inline").foreground(fg(0.95)).text(shareTitle(s)))
         .child(new Text().style("inline").opacity(0.7).size(13).ellipsis().text(s.localRoot))
+        .children([...questionRows(s), ...problemRows(s)])
         .child(inviteRow)
         .child(controlRow);
     },

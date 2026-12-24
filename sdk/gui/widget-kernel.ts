@@ -6827,8 +6827,11 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
     if (!shared) return null;
     watchTextEdits(node);
     const owner = this.#editors.get(id);
-    if (owner && owner.generation === node._attachmentGeneration) return owner.session.editState();
-    // No input has reached it yet: no selection, nothing to undo.
+    // The session hears only with its next input that a field is a password's.
+    const secret = widgetKernel(node).state.control.inputType === "password";
+    if (owner && owner.generation === node._attachmentGeneration && !secret)
+      return owner.session.editState();
+    // A password, or no input has reached it yet: nothing to copy or undo.
     const code = widgetKernel(node).state.content.codeEditor;
     const text = code?.document ?? widgetKernel(node).state.control.value ?? "";
     return { selected: "", length: text.length, canUndo: false, canRedo: false };
@@ -6889,6 +6892,7 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
       {
         singleLine: node.kind === "text-field",
         maxLength: widgetKernel(node).state.control.maxLength,
+        secret: widgetKernel(node).state.control.inputType === "password",
         code: !!code,
         language: code?.language,
         codeState: code,

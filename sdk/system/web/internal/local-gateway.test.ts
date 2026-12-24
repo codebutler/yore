@@ -187,12 +187,16 @@ describe("serveLocalFileRequest", () => {
 });
 
 /** The browser's filesystem with these pages, as records of `type`. */
-function bindPages(disk: Record<string, string>, type = "webpage") {
+function bindPages(
+  disk: Record<string, string | Uint8Array<ArrayBuffer>>,
+  type: "webpage" | "note" | "file" = "webpage",
+) {
   const entry = (path: string) => ({
     type,
     path,
     name: path.replace(/^.*\//, ""),
-    body: disk[path],
+    // A file on a real disk keeps its text to itself.
+    ...(type === "file" ? {} : { body: disk[path] }),
   });
   const isFolder = (path: string) => Object.keys(disk).some((each) => each.startsWith(`${path}/`));
   const fake = {
@@ -229,6 +233,36 @@ test("a page whose script cannot run answers why, never its source", async () =>
     expect(failed.body).toBe("The script in this page did not run. no Wren here.");
     expect(getLog().at(-1)).toMatchObject({ path: "/home/Site/counter.md", ok: false });
     expect(getLog().at(-1)?.error).toContain("no Wren here");
+  } finally {
+    release();
+  }
+});
+
+test("a real disk's files are pages: a folder's index, Markdown, a document as it is", async () => {
+  const LATIN = Uint8Array.from("<!doctype html><meta charset=latin1>\xe9", (c) => c.charCodeAt(0));
+  const release = bindPages(
+    {
+      "/home/Site/index.html": LATIN,
+      "/home/Site/notes.md": "# Notes",
+      "/home/Site/counter.md": "<?wren var secret = 1 ?>",
+      "/home/Downloads/page.html": LATIN,
+    },
+    "file",
+  );
+  registerPageVmFactory(() => Promise.reject(new Error("no Wren here")));
+  try {
+    expect(await sentTo("/home/Site", SITE)).toBe(`//${SITE}/home/Site/`);
+    expect((await get("/home/Site/", SITE)).body).toEqual(LATIN);
+    expect((await get("/home/Downloads/page.html")).body).toEqual(LATIN);
+    expect(await sandboxOf("/home/Downloads/page.html")).not.toContain("allow-same-origin");
+    // Which is no folder, and asks as one.
+    expect((await get("/home/Site/notes.md/", SITE)).status).toBe(404);
+    expect((await get("/home/Site/notes.md", SITE)).body).toContain("<h1");
+    const failed = await get("/home/Site/counter.md", SITE);
+    expect([failed.status, failed.body]).toEqual([
+      500,
+      "The script in this page did not run. no Wren here.",
+    ]);
   } finally {
     release();
   }

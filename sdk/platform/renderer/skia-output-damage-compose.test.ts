@@ -1239,6 +1239,30 @@ test("a flip, a close fade, a reveal and a morph compose bounded frames that mat
   d.check();
 });
 
+test("a window that an effect's end hides beside its own leaves nothing behind", async () => {
+  const d = desk(640, 420);
+  const a = d.window(30, 20, "A");
+  const palette = d.window(380, 220, "Palette");
+  await d.settle();
+  let now = 0;
+  const effects = drawnEffects(d, () => now);
+  d.full();
+  effects.flip(
+    [a.tree.scene.rootId],
+    { left: 300, top: 400, width: 60, height: 20 },
+    "minimize",
+    () => {
+      a.tree.visible = false;
+      palette.tree.visible = false;
+    },
+  );
+  const flip = verifiedFrames(d, 12, () => (now += 40));
+  expect(palette.tree.visible).toBe(false);
+  expect(flip.mismatches).toEqual([]);
+  expect(flip.bounded).toBeGreaterThan(4);
+  d.check();
+});
+
 test("a window on its way to another size reports the sizes it passes through, in order", async () => {
   const d = desk(640, 420);
   const a = d.window(30, 20, "A");

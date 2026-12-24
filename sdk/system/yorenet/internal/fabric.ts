@@ -33,10 +33,13 @@ import type { Program } from "../../program/internal/program.ts";
 import * as trystero from "../../../../vendor/trystero/trystero.mjs";
 import { probeWebRtcConnectivity } from "../../../platform/network-probe.ts";
 import { peerConnectionClass } from "../../../platform/webrtc-host.ts";
-import { watchedPeerConnection } from "../../../platform/connection-prints.ts";
+import {
+  type PeerConnectionClass,
+  watchedPeerConnection,
+} from "../../../platform/connection-prints.ts";
 import { readLocalStorage } from "../../../platform/storage.ts";
 import { getTurnServer } from "../../yorenet-turn.ts";
-import { withRelayConfig, YORENET_RELAYS } from "./relays.ts";
+import { testNetwork, withRelayConfig, YORENET_RELAYS } from "./relays.ts";
 import { firstDeliveredRelay, probeRelayDelivery } from "./relay-probe.ts";
 import { createRelayAnswers } from "./relay-answers.ts";
 import { countRelaysWith } from "./relay-count.ts";
@@ -308,44 +311,28 @@ function makeTrysteroProxy(m: typeof trystero) {
 // every host connects peers the same way.
 type JoinRoomArgs = Parameters<typeof trystero.joinRoom>;
 
-// A loopback relay makes real two-peer WebRTC checks deterministic when the
-// public Nostr relays rate-limit CI. It is opt-in through a test URL or a
-// native test process environment variable; ordinary YoreNet keeps its own
+// A test's desktop stays on this computer: `?mocknet=1` joins no relay at all,
+// so its rooms are empty, and `&netrelay=ws://127.0.0.1:<port>/` (or a native
+// test process's YORE_NET_TEST_RELAY) names a relay of the test's own, where
+// two of its desktops meet over real WebRTC. Ordinary YoreNet keeps its own
 // relay selection.
-const TEST_RELAY = (() => {
-  let value: string | undefined;
-  try {
-    const params = new URLSearchParams(location.search);
-    if (params.get("mocknet") === "1") value = params.get("netrelay") ?? undefined;
-  } catch {
-    // Native hosts have no location.
-  }
-  if (!value)
-    value = (globalThis as { Bun?: { env?: { YORE_NET_TEST_RELAY?: string } } }).Bun?.env
-      ?.YORE_NET_TEST_RELAY;
-  if (!value) return null;
-  try {
-    const url = new URL(value);
-    if (
-      (url.protocol === "ws:" || url.protocol === "wss:") &&
-      ["127.0.0.1", "localhost", "[::1]"].includes(url.hostname)
-    )
-      return url.href;
-  } catch {
-    // Invalid test relay URLs are ignored.
-  }
-  return null;
-})();
+const TEST_NETWORK = testNetwork(
+  // Native hosts have no location.
+  (globalThis as { location?: { search?: string } }).location?.search ?? "",
+  (globalThis as { Bun?: { env?: { YORE_NET_TEST_RELAY?: string } } }).Bun?.env
+    ?.YORE_NET_TEST_RELAY,
+);
+const TEST_RELAY = TEST_NETWORK?.relay ?? null;
 
 function withHostConfig(args: JoinRoomArgs): JoinRoomArgs {
   const supplied: unknown = args[0];
   if (!supplied || typeof supplied !== "object") return args;
   const [config, ...rest] = args;
   const turnServer = getTurnServer();
-  // Loopback signaling tests avoid external ICE traffic. An explicitly
+  // Tests avoid external ICE traffic. An explicitly
   // configured loopback TURN server is safe to use for relay-only tests.
   const testTurnServer =
-    TEST_RELAY &&
+    TEST_NETWORK &&
     turnServer &&
     /^turns?:(?:127\.0\.0\.1|localhost|\[::1\])(?::|\?|$)/i.test(turnServer.urls)
       ? turnServer
@@ -355,18 +342,17 @@ function withHostConfig(args: JoinRoomArgs): JoinRoomArgs {
     rtcConfig?: Record<string, unknown>;
     rtcPolyfill?: unknown;
   };
-  const host =
-    (given.rtcPolyfill as ReturnType<typeof peerConnectionClass>) ?? peerConnectionClass();
+  const host = (given.rtcPolyfill as PeerConnectionClass | undefined) ?? peerConnectionClass();
   // Watched, so that a peer can prove its key on the connection itself
   // (peer-proof.ts).
   const rtcPolyfill = host ? watchedPeerConnection(host) : undefined;
   return [
     {
-      ...withRelayConfig(config, TEST_RELAY),
-      // Loopback peer tests must not contact public STUN/TURN services or
+      ...withRelayConfig(config, TEST_NETWORK),
+      // Tests must not contact public STUN/TURN services or
       // route desktop pixels through one. Trystero's rtcConfig overrides its
       // built-in ICE defaults as well as the turnConfig injected below.
-      ...(TEST_RELAY
+      ...(TEST_NETWORK
         ? {
             turnConfig: testTurnServer ? [testTurnServer] : [],
             rtcConfig: { ...given.rtcConfig, iceServers: testTurnServer ? [testTurnServer] : [] },
@@ -777,20 +763,13 @@ const STUN_URLS = [
 ];
 
 // Dev/test seam: `?mocknet=1` forces the connect sequence to succeed without
-// real signaling relays (which need the internet), so the online state and
-// Status-window stats can be exercised headless / in the visual harness.
-// Only the reachability probes short-circuit; setState('online') still runs.
-// With a relay of the test's own, only the WebRTC one does.
+// signaling relays, so the online state and Status-window stats can be
+// exercised headless / in the visual harness. The reachability probes
+// short-circuit, setState('online') still runs, and rooms can be joined but
+// reach no relay and no other computer (TEST_NETWORK). With a relay of the
+// test's own, only the WebRTC probe short-circuits.
 // Strictly opt-in via the query param; no effect otherwise.
-const MOCK_NET =
-  TEST_RELAY !== null ||
-  (() => {
-    try {
-      return new URLSearchParams(location.search).get("mocknet") === "1";
-    } catch {
-      return false;
-    }
-  })();
+const MOCK_NET = TEST_NETWORK !== null;
 
 /** A test's own relay is reached, or not, like any other. */
 const MOCK_RELAYS = MOCK_NET && TEST_RELAY === null;

@@ -1,0 +1,151 @@
+// What an old Mac's save left when the power went, or the app, in the middle of
+// it. The old file is then still beside the one that was written over, whole, in
+// a folder of the server's own (`rewriteInPlace`).
+//
+// Where the file is empty, the old one takes its place again. One with something
+// in it may be what the Mac saved last, or a mixture of both: which of the two is
+// wanted only its owner can tell. One that is missing was deleted or moved since,
+// for a save never removes it. There the old file goes in the Trash, under its
+// name, and the log says so. Either way it is settled at the first look: nothing
+// comes back by itself later.
+import type { Stats } from "node:fs";
+import { lstat, opendir, readdir, rmdir, unlink } from "node:fs/promises";
+import type { XdgTrash } from "../../../sdk/platform/native/linux/trash.ts";
+import { openAsSeen, rewriteInPlace } from "../../../sdk/platform/native/real-file-move.ts";
+import { REAL_WRITE_TEMP_PREFIX } from "../../../sdk/platform/real-files.ts";
+import type { RealShare } from "./real-shares.ts";
+import { folderOf, within } from "./within.ts";
+
+const OWNER = "macs-";
+/** Begins the names of what this run keeps: none of it is left over. */
+export const OWN_KEPT = `${OWNER}${crypto.randomUUID().slice(0, 8)}-`;
+const LEFT = REAL_WRITE_TEMP_PREFIX + OWNER;
+const IN_USE = REAL_WRITE_TEMP_PREFIX + OWN_KEPT;
+/** How long is looked: the Macs wait for the server meanwhile, and a folder on
+ *  a disk that does not answer would keep them from it for good. */
+const LOOK_MS = 20_000;
+
+const leadsOut = () => Object.assign(new Error("a link is in the way"), { code: "EACCES" });
+async function ifThere(path: string): Promise<Stats | null> {
+  try {
+    return await lstat(path);
+  } catch (error) {
+    if ((error as { code?: unknown } | null)?.code === "ENOENT") return null;
+    throw error;
+  }
+}
+
+interface Left {
+  readonly root: string;
+  readonly path: string;
+}
+
+/** The left-over folders in `shares`, those nearest to the top first. */
+async function* leftIn(
+  shares: readonly RealShare[],
+  isOver: () => boolean,
+): AsyncGenerator<Left, void> {
+  for (const { path: root, change } of shares) {
+    // Nothing was saved where they only look.
+    if (!change) continue;
+    const folders = [root];
+    for (let folder = folders.shift(); folder !== undefined; folder = folders.shift()) {
+      if (isOver()) return;
+      const here = folder;
+      try {
+        const [left, inner] = await within(root, here, leadsOut, async (by) => {
+          const [left, inner]: [string[], string[]] = [[], []];
+          for await (const entry of await opendir(by)) {
+            const { name } = entry;
+            if (!entry.isDirectory() || name.startsWith(IN_USE)) continue;
+            if (name.startsWith(LEFT)) left.push(name);
+            // (Macs see no others.)
+            else if (!name.startsWith(".")) inner.push(name);
+          }
+          return [left, inner] as const;
+        });
+        for (const name of left) yield { root, path: `${here}/${name}` };
+        for (const name of inner) {
+          const path = `${here}/${name}`;
+          // One shared by itself is looked through by itself, as it may be.
+          if (!shares.some((share) => share.path === path)) folders.push(path);
+        }
+      } catch {
+        // Gone meanwhile, or not to be read: a Mac could not save there either.
+      }
+    }
+  }
+}
+
+/** Puts the file kept in the folder `path` back in its place, or in the Trash,
+ *  and answers what the log is told. Both folders are held open: whoever may
+ *  write there can give a folder's name to a link meanwhile, and what that leads
+ *  to is not ours to move. */
+const settle = ({ root, path }: Left, trash: XdgTrash): Promise<string | null> =>
+  within(root, path, leadsOut, (by) =>
+    within(root, `${path}/.`, leadsOut, async (inside) => {
+      // Another user's server looks for its own.
+      if ((await lstat(inside)).uid !== process.getuid?.()) return null;
+      const folder = folderOf(path);
+      const said: string[] = [];
+      for (const name of await readdir(inside)) {
+        const kept = `${inside}/${name}`;
+        const old = await lstat(kept);
+        // (Until all of it was on the disk it had no name but the folder's.)
+        const now =
+          old.isFile() && !name.startsWith(REAL_WRITE_TEMP_PREFIX)
+            ? await ifThere(`${folderOf(by)}/${name}`)
+            : null;
+        if (now?.isFile() && !now.size) {
+          const file = await openAsSeen(kept, old);
+          try {
+            const bytes = new Uint8Array(await file.readFile());
+            await rewriteInPlace(`${folderOf(by)}/${name}`, now, bytes);
+          } finally {
+            await file.close();
+          }
+          await unlink(kept);
+          said.push(`${folder}/${name} holds again what it held before`);
+        } else {
+          const went = await trash.trash(kept, `${folder}/${name}`);
+          said.push(`what ${folder}/${name} held before is in the Trash (${went})`);
+        }
+      }
+      // (One that is not empty by now stays.)
+      await rmdir(by).catch(() => undefined);
+      return said.join("; ") || null;
+    }),
+  );
+
+/** Looks through `shares` for what an earlier run left, before a Mac may write. */
+export async function putBackKept(
+  shares: readonly RealShare[],
+  trash: XdgTrash,
+  lookMs = LOOK_MS,
+): Promise<void> {
+  const found: Left[] = [];
+  let isOver = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const look = async () => {
+    for await (const left of leftIn(shares, () => isOver)) if (!isOver) found.push(left);
+  };
+  const isWhole = await Promise.race([
+    look().then(() => true),
+    new Promise<boolean>((resolve) => {
+      timer = setTimeout(() => {
+        resolve(false);
+      }, lookMs);
+    }),
+  ]);
+  clearTimeout(timer);
+  if (!isWhole)
+    console.warn("[old-macs] not every shared folder was looked through for what a save left");
+  isOver = true;
+  for (const left of found) {
+    // One that fails is looked at again at the next start.
+    const said = await settle(left, trash).catch(
+      (error: unknown) => `what is kept in ${left.path} stays there: ${String(error)}`,
+    );
+    if (said !== null) console.warn(`[old-macs] a save was cut short: ${said}`);
+  }
+}

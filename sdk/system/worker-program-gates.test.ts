@@ -77,6 +77,8 @@ function workerRealm(saved: Record<string, "always" | "never"> = {}) {
       invite: () => sent("invite").then(() => "yore-sync:secret"),
       leaveShare: () => sent("leaveShare"),
       setSharePaused: () => sent("setSharePaused"),
+      answer: () => sent("answer"),
+      moveShare: () => sent("moveShare"),
       setShareOfflineRelay: () => sent("setShareOfflineRelay"),
       devices: () => Promise.resolve([]),
       joinFromDevice: () => sent("joinFromDevice").then(() => ({}) as never),
@@ -156,6 +158,7 @@ const GIVEN: Array<[string, (folder: string) => Promise<unknown>]> = [
     "joinFromDevice",
     (localRoot) => sync.joinFromDevice("dev", "room", { program: script(), localRoot }),
   ],
+  ["moveShare", (folder) => sync.moveShare("share", folder, { program: script() })],
   ["shareFolder", (folder) => sharing.shareFolder(folder, { program: script() })],
 ];
 

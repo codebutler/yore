@@ -10,6 +10,18 @@ class Appearance {
   // blueprint grid.
   static desktopPicture as DesktopPicture or Null // read-only
 
+  // Covers the desktop with the picture file at `path`, fitted as `fit` (else
+  // as the last picture was).
+  static setDesktopPicture(path as String)
+
+  // Covers the desktop with the picture file at `path`, fitted as `fit` (else
+  // as the last picture was).
+  static setDesktopPicture(path as String, fit as "fill" or "fit" or "stretch")
+
+  // Shows the picture file at `path` on the desktop while the desktop is in
+  // dark mode.
+  static setDarkDesktopPicture(path as String)
+
   // The pictures that ship with the desktop, in the Appearance panel's order.
   static desktopPictures() as List(of DesktopPictureChoice)
 
@@ -94,18 +106,6 @@ class Appearance {
   // Takes the picture off the desktop (in both modes), back to the blueprint
   // grid.
   static clearDesktopPicture()
-
-  // Shows the picture file at `path` on the desktop while the desktop is in
-  // dark mode.
-  static setDarkDesktopPicture(path as String)
-
-  // Covers the desktop with the picture file at `path`, fitted as `fit` (else
-  // as the last picture was).
-  static setDesktopPicture(path as String)
-
-  // Covers the desktop with the picture file at `path`, fitted as `fit` (else
-  // as the last picture was).
-  static setDesktopPicture(path as String, fit as "fill" or "fit" or "stretch")
 
   // Changes how the desktop picture fits the screen (nothing when there is
   // none).

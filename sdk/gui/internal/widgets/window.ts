@@ -516,6 +516,9 @@ export interface WindowSystem {
     patch: Partial<WindowFrameProjectionState>,
     onCommitted?: (receipt: WindowFrameTransition) => void,
   ): WindowFrameTransition;
+  /** The computer's window system shows the window nowhere (true) or again
+   *  (false), however its frame is: `isSuspended` follows. */
+  outOfSight(on: boolean): void;
   /** Capture one deferred reveal for this exact mounted lifetime. */
   deferReveal(): DeferredWindowReveal;
   /** The frame state as it is now, to check later whether it moved on. */
@@ -801,6 +804,9 @@ export class Window extends WindowBody {
         frameState: () => w.frameState(),
         frameStateRevision: () => w.frameStateRevision(),
         applyFrameState: (patch, onCommitted) => w.applyFrameState(patch, onCommitted),
+        outOfSight: (on) => {
+          w.#outOfSight.set(on);
+        },
         deferReveal: () => w.deferReveal(),
         captureFrameTransition: () => w.captureFrameTransition(),
         reveal: (sheetOwnsAppear) => w.reveal(sheetOwnsAppear),
@@ -823,6 +829,7 @@ export class Window extends WindowBody {
   readonly #frame: WindowFrameNode;
   readonly #showing: ReadSignal<boolean>;
   readonly #suspended: ReadSignal<boolean>;
+  readonly #outOfSight = signal(false);
   readonly #active: ReadSignal<boolean>;
   readonly #policy: WindowFramePolicyController;
   #name: string;
@@ -963,7 +970,13 @@ export class Window extends WindowBody {
       this.#frameStateTick.get();
       if (this.lifecycle !== "mounted") return true;
       const state = this.frameState();
-      return !state.visible || state.closed || state.minimized || state.offDesktop;
+      return (
+        !state.visible ||
+        state.closed ||
+        state.minimized ||
+        state.offDesktop ||
+        this.#outOfSight.get()
+      );
     });
     this.#active = computed(() => {
       this.#frameStateTick.get();

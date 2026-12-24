@@ -1,5 +1,4 @@
 import type { RichTextVocabulary } from "./rich-page-vocabulary.ts";
-import type { PdfPageSetup } from "./pdf-image-pages.ts";
 /** One accepted edit in the rich-text history. */
 export interface RichTextHistoryStep {
   /** Stable edit identifier. */
@@ -350,9 +349,8 @@ export type RichTextAction =
   | { readonly type: "tab"; readonly backward: boolean }
   | { readonly type: "focus" }
   | { readonly type: "read-host-rect" }
-  /** The document as a PDF of page images; `page` is a print's page setup
-   *  (the export's own is US letter, portrait, 36pt margins). */
-  | { readonly type: "export-pdf"; readonly page?: PdfPageSetup };
+  /** The document as a PDF: US letter, portrait, 36pt margins. */
+  | { readonly type: "export-pdf" };
 
 export type RichTextResult =
   | {

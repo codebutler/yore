@@ -41,7 +41,10 @@ export interface KeyDispatchResult {
 }
 
 export type KeyHandler = (event: KeyInput) => boolean | undefined;
-export type KeyboardTier = "global" | "semantic" | "transient";
+/** Who hears a key first. `first`: a mode over the whole desktop, before every
+ *  menu and dialog. `transient`: what is open (a menu, a dialog, a drag).
+ *  `semantic`: the focused widget and its window. `global`: the desktop. */
+export type KeyboardTier = "global" | "semantic" | "transient" | "first";
 export type KeySequenceCancellationReason =
   | "host-cancelled"
   | "keyboard-disposed"
@@ -90,6 +93,11 @@ export interface KeyboardRegistrationOptions {
    *  widget, which sends both on (a remote screen). Without it, the text of a
    *  key the handler took goes nowhere. */
   readonly keepsText?: boolean;
+  /** Only with `tier: "first"`: while it is registered, a new key goes to the
+   *  `first` handlers and then straight to the focused widget. What is open
+   *  under the mode (a menu's type-to-find, a dialog's Enter) and the
+   *  desktop's own shortcuts hear nothing. */
+  readonly exclusive?: boolean;
 }
 export type KeyboardBroker = (
   name: string,

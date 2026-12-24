@@ -27,25 +27,26 @@ export const linuxYoreFolders = (folders: XdgFolders) => ({
 /** What a program may not reach here, or is asked about, besides the hidden
  *  files at the top of the home folder (kept-files.ts). */
 export function linuxClosedFolders(folders: XdgFolders) {
-  const mounted = neighborsFolder(folders);
+  const mounted = [neighborsFolder(folders), serversFolder(folders)];
   return {
     yore: [
       join(folders.data, "yore"),
       join(folders.data, "yore-login"),
       linuxYoreFolders(folders).settings,
-      // Its sockets.
+      // Its sockets, and what is shared with whom.
       ...(folders.runtime === null ? [] : [join(folders.runtime, "yore")]),
     ],
     asked: [
       // Wherever they are: they may be set to folders that are not hidden.
       folders.config,
       folders.data,
+      folders.cache,
       // What the user is logged in to on the web, in Surf.
       join(linuxYoreFolders(folders).appData, "surf/Web"),
       // The programs that start until the computer is switched off.
       ...(folders.runtime === null ? [] : [join(folders.runtime, "systemd")]),
     ],
-    open: mounted === null ? [] : [mounted],
+    open: mounted.filter((folder) => folder !== null),
   };
 }
 
@@ -53,7 +54,11 @@ export function linuxClosedFolders(folders: XdgFolders) {
 export const neighborsFolder = (folders: XdgFolders): string | null =>
   folders.runtime && join(folders.runtime, "yore/neighbors");
 
-/** That folder while they are mounted there. (Asked of the kernel's list, not
+/** Where `yore-mounts` puts the folders of file servers, each by its name. */
+export const serversFolder = (folders: XdgFolders): string | null =>
+  folders.runtime && join(folders.runtime, "yore/servers");
+
+/** The neighbors' folder while they are mounted there. (Asked of the kernel's list, not
  *  the folder itself: that could wait on what mounts it.) */
 export function mountedNeighbors(folders: XdgFolders): string | null {
   const folder = neighborsFolder(folders);

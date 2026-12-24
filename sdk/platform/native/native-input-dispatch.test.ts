@@ -69,12 +69,35 @@ function recording(
     calls,
     keys,
     captures,
+    renderer,
+    keyboard,
     window,
     cancellations: () => cancellations,
     send: (event: ReturnType<typeof record>) =>
       dispatchNativeInput(renderer, keyboard, window, event),
   };
 }
+
+test("a mouse's other buttons keep their own numbers", () => {
+  const r = recording();
+  for (const button of [4, 5, 9]) {
+    r.send(record(3, { 2: 5, 3: 5, 4: button }));
+    r.send(record(4, { 2: 5, 3: 5, 4: button }));
+  }
+  expect(
+    r.calls.map(([, , sample]) => {
+      const { type, button, buttons } = sample as SkiaPointerSample;
+      return [type, button, buttons];
+    }),
+  ).toEqual([
+    ["down", 3, 8],
+    ["up", 3, 0],
+    ["down", 4, 16],
+    ["up", 4, 0],
+    ["down", 8, 0],
+    ["up", 8, 0],
+  ]);
+});
 
 test("motion, a press and its release: hit tree, capture, buttons and modifiers", () => {
   const r = recording((x) => x > 100);
@@ -360,10 +383,47 @@ test("a handler that keeps the text leaves it to the focused widget", () => {
   expect(typed(r)).toEqual([{ type: "text", text: "c" }]);
 });
 
+test("a mode over an open menu types into its own field", () => {
+  const keyboard = new UiKeyboard();
+  const r = recording(undefined, keyboard);
+  keyboard.push("context-menu", () => true, { keys: "all" });
+  let takes = false;
+  const leave = keyboard.push("mode", () => takes, { tier: "first", exclusive: true });
+  r.send(keyC(6));
+  r.send(record(8, {}, "c"));
+  r.send(keyC(7));
+  // An input method's text comes with no key of its own.
+  r.send(record(8, {}, "か"));
+  expect(typed(r)).toEqual([
+    { type: "text", text: "c" },
+    { type: "text", text: "か" },
+  ]);
+
+  r.calls.length = 0;
+  takes = true;
+  r.send(keyC(6));
+  r.send(record(8, {}, "c"));
+  r.send(keyC(7));
+  leave();
+  // The menu has the keys again.
+  r.send(record(8, {}, "か"));
+  expect(typed(r)).toEqual([]);
+});
+
 test("a composition a menu opens over is ended, not left open", () => {
   const keyboard = new UiKeyboard();
   const r = recording(undefined, keyboard, { composing: true });
   keyboard.push("context-menu", () => true, { keys: "all" });
   r.send(record(8, {}, "か"));
   expect(typed(r)).toEqual([{ type: "preedit", text: "", start: 0, length: 0 }]);
+});
+
+test("a mouse held in place says how far it went; one that is not is where it is", () => {
+  const r = recording();
+  const motion = record(2, { 2: 20, 3: 30, 6: -4, 7: 9 });
+  r.send(motion);
+  r.send(record(3, { 2: 20, 3: 30, 4: 1, 6: 7 }));
+  expect(r.calls.some(([, , sample]) => Object.hasOwn(sample as object, "movementX"))).toBe(false);
+  dispatchNativeInput(r.renderer, r.keyboard, { ...r.window, relative: true }, motion);
+  expect(r.calls.at(-1)?.[2]).toMatchObject({ x: 20, y: 30, movementX: -4, movementY: 9 });
 });

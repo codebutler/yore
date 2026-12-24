@@ -2,5 +2,5 @@
 Description=Yore session
 Documentation=https://yore.computer/
 BindsTo=graphical-session.target
-Wants=graphical-session-pre.target yore-netd.service
+Wants=graphical-session-pre.target yore-netd.service yore-unsent.service
 After=graphical-session-pre.target

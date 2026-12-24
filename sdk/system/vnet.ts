@@ -12,6 +12,7 @@
 // never arm a new lwIP sys_timeout, so nothing broke until the gateway grew
 // TCP listeners; the full story + the corruption regression test live in
 // ./tap-pool.js + ./tap-pool.test.js.
+import { systemPreference } from "../platform/system-preferences.ts";
 import * as tcpip from "../../vendor/tcpip/tcpip.mjs";
 import { HostScopeError, HostScopeRegistry } from "./vnet/internal/scope-registry.ts";
 import {
@@ -38,6 +39,7 @@ import {
   type AddrLearnEntry,
 } from "./vnet/internal/addr-learn.ts";
 import { readLocalStorage, writeLocalStorage } from "../platform/storage.ts";
+import { loadEnabledPref, persistEnabled } from "./vnet/internal/enabled-pref.ts";
 import { resolveVmLabel } from "./vnet/internal/vm-names.ts";
 import { adaptByteStream, type HostSocket } from "./vnet/internal/host-socket.ts";
 import * as services from "./vnet/internal/services.ts";
@@ -78,6 +80,7 @@ import {
   DNS_TYPE_AAAA,
 } from "./vnet/internal/wan/dns.ts";
 import { dbg } from "./vnet/internal/wan/debug.ts";
+import { withinTime } from "./vnet/internal/time-limit.ts";
 import { heldAddress, inOwnNetworks, linkLocalOf } from "./vnet/internal/own-side.ts";
 import type { Opener } from "./vnet/internal/reach.ts";
 import { attachYoreNetTun, type YoreNetTunHandle } from "./vnet/internal/yorenet-tun.ts";
@@ -191,11 +194,16 @@ export interface NetworkStack {
     open(opts?: { host?: string; port?: number }): Promise<UdpSocket>;
   };
   tcp: {
-    listen(opts: { host?: string; port: number }): Promise<AsyncIterable<TcpConnection>>;
+    listen(opts: {
+      host?: string;
+      port: number;
+    }): Promise<AsyncIterable<TcpConnection> & { close(): Promise<void> }>;
     connect(opts: {
       host: string;
       port: number;
       interface?: NetworkInterface;
+      /** Gives the attempt up, and what the stack holds for it. */
+      signal?: AbortSignal;
     }): Promise<TcpConnection>;
   };
   ping: {
@@ -245,14 +253,7 @@ interface PortRecord {
 
 export const TOPIC_VNET_STATE = "vnet:state";
 const GW_MAC = "52:54:00:cb:00:01";
-const STORE_KEY = "yore.vnet.config";
-// Persisted user preference for whether the stack should be up. Distinct from
-// the live `enabled` flag: a transient guest-boot auto-enable (persist:false)
-// must not overwrite the user's explicit choice. Restored at boot via restore().
-// Enabled by default: an unset key means "never explicitly toggled" and reads
-// as on, so a fresh profile gets the virtual network without a trip to the
-// TCP/IP control panel; an explicit "0" (the user turned it off) stays off.
-const ENABLED_KEY = "yore.vnet.enabled";
+const STORE_KEY = systemPreference("yore.vnet.config");
 
 let config: VnetConfig = loadConfig();
 let stack: NetworkStack | null = null;
@@ -381,18 +382,7 @@ function persist() {
     writeLocalStorage(STORE_KEY, JSON.stringify(config));
   } catch {}
 }
-export function loadEnabledPref() {
-  try {
-    return readLocalStorage(ENABLED_KEY) !== "0";
-  } catch {
-    return true;
-  }
-}
-function persistEnabled(val: boolean) {
-  try {
-    writeLocalStorage(ENABLED_KEY, val ? "1" : "0");
-  } catch {}
-}
+export { loadEnabledPref };
 function announce() {
   emit(TOPIC_VNET_STATE, getStatus());
 }
@@ -1546,39 +1536,56 @@ export async function hostConnect(
     scopeIndex === undefined && liveYoreIdentity && matches(IDENTITY_YORE, liveYoreIdentity, ip)
       ? "::1"
       : ip;
-  // tcpip.js leaves a host-originated connect to an unbound local port pending
-  // until our 15-second timeout. Refuse it before opening a half-open PCB:
-  // all host TCP listeners on this stack are registered through services. One
+  // Every host TCP listener on this stack is registered through services, so a
+  // port of this computer's nobody listens on is refused without asking. One
   // that does not answer this opener is refused the same way; the listener
   // checks for itself, whatever address led to it.
   if (isOwnAddress(connectIp) && !services.answersOnTcp(port, opener)) {
-    throw Object.assign(new Error(`vnet: connection refused at ${ip}:${String(port)}`), {
-      code: "ECONNREFUSED",
+    throw connectError("ECONNREFUSED", ip, port);
+  }
+  const connectOn = liveStack;
+  const attempt = (signal: AbortSignal) => {
+    const connecting = connectOn.tcp.connect({
+      host: connectIp,
+      port,
+      interface: scopedInterface,
+      signal,
     });
+    services.trackOpener(connectOn, opener, connecting);
+    return connecting;
+  };
+  try {
+    // One that is given up takes no place among the connections any more.
+    const connection = await withinTime(attempt, {
+      ms: HOST_CONNECT_MS,
+      late: () => connectError("ETIMEDOUT", ip, port),
+      discard: (made) => {
+        adaptByteStream(made).close();
+      },
+    });
+    return adaptByteStream(connection);
+  } catch (error) {
+    const { code } = error as { code?: string };
+    if (code === "ECONNREFUSED" || code === "ETIMEDOUT" || code === "ENOBUFS") {
+      throw connectError(code, ip, port);
+    }
+    throw error;
   }
-  const duplexP = liveStack.tcp.connect({ host: connectIp, port, interface: scopedInterface });
-  services.trackOpener(liveStack, opener, duplexP);
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const timedOut = await Promise.race([
-    duplexP.then((d) => ({ ok: true as const, d })),
-    new Promise<{ ok: false }>((resolve) => {
-      timer = setTimeout(() => {
-        resolve({ ok: false });
-      }, HOST_CONNECT_MS);
-    }),
-  ]);
-  if (timer) clearTimeout(timer);
-  if (!timedOut.ok) {
-    // Best-effort abort of the still-pending connect: one lwIP makes after all
-    // is closed at once, so that it takes no place among the connections.
-    duplexP
-      .then((d) => {
-        adaptByteStream(d).close();
-      })
-      .catch(() => {});
-    throw new Error(`vnet: connect to ${ip}:${String(port)} timed out`);
-  }
-  return adaptByteStream(timedOut.d);
+}
+
+/** Why a connection was not made. A shell or a program shows the message. */
+function connectError(
+  code: "ECONNREFUSED" | "ETIMEDOUT" | "ENOBUFS",
+  ip: string,
+  port: number,
+): Error {
+  const at = `${ip.includes(":") ? `[${ip}]` : ip}:${String(port)}`;
+  const message = {
+    ECONNREFUSED: `connection refused by ${at}`,
+    ETIMEDOUT: `${at} did not answer`,
+    ENOBUFS: "too many connections are open; close some and try again",
+  }[code];
+  return Object.assign(new Error(message), { code });
 }
 
 /** Opens a UDP socket from this computer to one host. `opener`: as hostConnect(). */

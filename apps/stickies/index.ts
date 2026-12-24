@@ -404,8 +404,10 @@ export function create() {
     entry.lastY = geom.y;
     entry.lastW = geom.w;
     entry.lastH = geom.h;
+    // The x and y of a file from elsewhere are its icon's place, not the note's.
+    const kept: Partial<typeof geom> = entry.external ? { w: geom.w, h: geom.h } : geom;
     retirement.own(
-      patchById(entry.id, geom).catch((e: unknown) => {
+      patchById(entry.id, kept).catch((e: unknown) => {
         console.error("[stickies] geom save failed:", e);
       }),
     );
@@ -567,12 +569,13 @@ export function create() {
     if (isQuitting()) return null;
     const finiteOr = (v: number | undefined, fallback: number) =>
       Number.isFinite(v) ? (v as number) : fallback;
-    const fallbackPlacement =
-      external && (!Number.isFinite(rec?.x) || !Number.isFinite(rec?.y))
-        ? pickPlacement(openStickyPositions())
-        : { x: snap(PLACEMENT_BASE_X), y: snap(PLACEMENT_BASE_Y) };
-    const initialX = finiteOr(rec?.x, fallbackPlacement.x);
-    const initialY = finiteOr(rec?.y, fallbackPlacement.y);
+    const placement = external
+      ? pickPlacement(openStickyPositions())
+      : {
+          x: finiteOr(rec?.x, snap(PLACEMENT_BASE_X)),
+          y: finiteOr(rec?.y, snap(PLACEMENT_BASE_Y)),
+        };
+    const { x: initialX, y: initialY } = placement;
     const initialW = finiteOr(rec?.w, DEFAULT_W);
     const initialH = finiteOr(rec?.h, DEFAULT_H);
     const pinned = rec?.pinned !== false;

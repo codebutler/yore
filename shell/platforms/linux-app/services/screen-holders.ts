@@ -1,0 +1,46 @@
+// Who keeps the screen on, asked of the desktop.
+import { sessionBusAddress } from "../../../../sdk/platform/native/linux/dbus/connection.ts";
+import {
+  DESKTOP_BUS,
+  DESKTOP_PATH,
+  screenHolders,
+} from "../../../../sdk/platform/native/linux/desktop-bus.ts";
+import { bindScreenHoldersHost } from "../../../../sdk/platform/screen-holders.ts";
+import { bindSeam } from "../../seams.ts";
+import type { SingleAppBinding } from "../../macos-app/runtime.ts";
+import { lazyBus } from "./bus.ts";
+
+const bindHolders: SingleAppBinding = () => {
+  const bus = lazyBus(sessionBusAddress);
+  const listeners = new Set<() => void>();
+  let heard = false;
+  const unbind = bindSeam("bindScreenHoldersHost", () =>
+    bindScreenHoldersHost({
+      read: async () => screenHolders(await bus.open()),
+      subscribe(changed) {
+        listeners.add(changed);
+        if (!heard) {
+          heard = true;
+          bus.open().then(
+            (made) =>
+              made.subscribe(
+                { path: DESKTOP_PATH, interface: DESKTOP_BUS, member: "ScreenHoldersChanged" },
+                () => {
+                  for (const listener of listeners) listener();
+                },
+              ),
+            () => {},
+          );
+        }
+        return () => {
+          listeners.delete(changed);
+        };
+      },
+    }),
+  );
+  return () => {
+    unbind();
+    bus.close();
+  };
+};
+export default bindHolders;

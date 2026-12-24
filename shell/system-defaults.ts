@@ -25,7 +25,7 @@ import {
   folder,
   listMounts,
 } from "../sdk/system/files.ts";
-import { getIdentity, getSharedPaths, setSharedPaths } from "../sdk/system/neighbors/identity.ts";
+import { addSharedPath, getIdentity, getSharedPaths } from "../sdk/system/neighbors/identity.ts";
 import { DEFAULT_SHARED } from "../sdk/system/neighbors/internal/protocol.ts";
 import { siteRoot, publicRoot } from "../sdk/system/web/config.ts";
 import { APPS, appPath } from "../sdk/system/apps.ts";
@@ -465,7 +465,7 @@ async function seedShared(versions: SeedVersions, repairLegacySharing: boolean, 
   if (repairLegacySharing) {
     try {
       const current = await getSharedPaths();
-      if (!current.includes(DEFAULT_SHARED)) await setSharedPaths([...current, DEFAULT_SHARED]);
+      if (!current.includes(DEFAULT_SHARED)) await addSharedPath(DEFAULT_SHARED);
     } catch (err) {
       console.warn("[system-defaults] sharedPaths ensure failed:", err);
     }

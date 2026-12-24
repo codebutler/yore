@@ -1,14 +1,21 @@
-// How a session ends: Log Off and Restart, which ask every program to close
-// first, and an end nobody can be asked about (the login manager's, a fault of
-// the desktop's), which still gives them a moment. Programs lose the display
-// with the desktop, so all of it is before the desktop itself starts to end.
+// How a session ends: Log Off, Restart, and turning the computer off, which
+// ask every program to close first, and an end nobody can be asked about (the
+// login manager's, a fault of the desktop's), which still gives them a moment.
+// Programs lose the display with the desktop, so all of it is before the
+// desktop itself starts to end.
 import { signal, type ReadSignal } from "../../../sdk/std/signal.ts";
 
-/** What the user ends the session for. */
-export type EndPurpose = "logoff" | "restart";
+/** What the user ends the session for: "restart" is the desktop alone,
+ *  "shutdown" and "reboot" the computer. */
+export type EndPurpose = "logoff" | "restart" | "shutdown" | "reboot";
 /** How the desktop ends: for the user, or on a fault of its own, after which
  *  it is started again. */
-export type DesktopEnd = EndPurpose | "fault";
+export type DesktopEnd = "logoff" | "restart" | "fault";
+
+export type ComputerPurpose = Extract<EndPurpose, "shutdown" | "reboot">;
+
+const isComputers = (purpose: EndPurpose): purpose is ComputerPurpose =>
+  purpose === "shutdown" || purpose === "reboot";
 
 /** A window that is open, and whose. */
 export interface OpenWindow {
@@ -38,6 +45,15 @@ export interface SessionEndOptions {
     programs: ReadSignal<readonly string[]>,
     calledOff: AbortSignal,
   ): Promise<boolean>;
+  /** Turning the computer off or starting it again, which other programs may
+   *  stand against (an update that is being installed). */
+  readonly computer: {
+    /** Asks the user about what stands against it: false to leave it, "despite"
+     *  to go on all the same, true when nothing does. */
+    cleared(purpose: ComputerPurpose, calledOff: AbortSignal): Promise<boolean | "despite">;
+    /** Begins it; the session is ended by then or soon after. */
+    turnOff(purpose: ComputerPurpose, despite: boolean): Promise<void>;
+  };
   /** Ends the desktop. */
   end(how: DesktopEnd): void;
   /** How long programs have before the user is asked about them. */
@@ -60,7 +76,12 @@ const LOOK_MS = 100;
 
 export function createSessionEnd(options: SessionEndOptions): SessionEnd {
   const { graceMs = GRACE_MS, lookMs = LOOK_MS } = options;
-  let asking: { readonly done: Promise<void>; readonly calledOff: AbortController } | null = null;
+  let asking: {
+    readonly purpose: EndPurpose;
+    readonly done: Promise<void>;
+    readonly calledOff: AbortController;
+  } | null = null;
+  let closing = false;
   let over: Promise<void> | null = null;
 
   const finish = (how: DesktopEnd) =>
@@ -76,6 +97,7 @@ export function createSessionEnd(options: SessionEndOptions): SessionEnd {
   /** Resolves true once every program closed, or the user goes on without
    *  those that did not. */
   const closeAll = async (purpose: EndPurpose, calledOff: AbortSignal): Promise<boolean> => {
+    closing = true;
     const quitting = new Set<number>();
     for (const { id, pid, own, child } of options.windows())
       if (own) quitting.add(pid);
@@ -115,26 +137,49 @@ export function createSessionEnd(options: SessionEndOptions): SessionEnd {
       return answer === true;
     } finally {
       closed.abort();
+      closing = false;
     }
   };
 
+  const leave = async (purpose: EndPurpose, calledOff: AbortSignal): Promise<DesktopEnd | null> => {
+    if (!isComputers(purpose)) return (await closeAll(purpose, calledOff)) ? purpose : null;
+    // Before anything closes: the user may rather wait for it.
+    const cleared = await options.computer.cleared(purpose, calledOff);
+    if (!cleared || calledOff.aborted || !(await closeAll(purpose, calledOff))) return null;
+    // While the desktop is there: the system may want a password, and what
+    // it refuses the user is told. It gives the session a moment to end.
+    await options.computer.turnOff(purpose, cleared === "despite");
+    return "logoff";
+  };
+
+  /** The last one said while another was still being called off. */
+  let wanted: EndPurpose | null = null;
+  const ask = (purpose: EndPurpose): Promise<void> => {
+    if (over) return over;
+    if (asking) {
+      if (asking.purpose === purpose && !asking.calledOff.signal.aborted) return asking.done;
+      // What the user says last is what they want.
+      asking.calledOff.abort();
+      wanted = purpose;
+      const again = () => (wanted === purpose ? ask(purpose) : undefined);
+      return asking.done.then(again, again);
+    }
+    const calledOff = new AbortController();
+    const done = leave(purpose, calledOff.signal)
+      .finally(() => {
+        asking = null;
+      })
+      .then((how) => over ?? (how ? finish(how) : undefined));
+    asking = { purpose, done, calledOff };
+    return done;
+  };
+
   return {
-    ask(purpose) {
-      if (over) return over;
-      if (asking) return asking.done;
-      const calledOff = new AbortController();
-      const done = closeAll(purpose, calledOff.signal)
-        .finally(() => {
-          asking = null;
-        })
-        .then((go) => over ?? (go ? finish(purpose) : undefined));
-      asking = { done, calledOff };
-      return done;
-    },
+    ask,
     now(how) {
       asking?.calledOff.abort();
       return finish(how);
     },
-    ending: () => asking !== null || over !== null,
+    ending: () => closing || over !== null,
   };
 }

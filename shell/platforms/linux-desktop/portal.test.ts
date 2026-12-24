@@ -241,6 +241,7 @@ test("files saved together never go to a name that is taken", async () => {
       look: () => ({ dark: false, accent: [0, 0, 0] }),
       onLook: () => () => {},
       stayAwake: () => () => {},
+      keepFromSleep: () => () => {},
     });
     const names = ["a.txt", ".profile", "link", "b.txt", "b.txt"];
     const files = new Variant(
@@ -266,6 +267,7 @@ test("files saved together never go to a name that is taken", async () => {
 test("a program that keeps the screen on does so until it closes its request", async () => {
   const { bus, call, served } = fakeBus();
   let held = 0;
+  const awake: string[] = [];
   await servePortal(bus, {
     pick: () => Promise.resolve(null),
     look: () => ({ dark: false, accent: [0, 0, 0] }),
@@ -274,9 +276,18 @@ test("a program that keeps the screen on does so until it closes its request", a
       held++;
       return () => void held--;
     },
+    keepFromSleep(app, why) {
+      awake.push(`${app}: ${why}`);
+      return () => void awake.pop();
+    },
   });
-  await call(DESKTOP, "Inhibit", ["/r/1", "app", "", 4, new Map()]);
-  expect(held).toBe(0);
+  await call(DESKTOP, "Inhibit", ["/r/0", "app", "", 3, new Map()]);
+  expect(served.has("/r/0")).toBe(false);
+  const reason = new Map([["reason", new Variant("s", "Copying")]]);
+  await call(DESKTOP, "Inhibit", ["/r/1", "app", "", 4, reason]);
+  expect([held, awake]).toEqual([0, ["app: Copying"]]);
+  await call("/r/1", "Close", []);
+  expect(awake).toEqual([]);
   await call(DESKTOP, "Inhibit", ["/r/2", "app", "", 8, new Map()]);
   expect(held).toBe(1);
   await call("/r/2", "Close", []);
@@ -295,6 +306,7 @@ test("a portal that ends lets the screen go off again", async () => {
       held++;
       return () => void held--;
     },
+    keepFromSleep: () => () => {},
   });
   for (const handle of ["/r/1", "/r/2"])
     await call(DESKTOP, "Inhibit", [handle, "app", "", 8, new Map()]);

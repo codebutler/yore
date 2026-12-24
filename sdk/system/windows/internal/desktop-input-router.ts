@@ -1,4 +1,6 @@
+import { pointerButtonBit } from "../../../platform/pointer-buttons.ts";
 import { contextMenuShielded, requestDesktopContextMenu } from "../../../platform/input.ts";
+import { desktopInputGrab } from "../../../platform/desktop-input-grab.ts";
 import { readLocalStorage } from "../../../platform/storage.ts";
 import type { Window } from "../../../gui/toolkit.ts";
 import type {
@@ -107,15 +109,11 @@ function validateKey(
     throw new Error("Desktop key modifiers must be boolean");
 }
 
-function buttonMask(button: number | undefined): number {
-  return button === 2 ? 2 : button === 1 ? 4 : 1;
-}
-
 function nextButtons(sample: DesktopPointerSample, previous: number): number {
   if (sample.buttons !== undefined) return sample.buttons;
   if (sample.type === "cancel") return 0;
-  if (sample.type === "down") return previous | buttonMask(sample.button);
-  if (sample.type === "up") return previous & ~buttonMask(sample.button);
+  if (sample.type === "down") return previous | pointerButtonBit(sample.button);
+  if (sample.type === "up") return previous & ~pointerButtonBit(sample.button);
   return previous;
 }
 
@@ -206,6 +204,15 @@ export class DesktopInputRouter {
       sample = { ...sample, suppressContextMenu: true };
     if (this.#isBlocked() || !admission.current()) return false;
     if (sample.type === "down" || sample.type === "up") pointerDebug("sample", sample);
+    // A pressed pointer goes on to the owner of its press, so a mode that
+    // starts in the middle of a drag never leaves it held.
+    const grab = this.#pointerRoutes.has(pointerId(sample)) ? null : desktopInputGrab();
+    if (grab) {
+      if (sample.type !== "cancel" && grab.pointer(sample) === "take") return false;
+      // The mode's own controls are above every dialog.
+      if (this.#native) return admission.current();
+      if (sample.background) sample = { ...sample, background: false };
+    }
     if (this.#native) {
       const target = this.#native.target();
       return this.#admitNativeTarget(target, sample.type === "down", admission, pointerId(sample));
@@ -257,6 +264,11 @@ export class DesktopInputRouter {
     this.#assertLive();
     validateWheel(sample);
     if (this.#isBlocked() || !admission.current()) return false;
+    const grab = desktopInputGrab();
+    if (grab) {
+      if (grab.wheel(sample) === "take") return false;
+      if (this.#native) return admission.current();
+    }
     if (this.#native)
       return this.#admitNativeTarget(this.#native.target(), false, admission, 1, "wheel");
     const hit = this.#hit(sample.x, sample.y, admission);

@@ -4,6 +4,8 @@
 
 use std::collections::BTreeMap;
 
+use smithay::input::keyboard::xkb;
+
 use super::wire::Say::{Number, Object};
 use super::*;
 use crate::linux::display::heard::{Heard, Repeating, Waiting, What};
@@ -228,7 +230,7 @@ impl Desk {
         for (key, down) in what {
             let keys = &self.server.state.keys;
             keys.moved(key, down, time as u32);
-            if keys.repeats(key) {
+            if !down || keys.repeats(key) {
                 self.repeating.moved(key, down, time);
             }
             let what = What::Key { key, down };
@@ -408,6 +410,32 @@ fn a_key_that_is_up_is_not_down_in_the_next_program() {
     assert_eq!(enter.number(2), 0, "no key is down");
     desk.run(1600, &[], &mut [&mut first, &mut second]);
     assert_eq!((first.typed.len(), second.typed.len()), (1, 0));
+}
+
+/// With another layout Caps Lock may be a key that repeats.
+#[test]
+fn a_key_is_let_go_once_when_the_layout_changes_under_it() {
+    const CAPS_LOCK: u32 = 58;
+    let backspace = Setup {
+        options: "caps:backspace".into(),
+        ..Default::default()
+    };
+    let context = xkb::Context::new(xkb::CONTEXT_NO_FLAGS);
+    let keymaps = [Setup::default(), backspace].map(|setup| setup.keymap(&context).unwrap());
+    for (before, after) in [(0, 1), (1, 0)] {
+        let mut desk = Desk::new();
+        let mut program = Typing::connect(&mut desk.server, 10);
+        desk.front(&mut program);
+        desk.server.state.keys.set_keymap(&keymaps[before]);
+        desk.hold(CAPS_LOCK, 100, 200);
+        desk.run(200, &[], &mut [&mut program]);
+        assert_eq!(program.down, [CAPS_LOCK]);
+        desk.server.state.keys.set_keymap(&keymaps[after]);
+        // It asserts itself that nothing is let go twice.
+        desk.run(3000, &[], &mut [&mut program]);
+        assert!(program.down.is_empty());
+        assert_eq!(program.typed, [CAPS_LOCK]);
+    }
 }
 
 #[test]

@@ -4,7 +4,8 @@
 
 export interface FileHost {
   pickLocalFile(accept: string, onFile: (file: File) => void): void;
-  downloadUrl(url: string, filename: string): void;
+  /** Absent where a program's files are the computer's own already. */
+  downloadUrl?(url: string, filename: string): void;
 }
 
 let current: FileHost | null = null;
@@ -29,8 +30,14 @@ export function pickLocalFile(accept: string, onFile: (file: File) => void): voi
 /** Folder grants use the same capability in the file manager and shell. */
 export { canPickHostDirectory } from "./host-directory.ts";
 
+/** Whether a file can be saved outside this desktop. Not where the desktop's
+ *  files are the computer's own: they are there already. */
+export function canDownload(): boolean {
+  return current?.downloadUrl !== undefined;
+}
+
 /** Save an already-readable URL under a suggested filename. */
 export function downloadUrl(url: string, filename: string): void {
-  if (!current) throw new Error("File download is unavailable on this host");
+  if (!current?.downloadUrl) throw new Error("File download is unavailable on this host");
   current.downloadUrl(url, filename);
 }

@@ -15,6 +15,7 @@ import {
   openingLines,
   pageSize,
   sprocketHoles,
+  THUMBNAIL_COLORS,
 } from "./thumbnail-layout.ts";
 
 export type WorkerThumbnailSource =
@@ -32,15 +33,6 @@ export interface ThumbnailWorkerRequest {
 
 type Context = OffscreenCanvasRenderingContext2D;
 
-// The paper and frame are the picture's own colours, not the theme's: a
-// page is white whichever mode the desktop is in.
-const FRAME = "rgba(128, 128, 128, 0.75)";
-const PAPER = "#ffffff";
-const INK = "rgba(0, 0, 0, 0.42)";
-const INK_HEADING = "rgba(0, 0, 0, 0.7)";
-const FILM = "#1a1a1a";
-const SPROCKET = "rgba(255, 255, 255, 0.85)";
-
 function canvas(width: number, height: number): { canvas: OffscreenCanvas; ctx: Context } {
   const surface = new OffscreenCanvas(width, height);
   const ctx = surface.getContext("2d");
@@ -49,7 +41,7 @@ function canvas(width: number, height: number): { canvas: OffscreenCanvas; ctx: 
 }
 
 function frame(ctx: Context, width: number, height: number): void {
-  ctx.strokeStyle = FRAME;
+  ctx.strokeStyle = THUMBNAIL_COLORS.frame;
   ctx.lineWidth = 1;
   ctx.strokeRect(0.5, 0.5, width - 1, height - 1);
 }
@@ -68,11 +60,11 @@ function picture(bitmap: ImageBitmap, size: number, edge: "frame" | "film" | nul
   ctx.drawImage(bitmap, 0, 0, width, height);
   if (edge === "film") {
     const band = Math.max(2, Math.round(height * 0.13));
-    ctx.fillStyle = FILM;
+    ctx.fillStyle = THUMBNAIL_COLORS.film;
     ctx.fillRect(0, 0, width, band);
     ctx.fillRect(0, height - band, width, band);
     const { xs, size: hole } = sprocketHoles(width, band);
-    ctx.fillStyle = SPROCKET;
+    ctx.fillStyle = THUMBNAIL_COLORS.sprocket;
     const inset = Math.round((band - hole) / 2);
     for (const x of xs) {
       ctx.fillRect(x, inset, hole, hole);
@@ -88,7 +80,7 @@ async function page(pixels: CanvasPixels, size: number): Promise<CanvasPixels> {
   try {
     const { width, height } = fitInside(bitmap.width, bitmap.height, size);
     const { ctx } = canvas(width, height);
-    ctx.fillStyle = PAPER;
+    ctx.fillStyle = THUMBNAIL_COLORS.paper;
     ctx.fillRect(0, 0, width, height);
     ctx.imageSmoothingQuality = "high";
     ctx.drawImage(bitmap, 0, 0, width, height);
@@ -102,10 +94,10 @@ async function page(pixels: CanvasPixels, size: number): Promise<CanvasPixels> {
 function text(lines: readonly string[], size: number): CanvasPixels {
   const { width, height } = pageSize(size);
   const { ctx } = canvas(width, height);
-  ctx.fillStyle = PAPER;
+  ctx.fillStyle = THUMBNAIL_COLORS.paper;
   ctx.fillRect(0, 0, width, height);
   for (const bar of greekBars(lines, width, height)) {
-    ctx.fillStyle = bar.heading ? INK_HEADING : INK;
+    ctx.fillStyle = bar.heading ? THUMBNAIL_COLORS.heading : THUMBNAIL_COLORS.ink;
     ctx.fillRect(bar.x, bar.y, bar.width, bar.height);
   }
   frame(ctx, width, height);

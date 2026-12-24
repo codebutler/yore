@@ -64,6 +64,7 @@ import {
   type WorkerMessage,
   type WorkerScreensaverState,
 } from "../../../../gui/internal/app-worker-protocol.ts";
+import { registerWidgetSource } from "../../../../gui/internal/widget-path.ts";
 import { createShadowNode, ShadowTree } from "../../../../gui/internal/shadow-tree.ts";
 import { windowFrameNode } from "../../../../gui/internal/window-frame/frame-node.ts";
 import {
@@ -768,6 +769,28 @@ export function spawnAppWorker(
         } else pending.set(id, { resolve: resolve as (value: unknown) => void, reject });
       });
     });
+
+  // Main holds stand-ins for this app's widgets, so what a widget is called
+  // is asked of the worker (`widget-path.ts`).
+  const forgetWidgetSource = registerWidgetSource((id) => {
+    for (const [windowId, shadow] of shadows) {
+      const workerId = shadow.workerIdForMain(id);
+      if (workerId === undefined) continue;
+      return new Promise((resolve, reject) => {
+        if (!worker) {
+          resolve(null);
+          return;
+        }
+        post({ kind: "describe-widget", window: windowId, id: workerId }, (sequence) => {
+          pending.set(sequence, {
+            resolve: resolve as (value: unknown) => void,
+            reject,
+          });
+        });
+      });
+    }
+    return null;
+  });
 
   let nextRpcAbortId = 0;
   const wrenServiceRpc = <T>(method: string, args: readonly unknown[] = []): Promise<T> => {
@@ -1928,6 +1951,7 @@ export function spawnAppWorker(
     serviceHandlers.dispose();
     orderedMessages.clear();
     stopProbe();
+    forgetWidgetSource();
     for (const waiting of pending.values()) waiting.reject(error);
     pending.clear();
     for (const waiting of pendingDocCallbacks.values()) waiting.reject(error);
@@ -2084,6 +2108,7 @@ export function spawnAppWorker(
       orderedMessages.clear();
       stats.alive = false;
       stopProbe();
+      forgetWidgetSource();
       death = new Error(`${app}'s worker was terminated`);
       for (const waiting of pending.values()) waiting.reject(death);
       pending.clear();

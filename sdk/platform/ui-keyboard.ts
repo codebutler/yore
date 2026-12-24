@@ -26,6 +26,7 @@ interface Registration {
   readonly name: string;
   readonly factory: KeySequenceRouteFactory;
   readonly lane: RegistrationLane;
+  readonly exclusive: boolean;
   active: boolean;
   /** What it does with a key's text (`admitsText`). */
   readonly text: { readonly everyKey: boolean; readonly kept: boolean; readonly focus: boolean };
@@ -98,6 +99,7 @@ export class UiKeyboard {
     global: [],
     semantic: [],
     transient: [],
+    first: [],
   };
   readonly #routes = new Map<string, KeySequence>();
   readonly #sequences = new Set<KeySequence>();
@@ -169,8 +171,12 @@ export class UiKeyboard {
    * program of its own in it), so a key it took still types.
    */
   admitsText(sendsBoth = false, source: "local" | "remote" = "local"): boolean {
-    for (const handlers of Object.values(this.#handlers))
-      if (handlers.some((registration) => registration.text.everyKey)) return false;
+    // An exclusive mode shuts out what is open under it, and with it its hold on text.
+    const { first, semantic, transient, global } = this.#handlers;
+    const asked = first.some((registration) => registration.exclusive)
+      ? [...first, ...semantic]
+      : [...first, ...transient, ...semantic, ...global];
+    if (asked.some((registration) => registration.text.everyKey)) return false;
     const taken = this.#taken.get(source);
     return !taken || taken.by.kept || (sendsBoth && taken.by.focus);
   }
@@ -245,11 +251,14 @@ export class UiKeyboard {
   ): () => void {
     if (this.#disposed) throw new Error("UI keyboard is disposed");
     if (!lane.active) throw new Error("Keyboard registration lane is retired");
+    if (options.exclusive && options.tier !== "first")
+      throw new Error('Only a "first" keyboard handler can be exclusive');
     const handlers = this.#handlers[options.tier ?? "transient"];
     const entry: Registration = {
       name,
       factory,
       lane,
+      exclusive: options.exclusive ?? false,
       active: true,
       text: {
         everyKey: options.keys === "all",
@@ -315,13 +324,24 @@ export class UiKeyboard {
       if (!this.#current(sequence)) return ignored();
     }
 
-    const snapshot = Object.freeze(
+    const inTier = (tier: KeyboardTier) =>
       lanes.flatMap((lane) =>
-        (["transient", "semantic", "global"] as const).flatMap((tier) =>
+        [...this.#handlers[tier]].reverse().filter((registration) => registration.lane === lane),
+      );
+    const first = inTier("first");
+    const below = first.some((registration) => registration.exclusive)
+      ? (["semantic"] as const)
+      : (["transient", "semantic", "global"] as const);
+    // `first` comes before every lane: a local lane (an engine's own keys) is
+    // asked before the desktop's otherwise.
+    const snapshot = Object.freeze([
+      ...first,
+      ...lanes.flatMap((lane) =>
+        below.flatMap((tier) =>
           [...this.#handlers[tier]].reverse().filter((registration) => registration.lane === lane),
         ),
       ),
-    );
+    ]);
     const state = this.#sample(event, sequence.context);
     try {
       for (const registration of snapshot) {

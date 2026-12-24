@@ -215,8 +215,14 @@ export function create() {
   // loadAppModule("terminal") — never a cross-app import.
   function openWith({
     shell,
+    peer,
     command,
-  }: { shell?: string; command?: { title: string; run: CommandRunner } } = {}): Promise<unknown> {
+  }: {
+    shell?: string;
+    /** Whose shell "remote" opens: the key of a computer on YoreNet. */
+    peer?: string;
+    command?: { title: string; run: CommandRunner };
+  } = {}): Promise<unknown> {
     return makeTerminalWindow(
       shell,
       undefined,
@@ -225,7 +231,7 @@ export function create() {
             title: command.title,
             session: () => promiseFrom(() => createCommandSession(command.run)),
           }
-        : { shell },
+        : { shell, ...(peer === undefined ? {} : { peer }) },
     );
   }
 

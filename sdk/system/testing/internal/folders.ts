@@ -6,13 +6,15 @@
 import { bindFileSystem, type FileSystemHost } from "../../files/internal/files-binding.ts";
 import { vfsAppDataFolder, vfsAppDataRoot, vfsFolder } from "../../files/internal/vfs-folders.ts";
 
-/** Bind a folders-only filesystem; returns its release. */
-export function bindVfsFolders(): () => void {
+/** Bind a folders-only filesystem; returns its release. `more`: what else of
+ *  one the test needs. */
+export function bindVfsFolders(more: Partial<FileSystemHost> = {}): () => void {
   const host = {
     folder: vfsFolder,
     appDataFolder: vfsAppDataFolder,
     appDataRoot: vfsAppDataRoot,
     invalidate() {},
+    ...more,
   } as unknown as FileSystemHost;
   return bindFileSystem(host);
 }

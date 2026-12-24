@@ -9,10 +9,8 @@ import { expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
-import {
-  availableDiskBytes,
-  nativeDiskCapacity,
-} from "../../../../scripts/native/disk-capacity.ts";
+import { nativeDiskCapacity } from "../../../../scripts/native/disk-capacity.ts";
+import { availableDiskBytes } from "../../../platform/native/real-files.ts";
 
 import { followById } from "../follow.ts";
 import { createNativeSqliteUserFs } from "./backends/native-sqlite-user-fs.ts";
@@ -567,7 +565,7 @@ test("public exports use the explicitly bound original browser instance", async 
     }).toEqual({ frozen: true, hasInit: false, hasDispose: false, statIdentity: true });
     expect(browser.listMounts()).toEqual([
       { path: "/Home", backend: "userFS", writable: "yes" },
-      { path: "/Neighbors", backend: "netFS", writable: "partial" },
+      { path: "/Neighbors", backend: "neighbors", writable: "partial" },
     ]);
     const events: unknown[] = [];
     const unsubscribe = browser.watch("/Home", (event) => events.push(event));

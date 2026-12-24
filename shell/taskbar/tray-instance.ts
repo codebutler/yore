@@ -168,10 +168,13 @@ export function createTrayInstance({
     source: ReadSignal<string | null | undefined>,
     pixels: ReadSignal<CanvasPixels | null | undefined>,
     mask: ReadSignal<string | null | undefined>,
+    text: ReadSignal<string | null | undefined>,
     size: number,
   ): Box {
     const slot = new Box().inlineFlex().items("center").justify("center").w(size).h(size);
     const content = bindWidget(() => {
+      const letters = text.get();
+      if (letters) return new Text(letters).style("inline").size(14).lineHeight(size).nowrap();
       const shape = mask.get();
       if (shape) return new Box().w(size).h(size).mask(shape);
       const image = pixels.get();
@@ -203,6 +206,7 @@ export function createTrayInstance({
       computed(() => icon.spec.get().icon),
       computed(() => icon.spec.get().pixels),
       computed(() => icon.spec.get().mask),
+      computed(() => icon.spec.get().text),
       sizing.glyphSize,
     )
       .motion(["opacity"], 120, "ease-out")

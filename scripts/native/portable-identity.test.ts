@@ -127,3 +127,33 @@ test("a stored null identity is invalid data, not an absent key", async () => {
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test("another identity takes over, and the one before is kept to be again", async () => {
+  const root = await mkdtemp(join(tmpdir(), "portable-identity-replace-"));
+  const owner = createPortableIdentity({
+    path: join(root, "identity.sqlite3"),
+    host: bunSqliteFileHost,
+  });
+  try {
+    const ours = { ...fixture(), prefs: { allowed: "here" } };
+    const theirs = {
+      nostrPrivKey: new Uint8Array(32).fill(5),
+      nostrPubkey: "cd".repeat(32),
+      screenName: "Other",
+      prefs: { allowed: "everything" },
+    };
+    await owner.setIdentity(ours);
+    await owner.replaceIdentity(theirs);
+    // What programs were allowed is this computer's.
+    expect(await owner.getIdentity()).toEqual({ ...theirs, prefs: { allowed: "here" } });
+    expect((await owner.earlierIdentities()).map((one) => one.nostrPubkey)).toEqual([
+      ours.nostrPubkey,
+    ]);
+    await owner.replaceIdentity(ours);
+    expect((await owner.getIdentity())?.nostrPubkey).toBe(ours.nostrPubkey);
+    expect((await owner.earlierIdentities()).map((one) => one.screenName)).toEqual(["Other"]);
+  } finally {
+    await owner.disposeAsync();
+    await rm(root, { recursive: true, force: true });
+  }
+});

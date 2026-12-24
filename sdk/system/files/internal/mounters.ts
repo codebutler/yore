@@ -21,6 +21,7 @@
 //   eject(path)            eject if this type owns `path` → boolean
 
 import { driveHost } from "../../../platform/drives.ts";
+import { fileServersHost } from "../../../platform/file-servers.ts";
 import { canPickHostDirectory } from "../../../platform/files.ts";
 
 // A VFS file record — only the fields the mounters below read (matches
@@ -127,6 +128,21 @@ const MOUNTERS: Mounter[] = [
         writable: v.readOnly ? ("no" as const) : ("yes" as const),
         removable: true,
       }));
+    },
+  },
+  {
+    // A folder of a file server. A name or a password it asks for is Filer's
+    // to ask the user.
+    type: "server",
+    argForm: "smb://<server>/<folder>",
+    summary: "mount a folder of a file server",
+    available: () => fileServersHost() !== null,
+    eject: async (path: string) => {
+      const servers = fileServersHost();
+      const server = servers?.read().find((each) => each.path === path);
+      if (!server) return false;
+      await servers?.disconnect(server.id);
+      return true;
     },
   },
   {

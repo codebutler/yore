@@ -4,7 +4,7 @@ import type {
   NativeAudioDecoder,
 } from "./decoder-protocol.ts";
 import { openAudioDecoder as openWithAudioToolbox } from "./decoder.ts";
-import { openAudioDecoder as openWithFFmpeg } from "./decoder-linux.ts";
+import { openAudioDecoder as openWithFFmpeg, openAudioFileDecoder } from "./decoder-linux.ts";
 
 const openAudioDecoder = process.platform === "linux" ? openWithFFmpeg : openWithAudioToolbox;
 const scope = self as unknown as {
@@ -18,7 +18,10 @@ scope.onmessage = ({ data }) => {
     let transfer: Transferable[] = [];
     if (data.operation === "open") {
       if (decoder) throw new Error("Audio decoder already open");
-      decoder = openAudioDecoder(new Uint8Array(data.bytes));
+      decoder =
+        "file" in data
+          ? openAudioFileDecoder(data.file)
+          : openAudioDecoder(new Uint8Array(data.bytes));
       result = {
         sampleRate: decoder.sampleRate,
         channels: decoder.channels,

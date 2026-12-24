@@ -58,6 +58,7 @@ import {
   noteNativePump,
 } from "../../../platform/native/window-host/frame-profile.ts";
 import { coalesceNativeWheels } from "../../../platform/native/native-input-dispatch.ts";
+import { hearNativeGamepad } from "../../../platform/native/gamepads.ts";
 import { closeWindow, minimizeWindow, restoreWindow } from "../../windows.ts";
 import { windowAnimationState } from "./window-state.ts";
 import { frameDue } from "./frame-due.ts";
@@ -992,6 +993,7 @@ export function createNativeWindowHost(
         trace(win, "os minimized");
         if (record.minimized) return;
         record.minimized = true;
+        render.releasePointer(win);
         if (!windowSystem(win).frameState().minimized) policy.minimize(win);
         return;
       case 31:
@@ -1015,10 +1017,18 @@ export function createNativeWindowHost(
           windowSystem(win).applyFrameState({ maximized: true });
         return;
       case 32:
+        windowSystem(win).outOfSight(false);
         render.exposed(win);
         return;
       case 40:
+        windowSystem(win).outOfSight(false);
         render.awaited(win);
+        return;
+      case 41:
+        // Minimized by the desktop, or on another virtual one: a Wayland
+        // window is told only that nobody can see it.
+        trace(win, "os out of sight");
+        windowSystem(win).outOfSight(true);
         return;
       case 33:
       case 34:
@@ -1092,8 +1102,10 @@ export function createNativeWindowHost(
     if (state.minimized !== record.minimized) {
       record.minimized = state.minimized;
       trace(win, state.minimized ? "ask minimize" : "ask restore");
-      if (state.minimized) os.minimize();
-      else os.restore();
+      if (state.minimized) {
+        render.releasePointer(win);
+        os.minimize();
+      } else os.restore();
     } else if (!state.minimized && state.maximized !== record.maximized) {
       record.maximized = state.maximized;
       trace(win, state.maximized ? "ask maximize" : "ask unmaximize");
@@ -1195,7 +1207,10 @@ export function createNativeWindowHost(
     if (shown !== record.shown) {
       record.shown = shown;
       if (shown) os.show();
-      else if (!state.minimized) os.hide();
+      else {
+        render.releasePointer(win);
+        if (!state.minimized) os.hide();
+      }
     }
     // Yore activated the window (a new window, a close that activates the
     // one behind): it becomes the key window. Only on the change, and only the
@@ -1380,6 +1395,7 @@ export function createNativeWindowHost(
   /** An app-wide event: a quit, a terminate request to answer, something
    *  to open, a menu bar item chosen. */
   function appEvent(event: NativeSkiaAppEvent, closing: boolean, quitting: boolean) {
+    if (hearNativeGamepad(event.values)) return;
     switch (event.values[0]) {
       case 1:
         // The quit that follows the last window's close request is that

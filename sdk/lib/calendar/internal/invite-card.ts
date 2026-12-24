@@ -143,7 +143,8 @@ export function renderInviteCard(envUnknown: unknown): Widget {
   }
   if (invite.meeting) appendRow(card, "Meet in", new Text("Buzz room").style("inline"));
 
-  const orgName = shownName(invite.organizer?.name) || shownName(env?.fromName) || "(unknown)";
+  // The name the user knows the sender by, not the letter's own word.
+  const orgName = shownName(env?.fromName) || "(unknown)";
   const orgPub = invite.organizer?.pubkey || env?.from || "";
   appendRow(
     card,
@@ -213,7 +214,7 @@ export function renderInviteCard(envUnknown: unknown): Widget {
     status.text(kind === "accepted" ? "Accepting…" : "Declining…");
     try {
       const me = await publicIdentity();
-      await respondToInvite(invite, kind, me, env?.from || "");
+      await respondToInvite(invite, kind, me, env?.from || "", env?.fromName);
       status.text(
         kind === "accepted"
           ? getEvent(invite.eventId)

@@ -1262,6 +1262,18 @@ export function createTreeUserFsStorage(options: TreeUserFsOptions): TreeUserFsS
         check();
         return versionsOf(recordId);
       },
+      async versionSizes() {
+        check();
+        const rows = new Map<number, Pick<LedgerVersion, "vid" | "recordId" | "size" | "label">>();
+        for (const row of await read((t) => t.getAll("versions"))) rows.set(row.vid, row);
+        for (const vid of versionDeletes) rows.delete(vid);
+        for (const [vid, row] of versionPuts) rows.set(vid, row);
+        return [...rows.values()].map(({ vid, recordId, size, label }) => ({
+          recordId,
+          named: !!label,
+          parts: [{ hash: `version ${String(vid)}`, bytes: size }],
+        }));
+      },
       putRecord(record) {
         guardWrite();
         puts.set(record.id, record);

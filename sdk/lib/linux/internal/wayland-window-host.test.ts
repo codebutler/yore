@@ -6,10 +6,15 @@ import {
 } from "../../../platform/clipboard.ts";
 import { copyImage } from "../../../system/clipboard.ts";
 import { lastCopiedData, rememberCopied } from "../../../system/clipboard/internal/clipboard.ts";
-import { Canvas } from "../../../gui/toolkit.ts";
+import { Canvas, Window } from "../../../gui/toolkit.ts";
+import { RecordingRenderer } from "../../../gui/widget-kernel.ts";
+import { widgetKernel } from "../../../gui/internal/widget-kernel-access.ts";
+import { windowSystem } from "../../../gui/internal/widgets/window.ts";
 import {
+  onRolledUpChange,
   readHostWaylandClipboard,
   surfaceFor,
+  windowPresented,
   writeHostWaylandClipboard,
 } from "./wayland-window-host.ts";
 
@@ -99,4 +104,21 @@ test("a held picture has its own size at its corner, and then fills the window a
   expect(canvas.state.layout.left).toBeUndefined();
   surface.hold(null);
   expect(JSON.stringify(canvas.state.layout)).toBe(filling);
+});
+
+test("a window's program hears that it is rolled up and down without a press on its titlebar", () => {
+  const win = new Window({ frame: { name: "guest" } });
+  const mounted = widgetKernel(win).mount(new RecordingRenderer(), "desktop");
+  windowSystem(win).reveal(false);
+  const heard: boolean[] = [];
+  const stop = onRolledUpChange(win, () => heard.push(windowPresented(win)));
+  expect(heard).toEqual([]);
+  windowSystem(win).toggleCollapse();
+  windowSystem(win).applyFrameState({ active: true });
+  windowSystem(win).toggleCollapse();
+  expect(heard).toEqual([false, true]);
+  stop();
+  windowSystem(win).toggleCollapse();
+  expect(heard).toHaveLength(2);
+  mounted.dispose();
 });

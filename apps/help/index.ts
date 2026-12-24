@@ -1,7 +1,7 @@
 // Help — documentation/help center (sdk/gui toolkit). Lifecycle-only.
 // `show({ app })` / `show({ topic })` / `show({ wrenClass })` deep-links into
-// a specific page so other apps can hand off to the right help page via
-// loadAppModule("help"). A Wren class is asked for by NAME (`Files`, `Calc`,
+// a specific page so other apps can hand off to the right help page with the
+// `open` verb (scripting.ts). A Wren class is asked for by NAME (`Files`, `Calc`,
 // `Form`); Help decides which page documents it, so the caller never
 // spells a Help topic.
 

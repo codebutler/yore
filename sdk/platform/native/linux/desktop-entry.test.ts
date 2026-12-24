@@ -110,3 +110,15 @@ test("a written entry reads back as what was written", () => {
     ["/usr/bin/yore-calc", "with space", "50%", "file:///f"],
   ]);
 });
+
+test("a Flatpak's files are given between the marks it forwards files by", () => {
+  const entry = parsed(
+    "[Desktop Entry]\nType=Application\nName=Editor\nExec=/usr/bin/flatpak run --branch=stable --command=editor --file-forwarding org.example.Editor @@u %U @@\n",
+  );
+  const run = ["/usr/bin/flatpak", "run", "--branch=stable", "--command=editor"];
+  const rest = ["--file-forwarding", "org.example.Editor", "@@u"];
+  expect(launchCommands(entry)).toEqual([[...run, ...rest, "@@"]]);
+  expect(launchCommands(entry, { files: ["/a b"] })).toEqual([
+    [...run, ...rest, "file:///a%20b", "@@"],
+  ]);
+});

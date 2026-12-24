@@ -1100,6 +1100,15 @@ export type MainMessage =
       readonly method: string;
       readonly args: readonly unknown[];
     }
+  /** What a widget is, in the app's own words (`widget-path.ts`): main's
+   *  stand-in for it knows its kind and state, never its class. Answered by a
+   *  `reply` with `WidgetStep[]`, or null when the widget is gone. */
+  | {
+      readonly seq: number;
+      readonly kind: "describe-widget";
+      readonly window: WindowRef;
+      readonly id: WidgetId;
+    }
   /** Abort a previously forwarded `AbortSignal` on an in-flight RPC. */
   | {
       readonly seq: number;

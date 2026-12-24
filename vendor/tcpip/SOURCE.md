@@ -1,6 +1,6 @@
 # Vendored tcpip, @tcpip/dhcp, @tcpip/dns, @tcpip/v86 — provenance
 
-Vendored by `vendor/build.sh` on 2026-12-21T22:57:30.958Z.
+Vendored by `vendor/build.sh` on 2026-12-24T11:14:06.391Z.
 
 **Do not hand-edit `tcpip.mjs` — re-run `vendor/build.sh`.**
 

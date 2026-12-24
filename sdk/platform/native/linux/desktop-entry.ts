@@ -26,6 +26,8 @@ export interface DesktopEntry {
   readonly startupWmClass?: string;
   readonly onlyShowIn: readonly string[];
   readonly notShowIn: readonly string[];
+  /** What a session calls itself (`XDG_CURRENT_DESKTOP`). */
+  readonly desktopNames?: readonly string[];
   /** Keys of the entry group the specification leaves to others (`X-…`). */
   readonly extra: Readonly<Record<string, string>>;
 }
@@ -168,6 +170,7 @@ export function parseDesktopEntry(id: string, text: string, locale = ""): Deskto
     mimeTypes: list(keys.get("MimeType")),
     onlyShowIn: list(keys.get("OnlyShowIn")),
     notShowIn: list(keys.get("NotShowIn")),
+    ...(keys.has("DesktopNames") ? { desktopNames: list(keys.get("DesktopNames")) } : {}),
     extra: Object.fromEntries(
       [...keys]
         .filter(([key]) => key.startsWith("X-"))

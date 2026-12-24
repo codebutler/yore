@@ -1,6 +1,7 @@
 // sdk/system/nostr/internal/relays.ts — bootstrap relay + Blossom defaults (standard Nostr,
 // not a pc-specific pool). Users' kind 10002 / 10063 override when known.
 
+import { systemPreference } from "../../../platform/system-preferences.ts";
 import { readLocalStorage, writeLocalStorage } from "../../../platform/storage.ts";
 
 /** Public relays NDK connects to until NIP-65 outbox takes over. */
@@ -17,7 +18,7 @@ export const DEFAULT_BLOSSOM_SERVERS: readonly string[] = [
   "https://blossom.primal.net",
 ];
 
-const RELAY_PREF_KEY = "yore.nostr.relays";
+const RELAY_PREF_KEY = systemPreference("yore.nostr.relays");
 
 /** The relays the user's account reads and publishes through (Chirp also publishes them as a kind-10002 list). */
 export function userRelays(): string[] {

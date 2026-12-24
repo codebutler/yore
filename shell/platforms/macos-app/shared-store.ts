@@ -10,11 +10,12 @@
 // commit by polling `PRAGMA data_version` (it changes only for commits made
 // through other connections), so an accent changed in one app repaints the
 // others within a second.
-import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { createPortableIdentity } from "../../../scripts/native/portable-identity.ts";
 import { createSqliteRecordStore } from "../../../scripts/native/record-store-core.ts";
+import { privateFolder } from "../../../sdk/platform/native/private-folder.ts";
 import { createNativeStoragePolicy } from "../../../sdk/platform/native/storage.ts";
+import { isSystemPreference } from "../../../sdk/platform/system-preferences.ts";
 import type {
   KeyValueStorage,
   StorageChange,
@@ -28,67 +29,6 @@ import type { IdentityPersistence } from "../../../sdk/system/identity/internal/
 
 const BUSY_TIMEOUT_MS = 5000;
 const WATCH_INTERVAL_MS = 500;
-
-/** The Settings values every app shares (the rest of an app's storage is its
- *  own): the storage keys of the services the Settings panels and the
- *  Appearance/Sound settings write. Debug flags, window positions and app
- *  settings stay per app. A new system setting's key is added here. */
-export const SYSTEM_PREFERENCE_KEYS: ReadonlySet<string> = new Set([
-  // Appearance
-  "yore.accent",
-  "yore.colorScheme",
-  "yore.textCaretStyle",
-  "yore.anim.scale",
-  "yore.desktop.picture",
-  "yore.desktop.snap",
-  "yore.fx.open",
-  "yore.fx.close",
-  "yore.fx.wobbly",
-  "yore.fx.genie",
-  "yore.fx.uiSounds",
-  "yore.fx.cyber",
-  "yore.fx.cyberSounds",
-  "yore.fx.burn",
-  // The screen saver
-  "yore.saver",
-  // Monitors (where the desktop drives them)
-  "yore.monitors.connected",
-  "yore.monitors.chosen",
-  // Fonts
-  "yore.monospaceFont",
-  "yore.monospaceFontSize",
-  "yore.codeFont",
-  "yore.codeFontSize",
-  // Sound
-  "yore-volume",
-  "yore-muted",
-  // Speech
-  "yore.tts.engine",
-  "yore.tts.rate",
-  "yore.tts.alerts",
-  // Screen saver
-  "yore.saver",
-  // YoreNet, Nostr and the virtual network
-  "yore.yorenet.autoConnect",
-  "yore.yorenet.turnServer",
-  "yore.nostr.relays",
-  "yore.nostr.blossomServers",
-  "yore.vnet.config",
-  "yore.vnet.enabled",
-  "yore.vnet.reach",
-  "yore.vnet.wan",
-  "yore.vnet.uplinkOffered",
-  // Sharing
-  "yore.netweb.serving",
-  "yore.shellServer.serving",
-  "yore.remoteDesktop.serving",
-  // Scripts and apps written on this computer, which start with no question
-  "yore.scripts.written",
-]);
-
-export function isSystemPreference(key: string): boolean {
-  return SYSTEM_PREFERENCE_KEYS.has(key);
-}
 
 export interface SharedYoreStore {
   /** The system preferences. */
@@ -136,8 +76,8 @@ export function openSharedYoreStore(
   /** Where the settings are, on a host that keeps them apart from data. */
   settings: string = root,
 ): SharedYoreStore {
-  mkdirSync(root, { recursive: true });
-  mkdirSync(settings, { recursive: true });
+  privateFolder(root);
+  privateFolder(settings);
   const settingsDatabases: SqliteDatabase[] = [];
   const records = createSqliteRecordStore<string>({
     path: join(settings, "settings.sqlite3"),
@@ -248,6 +188,29 @@ function commitWatch(database: SqliteDatabase, name: string) {
     dispose() {
       listeners.clear();
       stop();
+    },
+  };
+}
+
+/** The shared settings as a process's whole storage; what another process sets
+ *  is heard as an outside change of every key. */
+export function followOtherProcesses(
+  store: Pick<SharedYoreStore, "preferences" | "watch">,
+): StorageHost {
+  const { local, session } = store.preferences;
+  return {
+    local,
+    session,
+    onLocalChange(listener) {
+      const stops = [
+        store.preferences.onLocalChange(listener),
+        store.watch(() => {
+          listener({ key: null, origin: "external" });
+        }),
+      ];
+      return () => {
+        for (const stop of stops) stop();
+      };
     },
   };
 }

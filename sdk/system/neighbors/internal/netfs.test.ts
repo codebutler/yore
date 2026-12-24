@@ -662,7 +662,7 @@ describe("netFS writes", () => {
 
 describe("netFS ids", () => {
   test("owns netfs: ids only", () => {
-    expect(netFS.name).toBe("netFS");
+    expect(netFS.name).toBe("neighbors");
     expect(netFS.ownsId("netfs:")).toBe(true);
     expect(netFS.ownsId(`netfs:${BOB}:/x`)).toBe(true);
     expect(netFS.ownsId("listing:/Apps")).toBe(false);

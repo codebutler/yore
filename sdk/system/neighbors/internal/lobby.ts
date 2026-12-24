@@ -20,6 +20,7 @@ import {
 import { installPresenceProtocol } from "../../presence/internal/protocol.ts";
 import { getIdentity, type NetFsIdentity } from "../identity.ts";
 import { signHello, verifyHello } from "./hello.ts";
+import { chooseComputers } from "./one-of-a-key.ts";
 import { ComputerNames, unprovenName } from "./peer-names.ts";
 import { emit as busEmit } from "../../bus.ts";
 import {
@@ -87,6 +88,8 @@ let _identity: NetFsIdentity | null = null;
 const names = new ComputerNames();
 // By peer id. What is asked of it goes through proven().
 const heard = new Map<string, Heard>();
+/** Which computer a key's was the last time (`getRoster`). */
+const chosenPeers = new Map<string, string>();
 const peerLeaveListeners = new Set<(peerId: string) => void>();
 
 export function onPeerLeave(fn: (peerId: string) => void) {
@@ -108,8 +111,16 @@ function proven(): Heard[] {
   return keys ? [...heard.values()].filter((rec) => keys.get(rec.peerId) === rec.pubkey) : [];
 }
 
+/** The computer of each key. A key may be on several at once: a person who
+ *  brought their profile to another computer, or a page that was opened again
+ *  before the old one was gone. All that is asked of a key (its files, its
+ *  address) goes to one of them, and goes on to it: were it the one heard last,
+ *  each heartbeat would turn a neighbor's open folder into another computer's. */
 export function getRoster(): RosterEntry[] {
-  return proven();
+  const chosen = chooseComputers(proven(), chosenPeers);
+  chosenPeers.clear();
+  for (const rec of chosen) chosenPeers.set(rec.pubkey, rec.peerId);
+  return chosen;
 }
 
 /** The key that the other end of `peerId`'s connection has proven to hold, or
@@ -184,26 +195,9 @@ export function findByPeerId(peerId: string): RosterEntry | null {
   return rec && proof?.keyOf(peerId) === rec.pubkey ? rec : null;
 }
 
-/** The peer id of a key's computer; of several, the one heard last. */
+/** The peer id of a key's computer (`getRoster`). */
 export function findPeerByPubkey(pubkey: string): string | null {
-  return newest(proven(), pubkey)?.peerId ?? null;
-}
-
-function newest(entries: Iterable<Heard>, pubkey: string): Heard | null {
-  let found: Heard | null = null;
-  for (const rec of entries)
-    if (rec.pubkey === pubkey && (!found || rec.ts >= found.ts)) found = rec;
-  return found;
-}
-
-/** One computer for each key, for what looks at every packet. */
-export function getReachable(): RosterEntry[] {
-  const byKey = new Map<string, Heard>();
-  for (const rec of proven()) {
-    const other = byKey.get(rec.pubkey);
-    if (!other || rec.ts >= other.ts) byKey.set(rec.pubkey, rec);
-  }
-  return [...byKey.values()];
+  return getRoster().find((rec) => rec.pubkey === pubkey)?.peerId ?? null;
 }
 
 export function getActions() {
@@ -315,6 +309,7 @@ export function stop() {
   actions = null;
   _identity = null;
   heard.clear();
+  chosenPeers.clear();
   peerEpochs.clear();
   seen.clear();
   warnedSkew.clear();

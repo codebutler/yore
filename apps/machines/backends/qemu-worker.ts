@@ -38,7 +38,7 @@
 
 "use strict";
 
-import { createSynchronousBlobReader as createQemuDiskReader } from "../../../sdk/lib/emulator/worker-env.ts";
+import { createBlobSpanReader, type BlobSpanReader } from "../../../sdk/lib/emulator/worker-env.ts";
 
 import { createQemu, qemuAudioModule, qemuVsockModule } from "./qemu-worker-host.ts";
 import type {
@@ -714,7 +714,7 @@ function tryWrapPath(
 // 2.3 GB wasm memory), and grow only with chunks the guest actually touches.
 //
 // DOWNLOADED image (media.blob set — the machines image store, #605): every
-// read is served synchronously from the disk-backed Blob via FileReaderSync
+// read is served synchronously from the disk-backed Blob (createBlobSpanReader)
 // on exact slices — no network, no fetch worker, no Atomics bridge.
 
 /** @type {{ blockSize: number, dirties: Map<number, Uint8Array> } | null} */
@@ -728,10 +728,14 @@ function createLazyPartsFile(
     url,
     size,
     chunkSize,
-    blob,
+    readBaseSpan,
     writable,
     initialDirties,
-  }: MediaConfig & { writable: boolean; initialDirties: Map<number, Uint8Array> | null },
+  }: MediaConfig & {
+    readBaseSpan: BlobSpanReader | null;
+    writable: boolean;
+    initialDirties: Map<number, Uint8Array> | null;
+  },
 ) {
   const cs = chunkSize || QEMU_DEFAULT_BLOCK_SIZE;
   /** @type {Map<number, Uint8Array>} writable COW journal (full cs-sized blocks) */
@@ -744,18 +748,10 @@ function createLazyPartsFile(
   if (writable) mediaJournal = { blockSize: cs, dirties };
   else mediaJournal = null;
 
-  const readBaseSpan = (() => {
-    if (blob) {
-      const read = createQemuDiskReader();
-      return (position: number, length: number) => read(blob.slice(position, position + length));
-    }
-    return null;
-  })();
-
-  // Network path state (only when no blob).
+  // Network path state (only when the image is not here).
   let fetchChunk: ((index: number) => Uint8Array) | null = null;
   let prefetchAhead = (_from: number) => {};
-  if (!blob) {
+  if (!readBaseSpan) {
     const extMatch = url.match(/\.[^./]+$/);
     const ext = extMatch ? extMatch[0] : "";
     let base = url.slice(0, url.length - ext.length);
@@ -871,7 +867,7 @@ function createLazyPartsFile(
       buffer.set(c.subarray(co, co + take), offset + done);
       done += take;
     }
-    if (!blob) prefetchAhead(((position + n - 1) / cs) | 0);
+    if (!readBaseSpan) prefetchAhead(((position + n - 1) / cs) | 0);
     return n;
   };
   if (writable) {
@@ -964,9 +960,10 @@ async function boot(m: InitMessage) {
 
   // Warm the disk fetch worker before the engine can issue a (synchronous)
   // lazy-disk read — see warmDiskWorker's note on the deadlock this avoids.
-  // A downloaded image (media.blob, #605) reads via FileReaderSync instead —
+  // A downloaded image (media.blob, #605) is read synchronously instead —
   // no fetch bridge to warm.
   const mediaBlob = m.media?.blob || wholeHdaBlob;
+  const readBaseSpan = mediaBlob ? await createBlobSpanReader(mediaBlob) : null;
   const useLazyMedia = !!(m.media && (m.media.lazy || mediaBlob || m.media.kind === "hda"));
   if (useLazyMedia && m.media?.lazy && !mediaBlob) await warmDiskWorker();
 
@@ -1003,7 +1000,7 @@ async function boot(m: InitMessage) {
             url: m.media.url,
             size: m.media.size,
             chunkSize: m.media.chunkSize || QEMU_DEFAULT_BLOCK_SIZE,
-            blob: mediaBlob,
+            readBaseSpan,
             writable: m.media.kind === "hda",
             initialDirties,
           });

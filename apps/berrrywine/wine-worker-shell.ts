@@ -234,6 +234,8 @@ export function createWineWorkerDriver(
   mode: WineDecorations = "managed",
   /** Per-instance WM group (taskbar cluster + independent-stack siblings). */
   group = "berrrywine",
+  /** Whose windows they are. */
+  app = "berrrywine",
 ): WineDriver {
   const host = hostWidget;
   const retirement = environmentOf(hostWidget).retirement;
@@ -525,7 +527,7 @@ export function createWineWorkerDriver(
     const hwnd = view.hwnd;
     void mountToolkitWindow(
       {
-        app: "berrrywine",
+        app,
         group,
         // `title` is the yore-window's unique `name` attribute — keep it
         // internal-unique; the visible label is set via window.setTitle.

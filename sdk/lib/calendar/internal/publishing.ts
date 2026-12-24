@@ -58,8 +58,9 @@ const save = (value: Record<string, Published>) => {
 };
 const safeName = (name: string) => name.replace(/[/\\:*?"<>|\n\r\t]+/g, " ").trim() || "Calendar";
 
-/** The user's folder for sharing, as neighbors see it ("/Shared"). */
-const publicFolder = () => namedFolder("shared").slice(namedFolder("home").length);
+/** The user's folder for sharing, as neighbors see it ("/Shared", "/Public"
+ *  on Linux). */
+export const publicFolder = () => namedFolder("shared").slice(namedFolder("home").length);
 
 export function publicationIsShared(path: string): boolean {
   return (
@@ -70,7 +71,7 @@ export function publicationIsShared(path: string): boolean {
 
 /**
  * Publishes `folder` to Neighbors and returns "" or why it could not be.
- * Turns on File Sharing and shares /Shared first when nothing is shared;
+ * Turns on File Sharing and shares that folder first when nothing is shared;
  * the caller has asked the user (Calendar's Publish sheet says so).
  */
 export async function publishCalendar(

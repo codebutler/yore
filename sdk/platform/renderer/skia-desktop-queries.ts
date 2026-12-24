@@ -210,6 +210,23 @@ export function skiaDesktopBackgroundAt(
   return true;
 }
 
+/** `DesktopProbe.at` over a Skia desktop's roots, topmost first. */
+export function skiaDesktopProbe(
+  host: SkiaDesktopEnvironment,
+  x: number,
+  y: number,
+  skip: ReadonlySet<WidgetId> = new Set(),
+): { readonly root: WidgetId; readonly path: readonly WidgetId[] } | null {
+  for (const root of host.inputRoots.snapshot().roots) {
+    if (skip.has(root.rootId) || !root.current()) continue;
+    const { rect, visible } = root.measure();
+    if (!visible || x < rect.left || x >= rect.right || y < rect.top || y >= rect.bottom) continue;
+    const path = host.renderer.pointerPath(host.renderer.tree(root.rootId), x, y);
+    if (path.length) return { root: root.rootId, path };
+  }
+  return null;
+}
+
 /** The cursor the topmost root under (x, y) asks for, or null for the host's
  *  own default. Every Skia host realizes it its own way (CSS on the browser's
  *  canvas, an OS cursor on the native window). */

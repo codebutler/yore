@@ -46,6 +46,8 @@ import { clearFilerWindowState, filerWindowState } from "./window-state.ts";
 import { richTextDocumentPolicy } from "../../sdk/gui/rich-text-codec.ts";
 import { richTextDocumentExcerpt } from "../../sdk/gui/rich-text-preview.ts";
 import {
+  connectServer,
+  connectsServers,
   createNav,
   createTreeStore,
   recoverPath,
@@ -221,6 +223,7 @@ export async function openFiler(
   const active = signal<string | null>(null);
   // What the current tab's history allows, for the Back/Forward/Up commands.
   const navState = signal({ back: false, forward: false, up: false });
+  const canRename = signal(false);
   const current = () => tabs.get().find((tab) => tab.id === active.get()) ?? null;
   const live = () => win?.lifecycle === "mounted";
   const tree = createTreeStore({
@@ -363,6 +366,7 @@ export async function openFiler(
       forward: tab.nav.canGoForward(),
       up: tab.nav.canGoUp(),
     });
+    canRename.set(tab.folderView?.canRename() ?? false);
     view.root.title(pathLabel(tab.currentPath));
     win.setIcon(tab.icon.get());
     const state = filerWindowState(win);
@@ -425,15 +429,18 @@ export async function openFiler(
           tab.selectedPaths = paths;
           if (tab === current()) {
             filerWindowState(currentWindow()).selectedPaths = paths;
+            canRename.set(tab.folderView?.canRename() ?? false);
             launch(() => refreshPreview(tab));
           }
         },
         onListChange: (entries) => {
           tab.lastEntries = entries;
-          if (tab === current())
+          if (tab === current()) {
             currentView().statusText.set(
               `${String(entries.length)} ${entries.length === 1 ? "item" : "items"}`,
             );
+            canRename.set(tab.folderView?.canRename() ?? false);
+          }
         },
       });
       tab.pane.replaceChildren([]);
@@ -694,6 +701,17 @@ export async function openFiler(
             if (dest && tab && live()) await tab.nav.navigate(dest);
           });
         },
+        ...(connectsServers()
+          ? {
+              onConnectServer: () => {
+                launch(async () => {
+                  const dest = await connectServer(currentWindow());
+                  const tab = current();
+                  if (dest && tab && live()) await tab.nav.navigate(dest);
+                });
+              },
+            }
+          : {}),
         onTreeToggle: (id, expanded) => {
           launch(() => tree.toggle(id, expanded));
         },
@@ -720,6 +738,8 @@ export async function openFiler(
         onForward: () => current()?.nav.goForward(),
         onUp: () => current()?.nav.goUp(),
         navState,
+        canRename,
+        onRename: () => current()?.folderView?.renameSelected(),
         onFindReveal: (path) => {
           const tab = current();
           if (tab) revealMatch(tab, path);

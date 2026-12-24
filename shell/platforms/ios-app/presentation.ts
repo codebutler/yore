@@ -175,6 +175,8 @@ export interface IosSurfaceHost {
   readonly peer: NativeSkiaWindow;
   /** The appearance (iOS's under the user's choices). */
   readonly preferences: ReturnType<typeof createAppearancePreferences>;
+  /** The text the surface draws. */
+  readonly text: SkiaText;
   /** Ends this session and starts a new one (a fault's Restart). */
   restart(): void;
   /** Hears the session leaving (a quit, a restart). */
@@ -245,6 +247,8 @@ export function presentIosPackage(
     const files = createRealFileSystem({ ops: realFileOperations(), ...realFiles });
     const session = await startPackagedSession(pkg, files, {
       environment: host.environment,
+      kit: native.kit,
+      text: host.text,
       platformName: "ios-app",
       platform: {
         isApple: true,
@@ -528,6 +532,7 @@ async function runSurface(run: SurfaceRun): Promise<{ status: NativeSkiaStatus }
       desktop: host,
       peer,
       preferences,
+      text: run.text,
       restart() {
         restart.abort();
       },

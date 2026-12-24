@@ -603,13 +603,13 @@ export class CalendarBook {
   }
 
   /**
-   * Publishes calendar `id` to Neighbors, turning on File Sharing and sharing /Shared when needed, and returns "" or why it could not be.
+   * Publishes calendar `id` to Neighbors, turning on File Sharing and sharing `publishState(id).publicFolder` when needed, and returns "" or why it could not be.
    *
    * `busyOnly` publishes only when the user is busy; `notes` includes the
    * events' notes.
    */
   async publish(id: string, busyOnly: boolean, notes: boolean): Promise<string> {
-    // Publishing may turn on File Sharing and share /Shared.
+    // Publishing may turn on File Sharing and share a folder.
     await checkProgramMay(this.#program, "network");
     return this.#core.publish(id, busyOnly, notes);
   }
@@ -637,7 +637,7 @@ export class CalendarBook {
     return { name: shownName(offer.name), from: "", problem: offer.problem, already: false };
   }
 
-  /** Joins the calendar a share link names, returning "added", "already-here" or "already-elsewhere". */
+  /** Joins the calendar a share link names, and returns what to tell the user of it ("" when it simply shows). */
   async joinLink(url: string): Promise<string> {
     await checkProgramMay(this.#program, "sync");
     return this.#core.joinLink(url);

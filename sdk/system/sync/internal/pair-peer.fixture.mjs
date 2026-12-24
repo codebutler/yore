@@ -30,6 +30,8 @@ function mayFail(what, path) {
   }
 }
 
+/** What is free on the disk, where the test says it. @type {number | null} */
+let free = null;
 /** `path` as the disk has it, on a disk that takes two spellings of a name for
  *  one: a Mac's does so itself, Linux's is made to. @param {string} path */
 async function asWritten(path) {
@@ -50,6 +52,7 @@ const disk = bunRealFileOperations(() => Promise.resolve(null));
 const ops = {
   ...disk,
   homeDirectory: () => home,
+  space: () => Promise.resolve({ free: free ?? 2 ** 40, total: 2 ** 41 }),
   list: async (path) => {
     mayFail("list", path);
     return disk.list(await asWritten(path));
@@ -185,6 +188,7 @@ Object.assign(engine.syncTimes, {
   stoppedRetryMaxMs: 60_000,
   // A slow machine is no computer that does not answer.
   answerMs: 5_000,
+  roomCheckMs: 200,
 });
 const store = await import("./store.ts");
 const status = await import("./status.ts");
@@ -201,6 +205,7 @@ const root = join(home, "Family");
  *   kind: string;
  *   payload: unknown;
  *   bytes?: Uint8Array;
+ *   left?: number;
  *   end: string;
  *   what?: string;
  *   answer: StopAnswer;
@@ -278,6 +283,9 @@ const commands = {
   refuse({ end, what }) {
     if (what) refused.set(end, what);
     else refused.delete(end);
+  },
+  space({ left }) {
+    free = left ?? null;
   },
   answer: ({ answer, question }) => engine.answerStop(SHARE, question, answer),
   agree: ({ rules }) => engine.agreeToList(SHARE, rules),

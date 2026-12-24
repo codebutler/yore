@@ -85,12 +85,23 @@ export function letOutWords(rules: readonly string[]): string {
 }
 export const LET_OUT_LABEL = "Sync It Too";
 
+/** The id of that question: the rules the user was shown. */
+const LIST = "list ";
+export const listQuestion = (rules: readonly string[]): string => LIST + JSON.stringify(rules);
+/** The rules a question is about; null for one about a stop. */
+export function questionRules(question: string): string[] | null {
+  if (!question.startsWith(LIST)) return null;
+  const rules: unknown = JSON.parse(question.slice(LIST.length));
+  return Array.isArray(rules) ? rules.map(String) : [];
+}
+
 const PROBLEM_WORDS: Record<ProblemReason, string> = {
   unreadable: "cannot be read",
   link: "is a link, and what it leads to is not synced",
   large: `is larger than ${String(MAX_FILE_BYTES / (1024 * 1024))} MB and is not synced`,
   trash: "was deleted elsewhere, but could not go to the Trash",
   write: "could not be written",
+  full: "waits, for the disk is almost full. It comes once there is room",
   spelling:
     "came from elsewhere, and a file here that is not synced has that name in other letters",
 };

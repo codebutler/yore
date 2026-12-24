@@ -2,10 +2,8 @@
 // Game Gear) on the sdk/gui toolkit. DOM-free lifecycle (the no-DOM gate):
 // windowing goes through toolkitApp, the commands (Games, Open ROM…, Pause, …
 // and About in the title list), the toolbar slot and the statusbar are
-// declared in view.ts, and the game stage — the launch view, the
-// retained EmulatorJS frame (whose player document is renderer-owned), and the postMessage
-// bridge — is composed in retro-window.ts. The emulation engine is vendored
-// EmulatorJS.
+// declared in view.ts, and the game stage — the gallery and the console's
+// Canvas — is composed in retro-window.ts. The consoles are sdk/lib/retro.ts.
 
 import type { AppFactoryContext } from "../../sdk/system/apps.ts";
 import { toolkitApp } from "../../sdk/system/windows/toolkit-app.ts";
@@ -14,8 +12,7 @@ import { createRetroDriver, type RetroDriver } from "./retro-window.ts";
 
 export function create(context: AppFactoryContext) {
   // One singleton window → one driver, held for the app's lifetime and cleared
-  // in onQuit (the registry releases the create() instance then). Teardown drops
-  // the postMessage listener + the iframe.
+  // in onQuit (the registry releases the create() instance then).
   let driver: RetroDriver | null = null;
 
   const app = toolkitApp<RetroView>(

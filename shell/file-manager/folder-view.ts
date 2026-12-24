@@ -61,9 +61,15 @@ import {
 import { dropKeys, dropOnFolder } from "./drop-action.ts";
 import { importExternalDropFilesInto } from "./external-drop.ts";
 import { prepareFileDragSnapshot } from "../../sdk/system/files/internal/file-transfer.ts";
-import { openIconMenu, openFolderMenu } from "./icon-menu.ts";
+import {
+  mayRename,
+  openIconMenu,
+  openFolderMenu,
+  renameEntry,
+  type EditName,
+} from "./icon-menu.ts";
 import type { DialogParent } from "../../sdk/system/dialog.ts";
-import { isDropletEntry } from "../../sdk/system/scripting/internal/droplet-manifest.ts";
+import { dropOpener } from "./droplets.ts";
 import {
   Box,
   DataTable,
@@ -125,6 +131,10 @@ export interface FolderViewHandle {
    *  unmounted volume mounts, then the caller's onOpen runs): for a
    *  consumer's own Enter key. */
   open: (entry: FolderEntry) => void;
+  /** Whether one file is selected whose name may be changed. */
+  canRename: () => boolean;
+  /** Edits the selected file's name in place. */
+  renameSelected: () => void;
   /** Whether the list view's table holds the keyboard focus. */
   listHasFocus: () => boolean;
   destroy: () => void;
@@ -661,6 +671,31 @@ export function createFolderView(opts: {
     refocusList = false;
   }
 
+  /** Edits the name the current mode draws for a path. */
+  let startRename: (
+    path: string,
+    onCommit: Parameters<EditName>[0],
+    options: { readonly folder: boolean },
+  ) => Promise<unknown> | undefined = () => undefined;
+  const editName =
+    (path: string): EditName =>
+    (onCommit) => {
+      const folder = getEntry(path)?.type === "folder";
+      dispatchFolderAction(() => startRename(path, onCommit, { folder }));
+    };
+
+  /** The one selected entry, when its name may be changed. */
+  function renamable() {
+    const [path, another] = selectionSet;
+    const entry = path && !another && !readOnly ? getEntry(path) : undefined;
+    const record = entry && menuEntry(entry);
+    return record && mayRename(record) ? record : null;
+  }
+  function renameSelected() {
+    const entry = renamable();
+    if (entry) renameEntry(entry, editName(entry.path));
+  }
+
   function notifySelection() {
     syncColumnMarks();
     onSelectionChange(new Set(selectionSet));
@@ -766,6 +801,10 @@ export function createFolderView(opts: {
       },
     );
 
+    startRename = (path, onCommit, options) => {
+      const tile = grid.revealTile(path) ? tiles.get(path) : undefined;
+      return tile && commitFileTileRename(tile, onCommit, options);
+    };
     grid.onOpen((path) => {
       const entry = entriesByPath.get(path);
       if (entry)
@@ -783,15 +822,7 @@ export function createFolderView(opts: {
             dispatchFolderAction(() => {
               return onOpen(menuRecord);
             }),
-          onRename: (onCommit) => {
-            if (grid.revealTile(id)) {
-              const tile = tiles.get(id);
-              if (tile)
-                dispatchFolderAction(() => {
-                  return commitFileTileRename(tile, onCommit, { folder: entry.type === "folder" });
-                });
-            }
-          },
+          onRename: editName(id),
           parent: sheetParent(),
         });
       });
@@ -917,16 +948,16 @@ export function createFolderView(opts: {
           if (files.length) await importExternalDropFilesInto(files, targetPath);
         },
       });
-    } else if (isDropletEntry(entry)) {
+      return;
+    }
+    const openDropped = dropOpener(entry, sheetParent);
+    if (openDropped) {
       // Droplet tiles (a stamped .wren script) accept file drops — each
       // dropped path dispatches to the droplet's Main.onOpen(path)
       // handler.
       widgetKernel(tile).fileDropTarget({
         accepts: (paths) => paths.every((path) => path !== entry.path),
-        onDrop: async (srcPaths) => {
-          const { openPathsWithDroplet } = await import("../../sdk/wren/droplets.ts");
-          await openPathsWithDroplet(entry, [...srcPaths], sheetParent());
-        },
+        onDrop: openDropped,
       });
     }
   }
@@ -979,6 +1010,10 @@ export function createFolderView(opts: {
       break;
     }
     const rowLabels = new Map<string, IconGridLabel>();
+    startRename = (path, onCommit, options) => {
+      const label = rowLabels.get(path);
+      return label && commitIconGridLabelRename(label, onCommit, options);
+    };
 
     const byPath = new Map(entries.map((e) => [e.path, e]));
     // The Name cell is built once per entry and kept across selection
@@ -1096,15 +1131,7 @@ export function createFolderView(opts: {
               dispatchFolderAction(() => {
                 return onOpen(menuRecord);
               }),
-            onRename: (onCommit) => {
-              const label = rowLabels.get(entry.path);
-              if (label)
-                dispatchFolderAction(() => {
-                  return commitIconGridLabelRename(label, onCommit, {
-                    folder: entry.type === "folder",
-                  });
-                });
-            },
+            onRename: editName(entry.path),
             parent: sheetParent(),
           });
         });
@@ -1312,6 +1339,10 @@ export function createFolderView(opts: {
   // ── Column mode ────────────────────────────────────────────────────────
 
   function buildColumnStrip(): ColumnBrowser {
+    startRename = (path, onCommit, options) => {
+      const label = columns.find((column) => column.labels.has(path))?.labels.get(path);
+      return label && commitIconGridLabelRename(label, onCommit, options);
+    };
     const strip: ColumnBrowser = new ColumnBrowser()
       .columnWidth(isMobile() ? 260 : COLUMN_WIDTH)
       .onRowNeeded(({ column, item, row }) => {
@@ -1359,15 +1390,7 @@ export function createFolderView(opts: {
                   return onOpen(menuRecord);
                 });
               },
-              onRename: (onCommit) => {
-                const label = columns.find((c) => c.labels.has(entry.path))?.labels.get(entry.path);
-                if (label)
-                  dispatchFolderAction(() => {
-                    return commitIconGridLabelRename(label, onCommit, {
-                      folder: entry.type === "folder",
-                    });
-                  });
-              },
+              onRename: editName(entry.path),
               parent: sheetParent(),
             });
           });
@@ -1716,6 +1739,8 @@ export function createFolderView(opts: {
     },
     browsedFolder,
     handleArrowKey,
+    canRename: () => renamable() !== null,
+    renameSelected,
     listHasFocus: () => listFocused,
     open: (entry: FolderEntry) => {
       return onOpen(entry);

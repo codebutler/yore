@@ -1,3 +1,4 @@
+import { DIRECTIONS_KIND } from "./letter-kind.ts";
 import { CREDITS } from "../../sdk/system/apps/credits.ts";
 import { ALL_EDITIONS, editionDescription } from "./catalog.ts";
 
@@ -68,7 +69,7 @@ export const manifest = {
   // Trips (.trip): one window per trip (index.ts's document kind).
   opens: ["trip"],
   // Mail Directions… letters: Mail previews them with Atlas's card (mail-card.ts).
-  mailKinds: ["atlas-directions"],
+  mailKinds: [DIRECTIONS_KIND],
   description:
     "Road atlas of the continental US — pan/zoom, find, pushpins, and highway directions with mileage.",
   credits: [CREDITS.atlasTiles, CREDITS.atlasData],

@@ -295,6 +295,9 @@ async function* lines(source: AsyncIterable<Uint8Array>): AsyncGenerator<string>
  * Callers must keep a staging root until this generator reaches `end`. */
 export async function* parseUserFsTransfer(
   source: AsyncIterable<Uint8Array>,
+  /** `maxBlobBytes`: refuses a larger Blob before any of it is read, for a
+   *  source that may be anybody's. */
+  options: { readonly maxBlobBytes?: number } = {},
 ): AsyncGenerator<UserFsTransferItem> {
   let chain = "";
   let expected: Counts | null = null;
@@ -408,6 +411,9 @@ export async function* parseUserFsTransfer(
     phase = position;
     const defs: BlobDefinition[] = [];
     inspectEncoded(line[1], defs);
+    const bytes = defs.reduce((all, def) => all + def.chunks * CHUNK_SIZE, 0);
+    if (options.maxBlobBytes !== undefined && bytes > options.maxBlobBytes + CHUNK_SIZE)
+      throw new TypeError("A file in the VFS transfer is too large");
     pending = {
       kind,
       value: line[1] as Encoded,

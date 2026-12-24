@@ -20,8 +20,9 @@
 
 import { resolveAlias, stat as vfsStat, list as vfsList, readBlob } from "../../files.ts";
 import { mimeForName } from "../../files/internal/mime.ts";
-import { publicRoot, siteRoot } from "../config.ts";
+import { isOfOwnSite } from "../config.ts";
 import { LOCAL_PAGE_CSP, renderWebDocument, WEB_ASSET_ROOT } from "../document.ts";
+import { isPage } from "../pages.ts";
 import { KIND_GET, KIND_POST } from "../protocol.ts";
 import { hasScript, renderPage } from "../render.ts";
 import { logRequest } from "../request-log.ts";
@@ -122,6 +123,10 @@ export async function serveLocalFileRequest(opts: {
   if (!entry) {
     return { status: 404, body: "Not Found" };
   }
+  // Only a folder has a slash after its name: who may ask for one is told by
+  // that (mayReadFile in sdk/lib/webkit).
+  if (opts.path.endsWith("/") && !folder) return { status: 404, body: "Not Found" };
+
   // An alias leads to where its file is.
   const filePath = entry.path || vfsPath;
   if (isOfOwnSite(filePath) !== atSite) return elsewhere(filePath);
@@ -142,7 +147,7 @@ export async function serveLocalFileRequest(opts: {
     };
   }
 
-  if (entry.type === "webpage" || entry.type === "note") {
+  if (isPage(entry)) {
     const signer =
       method === "POST"
         ? await verifyPost(
@@ -198,23 +203,34 @@ async function servePage(
   },
 ): Promise<LocalFileResponse> {
   const own = isOfOwnSite(entry.path || opts.path);
+  const runs = (page: string) => own && hasScript(page);
   let text = "";
-  if (typeof entry.body === "string") {
-    text = entry.body;
-  } else {
-    // Its text is elsewhere: in a file of its own, or on a neighbor's computer.
-    try {
-      const blob = await readBlob(entry.path || opts.path);
-      text = await blob.text();
-    } catch {
-      return { status: 404, body: "Not Found" };
-    }
+  try {
+    // Where it is not in the record it is in a file of its own, or on a
+    // neighbor's computer.
+    text =
+      typeof entry.body === "string"
+        ? entry.body
+        : await (await readBlob(entry.path || opts.path)).text();
+    // A whole document on a disk stays its own bytes: it may say that its
+    // letters are not UTF-8.
+    if (entry.type === "file" && looksLikeFullHtmlDocument(text) && !runs(text))
+      return {
+        status: 200,
+        headers: { "content-type": "text/html", ...originOf(entry.path || opts.path, "text/html") },
+        body:
+          opts.method === "HEAD"
+            ? ""
+            : new Uint8Array(await (await readBlob(entry.path || opts.path)).arrayBuffer()),
+      };
+  } catch {
+    return { status: 404, body: "Not Found" };
   }
 
   let body = text;
   // HEAD must not run Wren scripts — renderPage has real side effects
   // (Store.set, counters); a probe/crawler HEAD shouldn't trigger them.
-  if (opts.method !== "HEAD" && own && hasScript(body)) {
+  if (opts.method !== "HEAD" && runs(body)) {
     try {
       body = await renderPage(body, {
         path: opts.path,
@@ -237,7 +253,6 @@ async function servePage(
       return {
         status: 500,
         headers: { "content-type": "text/plain; charset=utf-8" },
-        // Only this computer and its guests are served local files (proxy.ts).
         body: `The script in this page did not run. ${why}.`,
       };
     }
@@ -261,12 +276,6 @@ async function servePage(
   };
 }
 
-/** Whether a path is in the user's own site: what Spin edits, or its published
- *  copy. Its folder itself is with a slash behind it. */
-function isOfOwnSite(path: string): boolean {
-  return [siteRoot(), publicRoot()].some((root) => path.startsWith(`${root}/`));
-}
-
 /** What gives a file its own origin when it is opened as a page. A PDF
  *  has no script of its own to hold: an engine shows it in its own viewer, or
  *  offers to save it. */
@@ -286,7 +295,7 @@ async function resolveLocalHome(folderPath: string): Promise<FileEntry | null> {
   } catch {
     return null;
   }
-  const pages = entries.filter((e) => e.type === "webpage" || e.type === "note");
+  const pages = entries.filter(isPage);
   const idx = pages.find((e) => /^index(\.\w+)?$/i.test(e.name || ""));
   const pick = idx ?? pages.at(0);
   if (!pick?.path) return null;

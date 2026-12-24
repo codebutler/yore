@@ -80,6 +80,8 @@ export interface PcmStream {
    *  behind — see the inline comment). Lazily creates the AudioContext on
    *  first call. */
   play(sampleRate: number, channels: Float32Array<ArrayBuffer>[]): void;
+  /** How much of it is still to be heard; not every output can tell. */
+  queuedFrames?(): number;
   /** Close the AudioContext (idempotent — safe to call on an already-closed
    *  or never-created stream). */
   close(): void;

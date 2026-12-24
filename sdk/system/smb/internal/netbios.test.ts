@@ -67,6 +67,23 @@ describe("NetBIOS name encoding ([RFC1002] §4.1)", () => {
     expect(frames).toHaveLength(1);
     expect(frames[0]?.payload.length).toBe(70_000);
 
+    const pieces = new SmbStreamFramer({ directTcp: true });
+    const [one, two] = [new Uint8Array(3000).fill(1), new Uint8Array(5).fill(2)];
+    const wire = [...encodeDirectTcpFrame(one), ...encodeDirectTcpFrame(two)];
+    const heard = wire.flatMap((byte) => pieces.push(Uint8Array.from([byte])));
+    expect(heard.map(({ payload }) => payload)).toEqual([one, two]);
+
+    // One at a time, with more coming in between.
+    const [first, ...rest] = [...encodeDirectTcpFrame(one), ...encodeDirectTcpFrame(two)];
+    pieces.add(Uint8Array.of(first ?? 0));
+    expect([pieces.next(), pieces.held]).toEqual([null, 1]);
+    pieces.add(Uint8Array.from(rest));
+    expect(pieces.next()?.payload).toEqual(one);
+    pieces.add(encodeDirectTcpFrame(one));
+    expect(pieces.next()?.payload).toEqual(two);
+    expect(pieces.next()?.payload).toEqual(one);
+    expect([pieces.next(), pieces.held]).toEqual([null, 0]);
+
     const smallCap = new SmbStreamFramer({ directTcp: true, maxBytes: 1024 });
     expect(() => smallCap.push(framed)).toThrow(RangeError);
   });

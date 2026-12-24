@@ -5,10 +5,10 @@ LAN router for attached guests (Linux, Machines / v86).
 
 On Yore for Linux this panel is the computer's real network instead:
 
-- **Wi-Fi** — turn it on or off, and join or forget a network.
 - **Connections** — each cable and radio, with its address, router and name
-  servers, and **Connect** or **Disconnect**. The globe in the taskbar's tray
-  shows the same.
+  servers. A cable is connected and disconnected here.
+- **Chooser…** — turn Wi-Fi on or off there, and join, leave or forget a
+  network. The globe in the taskbar's tray leads there too.
 
 The rest of this page is about the virtual network.
 

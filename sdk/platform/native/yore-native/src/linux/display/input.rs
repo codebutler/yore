@@ -1,5 +1,6 @@
-//! What the seat's devices did (`heard.rs`) as the window ABI's events: the numbers `host.rs` makes of SDL's, for a desktop that has
-//! no other session between it and its devices.
+//! What the seat's devices did (`heard.rs`) as the window ABI's events: the
+//! numbers `host.rs` makes of SDL's, for a desktop that has no other session
+//! between it and its devices.
 
 use std::collections::BTreeSet;
 use std::ffi::{CStr, OsStr, OsString};
@@ -16,6 +17,7 @@ use crate::skia::sdl::{SDL_GetKeyFromScancode, SDL_GetKeyName, SDL_Keymod};
 use super::heard::{Finger, Heard, What};
 use super::layout::{Place, clamp};
 use super::scancodes::scancode;
+use super::strangers::News;
 
 const KMOD_LSHIFT: SDL_Keymod = 0x0001;
 const KMOD_RSHIFT: SDL_Keymod = 0x0002;
@@ -66,6 +68,18 @@ fn event(kind: f64, time: f64) -> Event {
     event
 }
 
+/// Something about a device of Bluetooth that nobody has said yes to: what in
+/// the fifth value, a digit it typed in the sixth, and whether it has digits
+/// at all in the seventh.
+fn stranger(news: News, digit: u32, time: f64) -> Event {
+    let mut out = event(41.0, time);
+    out.values[4] = f64::from(news.what as u8);
+    out.values[5] = f64::from(digit);
+    out.values[6] = f64::from(u8::from(news.has_digits));
+    out.text = news.about.into_bytes();
+    out
+}
+
 /// SDL's number of an evdev button.
 fn button_number(code: u32) -> Option<u32> {
     Some(match code {
@@ -111,6 +125,38 @@ impl Input {
             tablet: None,
             pinch: 1.0,
         })
+    }
+
+    /// Types by another keymap from now on. What is held stays held, and Caps
+    /// Lock and Num Lock stay on.
+    pub fn set_keymap(&mut self, keymap: xkb::Keymap, layout: u32) {
+        let locked = self.state.serialize_mods(xkb::STATE_MODS_LOCKED);
+        self.state = xkb::State::new(&keymap);
+        self.keymap = keymap;
+        for key in &self.held {
+            self.state
+                .update_key((key + XKB_OFFSET).into(), xkb::KeyDirection::Down);
+        }
+        self.lock(locked, layout);
+        if let Some(compose) = &mut self.compose {
+            compose.reset();
+        }
+    }
+
+    fn lock(&mut self, mods: xkb::ModMask, layout: u32) {
+        let depressed = self.state.serialize_mods(xkb::STATE_MODS_DEPRESSED);
+        let latched = self.state.serialize_mods(xkb::STATE_MODS_LATCHED);
+        self.state
+            .update_mask(depressed, latched, mods, 0, 0, layout);
+    }
+
+    /// Takes one of the keymap's layouts, if any is asked for, and returns the
+    /// one in use.
+    pub fn layout(&mut self, index: Option<u32>) -> u32 {
+        if let Some(index) = index.filter(|index| *index < self.keymap.num_layouts()) {
+            self.lock(self.state.serialize_mods(xkb::STATE_MODS_LOCKED), index);
+        }
+        self.state.serialize_layout(xkb::STATE_LAYOUT_EFFECTIVE)
     }
 
     fn modifiers(&self) -> SDL_Keymod {
@@ -278,7 +324,8 @@ impl Input {
         }
     }
 
-    /// The seat went to another session: what is held is let go.
+    /// The seat went to another session, or a keyboard is not heard any more:
+    /// what is held is let go.
     pub fn release(&mut self, time: f64, out: &mut Vec<Event>) {
         self.repeating = None;
         for key in std::mem::take(&mut self.held) {
@@ -303,14 +350,20 @@ impl Input {
         out
     }
 
-    fn motion(&mut self, places: &[Place], to: (f64, f64), by: (f64, f64), time: f64) -> Event {
-        if !self.relative {
-            (self.x, self.y) = clamp(places, to.0, to.1);
-            if let Some([left, top, right, bottom]) = self.confined {
-                self.x = self.x.min(right).max(left);
-                self.y = self.y.min(bottom).max(top);
-            }
+    /// The pointer is put there: by a mouse, or by the desktop itself.
+    pub fn go(&mut self, places: &[Place], to: (f64, f64)) {
+        if self.relative {
+            return;
         }
+        (self.x, self.y) = clamp(places, to.0, to.1);
+        if let Some([left, top, right, bottom]) = self.confined {
+            self.x = self.x.min(right).max(left);
+            self.y = self.y.min(bottom).max(top);
+        }
+    }
+
+    fn motion(&mut self, places: &[Place], to: (f64, f64), by: (f64, f64), time: f64) -> Event {
+        self.go(places, to);
         let mut out = self.at_pointer(2.0, time, 0);
         out.values[5] = f64::from(self.buttons);
         out.values[6] = by.0;
@@ -338,23 +391,33 @@ impl Input {
     }
 
     /// What was heard of one device. A tablet's or a touch screen's own area is
-    /// the first screen's.
-    pub fn take(&mut self, heard: &Heard, places: &[Place], out: &mut Vec<Event>) -> Option<Asks> {
+    /// the screen `touched`.
+    pub fn take(
+        &mut self,
+        heard: &Heard,
+        places: &[Place],
+        touched: Option<&Place>,
+        out: &mut Vec<Event>,
+    ) -> Option<Asks> {
         let time = heard.time;
         // With no screen the pointer is nowhere; keys and what is let go are
-        // heard all the same.
-        let on_first = |x: f64, y: f64| {
-            places.first().map(|first| {
+        // heard all the same. The device lies on the panel, whichever way the
+        // picture is turned.
+        let on_screen = |x: f64, y: f64| {
+            touched.map(|screen| {
+                let (x, y) = screen.turn.upright((x, y));
                 (
-                    f64::from(first.x) + x * f64::from(first.width),
-                    f64::from(first.y) + y * f64::from(first.height),
+                    f64::from(screen.x) + x * f64::from(screen.width),
+                    f64::from(screen.y) + y * f64::from(screen.height),
                 )
             })
         };
-        match heard.what {
-            What::Key { key, down } => return self.key(key, down, time, out),
-            What::Repeat { key } => self.repeat(key, time, out),
-            What::Went { x, y } => {
+        match &heard.what {
+            &What::Key { key, down } => return self.key(key, down, time, out),
+            &What::Repeat { key } => self.repeat(key, time, out),
+            What::Stranger { news, digit } => out.push(stranger(news.clone(), *digit, time)),
+            What::LetGo => self.release(time, out),
+            &What::Went { x, y } => {
                 if places.is_empty() {
                     return None;
                 }
@@ -362,14 +425,14 @@ impl Input {
                 out.push(self.motion(places, to, (x, y), time));
                 return Some(Asks::Pointer);
             }
-            What::At { x, y } => {
-                let to = on_first(x, y)?;
+            &What::At { x, y } => {
+                let to = on_screen(x, y)?;
                 let last = self.tablet.replace(to).unwrap_or(to);
                 let by = (to.0 - last.0, to.1 - last.1);
                 out.push(self.motion(places, to, by, time));
                 return Some(Asks::Pointer);
             }
-            What::Button { code, down } => {
+            &What::Button { code, down } => {
                 let number = button_number(code)?;
                 let bit = 1 << (number - 1);
                 if down == (self.buttons & bit != 0) {
@@ -378,9 +441,9 @@ impl Input {
                 self.buttons ^= bit;
                 out.push(self.at_pointer(if down { 3.0 } else { 4.0 }, time, number));
             }
-            What::Wheel { x, y } => out.push(self.wheel(x, y, time)),
+            &What::Wheel { x, y } => out.push(self.wheel(x, y, time)),
             What::PinchBegan => self.pinch = 1.0,
-            What::Pinch { scale } => {
+            &What::Pinch { scale } => {
                 // SDL's pinch says how much since the last one.
                 let mut delta = 0.0;
                 let since = scale / std::mem::replace(&mut self.pinch, scale);
@@ -390,7 +453,7 @@ impl Input {
                     out.push(zoom);
                 }
             }
-            What::Touch { slot, finger } => {
+            &What::Touch { slot, finger } => {
                 let (phase, at) = match finger {
                     Finger::Down(x, y) => (1.0, Some((x, y))),
                     Finger::Moved(x, y) => (2.0, Some((x, y))),
@@ -398,7 +461,7 @@ impl Input {
                     Finger::Cancelled => (4.0, None),
                 };
                 if let Some((x, y)) = at {
-                    (self.x, self.y) = on_first(x, y)?;
+                    (self.x, self.y) = on_screen(x, y)?;
                 }
                 out.push(self.finger(phase, slot, time));
             }
@@ -437,5 +500,38 @@ mod tests {
         // Tab and Enter are the keys themselves.
         assert_eq!(character(&[SHIFT], 15), None);
         assert_eq!(character(&[SHIFT], 28), None);
+    }
+
+    #[test]
+    fn another_layout_is_taken_while_keys_are_held() {
+        const SHIFT: u32 = 42;
+        const CAPS: u32 = 58;
+        const Y: u32 = 21;
+        let typed = |input: &Input| input.character(Y).and_then(char::from_u32);
+        let mut input = Input::new().unwrap();
+        let mut out = Vec::new();
+        for down in [true, false] {
+            input.key(CAPS, down, 0.0, &mut out);
+        }
+        let setup = crate::linux::keyboard::Setup {
+            layout: "us,de".into(),
+            ..Default::default()
+        };
+        let context = xkb::Context::new(xkb::CONTEXT_NO_FLAGS);
+        input.set_keymap(setup.keymap(&context).unwrap(), 1);
+        assert_eq!(typed(&input), Some('Z'));
+        input.key(SHIFT, true, 0.0, &mut out);
+        assert_eq!(typed(&input), Some('z'));
+        assert_eq!(input.layout(Some(0)), 0);
+        assert_eq!(typed(&input), Some('y'));
+        // There is no third.
+        assert_eq!(input.layout(Some(2)), 0);
+        input.key(SHIFT, false, 0.0, &mut out);
+        assert_eq!(typed(&input), Some('Y'));
+        let none = crate::linux::keyboard::Setup {
+            layout: "no-such".into(),
+            ..Default::default()
+        };
+        assert!(none.keymap(&context).is_none());
     }
 }

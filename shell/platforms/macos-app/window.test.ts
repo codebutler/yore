@@ -16,7 +16,7 @@ import {
   AppRuntimeStaleOperationError,
 } from "../../../sdk/system/apps/internal/app-runtime.ts";
 import type { NativeWindowPolicy } from "../../../sdk/system/windows/internal/native-window-host.ts";
-import { runStandaloneApp, type StandaloneSession } from "./window.ts";
+import { assetService, runStandaloneApp, type StandaloneSession } from "./window.ts";
 
 const kit = await init({
   locateFile: (name) =>
@@ -121,3 +121,35 @@ test("a launch overtaken by the app's quit or restart is no failure", async () =
   await runWithLaunchFailing(new AppRuntimeStaleOperationError("probe"));
   await runWithLaunchFailing(new AppRuntimeDisposedError());
 }, 20_000);
+
+test("a picture's address reaches neither this computer nor a file of the app's", async () => {
+  let reached = 0;
+  using site = Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    fetch: () => {
+      reached += 1;
+      return new Response(new Uint8Array([1, 2, 3]));
+    },
+  });
+  const files: string[] = [];
+  const assets = assetService((path) => {
+    files.push(path);
+    return Promise.resolve(new Uint8Array([9]).buffer);
+  });
+  for (const host of ["127.0.0.1", "localhost"])
+    expect(await outcome(assets.read(`http://${host}:${String(site.port)}/a.png`))).toContain(
+      "this computer or its network",
+    );
+  expect({ reached, files }).toEqual({ reached: 0, files: [] });
+  const url = URL.createObjectURL(new Blob([new Uint8Array([4, 5])]));
+  expect(await assets.read(url)).toEqual(new Uint8Array([4, 5]));
+  URL.revokeObjectURL(url);
+  expect(await assets.read("img/a.png")).toEqual(new Uint8Array([9]));
+});
+
+const outcome = (work: Promise<unknown>) =>
+  work.then(
+    () => "read",
+    (error: unknown) => String(error),
+  );

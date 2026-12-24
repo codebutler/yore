@@ -8,6 +8,8 @@ import { readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import * as apps from "../../../../sdk/system/apps.ts";
+import * as madeApp from "../../../../sdk/wren/runtime/made-app.ts";
 import { parseProject } from "../../../../sdk/wren/runtime/project-read.ts";
 import { serializeProject, setProjectInfo } from "../../../../sdk/wren/runtime/project-model.ts";
 import { STDLIB_FILES, STDLIB_MODULE_FILES } from "../../../../sdk/wren/stdlib-files.ts";
@@ -29,6 +31,7 @@ import {
   scriptcRefusal,
   sharedUiAssets,
   stageBundleAssets,
+  holdsWebAssembly,
   webAssemblyImage,
   writeAppPackage,
 } from "./build-app.ts";
@@ -190,6 +193,29 @@ test("a library the build is not given is refused, naming it", async () => {
   );
 });
 
+test("only a .wap the desktop ships is packaged as trusted, not a file of the same name", async () => {
+  const trusted = async (to: string, waps?: readonly (typeof calcWap)[]) => {
+    const out = join(folder, to);
+    await mkdir(out);
+    await writeAppPackage("calc", join(out, "package.ts"), waps ? { waps } : {});
+    const { appPackage } = (await import(pathToFileURL(join(out, "package.ts")).href)) as {
+      appPackage: AppPackage;
+    };
+    const load = spyOn(madeApp, "installedAppProgram");
+    const at = spyOn(apps, "appPath").mockReturnValue(calcWap.path);
+    try {
+      await appPackage.catalog.calc?.module();
+      expect(load).toHaveBeenCalledTimes(1);
+      return load.mock.calls[0]?.[5];
+    } finally {
+      load.mockRestore();
+      at.mockRestore();
+    }
+  };
+  expect(await trusted("calc-shipped")).toBe(true);
+  expect(await trusted("calc-copy", [{ ...calcWap }])).toBe(false);
+});
+
 test("a .wap's wallpaper and saver entries are skipped, and the build says so", async () => {
   const out = join(folder, "paints");
   await mkdir(out);
@@ -213,7 +239,7 @@ test("a .wap's wallpaper and saver entries are skipped, and the build says so", 
   ).toBe("paints-desktop is a wallpaper: standalone packages run apps only");
 });
 
-test("an app that declares disc packages carries Setup beside it; one that does not, nothing", async () => {
+test("an app that installs disc packages carries Setup beside it; one that does not, nothing", async () => {
   const out = join(folder, "companions");
   await mkdir(out);
   const atlas = await writeAppPackage("atlas", join(out, "atlas.ts"));
@@ -231,6 +257,39 @@ test("an app that declares disc packages carries Setup beside it; one that does 
     appPackage: AppPackage;
   };
   expect(Object.keys(glyphsPackage.appPackage.catalog)).toEqual(["glyphs"]);
+
+  // What counts is what the code reaches: Settings' Packages declares none of
+  // its own, and a script (Scribe's) may ask for one.
+  for (const id of ["settings-packages", "machines", "scribe"]) {
+    await mkdir(join(out, id));
+    const { bindingEntries } = await writeAppPackage(id, join(out, id, "package.ts"));
+    expect(bindingEntries).toContain("apps/installer/manifest.ts");
+  }
+}, 60_000);
+
+test("a Wrench app whose program installs packages carries Setup, one that does not, not", async () => {
+  const out = join(folder, "wap-companions");
+  await mkdir(out);
+  const plain = fixture("shapes.wap");
+  const text = await readFile(fileURLToPath(plain.url), "utf8");
+  const importing = text.replace(
+    /( +)import "gui\/toolkit" for/,
+    '$1import "system/packages" for Packages\n$1import "gui/toolkit" for',
+  );
+  expect(importing).not.toBe(text);
+  await writeFile(join(out, "asks.wap"), importing);
+  const asks = { path: plain.path, url: pathToFileURL(join(out, "asks.wap")).href };
+  for (const [name, wap, carried] of [
+    ["plain", plain, ["shapes"]],
+    ["asks", asks, ["installer", "shapes"]],
+  ] as const) {
+    await mkdir(join(out, name));
+    const at = join(out, name, "package.ts");
+    const written = await writeAppPackage("shapes", at, { waps: [wap] });
+    expect(written.bindingEntries.includes("apps/installer/manifest.ts")).toBe(name === "asks");
+    const { appPackage } = (await import(pathToFileURL(at).href)) as { appPackage: AppPackage };
+    expect(Object.keys(appPackage.catalog).sort()).toEqual([...carried]);
+  }
 }, 60_000);
 
 test("a packaged Help carries every file its pages read by site path (#2929)", async () => {
@@ -332,6 +391,25 @@ test("an executable compiled ahead of time names the WebAssembly its program nam
     modules: 0,
     bytes: 0,
   });
+});
+
+test("a module that a script carries as text is named to the image too", async () => {
+  const work = join(folder, "image-embedded");
+  await mkdir(join(work, "source"), { recursive: true });
+  await mkdir(join(work, "resources/vendor"), { recursive: true });
+  const module = Buffer.from("\0asm\x01\0\0\0\0\x02\x01x", "latin1");
+  const script = `var binary="data:application/octet-stream;base64,${module.toString("base64")}";`;
+  await writeFile(join(work, "resources/vendor/synth.js"), script);
+  await writeFile(join(work, "resources/vendor/plain.js"), "var binary = null;");
+  expect(holdsWebAssembly("vendor/synth.js", join(work, "resources"))).toBe(true);
+  expect(holdsWebAssembly("vendor/plain.js", join(work, "resources"))).toBe(false);
+  const image = webAssemblyImage(join(work, "source"), join(work, "resources"), [
+    "vendor/synth.js",
+    "vendor/plain.js",
+  ]);
+  expect(image.lines[0]).toBe('const __yoreImageWebAssembly = ["./embedded-0.wasm"];');
+  expect(await readFile(join(work, "source/embedded-0.wasm"))).toEqual(module);
+  expect(image).toMatchObject({ modules: 1, bytes: module.length });
 });
 
 /** Whether this Bun compiles ahead of time (bun-ios's; CI's does not). */

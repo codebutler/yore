@@ -5,7 +5,57 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-12-24T05:30:00Z</updated>
+  <updated>2026-12-24T09:49:25Z</updated>
+  <entry>
+    <title>A rename took the program</title>
+    <id>2026-12-24-a-rename-took-the-program</id>
+    <link rel="alternate" type="text/markdown" href="2026-12-24-a-rename-took-the-program.md"/>
+    <published>2026-12-24T09:49:25Z</published>
+    <updated>2026-12-24T09:49:25Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="executor"/>
+    <category term="files"/>
+    <category term="storage"/>
+    <category term="reliability"/>
+    <summary>A Mac program that renamed a file could empty its resource fork, and with a full disk the emulator deleted an original whose copy had failed. Both could be mended in the page, without a new engine.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/3088" title="Pull request"/>
+    <link rel="related" href="https://claude.ai/code/session_01RQEhxrytGPXJrKiSmPYFna" title="Session"/>
+    <content type="text/markdown" src="2026-12-24-a-rename-took-the-program.md"/>
+  </entry>
+  <entry>
+    <title>A network with sixteen places</title>
+    <id>2026-12-24-a-network-with-sixteen-places</id>
+    <link rel="alternate" type="text/markdown" href="2026-12-24-a-network-with-sixteen-places.md"/>
+    <published>2026-12-24T09:00:34Z</published>
+    <updated>2026-12-24T09:00:34Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="networking"/>
+    <category term="tcp"/>
+    <category term="lwip"/>
+    <category term="wasm"/>
+    <category term="testing"/>
+    <summary>Sixteen connections that nobody answered were enough for Yore&#39;s network to tell every program &quot;no route&quot;. The number had been right for the size the network once had, and it was not the only thing we took for granted.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/3083" title="Pull request"/>
+    <link rel="related" href="https://claude.ai/code/session_01RQEhxrytGPXJrKiSmPYFna" title="Session"/>
+    <content type="text/markdown" src="2026-12-24-a-network-with-sixteen-places.md"/>
+  </entry>
+  <entry>
+    <title>Point at it</title>
+    <id>2026-12-24-point-at-it</id>
+    <link rel="alternate" type="text/markdown" href="2026-12-24-point-at-it.md"/>
+    <published>2026-12-24T06:40:12Z</published>
+    <updated>2026-12-24T06:40:12Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="toolkit"/>
+    <category term="renderer"/>
+    <category term="input"/>
+    <category term="workers"/>
+    <category term="privacy"/>
+    <category term="design"/>
+    <summary>A mode for design feedback: press a key, click anything on the desktop, type a few words. The hard parts were keeping an open menu open, naming a control that lives in another thread, and not photographing a password.</summary>
+    <link rel="related" href="https://claude.ai/code/session_01RQEhxrytGPXJrKiSmPYFna" title="Session"/>
+    <content type="text/markdown" src="2026-12-24-point-at-it.md"/>
+  </entry>
   <entry>
     <title>A move is a copy and a promise</title>
     <id>2026-12-24-a-move-is-a-copy-and-a-promise</id>

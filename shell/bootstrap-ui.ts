@@ -9,9 +9,11 @@ import { createDesktopRuntime } from "./desktop-runtime.ts";
 import { browserHostPlatform } from "./browser-host-platform.ts";
 import { BROWSER_HOST_RELEASES, runReleases } from "./browser-host-release.ts";
 import { bindDesktopCapture } from "../sdk/platform/desktop-capture.ts";
+import { bindDesktopProbe } from "../sdk/platform/desktop-probe.ts";
 import { bindDesktopImageDecoder } from "../sdk/platform/desktop-image.ts";
 import { bindDesktopRemoteInput } from "../sdk/platform/desktop-remote-input.ts";
 import { revokeRemoteDesktopControl } from "../sdk/net/remote-desktop-host.ts";
+import { initDesignNotes } from "./design-notes/index.ts";
 
 async function bootstrapBrowserUi() {
   let host: ReturnType<typeof bootstrapDomUi> | null = null;
@@ -25,6 +27,7 @@ async function bootstrapBrowserUi() {
   try {
     host = bootstrapDomUi();
     cleanups.push(bindDesktopCapture(host.capture));
+    cleanups.push(bindDesktopProbe(host.probe));
     cleanups.push(bindDesktopImageDecoder(host.imageDecoder));
     const owner = await createDesktopRuntime({
       environment: host.environment,
@@ -115,6 +118,7 @@ async function bootstrapBrowserUi() {
       },
     });
     cleanups.push(stopPointer);
+    cleanups.push(initDesignNotes());
     const ownedHost = host;
     let disposal: Promise<void> | null = null;
     return {

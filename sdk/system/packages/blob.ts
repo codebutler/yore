@@ -1,5 +1,5 @@
-// A package an app reads as raw bytes rather than mounts: Machines hands a
-// VM's install disc straight to the guest's drive. TypeScript-only (a Blob
-// does not cross to a script); the installer is internal/install.ts.
+// A package an app reads as a file rather than mounts: Machines hands a VM's
+// install disc straight to the guest's drive. TypeScript-only: a script has the
+// mounted disc. The installer is internal/install.ts.
 
-export { ensurePackageBlob } from "./internal/install.ts";
+export { ensurePackageFile } from "./internal/install.ts";

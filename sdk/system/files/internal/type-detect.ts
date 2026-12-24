@@ -85,11 +85,12 @@ const FAR_HEAD_BYTES = 128 * 1024;
 
 // The bounded readers handed to plugin inspect() — plugins never import
 // the VFS themselves (keeps them headless-importable for bun tests).
+const isFar = async (path: string) => (await boundFileSystem().readHead?.(path, 0)) !== undefined;
 const pluginIo: PluginIo = {
+  isFar,
   // A file that is far away is told by its start alone: a plugin that wants
   // all of it leaves it to the next in the chain.
-  readBlob: async (path) =>
-    (await boundFileSystem().readHead?.(path, 0)) === undefined ? readBlob(path) : null,
+  readBlob: async (path) => ((await isFar(path)) ? null : readBlob(path)),
   readFork,
   /** First n bytes of the entry's main stream as a Uint8Array. */
   async readHead(path: string, n = SNIFF_HEAD_BYTES) {

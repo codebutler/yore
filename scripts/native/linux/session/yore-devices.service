@@ -1,0 +1,11 @@
+# Started by udev for each phone or camera that is plugged in
+# (70-yore-devices.rules).
+[Unit]
+Description=Tells Yore of a phone or a camera
+Documentation=https://yore.computer/
+Requisite=yore-session.target
+After=yore-session.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/busctl --user call computer.yore.FileServers /computer/yore/FileServers computer.yore.FileServers LookForDevices

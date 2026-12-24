@@ -1,10 +1,16 @@
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createNativeVfs } from "../../sdk/system/apps/internal/native-app-vfs.ts";
+import { bindFileSystem } from "../../sdk/system/files/internal/files-binding.ts";
 import { recordingEnvironment } from "../../sdk/gui/test-environment.ts";
 import * as iconMenu from "./icon-menu.ts";
+import { installDesktopEnvironment } from "../../sdk/system/environment/internal/ui-environment.ts";
 import * as files from "../../sdk/system/files.ts";
 import * as apps from "../../sdk/system/apps.ts";
 import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
 import { expect, spyOn, test, beforeAll, afterAll } from "bun:test";
-import { Box, ColumnBrowser, DataTable, IconGrid, Window } from "../../sdk/gui/toolkit.ts";
+import { Box, ColumnBrowser, DataTable, IconGrid, Input, Window } from "../../sdk/gui/toolkit.ts";
 import { RecordingRenderer, type WidgetNode } from "../../sdk/gui/widget-kernel.ts";
 import { bindAppRuntime } from "../../sdk/system/apps.ts";
 import {
@@ -38,6 +44,13 @@ afterAll(() => {
   unbindStorage();
 });
 
+/** The files these folders are of: what is dropped on a file goes by which
+ *  folder the Trash is. */
+const bindTrash = () =>
+  bindFileSystem({ folder: () => "/Home/.Trash" } as unknown as Parameters<
+    typeof bindFileSystem
+  >[0]);
+
 function findGrid(node: WidgetNode): IconGrid | null {
   if (node instanceof IconGrid) return node;
   for (const child of node.childNodes) {
@@ -59,6 +72,7 @@ test("Filer sync listeners follow the visible icon window and clean up", async (
     APPS: {},
     iconForType: () => null,
   } as unknown as Parameters<typeof bindAppRuntime>[0]);
+  const unbindFiles = bindTrash();
   const root = new Box().w(320).h(200);
   const view = createFolderView({ path: "/Home/Test", entries, readOnly: true });
   view.mountInto(root);
@@ -124,6 +138,7 @@ test("Filer sync listeners follow the visible icon window and clean up", async (
     mounted.dispose();
     view.destroy();
     unbindRuntime();
+    unbindFiles();
     expect(syncStatusSubscriberCount()).toBe(baseline);
   }
 });
@@ -153,6 +168,7 @@ test("idle synced badge renders px-check overlay on tiles and transitions cleanl
     APPS: {},
     iconForType: () => "px-file",
   } as unknown as Parameters<typeof bindAppRuntime>[0]);
+  const unbindFiles = bindTrash();
   const root = new Box().w(320).h(200);
   const view = createFolderView({ path: "/Home/Sync/Docs", entries, readOnly: true });
   view.mountInto(root);
@@ -208,6 +224,7 @@ test("idle synced badge renders px-check overlay on tiles and transitions cleanl
     mounted.dispose();
     view.destroy();
     unbindRuntime();
+    unbindFiles();
   }
 });
 
@@ -256,6 +273,7 @@ function descendants(node: WidgetNode): WidgetNode[] {
 for (const mode of ["icons", "list", "columns"] as const) {
   test(`${mode} open retains the original entry and native completion after reentrant disposal`, async () => {
     const host = recordingEnvironment();
+    const unbindFiles = bindTrash();
     const win = new Window({ frame: { name: `folder-${mode}` } });
     const entry = {
       id: "report",
@@ -349,6 +367,70 @@ for (const mode of ["icons", "list", "columns"] as const) {
       list.mockRestore();
       writable.mockRestore();
       glyph.mockRestore();
+      unbindFiles();
+    }
+  });
+}
+
+for (const mode of ["icons", "list", "columns"] as const) {
+  test(`${mode} edits the one selected file's name in place`, async () => {
+    const host = recordingEnvironment();
+    Object.defineProperty(host.environment.services, "textInput", { value: true });
+    const unbind = installDesktopEnvironment(host.environment);
+    const rootDirectory = await mkdtemp(join(tmpdir(), "yore-rename-"));
+    const vfs = createNativeVfs({ rootDirectory, catalog: {} });
+    await vfs.init();
+    const unbindFiles = bindFileSystem(vfs);
+    const win = new Window({ frame: { name: `rename-${mode}` } });
+    const entry = (name: string, writable: boolean) => ({
+      id: name,
+      path: `/Home/${name}`,
+      name,
+      type: "file",
+      size: 3,
+      writable,
+    });
+    const own = entry("report.txt", true);
+    const locked = entry("locked.txt", false);
+    const list = spyOn(files, "list").mockResolvedValue([own, locked]);
+    const writable = spyOn(files, "isWritablePath").mockReturnValue(true);
+    const glyph = spyOn(apps, "iconForType").mockReturnValue("px-file");
+    host.environment.mount(win);
+    const view = createFolderView({ path: "/Home", viewMode: mode });
+    view.mountInto(win);
+    win.visible(true);
+    const names = () =>
+      descendants(win).flatMap((node) => (node instanceof Input ? [node.getValue()] : []));
+    // A selection made from outside draws the listing again.
+    const drawn = async () => {
+      for (let turn = 0; turn < 20; turn++) await Promise.resolve();
+      for (const node of descendants(win))
+        if (node instanceof IconGrid || node instanceof DataTable)
+          host.renderer.emit({ type: "resize", id: node.id, width: 320, height: 200 });
+    };
+    try {
+      await drawn();
+      for (const none of [[], [own.path, locked.path], [locked.path]]) {
+        view.setSelection(none);
+        await drawn();
+        expect(view.canRename()).toBe(false);
+        view.renameSelected();
+        expect(names()).toEqual([]);
+      }
+      view.setSelection([own.path]);
+      await drawn();
+      expect(view.canRename()).toBe(true);
+      view.renameSelected();
+      expect(names()).toEqual(["report.txt"]);
+    } finally {
+      view.destroy();
+      win.dispose();
+      for (const spy of [list, writable, glyph]) spy.mockRestore();
+      unbind();
+      unbindFiles();
+      await vfs.dispose();
+      await rm(rootDirectory, { recursive: true, force: true });
+      host.environment.dispose();
     }
   });
 }

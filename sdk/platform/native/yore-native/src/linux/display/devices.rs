@@ -5,9 +5,11 @@
 //! for the loop in `heard.rs`; that a key is up does not wait (`keys.rs`).
 //!
 //! The devices are opened and closed by the seat (libseat), which belongs to
-//! the loop's thread: this one asks it to.
+//! the loop's thread: this one asks it to. What is asked of the devices goes
+//! the other way, as libinput is this thread's: how they behave (`pointing.rs`)
+//! and which of them are heard (`strangers.rs`).
 
-use std::collections::VecDeque;
+use std::collections::{HashMap, VecDeque};
 use std::os::fd::OwnedFd;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -18,7 +20,7 @@ use std::time::Duration;
 
 use smithay::backend::session::libseat::LibSeatSession;
 use smithay::backend::session::{AsErrno, Session};
-use smithay::reexports::calloop::channel::{self, Channel, Event as Order, Sender};
+use smithay::reexports::calloop::channel::{self, Channel, Event as Sent, Sender};
 use smithay::reexports::calloop::generic::Generic;
 use smithay::reexports::calloop::ping::{Ping, PingSource, make_ping};
 use smithay::reexports::calloop::{EventLoop, Interest, Mode as Trigger, PostAction};
@@ -42,6 +44,8 @@ use crate::linux::keys::Keys;
 use crate::linux::late;
 
 use super::heard::{Finger, Heard, Repeating, Waiting, What};
+use super::pointing::{self, Told};
+use super::strangers::{LetIn, News, Strangers};
 use super::text;
 
 /// libinput's distance for one line of a touchpad's scroll.
@@ -75,11 +79,17 @@ impl Ask {
     }
 }
 
-/// Whether the seat is this session's.
-#[derive(Clone, Copy)]
-enum Seat {
+/// What the loop asks of the thread.
+enum Order {
+    /// Another session has the seat.
     Lost,
+    /// It is this session's again, or its devices are tried once more.
     Back,
+    Behave(pointing::Setup),
+    LetIn(LetIn),
+    /// How long a held key waits before it repeats, in milliseconds, and how
+    /// often a second it does then: 0 for never.
+    Pace(u32, u32),
 }
 
 /// Opens devices through the loop's thread.
@@ -113,7 +123,9 @@ impl LibinputInterface for Asking {
 pub struct Devices {
     waiting: Arc<Mutex<Waiting>>,
     keys: Arc<Keys>,
-    seat: Option<Sender<Seat>>,
+    orders: Option<Sender<Order>>,
+    /// The devices could not be opened again when the seat came back.
+    deaf: Arc<AtomicBool>,
     over: Arc<AtomicBool>,
     thread: Option<JoinHandle<()>>,
 }
@@ -126,14 +138,16 @@ impl Devices {
         keys: Arc<Keys>,
     ) -> Result<(Self, PingSource, Channel<Ask>), String> {
         let (asks, asked) = channel::channel();
-        let (seat, orders) = channel::channel();
+        let (order, orders) = channel::channel();
         let (wake, woken) = make_ping().map_err(text)?;
         let waiting = Arc::new(Mutex::new(Waiting::default()));
         let over = Arc::new(AtomicBool::new(false));
+        let deaf = Arc::new(AtomicBool::new(false));
         let mut devices = Self {
             waiting: waiting.clone(),
             keys: keys.clone(),
-            seat: Some(seat),
+            orders: Some(order),
+            deaf: deaf.clone(),
             over: over.clone(),
             thread: None,
         };
@@ -152,6 +166,10 @@ impl Devices {
                     waiting,
                     wake,
                     repeating: Repeating::default(),
+                    pointing: Told::default(),
+                    strangers: Strangers::default(),
+                    down: HashMap::new(),
+                    deaf,
                     over: false,
                 };
                 if let Err(error) = reader.run(&name, orders, &asks) {
@@ -180,16 +198,36 @@ impl Devices {
 
     /// Another session has the seat. What is held is let go.
     pub fn suspend(&self) {
-        self.order(Seat::Lost);
+        self.order(Order::Lost);
     }
 
+    /// Opens the devices again; `is_deaf` says later whether that failed.
     pub fn resume(&self) {
-        self.order(Seat::Back);
+        self.order(Order::Back);
     }
 
-    fn order(&self, seat: Seat) {
-        if let Some(orders) = &self.seat {
-            let _ = orders.send(seat);
+    pub fn is_deaf(&self) -> bool {
+        self.deaf.load(Ordering::Relaxed)
+    }
+
+    /// For the mice and touchpads there are, and each that comes.
+    pub fn behave(&self, setup: pointing::Setup) {
+        self.order(Order::Behave(setup));
+    }
+
+    /// Hears only these devices of Bluetooth from now on.
+    pub fn let_in(&self, list: LetIn) {
+        self.order(Order::LetIn(list));
+    }
+
+    /// For the next key: the one now held goes on as it is.
+    pub fn pace(&self, delay: u32, rate: u32) {
+        self.order(Order::Pace(delay, rate));
+    }
+
+    fn order(&self, order: Order) {
+        if let Some(orders) = &self.orders {
+            let _ = orders.send(order);
         }
     }
 }
@@ -197,7 +235,7 @@ impl Devices {
 impl Drop for Devices {
     fn drop(&mut self) {
         self.over.store(true, Ordering::Relaxed);
-        self.seat = None;
+        self.orders = None;
         if let Some(thread) = self.thread.take() {
             let _ = thread.join();
         }
@@ -212,11 +250,16 @@ struct Reader {
     waiting: Arc<Mutex<Waiting>>,
     wake: Ping,
     repeating: Repeating,
+    pointing: Told,
+    strangers: Strangers,
+    /// By how many of the keyboards that are heard each key is held.
+    down: HashMap<u32, u32>,
+    deaf: Arc<AtomicBool>,
     over: bool,
 }
 
 impl Reader {
-    fn run(mut self, seat: &str, orders: Channel<Seat>, asks: &Sender<Ask>) -> Result<(), String> {
+    fn run(mut self, seat: &str, orders: Channel<Order>, asks: &Sender<Ask>) -> Result<(), String> {
         let mut events: EventLoop<'static, Self> = EventLoop::try_new().map_err(text)?;
         let handle = events.handle();
         self.devices
@@ -233,8 +276,8 @@ impl Reader {
             .map_err(text)?;
         handle
             .insert_source(orders, |order, (), reader| match order {
-                Order::Msg(seat) => reader.follow(seat),
-                Order::Closed => reader.over = true,
+                Sent::Msg(order) => reader.follow(order),
+                Sent::Closed => reader.over = true,
             })
             .map_err(text)?;
         let _ = asks.send(Ask::Ready(Ok(())));
@@ -250,20 +293,49 @@ impl Reader {
         Ok(())
     }
 
-    fn follow(&mut self, seat: Seat) {
-        match seat {
-            Seat::Lost => {
-                self.hear();
+    fn follow(&mut self, order: Order) {
+        // What was done before is as it was then.
+        self.hear();
+        match order {
+            Order::Lost => {
                 self.devices.suspend();
                 self.hear();
-                self.repeating.stop();
+                self.let_go();
             }
-            Seat::Back => {
-                if self.devices.resume().is_err() {
+            Order::Back => {
+                let deaf = self.devices.resume().is_err();
+                let was = self.deaf.swap(deaf, Ordering::Relaxed);
+                if deaf && !was {
                     eprintln!("[display] the seat's devices could not be opened again");
                 }
             }
+            Order::Behave(setup) => self.pointing.set(setup),
+            Order::LetIn(list) => {
+                let (news, lost) = self.strangers.set(list);
+                if lost {
+                    // One that was heard is not any more.
+                    self.let_go();
+                    self.add(now_ms(), What::LetGo);
+                }
+                for each in news {
+                    self.tell(each, now_ms());
+                }
+            }
+            Order::Pace(delay, rate) => self.repeating.pace(delay, rate),
         }
+    }
+
+    /// Nothing is held any more, whatever the devices still say.
+    fn let_go(&mut self) {
+        self.repeating.stop();
+        let time = now_ms() as u64 as u32;
+        for key in std::mem::take(&mut self.down).into_keys() {
+            self.keys.moved(key, false, time);
+        }
+    }
+
+    fn tell(&self, news: News, time: f64) {
+        self.add(time, What::Stranger { news, digit: 0 });
     }
 
     fn hear(&mut self) {
@@ -272,15 +344,40 @@ impl Reader {
             return;
         }
         while let Some(device) = self.devices.next() {
+            let news = match &device {
+                Device::Device(DeviceEvent::Added(added)) => {
+                    self.pointing.added(added.device());
+                    self.strangers.added(added.device())
+                }
+                Device::Device(DeviceEvent::Removed(removed)) => {
+                    self.pointing.removed(&removed.device());
+                    self.strangers.removed(&removed.device())
+                }
+                _ => None,
+            };
+            if let Some(news) = news {
+                self.tell(news, now_ms());
+            }
+            let (heard, typed) = self.strangers.hears(&device);
+            if let Some((news, digit)) = typed {
+                self.add(now_ms(), What::Stranger { news, digit });
+            }
+            if !heard {
+                continue;
+            }
             if let Some((micros, what)) = read(device) {
                 let time = micros as f64 / 1000.0;
                 if let What::Key { key, down } = what {
+                    if !count(&mut self.down, key, down) {
+                        continue;
+                    }
                     let typed = time as u64 as u32;
                     late::say("read", key, typed, now_ms() as u64 as u32);
                     // Before the loop can hear of it: it takes a key that is
                     // not down here for one that was let go since.
                     self.keys.moved(key, down, typed);
-                    if self.keys.repeats(key) {
+                    // Another layout may have come while it was held.
+                    if !down || self.keys.repeats(key) {
                         self.repeating.moved(key, down, time);
                     }
                 }
@@ -298,6 +395,26 @@ impl Reader {
     }
 }
 
+/// Two keyboards may hold one key: whether it goes down with the first of them,
+/// or up with the last. libinput's own count has the keyboards in it that are
+/// not heard.
+fn count(held: &mut HashMap<u32, u32>, key: u32, down: bool) -> bool {
+    let by = held.entry(key).or_default();
+    let changed = if down {
+        *by += 1;
+        *by == 1
+    } else {
+        // What was down before its keyboard was heard is not up either.
+        let was = *by;
+        *by = was.saturating_sub(1);
+        was == 1
+    };
+    if *by == 0 {
+        held.remove(&key);
+    }
+    changed
+}
+
 /// What a device did, and when, in microseconds.
 fn read(device: Device) -> Option<(u64, What)> {
     let lines = |scroll: &dyn PointerScrollEvent, axis| {
@@ -312,21 +429,8 @@ fn read(device: Device) -> Option<(u64, What)> {
         y: -lines(scroll, Axis::Vertical),
     };
     Some(match device {
-        Device::Device(DeviceEvent::Added(added)) => {
-            let mut device = added.device();
-            if device.config_tap_finger_count() > 0 {
-                let _ = device.config_tap_set_enabled(true);
-                let _ = device.config_tap_set_drag_enabled(true);
-            }
-            return None;
-        }
         Device::Keyboard(KeyboardEvent::Key(stroke)) => {
             let down = stroke.key_state() == KeyState::Pressed;
-            // Two keyboards may hold one key: down with the first of them, and
-            // up with the last.
-            if stroke.seat_key_count() != u32::from(down) {
-                return None;
-            }
             let key = stroke.key();
             (stroke.time_usec(), What::Key { key, down })
         }
@@ -395,4 +499,23 @@ fn read(device: Device) -> Option<(u64, What)> {
         }
         _ => return None,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_key_two_keyboards_hold_is_down_until_both_let_go() {
+        let mut held = HashMap::new();
+        assert!(count(&mut held, 30, true));
+        assert!(!count(&mut held, 30, true));
+        assert!(!count(&mut held, 30, false));
+        assert!(count(&mut held, 30, false));
+        // One that was down before it was heard.
+        assert!(!count(&mut held, 30, false));
+        assert!(count(&mut held, 30, true));
+        assert!(count(&mut held, 30, false));
+        assert!(held.is_empty());
+    }
 }

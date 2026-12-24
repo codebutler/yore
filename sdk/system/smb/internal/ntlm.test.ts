@@ -116,6 +116,24 @@ describe("SPNEGO + NTLMSSP handshake codec", () => {
     expect(parsed3.ntResponse.length).toBe(0);
   });
 
+  test("signing and sealing are granted to a client that asks for them, and to no other", () => {
+    const wanted = NTLM_FLAG.NEGOTIATE_SIGN | NTLM_FLAG.NEGOTIATE_SEAL;
+    const granted = (clientFlags: number): number => {
+      const answer = parseNtlmMessage(
+        buildNtlmChallenge({
+          serverName: "YORE",
+          domainName: "WORKGROUP",
+          serverChallenge: new Uint8Array(8).fill(7),
+          clientFlags,
+          timestamp: 0n,
+        }),
+      );
+      return answer?.type === 2 ? answer.flags & wanted : -1;
+    };
+    expect(granted(NTLM_FLAG.NEGOTIATE_UNICODE | wanted)).toBe(wanted);
+    expect(granted(NTLM_FLAG.NEGOTIATE_UNICODE)).toBe(0);
+  });
+
   test("raw (non-SPNEGO) NTLMSSP token unwraps directly", () => {
     const type1 = buildNtlmNegotiate();
     const unwrapped = unwrapSpnegoOrRawNtlm(type1);

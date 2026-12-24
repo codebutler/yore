@@ -27,6 +27,7 @@ import { manifest as stickiesManifest } from "../../../apps/stickies/manifest.ts
 import { stickiesDir } from "../../../apps/stickies/store.ts";
 import { testHostPlatform } from "../../test-host-platform.ts";
 import { startPackagedSession } from "./session.ts";
+import type { SkiaApi } from "../../../sdk/platform/renderer/skia-api.ts";
 
 const cleanups: Array<() => void | Promise<void>> = [];
 afterEach(async () => {
@@ -115,6 +116,8 @@ async function stickiesSession() {
     files,
     {
       environment: screen.environment,
+      // Nothing here reads a picture.
+      kit: {} as SkiaApi,
       platform: testHostPlatform({ isApple: true }).platform,
       onSuspend: () => () => {},
       preferences,

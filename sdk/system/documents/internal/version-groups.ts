@@ -148,6 +148,8 @@ export function appFace(app: string, lookup: (id: string) => AppFace | null): Ap
   const known = lookup(app);
   if (known) return known;
   if (app === "script") return { name: "Script", icon: "script" };
+  // real-file-history.ts: a file of the computer's own, which anyone may change.
+  if (app === "outside") return { name: "Another program", icon: "file" };
   if (app === "unknown") return { name: "Other", icon: "file" };
   return { name: app.charAt(0).toUpperCase() + app.slice(1), icon: "file" };
 }

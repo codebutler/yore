@@ -44,6 +44,8 @@ import {
   type NeighborMountedVolume,
 } from "../../sdk/system/neighbors/internal/service.ts";
 import { effect, untrack } from "../../sdk/std/signal.ts";
+import { openFileDevice, openFileServer } from "./file-server.ts";
+import { fileServersHost, type FileServer } from "../../sdk/platform/file-servers.ts";
 
 // localStorage["yore.files.placesDebug"]="1" traces every load, reveal,
 // rebuild and change the Locations tree store makes ([places-tree]).
@@ -80,6 +82,18 @@ export function isHostSlotId(id: string): boolean {
  *  path, /Neighbors/<host>/<volume>, where the same files are. */
 const NEIGHBOR_VOLUME_PREFIX = "places:neighbor-volume:";
 
+export { connectServer, connectsServers } from "./file-server.ts";
+
+/** A file server's row while it is no folder here: choosing it connects. */
+const SERVER_PREFIX = "places:server:";
+const iconOfServer = ({ what }: FileServer) => (what === "device" ? "px-smartphone" : "px-server");
+
+const fileServers = (): readonly FileServer[] => fileServersHost()?.read() ?? [];
+const serverOf = (id: string): FileServer | undefined =>
+  id.startsWith(SERVER_PREFIX)
+    ? fileServers().find((each) => SERVER_PREFIX + each.id === id)
+    : undefined;
+
 /** The canonical path a sidebar volume row stands for, or null. */
 export function neighborVolumePathOf(id: string): string | null {
   return id.startsWith(NEIGHBOR_VOLUME_PREFIX) ? id.slice(NEIGHBOR_VOLUME_PREFIX.length) : null;
@@ -104,7 +118,8 @@ function neighborVolumeNode(v: NeighborMountedVolume): TreeNodeData {
  *  a session it is a listing that cannot answer. Folders there always show a
  *  triangle; expanding one lists it. */
 export function probesForChildren(path: string): boolean {
-  return ![NEIGHBORS_MOUNT, ...neighborsMounts()].some(
+  const servers = fileServers().flatMap((each) => (each.path === null ? [] : [each.path]));
+  return ![NEIGHBORS_MOUNT, ...neighborsMounts(), ...servers].some(
     (mount) => path === mount || path.startsWith(mount + "/"),
   );
 }
@@ -293,6 +308,17 @@ export function createTreeStore(opts: {
   // Build a top-level node for a mounted volume (icon from its root xattrs;
   // children lazily loaded on expand like any node).
   async function buildMountRoot(path: string, label: string): Promise<TreeNodeData> {
+    const server = fileServers().find((each) => each.path === path);
+    if (server) {
+      // Not asked: one that does not answer would hold up the whole tree.
+      const isLost = server.state === "lost";
+      return {
+        id: path,
+        label: isLost ? `${label} (not there)` : label,
+        icon: iconOfServer(server),
+        ...(isLost ? {} : { children: [] }),
+      };
+    }
     let icon: GlyphSpec = "px-folder";
     try {
       const s = await vfsStat(path);
@@ -393,6 +419,16 @@ export function createTreeStore(opts: {
       nodesById.set(node.id, node);
       roots.push(node);
     }
+    for (const server of fileServers()) {
+      if (server.path !== null) continue;
+      const node: TreeNodeData = {
+        id: SERVER_PREFIX + server.id,
+        label: server.state === "connecting" ? `${server.label} (connecting…)` : server.label,
+        icon: iconOfServer(server),
+      };
+      nodesById.set(node.id, node);
+      roots.push(node);
+    }
     if (supportsHostMounts()) {
       if (hostMount) {
         const node = await buildMountRoot(hostMount, "Host");
@@ -435,6 +471,11 @@ export function createTreeStore(opts: {
         return null;
       }
     }
+    const server = serverOf(id);
+    if (server)
+      return server.what === "device"
+        ? openFileDevice(server, connectParent())
+        : openFileServer(server.id, connectParent(), server);
     const volumePath = neighborVolumePathOf(id);
     if (volumePath) {
       // A sidebar volume row is mounted already; choosing it adds the
@@ -472,6 +513,27 @@ export function createTreeStore(opts: {
         },
         desktopEnvironment(),
       );
+      return;
+    }
+    const server = serverOf(id);
+    if (server) {
+      const { openMenu } = await import("../../sdk/gui/menu.ts");
+      const isDevice = server.what === "device";
+      const menu = new Menu().add(
+        new Menu(isDevice ? "Open" : "Connect").icon(iconOfServer(server)).onClick(() =>
+          activate(id).then((path) => {
+            if (path) return onOpen(path);
+            return;
+          }),
+        ),
+      );
+      if (!isDevice)
+        menu.add(
+          new Menu("Remove from Places").icon("px-close").onClick(async () => {
+            await fileServersHost()?.forget(server.id);
+          }),
+        );
+      openMenu({ menu, x, y }, desktopEnvironment());
       return;
     }
     let entry: unknown = null;
@@ -545,8 +607,11 @@ export function createTreeStore(opts: {
     seenMounted = true;
   });
 
+  const stopServersWatch = fileServersHost()?.subscribe(scheduleReload);
+
   function destroy(): void {
     destroyed = true;
+    stopServersWatch?.();
     stopMountedWatch();
     if (reloadTimer) {
       clearTimeout(reloadTimer);

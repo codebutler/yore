@@ -1,0 +1,148 @@
+#!/bin/sh
+# What greetd is started with while Yore's login screen is on (greetd.conf):
+#   greetd-options start  prints greetd's options, for a configuration written
+#                         just now; or nothing, for greetd's own
+#   greetd-options check  says which it would be, and why
+#
+# Nobody may be left without a login. So /etc/greetd is only ever read, every
+# part is looked at before each start, and whatever is wrong here ends with
+# nothing printed: greetd then starts as if Yore were not there. greetd ends
+# with 0 also when it cannot work, so one that is started again and again is
+# known by the times it was started at.
+
+root=${YORE_GREETD_ROOT:-}
+run=$root/run/yore-login-screen
+# This many starts in as many seconds are too many, and how long that counts.
+OFTEN=3 WITHIN=40 MINUTES=10
+
+case $1 in
+  start | check) ;;
+  *) echo "usage: greetd-options start|check" >&2; exit 2 ;;
+esac
+
+# To the journal, or to who asked.
+own() {
+  echo "greetd starts with its own configuration: $1" >&2
+  exit 1
+}
+
+for program in yore-greeter yore-compositor; do
+  path=$(command -v "$program") && [ -s "$path" ] || own "$program is missing"
+done
+sh -n "$(command -v yore-greeter)" 2>/dev/null || own "yore-greeter is damaged"
+
+# The PAM service `$1`: PAM turns everybody away for one line it cannot read,
+# or one that includes what is not there.
+service() {
+  for file in "$root/etc/pam.d/$1" "$root/usr/lib/pam.d/$1" ""; do
+    [ -z "$file" ] || [ ! -e "$file" ] || break
+  done
+  [ -n "$file" ] || own "the PAM service $1 is missing"
+  included=$(awk '
+    /^[ \t]*(#|$)/ { next }
+    /^@include[ \t]+[^ \t]/ { print $2; has["auth"] = has["account"] = has["session"] = 1; next }
+    !/^[ \t]*-?(auth|account|password|session)[ \t]+(\[[^]]*\]|[a-z]+)[ \t]+[^ \t]/ { bad = 1; exit }
+    { kind = $1; sub(/^-/, "", kind); has[kind] = 1 }
+    $2 == "include" || $2 == "substack" { print $3 }
+    END { exit bad || !(has["auth"] && has["account"] && has["session"]) }
+  ' "$file" 2>/dev/null) || own "the PAM service $1 is damaged"
+  for name in $included; do
+    [ -s "$root/etc/pam.d/$name" ] || [ -s "$root/usr/lib/pam.d/$name" ] ||
+      own "the PAM service $1 includes $name, which is missing"
+  done
+}
+
+# greetd's own configuration, where it looks for it.
+theirs=""
+for file in "$root/etc/greetd/greetd.conf" "$root/etc/greetd/config.toml"; do
+  if [ -r "$file" ]; then theirs=$file && break; fi
+done
+
+# It is read as greetd reads it, line by line, and kept but for what shows the
+# login. Another PAM service that was named there stays, for logging in is the
+# computer's own then. The login screen itself needs no keyring.
+ours=$(awk -v greeter="$([ -e "$root/etc/pam.d/greetd-greeter" ] || [ -e "$root/usr/lib/pam.d/greetd-greeter" ] || echo greetd)" '
+  function trim(text) { gsub(/^[ \t\r]+|[ \t\r]+$/, "", text); return text }
+  function put(section, key, value) {
+    if (!((section, key) in at)) { at[section, key] = ++count[section]; name[section, count[section]] = key }
+    said[section, key] = value
+  }
+  function show(section,   i) {
+    print "[" section "]"
+    for (i = 1; i <= count[section]; i++) print name[section, i] " = " said[section, name[section, i]]
+  }
+  { line = trim($0) }
+  line == "" || line ~ /^#/ { next }
+  line ~ /^\[.*\]$/ {
+    section = trim(substr(line, 2, length(line) - 2))
+    # A later one of the same name takes its place.
+    for (i = 1; i <= count[section]; i++) delete at[section, name[section, i]]
+    count[section] = 0
+    seen[section] = 1
+    next
+  }
+  line ~ /^\[/ || !index(line, "=") { bad = 1; exit }
+  {
+    key = trim(substr(line, 1, index(line, "=") - 1))
+    value = substr(line, index(line, "="))
+    sub(/^=+/, "", value)
+    put(section, key, trim(value))
+  }
+  END {
+    if (bad) exit 1
+    if (!(("terminal", "vt") in at)) put("terminal", "vt", "1")
+    if (!(("general", "service") in at) || said["general", "service"] ~ /^["\047]?greetd["\047]?$/)
+      put("general", "service", "\"yore-login\"")
+    put("default_session", "command", "\"yore-greeter\"")
+    if (greeter != "" && !(("default_session", "service") in at))
+      put("default_session", "service", "\"" greeter "\"")
+    show("terminal"); show("general"); show("default_session")
+    if (seen["initial_session"]) show("initial_session")
+  }
+' "${theirs:-/dev/null}" 2>/dev/null) || own "${theirs#"$root"} cannot be read"
+[ -n "$ours" ] || own "no configuration could be made"
+
+# What `ours` says of `$2` in the section `$1`.
+of() {
+  printf '%s\n' "$ours" | awk -v section="[$1]" -v key="$2" '
+    /^\[/ { in_it = $0 == section; next }
+    in_it && $1 == key { sub(/^[^=]*= /, ""); gsub(/^["\047]|["\047]$/, ""); print; exit }'
+}
+service "$(of general service)"
+user=$(of default_session user)
+user=${user:-greeter}
+id "$user" >/dev/null 2>&1 || own "there is no user $user"
+
+if [ -n "$(find "$run/failed" -mmin -"$MINUTES" 2>/dev/null)" ]; then
+  own "Yore's login screen could not be started a while ago"
+fi
+
+if [ "$1" = check ]; then
+  echo "greetd starts with Yore's login screen"
+  autologin=$(of initial_session user)
+  [ -z "$autologin" ] || echo "$autologin is logged in by itself when the computer starts"
+  exit 0
+fi
+
+mkdir -p "$run" 2>/dev/null
+now=$(cut -d. -f1 "$root/proc/uptime" 2>/dev/null)
+[ -n "$now" ] || own "there is no telling the time"
+{ tail -n "$((OFTEN - 1))" "$run/starts"; echo "$now"; } >"$run/starts.new" 2>/dev/null
+mv -f "$run/starts.new" "$run/starts" 2>/dev/null || own "nothing can be written to ${run#"$root"}"
+if [ "$(wc -l <"$run/starts")" -ge "$OFTEN" ] && [ "$((now - $(head -n 1 "$run/starts")))" -lt "$WITHIN" ]; then
+  rm -f "$run/starts"
+  touch "$run/failed" 2>/dev/null
+  own "it was started $OFTEN times in $WITHIN seconds"
+fi
+
+# The login screen's user may make no folder there. It counts its faults in the
+# first, where a restart of the computer forgets them, and keeps its log and
+# last choices in the second.
+for folder in /run/yore-greeter /var/lib/yore-greeter; do
+  install -d -o "$user" -g "$(id -g "$user")" -m 0700 "$root$folder" 2>/dev/null
+done
+
+if ! printf '%s\n' "$ours" >"$run/config" 2>/dev/null || [ "$(cat "$run/config")" != "$ours" ]; then
+  own "nothing can be written to ${run#"$root"}"
+fi
+echo "--config $run/config"

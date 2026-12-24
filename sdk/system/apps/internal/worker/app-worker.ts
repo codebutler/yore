@@ -1260,6 +1260,7 @@ function remoteAppRuntime(context: AppFactoryContext, environment: InitEnvironme
         keepAlive() {
           return () => {};
         },
+        isKept: () => false,
       };
     },
     appWindows: (id) => {
@@ -1578,6 +1579,13 @@ function handleMessage(message: MainMessage): void {
         );
       return;
     }
+    case "describe-widget":
+      post({
+        kind: "reply",
+        to: message.seq,
+        result: remoteRootFor(message.window)?.describeWidget(message.id) ?? null,
+      });
+      return;
     case "rpc-abort": {
       const controller = activeRpcAborts.get(message.abortId);
       activeRpcAborts.delete(message.abortId);

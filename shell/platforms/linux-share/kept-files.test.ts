@@ -1,0 +1,130 @@
+// What a save that was cut short left is settled once, and nothing is lost.
+import { afterEach, beforeEach, expect, spyOn, test as anywhere } from "bun:test";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir, userInfo } from "node:os";
+import { join } from "node:path";
+import { createXdgTrash } from "../../../sdk/platform/native/linux/trash.ts";
+import { OWN_KEPT, putBackKept } from "./kept-files.ts";
+
+// (Files are reached through /proc.)
+const test = anywhere.skipIf(process.platform !== "linux");
+
+let papers = "";
+let bin = "";
+let said: string[] = [];
+let warn: { mockRestore(): void };
+beforeEach(() => {
+  papers = realpathSync(mkdtempSync(join(tmpdir(), "yore-kept-")));
+  bin = realpathSync(mkdtempSync(join(tmpdir(), "yore-bin-")));
+  said = [];
+  warn = spyOn(console, "warn").mockImplementation((...text: unknown[]) => {
+    said.push(text.join(" "));
+  });
+});
+afterEach(() => {
+  warn.mockRestore();
+  rmSync(papers, { recursive: true, force: true });
+  rmSync(bin, { recursive: true, force: true });
+});
+
+const at = (...names: string[]) => join(papers, ...names);
+const text = (...names: string[]) => readFileSync(at(...names), "utf8");
+/** As an earlier run left it: `name` in `folder` held `old`. */
+function leave(mark: string, name: string, old = "old", folder = "") {
+  const kept = `.yore-write-macs-${mark}-1-1-x`;
+  mkdirSync(at(folder, kept), { recursive: true });
+  writeFileSync(at(folder, kept, name), old);
+  return kept;
+}
+const look = (change = true) =>
+  putBackKept(
+    [{ name: "Papers", path: papers, change }],
+    createXdgTrash({ home: join(bin, "Trash"), uid: userInfo().uid }),
+  );
+const trashed = () =>
+  existsSync(join(bin, "Trash")) ? readdirSync(join(bin, "Trash", "files")).sort() : [];
+const inTrash = (name: string) => readFileSync(join(bin, "Trash", "files", name), "utf8");
+
+test("an empty file gets back what it held", async () => {
+  leave("a", "empty", "older", "In/Here");
+  writeFileSync(at("In", "Here", "empty"), "");
+  await look();
+  expect(text("In", "Here", "empty")).toBe("older");
+  expect(readdirSync(at("In", "Here"))).toEqual(["empty"]);
+  expect(trashed()).toEqual([]);
+  expect(said).toHaveLength(1);
+});
+
+test("where a file has something in it, or is gone, the old one is in the Trash", async () => {
+  leave("a", "note");
+  writeFileSync(at("note"), "new");
+  leave("b", "deleted", "was here");
+  // Cut short before all of the old bytes were on the disk.
+  leave("c", ".yore-write-macs-c-1-1-x", "ol");
+  await look();
+  expect(readdirSync(papers)).toEqual(["note"]);
+  expect(text("note")).toBe("new");
+  expect(trashed()).toEqual([".yore-write-macs-c-1-1-x", "deleted", "note"]);
+  expect([inTrash("note"), inTrash("deleted")]).toEqual(["old", "was here"]);
+  const record = readFileSync(join(bin, "Trash", "info", "note.trashinfo"), "utf8");
+  expect(record).toContain(`Path=${at("note")}\n`);
+  expect(said).toHaveLength(3);
+  // It is settled: whoever empties or deletes the file later means it.
+  writeFileSync(at("note"), "");
+  await look();
+  expect(text("note")).toBe("");
+  expect(said).toHaveLength(3);
+});
+
+test("a link in the place of the kept folder leads nowhere", async () => {
+  const outside = join(bin, "outside");
+  mkdirSync(outside);
+  writeFileSync(join(outside, "key"), "secret");
+  const kept = leave("a", "key");
+  const { getuid } = process;
+  let swapped = 0;
+  // Asked once the folder is open.
+  const asked = spyOn(process as { getuid(): number }, "getuid").mockImplementation(() => {
+    if (!swapped++) {
+      renameSync(at(kept), at("aside"));
+      symlinkSync(outside, at(kept));
+    }
+    return getuid?.() ?? 0;
+  });
+  try {
+    await putBackKept(
+      [{ name: "Papers", path: papers, change: true }],
+      createXdgTrash({ home: join(bin, "Trash"), uid: userInfo().uid }),
+    );
+  } finally {
+    asked.mockRestore();
+  }
+  expect(swapped).toBeGreaterThan(0);
+  expect(readFileSync(join(outside, "key"), "utf8")).toBe("secret");
+  expect(inTrash("key")).toBe("old");
+  expect(existsSync(at("key"))).toBe(false);
+});
+
+test("what this run keeps, and a folder one only looks at, are let be", async () => {
+  const own = `.yore-write-${OWN_KEPT}1-1-x`;
+  mkdirSync(at(own));
+  writeFileSync(at(own, "busy"), "old");
+  await look();
+  expect(existsSync(at("busy"))).toBe(false);
+  expect(text(own, "busy")).toBe("old");
+  leave("a", "missing");
+  await look(false);
+  expect(trashed()).toEqual([]);
+  expect(said).toEqual([]);
+});

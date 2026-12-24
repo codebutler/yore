@@ -91,11 +91,20 @@ impl Egl {
     /// # Safety
     /// `device` must be a `gbm_device` that outlives this.
     pub unsafe fn new(device: *mut c_void) -> Result<Self, String> {
-        let display = unsafe { eglGetPlatformDisplay(PLATFORM_GBM, device, ptr::null()) };
+        let mut egl = unsafe { Self::start(PLATFORM_GBM, device) }?;
+        (egl.config, egl.format) = egl.scanout_config()?;
+        egl.create_context()?;
+        Ok(egl)
+    }
+
+    /// # Safety
+    /// `native` must be a display of `platform` that outlives this.
+    unsafe fn start(platform: u32, native: *mut c_void) -> Result<Self, String> {
+        let display = unsafe { eglGetPlatformDisplay(platform, native, ptr::null()) };
         if display.is_null() {
             return Err(failed("no EGL display on the GPU"));
         }
-        let mut egl = Self {
+        let egl = Self {
             display,
             config: ptr::null_mut(),
             context: ptr::null_mut(),
@@ -109,14 +118,26 @@ impl Egl {
                 return Err(failed("EGL has no OpenGL ES"));
             }
         }
-        (egl.config, egl.format) = egl.scanout_config()?;
+        Ok(egl)
+    }
+
+    fn create_context(&mut self) -> Result<(), String> {
         let version = [CONTEXT_MAJOR_VERSION, 3, CONTEXT_MINOR_VERSION, 0, NONE];
-        egl.context =
-            unsafe { eglCreateContext(display, egl.config, ptr::null_mut(), version.as_ptr()) };
-        if egl.context.is_null() {
+        let none = ptr::null_mut();
+        self.context =
+            unsafe { eglCreateContext(self.display, self.config, none, version.as_ptr()) };
+        if self.context.is_null() {
             return Err(failed("no OpenGL ES 3 context"));
         }
-        egl.make_current(None)?;
+        self.make_current(None)
+    }
+
+    /// A context with no screen, which draws only to textures.
+    #[cfg(test)]
+    pub fn offscreen() -> Result<Self, String> {
+        const PLATFORM_SURFACELESS: u32 = 0x31DD;
+        let mut egl = unsafe { Self::start(PLATFORM_SURFACELESS, ptr::null_mut()) }?;
+        egl.create_context()?;
         Ok(egl)
     }
 

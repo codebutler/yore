@@ -342,7 +342,7 @@ export class ShareHost {
     );
     this.#held = new HeldWrites<OpenHandle>(
       {
-        later: (work) => this.#later(work),
+        later: (_open, work) => this.#later(work),
         store: (h) => this.#store(h),
         storeBeside: (h) => this.#storeBeside(h),
         removeBeside: (h) => this.#removeBeside(h),

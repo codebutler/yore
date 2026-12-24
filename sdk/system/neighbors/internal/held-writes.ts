@@ -35,18 +35,29 @@
 // machine had sent stays beside it, and the machine is refused, at the close at
 // the latest.
 //
+// A save may pause, and go on at the file's start to write a header. So what a file
+// held before a save is what it had when it was opened, or when it was emptied
+// again, or when nothing was written for `sameSaveMs`: the history counts so too.
+//
 // A pause can't be told from the end of a save. If the page goes down after one
 // in the middle, the first part stands in the file, and what an older file had
 // is in its history.
 
+import { QUIET_MS } from "../../files/internal/versions-policy.ts";
 import { staysInHistory } from "./made-by-machine.ts";
 
 export interface StoreTimes {
   readonly quietMs: number;
   readonly latestMs: number;
   readonly retryMs: number;
+  readonly sameSaveMs: number;
 }
-export const STORE_TIMES: StoreTimes = { quietMs: 2000, latestMs: 10_000, retryMs: 5000 };
+export const STORE_TIMES: StoreTimes = {
+  quietMs: 2000,
+  latestMs: 10_000,
+  retryMs: 5000,
+  sameSaveMs: QUIET_MS,
+};
 
 /** One open file's bytes, as far as this rule is concerned. */
 export class HeldFile {
@@ -54,6 +65,8 @@ export class HeldFile {
   dirty = false;
   /** Still being written, for all one can tell. */
   writing = false;
+  /** When the writing last paused. */
+  pausedAt = 0;
   /** Emptied and not written to since. */
   emptied = false;
   /** Its newest contents are in the file beside it. */
@@ -67,7 +80,7 @@ export class HeldFile {
   /** That save has reached the file itself. */
   isInPlace = false;
 
-  /** `hasOld`: the stored file has contents that are not this writing's.
+  /** `hasOld`: the stored file has contents from before the save that goes on.
    *  `isOlder`: the file is from before this run of the server. */
   constructor(
     public hasOld: boolean,
@@ -88,8 +101,8 @@ export interface HeldNotice {
 /** The server's part. Everything here is called in turn with the server's own
  *  calls (`later`), and finds and checks the user's file anew each time. */
 export interface HeldServer<Open> {
-  /** Runs `work` after the calls that came before it. */
-  later(work: () => Promise<void>): Promise<void>;
+  /** Runs `work`, which is about `open`, after the calls that came before it. */
+  later(open: Open, work: () => Promise<void>): Promise<void>;
   /** Puts what is held into the user's file, whole. */
   store(open: Open): Promise<void>;
   /** Puts it into the file beside that one, which it makes if need be, and
@@ -136,21 +149,26 @@ export class HeldWrites<Open extends { readonly held: HeldFile }> {
     if (held.over) throw held.over;
     await this.mustBeStored(open);
     if (!held.dirty && (await this.#server.isUsers(open))) throw await this.#leaveToUser(open);
+    if (this.#isNewSave(open, from, length)) {
+      held.hasOld = true;
+      held.old = null;
+      held.isInPlace = false;
+    }
     if (!held.isOlder) return;
     const { name } = this.#server.about(open);
-    if (!held.dirty) {
-      // A new save, unless this only adds to the end of one that had paused, or
-      // that has not reached the file yet.
-      if (!held.isBeside && from < this.#server.size(open)) {
-        held.old = null;
-        held.isInPlace = false;
-      }
-    }
     if (!staysInHistory(length)) throw await this.#giveUp(open);
     if (held.dirty) return;
     if (held.hasOld && !(await this.#keepOld(open)))
       throw refusal("EACCES", `the old contents of ${name} can't be kept`);
     held.old ??= this.#server.copy(open);
+  }
+
+  /** Whether a change begins to write anew what the file has: the save before is
+   *  over then, and is old contents like others. */
+  #isNewSave(open: Open, from: number, length: number): boolean {
+    const { held } = open;
+    if (held.dirty || held.isBeside || from >= this.#server.size(open)) return false;
+    return length === 0 || (!held.writing && Date.now() - held.pausedAt > this.#times.sameSaveMs);
   }
 
   /** Bytes were written. */
@@ -179,7 +197,7 @@ export class HeldWrites<Open extends { readonly held: HeldFile }> {
     clearTimeout(this.#due.get(open)?.timer);
     const timer = setTimeout(
       () => {
-        void this.#server.later(async () => {
+        void this.#server.later(open, async () => {
           // A write that waited in front of this one has set another clock: the
           // writing goes on.
           await this.storeOpen(open, isQuiet && this.#due.get(open)?.timer === timer);
@@ -227,7 +245,7 @@ export class HeldWrites<Open extends { readonly held: HeldFile }> {
     if (over) return over;
     if (isQuiet) {
       held.writing = false;
-      if (!held.isBeside) held.hasOld = this.#server.size(open) > 0;
+      held.pausedAt = Date.now();
     } else if (held.writing) this.#wait(open, Date.now(), this.#times.quietMs, true);
     return null;
   }

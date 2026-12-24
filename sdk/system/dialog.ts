@@ -190,8 +190,8 @@ export interface MessageBoxOptions {
    *  a script, another computer): the labels of the buttons that agree. They
    *  are greyed until the dialog has been in front for a second, and again each
    *  time it comes back to the front, so no click or key meant for something
-   *  else agrees. As a sheet it lies over every window, so that none covers
-   *  what it says. */
+   *  else agrees. It lies over every window, so that none covers what it
+   *  says. */
   agree?: readonly string[];
 }
 

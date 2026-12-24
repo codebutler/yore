@@ -38,8 +38,8 @@ export const Z_LAYERS = Object.freeze({
   /** The boot curtain (dom/boot-progress.js before any module, then
    *  shell/boot-curtain.ts). */
   curtain: 100000,
-  /** A window's sheet that asks for permission: over every window, so that
-   *  none covers what it says. */
+  /** A question about permission, a window's sheet or one that floats: over
+   *  every window, so that none covers what it says. */
   question: 100400,
   // Above the boot curtain; below menus opened from a modal dialog.
   dialog: 100500,

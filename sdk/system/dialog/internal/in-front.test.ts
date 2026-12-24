@@ -233,6 +233,47 @@ test("one that floats waits when it is put away, not for being the active window
   expect(await answer).toBe("Deny");
 });
 
+test("of two that float only the upper one can be agreed to, and no window lies over them", async () => {
+  const ask = (text: string) =>
+    messageDialog(text, { buttons: ["Allow", "Deny"], agree: ["Allow"], modal: false });
+  const first = ask("Let Ada in?");
+  await settle();
+  const below = required(mounted[0], "the first");
+  pass();
+  expect(enabled(below)).toHaveLength(2);
+  const second = ask("Let Bob in?");
+  await settle();
+  const above = required(mounted[1], "the second");
+  await mountBuiltWindow(
+    { app: "a", title: "On Top", width: 300, height: 200, alwaysOnTop: true },
+    new Window(),
+  );
+  await settle();
+  const z = (win: Window) => windowSystem(win).authoredGeometry().zIndex ?? 0;
+  expect(system.windows().every((win) => win === above || z(win) < z(above))).toBe(true);
+  expect(system.windows().filter((win) => z(win) >= z(below))).toHaveLength(2);
+  system.activateFromPress(below, 1);
+  expect(z(above)).toBeGreaterThan(z(below));
+  expect(enabled(below)).toEqual(["Deny"]);
+  pass();
+  // A screen modal lies over both, and does not wait for them.
+  const modal = messageDialog("Send?", { buttons: ["Cancel", "Send"], agree: ["Send"] });
+  await settle();
+  const over = required(mounted.at(-1), "the modal");
+  expect(z(over)).toBeGreaterThan(z(above));
+  pass();
+  button(over, "Send").activate();
+  expect(await modal).toBe("Send");
+  await settle();
+  button(above, "Deny").activate();
+  expect(await second).toBe("Deny");
+  await settle();
+  expect(enabled(below)).toEqual(["Deny"]);
+  pass();
+  button(below, "Allow").activate();
+  expect(await first).toBe("Allow");
+});
+
 test("without the option every button works at once", async () => {
   const answer = messageDialog("Save?", { buttons: ["Save", "Cancel"] });
   await settle();

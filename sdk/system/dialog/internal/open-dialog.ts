@@ -156,6 +156,7 @@ export function openDialog({
 
     void loadToolkit()
       .then(async (tk) => {
+        const { windowSystem } = await import("../../../gui/internal/window-system.ts");
         if (signal?.aborted) return;
         if (earlyClose) {
           resolve(earlyClose.value);
@@ -272,8 +273,7 @@ export function openDialog({
               : {}),
             noTaskButton: true,
             noActivate: true,
-            // No window may cover what a question about permission says.
-            ...(floating || agree.length ? { alwaysOnTop: !floating || !owner } : {}),
+            ...(floating ? { alwaysOnTop: !owner } : {}),
             mobile,
           },
         })
@@ -282,13 +282,18 @@ export function openDialog({
         if (initialFocus) dialogWin.initialFocus(initialFocus as Widget);
         win = dialogWin;
         mountedWin = dialogWin;
-        if (agree.length)
-          whenReadable(dialogWin, { floats: floating && !owner }, (now) => {
+        if (agree.length) {
+          // No window may cover what a question about permission says.
+          const system = windowSystem(dialogWin);
+          system.markQuestion();
+          const isModal = () => system.presentation() === "modal";
+          whenReadable(dialogWin, { floats: floating, isModal }, (now) => {
             readable = now;
             primaryControl.setEnabled(primaryOn);
             for (const { extra, btn } of extraPairs)
               if (agree.includes(extra.label)) btn.enabled(now);
           });
+        }
 
         if (floating) {
           dialogWin.startPosition("center");

@@ -75,6 +75,7 @@ interface DoubleOptions {
   readonly group?: string;
   readonly groupLead?: boolean;
   readonly alwaysOnTop?: boolean;
+  readonly question?: boolean;
   readonly onApply?: (patch: Partial<WindowFrameProjectionState>) => void;
 }
 
@@ -126,6 +127,7 @@ function semanticWindow(options: DoubleOptions = {}): {
     isGroupLead: () => options.groupLead ?? false,
     canMinimize: () => true,
     isAlwaysOnTop: () => options.alwaysOnTop ?? false,
+    isQuestion: () => options.question ?? false,
     usesIndependentStack: () => false,
     app: () => "probe",
     label: () => "Draft",
@@ -321,8 +323,8 @@ test("a sheet that asks for permission lies over the windows that stay on top", 
   const { window: parent } = semanticWindow();
   const { window: other } = semanticWindow();
   const { window: onTop } = semanticWindow({ alwaysOnTop: true });
-  const { window: question } = semanticWindow({ alwaysOnTop: true });
-  const { window: otherQuestion } = semanticWindow({ alwaysOnTop: true });
+  const { window: question } = semanticWindow({ question: true });
+  const { window: otherQuestion } = semanticWindow({ question: true });
   const z = (win: Window) => win.authoredGeometry().zIndex ?? 0;
   windowSystem.bringToFront(parent);
   const release = windowSystem.presentTransient(question, parent);

@@ -1239,16 +1239,31 @@ export class DesktopWindowSystem {
     );
   }
 
-  /** A sheet lies on its parent. One that stays on top (a question about
-   *  permission) lies over every window, wherever its parent is; the active
-   *  window's lies over the others of its kind. */
+  #z(win: Window): number {
+    return windowSystem(win).authoredGeometry().zIndex ?? 0;
+  }
+
+  /** A question of no window's lies over those of windows, and the newest over
+   *  the others: each keeps the place it opened at (in-front.ts). */
+  #floatingQuestionZ(win: Window): number {
+    const first = WINDOW_Z.question + 20;
+    if (this.#z(win) >= first) return this.#z(win);
+    const others = this.windows().filter(
+      (item) =>
+        windowSystem(item).isQuestion() && !this.#transients.some((each) => each.win === item),
+    );
+    return Math.min(Math.max(first - 1, ...others.map((item) => this.#z(item))) + 1, first + 70);
+  }
+
+  /** A sheet lies on its parent. A question about permission lies over every
+   *  window, wherever its parent is; the active window's lies over the other
+   *  sheets of its kind. */
   #sheetZ(sheet: Window, parentZ: number, active = false): number {
-    if (!windowSystem(sheet).isAlwaysOnTop()) return parentZ + 2;
-    const at = (win: Window) => windowSystem(win).authoredGeometry().zIndex ?? 0;
+    if (!windowSystem(sheet).isQuestion()) return parentZ + 2;
     const back = WINDOW_Z.question + 1;
     if (!active) return Math.max(parentZ + 2, back);
     for (const { win } of this.#transients)
-      if (win !== sheet && at(win) > back && at(win) < WINDOW_Z.dialog)
+      if (win !== sheet && this.#z(win) > back && this.#z(win) < WINDOW_Z.dialog)
         win.setGeometry({ zIndex: back });
     return Math.max(parentZ + 2, back + 4);
   }
@@ -1274,6 +1289,7 @@ export class DesktopWindowSystem {
         1
       );
     }
+    if (windowSystem(win).isQuestion()) return this.#floatingQuestionZ(win);
     if (windowSystem(win).frameState().pinned) {
       this.#nextStickyZ++;
       if (this.#nextStickyZ >= WINDOW_Z.windowBase) this.#nextStickyZ = WINDOW_Z.sticky + 1;
@@ -1309,7 +1325,8 @@ export class DesktopWindowSystem {
           item !== pending &&
           !this.#transients.some((transient) => transient.win === item && transient.current()) &&
           !windowSystem(item).frameState().pinned &&
-          !windowSystem(item).isAlwaysOnTop(),
+          !windowSystem(item).isAlwaysOnTop() &&
+          !windowSystem(item).isQuestion(),
       )
       .sort(
         (a, b) =>

@@ -1065,8 +1065,9 @@ export function refusedFonts(
   const form = designed(project).find((f) => f.id === unit);
   if (!form) return [];
   const messages = form.doc.controls.flatMap((c) =>
-    (types.get(c.type)?.props ?? [])
-      .filter((row) => row.kind === "font")
+    types
+      .type(c.type)
+      .props.filter((row) => row.kind === "font")
       .flatMap((row) =>
         [
           { label: row.label, value: c.props[row.key] },

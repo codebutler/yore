@@ -94,11 +94,13 @@ const shares = async () => offering && (await getSharingEnabled());
 const thumbnails = new ThumbnailHost();
 const reads = new RequestLines();
 const strangers = new StrangerRoom({
-  async find(id, path) {
+  async find(id, path, size) {
     const file = await fileOperation("statById")(id);
     if (file?.path) return file.path;
-    // Linux finds a file by its id only once it has seen it.
-    return (await vfsStat(path))?.id === id ? path : null;
+    // Linux finds a file by its id only once it has seen it, and the id has the
+    // number of its disk, which can be another one after a start.
+    const there = await vfsStat(path);
+    return there && (there.id === id || there.size === size) ? path : null;
   },
   read: async () => {
     const path = strangersList();

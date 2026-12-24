@@ -332,7 +332,12 @@ export function createFreeBusy(opts: {
         () => {
           // One that is there still has the time a proof takes: then it is
           // asked, or it is known why not.
-          void Promise.all(peersOf(pubkey).map((peer) => keys?.proves(peer, pubkey))).then(() => {
+          const proofs = keys;
+          if (!proofs) {
+            finish(true);
+            return;
+          }
+          void Promise.all(peersOf(pubkey).map((peer) => proofs.proves(peer, pubkey))).then(() => {
             finish(true);
           });
         },

@@ -12,6 +12,7 @@ import type { Dispose } from "../../std/signal.ts";
 import { isWebAddress } from "../../platform/web-address.ts";
 import type { NamedPaintStates, PaintState } from "../../platform/renderer/paint-contract.ts";
 import type { ContentState, GlyphState, WebViewSandbox } from "../../platform/renderer/types.ts";
+import { REFUSED_PAGE } from "./refused-page.ts";
 import { beginsHeld, heldPage, mentionsWebContent, withoutLinks } from "./web-page.ts";
 
 /** Whether one program may use the network. Asked about when it first needs it. */
@@ -137,11 +138,6 @@ export const WEB_PAINT = [
 /** A picture that shows nothing. */
 const NO_PICTURE = "data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==";
 
-/** What a view shows in place of a page by its address, after a no. */
-export const REFUSED_PAGE =
-  '<body style="margin: 12px; font: 14px sans-serif; color: rgb(var(--c-fg))">' +
-  "This page is not shown, because the program may not use the network.</body>";
-
 /** A page as it is shown before the program may use the network. Its scripts
  *  could go anywhere, so a page that runs some waits for the answer, as one that
  *  names something on the web does; null: nothing to show meanwhile. */
@@ -176,10 +172,10 @@ export function heldContent(
   whole: ContentState,
   changes: Partial<ContentState>,
 ): Held<ContentState> {
-  let held: Partial<ContentState> | null = null;
+  let held = changes;
   let waits = false;
   const hold = (instead: Partial<ContentState>): void => {
-    held = { ...(held ?? changes), ...instead };
+    held = { ...held, ...instead };
     waits = true;
   };
   if (changes.imageSource && isWebAddress(changes.imageSource)) hold({ imageSource: undefined });
@@ -199,10 +195,10 @@ export function heldContent(
   const html = changes.webDocument ?? ("webSandbox" in changes ? whole.webDocument : undefined);
   if (html !== undefined) {
     const page = pageBeforeAccess(access, html, whole.webSandbox);
-    held = { ...(held ?? changes), webDocument: page.html ?? undefined, webHeld: true };
+    held = { ...held, webDocument: page.html ?? undefined, webHeld: true };
     waits ||= page.waits;
   }
-  return { changes: held ?? changes, waits };
+  return { changes: held, waits };
 }
 
 type Cursor = PaintState["cursor"];
@@ -225,9 +221,9 @@ function heldStates(states: NamedPaintStates): NamedPaintStates {
 /** Changes of a widget's paint before the program may use the network. A
  *  widget whose mask is held shows nothing: whole, it would be another picture. */
 export function heldPaint(changes: Partial<PaintState>): Held<PaintState> {
-  let held: Partial<PaintState> | null = null;
+  let held = changes;
   const hold = (instead: Partial<PaintState>): void => {
-    held = { ...(held ?? changes), ...instead };
+    held = { ...held, ...instead };
   };
   if (changes.maskImage && isWebAddress(changes.maskImage)) hold({ maskImage: NO_PICTURE });
   if (changes.cursor) {
@@ -238,5 +234,5 @@ export function heldPaint(changes: Partial<PaintState>): Held<PaintState> {
     const states = heldStates(changes.states);
     if (states !== changes.states) hold({ states });
   }
-  return { changes: held ?? changes, waits: held !== null };
+  return { changes: held, waits: held !== changes };
 }

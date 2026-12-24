@@ -27,7 +27,7 @@ export async function areTwoEntries(
 
 /** The folder that both paths go through last, and where each goes on from
  *  there. Null: one of them ends there. */
-export function whereTheyPart(
+function whereTheyPart(
   from: string,
   to: string,
 ): { readonly folder: string; readonly old: string; readonly now: string } | null {

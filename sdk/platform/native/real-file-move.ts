@@ -105,6 +105,8 @@ async function whatIsAt(from: string, to: string, kindOf = volumeKind): Promise<
     return names !== null && !names.includes(basename(to)) ? "itself" : "another";
   }
   try {
+    // Their sizes and times would not do: the system keeps what a server said
+    // of them for a while, of each name by itself.
     // (The folders may be known by a way through them that says no names.)
     const [old, now] = [await realpath(around), await realpath(folder)];
     const isTwo = await areTwoEntries(join(old, basename(from)), join(now, basename(to)), readdir);

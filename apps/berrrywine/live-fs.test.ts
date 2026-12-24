@@ -769,6 +769,45 @@ test("a write goes into the file as the desktop has it, not as it was opened", (
   }
 });
 
+// UnmapViewOfFile and FlushViewOfFile put a view's bytes into the file's, and call
+// no method of the VirtualFS.
+const MAPPED = new Uint8Array([6, 6, 6]);
+const mapped: Array<[string, (vfs: LiveGuestFs, handle: number) => unknown, number[]]> = [
+  ["closes", () => undefined, [6, 6, 6, 4, 5, 6, 7]],
+  ["writes", (vfs, h) => vfs.writeFile(h, new Uint8Array([8]), 1), [8, 6, 6, 4, 5, 6, 7]],
+  ["cuts the file", (vfs, h) => vfs.setEndOfFileResult(h), []],
+];
+for (const [then, act, expected] of mapped) {
+  test(`what a program writes through a mapped view is saved when it ${then}`, () => {
+    const { vfs, host } = liveDrives();
+    const photo = "Z:\\Home\\Pictures\\Photo.bmp";
+    const { handle } = vfs.createFileResult(photo, READ_WRITE, 3);
+    vfs.files.get(photo.toLowerCase())?.data.set(MAPPED);
+    act(vfs, handle);
+    expect(vfs.closeHandle(handle)).toBe(true);
+    expect(host.store.get("Home/Pictures/Photo.bmp")).toEqual(new Uint8Array(expected));
+  });
+}
+
+test("a mapped view that outlives its file handle is saved by the next move, or the end", () => {
+  const vfs = loadVirtualFs();
+  const exe = makeClient();
+  const host = makeClient();
+  host.seedFile("Home/a.dat", PHOTO);
+  host.seedFile("Home/b.dat", PHOTO);
+  const live = wrapLiveFs(vfs, { exe, host });
+  for (const name of ["a", "b"]) {
+    const { handle } = vfs.createFileResult(`Z:\\Home\\${name}.dat`, READ_WRITE, 3);
+    vfs.closeHandle(handle);
+    vfs.files.get(`z:\\home\\${name}.dat`)?.data.set(MAPPED);
+  }
+  const expected = new Uint8Array([...MAPPED, ...PHOTO.subarray(3)]);
+  expect(vfs.moveFile("Z:\\Home\\a.dat", "Z:\\Home\\c.dat")).toBe(true);
+  expect(host.store.get("Home/c.dat")).toEqual(expected);
+  expect(live.flush()).toEqual([]);
+  expect(host.store.get("Home/b.dat")).toEqual(expected);
+});
+
 test("a file that cannot be read again is not written over", () => {
   const { vfs, host } = liveDrives();
   const { handle } = vfs.createFileResult("Z:\\Home\\Pictures\\Photo.bmp", READ_WRITE, 3);

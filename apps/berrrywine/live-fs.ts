@@ -134,6 +134,10 @@ export function wrapLiveFs(
 ): LiveFsHandle {
   const { exe, host } = clients;
   const dirty = new Set<string>(); // normalized guest paths pending persist
+  // Files opened for writing: a digest of the bytes when guest and desktop last had
+  // the same. A program that writes through a mapped view changes the bytes and
+  // calls nothing here.
+  const same = new Map<string, number>();
   const stubs = new Set<string>(); // Z:\ files known by name only, not read yet
   const exeDrive: Drive | null = exe ? { client: exe, names: desktopNames(exe) } : null;
   const hostDrive: Drive | null = host ? { client: host, names: desktopNames(host) } : null;
@@ -199,6 +203,18 @@ export function wrapLiveFs(
     }
   };
 
+  const note = (norm: string, data: Uint8Array): void => {
+    same.set(norm, digest(data));
+  };
+  /** Whether the guest has bytes of a file that the desktop was not given. */
+  const isChanged = (norm: string): boolean => {
+    if (dirty.has(norm)) return true;
+    const data = same.has(norm) && vfs.files.get(norm)?.data;
+    if (!data || digest(data) === same.get(norm)) return false;
+    dirty.add(norm);
+    return true;
+  };
+
   // Replace the whole on-disk file with the entry's current bytes. Chunked to
   // stay under the client's per-round capacity; the trailing truncate only runs
   // when the file actually shrank (the backing write is a read-modify-write, so
@@ -228,6 +244,7 @@ export function wrapLiveFs(
       // (Asked again, as a size noted down before may have been an old one.)
       if (there && (r.client.stat(r.rel)?.size ?? 0) > data.length)
         r.client.truncate(r.rel, data.length);
+      note(norm, data);
     });
     if (!written) dirty.add(norm);
     return written;
@@ -235,7 +252,7 @@ export function wrapLiveFs(
 
   // Have a file's bytes in the Map as the desktop has them now. Throws when
   // they cannot be read.
-  const fetchFile = (norm: string): void => {
+  const fetchFile = (norm: string, toWrite = same.has(norm)): void => {
     const r = route(norm);
     if (!r) return;
     const there = r.client.stat(r.rel);
@@ -249,6 +266,7 @@ export function wrapLiveFs(
         vfs.files.set(norm, { data, attrs: FILE_ATTR });
       }
       stubs.delete(norm);
+      if (toWrite) note(norm, data);
       return;
     }
     // Gone since it was listed. What the guest read of it, it may keep.
@@ -258,8 +276,8 @@ export function wrapLiveFs(
 
   // Before a file is opened, copied or moved off: the Map's bytes count only
   // where the guest has written to them. (Open handles see the new ones.)
-  const refresh = (norm: string): void => {
-    if (!dirty.has(norm)) fetchFile(norm);
+  const refresh = (norm: string, toWrite?: boolean): void => {
+    if (!isChanged(norm)) fetchFile(norm, toWrite);
   };
 
   // Make known to the guest what is at a path: a folder, a Z:\ file by its name,
@@ -347,12 +365,12 @@ export function wrapLiveFs(
     // guest was given; OPEN_ALWAYS would empty one that it was not.
     const opens =
       creation === OPEN_EXISTING || creation === OPEN_ALWAYS || creation === TRUNCATE_EXISTING;
-    const reads =
-      isHostPath(norm) || (isKnown(norm) ? (access & WRITES) !== 0 : creation === OPEN_ALWAYS);
+    const toWrite = (access & WRITES) !== 0;
+    const reads = isHostPath(norm) || (isKnown(norm) ? toWrite : creation === OPEN_ALWAYS);
     if (opens && reads) {
       // Opened all the same it would read as empty, and be saved as that.
       const read = safe("read", () => {
-        refresh(norm);
+        refresh(norm, toWrite || undefined);
       });
       if (!read) return { handle: 0, error: ERROR_READ_FAULT };
     }
@@ -411,7 +429,7 @@ export function wrapLiveFs(
 
   const flushed = (h: number): boolean => {
     const fh = vfs.handles.get(h >>> 0);
-    return !fh || !dirty.has(fh.path) || flushPath(fh.path);
+    return !fh || !isChanged(fh.path) || flushPath(fh.path);
   };
 
   // A program that asks whether its file was saved asks here.
@@ -442,6 +460,7 @@ export function wrapLiveFs(
       const deleted = Boolean(oDelete(path));
       if (deleted) {
         dirty.delete(norm);
+        same.delete(norm);
         stubs.delete(norm);
       }
       return deleted || there;
@@ -467,12 +486,15 @@ export function wrapLiveFs(
         rTo &&
         !there &&
         rFrom.client === rTo.client &&
-        !dirty.has(from) && // unwritten bytes are not there to be moved
+        !isChanged(from) && // unwritten bytes are not there to be moved
         rFrom.client.stat(rFrom.rel)?.type === "file" &&
         safe("move", () => rFrom.client.move(rFrom.rel, rTo.rel));
       if (whole) {
         if (!oMove(src, dst)) return false;
         dirty.delete(to);
+        const digestThen = same.get(from);
+        if (digestThen === undefined) same.delete(to);
+        else same.set(to, digestThen);
         if (stubs.delete(from)) stubs.add(to);
         else stubs.delete(to);
       } else {
@@ -489,6 +511,7 @@ export function wrapLiveFs(
             if (rFrom.client.stat(rFrom.rel)?.type === "file") rFrom.client.remove(rFrom.rel);
           });
       }
+      same.delete(from);
       // What an open handle writes from now on belongs to the new name.
       for (const h of vfs.handles.values()) if (h.path === from && !h.closed) h.path = to;
       return true;
@@ -649,7 +672,10 @@ export function wrapLiveFs(
   }
 
   return {
-    flush: () => Array.from(dirty).filter((norm) => !flushPath(norm)),
+    flush: () =>
+      Array.from(new Set([...dirty, ...same.keys()])).filter(
+        (norm) => isChanged(norm) && !flushPath(norm),
+      ),
   };
 }
 
@@ -693,6 +719,19 @@ function desktopNames(client: DriveClient) {
   };
 
   return { find, learn };
+}
+
+/** A 53-bit digest (cyrb53), to tell whether bytes are still the same. */
+function digest(bytes: Uint8Array): number {
+  let a = 0xdeadbeef ^ bytes.length;
+  let b = 0x41c6ce57 ^ bytes.length;
+  for (const byte of bytes) {
+    a = Math.imul(a ^ byte, 0x9e3779b1);
+    b = Math.imul(b ^ byte, 0x5f356495);
+  }
+  a = Math.imul(a ^ (a >>> 16), 0x85ebca6b) ^ Math.imul(b ^ (b >>> 13), 0xc2b2ae35);
+  b = Math.imul(b ^ (b >>> 16), 0x85ebca6b) ^ Math.imul(a ^ (a >>> 13), 0xc2b2ae35);
+  return 0x100000000 * (b & 0x1fffff) + (a >>> 0);
 }
 
 /** Read a file whole through the client, a round's capacity at a time, until it

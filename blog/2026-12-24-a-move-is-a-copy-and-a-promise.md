@@ -90,6 +90,14 @@ copy, and a save writes all of it. If the file had been edited on the desktop in
 between, the older copy won. The first change to a file now begins by reading it
 again.
 
+That mend had a hole of its own for an hour. A program can also change a file
+through a mapped view, which is plain memory, and nothing is called when it does.
+Reading the file again threw that work away. The adapter now remembers a digest
+of the bytes from when both sides were equal. If the program's bytes have another
+one, it changed them, whatever it called or did not call. Until then such changes
+had never been saved at all, unless the program wrote to the file in some other
+way too.
+
 Below the adapter was one more. A write into the middle of a file reads the
 file, changes a part and writes it back. If the read failed, for any reason,
 it went on with an empty file. It now does so only if there is no file.

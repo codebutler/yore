@@ -141,3 +141,22 @@ describe("a reset connection", () => {
     expect(client.heard).toEqual({ data: "", ended: false });
   });
 });
+
+test("attempts that nobody answers leave room for other connections", async () => {
+  const giveUp = new AbortController();
+  // The loopback network takes what is sent there, and nobody has this address.
+  const attempts = Array.from({ length: 100 }, () =>
+    stack.tcp
+      .connect({ host: "127.0.0.2", port: SHELL, signal: giveUp.signal })
+      .then(() => "connected", String),
+  );
+  await soon();
+  const { client, server } = await connected();
+  const { heard } = listen(client);
+  listen(server).socket.send(bytes("hello"));
+  await soon();
+  expect(heard).toEqual({ data: "hello", ended: false });
+
+  giveUp.abort(new Error("enough"));
+  expect(new Set(await Promise.all(attempts))).toEqual(new Set(["Error: enough"]));
+});

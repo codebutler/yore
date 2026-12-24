@@ -550,10 +550,11 @@ impl Screen {
     }
 
     /// The screen may be drawn on again: a frame from before it was dark, if it
-    /// was never heard of, is not waited for.
+    /// was never heard of, is not waited for. The cursor's plane was dark too.
     pub fn wake(&mut self) {
         self.next = None;
         self.flips = Flips::default();
+        self.cursor_revision = UNKNOWN;
         self.trouble.forget();
     }
 

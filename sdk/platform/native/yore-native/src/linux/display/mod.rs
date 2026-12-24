@@ -705,6 +705,7 @@ impl State {
             // What was left on them may be what the hardware cannot go on from.
             eprintln!("[display] {error}; the screens start dark");
             self.start_dark();
+            self.point();
             return Ok(false);
         }
         self.inherited &= self.gpu.screens.iter().any(|screen| screen.is_new);

@@ -17,6 +17,7 @@ import {
   noteStranger,
 } from "../../program/internal/calling.ts";
 import { makeProgram, type Program } from "../../program/internal/program.ts";
+import { createFetchFileContentHost } from "../../../platform/fetch-file-content.ts";
 import * as files from "../../files.ts";
 import { open as openArchive } from "../../../lib/archive.ts";
 import { recordingEnvironment } from "../../../gui/test-environment.ts";
@@ -48,7 +49,10 @@ beforeEach(async () => {
   // As in a browser: files of Yore's own, and a program known until it waits.
   forget = bindCallingContext(callContextUntilWait());
   directory = await mkdtemp(join(tmpdir(), "yore-closed-records-"));
-  vfs = createVfsInstance({ userFs: createNativeSqliteUserFs({ rootDirectory: directory }) });
+  vfs = createVfsInstance({
+    userFs: createNativeSqliteUserFs({ rootDirectory: directory }),
+    fileContent: createFetchFileContentHost(new URL("../../../../", import.meta.url)),
+  });
   await vfs.init();
   release = bindFileSystem(vfs);
   for (const folder of ["/Home/Documents", FOLDER, "/Home/Library/gecko/Profile"])

@@ -40,6 +40,22 @@ export interface KeptFiles {
   whole(path: string): Promise<void>;
 }
 
+/** What of the operations is passed on as it is: it says that an item is there
+ *  and where it is, and nothing of what is in it. */
+type Untouched =
+  | "stat"
+  | "realPath"
+  | "placeOf"
+  | "pathOfInode"
+  | "pathNeedsHold"
+  | "homeDirectory"
+  | "watch";
+/** Every other one, optional ones too: a new operation does not compile until
+ *  it is judged below, or named above. */
+type Judged = {
+  [Name in Exclude<keyof RealFileOperations, Untouched>]: RealFileOperations[Name];
+};
+
 export function keepYoreFiles(ops: RealFileOperations, appDataRoot: string): KeptFiles {
   const judge = async (path: string, itself?: boolean) =>
     keptPlace(await ops.placeOf(appDataRoot), await ops.placeOf(path, itself));
@@ -53,66 +69,69 @@ export function keepYoreFiles(ops: RealFileOperations, appDataRoot: string): Kep
     if ((await judge(path, true)) !== null) throw refused(path);
   };
   const { attributes } = ops;
-  return {
-    whole,
-    ops: {
-      ...ops,
-      ...(attributes
-        ? {
-            attributes: {
-              ...attributes,
-              async set(path, name, value) {
-                await open(path);
-                await attributes.set(path, name, value);
-              },
-              async remove(path, name) {
-                await open(path);
-                await attributes.remove(path, name);
-              },
-            },
-          }
-        : {}),
-      async list(path) {
+  const judged: Judged = {
+    attributes: attributes && {
+      ...attributes,
+      async set(path, name, value) {
         await open(path);
-        return ops.list(path);
+        await attributes.set(path, name, value);
       },
-      async read(path) {
+      async remove(path, name) {
         await open(path);
-        return ops.read(path);
+        await attributes.remove(path, name);
       },
-      async write(path, bytes) {
-        await open(path);
-        await ops.write(path, bytes);
-      },
-      async append(path, bytes) {
-        await open(path);
-        await ops.append(path, bytes);
-      },
-      async mkdir(path, recursive) {
-        await open(path);
-        await ops.mkdir(path, recursive);
-      },
-      async move(from, to) {
-        await whole(from);
-        await open(to);
-        await ops.move(from, to);
-      },
-      async copy(from, to) {
-        await open(from);
-        await open(to);
-        await ops.copy(from, to);
-      },
-      async remove(path) {
-        await whole(path);
-        await ops.remove(path);
-      },
-      ...(ops.hold
-        ? {
-            hold: async (path) =>
-              (await judge(path)) === "kept" ? null : ((await ops.hold?.(path)) ?? null),
-          }
-        : {}),
-      isWritable: async (path) => (await judge(path)) !== "kept" && ops.isWritable(path),
     },
+    async list(path) {
+      await open(path);
+      return ops.list(path);
+    },
+    async read(path) {
+      await open(path);
+      return ops.read(path);
+    },
+    async readAt(path, offset, length) {
+      await open(path);
+      return ops.readAt(path, offset, length);
+    },
+    async write(path, bytes) {
+      await open(path);
+      await ops.write(path, bytes);
+    },
+    async append(path, bytes) {
+      await open(path);
+      await ops.append(path, bytes);
+    },
+    async mkdir(path, recursive) {
+      await open(path);
+      await ops.mkdir(path, recursive);
+    },
+    async move(from, to, options) {
+      await whole(from);
+      await open(to);
+      // What has the new name is taken away.
+      if (options?.overwrite) await whole(to);
+      await ops.move(from, to, options);
+    },
+    async copy(from, to) {
+      await open(from);
+      await whole(from);
+      await open(to);
+      await ops.copy(from, to);
+    },
+    async remove(path) {
+      await whole(path);
+      await ops.remove(path);
+    },
+    link: ops.link
+      ? async (path, target) => {
+          await open(path);
+          await ops.link?.(path, target);
+        }
+      : undefined,
+    hold: ops.hold
+      ? async (path) => ((await judge(path)) === "kept" ? null : ((await ops.hold?.(path)) ?? null))
+      : undefined,
+    isWritable: async (path) => (await judge(path)) !== "kept" && ops.isWritable(path),
   };
+  return { whole, ops: { ...ops, ...judged } };
 }

@@ -1,7 +1,7 @@
 // What a DOS game is on the disk: a folder, which becomes its C:, and the
 // program in it that is started.
-import { copyFile, readdir } from "node:fs/promises";
-import { basename, join, relative, sep } from "node:path";
+import { copyFile, readdir, realpath } from "node:fs/promises";
+import { basename, join, sep } from "node:path";
 import { ownFolder } from "../../../../sdk/system/emulated.ts";
 import { freshFolder } from "../shelf/folders.ts";
 import { dosName } from "./configuration.ts";
@@ -61,6 +61,7 @@ export async function dosPath(folder: string, program: string): Promise<string[]
 }
 
 export interface FoundProgram {
+  /** Where it really is. */
   readonly folder: string;
   /** Its path in the folder. */
   readonly program: string;
@@ -75,10 +76,10 @@ export async function diskOf(
   parent: string,
   agrees: (folder: string) => Promise<boolean>,
 ): Promise<FoundProgram | null> {
-  const own = ownFolder(file, parent);
-  if (own) return (await agrees(own)) ? { folder: own, program: relative(own, file) } : null;
+  const own = await ownFolder(file, parent);
   const name = basename(file);
-  const folder = await freshFolder(parent, name.replace(/\.[^.]*$/, ""));
+  if (own) return (await agrees(own)) ? { folder: own, program: name } : null;
+  const folder = await realpath(await freshFolder(parent, name.replace(/\.[^.]*$/, "")));
   await copyFile(file, join(folder, name));
   return { folder, program: name };
 }

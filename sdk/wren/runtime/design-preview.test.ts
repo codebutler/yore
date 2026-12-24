@@ -10,6 +10,7 @@ import { describe, expect, test } from "bun:test";
 import { GENERATED_BINDINGS } from "../generated/host.ts";
 import { startProgramHost } from "./testing/program-host.ts";
 import { recordingEnvironment } from "../../gui/test-environment.ts";
+import { bindTestStorage } from "../../platform/storage-test-fixture.ts";
 import type { SessionHost } from "../../gui/internal/host-services.ts";
 import { installDesktopEnvironment } from "../../system/environment/internal/ui-environment.ts";
 import { previewBoundValues } from "./design-preview.ts";
@@ -392,6 +393,18 @@ describe("previewBoundValues refuses everything nothing fakes", () => {
       expect(desktop.renderer.mounts).toEqual([]);
     } finally {
       desktop.dispose();
+    }
+  });
+
+  test("Clock previews with the hours the user chose", async () => {
+    const release = bindTestStorage(new Map([["yore.time.hours", "24"]]));
+    try {
+      const clock = parseProject(readFileSync("apps/clock/clock.wap", "utf8"));
+      const out = await previewBoundValues(clock, "ClockForm", {});
+      expect(out.error).toBeUndefined();
+      expect(out.values.get("c_digital")?.text).toMatch(/^\d{1,2}:\d\d:\d\d$/);
+    } finally {
+      release();
     }
   });
 

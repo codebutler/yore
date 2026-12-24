@@ -1295,7 +1295,7 @@ tests:
         it.should("follow a person and receive their posts") {
           var grace = FakeNet.news.peer("Grace")
           var form = TestRun.open("BeaconWindow")
-          Fake.dialogs.answer("Paste a feed", grace.pubkey)
+          Fake.dialogs.answer("Feed key, link or RSS address", grace.pubkey)
           form.run("follow")
           Expect.value(form["feedList"].value).toEqual(grace.pubkey)
           Fake.clock.advance(1000)
@@ -1313,7 +1313,7 @@ tests:
           var grace = FakeNet.news.peer("Grace")
           grace.post("Before", "Posted before Beacon opened.")
           var form = TestRun.open("BeaconWindow")
-          Fake.dialogs.answer("Paste a feed", grace.pubkey)
+          Fake.dialogs.answer("Feed key, link or RSS address", grace.pubkey)
           form.run("follow")
           Expect.value(form["postList[0].rowTitle"].text).toEqual("Before")
         }
@@ -1327,7 +1327,7 @@ tests:
         }
         it.should("refuse what is not a feed") {
           var form = TestRun.open("BeaconWindow")
-          Fake.dialogs.answer("Paste a feed", "nonsense")
+          Fake.dialogs.answer("Feed key, link or RSS address", "nonsense")
           form.run("follow")
           Expect.value(Fake.dialogs.shown[-1]).toEqual("This is not a feed key, link or RSS address.")
         }

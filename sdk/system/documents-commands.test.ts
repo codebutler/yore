@@ -417,6 +417,7 @@ test("the palette's File page is the doc commands, each once", async () => {
 });
 
 test("a share that starts while the window stays active refuses Revert", async () => {
+  unbind = bindStorageHost(host);
   const { win, cfg, dispose } = fixture("/Home/Documents/Text/notes.txt");
   try {
     let sharing = false;

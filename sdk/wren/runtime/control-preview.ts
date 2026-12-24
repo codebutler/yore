@@ -8,6 +8,8 @@ import { defined } from "../invariants.ts";
 // designing.
 
 import { Box, Text, dangerColor } from "../../gui/toolkit.ts";
+import { formatLocale } from "../../platform/format-locale.ts";
+import { hourChoice } from "../../system/time-format.ts";
 import type { WrenVM } from "../types.ts";
 import { wrapWidget } from "../generated/gui/toolkit/host.ts";
 import { wrenLiteral, wrenString } from "./wren-literal.ts";
@@ -15,6 +17,7 @@ import { eventMethodName } from "../bindings/emit-wren.ts";
 import { findClass, outline } from "./code-model.ts";
 import type { AnyControlInstance, ControlRegistry, PropValue } from "./controls/registry.ts";
 import { paintEventWire, paintSurfaceOf } from "./paint-surface.ts";
+import { createTestTime } from "./test-time.ts";
 import type { UserControlUnit } from "./controls/user-control.ts";
 import type { ProjectDoc } from "./project-model.ts";
 
@@ -164,17 +167,21 @@ export function paintControlPreview(
       const { createVM } = await import("../index.ts");
       if (isDisposed()) return;
       const errors: string[] = [];
+      const time = createTestTime({ hours: hourChoice, locale: formatLocale }).binding;
       const made = await createVM({
         thread: "worker",
         stdlib: true,
         library: "class UserControl {}\nclass DesignContext { static isDesignMode { true } }",
         hosts: {
-          bindings: [],
+          bindings: [time],
           // The one generated host operation belongs to trusted bootstrap.
           // Before any user source runs, revoke it too. VM-local values and
-          // drawing remain available; no desktop member is ever granted.
+          // drawing remain available; no desktop member is ever granted. How
+          // the user reads the time is answered by a copy of the preview's own.
           refuseMember: (wire) =>
-            booting && wire === paintWire ? null : "is not available in a design preview",
+            (booting && wire === paintWire) || wire.startsWith(`${time.desc.wire}.`)
+              ? null
+              : "is not available in a design preview",
           onBindings: (bindings) => {
             const ref = bindings.ref(wrapWidget.wrap(canvas));
             canvasRef = `{"__ref": [${ref.__ref.map(wrenLiteral).join(", ")}]}`;

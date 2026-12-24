@@ -107,6 +107,8 @@ import {
   besideName,
   HeldFile,
   HeldWrites,
+  isUnsaved,
+  quoted,
   type HeldNotice,
   type StoreTimes,
 } from "../../neighbors/internal/held-writes.ts";
@@ -512,6 +514,13 @@ export class VolumeHost {
   readonly #forks = new Map<number, Fork>();
   /** Those that are being closed: what they hold may not be stored yet. */
   readonly #ending = new Set<Fork>();
+  #hurry: () => void = () => {};
+  /** Resolves when nobody waits for the stop any more. */
+  readonly #hurried = new Promise<null>((resolve) => {
+    this.#hurry = () => {
+      resolve(null);
+    };
+  });
   readonly #sessions = new Map<string, Promise<{ readonly id: string; end(): Promise<void> }>>();
   #nextFork = 1;
   readonly #log: (line: string) => void;
@@ -598,7 +607,7 @@ export class VolumeHost {
         replace: (fork, bytes) => {
           fork.buffer = bytes;
         },
-        about: ({ node }) => ({ id: node, name: node.path.slice(node.path.lastIndexOf("/") + 1) }),
+        about: ({ node }) => ({ id: node, name: fileName(node) }),
         isFull: (error) => afpCodeOf(error) === AFP.diskFull,
         warn: this.#warn,
         tell: options.tell ?? (() => {}),
@@ -683,11 +692,25 @@ export class VolumeHost {
     );
   }
 
+  /** A file that is not stored yet, as the user is told it; null for none. */
+  get saving(): string | null {
+    for (const { node, held } of [...this.#ending, ...this.#forks.values()])
+      if (isUnsaved(held)) return quoted(fileName(node));
+    return null;
+  }
+
+  /** Nobody waits for a stop any more: it ends at once, now or later. The user is
+   *  told what was not stored. */
+  giveUp(): void {
+    this.#queues.giveUp();
+    this.#hurry();
+  }
+
   /** Tells the user what of these forks is not stored, for their disk hangs. */
   #tellSilent(forks: readonly Fork[]): void {
     for (const fork of forks) {
       const { held, volume } = fork;
-      if (!(held.dirty || held.isBeside) || held.refused) continue;
+      if (!isUnsaved(held)) continue;
       held.refused = new FolderSilent(volume.spec.path);
       this.#held.notStored(fork, held.refused);
     }
@@ -830,7 +853,8 @@ export class VolumeHost {
           resolve(null);
         }, wait);
       });
-      const result = await Promise.race([settled, tick]);
+      const isHurried = this.#hurried.then(() => ({ value: null }));
+      const result = await Promise.race([settled, isHurried, tick]);
       clearTimeout(timer);
       if (result) return result.value;
       // Still waiting: go on through the grace period, and after it while
@@ -1922,6 +1946,8 @@ function macFields(entry: FileEntry | null): Record<string, unknown> {
     if (entry?.[key] !== undefined && entry[key] !== null) fields[key] = entry[key];
   return fields;
 }
+
+const fileName = ({ path }: Node): string => path.slice(path.lastIndexOf("/") + 1);
 
 /** 32 bytes of Finder info: FInfo (type, creator, flags) + an empty FXInfo. */
 function finderInfo(entry: FileEntry): Uint8Array {

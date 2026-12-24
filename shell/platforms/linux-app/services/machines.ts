@@ -9,13 +9,15 @@ import { createXdgTrash } from "../../../../sdk/platform/native/linux/trash.ts";
 import { xdgFolders } from "../../../../sdk/platform/native/linux/xdg.ts";
 import { bunRenameNew } from "../../../../sdk/platform/native/real-file-rename.ts";
 import { workerHost } from "../../../../sdk/platform/worker-host.ts";
+import { appWindows, getProc } from "../../../../sdk/system/apps.ts";
+import { progressDialog } from "../../../../sdk/system/dialog.ts";
 import { notify } from "../../../../sdk/system/notify.ts";
 import { descriptionFile } from "../../linux-share/description.ts";
 import { withOldMacs } from "../../linux-share/old-macs.ts";
 import type { SingleAppBinding } from "../../macos-app/runtime.ts";
 import { bindSeam } from "../../seams.ts";
 
-const bindMachines: SingleAppBinding = () => {
+const bindMachines: SingleAppBinding = ({ app }) => {
   const host = createMachineHost({
     network: createMachineNetwork(),
     worker: () =>
@@ -36,7 +38,23 @@ const bindMachines: SingleAppBinding = () => {
           file: descriptionFile(runtime),
           renameNew: bunRenameNew(),
           trash: createXdgTrash({ home: join(data, "Trash"), uid: userInfo().uid }),
-          notify: (text) => notify(text, { title: "AppleShare", timeout: 8000 }),
+          notify: (text, title = "AppleShare") => notify(text, { title, timeout: 8000 }),
+          app: {
+            stay: () => getProc(app.id).keepAlive(),
+            hasWindow: () => appWindows(app.id).length > 0,
+            show: (message, giveUp) =>
+              progressDialog(
+                {
+                  title: app.manifest.label ?? "Machines",
+                  message,
+                  oneLine: true,
+                  opensInactive: true,
+                  cancelLabel: "Quit Without Saving",
+                  onlyButton: true,
+                },
+                giveUp,
+              ),
+          },
         });
   const unbind = bindSeam("bindMachineHost", () => bindMachineHost(macs?.host ?? host));
   return async () => {

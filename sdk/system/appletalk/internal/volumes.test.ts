@@ -912,7 +912,7 @@ describe("a document that stays open on the Mac", () => {
 
 describe("a disk that hangs", () => {
   /** Two shared folders; `hang` stops all writing into the first one's disk. */
-  async function two() {
+  async function two(callTimeoutMs = 60) {
     const vfs = memoryVfs({ "/Home/Usb/old.txt": "u", "/Home/Public/old.txt": "p" });
     const write = vfs.writeById.bind(vfs);
     let disk: Promise<void> | null = null;
@@ -926,7 +926,7 @@ describe("a disk that hangs", () => {
       new VolumeHost({
         vfs,
         volumes: volumeSpecs(["/Usb", "/Public"], () => true, "/Home"),
-        callTimeoutMs: 60,
+        callTimeoutMs,
         warn: () => {},
         tell: ({ title, text }) => notices.push(`${title}: ${text}`),
         storeTimes: { quietMs: 10_000, latestMs: 10_000, retryMs: 10_000 },
@@ -985,6 +985,26 @@ describe("a disk that hangs", () => {
     await t.host.close();
     expect(await t.has("/Home/Public/Letter")).toBe("Dear");
     expect(await t.has("/Home/Usb/Letter")).toBe("");
+    expect(t.notices.filter((text) => text.startsWith("Not Saved"))).toEqual([
+      "Not Saved: “Letter” was not saved. Save it again on the machine.",
+    ]);
+    t.answer();
+    await t.server().stored();
+  });
+
+  test("who does not wait has the end of a stop at once, and hears what is lost", async () => {
+    const t = await two(60_000);
+    t.hang();
+    const closed = t.host.close();
+    while ((await t.has("/Home/Public/Letter")) !== "Dear")
+      await new Promise((next) => setTimeout(next, 1));
+    expect(t.host.saving).toBe("“Letter”");
+    // One that asks meanwhile whether all is stored tells of nothing too early.
+    const stored = t.host.stored();
+    expect(t.notices).toEqual([]);
+    t.host.giveUp();
+    await Promise.all([closed, stored]);
+    expect(t.host.saving).toBeNull();
     expect(t.notices.filter((text) => text.startsWith("Not Saved"))).toEqual([
       "Not Saved: “Letter” was not saved. Save it again on the machine.",
     ]);

@@ -253,6 +253,29 @@ test("the end waits for a file that a slow disk takes long to store", async () =
   expect(stored).toEqual(["before", "large", "small"]);
 });
 
+test("the end comes at once when nobody waits any more", async () => {
+  const [usb, home] = folders();
+  const queues = new FolderQueues([usb, home], {
+    times: { silentMs: 60_000, storeMs: 60_000, stuckMs: 60_000, most: 9 },
+  });
+  const disk = held();
+  const call = why(queues.run(usb, () => disk.promise));
+  const stored: string[] = [];
+  const store = (holds: (path: string) => boolean) => {
+    stored.push(...[usb, home].filter(holds));
+    return Promise.resolve();
+  };
+  // Before the end is asked for: what is at rest still has its turn.
+  queues.giveUp();
+  expect(await call).toBeInstanceOf(FolderSilent);
+  const ended = queues.end(store);
+  // (Whoever asks meanwhile gets the same answer, not one that is too early.)
+  expect(await queues.each(store)).toEqual([usb]);
+  expect(await ended).toEqual([usb]);
+  expect(stored).toEqual([home]);
+  disk.end();
+});
+
 test("an error of who hears that a folder is stuck stops nothing", async () => {
   const [usb] = folders();
   const queues = new FolderQueues([usb], {

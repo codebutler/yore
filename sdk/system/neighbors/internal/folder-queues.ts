@@ -16,8 +16,11 @@
 //   given up while the server runs. It is done when the disk answers again.
 // - The end of a server (`end`) does the last work of all folders side by side.
 //   One that finishes nothing for `silentMs` is given up (for `storeMs` while it
-//   is storing), and is in the answer: what was held for it is NOT stored. A piece of work that has begun can't be
-//   called back, so a server started later waits for it, in that folder only.
+//   is storing), and is in the answer: what was held for it is NOT stored. A piece
+//   of work that has begun can't be called back, so a server started later waits
+//   for it, in that folder only.
+// - Who can't wait for the end (`giveUp`) has it at once: what is under way or
+//   waits is given up after a moment, as if its folder were silent.
 
 export interface FolderTimes {
   /** How long a folder may finish nothing before its calls are given up. */
@@ -36,6 +39,10 @@ export const FOLDER_TIMES: FolderTimes = {
   stuckMs: 2000,
   most: 16,
 };
+
+/** What a folder that seems to answer still has when nobody waits any more: while
+ *  something is under way there, and for its last work when nothing is. */
+const [MOMENT_MS, HURRY_MS] = [250, 1000];
 
 /** Why a call was given up: its folder does not answer. */
 export class FolderSilent extends Error {
@@ -118,6 +125,8 @@ class Group {
   #before = 0;
   #watch: ReturnType<typeof setTimeout> | undefined;
   #underWay: Promise<void> = Promise.resolve();
+  /** How long anything here may still be waited for; null while there is time. */
+  #most: number | null = null;
   /** The last work is in the queue: nothing comes after it. */
   isEnding = false;
 
@@ -154,7 +163,8 @@ class Group {
 
   add(piece: Piece): void {
     this.#pieces.push(piece);
-    piece.wait(piece.isCall && this.#isStuck ? this.times.stuckMs : this.#patience(piece));
+    const patience = this.#patience(piece);
+    piece.wait(piece.isCall && this.#isStuck ? Math.min(this.times.stuckMs, patience) : patience);
     this.#next();
   }
 
@@ -170,6 +180,7 @@ class Group {
    *  long for a file to be stored as storing one may take, or the end would give
    *  up what a slow disk is still taking. */
   #patience(piece: Piece): number {
+    if (this.#most !== null) return this.#most;
     const under = this.#pieces[0];
     const isStoring = !this.#isStuck && under?.hasBegun === true && !under.isCall;
     return isStoring && !piece.isCall ? this.times.storeMs : this.times.silentMs;
@@ -181,6 +192,13 @@ class Group {
     if (piece.hasBegun) return;
     this.#pieces = this.#pieces.filter((each) => each !== piece);
     piece.ended(false);
+  }
+
+  /** Whoever waits here waits no longer than a moment, nor does who comes later. */
+  hurry(): void {
+    if (this.#isOver || this.#most !== null) return;
+    this.#most = this.#isStuck ? 0 : this.#pieces.length ? MOMENT_MS : HURRY_MS;
+    for (const piece of this.#pieces) piece.wait(this.#most);
   }
 
   /** Nothing more begins here. What is under way goes on by itself, and later
@@ -331,6 +349,8 @@ export class FolderQueues {
    *  folders that finished nothing for too long: theirs is done when they
    *  answer again. */
   async each(work: WorkInEach): Promise<string[]> {
+    // (The end does all there is. It is not done yet, but nor is it lost.)
+    if (this.#ended) return this.#ended;
     return (await Promise.all(this.#groups.map((group) => this.#inTime(group, work)))).flat();
   }
 
@@ -341,6 +361,12 @@ export class FolderQueues {
   end(work: WorkInEach): Promise<string[]> {
     this.#ended ??= this.#end(work);
     return this.#ended;
+  }
+
+  /** Nobody waits any more: the end, now or later, answers at once. The folders in
+   *  which something goes on being under way are in its answer. */
+  giveUp(): void {
+    for (const group of this.#groups) group.hurry();
   }
 
   async #end(work: WorkInEach): Promise<string[]> {

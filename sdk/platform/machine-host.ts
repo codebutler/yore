@@ -121,6 +121,10 @@ export interface MachineHost {
   /** Resolves once what the emulators plugged in here have written to the shared
    *  folders is in the user's files. */
   stored?(): Promise<void>;
+  /** The program quits, and has turned its machines off. Resolves once nothing
+   *  they have written is still being stored; the user sees what takes long, and
+   *  may end that. */
+  quitting?(): Promise<void>;
   /** Rejects with what the user can do about it. */
   start(spec: MachineSpec, events: MachineEvents): Promise<RunningMachine>;
 }

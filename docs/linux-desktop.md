@@ -1244,7 +1244,11 @@ are threads left for the others. What was given up can still end later: until it
 has, nothing else is changed in that folder, so an old write never lands on a newer
 one. The servers for machines and old Macs in the Machines app do the work on one
 folder in order (`folder-queues.ts`); when they stop, the user is told of each file
-that a disk did not take.
+that a disk did not take. Quitting Machines may have to wait for that: after five
+seconds a window says which file is still being saved, and its button, Quit Without
+Saving, ends the wait (`quit-wait.ts`). One thing can still stop `yore-share` as a
+whole: a disk that dies in the very moment of a rename there, which the runtime
+can't do beside its other work.
 
 How it runs: systemd holds the ports (`yore-share@<uid>.socket`,
 `yore-share-machines@<uid>.socket`, enabled by the switches, for which polkit asks

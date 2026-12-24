@@ -147,6 +147,13 @@ The server for other computers keeps nothing in memory, so it needed no queue. I
 had another shortage: each hanging call keeps one of 64 threads, and one folder
 could have all of them. Now a folder has eight.
 
+A minute for a slow disk is right for the file and wrong for whoever has just quit
+Machines: the windows are gone, the program is still there, and nothing says why.
+So after five seconds a small window names the file, with one button: Quit Without
+Saving. The app closed itself with its last window, before anybody could have been
+told anything, so it now stays from the first old Mac until the last file is
+stored. Escape doesn't press that button, because it would lose the file.
+
 ## What stays open
 
 - A long copy is stored whole every ten seconds, up to 64 MB each time.

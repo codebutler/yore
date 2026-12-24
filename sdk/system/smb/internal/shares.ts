@@ -37,6 +37,7 @@ import {
   besideName,
   HeldFile,
   HeldWrites,
+  isUnsaved,
   type HeldNotice,
   type StoreTimes,
 } from "../../neighbors/internal/held-writes.ts";
@@ -1158,7 +1159,7 @@ export class ShareHost {
   /** Tells the user what of these files is not stored, for their disk hangs. */
   #tellSilent(open: readonly OpenHandle[]): void {
     for (const h of open) {
-      if (!(h.held.dirty || h.held.isBeside) || h.held.refused) continue;
+      if (!isUnsaved(h.held)) continue;
       h.held.refused = new FolderSilent(h.share.path);
       this.#held.notStored(h, h.held.refused);
     }

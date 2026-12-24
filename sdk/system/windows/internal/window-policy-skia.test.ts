@@ -562,6 +562,36 @@ test("a progress dialog's titlebar close cancels it on the native renderer", asy
   }
 });
 
+test("a progress dialog whose cancel loses something is cancelled by its button alone", async () => {
+  const d = await desktop();
+  try {
+    let cancelled = 0;
+    const shown = progressDialog(
+      { title: "Machines", message: "Still saving", onlyButton: true },
+      () => cancelled++,
+    );
+    let found: Window | undefined;
+    for (let i = 0; i < 50 && !found; i++) {
+      await d.settle(10);
+      found = d.system.windows().find((win) => win.app() === "dialog");
+    }
+    const dialog = requireFixture(found, "window-policy-skia.test.ts: expected dialog");
+    await d.settle(300);
+    expect(dialog.pressWindowAction("cancel")).toBe(false);
+    await closeWindow(dialog);
+    await d.settle(300);
+    expect(cancelled).toBe(0);
+    expect(dialog.lifecycle).not.toBe("disposed");
+    // The work is done.
+    shown.close();
+    await d.settle(300);
+    expect(cancelled).toBe(0);
+    expect(dialog.lifecycle).toBe("disposed");
+  } finally {
+    d.dispose();
+  }
+});
+
 test("a progress dialog that opens by itself is in front without the keyboard", async () => {
   const d = await desktop();
   const announced: string[] = [];

@@ -11,11 +11,14 @@ TEXT
 # there is no login on the screen. Who wrote Yore's into its configuration gets
 # greetd's own back.
 greetds_own_login() {
-  conf=${YORE_GREETD_CONFIG:-/etc/greetd/config.toml}
   ours='^\([[:space:]]*service[[:space:]]*=[[:space:]]*\)["'"'"']yore-login["'"'"']'
-  grep -qs "$ours" "$conf" || return 0
-  sed -i.before-yore-went "s/$ours/\\1\"greetd\"/" "$conf" || return 0
-  echo "$conf named yore-login, which goes with Yore: it names greetd now."
+  # greetd reads the first of the two that is there.
+  for conf in greetd.conf config.toml; do
+    conf=${YORE_GREETD_CONFIG:-/etc/greetd}/$conf
+    grep -qs "$ours" "$conf" || continue
+    sed -i.before-yore-went "s/$ours/\\1\"greetd\"/" "$conf" || continue
+    echo "$conf named yore-login, which goes with Yore: it names greetd now."
+  done
 }
 
 # Before the package goes, so does what it had put elsewhere: the login screen is

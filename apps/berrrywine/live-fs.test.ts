@@ -555,8 +555,26 @@ test("a name is taken when the desktop has it, known to the guest or not", () =>
   for (const late of ["C:\\late.txt", "Z:\\Home\\Documents\\Late.txt"]) {
     expect(vfs.createFileResult(late, 0x40000000, 1)).toEqual({ handle: 0, error: 80 });
     expect(vfs.copyFile("Z:\\Home\\Pictures\\Photo.bmp", late, 1)).toBe(false);
+    expect(vfs.moveFileResult("Z:\\Home\\Pictures\\Photo.bmp", late, false)).toBe(183);
   }
   expect(host.store.get("Home/Pictures/Photo.bmp")).toEqual(PHOTO);
+});
+
+test("a move replaces what has the new name only when it is asked to", () => {
+  const { vfs, exe, host } = liveDrives((desktop) => {
+    desktop.exe.seedFile("photo.bmp", new Uint8Array([9]));
+    desktop.exe.seedFile("late.bmp", PHOTO); // not given to the guest
+  });
+  const photo = "Z:\\Home\\Pictures\\Photo.bmp";
+  expect(vfs.moveFileResult(photo, "C:\\photo.bmp", false)).toBe(183);
+  expect(exe.store.get("photo.bmp")).toEqual(new Uint8Array([9]));
+  expect(host.store.get("Home/Pictures/Photo.bmp")).toEqual(PHOTO);
+  expect(vfs.moveFileResult(photo, "C:\\photo.bmp", true)).toBe(0);
+  expect(exe.store.get("photo.bmp")).toEqual(PHOTO);
+  expect(host.store.has("Home/Pictures/Photo.bmp")).toBe(false);
+  expect(vfs.moveFileResult("C:\\late.bmp", "C:\\new.bmp", false)).toBe(0);
+  expect(exe.store.get("new.bmp")).toEqual(PHOTO);
+  expect(vfs.moveFileResult("C:\\none.bmp", "C:\\new.bmp", false)).toBe(2);
 });
 
 test("a folder is not deleted as a file, nor while something is in it", () => {

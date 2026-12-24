@@ -56,6 +56,9 @@ export interface LiveGuestFs extends GuestFs {
   /** 0, or the Win32 error. */
   setEndOfFileResult(handle: number): number;
   copyFile(src: string, dst: string, failIfExists?: number | boolean): boolean;
+  /** MoveFile: 0, or the Win32 error (183 where the new name is taken and is not
+   *  to be replaced). It moves through `moveFile`. */
+  moveFileResult(src: string, dst: string, replace: boolean): number;
   getFileAttributes(path: string): number;
   findFirstFile(pattern: string): { handle: number; entry: unknown };
   /** SHFileOperation (1 move, 2 copy, 3 delete, 4 rename): 0, or the shell's
@@ -97,6 +100,7 @@ const TRUNCATE_EXISTING = 5;
 const ERROR_WRITE_FAULT = 29;
 const ERROR_READ_FAULT = 30;
 const ERROR_FILE_EXISTS = 80;
+const ERROR_ALREADY_EXISTS = 183;
 const DE_FAILED = 0x402; // SHFileOperation's "an unknown error occurred"
 const FOF_FILESONLY = 0x80;
 const FOF_NORECURSION = 0x1000;
@@ -516,6 +520,16 @@ export function wrapLiveFs(
       for (const h of vfs.handles.values()) if (h.path === from && !h.closed) h.path = to;
       return true;
     });
+  };
+
+  // The engine asks the guest's names, so what it goes by has to be there: the
+  // source, and whether the desktop has a file of the new name.
+  const oMoveResult = vfs.moveFileResult.bind(vfs);
+  vfs.moveFileResult = (src, dst, replace) => {
+    lookIn(resolve(src));
+    const to = resolve(dst);
+    const taken = !replace && isKnown(resolve(src)) && !isKnown(to) && look(to) !== null;
+    return taken ? ERROR_ALREADY_EXISTS : oMoveResult(src, dst, replace);
   };
 
   // Put a file at `norm` and write it; when it cannot be written, all is as it was.

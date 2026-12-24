@@ -124,6 +124,8 @@ interface StickyEntry {
   lastW: number;
   lastH: number;
   detached: boolean;
+  /** The user closes it without what could not be saved. */
+  letGo: boolean;
   external: boolean;
   colorId: string;
   mobileCardLabel: { set(value: string): void } | null;
@@ -400,8 +402,9 @@ export function create() {
    *  of it. */
   async function mayClose(entry: StickyEntry): Promise<boolean> {
     const outcome = await flushSave(entry);
+    entry.letGo = false;
     if (outcome !== "failed") return outcome === "saved";
-    return confirmDialog(
+    entry.letGo = await confirmDialog(
       `Close without saving? Unsaved changes in “${pathLabel(entry.path)}” will be lost.`,
       {
         parent: entry.win,
@@ -411,6 +414,7 @@ export function create() {
         defaultButton: "cancel",
       },
     );
+    return entry.letGo;
   }
   /** Shows the file as it is now (`setWindowRevert`). */
   async function showFile(
@@ -745,6 +749,7 @@ export function create() {
         lastW: initialW,
         lastH: initialH,
         detached: false,
+        letGo: false,
         external,
         colorId: normalizeColor(rec?.color) ?? "yellow",
         mobileCardLabel,
@@ -824,7 +829,8 @@ export function create() {
       h: place.h,
     });
     if (isQuitting()) return;
-    entry.body.handle.setValue("");
+    // (What was typed on the pad meanwhile stays on it.)
+    if (entry.body.handle.getValue() === text) entry.body.handle.setValue("");
     await flushSave(entry);
     await openSticky(path, { focus: true });
   }
@@ -834,14 +840,15 @@ export function create() {
   // Closing a managed sticky deletes (trashes) it; closing an external file
   // opened via Open With flushes any pending edits and closes the window
   // without deleting the user's file on disk; so does any as Stickies quits or
-  // the session ends: the next one finds them here again.
+  // the session ends: the next one finds them here again. One that is closed
+  // without its last words stays as it was saved: that was the question.
   async function handleClose(win: Window): Promise<void> {
     const entry = entryOf(win);
     if (!entry) {
       hideWindowGroup(win);
       return;
     }
-    if (entry.external || isLeaving()) {
+    if (entry.external || entry.letGo || isLeaving()) {
       tearDownWindow(win);
       refreshTray();
       return;
@@ -888,7 +895,7 @@ export function create() {
     }
     const entry = entryOf(win);
     if (entry) {
-      void flushSave(entry);
+      if (!entry.letGo) void flushSave(entry);
       try {
         entry.unfollow?.();
       } catch {
@@ -909,6 +916,23 @@ export function create() {
     removeWindow(win);
   }
 
+  /** The file of a note went elsewhere, or is gone: what was typed since its
+   *  last save goes with it, or else becomes a note of its own. */
+  async function keepLastWords(entry: StickyEntry): Promise<void> {
+    const text = entry.body.handle.getValue();
+    if ((await flushSave(entry)) !== "failed" || !text.trim()) return;
+    try {
+      await createStickyFile({ x: entry.lastX, y: entry.lastY }, STICKIES_DIR_ICON, {
+        body: text,
+        color: normalizeColor(entry.colorId),
+        w: entry.lastW,
+        h: entry.lastH,
+      });
+    } catch (error) {
+      console.error("[stickies] what was typed last is not kept:", error);
+    }
+  }
+
   const DETACH_REMOVE_MS = 240;
   function detachStickyWindow(win: Window): void {
     if (isQuitting()) return;
@@ -917,6 +941,7 @@ export function create() {
     if (entry) entry.detached = true;
     hideWindowGroup(win, { skipDirtyCheck: true });
     if (entry) {
+      retirement.own(keepLastWords(entry));
       try {
         entry.unfollow?.();
       } catch {

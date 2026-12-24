@@ -316,6 +316,24 @@ test("a sticky stays open until it is said whose version stays", async () => {
   expect(await textsIn(documents)).toContain("theirs");
 });
 
+test("what was typed as a sticky's file was removed becomes a note", async () => {
+  const { documents, renderer } = await stickiesSession();
+  const notePath = join(documents, "memo.txt");
+  await writeFile(notePath, "first");
+  await openWithApp("stickies", await requireStat(notePath));
+  const area = findTextArea(requireStickyWindow(0));
+
+  renderer.emit({ type: "input", id: area.id, value: "typed last" });
+  await remove(notePath);
+  let texts: string[] = [];
+  for (let i = 0; i < 100 && !texts.length; i++) {
+    await Bun.sleep(50);
+    const notes = await list(stickiesDir()).catch(() => []);
+    texts = await Promise.all(notes.map((note) => readFile(note.path ?? "", "utf8")));
+  }
+  expect(texts).toEqual(["typed last"]);
+});
+
 test("quitting Stickies keeps its notes and asks nothing", async () => {
   const { renderer } = await stickiesSession();
   const mod = (await loadAppModule("stickies")) as { show: (path?: string) => Promise<void> };

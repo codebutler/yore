@@ -1,5 +1,6 @@
 // File-management policy shared by desktop icons and every Filer view.
 import { boundFileSystem, listForView } from "../../sdk/system/files/internal/files-binding.ts";
+import { nameFault } from "../../sdk/system/files/internal/name-fault.ts";
 import { confirmDialog, progressDialog, type DialogParent } from "../../sdk/system/dialog.ts";
 import { errorText } from "../../sdk/std/errors.ts";
 import { notify } from "../../sdk/system/notify.ts";
@@ -72,8 +73,8 @@ export async function renameFile(
   name: string,
   files: AppVfs = boundFileSystem(),
 ): Promise<void> {
-  if (name.includes("/") || name.includes("\0")) throw new Error("A name can’t contain “/”.");
-  if (!name.trim() || name === "." || name === "..") throw new Error("Choose another name.");
+  const fault = nameFault(name);
+  if (fault) throw new Error(fault);
   // Collision protection is checked inside the Home storage transaction.
   await files.renameById(id, { name, overwrite: false });
 }

@@ -34,7 +34,6 @@ build() {
 }
 
 package() {
-  install -Dm755 "$(find build -name executor-wayland-windows -type f | head -1)" \
-    "$pkgdir/usr/lib/yore/executor/executor"
+  install -Dm755 build/executor "$pkgdir/usr/lib/yore/executor/executor"
   install -Dm644 executor/COPYING "$pkgdir/usr/share/licenses/$pkgname/COPYING"
 }

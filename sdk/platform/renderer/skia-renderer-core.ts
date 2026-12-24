@@ -13777,6 +13777,17 @@ export class SkiaWidgetRenderer
       }
     }
     const editingHit = targetWidgets.find((candidate) => tree.isEditor(candidate));
+    if (
+      sample.type === "down" &&
+      sample.button === 2 &&
+      !sample.suppressContextMenu &&
+      editingHit !== undefined &&
+      this.#eligible(tree, editingHit)
+    ) {
+      this.#focus(tree, editingHit, false);
+      const point = this.#sliderPoint(tree, editingHit, sample);
+      if (point) tree.editor(editingHit).contextPress(point.x, point.y);
+    }
     if (sample.type === "move" && !tree.editorDrag) {
       for (const [editorId, editor] of tree.editors)
         editor.hover(editorId === editingHit ? this.#sliderPoint(tree, editorId, sample) : null);

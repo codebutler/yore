@@ -124,8 +124,15 @@ export type WaylandServerEvent =
     } & WaylandSize)
   /** The surface has a new picture of the size it had. */
   | { readonly type: "drawn"; readonly id: number }
-  /** A popup is to be placed (`placePopup`). */
-  | { readonly type: "place-popup"; readonly id: number; readonly parent: number }
+  /** A popup is to be placed (`placePopup`); `x`, `y`: where in its parent it
+   *  would go if there were room everywhere. */
+  | {
+      readonly type: "place-popup";
+      readonly id: number;
+      readonly parent: number;
+      readonly x: number;
+      readonly y: number;
+    }
   | { readonly type: "window-menu"; readonly id: number; readonly x: number; readonly y: number }
   | { readonly type: "parent"; readonly id: number; readonly parent: number }
   /** Its program wants it at a place in the room windows have (`zone`), and
@@ -409,7 +416,7 @@ export function decodeWaylandEvent(
     case 16:
       return { type: "fullscreen", id, on: v(4) !== 0 };
     case 17:
-      return { type: "place-popup", id, parent: v(4) };
+      return { type: "place-popup", id, parent: v(4), x: v(5), y: v(6) };
     case 18:
       return { type: "window-menu", id, x: v(4), y: v(5) };
     case 19:

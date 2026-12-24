@@ -302,7 +302,17 @@ impl State {
             .get_parent_surface()
             .and_then(|parent| self.id_of(&parent))
             .unwrap_or(0);
-        self.emit(Kind::PopupPlace, id, &[f64::from(parent)], &[]);
+        let at = popup.with_pending_state(|state| state.positioner.get_geometry().loc);
+        self.emit_popup_place(id, parent, at);
+    }
+
+    pub(super) fn emit_popup_place(&mut self, id: u32, parent: u32, at: Point<i32, Logical>) {
+        self.emit(
+            Kind::PopupPlace,
+            id,
+            &[f64::from(parent), f64::from(at.x), f64::from(at.y)],
+            &[],
+        );
     }
 
     /// Whether a popup's parents come to an end. Smithay lets one be opened

@@ -50,6 +50,7 @@ use super::bridge::{
     yore_skia_surface_put, yore_skia_surface_unref,
 };
 use super::gpu_time::{GpuAttribution, GpuFrameTiming, GpuSpanLog, SkiaSpan};
+use super::input_queue::{self, Event, MOST_EVENTS};
 use super::sdl::*;
 
 /// Whether a host draws into the persistent output texture (`MetalHost::output_mode`)
@@ -266,22 +267,8 @@ fn macos_last_error_or(fallback: &str) -> String {
 }
 
 // ---------------------------------------------------------------------------
-// Event & GPU timing structs
+// GPU timing structs
 // ---------------------------------------------------------------------------
-
-struct Event {
-    values: [f64; 16],
-    text: Vec<u8>,
-}
-
-impl Event {
-    fn new() -> Self {
-        Self {
-            values: [0.0; 16],
-            text: Vec::new(),
-        }
-    }
-}
 
 struct Timing {
     frame: u32,
@@ -660,10 +647,8 @@ fn test_native_event(handle: u32) -> Event {
 
 extern "C" fn test_push_timer_cb(_timer: *mut c_void, info: *mut c_void) {
     let _ = catch_unwind(AssertUnwindSafe(|| {
-        if let Some(app) = LIVE_APP.with(|cell| cell.borrow().upgrade())
-            && let Err(err) = app.push_event(test_native_event(info as usize as u32))
-        {
-            eprintln!("[yore-skia] warning: the test event could not be queued ({err})");
+        if let Some(app) = LIVE_APP.with(|cell| cell.borrow().upgrade()) {
+            app.push_event(test_native_event(info as usize as u32));
         }
     }));
 }
@@ -965,19 +950,10 @@ extern "C" fn quit_events_handler(
         let mut out = Event::new();
         out.values[0] = 37.0;
         out.values[1] = media_time() * 1000.0;
-        match app.push_event(out) {
-            Ok(()) => {
-                app.terminations
-                    .borrow_mut()
-                    .push((suspension, media_time()));
-            }
-            Err(err) => {
-                eprintln!(
-                    "[yore-skia] warning: a quit request could not be queued ({err}); cancelled"
-                );
-                answer_termination(suspension, false);
-            }
-        }
+        app.push_event(out);
+        app.terminations
+            .borrow_mut()
+            .push((suspension, media_time()));
     }));
 }
 
@@ -1047,6 +1023,8 @@ pub(crate) struct MetalApp {
     /// Owned `GrDirectContext*` created by `yore_skia_mtl_context_create`.
     context: Cell<*mut c_void>,
     events: RefCell<VecDeque<Event>>,
+    /// Whether events were dropped, which is said once.
+    overflowed: Cell<bool>,
     /// Each open gamepad, and whether it announces its changes (`pad_wake.rs`).
     gamepads: RefCell<HashMap<SDL_JoystickID, (*mut SDL_Gamepad, bool)>>,
     cursors: RefCell<CursorState>,
@@ -1150,13 +1128,13 @@ extern "C" fn resize_hold_timer_cb(_timer: *mut c_void, info: *mut c_void) {
 impl MetalApp {
     /// Queues an event for JavaScript. Every push goes through here: the
     /// loop's idle wait (`native_loop.rs`) counts them as input JavaScript has
-    /// not read.
-    fn push_event(&self, event: Event) -> Result<(), String> {
-        let mut events = self.events.borrow_mut();
-        require(events.len() < 8192, "native input queue overflow")?;
-        events.push_back(event);
+    /// not read. Never fails: whoever sends too much must not end the app.
+    fn push_event(&self, event: Event) {
+        let lost = input_queue::push(&mut self.events.borrow_mut(), event);
+        if lost && !self.overflowed.replace(true) {
+            eprintln!("[input] {MOST_EVENTS} events wait to be read: some are dropped");
+        }
         super::native_loop::note_input();
-        Ok(())
     }
 
     fn purge_window_events(&self, window_handle: u32) {
@@ -1789,7 +1767,7 @@ impl MetalApp {
                 )?;
                 out.values[8] = modifiers as f64;
             }
-            self.push_event(out)?;
+            self.push_event(out);
         }
         // SDL's pump took everything in AppKit's queue too, unless a held
         // resize kept it from turning the run loop: then AppKit's head event
@@ -2565,6 +2543,7 @@ fn make_app(
         gpu: RefCell::new(GpuState::default()),
         context: Cell::new(raw_ctx),
         events: RefCell::new(VecDeque::new()),
+        overflowed: Cell::new(false),
         gamepads: RefCell::new(HashMap::new()),
         cursors: RefCell::new(CursorState::default()),
         windows: RefCell::new(HashMap::new()),
@@ -2606,9 +2585,7 @@ extern "C" fn drop_emit_cb(
             event.text = unsafe { std::slice::from_raw_parts(text, text_len) }.to_vec();
         }
         event.values[12] = event.text.len() as f64;
-        if let Err(err) = host.app.push_event(event) {
-            eprintln!("[yore-skia] warning: a file drop could not be queued ({err})");
-        }
+        host.app.push_event(event);
     }));
 }
 
@@ -2637,11 +2614,7 @@ extern "C" fn text_ax_action_cb(
         if !text.is_null() && text_len > 0 {
             event.text = unsafe { std::slice::from_raw_parts(text, text_len) }.to_vec();
         }
-        if let Err(err) = host.app.push_event(event) {
-            eprintln!(
-                "[yore-skia] warning: a text accessibility action could not be queued ({err})"
-            );
-        }
+        host.app.push_event(event);
     }));
 }
 
@@ -2656,9 +2629,7 @@ extern "C" fn ax_tree_action_cb(kind: c_int, root: u64, widget: u64, ctx: *mut c
         event.values[1] = root as f64;
         event.values[2] = widget as f64;
         event.values[15] = host.handle.get() as f64;
-        if let Err(err) = host.app.push_event(event) {
-            eprintln!("[yore-skia] warning: an accessibility action could not be queued ({err})");
-        }
+        host.app.push_event(event);
     }));
 }
 
@@ -3020,9 +2991,7 @@ extern "C" fn menu_command_cb(command: *const u8, len: usize, _ctx: *mut c_void)
             if !command.is_null() && len > 0 {
                 out.text = unsafe { std::slice::from_raw_parts(command, len) }.to_vec();
             }
-            if let Err(err) = live.push_event(out) {
-                eprintln!("[yore-skia] warning: a menu choice could not be queued ({err})");
-            }
+            live.push_event(out);
         }
     }));
 }
@@ -3710,7 +3679,7 @@ pub unsafe extern "C" fn ys_host_test(
             8 => {
                 // Queues an accessibility press for this window at once, as a
                 // run-loop callback does (ax_tree_action_cb).
-                host.app.push_event(test_native_event(host.handle.get()))?;
+                host.app.push_event(test_native_event(host.handle.get()));
                 Ok(1)
             }
             9 => {

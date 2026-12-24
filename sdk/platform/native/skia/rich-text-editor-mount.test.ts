@@ -239,9 +239,9 @@ nativeTest("RichTextEditor mounts on the Skia renderer through the shared owner"
       ],
     };
     const selectionBeforeRevision = editor.selection();
-    expect(
-      await editor.receiveOver({ tree: split, adoptEquivalentStructure: true }, source),
-    ).toBe(source);
+    expect(await editor.receiveOver({ tree: split, adoptEquivalentStructure: true }, source)).toBe(
+      source,
+    );
     expect(await editor.checkpointTree()).toEqual(split);
     expect(editor.selection()).toEqual(selectionBeforeRevision);
     expect(editor.history()?.undo).toEqual([]);

@@ -598,6 +598,16 @@ was: a session leaves that word in a file of its user's in `/var/lib/yore-looks`
 (`login-look.ts`). It is installed and not switched on (`yore-login-screen`,
 below).
 
+**From the login to the desktop** the display is not switched off. The login
+leaves its last picture on it (`ys_display_stay`, which takes Linux 6.8), and a
+desktop leaves what it finds there until its own first frame. It starts from a
+dark display only where a screen is to be lit another way than it is, or where the
+hardware refuses that first frame. The picture itself does not stay until then:
+greetd gives the session its console as text, cleared, so there is an empty
+console for as long as the desktop takes to draw. Only a program of the system's
+that holds the display meanwhile could hide that, as plymouth does before the
+login.
+
 **The start-up picture** is a theme of plymouth (`scripts/native/linux/start-up/`):
 the ground of the Log On screen and its window, rolled up to the banner, from the
 first moment there is a display. The marks at both edges fill as the start goes

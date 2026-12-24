@@ -178,7 +178,12 @@ export async function runLinuxLogin(options: LinuxLoginOptions): Promise<Greeter
           if (ended.signal.aborted) return;
           result.how = next;
           // The desktop's first picture comes after this one.
-          if (next === "started") options.display?.stay();
+          if (next === "started")
+            try {
+              options.display?.stay();
+            } catch (error) {
+              console.warn("[login] the console may show before the desktop:", String(error));
+            }
           // The session waits for this process to be gone.
           setTimeout(() => {
             console.error("[login] it did not end");

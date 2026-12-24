@@ -714,15 +714,20 @@ was: a session leaves that word in a file of its user's in `/var/lib/yore-looks`
 (`login-look.ts`). It is installed and not switched on (`yore-login-screen`,
 below).
 
-**From the login to the desktop** the display is not switched off. The login
-leaves its last picture on it (`ys_display_stay`, which takes Linux 6.8), and a
-desktop leaves what it finds there until its own first frame. It starts from a
-dark display only where a screen is to be lit another way than it is, or where the
-hardware refuses that first frame. The picture itself does not stay until then:
-greetd gives the session its console as text, cleared, so there is an empty
-console for as long as the desktop takes to draw. Only a program of the system's
-that holds the display meanwhile could hide that, as plymouth does before the
-login.
+**From the login to the desktop** the login's last picture stays on the display
+(`ys_display_stay`), and a desktop leaves what it finds there until its own first
+frame. It starts from a dark display only where a screen is to be lit another way
+than it is, where another program's plane lies over it, or where the hardware
+refuses that first frame.
+
+Two things would show the empty console in between (`display/leaving.rs`). A
+console that turns from pictures to text comes over whatever is on the screens,
+and both logind and greetd turn it. So the login does it itself, while the display
+is still its own, and shows its picture over it again: the console is there for a
+frame or two. The kernel also shows it when nobody has the graphics card open any
+more. So a `sleep` of 15 seconds has the card as its input, which outlives the
+login; a desktop opens the card long before that. The console is back after it
+where the session shows nothing at all.
 
 **The start-up picture** is a theme of plymouth (`scripts/native/linux/start-up/`):
 the ground of the Log On screen and its window, rolled up to the banner, from the

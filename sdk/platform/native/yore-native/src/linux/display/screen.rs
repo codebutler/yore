@@ -308,6 +308,11 @@ impl Flips {
         self.sent = None;
     }
 
+    /// Whether one is on its way.
+    pub fn is_sent(&self) -> bool {
+        self.sent.is_some()
+    }
+
     /// Whether a picture has yet to reach the screen: the desktop draws no
     /// other until it has. A pointer on its way holds nothing up.
     pub fn has_picture(&self) -> bool {
@@ -565,11 +570,17 @@ impl Screen {
         }
     }
 
-    /// Its picture stays when the screen is let go.
-    pub fn stay(&self) {
-        for frame in self.front.iter().chain(&self.next) {
-            if let Err(error) = frame.stay(&self.device) {
-                eprintln!("[display] {}: its picture goes: {error}", self.monitor.name);
+    /// Its picture stays when the screen is let go. On a kernel that knows no
+    /// such thing it does while the device is `held` open, if nobody takes the
+    /// framebuffer away.
+    pub fn stay(&mut self, held: bool) {
+        for frame in self.front.take().into_iter().chain(self.next.take()) {
+            match frame.stay(&self.device) {
+                Ok(()) => {}
+                Err(_) if held => std::mem::forget(frame),
+                Err(error) => {
+                    eprintln!("[display] {}: its picture goes: {error}", self.monitor.name);
+                }
             }
         }
     }

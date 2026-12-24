@@ -814,7 +814,9 @@ export function createNativeWindowHost(
   }
 
   /** The desktop put a popup elsewhere than asked, to keep it in sight. What
-   *  opens from it (a submenu) is placed by where it is. */
+   *  opens from it (a submenu) is placed by where it is. One that asks for its
+   *  first place again and is moved as before gets no second event: `bounds` is
+   *  then where it asked to be. */
   function popupMoved(popup: PopupRecord, x: number, y: number) {
     const { bounds, os, kind } = popup;
     if (!bounds || !os || popup.disposed || kind === "panel") return;

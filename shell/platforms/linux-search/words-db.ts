@@ -21,7 +21,12 @@ const { Database: Sqlite } = sqlite as unknown as {
 };
 
 /** Another one begins anew. */
-const VERSION = 1;
+const VERSION = 2;
+/** How long the words of what is gone may stay on the disk: to erase them the
+ *  whole list is written once more. */
+const ERASED_WITHIN_MS = 24 * 60 * 60 * 1000;
+/** How much of it is written in one step, in SQLite's pages. */
+const ERASED_AT_ONCE = 200;
 
 export interface KeptFile {
   readonly id: number;
@@ -41,6 +46,12 @@ export interface WordsDb {
   /** The newest files under `folder` with all of `words`, each the beginning of
    *  one. */
   find(words: readonly string[], folder: string, most: number): string[];
+  /** Whether it is time to erase what `drop` and `put` left. (The list has no
+   *  file's text, so it cannot find a dropped file's words in itself: it only
+   *  marks them as gone, until the parts of the list are written anew.) */
+  hasToErase(): boolean;
+  /** Erases some of it. False when all is. */
+  erase(): boolean;
   /** Runs `work` as one change. */
   together(work: () => void): void;
   close(): void;
@@ -64,6 +75,8 @@ export function openWordsDb(path: string): WordsDb {
     try {
       made.run("PRAGMA journal_mode = WAL");
       made.run("PRAGMA synchronous = NORMAL");
+      // What is no longer used of the file is overwritten.
+      made.run("PRAGMA secure_delete = ON");
       const { user_version: version } = made.query("PRAGMA user_version").get() as {
         user_version: number;
       };
@@ -74,6 +87,9 @@ export function openWordsDb(path: string): WordsDb {
       );
       made.run(
         "CREATE VIRTUAL TABLE words USING fts5(text, content='', contentless_delete=1, detail=none, tokenize='unicode61 remove_diacritics 2')",
+      );
+      made.run(
+        "CREATE TABLE erase (id INTEGER PRIMARY KEY CHECK (id = 1), since INTEGER NOT NULL)",
       );
       made.run(`PRAGMA user_version = ${String(VERSION)}`);
       return made;
@@ -90,11 +106,14 @@ export function openWordsDb(path: string): WordsDb {
     deleteWords(path);
     db = open();
   }
+  let isErasing = false;
+  const changes = () => (db.query("SELECT total_changes() AS n").get() as { n: number }).n;
   const drop = (each: string) => {
     const was = db.query("SELECT id FROM files WHERE path = ?").get(each) as { id: number } | null;
     if (!was) return;
     db.query("DELETE FROM words WHERE rowid = ?").run(was.id);
     db.query("DELETE FROM files WHERE id = ?").run(was.id);
+    db.query("INSERT OR IGNORE INTO erase VALUES (1, ?)").run(Date.now());
   };
   return {
     files: () =>
@@ -137,6 +156,25 @@ export function openWordsDb(path: string): WordsDb {
             most,
           ) as { path: string }[]
       ).map((each) => each.path);
+    },
+    hasToErase() {
+      const left = db.query("SELECT since FROM erase").get() as { since: number } | null;
+      // (Or the clock was put back.)
+      return left !== null && Math.abs(Date.now() - left.since) >= ERASED_WITHIN_MS;
+    },
+    erase() {
+      // The first makes one of all parts, the next ones go on with that; one that
+      // changed next to nothing had nothing to do (SQLite's FTS5, "merge").
+      const before = changes();
+      db.query("INSERT INTO words (words, rank) VALUES ('merge', ?)").run(
+        isErasing ? ERASED_AT_ONCE : -ERASED_AT_ONCE,
+      );
+      isErasing = changes() - before >= 2;
+      if (isErasing) return true;
+      db.query("DELETE FROM erase").run();
+      // The journal has the old pages, too.
+      db.query("PRAGMA wal_checkpoint(TRUNCATE)").get();
+      return false;
     },
     together(work) {
       db.run("BEGIN");

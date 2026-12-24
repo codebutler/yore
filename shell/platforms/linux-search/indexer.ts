@@ -114,13 +114,29 @@ export function createIndexer(options: IndexerOptions): Indexer {
     left = 0;
     tell(true);
   }
+  /** In steps, so that Find still answers in between. */
+  async function eraseNow(): Promise<void> {
+    if (hasEnded() || !db.hasToErase()) return;
+    for (let goesOn = true; goesOn; ) {
+      // (Nobody waits for it: the next look goes on with it.)
+      if (waits() === "battery") return;
+      await allowed();
+      if (hasEnded()) return;
+      const began = Date.now();
+      goesOn = db.erase();
+      await pause(Date.now() - began);
+      if (hasEnded()) return;
+    }
+  }
   return {
     state: () => ({ files, left, bytes: db.bytes(), waits: left ? why : "" }),
     look: () =>
-      (working ??= lookNow().finally(() => {
-        working = null;
-        left = 0;
-      })),
+      (working ??= lookNow()
+        .then(eraseNow)
+        .finally(() => {
+          working = null;
+          left = 0;
+        })),
     isWorking: () => working !== null,
     stop() {
       isOver = true;

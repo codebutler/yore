@@ -874,11 +874,13 @@ export function installWorkerServiceProxies(options: {
   cleanups.push(
     setAppleTalkWorkerTransport({
       confirmMacWritesStop: (action) => call<boolean>("appletalk", "confirmWritesStop", [action]),
+      storeMacWrites: () => callVoid("appletalk", "storeWrites", []),
     }),
   );
   cleanups.push(
     setSmbWorkerTransport({
       confirmSmbWritesStop: (action) => call<boolean>("smb", "confirmWritesStop", [action]),
+      storeSmbWrites: () => callVoid("smb", "storeWrites", []),
     }),
   );
 

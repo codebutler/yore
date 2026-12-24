@@ -96,6 +96,7 @@ export type VfsRpcCall =
       };
     }
   | { readonly op: "fsSpace"; readonly serverName: string | null; readonly shareName: string }
+  | { readonly op: "flush"; readonly handleId: number }
   | { readonly op: "closeHandle"; readonly handleId: number; readonly abort: boolean }
   | { readonly op: "closeSession"; readonly ownerSession: string; readonly abortWrites: boolean };
 
@@ -136,6 +137,7 @@ export type VfsRpcResultMap = {
   statHandle: SmbFileStat;
   queryDirectory: readonly SmbFileStat[];
   fsSpace: { readonly totalBytes: number; readonly freeBytes: number };
+  flush: undefined;
   closeHandle: SmbFileStat | null;
   closeSession: undefined;
 };

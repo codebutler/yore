@@ -7,6 +7,7 @@
 // Everything external (LAN sockets, sharing settings, VFS, worker engine, peer
 // gateway) is injected so the state machine is tested headless in service.test.ts.
 
+import type { HeldNotice } from "../../neighbors/internal/held-writes.ts";
 import { toNetBiosName } from "./netbios.ts";
 import { STYPE, type RpcServerInfo, type RpcShareInfo } from "./rpc.ts";
 import { ShareHost, shareSpecs, type ShareVfs } from "./shares.ts";
@@ -107,6 +108,8 @@ export interface SmbServiceDeps {
     onCrash: (reason: string) => void,
   ) => Promise<SmbEngineClient>;
   readonly setStatus: (status: SmbStatus) => void;
+  /** Tells the user about a file of a guest's. */
+  readonly tell?: (notice: HeldNotice) => void;
   readonly onBrowserAnnouncement?: (ev: BrowserAnnouncementEvent) => void;
   readonly announceIntervalMs?: number;
 }
@@ -148,7 +151,12 @@ export class SmbService {
     return this.#status;
   }
 
-  /** Number of open files currently being written by SMB guests (for confirmGuestWritesStop). */
+  /** Stores what the guests have written so far; resolves when that is done. */
+  async stored(): Promise<void> {
+    await this.#shareHost?.stored();
+  }
+
+  /** Number of files being written by SMB guests now (for confirmSmbWritesStop). */
   get filesBeingWritten(): number {
     return this.#shareHost?.filesBeingWritten ?? 0;
   }
@@ -331,6 +339,7 @@ export class SmbService {
         warn: (m) => {
           console.warn("[smb]", m);
         },
+        tell: this.#deps.tell,
       });
       this.#shareHost = shareHost;
 
@@ -524,6 +533,10 @@ export class SmbService {
         });
       },
 
+      flush: async (h) => {
+        if (!peerGw()?.ownsHandle(h)) await shareHost.flush(h);
+      },
+
       closeHandle: (h, abort = false) => {
         const gw = peerGw();
         if (gw?.ownsHandle(h)) return gw.closeHandle(h);
@@ -566,10 +579,11 @@ export class SmbService {
       await engine.shutdown().catch(() => {});
     }
 
+    // It is there until it has stored everything: `stored` waits for that.
     const host = this.#shareHost;
-    this.#shareHost = null;
     if (host) {
       await host.close().catch(() => {});
+      this.#shareHost = null;
     }
 
     if (reason !== null) {

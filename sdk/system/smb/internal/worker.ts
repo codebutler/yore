@@ -91,6 +91,7 @@ const backend: SmbServerBackend = {
   queryDirectory: (handleId, pattern, opts) =>
     callVfs({ op: "queryDirectory", handleId, pattern, opts }),
   fsSpace: (serverName, shareName) => callVfs({ op: "fsSpace", serverName, shareName }),
+  flush: (handleId) => callVfs({ op: "flush", handleId }).then(() => {}),
   closeHandle: (handleId, abort = false) => callVfs({ op: "closeHandle", handleId, abort }),
   closeSession: (ownerSession, abortWrites) =>
     callVfs({ op: "closeSession", ownerSession, abortWrites }).then(() => {}),

@@ -17,12 +17,16 @@ import {
 function setup(
   limits?: { fork?: number; buffered?: number; forks?: number },
   share: { live: boolean } = { live: true },
+  files: { noHistory?: boolean } = {},
 ) {
-  const vfs = memoryVfs({
-    "/Home/Shared/Read Me.txt": "hello",
-    "/Home/Shared/Café.txt": "nfd",
-    "/Home/Shared/Folder/Inside.txt": "nested",
-  });
+  const vfs = memoryVfs(
+    {
+      "/Home/Shared/Read Me.txt": "hello",
+      "/Home/Shared/Café.txt": "nfd",
+      "/Home/Shared/Folder/Inside.txt": "nested",
+    },
+    files,
+  );
   vfs.records.set("/Home/Shared/Ghost.txt", {
     id: "ghost",
     name: "Ghost.txt",
@@ -34,12 +38,15 @@ function setup(
   });
   const volumes = volumeSpecs(["/Shared"], (p) => vfs.isWritablePath(p), "/Home");
   const warnings: string[] = [];
+  const notices: string[] = [];
   const host = new VolumeHost({
     vfs,
     volumes,
     limits,
     isShared: () => share.live,
     warn: (line) => warnings.push(line),
+    tell: ({ text }) => notices.push(text),
+    storeTimes: { quietMs: 100, latestMs: 300, retryMs: 50 },
   });
   let id = 1;
   async function call(op: number, fill: (w: RecordWriter) => RecordWriter = (w) => w) {
@@ -74,7 +81,7 @@ function setup(
       return { node, dir: dirFlag === 1, info, data, name: r.str() };
     });
   }
-  return { vfs, host, call, create, open, list, warnings };
+  return { vfs, host, call, create, open, list, warnings, notices };
 }
 
 describe("names", () => {
@@ -584,7 +591,7 @@ describe("authorization is decided at use time", () => {
   });
 });
 
-describe("a close commits only after the use-time check", () => {
+describe("a fork is stored only after the use-time check", () => {
   async function writing() {
     const share = { live: true };
     const h = setup(undefined, share);
@@ -620,18 +627,18 @@ describe("a close commits only after the use-time check", () => {
     expect(t.vfs.writes.length).toBe(t.writesBefore);
     expect(t.host.openForks).toBe(0);
     expect(t.host.bufferedBytes).toBe(0);
+    // The Mac's bytes are lost: that is never silent.
+    expect(t.notices).toEqual(["“Drop.bin” was not saved. Save it again on the machine."]);
   });
 
-  test("unshared before the close: nothing written", async () => {
+  test("unshared before the close: refused, but what was taken before is kept", async () => {
     const t = await writing();
     t.share.live = false;
     expect((await t.close()).status).toBe(AFP.accessDenied);
-    expect(t.vfs.writes.length).toBe(t.writesBefore);
+    expect(await t.vfs.bytes("/Home/Shared/Drop.bin")).toEqual(Uint8Array.of(1, 2, 3));
     expect(t.host.openForks).toBe(0);
-    // A refusal, but the Mac's bytes are lost: that is never silent.
-    expect(t.warnings).toEqual([
-      "dropped a write: /Home/Shared/Drop.bin (Shared is no longer shared)",
-    ]);
+    await t.host.close();
+    expect(t.notices).toEqual(["“Drop.bin” may be incomplete."]);
   });
 
   test("replaced by another record at the same path: the other record is untouched", async () => {
@@ -663,12 +670,13 @@ describe("a close commits only after the use-time check", () => {
     expect(t.vfs.writes.length).toBe(t.writesBefore);
   });
 
-  test("a server stop drops unclosed writes and writes nothing", async () => {
+  test("a server stop stores what a Mac left open", async () => {
     const t = await writing();
     await t.host.close();
-    expect(t.vfs.writes.length).toBe(t.writesBefore);
+    expect(await t.vfs.bytes("/Home/Shared/Drop.bin")).toEqual(Uint8Array.of(1, 2, 3));
     expect(t.host.openForks).toBe(0);
     expect(t.host.bufferedBytes).toBe(0);
+    expect(t.notices).toEqual(["“Drop.bin” may be incomplete."]);
   });
 
   test("an offset of 2^63 is refused before any arithmetic", async () => {
@@ -688,5 +696,175 @@ describe("a close commits only after the use-time check", () => {
     );
     expect(past.status).toBe(AFP.diskFull);
     expect(t.host.bufferedBytes).toBeLessThan(1 << 20);
+  });
+});
+
+describe("a document that stays open on the Mac", () => {
+  const text = (bytes: Uint8Array) => new TextDecoder().decode(bytes);
+  /** A Mac with "Letter" open, saved once and closed before ("old"). */
+  async function editing(files: { noHistory?: boolean } = {}) {
+    const t = setup(undefined, undefined, files);
+    const write = (handle: number, at: number, data: string) =>
+      t.call(OP.forkWrite, (w) => w.u32(handle).u64(at).bytes(new TextEncoder().encode(data)));
+    const setLength = (handle: number, length: number) =>
+      t.call(OP.forkSetLength, (w) => w.u32(handle).u64(length));
+    const close = (handle: number) => t.call(OP.forkClose, (w) => w.u32(handle));
+    await t.create("Letter");
+    const rsrc = (await t.open("Letter", 3, 1)).handle;
+    await write(rsrc, 0, "styles");
+    await close(rsrc);
+    const first = (await t.open("Letter", 3)).handle;
+    await write(first, 0, "old");
+    await close(first);
+    t.vfs.kept.length = 0;
+    const { handle } = await t.open("Letter", 3);
+    const stored = async () => text(await t.vfs.bytes("/Home/Shared/Letter"));
+    return { ...t, write, setLength, close, handle, stored };
+  }
+  async function until(check: () => boolean): Promise<void> {
+    const end = Date.now() + 5000;
+    while (!check()) {
+      if (Date.now() > end) throw new Error("timed out waiting");
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+  }
+
+  test("a save reaches the file by itself, with its resource fork beside it", async () => {
+    const t = await editing();
+    await t.setLength(t.handle, 0);
+    await t.write(t.handle, 0, "new letter");
+    expect(t.host.filesBeingWritten).toBe(1);
+    await until(() => t.host.filesBeingWritten === 0);
+    expect(await t.stored()).toBe("new letter");
+    expect(t.host.filesBeingWritten).toBe(0);
+    expect(
+      text(
+        new Uint8Array(
+          await requiredFixtureValue(
+            await t.vfs.readFork("/Home/Shared/Letter", "rsrc"),
+            "the resource fork",
+          ).arrayBuffer(),
+        ),
+      ),
+    ).toBe("styles");
+    expect(t.vfs.kept).toEqual(["old"]);
+    // Switched off with the document open: nothing to say about it.
+    await t.host.close();
+    expect(await t.stored()).toBe("new letter");
+    expect(t.notices).toEqual([]);
+    // Both saves are one session of the file.
+    expect(t.vfs.sessions.filter(({ path }) => path === "/Home/Shared/Letter")).toHaveLength(1);
+  });
+
+  test("switched off after it emptied the file: the old contents stay", async () => {
+    const t = await editing();
+    await t.setLength(t.handle, 0);
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    await t.host.close();
+    expect(await t.stored()).toBe("old");
+  });
+
+  test("a full disk: the Mac's next write fails, and the save lands when there is room", async () => {
+    const t = await editing();
+    let isFull = true;
+    t.vfs.quotaShortfall = () => Promise.resolve(isFull ? "The disk is full." : null);
+    await t.setLength(t.handle, 0);
+    await t.write(t.handle, 0, "new");
+    await until(() => t.notices.length > 0);
+    expect((await t.write(t.handle, 3, "er")).status).toBe(AFP.diskFull);
+    expect(await t.stored()).toBe("old");
+    expect(t.notices).toEqual(["“Letter” was not saved. Delete files to make room."]);
+    isFull = false;
+    await until(() => t.host.filesBeingWritten === 0);
+    expect(await t.stored()).toBe("new");
+    expect((await t.write(t.handle, 3, "er")).status).toBe(0);
+    expect((await t.close(t.handle)).status).toBe(0);
+    expect(await t.stored()).toBe("newer");
+  });
+
+  test("no history: a save waits beside the old file until the Mac closes it", async () => {
+    const t = await editing({ noHistory: true });
+    await t.setLength(t.handle, 0);
+    await t.write(t.handle, 0, "new");
+    await until(() => t.host.filesBeingWritten === 0);
+    const beside = "/Home/Shared/Letter (incomplete)";
+    expect(await t.stored()).toBe("old");
+    expect(text(await t.vfs.bytes(beside))).toBe("new");
+    // Whole, with the fork that was not written to.
+    expect((await t.vfs.readFork(beside, "rsrc"))?.size).toBe(6);
+    expect((await t.close(t.handle)).status).toBe(0);
+    expect(await t.stored()).toBe("new");
+    expect(t.vfs.records.has(beside)).toBe(false);
+  });
+
+  test("no history: what the user takes of it meanwhile is left alone", async () => {
+    const t = await editing({ noHistory: true });
+    const beside = "/Home/Shared/Letter (incomplete)";
+    const isStored = (data: string) => async () =>
+      t.vfs.records.has(beside) && text(await t.vfs.bytes(beside)) === data;
+    const wait = async (check: () => Promise<boolean>) => {
+      for (let i = 0; i < 500 && !(await check()); i++)
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      expect(await check()).toBe(true);
+    };
+    await t.setLength(t.handle, 0);
+    await t.write(t.handle, 0, "one");
+    await wait(isStored("one"));
+    // Moved out of the shared folder: the next save goes into a new one, whole.
+    await t.vfs.rename(beside, "/Home/Mine");
+    await t.write(t.handle, 3, " two");
+    await wait(isStored("one two"));
+    expect((await t.vfs.readFork(beside, "rsrc"))?.size).toBe(6);
+    // Edited: it stays when the Mac closes the file.
+    await t.vfs.write(beside, { type: "file", blob: new Blob(["my own"]), size: 6 });
+    expect((await t.close(t.handle)).status).toBe(0);
+    expect(await t.stored()).toBe("one two");
+    expect(text(await t.vfs.bytes("/Home/Mine"))).toBe("one");
+    expect(text(await t.vfs.bytes(beside))).toBe("my own");
+    expect(t.notices).toEqual([]);
+  });
+
+  test("no history: a new one beside the file has the newest of both forks", async () => {
+    const t = await editing({ noHistory: true });
+    const beside = "/Home/Shared/Letter (incomplete)";
+    const rsrc = (await t.open("Letter", 3, 1)).handle;
+    await t.write(rsrc, 0, "STYLES");
+    await t.write(t.handle, 0, "new");
+    await until(() => t.host.filesBeingWritten === 0);
+    await t.vfs.rename(beside, "/Home/Mine");
+    await t.write(t.handle, 3, "er");
+    await until(() => t.host.filesBeingWritten === 0);
+    expect(text(await t.vfs.bytes(beside))).toBe("newer");
+    const fork = await t.vfs.readFork(beside, "rsrc");
+    expect(text(new Uint8Array((await fork?.arrayBuffer()) ?? new ArrayBuffer(0)))).toBe("STYLES");
+  });
+
+  test("no history, and switched off: both are there", async () => {
+    const t = await editing({ noHistory: true });
+    await t.setLength(t.handle, 0);
+    await t.write(t.handle, 0, "ne");
+    await t.host.close();
+    expect(await t.stored()).toBe("old");
+    expect(text(await t.vfs.bytes("/Home/Shared/Letter (incomplete)"))).toBe("ne");
+  });
+
+  test("a save by way of a second file: the finished one takes the name", async () => {
+    // How a program saves where the server cannot exchange two files: it
+    // writes a new one, deletes the old one, and renames.
+    const t = await editing();
+    await t.close(t.handle);
+    await t.create("Temp");
+    const temp = (await t.open("Temp", 3)).handle;
+    await t.write(temp, 0, "new");
+    // Switched off here, the old one is untouched.
+    expect(await t.stored()).toBe("old");
+    await t.close(temp);
+    const vol = (w: RecordWriter) => w.u16(1).u32(2);
+    expect((await t.call(OP.volumeDelete, (w) => vol(w).str("Letter"))).status).toBe(0);
+    expect((await t.call(OP.volumeRename, (w) => vol(w).str("Temp").str("Letter"))).status).toBe(0);
+    const again = (await t.open("Letter", 3)).handle;
+    await t.write(again, 3, "er");
+    await until(() => t.host.filesBeingWritten === 0);
+    expect(await t.stored()).toBe("newer");
   });
 });

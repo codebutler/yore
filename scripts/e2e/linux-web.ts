@@ -10,7 +10,7 @@ import { basename, join } from "node:path";
 import { refused } from "../../sdk/lib/webkit/addresses.ts";
 import { heldPage } from "../../sdk/gui/internal/web-page.ts";
 import { failurePage, RELOAD } from "../../sdk/lib/webkit/failure-page.ts";
-import { pagePolicy } from "../../sdk/lib/webkit/web-content.ts";
+import { contentBridge, pagePolicy } from "../../sdk/lib/webkit/web-content.ts";
 import {
   startWebEngine,
   type WebAnswer,
@@ -843,6 +843,29 @@ cases["held"] = async () => {
   };
   const asks = [await strict({}), await strict({ policy: pagePolicy({}, false) })];
   holds("beside the app's policy a page's own counts for nothing", asks, [false, true]);
+};
+cases["origin"] = async () => {
+  // What an app may ask for a document that runs scripts, and what it gets.
+  const page =
+    `<a href="place" style="position:fixed;inset:0">x</a><script>` +
+    `let kept = "kept"; try { localStorage.a = 1 } catch { kept = "nothing" }` +
+    `document.title = origin + " " + kept</script>`;
+  for (const sandbox of [{ scripts: true }, { scripts: true, sameOrigin: true }]) {
+    const tab = new Tab({
+      private: true,
+      content: true,
+      policy: pagePolicy(sandbox, false),
+      bridge: contentBridge(sandbox),
+    });
+    await tab.shows(page, "https://document.invalid/");
+    const asked = Object.keys(sandbox).join(" and ");
+    holds(`a document with ${asked} has an origin of its own`, await tab.title(), "null nothing");
+    await tab.press();
+    await wait(500);
+    const told = tab.heard("message").map((event) => event.type === "message" && event.text);
+    holds("and its links are the app's", told, ['[{"type":"link","href":"place"}]']);
+    tab.close();
+  }
 };
 // The last: what its page began goes on for a while.
 cases["race"] = async () => {

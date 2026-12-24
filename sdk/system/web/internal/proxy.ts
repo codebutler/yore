@@ -10,6 +10,7 @@ import { requiredValue as checkedInvariant } from "../../../platform/required-va
 // net-web/index is lazy-imported so the unknown-Host directory path stays
 // headless under `bun test` (index → bootstrap → network → keyboard/DOM).
 
+import type { SendingEnd } from "../../vnet/internal/last-writes.ts";
 import type { ProxyConn } from "../../vnet/internal/proxy/types.ts";
 import { getIdentitySync } from "../../neighbors/identity.ts";
 import {
@@ -204,10 +205,10 @@ const sentence = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 /** Answers a page whose question got no yes: it stays as it is, or says why. */
 async function answerUnagreed(
   answer: "no" | "busy" | "refused",
-  writable: WritableStream<Uint8Array>,
+  client: SendingEnd,
 ): Promise<void> {
   await writeHttpResponse(
-    writable,
+    client,
     answer === "refused"
       ? { status: 429, body: "You said no to this site. Try again in five minutes." }
       : { status: 204, statusText: "No Content", body: "" },
@@ -219,7 +220,7 @@ async function answerUnagreed(
 async function handleAppLink(
   { path, method, headers }: { path: string; method: string; headers: Record<string, string> },
   site: string,
-  writable: WritableStream<Uint8Array>,
+  client: SendingEnd,
 ): Promise<boolean> {
   const match = /^\/\.yore\/open\/(.+)$/.exec(path);
   if (!match) return false;
@@ -234,13 +235,13 @@ async function handleAppLink(
   const parsed = parseSchemeUrl(target);
   if (!parsed || parsed.scheme === "yore") return false;
   if (method !== "GET") {
-    await writeHttpResponse(writable, { status: 405, body: "Method Not Allowed" });
+    await writeHttpResponse(client, { status: 405, body: "Method Not Allowed" });
     return true;
   }
   // What a page only shows or fetches opens no app, and neither does a link to
   // another site's app link: the question names the site it is on.
   if (!isPageNavigation(headers) || pageSite(headers["referer"], headers["host"], site) !== site) {
-    await writeHttpResponse(writable, {
+    await writeHttpResponse(client, {
       status: 403,
       body: "Open this link from its own page, in the same tab.",
     });
@@ -249,12 +250,12 @@ async function handleAppLink(
   // The dispatcher would open the address inside, and the question below is
   // about the one outside.
   if (fromExternalLink(target) !== null) {
-    await writeHttpResponse(writable, { status: 400, body: "Bad Request" });
+    await writeHttpResponse(client, { status: 400, body: "Bad Request" });
     return true;
   }
   const appId = appForScheme(parsed.scheme);
   if (!appId) {
-    await writeHttpResponse(writable, {
+    await writeHttpResponse(client, {
       status: 404,
       body: `No app opens “${parsed.scheme}:” addresses.`,
     });
@@ -262,7 +263,7 @@ async function handleAppLink(
   }
   const address = shownAddress(target);
   if (address === null) {
-    await writeHttpResponse(writable, {
+    await writeHttpResponse(client, {
       status: 414,
       body: "This link is too long to open.",
     });
@@ -276,11 +277,11 @@ async function handleAppLink(
     yes: `Open ${app}`,
   });
   if (answer !== "yes") {
-    await answerUnagreed(answer, writable);
+    await answerUnagreed(answer, client);
     return true;
   }
   await dispatchUrl(target);
-  await writeHttpResponse(writable, { status: 204, statusText: "No Content", body: "" });
+  await writeHttpResponse(client, { status: 204, statusText: "No Content", body: "" });
   return true;
 }
 
@@ -292,14 +293,14 @@ async function mayPost(
   address: string,
   host: string | undefined,
   key: string,
-  writable: WritableStream<Uint8Array>,
+  client: SendingEnd,
 ): Promise<boolean> {
   // A browser too old to send an Origin with a form sends a Referer.
   const page = headers["origin"] ?? headers["referer"];
   const from = pageSite(page, host, key);
   if (from === key) return true;
   if (from === null) {
-    await writeHttpResponse(writable, {
+    await writeHttpResponse(client, {
       status: 403,
       body: "This form was not sent. It is not from a Yore site.",
     });
@@ -307,7 +308,7 @@ async function mayPost(
   }
   const shown = shownAddress(address);
   if (shown === null) {
-    await writeHttpResponse(writable, {
+    await writeHttpResponse(client, {
       status: 414,
       body: "This form was not sent. Its address is too long.",
     });
@@ -319,7 +320,7 @@ async function mayPost(
     yes: "Send",
   });
   if (answer === "yes") return true;
-  await answerUnagreed(answer, writable);
+  await answerUnagreed(answer, client);
   return false;
 }
 
@@ -387,8 +388,8 @@ async function directoryHtml(): Promise<string> {
   });
 }
 
-async function writeDirectory(writable: WritableStream<Uint8Array>, headOnly: boolean) {
-  await writeHttpResponse(writable, {
+async function writeDirectory(client: SendingEnd, headOnly: boolean) {
+  await writeHttpResponse(client, {
     status: 200,
     headers: { "content-type": "text/html; charset=utf-8" },
     body: headOnly ? "" : await directoryHtml(),
@@ -400,7 +401,7 @@ export async function handleConnection(conn: ProxyConn): Promise<void> {
   try {
     req = await readHttpRequest(conn.socket.readable);
   } catch {
-    await writeHttpResponse(conn.socket.writable, {
+    await writeHttpResponse(conn.socket, {
       status: 400,
       body: "Bad Request",
     });
@@ -409,7 +410,7 @@ export async function handleConnection(conn: ProxyConn): Promise<void> {
 
   const effectiveHost = req.headers.host || conn.tlsSni;
   if (!(await answersForHost(effectiveHost))) {
-    await writeHttpResponse(conn.socket.writable, { status: 421, body: "" });
+    await writeHttpResponse(conn.socket, { status: 421, body: "" });
     return;
   }
 
@@ -421,11 +422,11 @@ export async function handleConnection(conn: ProxyConn): Promise<void> {
   // (e.g. `curl http://10.0.2.1/.yore/ca.pem`). Public certificate only.
   if (req.path === LOCAL_CA_HTTP_PATH && !neighbor) {
     if (req.method !== "GET" && req.method !== "HEAD") {
-      await writeHttpResponse(conn.socket.writable, { status: 405, body: "Method Not Allowed" });
+      await writeHttpResponse(conn.socket, { status: 405, body: "Method Not Allowed" });
       return;
     }
     const caPem = await getLocalCaPem();
-    await writeHttpResponse(conn.socket.writable, {
+    await writeHttpResponse(conn.socket, {
       status: 200,
       headers: {
         "content-type": "application/x-pem-file",
@@ -450,10 +451,10 @@ export async function handleConnection(conn: ProxyConn): Promise<void> {
         referer: req.headers.referer,
       })
     ) {
-      await writeHttpResponse(conn.socket.writable, { status: 403, body: "Forbidden" });
+      await writeHttpResponse(conn.socket, { status: 403, body: "Forbidden" });
       return;
     }
-    if (await handleAppLink(req, FILES, conn.socket.writable)) return;
+    if (await handleAppLink(req, FILES, conn.socket)) return;
     const local = await answerLocalFile({
       ...req,
       host: effectiveHost,
@@ -466,10 +467,10 @@ export async function handleConnection(conn: ProxyConn): Promise<void> {
       local.headers?.["content-type"]?.startsWith("text/html")
     ) {
       const body = await webDocumentHost().rewriteLinks(local.body);
-      await writeHttpResponse(conn.socket.writable, { ...local, body });
+      await writeHttpResponse(conn.socket, { ...local, body });
       return;
     }
-    await writeHttpResponse(conn.socket.writable, local);
+    await writeHttpResponse(conn.socket, local);
     return;
   }
 
@@ -480,26 +481,26 @@ export async function handleConnection(conn: ProxyConn): Promise<void> {
     // still gets the directory — routablePeerKey handled that above).
     (hostLooksLikeAddress(effectiveHost) ? selfKeyForAddress(effectiveHost, conn.destAddr) : null);
   if (neighbor && (!key || key !== ownKey())) {
-    await writeHttpResponse(conn.socket.writable, { status: 404, body: "Not Found" });
+    await writeHttpResponse(conn.socket, { status: 404, body: "Not Found" });
     return;
   }
   if (!key) {
     // Missing / IP / unknown Host → directory of hostnames (v4 + v6).
     if (req.method !== "GET" && req.method !== "HEAD") {
-      await writeHttpResponse(conn.socket.writable, { status: 405, body: "Method Not Allowed" });
+      await writeHttpResponse(conn.socket, { status: 405, body: "Method Not Allowed" });
       return;
     }
-    await writeDirectory(conn.socket.writable, req.method === "HEAD");
+    await writeDirectory(conn.socket, req.method === "HEAD");
     return;
   }
 
   if (req.method !== "GET" && req.method !== "HEAD" && req.method !== "POST") {
-    await writeHttpResponse(conn.socket.writable, { status: 405, body: "Method Not Allowed" });
+    await writeHttpResponse(conn.socket, { status: 405, body: "Method Not Allowed" });
     return;
   }
 
   if (neighbor && req.method === "POST") {
-    await writeHttpResponse(conn.socket.writable, {
+    await writeHttpResponse(conn.socket, {
       status: 403,
       body: "Open this site in Yore to send the form.",
     });
@@ -509,19 +510,19 @@ export async function handleConnection(conn: ProxyConn): Promise<void> {
   // The visitor signs the form, so a page of the Internet cannot send one.
   if (
     req.method === "POST" &&
-    !(await mayPost(req.headers, addressOf(req), effectiveHost, key, conn.socket.writable))
+    !(await mayPost(req.headers, addressOf(req), effectiveHost, key, conn.socket))
   )
     return;
 
   // The addresses links to apps and other sites are rewritten to act here.
   if (neighbor && /^\/\.yore\/(open|submit)(\/|$)/.test(req.path)) {
-    await writeHttpResponse(conn.socket.writable, { status: 403, body: "Forbidden" });
+    await writeHttpResponse(conn.socket, { status: 403, body: "Forbidden" });
     return;
   }
 
   conn.peerKey = key;
 
-  if (!neighbor && (await handleAppLink(req, key, conn.socket.writable))) return;
+  if (!neighbor && (await handleAppLink(req, key, conn.socket))) return;
 
   const nw = await loadNetWeb();
   const targetPath = /^\/\.yore\/(open|submit)\/(.+)$/.exec(req.path);
@@ -537,7 +538,7 @@ export async function handleConnection(conn: ProxyConn): Promise<void> {
       const peer = servers.find((s) => s.pubkey === authority || isNamed(s.hostname, authority));
       const pubkey = peer?.pubkey || (/^[a-f0-9]{64}$/i.test(authority) ? authority : null);
       if (!pubkey) {
-        await writeHttpResponse(conn.socket.writable, {
+        await writeHttpResponse(conn.socket, {
           status: 503,
           body: "YoreNet site is offline or unknown",
         });
@@ -556,21 +557,18 @@ export async function handleConnection(conn: ProxyConn): Promise<void> {
       destination.search = target.search;
       destination.hash = target.hash;
       const location = destination.href;
-      await writeHttpResponse(conn.socket.writable, {
+      await writeHttpResponse(conn.socket, {
         status: 307,
         headers: { location },
         body: "",
       });
     } catch {
-      await writeHttpResponse(conn.socket.writable, { status: 400, body: "Invalid YoreNet link" });
+      await writeHttpResponse(conn.socket, { status: 400, body: "Invalid YoreNet link" });
     }
     return;
   }
   if (req.path.startsWith(WEB_ASSET_ROOT)) {
-    await writeHttpResponse(
-      conn.socket.writable,
-      await webDocumentHost().serveAsset(req.path, req.method),
-    );
+    await writeHttpResponse(conn.socket, await webDocumentHost().serveAsset(req.path, req.method));
     return;
   }
   // Dial only when proxying a peer page — directory answers are local.
@@ -582,7 +580,7 @@ export async function handleConnection(conn: ProxyConn): Promise<void> {
 
   const render = documentRendererOverride;
   await writeHttpResponse(
-    conn.socket.writable,
+    conn.socket,
     await answerPeerPage(
       nw,
       key,

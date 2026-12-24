@@ -58,7 +58,7 @@ describe("proxy-http", () => {
 
   test("writes 200 response", async () => {
     const d = duplexFromBytes(new Uint8Array());
-    await writeHttpResponse(d.writable, { status: 200, body: "hi" });
+    await writeHttpResponse(d, { status: 200, body: "hi" });
     const text = d.out();
     expect(text.startsWith("HTTP/1.1 200 OK\r\n")).toBe(true);
     expect(text.endsWith("\r\nhi")).toBe(true);

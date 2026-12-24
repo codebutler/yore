@@ -68,6 +68,33 @@ describe("adaptByteStream", () => {
     expect(duplex.written.map((bytes) => [...bytes])).toEqual([[9, 8, 7]]);
   });
 
+  test("after end() nothing more is sent, and what the other side says still comes", async () => {
+    const duplex = makeDuplex();
+    const events: string[] = [];
+    const writable = new WritableStream<Uint8Array>({
+      write: (chunk) => void events.push(`sent ${String(chunk)}`),
+      close: () => void events.push("ended"),
+    });
+    const socket = adaptByteStream({
+      readable: duplex.readable,
+      writable,
+      close: () => void events.push("released"),
+    });
+    socket.onData = (bytes) => events.push(`heard ${String(bytes)}`);
+    socket.onClose = () => events.push("closed");
+    socket.send(new Uint8Array([1]));
+    socket.end?.();
+    socket.end?.();
+    socket.send(new Uint8Array([2]));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(events).toEqual(["sent 1", "ended"]);
+
+    duplex.push(new Uint8Array([3]));
+    duplex.end();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(events).toEqual(["sent 1", "ended", "heard 3", "closed", "released"]);
+  });
+
   test("a connection the other end is done with is released, once what was sent has gone", async () => {
     for (const how of ["end", "error"] as const) {
       const duplex = makeDuplex();

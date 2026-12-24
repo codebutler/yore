@@ -11,6 +11,7 @@
 //   • Record fragmentation/reassembly, post-handshake KeyUpdate, close_notify
 
 import type { TcpConn } from "../services.ts";
+import { LastWrites } from "../last-writes.ts";
 import { concatBytes, p1363ToDerSignature, toBufferSource } from "./tls-x509.ts";
 
 const enc = new TextEncoder();
@@ -822,6 +823,7 @@ export async function acceptTls13Connection(
 ): Promise<TlsServerSession> {
   const rawReader = rawSocket.readable.getReader();
   const rawWriter = rawSocket.writable.getWriter();
+  const last = new LastWrites(rawWriter, () => rawSocket.abort?.());
   const recordReader = new RecordReader(rawReader);
   const alpnOffered = opts.alpnProtocols ?? ["http/1.1"];
 
@@ -844,20 +846,21 @@ export async function acceptTls13Connection(
       const bytes = serverWriteCipher
         ? await encryptRecord(serverWriteCipher, CONTENT_ALERT, payload)
         : plaintextRecord(CONTENT_ALERT, payload);
-      await rawWriter.write(bytes);
+      await last.write(bytes);
     });
   };
 
   const closeRaw = async (): Promise<void> => {
     if (closed) return;
     closed = true;
+    last.wait();
     try {
       await writeChain;
     } catch {
       /* ignore */
     }
     try {
-      await rawWriter.close();
+      await last.close();
     } catch {
       /* ignore */
     }
@@ -1045,7 +1048,7 @@ export async function acceptTls13Connection(
       if (ch.legacySessionId.length > 0) {
         hrrRecords.push(plaintextRecord(CONTENT_CHANGE_CIPHER_SPEC, Uint8Array.of(0x01)));
       }
-      await enqueueRawWrite(() => rawWriter.write(concatBytes(...hrrRecords)));
+      await enqueueRawWrite(() => last.write(concatBytes(...hrrRecords)));
 
       const ch2Raw = await readPlaintextHandshakeMessage(hsPlain);
       ch = parseClientHello(ch2Raw);
@@ -1080,7 +1083,7 @@ export async function acceptTls13Connection(
     if (ch.legacySessionId.length > 0) {
       shOut.push(plaintextRecord(CONTENT_CHANGE_CIPHER_SPEC, Uint8Array.of(0x01)));
     }
-    await enqueueRawWrite(() => rawWriter.write(concatBytes(...shOut)));
+    await enqueueRawWrite(() => last.write(concatBytes(...shOut)));
 
     // Derive handshake keys (RFC 8446 §7.1)
     const emptyHash = await sha256(EMPTY_BYTES);
@@ -1123,7 +1126,7 @@ export async function acceptTls13Connection(
         await encryptRecord(activeServerHsCipher, CONTENT_HANDSHAKE, slice),
       );
     }
-    await enqueueRawWrite(() => rawWriter.write(concatBytes(...encryptedFlightRecords)));
+    await enqueueRawWrite(() => last.write(concatBytes(...encryptedFlightRecords)));
 
     // Derive application traffic secrets (RFC 8446 §7.1)
     const sfHash = await sha256(concatBytes(...transcriptParts));
@@ -1231,7 +1234,7 @@ export async function acceptTls13Connection(
                           CONTENT_HANDSHAKE,
                           reply,
                         );
-                        await rawWriter.write(record);
+                        await last.write(record);
                         serverWriteCipher = await rotateTrafficState(serverWriteCipher);
                       });
                     }
@@ -1255,6 +1258,7 @@ export async function acceptTls13Connection(
               /* stream already closed/cancelled */
             }
           } catch (err: unknown) {
+            last.wait();
             if (err instanceof TlsAlertError && !closed && !appWriteClosed) {
               await sendAlert(ALERT_LEVEL_FATAL, err.alertDescription).catch(() => {});
             }
@@ -1286,13 +1290,14 @@ export async function acceptTls13Connection(
               Math.min(offset + MAX_PLAINTEXT_RECORD, bytes.length),
             );
             const record = await encryptRecord(serverWriteCipher, CONTENT_APPLICATION_DATA, slice);
-            await rawWriter.write(record);
+            await last.write(record);
           }
         });
       },
       async close() {
         if (appWriteClosed || closed) return;
         appWriteClosed = true;
+        last.wait();
         try {
           await sendAlert(ALERT_LEVEL_WARNING, TLS_ALERT.CLOSE_NOTIFY);
         } catch {
@@ -1300,7 +1305,7 @@ export async function acceptTls13Connection(
         }
         await enqueueRawWrite(async () => {
           try {
-            await rawWriter.close();
+            await last.close();
           } catch {
             /* ignore */
           }
@@ -1318,6 +1323,7 @@ export async function acceptTls13Connection(
         writable: decryptedWritable,
         local: rawSocket.local,
         remote: rawSocket.remote,
+        abort: () => rawSocket.abort?.(),
       },
       sni,
       alpn: negotiatedAlpn,
@@ -1327,6 +1333,7 @@ export async function acceptTls13Connection(
     };
   } catch (err: unknown) {
     const desc = err instanceof TlsAlertError ? err.alertDescription : TLS_ALERT.INTERNAL_ERROR;
+    last.wait();
     await sendAlert(ALERT_LEVEL_FATAL, desc).catch(() => {});
     await closeRaw();
     throw err;

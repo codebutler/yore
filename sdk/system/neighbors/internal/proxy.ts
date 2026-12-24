@@ -14,6 +14,7 @@
 
 import type { ProxyConn, ProxyModule } from "../../vnet/internal/proxy/types.ts";
 import { connSurface } from "../../vnet/internal/services.ts";
+import { closeSending } from "../../vnet/internal/last-writes.ts";
 import { createNinePFramer } from "../../vnet/internal/ninep-tcp.ts";
 import {
   fromIpv6,
@@ -150,7 +151,7 @@ export async function handleConnection(conn: ProxyConn): Promise<void> {
     const decoded = fromIpv6(conn.destAddr);
     if (!decoded || decoded.identity !== IDENTITY_YORE) {
       dbg("reject: invalid yore6 dest", conn.destAddr);
-      await conn.socket.writable.close().catch(() => {});
+      await closeSending(conn.socket).catch(() => {});
       return;
     }
   }

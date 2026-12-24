@@ -1826,7 +1826,9 @@ through a socket that says so (`wayland/apart-socket.ts`,
 `wp_security_context_v1`). Beyond what every sandboxed program is refused, it is
 told of no copy and no selection, and no drag reaches it (`server/apart.rs`).
 Ctrl+V or Shift+Insert in its window hands it the text or picture that was
-copied last, once. What it copies is taken for three seconds after a key or a
+copied last, once; an emulated Mac's program (`mac` there) gets it with Command+V
+instead, which is the left Alt or a logo key and the V key, whatever the layout
+has on them. What it copies is taken for three seconds after a key or a
 click in its window. Its windows have the name and the icon of the entry whose id
 the socket was made with, whatever `app_id` they give. Paste chosen from a menu of its own gives nothing: the
 desktop cannot see that it was chosen.
@@ -1993,8 +1995,10 @@ they saved with what was typed.
   Now on the desktop's own question at login does not set it off.
 - A program that gives up waiting does not take the keyring's question back.
 - Text opens a file that is not UTF-8 read only.
-- PumpkinOS does not start: its engine cannot start its threads here. It says so
-  after a minute.
+- The Palm's clock goes by the time zone in the Palm's own preferences, which is
+  Los Angeles' under an American locale (#3077).
+- Champagne does not start: it still has the browser's engine, whose worker ends
+  at once here and says nothing, so its window waits.
 - Updates: the repository is empty, and its workflow has not run. A Yore that was
   built here and never published cannot be downloaded again: unless its package
   is in pacman's cache, its first update leaves nothing to go back to. New settings that packages leave beside the

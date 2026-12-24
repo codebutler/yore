@@ -286,12 +286,12 @@ test("a file has its name again when the Mac is ended right after the engine mov
 
 test("a Mac that is ended while a file is moved waits for the move", async () => {
   const { vfs, files, storage, notes, names, isWhole } = await macWithLetter();
-  const reached = Promise.withResolvers<void>();
-  const held = Promise.withResolvers<void>();
+  const reached = Promise.withResolvers<null>();
+  const held = Promise.withResolvers<null>();
   const slow: MacVfsApi = {
     ...files,
     move: async (...args) => {
-      reached.resolve();
+      reached.resolve(null);
       await held.promise;
       return files.move(...args);
     },
@@ -310,14 +310,14 @@ test("a Mac that is ended while a file is moved waits for the move", async () =>
     const served = servicer.serviceOnce();
     await reached.promise;
     const stopped = servicer.stop();
-    held.resolve();
+    held.resolve(null);
     await Promise.all([served, stopped]);
 
     expect(await names(DISK)).toEqual(["Letter"]);
     await isWhole(`${DISK}/Letter`);
     expect(notes.text).toBeNull();
   } finally {
-    held.resolve();
+    held.resolve(null);
     await vfs.dispose();
   }
 });

@@ -98,7 +98,7 @@ test("a message goes to nobody who only passes an announcement on", async () => 
   await announce("alice-1", alice);
   expect(getByPubkey(key)).toMatchObject({ proven: false, unproven: "Unverified" });
   expect(await whenProven(key)).toBe(false);
-  expect(await actions.sendIm(im(key), "alice-1").catch(String)).toContain("not proven");
+  expect(await actions.sendIm(im(key), "alice-1").catch(String)).toContain("unverified");
   expect(sentIms()).toEqual([]);
   await actions.sendIm(im(key), "alice-1", { evenUnproven: true });
   expect(sentIms()).toEqual(["alice-1"]);
@@ -109,7 +109,7 @@ test("a message goes to nobody who only passes an announcement on", async () => 
   await actions.sendIm(im(key), "alice-1");
   expect(sentIms()).toHaveLength(2);
   proven.set("alice-1", me.nostrPubkey);
-  expect(await actions.sendIm(im(key), "alice-1").catch(String)).toContain("not proven");
+  expect(await actions.sendIm(im(key), "alice-1").catch(String)).toContain("unverified");
 });
 
 test("a proven computer is listed before a later one that is not", async () => {

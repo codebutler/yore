@@ -115,7 +115,7 @@ test("a link that names another site opens no app until the user agrees, and Ent
   // A name before the site is not the site.
   await dispatchUrl(`https://yore.computer@news.example/#link=${encodeURIComponent(INNER)}`);
   expect(asked).toHaveLength(3);
-  expect(asked[2]?.message).toContain("the website news.example,");
+  expect(asked[2]?.message).toContain("a link to news.example.");
 });
 
 test("only a web address carries one, and never another web address", () => {

@@ -299,7 +299,7 @@ test("a program that is not installed says so", async () => {
     message = String(error);
   });
   programs.dispose();
-  expect(message).toContain("“Ghost” is not installed");
+  expect(message).toContain("Can’t open “Ghost”: no-such-program is not installed.");
 });
 
 test("the first program of a kind of its own is found, though its folder came with it", async () => {

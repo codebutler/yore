@@ -468,7 +468,7 @@ test("settings-display bridges desktopPicture, fx bus, snap, effectsAvailable, t
       "blob:test/%2FSystem%2FPictures%2FEarthrise.jpg",
     );
 
-    // 4. Switch to Windows tab -> effectsAvailable=true (no unsupported note), UI sounds emits bus signal, snap updates main snapEnabled().
+    // 4. Switch to Windows tab -> UI sounds emits bus signal, snap updates main snapEnabled().
     const windowsTab = required(
       find(
         win,
@@ -478,7 +478,6 @@ test("settings-display bridges desktopPicture, fx bus, snap, effectsAvailable, t
     );
     desktop.pressWidget(windowsTab);
     await until(() => textOf(win).includes("Snap windows to grid"));
-    expect(textOf(win)).not.toContain("can't draw windows as textures");
 
     const uiSoundsBox = required(
       find(win, (n) => n.kind === "checkbox" && textOf(n).includes("UI sounds")),

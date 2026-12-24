@@ -972,7 +972,7 @@ test("apps/text YoreLink sharing bridges CodeEditor.collaboration Y.Doc/awarenes
     expect(textOf(guestWin)).not.toContain("Connecting to host");
     page.pushRoomProof(guestRoom, "far-host", { standing: "failed", key: null, link: 1 });
     await until(
-      () => textOf(guestWin).includes("The host could not be verified"),
+      () => textOf(guestWin).includes("The host is unverified"),
       5_000,
       "the proof ended",
     );

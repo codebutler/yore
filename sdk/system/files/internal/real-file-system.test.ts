@@ -124,6 +124,37 @@ test("a reader of parts of a file never reads the whole", async () => {
   expect((await failure(() => fs.openReadSource(`${home}/none`)))?.code).toBe("ENOENT");
 });
 
+test("a neighbor's file is asked for its picture, by whatever link, and never read", async () => {
+  const neighbors = `${root}/neighbors`;
+  await mkdir(`${neighbors}/Bob/Work`, { recursive: true });
+  writeFileSync(`${neighbors}/Bob/Work/cat.jpg`, "x");
+  await symlink(`${neighbors}/Bob`, `${home}/Bob`);
+  writeFileSync(`${home}/own.jpg`, "x");
+  const asked: string[] = [];
+  const options = {
+    ops: testOps(root, home),
+    appDataRoot: appData,
+    neighbors: () => neighbors,
+  };
+  const files = createRealFileSystem({
+    ...options,
+    neighborPicture: (path) => {
+      asked.push(path);
+      return Promise.resolve(new Blob(["small"]));
+    },
+  });
+  const ask = { type: "image", px: 32, signal: new AbortController().signal };
+  expect(await files.thumbnail?.(`${neighbors}/Bob/Work/cat.jpg`, ask)).toBeInstanceOf(Blob);
+  expect(await files.thumbnail?.(`${home}/Bob/Work/cat.jpg`, ask)).toBeInstanceOf(Blob);
+  expect(asked).toEqual([`${neighbors}/Bob/Work/cat.jpg`, `${neighbors}/Bob/Work/cat.jpg`]);
+  expect(await files.thumbnail?.(`${home}/Bob`, { ...ask, type: "folder" })).toBeNull();
+  // Undefined would have it read: right for the user's own, and only for those.
+  expect(await files.thumbnail?.(`${home}/own.jpg`, ask)).toBeUndefined();
+  const without = createRealFileSystem(options);
+  expect(await without.thumbnail?.(`${neighbors}/Bob/Work/cat.jpg`, ask)).toBeNull();
+  expect(asked).toHaveLength(2);
+});
+
 test("a note record becomes a plain file", async () => {
   const path = `${home}/Documents/n.txt`;
   await fs.write(path, { type: "note", body: "x" });

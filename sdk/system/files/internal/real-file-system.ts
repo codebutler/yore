@@ -48,6 +48,7 @@ import type {
   WriteOptions,
 } from "../../files.ts";
 import type { FileEntry, FileRecord, WriteRecord } from "./entries.ts";
+import { mayHaveThumbnail, type ThumbnailAsk } from "./file-thumbnail.ts";
 import type { FileSystemHost } from "./files-binding.ts";
 import { vfsWatch, type WatchOptions } from "./file-watch.ts";
 import { asBlob, type FileWriter, type OpenWriteOpts } from "./open-write.ts";
@@ -105,6 +106,9 @@ export interface RealFileSystemOptions {
   ) => { readonly name: string; readonly text: string };
   /** The folder the neighbors' shared folders are mounted at, while it is. */
   readonly neighbors?: () => string | null;
+  /** The small picture a neighbor makes of the file mounted at `path` there, or
+   *  null for none. Without it the neighbors' files have none. */
+  readonly neighborPicture?: (path: string, ask: ThumbnailAsk) => Promise<Blob | null>;
   /** Folders with Yore's own things, beside the app data: the settings, the
    *  services' records. */
   readonly yoreFolders?: readonly string[];
@@ -1601,18 +1605,21 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
   const serverFolders = () =>
     (fileServersHost()?.read() ?? []).flatMap(({ path }) => (path === null ? [] : [path]));
 
-  /** Whether the file at `path` is a neighbor's or a file server's, or a link on
-   *  the way leads to one: reading it sends it over the network. */
-  async function onNeighbor(path: string): Promise<boolean> {
+  /** Where the file at `path` is when it is a neighbor's or a file server's, or
+   *  a link on the way leads to one: reading it sends it over the network. */
+  async function farPlace(path: string): Promise<{ path: string; isNeighbors: boolean } | null> {
     const shared = options.neighbors?.();
     const folders = [...(shared ? [shared] : []), ...serverFolders()];
-    if (!folders.length) return false;
-    const inShared = (at: string) =>
-      folders.some((folder) => at === folder || at.startsWith(`${folder}/`));
+    if (!folders.length) return null;
+    const placeOf = (at: string) => {
+      const folder = folders.find((each) => at === each || at.startsWith(`${each}/`));
+      return folder === undefined ? null : { path: at, isNeighbors: folder === shared };
+    };
     // By name first: following a neighbor's path would ask the neighbor.
-    if (inShared(path)) return true;
+    const named = placeOf(path);
+    if (named) return named;
     const real = await ops.realPath?.(path).catch(() => null);
-    return !!real && inShared(real);
+    return real ? placeOf(real) : null;
   }
 
   async function readText(path: string): Promise<string> {
@@ -2271,8 +2278,14 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     openReadSource,
     // A folder's icons are drawn without its files where those are a
     // neighbor's: their names say what they are.
-    readHead: async (path: string) => ((await onNeighbor(normalize(path))) ? null : undefined),
-    thumbnail: async (path: string) => ((await onNeighbor(normalize(path))) ? null : undefined),
+    readHead: async (path: string) => ((await farPlace(normalize(path))) ? null : undefined),
+    async thumbnail(path: string, ask: ThumbnailAsk) {
+      const place = await farPlace(normalize(path));
+      if (!place) return undefined;
+      if (!place.isNeighbors || !options.neighborPicture || !mayHaveThumbnail(ask.type))
+        return null;
+      return options.neighborPicture(place.path, ask);
+    },
     async readURL(path: string) {
       const entry = await readEntry(path);
       const id = entry.id ?? normalize(path);

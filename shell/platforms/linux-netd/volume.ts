@@ -11,7 +11,7 @@ import type {
 import { YoreError } from "../../../sdk/std/errors.ts";
 import { bytesToBase64 } from "../../../sdk/std/internal/base64.ts";
 import { mimeForName } from "../../../sdk/system/files/internal/mime.ts";
-import type { openPut } from "../../../sdk/system/neighbors/internal/client.ts";
+import type { openPut, thumbnail } from "../../../sdk/system/neighbors/internal/client.ts";
 import {
   MAX_BYTES,
   MAX_FILE_BYTES,
@@ -30,6 +30,8 @@ export interface NeighborFiles extends NetFsProxyFacade {
   /** Begins a new file that is sent in pieces; null when that neighbor takes
    *  files only whole. */
   readonly openPut: typeof openPut;
+  /** The small picture that neighbor makes of a file. */
+  readonly thumbnail: typeof thumbnail;
   /** Who is there and cannot be used, for a short reason and a longer one. */
   unusable(): { hostname: string; pubkey: string; label: string; reason: string }[];
 }
@@ -97,7 +99,14 @@ async function isText(file: WrittenFile): Promise<boolean> {
 export const neighborFolders = (files: NetFsProxyFacade) =>
   named(buildNeighborDirectoryMap(files), (peer) => peer.pubkey.slice(0, 8));
 
-export function neighborsVolume(files: NeighborFiles): FuseVolume {
+export interface NeighborsVolume extends FuseVolume {
+  /** The small picture of the file at `path`, for a `px` square, which its owner
+   *  makes: the file itself is not read. Null when it has none; rejects when
+   *  there is no answer now. */
+  readonly picture: (path: string, px: number, signal: AbortSignal) => Promise<Blob | null>;
+}
+
+export function neighborsVolume(files: NeighborFiles): NeighborsVolume {
   const parts = new Map<string, Promise<Uint8Array | null>>();
 
   const neighbors = () => neighborFolders(files);
@@ -272,6 +281,23 @@ export function neighborsVolume(files: NeighborFiles): FuseVolume {
       }
       const { bytes } = bodyToBytes((await files.read(pubkey, remote))?.body);
       return bytes.subarray(at, at + count);
+    },
+
+    async picture(path, px, signal) {
+      const [neighbor = "", share, ...rest] = path.slice(1).split("/");
+      if (share === undefined || !rest.length || notes().has(neighbor)) return null;
+      const { place, entry } = await entryAt(path);
+      if (!entry || isFolder(entry)) return null;
+      // As its owner has it, not as a program here was told: the picture is kept
+      // for that version.
+      const { type, modifiedAt, size } = entry;
+      return files.thumbnail(place.pubkey, place.remote, {
+        type,
+        ...(modifiedAt === undefined ? {} : { modifiedAt }),
+        ...(size === undefined ? {} : { size }),
+        px,
+        signal,
+      });
     },
 
     async create(path, file) {

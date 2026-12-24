@@ -72,6 +72,7 @@ import { busNotices } from "../linux-app/notices.ts";
 import { createNativeServiceStorage } from "../../../scripts/native/profile-records.ts";
 import { followOtherProcesses, openSharedYoreStore } from "../macos-app/shared-store.ts";
 import { bindSeam } from "../seams.ts";
+import { startPicturesService } from "./pictures-service.ts";
 import { startSyncService } from "./sync.ts";
 import { startRemoteDesktop } from "./remote-desktop.ts";
 import { publishSharing, withdrawShares } from "./shared-folders.ts";
@@ -144,6 +145,7 @@ const files: NeighborFiles = {
     (await client.readPart(pubkey, path, at, count))?.bytes ?? null,
   write: client.write,
   openPut: client.openPut,
+  thumbnail: client.thumbnail,
 };
 
 /** Keeps the computer connected as the user has it set, or `always`: from the
@@ -437,6 +439,8 @@ export async function runYoreNetDaemon(options: {
     if (!folder) throw new Error("XDG_RUNTIME_DIR is not set: there is no session");
     const { startComputersService } = await import("./computers.ts");
     push(startComputersService(bus, { root: folder, folders: () => neighborFolders(files) }));
+    const volume = neighborsVolume(files);
+    push(startPicturesService(bus, { root: folder, picture: volume.picture }));
     // What one that was killed left behind. (Nothing is mounted: it says so.)
     spawnSync("fusermount3", ["-u", "-z", "-q", "--", folder], { stdio: "ignore" });
     mkdirSync(folder, { recursive: true, mode: 0o700 });
@@ -454,7 +458,7 @@ export async function runYoreNetDaemon(options: {
       folder,
       "yore-neighbors",
       (host) =>
-        createFuseServer(neighborsVolume(files), {
+        createFuseServer(volume, {
           ...host,
           unsent,
           scratch: join(folders.cache, "yore/to-neighbors"),

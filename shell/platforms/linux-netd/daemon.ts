@@ -75,6 +75,7 @@ import { bindSeam } from "../seams.ts";
 import { startSyncService } from "./sync.ts";
 import { startRemoteDesktop } from "./remote-desktop.ts";
 import { publishSharing, withdrawShares } from "./shared-folders.ts";
+import { createPictureMaker } from "./picture-maker.ts";
 import { startAgain } from "./starting-again.ts";
 import { neighborFolders, neighborsVolume, type NeighborFiles } from "./volume.ts";
 
@@ -242,6 +243,8 @@ export async function runYoreNetDaemon(options: {
   readonly rtc: string;
   /** What reads the mount's requests (fuse/reader.c). */
   readonly fuse: string;
+  /** What starts it, which also draws files for neighbors (drawer.ts). */
+  readonly program: string;
   /** Nobody is logged in: the synced folders and the web site go on, and
    *  nothing else does. */
   readonly away: boolean;
@@ -360,8 +363,11 @@ export async function runYoreNetDaemon(options: {
       for (const stop of quiet) stop();
     });
 
-    // Nothing here draws: neighbors keep their glyphs for this computer's files.
-    push(useThumbnailMaker(() => "none"));
+    const pictures = createPictureMaker([options.program, "draw"]);
+    push(() => {
+      pictures.dispose();
+    });
+    push(useThumbnailMaker(pictures.source));
     // The site has its name from here, so also when no file is shared.
     await neighbors.startNeighbors({ files: whole });
     push(neighbors.stop);
@@ -488,6 +494,7 @@ export async function main(folders: XdgFolders, lib: string): Promise<void> {
       folders,
       rtc: join(lib, "libyore-rtc.so"),
       fuse: join(lib, "libyore-fuse.so"),
+      program: join(lib, "../../bin/yore-netd"),
       away: process.argv.includes("--away"),
       ended: ended.signal,
     });

@@ -11,6 +11,7 @@
     "../../../../shell/platforms/linux-mounts/daemon.ts",
     "../../../../shell/platforms/linux-search/daemon.ts",
     "../../../../shell/platforms/linux-netd/daemon.ts",
+    "../../../../shell/platforms/linux-netd/drawer.ts",
     "../../linux/share-launcher.ts",
     "../../../../sdk/platform/native/linux/listening-worker.ts",
     "../../../../shell/platforms/linux-updates/daemon.ts",

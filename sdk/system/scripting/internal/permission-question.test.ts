@@ -163,7 +163,9 @@ test.each([
 test("asked in a window, it stays above it and holds its input", async () => {
   const editor = new Window({ frame: { name: "Editor" } });
   await editor.show(null, undefined, undefined, undefined, host.environment);
-  await until(() => editor.isActive());
+  // No renderer here that answers the window's own activation.
+  system.bringToFront(editor);
+  expect(editor.isActive()).toBe(true);
   const answer = askPermission("Run App", "Allow ", "Sort", " to run?", { parent: editor });
   await until(() => mountedWindows.length > 1);
   const question = required(mountedWindows[1], "the question");

@@ -340,7 +340,10 @@ test("a script not written here is asked about, by name and place", async () => 
 
 test("the question is a sheet on the window the start came from", async () => {
   const droplet = put(`${DROPLETS}/Sort.wren`, OPENER, { creator: "droplet:Sort" });
-  const made = put(`${DROPLETS}/Made.wrench`, PROJECT, { type: "wrench", app: { kind: "app" } });
+  const made = put(`${DROPLETS}/Made.wrench`, PROJECT, {
+    creator: "droplet:Made",
+    type: "wrench",
+  });
   stop = await restoreDroplets();
   const folder = new Window({ frame: { name: "folder" } });
   for (const entry of [droplet, made]) {

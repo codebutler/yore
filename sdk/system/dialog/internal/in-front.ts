@@ -81,8 +81,13 @@ export function whenReadable(
       question.look();
     }),
   );
-  // A screen modal came or went.
-  win.own(on(TOPIC_WINDOWS_CHANGED, settle));
+  // A screen modal came or went. A handler of its own: the bus keeps each
+  // function once, so the first question to close would take a shared one along.
+  win.own(
+    on(TOPIC_WINDOWS_CHANGED, () => {
+      settle();
+    }),
+  );
   win.own(() => {
     timer?.cancel();
     open.splice(open.indexOf(question), 1);

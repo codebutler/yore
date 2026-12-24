@@ -73,7 +73,8 @@ export interface UdpServiceDatagram extends UdpDatagram {
 
 interface UdpSocket {
   readonly readable: ReadableStream<UdpDatagram>;
-  readonly writable: WritableStream<UdpDatagram>;
+  /** Rejects when this one datagram cannot be sent; the next one still can. */
+  send(datagram: UdpDatagram): Promise<void>;
   close(): Promise<void>;
 }
 
@@ -86,7 +87,6 @@ interface UdpServiceEntry {
   listenStarting: boolean;
   listenEpoch: number;
   socket: UdpSocket | null;
-  writer: WritableStreamDefaultWriter<UdpDatagram> | null;
 }
 
 /**
@@ -211,7 +211,6 @@ export function registerUdpService({
     listenStarting: false,
     listenEpoch: 0,
     socket: null,
-    writer: null,
   };
   udpServices.set(port, entry);
   if (liveStack) {
@@ -222,16 +221,13 @@ export function registerUdpService({
   return {
     port,
     async send(host: string, dstPort: number, data: Uint8Array): Promise<void> {
-      const w = entry.writer;
-      if (!w) return;
-      await w.write({ host, port: dstPort, data });
+      await entry.socket?.send({ host, port: dstPort, data });
     },
     unregister() {
       if (udpServices.get(port) !== entry) return;
       udpServices.delete(port);
       entry.listenEpoch++;
       entry.listening = false;
-      entry.writer = null;
       const socket = entry.socket;
       entry.socket = null;
       void socket?.close().catch(() => {});
@@ -336,8 +332,6 @@ async function openUdpListener(stack: ServiceStack, entry: UdpServiceEntry, gen:
   }
   entry.socket = socket;
   entry.listening = true;
-  const writer = socket.writable.getWriter();
-  entry.writer = writer;
   void (async () => {
     try {
       for await (const datagram of streamValues(socket.readable)) {
@@ -348,7 +342,7 @@ async function openUdpListener(stack: ServiceStack, entry: UdpServiceEntry, gen:
         const delivered: UdpServiceDatagram = {
           ...datagram,
           reply(data) {
-            return writer.write({
+            return socket.send({
               host: datagram.host,
               port: datagram.port,
               data,
@@ -364,8 +358,6 @@ async function openUdpListener(stack: ServiceStack, entry: UdpServiceEntry, gen:
         console.warn(`vnet: UDP service ${entry.label} receive loop ended:`, err);
       }
     } finally {
-      if (entry.writer === writer) entry.writer = null;
-      writer.releaseLock();
       if (gen === generation && entry.listenEpoch === epoch) {
         entry.listening = false;
         entry.socket = null;
@@ -566,7 +558,6 @@ export function detachAll() {
   for (const entry of udpServices.values()) {
     entry.listenEpoch++;
     entry.listening = false;
-    entry.writer = null;
     const socket = entry.socket;
     entry.socket = null;
     void socket?.close().catch(() => {});

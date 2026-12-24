@@ -96,15 +96,18 @@ export function serveOlderGuests({
   const write = () => {
     if (timer) clearTimeout(timer);
     timer = null;
+    const page = richInnerHtml(treeOf(sharedPage(ydoc).read()));
     const { clientID } = ydoc;
-    ydoc.clientID = HOST_CLIENT;
     const name = nameOf({ client: HOST_CLIENT, clock: Y.getState(ydoc.store, HOST_CLIENT) });
-    ydoc.transact(() => {
-      marks.set("snapshot", { html: null });
-      const page = richInnerHtml(treeOf(sharedPage(ydoc).read()));
-      applyWordDiff(html, html.toString(), page);
-    }, HOST);
-    ydoc.clientID = clientID;
+    ydoc.clientID = HOST_CLIENT;
+    try {
+      ydoc.transact(() => {
+        marks.set("snapshot", { html: null });
+        applyWordDiff(html, html.toString(), page);
+      }, HOST);
+    } finally {
+      ydoc.clientID = clientID;
+    }
     writings.push({ name, update: Y.encodeStateAsUpdate(ydoc, written) });
     written = Y.encodeStateVector(ydoc);
   };

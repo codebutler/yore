@@ -1,5 +1,6 @@
 import { fixturePromise } from "../../sdk/std/testing/promise.ts";
 import { expect, test } from "bun:test";
+import { renderFancyTextMarkup } from "../../sdk/lib/fancytext.ts";
 import { Y } from "../../vendor/yjs/yjs.mjs";
 import {
   createPageBinding,
@@ -484,4 +485,62 @@ test("a page that is too large is not shared, and one that becomes so is not sen
     await binding.unobserve().catch(() => {});
     for (const doc of docs) doc.destroy();
   }
+});
+
+test("Fancy Text that is put in while the page is shared is there for everybody, and stays", async () => {
+  const docs = [new Y.Doc(), new Y.Doc()] as const;
+  const net = network(docs);
+  const pages = [new HeadlessPage("<p>One</p><p>Two</p>"), new HeadlessPage("")] as const;
+  const [host, guest] = pages;
+  const bindings = pages.map((entry, index) =>
+    createPageBinding({ ydoc: docs[index] ?? docs[0], entry, forms: choosePageForm }),
+  );
+  await bindings[0]?.seed();
+  for (const binding of bindings) binding.observe();
+  const meet = async () => {
+    do {
+      net.deliverAll();
+      for (const binding of bindings) await binding.push();
+    } while (net.waiting.length);
+  };
+  await meet();
+  const markup = renderFancyTextMarkup("Hello", 1) ?? "";
+  expect(markup).toContain("xmlns");
+  host.replace("One", `One${markup}`);
+  const { html } = host;
+  await meet();
+  expect(guest.html).toBe(html);
+  guest.replace("Two", "Two, and more");
+  await meet();
+  expect(host.html).toBe(html.replace("Two", "Two, and more"));
+  expect(guest.html).toBe(host.html);
+  for (const binding of bindings) await binding.unobserve();
+  for (const doc of docs) doc.destroy();
+});
+
+test("a guest who first sees only the HTML for an older one waits for the page", async () => {
+  const doc = new Y.Doc();
+  const guest = new HeadlessPage("");
+  const binding = createPageBinding({ ydoc: doc, entry: guest, forms: choosePageForm });
+  binding.observe();
+  doc.transact(() => {
+    doc.getMap("page-tree-v1").set("snapshot", { html: null });
+    doc.getText("html").insert(0, "<p>One</p>");
+  }, "remote");
+  await binding.push();
+  const host = new HeadlessPage("<p>One</p>");
+  const theirs = new Y.Doc();
+  const sharing = createPageBinding({ ydoc: theirs, entry: host, forms: choosePageForm });
+  await sharing.seed();
+  Y.applyUpdate(doc, Y.encodeStateAsUpdate(theirs), "remote");
+  await binding.push();
+  expect(guest.html).toBe("<p>One</p>");
+  guest.replace("One", "One two");
+  await binding.push();
+  Y.applyUpdate(theirs, Y.encodeStateAsUpdate(doc), "remote");
+  sharing.observe();
+  await sharing.push();
+  expect(host.html).toBe("<p>One two</p>");
+  await Promise.all([binding.unobserve(), sharing.unobserve()]);
+  for (const one of [doc, theirs]) one.destroy();
 });

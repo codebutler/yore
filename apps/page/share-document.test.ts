@@ -175,6 +175,19 @@ test("what somebody else broke is left out, and reading it mends nothing", () =>
       nodes.set("odd", `${open.repeat(5000)}${"]}".repeat(5000)}`);
       text.insertEmbed(0, { node: "odd" }, {});
     },
+    "a text that is an object with attributes": (text, nodes) => {
+      nodes.set("odd", '{"nodeType":3,"namespace":null,"childNodes":[],"data":"x"}');
+      nodes.set("odd title", "0|x");
+      text.insertEmbed(0, { node: "odd" }, {});
+    },
+    "a page as an object": (text, nodes) => {
+      nodes.set("odd", '{"nodeType":11,"namespace":null,"childNodes":[]}');
+      text.insertEmbed(0, { node: "odd" }, {});
+    },
+    "an object with a name that no HTML has": (text, nodes) => {
+      nodes.set("odd", '{"nodeType":1,"tagName":"a<b","namespace":"x","childNodes":[]}');
+      text.insertEmbed(0, { node: "odd" }, {});
+    },
     "looks that are none": (text) => {
       text.format(0, 1, { "<b": "0|", B: 7, "SPAN on click=x": "0|0|y", "b c": "0|" });
     },
@@ -221,4 +234,15 @@ test("elements and addresses that no page may have do not reach the editor", () 
   const html = richInnerHtml(page.collabAdmit({ tree: people[0]?.tree() ?? pageOf("") }));
   expect(html).toContain("ne</p>");
   expect(html).not.toMatch(/javascript|onclick|script|iframe/iu);
+});
+
+test("a drawing keeps to its page when somebody takes one of its attributes away", () => {
+  const drawing =
+    '<svg xmlns="http://www.w3.org/2000/svg" class="fancytext"><path d="M0 0"/></svg>';
+  const { docs, people } = share(`<p>one${drawing}</p>`);
+  const nodes = docs[0]?.getMap("page-nodes-1");
+  for (const key of nodes?.keys() ?? []) if (key.endsWith(" xmlns")) nodes?.delete(key);
+  const html = richInnerHtml(checkedRichTextTree(people[0]?.tree()));
+  expect(html).toContain('<path d="M0 0">');
+  expect(html).not.toContain("xmlns");
 });

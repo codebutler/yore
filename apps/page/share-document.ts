@@ -10,9 +10,14 @@
 // they mean needs names of its own.
 
 import type { Y } from "../../vendor/yjs/yjs.mjs";
-import { checkedRichTextTree, type RichTextTreeNode } from "../../sdk/gui/rich-text-codec.ts";
+import {
+  checkedRichTextTree,
+  richInnerHtml,
+  type RichTextTreeNode,
+} from "../../sdk/gui/rich-text-codec.ts";
 import {
   ATOM,
+  atomOf,
   BREAK,
   joined,
   keptOf,
@@ -72,7 +77,7 @@ export function sharedPage(doc: Y.Doc) {
       const { tag = "", parts = {} } = byId.get(id) ?? {};
       if (TAG.test(tag)) return { id, tag, parts };
       if (isBlock) return { id, tag: "DIV", parts };
-      return { id, tag: isObject(tag) ? tag : "", parts };
+      return isObject({ id, tag, parts }) ? { id, tag, parts } : { id, tag: "", parts };
     };
     let letters = "";
     const runs: PageRun[] = [];
@@ -283,10 +288,14 @@ function* placesOf(
   if (count) yield { first, count };
 }
 
-function isObject(tag: string): boolean {
+/** Whether an object can stand in a page as it is, with its attributes. */
+function isObject(node: PageNode): boolean {
   try {
-    const object = { ...(JSON.parse(tag) as object), attributes: {} };
-    checkedRichTextTree({ nodeType: 11, namespace: null, attributes: {}, childNodes: [object] });
+    const childNodes = [atomOf(node)];
+    // A name that no HTML can have is refused in writing it.
+    richInnerHtml(
+      checkedRichTextTree({ nodeType: 11, namespace: null, attributes: {}, childNodes }),
+    );
     return true;
   } catch {
     return false;

@@ -488,9 +488,17 @@ const element = (tagName: string, parts: Parts = {}): Building => ({
   childNodes: [],
 });
 
-function atomOf({ tag, parts }: PageNode): Tree {
+/** An object as it stands in the page. */
+export function atomOf({ tag, parts }: PageNode): Tree {
   if (!tag.startsWith("{")) return element(tag, parts);
-  return { ...(JSON.parse(tag) as Tree), attributes: attributesOf(parts) };
+  const said = JSON.parse(tag) as Tree;
+  const attributes = attributesOf(parts);
+  if (!said.attributeNamespaces) return { ...said, attributes };
+  // Its attributes are shared one by one, and one of them can be gone.
+  const attributeNamespaces = Object.fromEntries(
+    Object.entries(said.attributeNamespaces).filter(([name]) => Object.hasOwn(attributes, name)),
+  );
+  return { ...said, attributes, attributeNamespaces };
 }
 
 /** The page a sequence says. Whatever two people made of it at once, every

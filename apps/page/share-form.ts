@@ -85,5 +85,8 @@ export function choosePageForm(
 
 function hasHtml(ydoc: Y.Doc): boolean {
   const { text, trees } = sharedHtml(ydoc);
-  return text.length > 0 || trees.size > 0;
+  // A host writes this mark beside HTML for guests with an older Yore: its page
+  // is still on its way.
+  const mark: { readonly html: string | null } | undefined = trees.get("snapshot");
+  return mark ? mark.html !== null : text.length > 0;
 }

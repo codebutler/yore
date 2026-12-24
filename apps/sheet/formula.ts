@@ -589,7 +589,8 @@ function recalc(state: SheetState): void {
   const formulaRefs = new Set(formulas.map((f) => f.ref));
   const remaining = new Map<string, Set<string>>();
   for (const f of formulas) {
-    const blocking = f.deps.filter((d) => formulaRefs.has(d) && d !== f.ref);
+    // One that reads itself waits for itself, so it is circular like any other.
+    const blocking = f.deps.filter((d) => formulaRefs.has(d));
     remaining.set(f.ref, new Set(blocking));
   }
 

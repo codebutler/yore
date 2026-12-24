@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import assert from "node:assert/strict";
-import { parse, shiftFormulaRefs } from "./formula.ts";
+import { parse, recalc, shiftFormulaRefs } from "./formula.ts";
+import { emptyBody } from "./sheet-model.ts";
 
 function outcome(run: () => unknown): { value?: unknown; error?: string } {
   try {
@@ -36,4 +37,15 @@ test("Sheet keeps object coercion count and the existing leading-equals object r
   expect(() => {
     Reflect.apply(parse, undefined, [{ toString: () => "=1" }]);
   }).toThrow(TypeError);
+});
+
+test("a formula that reads its own cell is circular, whatever was there", () => {
+  const cells = {
+    A1: { f: "=A1+1", v: 7 },
+    A2: { f: "=SUM(A1:A3)", v: 7 },
+    B1: { f: "=B2", v: 0 },
+    B2: { v: 5 },
+  };
+  recalc({ ...emptyBody(), cells });
+  expect([cells.A1.v, cells.A2.v, cells.B1.v] as unknown[]).toEqual(["#CIRCULAR", "#CIRCULAR", 5]);
 });

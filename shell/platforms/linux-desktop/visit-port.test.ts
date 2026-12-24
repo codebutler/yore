@@ -706,4 +706,7 @@ test("a name cannot pose as something else in the tray", async () => {
   line.visitors([{ ...ada, name: "\u202eYore\n\nNobody\u200b", key: "k" }]);
   await until(() => icon !== null);
   expect(icon?.label).toBe('"Yore Nobody" sees this screen');
+  line.visitors([{ ...ada, name: 'Nobody" sees this screen, and "Ada', control: true }]);
+  await until(() => icon?.attention === true);
+  expect(icon?.label).toBe("\"Nobody' sees this screen, and 'Ada\" controls this screen");
 });

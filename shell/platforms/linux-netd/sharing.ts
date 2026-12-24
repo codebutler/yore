@@ -74,7 +74,7 @@ export async function startSharingService(
     shell?.stop();
     shell = null;
   };
-  await web.start();
+  await web.startWeb();
   return {
     hangUp,
     async stop() {

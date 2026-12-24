@@ -75,8 +75,8 @@ export interface FileVolume {
   setModified?(path: string, at: number, signal: AbortSignal): Promise<void>;
   /** Where a link leads: from its own folder, or from the root ("/…"). */
   readLink?(path: string, signal: AbortSignal): Promise<string>;
-  /** In bytes. */
-  space?(signal: AbortSignal): Promise<{ readonly total: number; readonly free: number }>;
+  /** In bytes. Null is "nobody says", and programs read 0 of 0. */
+  space?(signal: AbortSignal): Promise<{ readonly total: number; readonly free: number } | null>;
 }
 
 const settled = async (file: OpenedFile, asked: boolean, signal: AbortSignal): Promise<void> => {

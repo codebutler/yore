@@ -35,6 +35,7 @@ import {
 import { isOnBus } from "../../../sdk/platform/native/linux/desktop-bus.ts";
 import { goesOnAway } from "../../../sdk/platform/native/linux/yorenet-away.ts";
 import { serveYoreNet, YORENET_BUS_NAME } from "../../../sdk/platform/native/linux/yorenet-bus.ts";
+import { privateFolder } from "../../../sdk/platform/native/private-folder.ts";
 import { createFileBlobs } from "../../../sdk/platform/native/real-file-blobs.ts";
 import { bunRenameNew } from "../../../sdk/platform/native/real-file-rename.ts";
 import { bunRealFileOperations } from "../../../sdk/platform/native/real-files.ts";
@@ -268,6 +269,8 @@ export async function runYoreNetDaemon(options: {
       store.dispose();
     });
     push(bindSeam("bindStorageHost", () => bindStorageHost(followOtherProcesses(store))));
+    // It may begin before any desktop has.
+    privateFolder(own.records);
     const services = createNativeServiceStorage(own.records);
     push(() => services.dispose());
     push(bindSeam("bindServiceStorageHost", () => bindServiceStorageHost(services)));

@@ -5,6 +5,8 @@
 import { createReadStream } from "node:fs";
 import { Agent as HttpAgent, request as httpRequest, type IncomingMessage } from "node:http";
 import { Agent as HttpsAgent, request as httpsRequest } from "node:https";
+import { isIP } from "node:net";
+import { checkServerIdentity, type PeerCertificate } from "node:tls";
 import type {
   FileFacts,
   FileVolume,
@@ -64,6 +66,11 @@ function unreachable(error: Error & { code?: string }): YoreError {
   if (error instanceof YoreError) return error as YoreError;
   const { code = "", message } = error;
   const as = (words: string, now: string) => new YoreError(words, now, { cause: error });
+  if (code === "ERR_TLS_CERT_ALTNAME_INVALID")
+    return as(
+      "The server's certificate is for another name than this address. Connect to the name that is in it",
+      "EPROTO",
+    );
   if (/CERT|SELF_SIGNED|UNABLE_TO|ERR_TLS/.test(code) || /certificate/i.test(message))
     return as(
       "The server cannot prove that it is the right one: nobody this computer trusts has signed its certificate",
@@ -75,6 +82,8 @@ function unreachable(error: Error & { code?: string }): YoreError {
     return as("The computer is there, but shares no files this way", code);
   if (code === "EHOSTUNREACH" || code === "ENETUNREACH" || code === "ETIMEDOUT")
     return as("The computer does not answer", "EHOSTUNREACH");
+  if (code === "ECONNRESET" || code === "EPIPE" || message === "aborted")
+    return as("The connection was lost", "ENOTCONN");
   return as(message || "The connection was lost", "ENOTCONN");
 }
 
@@ -125,7 +134,15 @@ function webClient(server: WebServer) {
           port,
           method,
           path,
-          ...(secure ? { servername: host } : {}),
+          ...(secure
+            ? {
+                // (A number is no name to ask for a certificate by.)
+                servername: isIP(host) ? "" : host,
+                // Of the server that was named, not of where Avahi says it is.
+                checkServerIdentity: (_name: string, certificate: PeerCertificate) =>
+                  checkServerIdentity(host, certificate),
+              }
+            : {}),
           headers: {
             Host: authority,
             "User-Agent": "Yore",
@@ -529,7 +546,7 @@ export function openWebFolder(
     setModified: (path, at) => setTime(partsAt(path), at),
     async space(signal) {
       const said = (await find(client, top, 0, signal, PROPFIND_SPACE))?.entries[0];
-      if (!said || said.free === null) throw new YoreError("The server does not tell", "ENOSYS");
+      if (!said || said.free === null) return null;
       return { total: said.free + (said.used ?? 0), free: said.free };
     },
   };

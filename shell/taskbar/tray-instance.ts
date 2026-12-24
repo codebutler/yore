@@ -43,9 +43,9 @@ import { blitCanvasPixels } from "../../sdk/gui/canvas-surface.ts";
 import { bindWidget } from "../../sdk/gui/reactive.ts";
 import { widgetKernel } from "../../sdk/gui/internal/widget-kernel-access.ts";
 import { Z_LAYERS } from "../../sdk/platform/z-bands.ts";
-import { onScreensChange } from "../../sdk/platform/screens.ts";
+import { onScreensChange, primaryScreen } from "../../sdk/platform/screens.ts";
 import { closeOtherTaskbarOverlays, registerTaskbarOverlay } from "./overlay-coordinator.ts";
-import { fullScreenShown } from "../../sdk/gui/internal/full-screen.ts";
+import { fullScreens } from "../../sdk/gui/internal/full-screen.ts";
 import { taskbarCovered, taskbarOverlaid } from "./covered.ts";
 import { primaryInset } from "./primary-inset.ts";
 
@@ -718,9 +718,11 @@ export function createTrayInstance({
   /** The icons that stay in sight, in a corner above whatever is over the
    *  taskbar; nowhere while the taskbar shows. */
   function showCorner(): Dispose {
-    const hidden = computed(
-      () => taskbarCovered.get() || taskbarOverlaid.get() || fullScreenShown.get() > 0,
-    );
+    const filmOver = computed(() => {
+      const { left, top } = primaryScreen();
+      return fullScreens.get().some((screen) => screen.left === left && screen.top === top);
+    });
+    const hidden = computed(() => taskbarCovered.get() || taskbarOverlaid.get() || filmOver.get());
     const icons = computed(() =>
       hidden.get() ? trayIcons.get().filter((icon) => icon.spec.get().inSight) : [],
     );

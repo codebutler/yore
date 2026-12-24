@@ -2,6 +2,7 @@
 // else, through the thread that takes it, to one that reads and writes.
 import { dlopen } from "bun:ffi";
 import { expect, test } from "bun:test";
+import { readdirSync } from "node:fs";
 import { connect } from "node:net";
 import { type Connection, listenOn, type ListeningWorker, ownPlace } from "./listening.ts";
 
@@ -68,6 +69,44 @@ test.skipIf(process.platform !== "linux")(
       expect(taken.map(({ from, to }) => [from.address, to])).toEqual([
         ["127.0.0.1", { address: "127.0.0.1", port: listening.port }],
       ]);
+    } finally {
+      stop();
+      listening.close();
+    }
+  },
+);
+
+test.skipIf(process.platform !== "linux")(
+  "who may not in is hung up on at once, and leaves nothing open",
+  async () => {
+    const listening = openedElsewhere();
+    const worker = new Worker(new URL("./listening-worker.ts", import.meta.url), {
+      type: "module",
+    }) as unknown as ListeningWorker;
+    let taken = 0;
+    const stop = listenOn([listening.socket], worker, {
+      admits: () => false,
+      connection: () => void taken++,
+      datagram() {},
+      failed() {},
+    });
+    const turnedAway = () =>
+      new Promise<void>((resolve) => {
+        const client = connect(listening.port, "127.0.0.1");
+        client.on("error", () => {});
+        client.on("close", () => {
+          resolve();
+        });
+        client.resume();
+      });
+    const open = () => readdirSync("/proc/self/fd").length;
+    try {
+      await turnedAway();
+      const before = open();
+      for (let i = 0; i < 50; i++) await turnedAway();
+      // (A few of anything else in this process.)
+      expect(open()).toBeLessThan(before + 10);
+      expect(taken).toBe(0);
     } finally {
       stop();
       listening.close();

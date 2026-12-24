@@ -52,6 +52,35 @@ async function until(so: () => boolean): Promise<void> {
   while (!so()) await sleep(1);
 }
 
+/** What `step` comes to. One that takes too long fails, and says which it was,
+ *  before the test's own time limit ends it without a word. */
+async function named<T>(what: string, step: Promise<T>): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(() => {
+      reject(new Error(`still waiting for ${what}`));
+    }, 4_000);
+  });
+  try {
+    return await Promise.race([step, late]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** The relay to the Internet, as one that nobody reaches: no test here needs
+ *  it, and none may depend on what it says. */
+class SilentRelay {
+  binaryType = "";
+  onopen = null;
+  onmessage = null;
+  onclose = null;
+  onerror = null;
+  close() {}
+  send() {}
+}
+const RealWebSocket = globalThis.WebSocket;
+
 let neighbor: NetworkStack;
 let guest: NetworkStack;
 let createStack: Awaited<ReturnType<typeof loadTcpipTestModule>>["createStack"];
@@ -102,6 +131,7 @@ const http = (method: string, host: string, path: string, more = "", body = "") 
   );
 
 beforeAll(async () => {
+  globalThis.WebSocket = SilentRelay as never;
   ({ createStack } = await loadTcpipTestModule());
   // The shipped manifests: their ports are what a desktop listens on.
   releaseApps = bindAppRuntime({ APPS: APP_TABLE } as never);
@@ -240,6 +270,7 @@ afterAll(async () => {
   releaseIdentity();
   releaseLifecycle();
   releaseApps();
+  globalThis.WebSocket = RealWebSocket;
 });
 
 test("only the published site's ports are open to neighbors", () => {
@@ -614,14 +645,21 @@ test("a datagram of this computer's own reaches a listener by who sent it", asyn
       smbHeard.push(text(d.data));
     },
   });
-  await until(() => services.listServices().every((s) => s.listening));
-  // One at a time, each followed by one that does arrive.
+  await named(
+    "every service to listen",
+    until(() => services.listServices().every((s) => s.listening)),
+  );
+  // One at a time, each followed by one that does arrive: nothing on the way
+  // to a listener of this computer's own loses a datagram.
   const after = await vnet.hostUdpConnect("127.0.0.1", 17003, "desktop");
   let sent = 0;
-  const passed = async () => {
+  const passed = async (at: string) => {
     const said = `after ${String(++sent)}`;
     after.send(bytes(said));
-    await until(() => heard.includes(said));
+    await named(
+      `the datagram after ${at}`,
+      until(() => heard.includes(said)),
+    );
   };
   for (const host of [
     "10.0.2.1",
@@ -639,17 +677,24 @@ test("a datagram of this computer's own reaches a listener by who sent it", asyn
   ])
     for (const opener of ALL)
       for (const port of [17003, 17004]) {
-        const sender = await vnet.hostUdpConnect(host, port, opener).catch(() => null);
+        const at = `${opener} at ${host} port ${String(port)}`;
+        const sender = await named(
+          `a socket for ${at}`,
+          vnet.hostUdpConnect(host, port, opener).catch(() => null),
+        );
         sender?.send(bytes(`${opener} at ${host}`));
-        await passed();
+        await passed(at);
         sender?.close();
       }
   // A program's own listener is no way round it either.
   await socket.send("10.0.2.1", 17004, bytes("from a listener")).catch(() => {});
-  await passed();
+  await passed("a listener's own at 10.0.2.1 port 17004");
   const from = await guest.udp.open();
   await from.writable.getWriter().write({ host: "10.0.2.1", port: 17004, data: bytes("a guest") });
-  await until(() => smbHeard.length > 0);
+  await named(
+    "a guest's datagram at 10.0.2.1 port 17004",
+    until(() => smbHeard.length > 0),
+  );
   expect(smbHeard).toEqual(["a guest"]);
   for (const opener of ALL) expect(heard).toContain(`${opener} at 127.0.0.1`);
   await from.close();

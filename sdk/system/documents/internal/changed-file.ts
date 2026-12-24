@@ -1,0 +1,46 @@
+// A document window whose file another program has changed while it held edits
+// of its own: whose version stays, and how the window takes the other one
+// (save-queue.ts). It runs where the app does: its document, history and
+// sharing are there.
+import { messageDialog } from "../../dialog.ts";
+import { getWindowHistory, getWindowRevert } from "../../windows/internal/window-policy-state.ts";
+import type { DocWin } from "../model.ts";
+import { endDocumentSharing, isDocumentShared } from "./last-save.ts";
+import type { ChangedFile } from "./save-queue.ts";
+
+const KEEP = "Keep Mine";
+const TAKE = "Use Theirs";
+
+/** The step a window's history gets for it. */
+const STEP = "File changed";
+
+export function changedFile(win: DocWin): ChangedFile {
+  return {
+    isShared: () => isDocumentShared(win),
+    async flush() {
+      await getWindowRevert(win)?.flush?.();
+    },
+    async ask() {
+      // Nobody is there to answer, so nothing is replaced: what the window
+      // held goes to the file's history.
+      if (win.isClosed()) return "theirs";
+      const answer = await messageDialog(
+        `Another program changed “${win.label()}”. Keep your version?`,
+        { title: "File Changed", buttons: [KEEP, TAKE], parent: win },
+      );
+      if (answer === KEEP) return "mine";
+      return answer === TAKE || win.isClosed() ? "theirs" : null;
+    },
+    async release() {
+      if (win.isClosed()) return;
+      // It may still bring in what the others wrote.
+      await endDocumentSharing(win);
+      void Promise.resolve(getWindowRevert(win)?.flush?.()).catch(() => {});
+    },
+    async reload(options) {
+      if (win.isClosed()) return;
+      getWindowHistory(win)?.record?.(STEP);
+      await getWindowRevert(win)?.apply?.(options);
+    },
+  };
+}

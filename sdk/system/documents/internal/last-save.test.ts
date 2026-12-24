@@ -2,7 +2,18 @@
 // others changed until then is in the file too, in a close and in a quit.
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { Window } from "../../../gui/internal/widgets/window.ts";
-import { hasEndedSharing, lastSave, noteFailedSave, noteSave, saveForQuit } from "./last-save.ts";
+import {
+  awaitsAnswer,
+  endDocumentSharing,
+  hasEndedSharing,
+  hasFailedSave,
+  isUnaskedSave,
+  lastSave,
+  noteFailedSave,
+  noteSave,
+  noteSaving,
+  saveForQuit,
+} from "./last-save.ts";
 
 const quieten = () => spyOn(console, "error").mockImplementation(() => {});
 let quiet: ReturnType<typeof quieten>;
@@ -122,4 +133,69 @@ test("a quit saves every window and says that one could not be saved", async () 
   }).catch((error: unknown) => error);
   expect(failure).toBe(full);
   expect(good.document.file).toBe("mine");
+});
+
+test("a save that waits for the user's answer is unsaved, and no failure yet", () => {
+  const win = new Window({ frame: { name: "asked" } });
+  const undecided = Object.assign(new Error("whose?"), { code: "EUNDECIDED" });
+  expect(noteFailedSave(win, undecided)).toBe(true);
+  expect([hasFailedSave(win), awaitsAnswer(win)]).toEqual([true, true]);
+  // It is told when it comes to a real one, once.
+  expect(noteFailedSave(win, new Error("no room"))).toBe(true);
+  expect([noteFailedSave(win, undecided), awaitsAnswer(win)]).toEqual([false, false]);
+  expect([noteSave(win), hasFailedSave(win)]).toEqual([true, false]);
+});
+
+test("the window leaves its session before it shows another version", async () => {
+  const { win, cfg, order } = sharedDocument("theirs");
+  await endDocumentSharing(win);
+  expect(order).toEqual([]);
+  noteSaving(win, cfg);
+  await endDocumentSharing(win);
+  expect(order).toEqual(["left"]);
+});
+
+const undecided = () => Object.assign(new Error("whose?"), { code: "EUNDECIDED" });
+const failureOf = (work: Promise<unknown>) =>
+  work.then(
+    () => null,
+    (error: unknown) => error,
+  );
+
+test("a last save says when the user was not asked again whose version stays", async () => {
+  const win = new Window({ frame: { name: "open question" } });
+  noteFailedSave(win, undecided());
+  // The app cannot save now, and so asks nothing.
+  const silent = await failureOf(lastSave(win, { save: () => undefined }));
+  expect(isUnaskedSave(silent)).toBe(true);
+  expect(awaitsAnswer(win)).toBe(true);
+  // One that only reports the failure has asked.
+  const asked = await failureOf(
+    lastSave(win, {
+      save: () => {
+        noteFailedSave(win, undecided());
+        return undefined;
+      },
+    }),
+  );
+  expect(isUnaskedSave(asked)).toBe(false);
+});
+
+test("a quit asks once whose version stays, and does not end the sharing for it", async () => {
+  const { win, order } = sharedDocument("asked at the quit");
+  let asks = 0;
+  const failure = await failureOf(
+    saveForQuit([win], {
+      stopSharing: () => {
+        order.push("left");
+        return undefined;
+      },
+      save: () => {
+        asks++;
+        return Promise.reject(undecided());
+      },
+    }),
+  );
+  expect(failure).toMatchObject({ code: "EUNDECIDED" });
+  expect([asks, order]).toEqual([1, []]);
 });

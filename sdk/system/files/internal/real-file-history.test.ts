@@ -7,17 +7,20 @@ import { afterAll, afterEach, beforeEach, expect, setSystemTime, test } from "bu
 import { randomBytes } from "node:crypto";
 import {
   appendFile,
+  chmod,
   link,
   mkdir,
   mkdtemp,
   readFile,
   readdir,
+  readlink,
   realpath,
   rename,
   rm,
   stat,
   symlink,
   truncate,
+  utimes,
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -33,6 +36,8 @@ import { createSqliteVersionStore } from "./backends/sqlite-versions.ts";
 import { createRealFileVersions, leastFree } from "./real-file-history.ts";
 import { createSqliteRealFileRecords } from "./real-file-records.ts";
 import { createRealFileSystem } from "./real-file-system.ts";
+import { Window } from "../../../gui/internal/widgets/window.ts";
+import { answered, type AskedSave } from "./answered-save.ts";
 import { rewordById } from "./reword.ts";
 import { clearAllHistory, clearFileHistory, historyUsage, restoreGoneFile } from "../history.ts";
 import { bindFileSystem, type FileSystemHost } from "./files-binding.ts";
@@ -319,6 +324,364 @@ test("a file that is only put in another form keeps no version of the old one", 
   expect(refused).toBe("ECHANGED");
   expect(await readFile(path, "utf8")).toBe("changed");
 });
+
+/** A window that shows the file at `path`, as it is on the disk. */
+async function showing(path: string) {
+  const win = new Window({ frame: { name: path } });
+  const id = await idOf(path);
+  const session = await fs.beginSessionById(id, { app: "text", window: win });
+  let base = await fs.statById(id);
+  const save = async (body: string, answer?: AskedSave) => {
+    const options = { window: win, ...(base ? { base } : {}) };
+    base = await fs.writeById(
+      id,
+      { type: "note", body },
+      answer ? answered(options, answer) : options,
+    );
+  };
+  return { id, save, close: () => session.end() };
+}
+
+test("a window's save over another program's change is kept, and waits for an answer", async () => {
+  const path = join(docs, "a.txt");
+  await fs.writeText(path, "start");
+  const { save, close } = await showing(path);
+  await save("mine 1");
+  await writeFile(path, "theirs 1");
+  expect(await refusal(save("mine 2"))).toBe("ECHANGED");
+  await save("mine 3", "open");
+  expect(await readFile(path, "utf8")).toBe("theirs 1");
+  expect(await kept(path)).toContain("mine 3");
+  expect(await kept(path)).not.toContain("mine 2");
+
+  await save("mine 4", "theirs");
+  expect(await readFile(path, "utf8")).toBe("theirs 1");
+  const versions = await kept(path);
+  expect(versions).toContain("mine 4");
+  expect(versions).not.toContain("mine 3");
+  await save("both");
+
+  await writeFile(path, "theirs, once more");
+  expect(await refusal(save("wanted"))).toBe("ECHANGED");
+  await save("wanted", "mine");
+  expect(await readFile(path, "utf8")).toBe("wanted");
+  expect(await kept(path)).toContain("theirs, once more");
+  expect(await readdir(docs)).toEqual(["a.txt"]);
+  await close();
+});
+
+test("another window's save of the same file is no other program's change", async () => {
+  const path = join(docs, "a.txt");
+  await fs.writeText(path, "start");
+  const first = await showing(path);
+  const second = await showing(path);
+  await first.save("from the first");
+  await second.save("from the second one");
+  await first.save("from the first again");
+  expect(await readFile(path, "utf8")).toBe("from the first again");
+  await first.close();
+  await second.close();
+});
+
+test("where no version can be kept, the one that loses is a file beside it", async () => {
+  const path = join(docs, "a.txt");
+  await fs.writeText(path, "start");
+  // Too little room for versions.
+  await restart({ free: 1 });
+  const { save, close } = await showing(path);
+  await writeFile(path, "theirs 1");
+  expect(await refusal(save("mine 1"))).toBe("ECHANGED");
+  await save("mine 2", "open");
+  const beside = join(docs, "a (your version).txt");
+  expect([await readFile(path, "utf8"), await readFile(beside, "utf8")]).toEqual([
+    "theirs 1",
+    "mine 2",
+  ]);
+  await save("mine 3", "mine");
+  expect((await readdir(docs)).sort()).toEqual(["a (other version).txt", "a.txt"]);
+  expect(await readFile(path, "utf8")).toBe("mine 3");
+  expect(await readFile(join(docs, "a (other version).txt"), "utf8")).toBe("theirs 1");
+  await close();
+});
+
+/** How a program saves `text` to `path`: a new file in the old one's place, or
+ *  one that keeps the old one beside it. */
+const REPLACED = {
+  "in one step": saveElsewhere,
+  "with a backup": async (path: string, text: string) => {
+    await rename(path, `${path}~`);
+    await writeFile(path, text);
+  },
+};
+
+for (const [how, replace] of Object.entries(REPLACED))
+  test(`an open document that a program replaces ${how} is still the same one`, async () => {
+    const path = join(docs, "a.txt");
+    await fs.writeText(path, "start");
+    const { id, save, close } = await showing(path);
+    await save("mine 1");
+    await replace(path, "theirs");
+    expect(await refusal(save("mine 2"))).toBe("ECHANGED");
+    expect(await readFile(path, "utf8")).toBe("theirs");
+    expect([await idOf(path), await fs.pathFor(id)]).toEqual([id, path]);
+    expect(await kept(path)).toContain("mine 2");
+    await save("mine 3", "mine");
+    expect(await readFile(path, "utf8")).toBe("mine 3");
+    expect(await kept(path)).toEqual(expect.arrayContaining(["theirs", "mine 1"]));
+    await save("mine 4");
+    await close();
+    // It is known by that id from now on.
+    await restart();
+    expect(await idOf(path)).toBe(id);
+  });
+
+test("a window is told of the file that takes its document's place, not that it went", async () => {
+  const path = join(docs, "a.txt");
+  await fs.writeText(path, "start");
+  const { id, close } = await showing(path);
+  const events: unknown[] = [];
+  const watching = fs.watch(docs, (event) => {
+    if (event.id === id || event.fromId === id) events.push(event.kind ?? "change");
+  });
+  try {
+    await rename(path, `${path}~`);
+    heard("a.txt");
+    await Bun.sleep(100);
+    expect(events).toEqual([]);
+    await writeFile(path, "theirs");
+    heard("a.txt");
+    await Bun.sleep(100);
+    expect(events).toEqual(["change"]);
+    await rm(path);
+    heard("a.txt");
+    const until = Date.now() + 10_000;
+    while (events.length < 2 && Date.now() < until) await Bun.sleep(50);
+    expect(events).toEqual(["change", "remove"]);
+  } finally {
+    watching.cancel();
+    await close();
+  }
+}, 15_000);
+
+test("an open document that was moved is not the new file under its old name", async () => {
+  const [path, moved] = [join(docs, "a.txt"), join(docs, "moved.txt")];
+  await fs.writeText(path, "start");
+  const { save, close } = await showing(path);
+  await rename(path, moved);
+  await writeFile(path, "new");
+  await save("mine");
+  expect([await readFile(path, "utf8"), await readFile(moved, "utf8")]).toEqual(["new", "mine"]);
+  await close();
+});
+
+test("an open document whose place a link takes is not what that leads to", async () => {
+  const [path, target] = [join(docs, "a.txt"), join(docs, "target.txt")];
+  await fs.writeText(path, "start");
+  await writeFile(target, "nobody opened this");
+  const known = await idOf(target);
+  const { id, save, close } = await showing(path);
+  await rm(path);
+  await symlink(target, path);
+  const moves: unknown[] = [];
+  const watching = fs.watch(docs, (event) => {
+    if (event.kind === "move") moves.push(event);
+  });
+  try {
+    for (const isTold of [false, true]) {
+      if (isTold) {
+        heard("a.txt");
+        await Bun.sleep(100);
+      }
+      expect(await refusal(save("mine"))).toBe("ENOENT");
+      expect(await refusal(save("mine", "mine"))).toBe("ENOENT");
+      expect(await refusal(fs.renameById(id, { name: "b.txt" }))).toBe("ENOENT");
+      await fs.removeById(id);
+      expect((await readdir(docs)).sort()).toEqual(["a.txt", "target.txt"]);
+      expect(await readlink(path)).toBe(target);
+      expect(await readFile(target, "utf8")).toBe("nobody opened this");
+      expect(await idOf(target)).toBe(known);
+    }
+    expect(moves).toEqual([]);
+  } finally {
+    watching.cancel();
+    await close();
+  }
+});
+
+test("nor is what a link in the place of its folder leads to", async () => {
+  const [folder, foreign] = [join(docs, "mine"), join(docs, "foreign")];
+  for (const at of [folder, foreign]) await mkdir(at);
+  await writeFile(join(foreign, "a.txt"), "nobody opened this");
+  const path = join(folder, "a.txt");
+  await fs.writeText(path, "start");
+  const { save, close } = await showing(path);
+  await rm(folder, { recursive: true });
+  await symlink(foreign, folder);
+  expect(await refusal(save("mine"))).toBe("ENOENT");
+  expect(await readFile(path, "utf8")).toBe("nobody opened this");
+  await close();
+});
+
+test("a document opened by a link is still the file there when a program replaces that", async () => {
+  const [path, target] = [join(docs, "link.txt"), join(docs, "target.txt")];
+  await writeFile(target, "start");
+  await symlink(target, path);
+  const { save, close } = await showing(path);
+  await saveElsewhere(target, "theirs");
+  expect(await refusal(save("mine 1"))).toBe("ECHANGED");
+  await save("mine 2", "mine");
+  expect([await readlink(path), await readFile(target, "utf8")]).toEqual([target, "mine 2"]);
+  // The same link to another file is another matter.
+  const other = join(docs, "other.txt");
+  await writeFile(other, "nobody opened this");
+  await rm(target);
+  await rm(path);
+  await symlink(other, path);
+  expect(await refusal(save("mine 3"))).toBe("ENOENT");
+  expect(await readFile(other, "utf8")).toBe("nobody opened this");
+  await close();
+});
+
+/** Another program puts a file in the place of the one at `path` that is as
+ *  long, and was changed at the same time. */
+async function disguise(path: string, text: string): Promise<void> {
+  const { atime, mtime, size } = await stat(path);
+  expect(text.length).toBe(size);
+  await writeFile(`${path}.new`, text);
+  await utimes(`${path}.new`, atime, mtime);
+  await rename(`${path}.new`, path);
+}
+
+test("a file that looks the same is asked about too, and kept", async () => {
+  const path = join(docs, "a.txt");
+  await fs.writeText(path, "mine 1");
+  const { save, close } = await showing(path);
+  await disguise(path, "theirs");
+  expect(await refusal(save("mine 2"))).toBe("ECHANGED");
+  await save("mine 3", "mine");
+  expect(await readFile(path, "utf8")).toBe("mine 3");
+  expect(await kept(path)).toContain("theirs");
+  await save("mine 4");
+  expect(await readdir(docs)).toEqual(["a.txt"]);
+  await close();
+});
+
+test("who has read the file that looks the same may write it, and nobody else", async () => {
+  const path = join(docs, "a.txt");
+  await fs.writeText(path, "mine 1");
+  const first = await showing(path);
+  await disguise(path, "theirs");
+  // Read by others meanwhile.
+  await fs.readById(first.id);
+  await fs.readText(path);
+  const second = await showing(path);
+  expect(await refusal(first.save("mine 2"))).toBe("ECHANGED");
+  expect(await readFile(path, "utf8")).toBe("theirs");
+  await second.save("theirs, and more");
+  expect(await kept(path)).toContain("theirs");
+  await disguise(path, "their new text !");
+  expect(await refusal(second.save("again"))).toBe("ECHANGED");
+  await first.close();
+  await second.close();
+});
+
+test("putting a version back keeps what another program put there, however alike", async () => {
+  const path = join(docs, "a.txt");
+  await fs.writeText(path, "first");
+  await fs.checkpoint(path, { label: "First" });
+  await fs.writeText(path, "mine 1");
+  await fs.checkpoint(path);
+  const { id, close } = await showing(path);
+  const version = (await fs.listVersionsById(id)).find(({ label }) => label === "First");
+  await disguise(path, "theirs");
+  await fs.restoreVersionById(id, version?.vid ?? 0);
+  expect(await readFile(path, "utf8")).toBe("first");
+  expect(await kept(path)).toEqual(expect.arrayContaining(["theirs", "mine 1"]));
+  await close();
+});
+
+test("a document that got another name is not what a link in the way leads to", async () => {
+  const [folder, foreign] = [join(docs, "mine"), join(docs, "foreign")];
+  for (const at of [folder, foreign]) await mkdir(at);
+  await writeFile(join(foreign, "b.txt"), "nobody opened this");
+  await fs.writeText(join(folder, "a.txt"), "start");
+  const { id, save, close } = await showing(join(folder, "a.txt"));
+  await fs.renameById(id, { name: "b.txt" });
+  // It goes on by its new name …
+  const path = join(folder, "b.txt");
+  await saveElsewhere(path, "theirs");
+  expect(await refusal(save("mine 1"))).toBe("ECHANGED");
+  await save("mine 2", "mine");
+  // … and not through a link.
+  await rm(folder, { recursive: true });
+  await symlink(foreign, folder);
+  expect(await refusal(save("mine 3"))).toBe("ENOENT");
+  expect(await readFile(path, "utf8")).toBe("nobody opened this");
+  await close();
+});
+
+test("a window that opens a document whose place is a link by now does not make it that", async () => {
+  const [folder, foreign] = [join(docs, "mine"), join(docs, "foreign")];
+  for (const at of [folder, foreign]) await mkdir(at);
+  await writeFile(join(foreign, "a.txt"), "nobody opened this");
+  const path = join(folder, "a.txt");
+  await fs.writeText(path, "start");
+  const { id, save, close } = await showing(path);
+  await rm(folder, { recursive: true });
+  await symlink(foreign, folder);
+  const late = new Window({ frame: { name: "late" } });
+  expect(await refusal(fs.beginSessionById(id, { app: "text", window: late }))).toBe("ENOENT");
+  expect(await refusal(save("mine"))).toBe("ENOENT");
+  expect(await readFile(path, "utf8")).toBe("nobody opened this");
+  await close();
+});
+
+test("the file beside a private one is as private", async () => {
+  const path = join(docs, "a.txt");
+  await fs.writeText(path, "start");
+  await chmod(path, 0o600);
+  // Too little room for versions.
+  await restart({ free: 1 });
+  const { save, close } = await showing(path);
+  await writeFile(path, "theirs");
+  expect(await refusal(save("mine 1"))).toBe("ECHANGED");
+  const modeOf = async (name: string) => (await stat(join(docs, name))).mode & 0o777;
+  expect(await modeOf("a (your version).txt")).toBe(0o600);
+  await save("mine 2", "open");
+  expect(await modeOf("a (your version).txt")).toBe(0o600);
+  await save("mine 3", "mine");
+  expect(await modeOf("a (other version).txt")).toBe(0o600);
+  expect(await modeOf("a.txt")).toBe(0o600);
+  await close();
+});
+
+test("a document that was away for a moment gets a second look the next time too", async () => {
+  const path = join(docs, "a.txt");
+  await fs.writeText(path, "start");
+  const { id, close } = await showing(path);
+  const events: unknown[] = [];
+  const watching = fs.watch(docs, (event) => {
+    if (event.id === id && event.kind) events.push(event.kind);
+  });
+  try {
+    for (const [from, to] of [
+      [path, `${path}~`],
+      [`${path}~`, path],
+    ] as const) {
+      await rename(from, to);
+      heard("a.txt");
+      await Bun.sleep(100);
+    }
+    await Bun.sleep(1200);
+    await rename(path, `${path}~`);
+    heard("a.txt");
+    await Bun.sleep(100);
+    expect(events).toEqual([]);
+  } finally {
+    watching.cancel();
+    await close();
+  }
+}, 15_000);
 
 test("a named version stays when the others go", async () => {
   const path = join(docs, "a.txt");

@@ -135,6 +135,9 @@ export interface RecordVersionState {
   /** The session whose write produced the live state (null: unknown —
    *  a record from before sessions, or one no session has written). */
   lastSid: string | null;
+  /** Whether the live state is the user's own doing in Yore: a document
+   *  window's save, or an older version put back. */
+  lastOwn?: boolean;
   lastWriteAt: number;
   /** When the current burst's first write landed. */
   burstStart: number;

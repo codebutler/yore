@@ -34,6 +34,9 @@ export interface VersionedFiles {
   /** Whether the file is, or may be, at a path known for it. Fails when it
    *  cannot be looked at. */
   mayBeWhereItWas(file: Pick<VersionedFile, "id" | "path">): Promise<boolean>;
+  /** Whether a window has the file `id` open: it stays that file whatever
+   *  another program puts in its place. */
+  isOpen(id: string): boolean;
   /** Whether the file `stat` describes took the place of the file `id` in one
    *  step: a save that writes a new file and gives it the old one's name. */
   replaced(id: string, stat: RealStat): boolean;
@@ -117,6 +120,9 @@ export interface RealFileHistory {
   moved(from: string, to: string, file?: FileMoment): void;
   /** The file `id` is at `path` now, as `stat` says. */
   carried(id: string, path: string, stat: RealStat): void;
+  /** Another program put a new file in the place of `id`, which goes on as that:
+   *  what is there now is not what was kept, however alike the two look. */
+  replaced(id: string): void;
   /** These files were deleted for good. */
   removed(ids: readonly string[]): void;
   /** The file at `path` was changed, but not by a save: by another program,
@@ -151,6 +157,16 @@ export interface RealFileHistory {
    *  versions are kept of the file, or there is no space for this one beside
    *  what was kept here: none of that goes for it. */
   bring(file: FileAt, version: BroughtVersion): Promise<boolean>;
+  /** Keeps `bytes`, which the file never held, with its versions, and waits
+   *  until they are safely on the disk. Rejects when they cannot be kept. A
+   *  window's text while the user is asked whose version stays takes the place
+   *  of the one before it (`asideKey`). */
+  aside(file: FileAt, bytes: Uint8Array, context: WriteCtx | undefined): Promise<void>;
+  /** The file holds the window's text now: the version kept meanwhile goes. */
+  asideSaved(id: string, context: WriteCtx | undefined): Promise<void>;
+  /** Whether what the file holds is the user's own doing in Yore (a document
+   *  window's save, an older version put back), not another program's. */
+  isOwn(id: string, stat: RealStat): Promise<boolean>;
   usage(): Promise<HistoryUsage>;
   begin(
     file: FileMoment,
@@ -271,3 +287,9 @@ export async function bringVersion(id: string, version: BroughtVersion): Promise
   const file = await fileOf(id);
   return file && attached ? attached.history.bring(file, version) : false;
 }
+
+/** What editors add to a file's name when they put a new one in its place. */
+const BACKUPS = ["~", ".bak", ".orig"];
+
+/** The names a file at `path` has as the backup of a new one there. */
+export const backupsOf = (path: string): string[] => BACKUPS.map((ending) => path + ending);

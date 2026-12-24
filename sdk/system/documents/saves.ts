@@ -1,29 +1,61 @@
 // How a document window writes its file: one save at a time, nothing written
 // that is already there, and never over what another program wrote since this
-// window last read or saved it (`FileBase`, sdk/system/files.ts).
+// window last read or saved it (`FileBase`, sdk/system/files.ts) unless the
+// user says so.
 import { alertDialog } from "../dialog.ts";
 import { documentSaved, documentSaveFailed } from "../documents.ts";
-import { saveQueue, type DocumentSaves } from "./internal/save-queue.ts";
-import type { FileBase, WriteOptions } from "../files.ts";
+import { answered } from "../files/internal/answered-save.ts";
+import { changedFile } from "./internal/changed-file.ts";
+import { watchFile } from "./internal/file-watch.ts";
+import { saveQueue, type DocumentSaves, type SaveTold } from "./internal/save-queue.ts";
+import { statById, watch, type FileBase, type WriteOptions } from "../files.ts";
 import type { Window } from "../../gui/toolkit.ts";
 
-export { saveQueue, type DocumentSaves } from "./internal/save-queue.ts";
+export { isUndecidedSave, saveQueue, type DocumentSaves } from "./internal/save-queue.ts";
 
-export function documentSaves(
-  win: Window,
-  write: (content: string, options: WriteOptions) => Promise<FileBase>,
-): DocumentSaves {
-  return saveQueue((content, base) => write(content, { window: win, ...(base ? { base } : {}) }), {
-    saved: () => {
-      documentSaved(win);
+/** The saves of the document that a window shows (a function: an app that
+ *  reads the file before it has the window). `write` hands its `options` to
+ *  the file system as they are. When another program has changed the file the
+ *  user is asked whose version stays; the window's `setWindowRevert` shows the
+ *  other one. `file` is the file's id: a window that holds nothing unsaved
+ *  shows then what others write to it. */
+export function documentSaves<T = string>(
+  shown: Window | (() => Window | null | undefined),
+  write: (content: T, options: WriteOptions) => Promise<FileBase>,
+  { file, ...also }: Partial<Pick<SaveTold, "saved" | "failed">> & { file?: string } = {},
+): DocumentSaves<T> {
+  const windowOf = typeof shown === "function" ? shown : () => shown;
+  const saves = saveQueue<T>(
+    (content, base, answer) => {
+      const win = windowOf();
+      const options = { ...(win ? { window: win } : {}), ...(base ? { base } : {}) };
+      return write(content, answer ? answered(options, answer) : options);
     },
-    failed: (error) => {
-      documentSaveFailed(win, error);
+    {
+      saved: () => {
+        const win = windowOf();
+        if (win) documentSaved(win);
+        also.saved?.();
+      },
+      failed: (error) => {
+        const win = windowOf();
+        if (win) documentSaveFailed(win, error);
+        also.failed?.(error);
+      },
+      unreadable: (error) => {
+        const win = windowOf();
+        if (win)
+          documentUnreadable(win, `Can’t read “${win.label()}”. The file was not changed.`, error);
+      },
     },
-    unreadable: (error) => {
-      documentUnreadable(win, `Can’t read “${win.label()}”. The file was not changed.`, error);
+    () => {
+      const win = windowOf();
+      return win ? changedFile(win) : null;
     },
-  });
+  );
+  const win = windowOf();
+  if (file !== undefined && win) watchFile(win, file, saves.fileChanged, { statById, watch });
+  return saves;
 }
 
 /** Tells the user what is wrong with the file of `win`, on the window: a

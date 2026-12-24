@@ -19,6 +19,8 @@ export async function authorizeDocumentClose(options: {
   /** Edits a failed save left in the window: closing loses them, so it asks. */
   readonly unsaved?: boolean;
   readonly confirmDiscard?: () => Promise<boolean>;
+  /** Whether a failed save has to be followed by that question at once. */
+  readonly asksAfter?: (error: unknown) => boolean;
   /** Writes what the window holds; rejects when it could not. */
   readonly save?: () => Promise<void>;
   readonly beforeClose?: (closing: DocumentClosing) => void | Promise<void>;
@@ -41,7 +43,10 @@ export async function authorizeDocumentClose(options: {
   try {
     await options.save?.();
   } catch (error) {
-    if (!discards) throw error;
+    if (!discards) {
+      if (!options.asksAfter?.(error) || !(await options.confirmDiscard?.())) throw error;
+      discards = true;
+    }
   }
   if (!current()) return false;
   try {

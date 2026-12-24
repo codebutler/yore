@@ -144,6 +144,22 @@ export interface TextEditingCarry {
   readonly bookmarks: readonly number[];
 }
 
+/** Where a place in `before` is in `after`: it stays beside the text it was
+ *  beside, in what the two begin and end with alike. */
+function across(before: string, after: string): (offset: number) => number {
+  const shorter = Math.min(before.length, after.length);
+  let head = 0;
+  while (head < shorter && before[head] === after[head]) head++;
+  let tail = 0;
+  while (tail < shorter - head && before.at(-1 - tail) === after.at(-1 - tail)) tail++;
+  const grown = after.length - before.length;
+  return (offset) => {
+    if (offset <= head) return offset;
+    if (offset >= before.length - tail) return offset + grown;
+    return Math.min(offset, after.length - tail);
+  };
+}
+
 /** A mounted executor for the toolkit's plain-text contract. Native preedit
  * never enters document history or autosave. All offsets are UTF-16, while
  * movement/deletion use grapheme boundaries (including CRLF and ZWJ emoji). */
@@ -730,6 +746,7 @@ export class TextEditingSession {
   synchronize(text: string): void {
     if (this.#protocol.ended) throw new Error("Editing session ended");
     if (text === this.#document) return;
+    const at = across(this.#document, text);
     this.apply(
       {
         input: {
@@ -741,8 +758,8 @@ export class TextEditingSession {
             baseRevision: this.#protocol.semantic.revision,
             text,
             selection: {
-              anchor: Math.min(this.#selection.anchor, text.length),
-              focus: Math.min(this.#selection.focus, text.length),
+              anchor: at(this.#selection.anchor),
+              focus: at(this.#selection.focus),
             },
             composition: "cancel",
             undo: "preserve",
@@ -1198,9 +1215,13 @@ export class TextEditingSession {
         this.#autoClosers.clear();
         this.#dragAnchor = null;
         this.#dragBase = [];
+        // (Under the name it gave, the program may show one text after another.)
+        const group = this.#label === null ? null : "replacement";
         this.#buffer.edit(
           [{ from: 0, to: this.#document.length, text: replacement.text }],
           this.#named("Edit"),
+          undefined,
+          group,
         );
         if (replacement.undo === "reset") {
           this.#buffer.clearHistory();

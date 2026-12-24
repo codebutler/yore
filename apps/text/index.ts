@@ -202,6 +202,10 @@ export function create() {
       await share.stopSharing(entry);
       return shared;
     },
+    isSharing: (win) => {
+      const entry = entryOf(win);
+      return entry !== undefined && isSharing(entry);
+    },
     beforeClose: async (win) => {
       const entry = entryOf(win);
       lifecycleTrace("before-close", { id: entry?.id, path: entry?.path });
@@ -442,12 +446,16 @@ export function create() {
         view,
         editor: view.editor,
         id,
-        saves: documentSaves(mountedWin, async (body, to) => {
-          lifecycleTrace("save-start", { id, path: entry.path });
-          const saved = await patchById(id, { body }, to);
-          lifecycleTrace("save-complete", { id });
-          return saved;
-        }),
+        saves: documentSaves(
+          mountedWin,
+          async (body, to) => {
+            lifecycleTrace("save-start", { id, path: entry.path });
+            const saved = await patchById(id, { body }, to);
+            lifecycleTrace("save-complete", { id });
+            return saved;
+          },
+          { file: id },
+        ),
         path: startPath,
         undecoded,
         previewOn: initialPreviewNotice == null,
@@ -564,8 +572,11 @@ export function create() {
     setWindowRevert(entry.win, {
       enabled: () => !isSharing(entry) && isWritablePath(entry.path),
       flush: () => flushSave(entry),
-      apply: async () => {
+      apply: async ({ ifUnedited } = {}) => {
+        const shown = entry.view.editor.getValue();
         const { file, body, undecoded } = await readFileBody(entry.id, entry.path);
+        // (What was typed is saved in a moment, and that asks whose text stays.)
+        if (ifUnedited && (entry.saveTimer || entry.view.editor.getValue() !== shown)) return;
         entry.undecoded = undecoded;
         applyWritability(entry);
         entry.view.editor.setValue(body);

@@ -98,7 +98,7 @@ import { setFileOpenerWorkerTransport } from "../../../files/internal/opener-tra
 import { setDropletWorkerTransport } from "../../../scripting/internal/droplet-transport.ts";
 import { setDocumentsWorkerTransport } from "../../../documents/internal/transport.ts";
 import type { DocumentCfg } from "../../../documents/model.ts";
-import { lastSave, noteFailedSave } from "../../../documents/internal/last-save.ts";
+import { isUnaskedSave, lastSave, noteFailedSave } from "../../../documents/internal/last-save.ts";
 import { setDialogWorkerTransport } from "../../../dialog/internal/transport.ts";
 import { setNotifyWorkerTransport } from "../../../notify/internal/transport.ts";
 import {
@@ -2123,7 +2123,7 @@ export function installWorkerServiceProxies(options: {
           } catch (error) {
             // The desktop tells the user of this rejection. Noted here too, so
             // that the next save that succeeds takes it back there.
-            noteFailedSave(win, error);
+            if (!isUnaskedSave(error)) noteFailedSave(win, error);
             throw error;
           }
           return undefined;

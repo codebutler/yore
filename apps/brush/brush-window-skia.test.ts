@@ -474,6 +474,23 @@ test("the production Brush driver draws every tool on the CPU CanvasKit host", a
   driver.scheduleSave();
   await driver.flushSave();
 
+  // The user left open whose version stays: each later save asks again, also
+  // when nothing was drawn since, or the window could never be closed.
+  let asks = 0;
+  const undecided = Object.assign(new Error("whose version?"), { code: "EUNDECIDED" });
+  writeHandler = () =>
+    fixturePromise(() => {
+      asks++;
+      throw undecided;
+    });
+  driver.scheduleSave();
+  for (const times of [1, 2]) {
+    expect(await driver.flushSave().catch((error: unknown) => error)).toBe(undecided);
+    expect(asks).toBe(times);
+  }
+  writeHandler = () => fixturePromise(() => ({}));
+  await driver.flushSave();
+
   const blockedWrite = deferred<object>();
   const blockedWriteEntered = deferred<undefined>();
   const olderWriteFailure = new Error("older accepted write failed");

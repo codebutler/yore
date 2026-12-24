@@ -1,0 +1,97 @@
+// How often a document window hears of a file that other programs change.
+import { afterEach, beforeEach, expect, jest, test } from "bun:test";
+
+import type { FileBase, statById, watch } from "../../files.ts";
+import type { VfsEvent } from "../../files/internal/vfs-instance.ts";
+import { watchFile } from "./file-watch.ts";
+
+beforeEach(() => void jest.useFakeTimers());
+afterEach(() => void jest.useRealTimers());
+
+function watched(changed: (look: () => Promise<FileBase | null>) => Promise<void>) {
+  const listeners = new Set<(event: VfsEvent) => unknown>();
+  let close = () => {};
+  const files = {
+    statById: () => Promise.resolve({ modifiedAt: 2, size: 3 }),
+    watch: (_prefix: string, fn: (event: VfsEvent) => unknown) => {
+      listeners.add(fn);
+      return { cancel: () => void listeners.delete(fn) };
+    },
+  };
+  watchFile(
+    {
+      own: (release: () => void) => {
+        close = release;
+      },
+    } as never,
+    "a",
+    changed,
+    files as unknown as { statById: typeof statById; watch: typeof watch },
+  );
+  return {
+    tell: (event: VfsEvent) => listeners.forEach((fn) => fn(event)),
+    close: () => close(),
+    listening: () => listeners.size,
+  };
+}
+
+/** Lets time go by, and what was waiting for it run. */
+async function pass(ms: number): Promise<void> {
+  jest.advanceTimersByTime(ms);
+  for (let i = 0; i < 5; i++) await Promise.resolve();
+}
+
+test("a file that goes on changing is heard about once a second", async () => {
+  let times = 0;
+  const { tell } = watched(() => {
+    times++;
+    return Promise.resolve();
+  });
+  for (let i = 0; i < 30; i++) {
+    tell({ id: "a" });
+    await pass(100);
+  }
+  expect(times).toBeGreaterThanOrEqual(2);
+  expect(times).toBeLessThanOrEqual(4);
+  await pass(2000);
+  const last = times;
+  await pass(5000);
+  expect(times).toBe(last);
+});
+
+test("only a change of what the file holds counts", async () => {
+  let times = 0;
+  const { tell } = watched(() => {
+    times++;
+    return Promise.resolve();
+  });
+  tell({ id: "b" });
+  tell({ id: "a", bookkeeping: true });
+  tell({ id: "a", kind: "move", to: "/Home/b.txt" });
+  await pass(2000);
+  expect(times).toBe(0);
+  tell({ kind: "lost" });
+  await pass(2000);
+  expect(times).toBe(1);
+});
+
+test("a change while the window is busy with the last one is heard after it", async () => {
+  const busy = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+  let times = 0;
+  const { tell, close, listening } = watched(() => busy[times++]!.promise);
+  tell({ id: "a" });
+  await pass(300);
+  tell({ id: "a" });
+  await pass(5000);
+  expect(times).toBe(1);
+  busy[0]!.resolve();
+  await pass(0);
+  await pass(1000);
+  expect(times).toBe(2);
+  tell({ id: "a" });
+  close();
+  busy[1]!.resolve();
+  await pass(0);
+  await pass(5000);
+  expect([times, listening()]).toEqual([2, 0]);
+});

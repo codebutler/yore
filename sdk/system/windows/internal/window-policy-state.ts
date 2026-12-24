@@ -26,7 +26,9 @@ export interface WindowHistory {
 export interface WindowRevert {
   enabled?: () => boolean;
   flush?: (() => void) | (() => Promise<unknown>);
-  apply?: () => void | Promise<void>;
+  /** Shows the file as it is now. `ifUnedited`: not when the user has gone on
+   *  typing by the time it is read; the window stays as it is then. */
+  apply?: (options?: { ifUnedited?: boolean }) => void | Promise<void>;
 }
 
 export type WindowClosePrompt = () => Promise<boolean>;

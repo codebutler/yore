@@ -117,6 +117,7 @@ import { bindWindowMounts } from "../../../windows/mount.ts";
 import { createMountedWindowHost } from "../../../windows/internal/mounted-window-host.ts";
 import { documentWindowConfig } from "../../../documents/internal/document-window-config.ts";
 import { appFolder } from "../app-categories.ts";
+import { noteSaving } from "../../../documents/internal/last-save.ts";
 import type { DocumentCfg } from "../../../documents/model.ts";
 import type { AppVfs } from "../../../files/internal/vfs-instance.ts";
 import { makeProgram } from "../../../program/internal/program.ts";
@@ -689,6 +690,7 @@ async function mountWorkerWindow(
     mounted: true,
   };
   windows.set(reply.ref, remote);
+  if (chromeCfg) noteSaving(win, chromeCfg);
   root.attach();
   windowSystem(win).configure({
     app: appId,

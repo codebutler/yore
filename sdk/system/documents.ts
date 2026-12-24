@@ -66,11 +66,14 @@ import { prepareFileDragSnapshot } from "./files/internal/file-transfer.ts";
 import { desktopEnvironment } from "./environment/internal/ui-environment.ts";
 import { notify, type Notification } from "./notify.ts";
 import {
+  awaitsAnswer,
   hasEndedSharing,
   hasFailedSave,
+  isUnaskedSave,
   lastSave,
   noteFailedSave,
   noteSave,
+  noteSaving,
 } from "./documents/internal/last-save.ts";
 import { readLocalStorage, writeLocalStorage } from "../platform/storage.ts";
 import {
@@ -583,6 +586,9 @@ export function installDocumentWindow(
     get stopSharing() {
       return current().stopSharing;
     },
+    get isSharing() {
+      return current().isSharing;
+    },
     get beforeClose() {
       return current().beforeClose;
     },
@@ -603,6 +609,7 @@ export function installDocumentWindow(
     },
   };
   windowCfgs.set(win, live);
+  noteSaving(win, live);
   installDocumentClose(win, live, options.ownerClose);
   // The title's first press opens the Command Palette (the Window does it,
   // for every app window); a double-click's second press closes it, and the
@@ -1230,8 +1237,10 @@ export function installDocumentClose(
       return await authorizeDocumentClose({
         draft: isDraftPath(documentCfg, path) && !isSessionEnding(),
         edited: isWindowDocumentEdited(win),
-        unsaved: hasFailedSave(win),
+        // (Not while whose version stays is open: the last save asks that.)
+        unsaved: hasFailedSave(win) && !awaitsAnswer(win),
         confirmDiscard: () => mayCloseUnsaved(win, documentCfg),
+        asksAfter: isUnaskedSave,
         confirmDelete: () => mayCloseDraft(win, documentCfg),
         save: async () => {
           try {
@@ -1239,7 +1248,7 @@ export function installDocumentClose(
           } catch (error) {
             // Also when the app said nothing: the user has to know, and the
             // next close has to ask, or the window could never be closed.
-            documentSaveFailed(win, error);
+            if (!isUnaskedSave(error)) documentSaveFailed(win, error);
             throw error;
           }
         },
@@ -1354,6 +1363,8 @@ export function installDocumentDirtyTracking(win: DocWin, documentCfg: DocumentC
 // other file), or it cannot be written. The window keeps the edits — its
 // editor is untouched — says so once, offers to write them to a new file
 // through Export, and asks before it closes, until a save succeeds again.
+// A save that waits for the user to say whose version stays has no notice:
+// the question was the notice, and the window shows that it is not saved.
 const saveNotices = new WeakMap<DocWin, Notification>();
 
 /** Reports that the window's latest edits could not be saved. Shown once
@@ -1366,6 +1377,7 @@ export function documentSaveFailed(win: DocWin, error: unknown): void {
     return;
   }
   setWindowDirty(win, true);
+  if (awaitsAnswer(win)) return;
   const cfg = windowCfgs.get(win);
   const recovery = cfg?.exporter?.recovery;
   const notice = saveFailureNotice(

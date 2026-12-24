@@ -12,7 +12,8 @@
 // moves and shares it in a YoreLink session.
 
 import type { FileBase } from "../../../system/files.ts";
-import { saveQueue } from "../../../system/documents/internal/save-queue.ts";
+import { saveQueue, type ChangedFile } from "../../../system/documents/internal/save-queue.ts";
+import { answered } from "../../../system/files/internal/answered-save.ts";
 import type { JsonValue } from "../../../std/json-value.ts";
 import { valueText } from "../../../std/value-text.ts";
 import type { Window } from "../../../gui/internal/widgets/window.ts";
@@ -86,6 +87,8 @@ export interface DocumentFileDeps {
   /** The window's last save worked, or failed: its edits are only there. */
   saved?(win: Window): void;
   saveFailed?(win: Window, error: unknown): void;
+  /** What the window does when another program has changed the file. */
+  changedFile?(win: Window): ChangedFile;
   pathFor(id: string): Promise<string | null>;
   /** Follow the file by inode: a new path, or gone; returns the stop. */
   follow(id: string, on: { onPath(path: string): void; onGone(this: void): void }): () => void;
@@ -182,12 +185,13 @@ export async function openDocumentFile(
   // One write at a time: the next one starts from the file the last one made,
   // so it never takes that for another program's change.
   const saves = saveQueue(
-    (encoded, base) => {
+    (encoded, base, answer) => {
       const win = windowOf();
+      const options = { ...(base ? { base } : {}), ...(win ? { window: win } : {}) };
       return deps.writeById(
         id,
         { type: spec.type, creator, body: encoded },
-        { ...(base ? { base } : {}), ...(win ? { window: win } : {}) },
+        answer ? answered(options, answer) : options,
       );
     },
     {
@@ -199,6 +203,10 @@ export async function openDocumentFile(
         const win = windowOf();
         if (win) deps.saveFailed?.(win, error);
       },
+    },
+    () => {
+      const win = windowOf();
+      return win ? deps.changedFile?.(win) : null;
     },
   );
   saves.loaded(rec, encodeDocument(spec.content, value));

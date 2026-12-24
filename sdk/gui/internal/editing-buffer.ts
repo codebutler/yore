@@ -55,7 +55,11 @@ interface HistoryStep {
 // payload budget is still applied but forms an undo barrier.
 const HISTORY_BYTES = 8 * 1024 * 1024;
 const HISTORY_STEPS = 256;
-const TYPING_GROUP_MS = 500;
+/** What follows a step of the same kind and name within this time is part of
+ *  it: what the user types, and one text after the other that the program shows
+ *  under a name it gave. */
+const GROUP_MS = { typing: 500, replacement: 10_000 };
+type Group = keyof typeof GROUP_MS;
 
 /** An edit the buffer did not make: it would leave lines too long to lay out. */
 export class LinesTooLong extends Error {
@@ -91,7 +95,7 @@ export class EditingBuffer {
   #bytes = 0;
   #selections: SelectionHistory = { undo: [], redo: [] };
   #nextId = 0;
-  #groupTime: number | null = null;
+  #group: { readonly time: number; readonly of: Group } | null = null;
   #selectionGroup: { time: number; event: string } | null = null;
   readonly #now: () => number;
 
@@ -153,7 +157,7 @@ export class EditingBuffer {
   }
 
   breakGroup(): void {
-    this.#groupTime = null;
+    this.#group = null;
     this.#selectionGroup = null;
   }
 
@@ -231,7 +235,8 @@ export class EditingBuffer {
       ),
     }).state;
     if (!sameSelections(previous, this.#state.selection)) this.#recordSelection(previous, event);
-    this.#groupTime = null;
+    // (What the program shows does not depend on where the user is.)
+    if (this.#group?.of === "typing") this.#group = null;
   }
 
   #selectionBranch(direction: "undo" | "redo"): EditorSelection[] {
@@ -319,7 +324,7 @@ export class EditingBuffer {
   }
 
   replace(text: string, label: string, typing = false): void {
-    this.#commit(this.#state.replaceSelection(text), label, typing);
+    this.#commit(this.#state.replaceSelection(text), label, typing ? "typing" : null);
   }
 
   replaceEach(text: (range: EditingSelection) => string, label: string): void {
@@ -332,7 +337,6 @@ export class EditingBuffer {
         };
       }),
       label,
-      false,
     );
   }
 
@@ -356,7 +360,6 @@ export class EditingBuffer {
         };
       }),
       label,
-      false,
     );
   }
 
@@ -364,6 +367,7 @@ export class EditingBuffer {
     edits: readonly { from: number; to: number; text: string }[],
     label: string,
     selection?: EditingSelection | { ranges: readonly EditingSelection[]; primary: number },
+    group: Group | null = null,
   ): void {
     const sorted = [...edits].sort((a, b) => a.from - b.from || a.to - b.to);
     let end = -1;
@@ -392,7 +396,7 @@ export class EditingBuffer {
           : {}),
       },
       label,
-      false,
+      group,
     );
   }
 
@@ -412,7 +416,7 @@ export class EditingBuffer {
     return units > LONG_LINES_LIMIT_UNITS && units > longLineUnits(this.document);
   }
 
-  #commit(spec: TransactionSpec, label: string, typing: boolean): void {
+  #commit(spec: TransactionSpec, label: string, group: Group | null = null): void {
     const previous = this.#state;
     const transaction = previous.update(spec);
     if (this.limitLines && this.#leavesLinesTooLong(transaction)) throw new LinesTooLong();
@@ -433,11 +437,11 @@ export class EditingBuffer {
     const now = this.#now();
     const last = this.#undo.at(-1);
     const join =
-      typing &&
-      this.#groupTime !== null &&
-      now - this.#groupTime <= TYPING_GROUP_MS &&
+      group !== null &&
+      this.#group?.of === group &&
+      now - this.#group.time <= GROUP_MS[group] &&
       last?.label === label &&
-      sameSelections(last.after, previous.selection);
+      (group === "replacement" || sameSelections(last.after, previous.selection));
     let forward = transaction.changes;
     let inverse = forward.invert(previous.doc);
     if (join) {
@@ -469,7 +473,7 @@ export class EditingBuffer {
     });
     this.#bytes += bytes;
     this.#trimHistory();
-    this.#groupTime = typing ? now : null;
+    this.#group = group && { time: now, of: group };
     this.#notify(transaction.changes);
   }
 
@@ -507,6 +511,6 @@ export class EditingBuffer {
       this.#trimHistory();
     }
     if (step) this.breakGroup();
-    else this.#groupTime = null;
+    else this.#group = null;
   }
 }

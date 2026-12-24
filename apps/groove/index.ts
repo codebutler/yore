@@ -1,4 +1,4 @@
-import { documentSaved, documentSaveFailed } from "../../sdk/system/documents.ts";
+import { documentSaves, isUndecidedSave } from "../../sdk/system/documents/saves.ts";
 import { promiseFrom } from "../../sdk/std/promise.ts";
 // One MIDI document per inode. The shared document service owns drafts,
 // Save/Export, recents, close confirmation, history and rename/move policy.
@@ -135,16 +135,41 @@ export function create() {
       return;
     }
     const id = stat.id;
-    /** The file as this window last read or wrote it. */
-    let base: files.FileBase = stat;
     const saveStatus = signal("Saved");
     let win: Window | undefined;
     let transport: Transport | undefined;
     let timer: ReturnType<typeof setTimeout> | null = null;
     let dirty = false;
-    let saving: Promise<void> = Promise.resolve();
-    let saveError: unknown = null;
     let closed = false;
+    const saves = documentSaves(
+      () => win,
+      async (payload: ReturnType<typeof record>, to) => {
+        const {
+          file: _file,
+          body: _body,
+          blob: _blob,
+          id: _id,
+          name: _name,
+          path: _path,
+          parent: _parent,
+          parentId: _parentId,
+          modifiedAt: _modifiedAt,
+          writable: _writable,
+          ...metadata
+        } = await files.readById(id);
+        return files.writeById(id, { ...metadata, ...payload }, to);
+      },
+      {
+        saved: () => {
+          if (!dirty) saveStatus.set("Saved");
+        },
+        failed: (error) => {
+          dirty = true;
+          saveStatus.set(isUndecidedSave(error) ? "Not saved" : "Save failed");
+        },
+      },
+    );
+    saves.loaded(stat, record(song));
     const editor = createEditor(song, () => {
       transport?.stop();
       dirty = true;
@@ -153,50 +178,19 @@ export function create() {
       if (timer) clearTimeout(timer);
       timer = setTimeout(() => {
         timer = null;
-        void flush().catch(report);
+        void flush().catch((error: unknown) => {
+          // (The user has just been asked about it.)
+          if (!isUndecidedSave(error)) report(error);
+        });
       }, 250);
     });
     transport = createTransport(editor);
-    async function flush() {
+    function flush(): Promise<void> {
       if (timer) clearTimeout(timer);
       timer = null;
-      if (dirty) {
-        const payload = record(editor.song.get());
-        dirty = false;
-        saving = saving
-          .catch(() => {})
-          .then(async () => {
-            try {
-              const previous = await files.readById(id);
-              const {
-                file: _file,
-                body: _body,
-                blob: _blob,
-                id: _id,
-                name: _name,
-                path: _path,
-                parent: _parent,
-                parentId: _parentId,
-                modifiedAt: _modifiedAt,
-                writable: _writable,
-                ...metadata
-              } = previous;
-              base = await files.writeById(id, { ...metadata, ...payload }, { window: win, base });
-              if (win) documentSaved(win);
-              saveError = null;
-              if (!dirty) saveStatus.set("Saved");
-            } catch (error) {
-              saveError = error;
-              dirty = true;
-              saveStatus.set("Save failed");
-              if (win) documentSaveFailed(win, error);
-              throw error;
-            }
-          });
-      }
-      await saving;
-      // oxlint-disable-next-line typescript/only-throw-error -- A failed save must retain its original provider rejection identity.
-      if (saveError) throw saveError;
+      if (!dirty) return saves.settled();
+      dirty = false;
+      return saves.save(record(editor.song.get()));
     }
     try {
       const mounted = await mountToolkitInstanceWindow(
@@ -239,11 +233,15 @@ export function create() {
         apply: async () => {
           const current = await files.statById(id);
           if (!current?.path) return;
-          base = current;
-          transport.stop();
-          editor.song.set(
-            parseSong(new Uint8Array(await (await files.readBlob(current.path)).arrayBuffer())),
+          const now = parseSong(
+            new Uint8Array(await (await files.readBlob(current.path)).arrayBuffer()),
           );
+          if (timer) clearTimeout(timer);
+          timer = null;
+          dirty = false;
+          transport?.stop();
+          saves.loaded(current, record(now));
+          editor.song.set(now);
           editor.selection.set([]);
           editor.history.sync();
         },

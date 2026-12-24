@@ -98,6 +98,8 @@ function standalone(
     readonly seeThroughPopups?: boolean;
     /** Hears the menu bar items chosen (app event 38). */
     readonly menuCommand?: (id: string) => void;
+    /** The largest a popup may be (Wayland). */
+    readonly popupRoom?: () => { readonly width: number; readonly height: number } | null;
     /** Reads the windows' assets (their masks and images). */
     readonly read?: (path: string) => Promise<Uint8Array>;
     /** Whether things move (default: reduced motion). */
@@ -159,6 +161,7 @@ function standalone(
       osFrameGestures: options.osFrameGestures === true,
       seeThroughPopups: options.seeThroughPopups === true,
       ...(options.menuCommand ? { menuCommand: options.menuCommand } : {}),
+      ...(options.popupRoom ? { popupRoom: options.popupRoom } : {}),
     },
   );
   environment = new UiEnvironment(
@@ -1956,6 +1959,34 @@ test("a menu that would leave the display flips onto it, whatever the window", a
     // Flipped to the left of the point, on the display.
     expect(menu.options.offset).toEqual({ x: 230 - width, y: 10 });
     expect(osA.rect.x + 230 - width + width).toBeLessThanOrEqual(USABLE.x + USABLE.width);
+  } finally {
+    s.dispose();
+  }
+});
+
+test("a menu is no longer than the desktop leaves room for, and scrolls", async () => {
+  let room: { width: number; height: number } | null = null;
+  const s = standalone({ popupRoom: () => room });
+  try {
+    const { os } = await placedAt(s, "Alpha", 0, 0);
+    s.native.push(os, 2, { 2: 20, 3: 10, 8: 0 });
+    await s.settle();
+    const heightIn = async (given: typeof room) => {
+      room = given;
+      const menu = new Menu("Context");
+      for (let i = 0; i < 60; i++) menu.add(new Menu(`Item ${String(i)}`));
+      openContextMenu(20, 10, menu, s.environment);
+      await s.settle();
+      const [shown] = popups(s, "menu");
+      if (!shown) throw new Error("no menu window");
+      const { height } = shown.rect;
+      closeAllMenus(s.environment);
+      await s.settle(300);
+      return height;
+    };
+    // Unknown (another desktop): as the OS says.
+    expect(await heightIn(null)).toBeGreaterThan(400);
+    expect(await heightIn({ width: 1440, height: 400 })).toBeLessThanOrEqual(400);
   } finally {
     s.dispose();
   }

@@ -332,6 +332,12 @@ export interface NativeWindowHost extends DesktopRootHost {
   dispose(quitting?: boolean): void;
 }
 
+/** The largest a popup may be on the desktop. */
+export interface PopupRoom {
+  readonly width: number;
+  readonly height: number;
+}
+
 export function createNativeWindowHost(
   app: NativeSkiaApp,
   render: NativeWindowRenderer,
@@ -345,6 +351,9 @@ export function createNativeWindowHost(
     /** What is behind a window shows where it draws nothing (`seeThrough`),
      *  and the OS gives a popup no shadow. */
     readonly seeThroughPopups?: boolean;
+    /** The largest a popup may be beside the taskbar, where the OS does not
+     *  say (null: it is not known). */
+    readonly popupRoom?: () => PopupRoom | null;
     /** Runs the menu bar item the user chose (app event 38: its command id). */
     readonly menuCommand?: (id: string) => void;
   } = {},
@@ -746,12 +755,10 @@ export function createNativeWindowHost(
     if (!popup || popup.disposed) return null;
     const { usable } = popup.base.os.displayBounds();
     const at = popup.base.screen;
-    return {
-      left: usable.x - at.x,
-      top: usable.y - at.y,
-      width: usable.width,
-      height: usable.height,
-    };
+    // Where the desktop places the windows, only the size is right: it moves
+    // the popup to where there is room, but one that is too long stays so.
+    const { width, height } = options.popupRoom?.() ?? usable;
+    return { left: usable.x - at.x, top: usable.y - at.y, width, height };
   }
 
   /** Gives a popup root its window once it has a size, and keeps the

@@ -1216,8 +1216,7 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     successors.set(id, { generation: ++generations, signature: signatureOf(stat) });
     history()?.replaced(id);
     // (Its watchers are told, also where it looks the same.)
-    if (isKnown)
-      seen.set(id, { path, signature: "", folder: false, byLink: isElsewhere(stat) });
+    if (isKnown) seen.set(id, { path, signature: "", folder: false, byLink: isElsewhere(stat) });
     else track(id, path, stat);
     return true;
   }

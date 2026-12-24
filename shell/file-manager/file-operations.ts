@@ -17,6 +17,10 @@ const SYSTEM_ERRORS: ReadonlyMap<string, string> = new Map([
   ["EACCES", REFUSED],
   ["EPERM", REFUSED],
   ["ENOSPC", "The disk is full. Make room, then try again."],
+  ["ENOENT", "It is no longer there."],
+  ["EROFS", "It is read-only."],
+  ["EIO", "It couldn’t be read or written. Try again."],
+  ["EEXIST", "Another item has this name."],
 ]);
 
 /** What to say of a file operation that failed. An error with words of its own

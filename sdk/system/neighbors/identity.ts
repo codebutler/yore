@@ -437,13 +437,13 @@ const notRefused = (paths: readonly unknown[]): string[] =>
  *  the user has to hear of: others were let in there. */
 function dropRefused(rec: NetFsIdentity, paths: readonly string[]): void {
   rec.sharedPaths = notRefused(paths);
+  // Shared again later, machines may change nothing in it until the user says so.
+  for (const path of rec.changeablePaths ?? [])
+    if (!rec.sharedPaths.includes(path)) setChangeable(rec, path, false);
   const hidden = paths.filter(
     (path) => typeof path === "string" && (isHiddenIn(path, { folder }) || leadToHidden.has(path)),
   );
   if (hidden.length) rec.stopped = [...new Set([...(rec.stopped ?? []), ...hidden])];
-  // (Shared again later, one is as at first.)
-  for (const path of rec.changeablePaths ?? [])
-    if (!rec.sharedPaths.includes(path)) setChangeable(rec, path, false);
 }
 
 /** Asks the disk of every folder that is served whether it may still be: a link

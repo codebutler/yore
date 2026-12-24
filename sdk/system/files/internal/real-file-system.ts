@@ -281,6 +281,11 @@ function inodeKey(stat: Pick<RealStat, "device" | "inode" | "createdAt">): strin
   return `${String(stat.device)}:${String(stat.inode)}${born}`;
 }
 
+/** The id of the link that `stat` was reached by, whose entry has the id of what
+ *  it leads to; null when it was reached by none. */
+const linkIdOf = (stat: RealStat): string | null =>
+  stat.link ? `link:${inodeKey(own(stat))}` : null;
+
 /** The bytes a record being written to `path` stands for. */
 async function recordBytes(record: object, path: string): Promise<Uint8Array> {
   const r = record as {
@@ -1076,7 +1081,7 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
       ...receiptFields(path, stat),
       // Not `target`, which is a Yore alias's or a shortcut's and is sent on:
       // where a link leads is this computer's own.
-      ...(link ? { linkTarget: link.target } : {}),
+      ...(link ? { linkTarget: link.target, linkId: linkIdOf(stat) } : {}),
     };
     if (stat.kind === "directory")
       return { ...stored, id, type: "folder", name, path, parent: dirname(path), writable };
@@ -2419,10 +2424,13 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     }
   }
 
-  /** `itemId`: the item it has to be. */
+  /** `itemId`: the item it has to be, a link by its own id or by that of what
+   *  it leads to. */
   async function remove(path: string, itemId?: string): Promise<void> {
     path = normalize(path);
-    const info = itemId === undefined ? await ops.stat(path) : await documentAt(itemId, path);
+    let info = await ops.stat(path);
+    if (itemId !== undefined && !(info && linkIdOf(info) === itemId))
+      info = await documentAt(itemId, path);
     if (!info) throw notFound(path);
     await guard.whole(path);
     if (info.link) {

@@ -1,6 +1,15 @@
 import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
 import { expect, spyOn, test } from "bun:test";
-import { mkdir, mkdtemp, readdir, realpath, rm, symlink, writeFile } from "node:fs/promises";
+import {
+  mkdir,
+  mkdtemp,
+  readdir,
+  realpath,
+  rename,
+  rm,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { bunRealFileOperations } from "../../sdk/platform/native/real-files.ts";
@@ -257,15 +266,13 @@ test("a failed child read removes the incomplete directory without changing the 
   }
 });
 
-test("Empty Trash deletes all it can, and names what stayed", async () => {
+/** A Trash with these files, and what is said of it. */
+async function trashWith(names: readonly string[]) {
   const root = await realpath(await mkdtemp(join(tmpdir(), "yore-empty-trash-")));
   const trash = join(root, "Trash");
   await mkdir(join(trash, "folder"), { recursive: true });
-  for (const name of ["a.txt", "asleep", "bad", "folder/b.txt", "z.txt"])
-    await writeFile(join(trash, name), name);
+  for (const name of names) await writeFile(join(trash, name), name);
   await mkdir(join(root, "Documents"));
-  await symlink("../Documents", join(trash, "link"));
-  await symlink("nothing", join(trash, "nowhere"));
   const { ops, ...files } = sleepingFiles({
     ...bunRealFileOperations(() => Promise.resolve(null)),
     homeDirectory: () => root,
@@ -278,15 +285,40 @@ test("Empty Trash deletes all it can, and names what stayed", async () => {
       closed: { yore: [] },
     }),
   );
-  files.break(join(trash, "bad"));
-  files.sleep(join(trash, "asleep"));
   const said: string[] = [];
   const confirm = spyOn(dialogs, "confirmDialog").mockResolvedValue(true);
   const notify = spyOn(notices, "notify").mockImplementation((text) => {
     said.push(text);
     return { dismiss() {} } as ReturnType<typeof notices.notify>;
   });
+  return {
+    root,
+    trash,
+    files,
+    said,
+    confirm,
+    async end() {
+      confirm.mockRestore();
+      notify.mockRestore();
+      release();
+      await rm(root, { recursive: true, force: true });
+    },
+  };
+}
+
+test("Empty Trash deletes all it can, and names what stayed", async () => {
+  const { root, trash, files, said, end } = await trashWith([
+    "a.txt",
+    "asleep",
+    "bad",
+    "folder/b.txt",
+    "z.txt",
+  ]);
   try {
+    await symlink("../Documents", join(trash, "link"));
+    await symlink("nothing", join(trash, "nowhere"));
+    files.break(join(trash, "bad"));
+    files.sleep(join(trash, "asleep"));
     await confirmEmptyTrash();
     expect((await readdir(trash)).sort()).toEqual(["asleep", "bad"]);
     expect(said).toEqual(["Couldn’t delete “asleep” and “bad” from the Trash."]);
@@ -297,10 +329,33 @@ test("Empty Trash deletes all it can, and names what stayed", async () => {
     expect(await readdir(trash)).toEqual(["bad"]);
     expect(said.slice(1)).toEqual(["Couldn’t delete “bad” from the Trash."]);
   } finally {
-    confirm.mockRestore();
-    notify.mockRestore();
-    release();
-    await rm(root, { recursive: true, force: true });
+    await end();
+  }
+});
+
+test("Empty Trash leaves what got an item's name while it asked", async () => {
+  const { trash, files, said, confirm, end } = await trashWith(["a.txt", "asleep", "file", "same"]);
+  try {
+    await symlink("../Documents", join(trash, "link"));
+    files.sleep(join(trash, "asleep"));
+    confirm.mockImplementation(async () => {
+      await rename(join(trash, "file"), join(trash, "moved"));
+      await symlink("moved", join(trash, "file"));
+      for (const name of ["a.txt", "asleep", "link"]) await rm(join(trash, name));
+      await writeFile(join(trash, "a.txt"), "another");
+      await writeFile(join(trash, "asleep"), "another");
+      // To the same place, and another link all the same.
+      await symlink("../Documents", join(trash, "link"));
+      files.wake(join(trash, "asleep"));
+      return true;
+    });
+    await confirmEmptyTrash();
+    // (The renamed one is the one that was shown, by its new name.)
+    expect((await readdir(trash)).sort()).toEqual(["a.txt", "asleep", "file", "link"]);
+    // Nobody can tell whether the late one is the one that was shown.
+    expect(said).toEqual(["Couldn’t delete “asleep” from the Trash."]);
+  } finally {
+    await end();
   }
 });
 

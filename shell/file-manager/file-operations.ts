@@ -3,7 +3,7 @@ import { boundFileSystem, listForView } from "../../sdk/system/files/internal/fi
 import { confirmDialog, type DialogParent } from "../../sdk/system/dialog.ts";
 import { errorText } from "../../sdk/std/errors.ts";
 import { notify } from "../../sdk/system/notify.ts";
-import { isInTrash } from "../../sdk/system/files/internal/trash-path.ts";
+import type { FileEntry } from "../../sdk/system/files.ts";
 import type { AppVfs } from "../../sdk/system/files/internal/vfs-instance.ts";
 
 const AWAY = "The other computer isn’t responding. Try again when it is back.";
@@ -115,31 +115,37 @@ export async function confirmEmptyTrash(parent: DialogParent = null): Promise<vo
     ))
   )
     return;
-  // Delete only the items shown by this confirmation, using their stable IDs.
-  // Entries restored while the dialog was open must survive.
+  // Delete only the very items this confirmation showed. One that was restored
+  // while it was open stays where it is, and another that has its name by now
+  // stays too: `remove` takes the item with this id, or none.
   await reportFileOperation("Couldn’t empty Trash", async () => {
     const inTrash = async () =>
       new Map((await listForView(trash)).map((entry) => [entry.path, entry]));
+    /** Where the item is among `entries`, by another name too. */
+    const itIn = (entries: ReadonlyMap<string, FileEntry>, item: FileEntry) => {
+      // (A link has the id of what it leads to, and one of its own.)
+      const isIt = (now: FileEntry | undefined) =>
+        now?.id === item.id && now?.linkId === item.linkId;
+      const there = entries.get(item.path);
+      return isIt(there) ? there : [...entries.values()].find(isIt);
+    };
     const before = await inTrash();
     for (const item of items) {
-      // A link's id is that of what it leads to, and a late item has none yet.
-      const path =
-        item.isLate || item.linkTarget
-          ? item.path
-          : item.id && (await files.pathFor(item.id).catch(() => null));
-      if (!path || !isInTrash(path, trash)) continue;
-      const now = before.get(path);
+      const now = itIn(before, item);
       // (One that still does not answer would hold up all the others.)
-      if (!now || now.isLate || now.linkTarget !== (item.linkTarget ?? now.linkTarget)) continue;
-      await files.remove(path).catch((error: unknown) => {
-        console.warn("[trash] could not delete", path, error);
+      if (!now || now.isLate) continue;
+      const id = now.linkTarget ? now.linkId : now.id;
+      if (typeof id !== "string") continue;
+      await files.remove(now.path, { id }).catch((error: unknown) => {
+        console.warn("[trash] could not delete", now.path, error);
       });
     }
     const after = await inTrash();
-    const stayed = items.filter((item) => {
-      const now = after.get(item.path);
-      return now && (now.id === item.id || now.isLate || item.isLate);
-    });
+    // Of a late one, then or now, nobody can say that it is another.
+    const stayed = items.filter(
+      (item) =>
+        itIn(after, item) ?? (item.isLate ? after.get(item.path) : after.get(item.path)?.isLate),
+    );
     if (stayed.length)
       notify(`Couldn’t delete ${named(stayed.map((item) => String(item.name)))} from the Trash.`);
   });

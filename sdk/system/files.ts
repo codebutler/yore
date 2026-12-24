@@ -823,7 +823,8 @@ export interface RenameOptions {
 /** Which item an operation on a path is for. */
 export interface ItemOptions {
   /** The id of the item that has to be at the path. Another one that is there
-   *  by now is left alone, and the operation aborts with `EBUSY`. */
+   *  by now is left alone, and the operation aborts with `EBUSY`. (To delete a
+   *  symbolic link and no other one to the same place: its entry's `linkId`.) */
   id?: string;
 }
 

@@ -1,4 +1,5 @@
 import type { PackageStatus } from "./status.ts";
+import { withinLimit } from "./ask-host.ts";
 import { isRecord } from "../../../std/record.ts";
 import { pageOrigin } from "../../../platform/lifecycle.ts";
 import { readLocalStorage, writeLocalStorage } from "../../../platform/storage.ts";
@@ -86,7 +87,7 @@ function parsePointer(pointer: unknown, base: URL): DebianImage | null {
 }
 
 export async function resolveDebianImage(
-  fetchImpl: (url: string, init: RequestInit) => Promise<Response> = fetch,
+  fetchImpl: (url: string, init: RequestInit) => Promise<Response> = withinLimit(),
 ): Promise<DebianImage> {
   const base = new URL(debianImageBase(), pageOrigin() || PRODUCTION_ORIGIN);
   const key = "yore.linux.debian.pointer." + base.origin;

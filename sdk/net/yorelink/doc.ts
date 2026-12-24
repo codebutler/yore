@@ -32,7 +32,7 @@ import {
   awarenessProtocol,
   encoding,
   decoding,
-  type Y,
+  Y,
 } from "../../../vendor/yjs/yjs.mjs";
 import { ensureOnline, networkState } from "../../system/yorenet.ts";
 import { getTrystero } from "../../system/yorenet/internal/fabric.ts";
@@ -81,6 +81,33 @@ const HOST_PROBLEM = {
   failed: "The host could not be verified, so this session is read only.",
 } as const;
 
+/** A copy of `ydoc` that takes each change from somebody else first. */
+function trialOf(ydoc: Y.Doc, accepts: (document: Y.Doc) => boolean) {
+  const copy = new Y.Doc();
+  Y.applyUpdate(copy, Y.encodeStateAsUpdate(ydoc));
+  const follow = (update: Uint8Array, origin: unknown) => {
+    if (origin !== "remote") Y.applyUpdate(copy, update);
+  };
+  ydoc.on("update", follow);
+  return {
+    accepts(message: Uint8Array): boolean {
+      // A request for what is missing changes nothing.
+      if (message[0] === syncProtocol.messageYjsSyncStep1) return true;
+      syncProtocol.readSyncMessage(
+        decoding.createDecoder(message),
+        encoding.createEncoder(),
+        copy,
+        "remote",
+      );
+      return accepts(copy);
+    },
+    stop() {
+      ydoc.off("update", follow);
+      copy.destroy();
+    },
+  };
+}
+
 /**
  * @param {{
  *   roomId: string,
@@ -91,9 +118,10 @@ const HOST_PROBLEM = {
  *   role?: 'host' | 'peer',
  *   ydoc: Y.Doc,
  *   awareness: awarenessProtocol.Awareness,
+ *   accepts?: (document: Y.Doc) => boolean,
  *   hooks?: {
  *     onStatusChange?: (s: { state: string, memberCount: number, role: string, hostName: string, hostDocName: string, hostProblem: string, participants: LinkParticipant[] }) => void,
- *     onTeardown?: () => void,
+ *     onTeardown?: (reason?: "refused") => void,
  *   },
  * }} opts
  */
@@ -106,6 +134,10 @@ export async function joinSession(opts: {
   role?: "host" | "peer";
   ydoc: Y.Doc | null | undefined;
   awareness: awarenessProtocol.Awareness | null | undefined;
+  /** Whether the app can hold the document as somebody else's change would
+   *  leave it. It is asked of a copy, before the change is in `ydoc`. On false
+   *  `ydoc` stays as it was and the session ends. */
+  accepts?: (document: Y.Doc) => boolean;
   hooks?: {
     onStatusChange?: (s: {
       state: string;
@@ -116,7 +148,8 @@ export async function joinSession(opts: {
       hostProblem: string;
       participants: LinkParticipant[];
     }) => void;
-    onTeardown?: () => unknown;
+    /** The session is over; "refused" when `accepts` said no. */
+    onTeardown?: (reason?: "refused") => unknown;
   };
 }) {
   const role = opts.role === "peer" ? "peer" : "host";
@@ -229,6 +262,7 @@ export async function joinSession(opts: {
     });
   }
   let leaving: Promise<void> | undefined;
+  let refused = false;
   let netUnsub: (() => boolean) | null = null;
   let presence: { stop: () => void } | null = null;
   let onYUpdate: ((update: Uint8Array, origin: string) => void) | null = null;
@@ -371,9 +405,10 @@ export async function joinSession(opts: {
       try {
         if (onYUpdate) ydoc.off("update", onYUpdate);
       } catch {}
+      trial?.stop();
       proof.stop();
       const transport = promiseFrom(() => room.leave());
-      const teardown = promiseFrom(() => hooks.onTeardown?.());
+      const teardown = promiseFrom(() => hooks.onTeardown?.(refused ? "refused" : undefined));
       return Promise.allSettled([transport, teardown, ...pending]).then((results) => {
         const failures: unknown[] = [];
         for (const result of results)
@@ -384,6 +419,8 @@ export async function joinSession(opts: {
     });
     return leaving;
   }
+
+  const trial = opts.accepts ? trialOf(ydoc, opts.accepts) : null;
 
   // Network drop → tear down. Skip the initial fire (prev === undefined).
   netUnsub = networkState.on((next: string, prev: string | undefined) => {
@@ -423,6 +460,12 @@ export async function joinSession(opts: {
       trace("first-sync", { peerId, type: bytes[0], bytes: bytes.byteLength });
     }
     try {
+      if (trial && !trial.accepts(bytes)) {
+        trace("refused", { peerId, bytes: bytes.byteLength });
+        refused = true;
+        own(leave(), "departure after a refused change");
+        return;
+      }
       const decoder = decoding.createDecoder(bytes);
       const replyEnc = encoding.createEncoder();
       // readSyncMessage dispatches by message type:

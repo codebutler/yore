@@ -642,7 +642,10 @@ test("a file with a very long line opens only where the editor lays out part of 
   for (const longLines of ["whole", "in-part"] as const) {
     const vfs = new MemoryDocVfs();
     vfs.setFile(path, { type: "txt", creator: "text", body: long });
-    vfs.setFile("/Home/Documents/note.txt", { type: "txt", creator: "text", body: "Milk" });
+    const drafts = `${vfsAppDataFolder("text")}/Drafts`;
+    vfs.setFile(`${drafts}/Long`, { type: "txt", creator: "text", body: long });
+    vfs.setFile(`${drafts}/Short`, { type: "txt", creator: "text", body: "Milk" });
+    const said: string[] = [];
     const desktop = createDesktop(vfs, longLines);
     const releases = [
       installDesktopEnvironment(desktop.environment),
@@ -653,6 +656,12 @@ test("a file with a very long line opens only where the editor lays out part of 
         onVisibilityChange: () => () => {},
         isHidden: () => false,
       }),
+      setDialogWorkerTransport({
+        alert: (message: string) => {
+          said.push(message);
+          return Promise.resolve();
+        },
+      } as unknown as Parameters<typeof setDialogWorkerTransport>[0]),
     ];
     const handle = spawnAppWorker({
       app: "text",
@@ -679,9 +688,12 @@ test("a file with a very long line opens only where the editor lays out part of 
         const refusal = "This file has lines too long for Text. Try another app.";
         expect(opened).toContain(refusal);
         expect(desktop.mountedWindows).toHaveLength(0);
-        // Nor does a script put one into a document that is open.
-        await app.show("/Home/Documents/note.txt");
+        // A draft with one is named, and the drafts after it open.
+        await app.show();
         await until(() => desktop.mountedWindows.length === 1, 10_000, "text window mount");
+        await until(() => said.length === 1, 5_000, "the draft's message");
+        expect(said[0]).toContain("“Long”");
+        // Nor does a script put one into a document that is open.
         for (const verb of ["insertText", "appendLine", "setContent"])
           expect(await refusalOf(required(app[verb], verb)({ text: long }))).toContain(refusal);
         expect(await app.content()).toBe("Milk");

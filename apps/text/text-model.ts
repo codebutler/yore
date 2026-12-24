@@ -5,6 +5,7 @@
 
 import { wrapMarkdownHtml } from "../../sdk/lib/markdown.ts";
 import type { CodeEditorLanguage } from "../../sdk/gui/canvas.ts";
+import { TAB_SIZE } from "../../sdk/std/tabs.ts";
 import { looksBinaryContent } from "../../sdk/system/files/binary.ts";
 
 // Editor/preview split, stored as the editor's fraction of the row width so it
@@ -42,23 +43,35 @@ export const LONG_LINE_UNITS = 16 * 1024;
 /** What an editor may have laid out at once: the lines in view, and those it
  *  keeps from scrolling. */
 const LINES_LAID_OUT = 128;
-/** UTF-16 units in the longest lines together. A line is laid out whole, and
- *  that takes 150 to 190 bytes a unit (measured in CanvasKit), twice over while
- *  it is edited. */
+/** Characters laid out for the longest lines together. A line is laid out
+ *  whole, and that takes 150 to 190 bytes a character (measured in CanvasKit),
+ *  twice over while it is edited. */
 export const LONG_LINES_LIMIT_UNITS = 2 * 1024 * 1024;
+
+/** The most a text of `length` can take when laid out: each character may be a
+ *  tab, which is drawn as spaces. */
+export const mostLaidOut = (length: number): number => length * TAB_SIZE;
+
+function laidOut(line: string): number {
+  let tabs = 0;
+  for (let at = line.indexOf("\t"); at >= 0; at = line.indexOf("\t", at + 1)) tabs++;
+  return line.length + tabs * (TAB_SIZE - 1);
+}
 
 /** Whether the lines of `text` can be laid out without using up the memory. A
  *  large file of ordinary lines can: only what shows is laid out. */
 export function linesFit(text: string): boolean {
-  if (text.length <= LONG_LINES_LIMIT_UNITS) return true;
+  if (mostLaidOut(text.length) <= LONG_LINES_LIMIT_UNITS) return true;
   const long: number[] = [];
   for (let from = 0; from <= text.length; ) {
     const newline = text.indexOf("\n", from);
     const to = newline < 0 ? text.length : newline;
     // A lone CR ends a line too.
-    if (to - from >= LONG_LINE_UNITS)
-      for (const { length } of text.slice(from, to).split("\r"))
-        if (length >= LONG_LINE_UNITS) long.push(length);
+    if (mostLaidOut(to - from) >= LONG_LINE_UNITS)
+      for (const line of text.slice(from, to).split("\r")) {
+        const units = laidOut(line);
+        if (units >= LONG_LINE_UNITS) long.push(units);
+      }
     from = to + 1;
   }
   long.sort((a, b) => b - a);

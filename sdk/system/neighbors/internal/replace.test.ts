@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { YoreError } from "../../../std/errors.ts";
 import { bindTestStorage } from "../../../platform/storage-test-fixture.ts";
 import { fixturePromise } from "../../../std/testing/promise.ts";
+import type * as Replacing from "./replace.ts";
 import {
   namesBeside,
   besideName,
@@ -471,7 +472,7 @@ test("wherever this computer goes away, the next visit puts it right", async () 
       // A computer that starts again knows only what it noted.
       const { restoreThere: after } = (await import(
         `./replace.ts?start=${String(gone)}${start.a ?? "-"}`
-      )) as typeof import("./replace.ts");
+      )) as typeof Replacing;
       for (const { is } of await visit(world, "disk", after)) seen.add(is);
       const { a, aside, fresh, ...others } = world.left();
       expect([gone, others]).toEqual([gone, {}]);

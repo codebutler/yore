@@ -73,7 +73,7 @@ import { listProxyDnsZones } from "../../sdk/system/vnet/proxy.ts";
 import { getIdentity } from "../../sdk/system/neighbors/identity.ts";
 import { onPageHide } from "../../sdk/system/lifecycle.ts";
 import { vmGuestUrl, pickGuestIp6, type VmNetInfo } from "./net-info.ts";
-import { findManagerWindow, bootGuestScreen } from "./screen-host.ts";
+import { findManagerWindow, bootGuestScreen, fitWindowToGuest } from "./screen-host.ts";
 import { formatBootProgress, type BootProgress } from "./boot-progress.ts";
 import { createMonitorParser } from "./monitor-text.ts";
 import type { VmHandle } from "./backends/backend-types.ts";
@@ -148,6 +148,8 @@ export function createMachines(context: AppFactoryContext) {
   >();
   /** The machines that run or start, and what they need meanwhile. */
   const using = new Map<string, MachineUse>();
+  /** The machines whose start goes on, to its end. */
+  const starting = new Map<string, Promise<void>>();
   /** In-flight persist chains per VM — serialize autosave vs final flush. */
   const flushing = new Map<string, Promise<void>>();
   /** A guest may receive both window-close and app-quit notifications. Its
@@ -163,20 +165,18 @@ export function createMachines(context: AppFactoryContext) {
 
   /** Tells the desktop which packages the machines run from: removing one
    *  names them, and powers off only those. */
-  function registerPackageUse(): void {
-    const users = (pkgId: string) =>
-      [...using.values()].filter((machine) => machine.packages.includes(pkgId));
-    registerService("machines", {
-      label: "Machines",
-      isActive: () => false, // (Its windows are listed; it has nothing else.)
-      usesPackage: (pkgId) => users(pkgId).length > 0,
-      runs: (pkgId) => users(pkgId).map((machine) => machine.name),
-      stop: async (pkgId) => {
-        for (const machine of users(pkgId)) if (!(await machine.stop())) return false;
-        return true;
-      },
-    });
-  }
+  const users = (pkgId: string) =>
+    [...using.values()].filter((machine) => machine.packages.includes(pkgId));
+  registerService("machines", {
+    label: "Machines",
+    isActive: () => false, // (Its windows are listed; it has nothing else.)
+    usesPackage: (pkgId) => users(pkgId).length > 0,
+    runs: (pkgId) => users(pkgId).map((machine) => machine.name),
+    stop: async (pkgId) => {
+      for (const machine of users(pkgId)) if (!(await machine.stop())) return false;
+      return true;
+    },
+  });
 
   /** Web Locks name for a VM — stable across tabs of this origin. */
   const vmLockName = (id: string) => `yore.machines.vm:${id}`;
@@ -797,6 +797,14 @@ export function createMachines(context: AppFactoryContext) {
 
   async function bootVm(id: string | null): Promise<void> {
     if (!id || running.has(id)) return;
+    const going = starting.get(id);
+    if (going) return going;
+    const start = startVm(id).finally(() => starting.delete(id));
+    starting.set(id, start);
+    return start;
+  }
+
+  async function startVm(id: string): Promise<void> {
     const previousFinalization = finalizing.get(id);
     if (previousFinalization) {
       await previousFinalization;
@@ -1026,22 +1034,24 @@ export function createMachines(context: AppFactoryContext) {
       vmRetirement.own(shuttingDown ? closeWindow(win) : shutDown());
     };
 
+    let closed = false;
+    const isClosed = () => closed;
     // From here to its end the machine needs the packages it runs from.
     const use: MachineUse = {
       name: vm.name,
       packages: backend.packages?.(profile) ?? [],
       stop: async () => {
-        await shutDown();
-        if (using.get(id) === use) return false;
+        if (!isClosed()) await shutDown();
+        if (!isClosed()) return false;
+        await starting.get(id)?.catch(() => {}); // (It ends by itself, below.)
         await finalizing.get(id); // its last save
-        return true;
+        return using.get(id) !== use;
       },
     };
     const endUse = (): void => {
       if (using.get(id) === use) using.delete(id);
     };
     using.set(id, use);
-    registerPackageUse();
 
     vmView.statusText.set(`${vm.name} — booting…`);
     // Boot asset-download progress (the BootProgress seam, #428-A). A backend
@@ -1075,8 +1085,9 @@ export function createMachines(context: AppFactoryContext) {
     // Registered before boot() so a failed start still frees the lock when
     // the user dismisses the window (release is idempotent).
     win.onUnload(() => {
+      closed = true;
       stopAutosave(id);
-      endUse();
+      if (handle) endUse();
       const saving = persistVm(id, handle, {
         mode: "final",
         lock,
@@ -1097,7 +1108,6 @@ export function createMachines(context: AppFactoryContext) {
       // value-only guest geometry used to fit the window.
       handle = await bootGuestScreen(
         vmView.screenHost,
-        win,
         backend,
         profile,
         savedState,
@@ -1117,6 +1127,16 @@ export function createMachines(context: AppFactoryContext) {
       await releaseLock();
       return;
     }
+    // Its window was closed meanwhile: nobody can see it, or turn it off.
+    if (isClosed()) {
+      try {
+        await handle.destroy();
+      } finally {
+        endUse();
+      }
+      return;
+    }
+    if (handle.display) fitWindowToGuest(win, vmView.screenHost, handle.display);
     if (!isDownloading()) vmView.statusText.set(`${vm.name} — running`);
     // The guest turned the machine off itself (Special ▸ Shut Down): that is a
     // Power Off whose save and teardown the manager still owes.

@@ -204,6 +204,47 @@ test("asks again when more runs than the user was told of", async () => {
   expect(installed).toBe(true);
 });
 
+test("asks again when something else started while the first shut down", async () => {
+  await startPlayer();
+  let machines = ["One"];
+  registerService("player", {
+    isActive: () => false,
+    usesPackage: () => machines.length > 0,
+    runs: () => machines,
+    stop: () =>
+      fixturePromise(() => {
+        machines = machines[0] === "One" ? ["Two"] : [];
+        return true;
+      }),
+  });
+  answers = [() => true, () => true];
+  expect(await remove("disk", { confirm: true })).toBe(true);
+  expect(asked).toHaveLength(2);
+  expect(asked[1]).toContain("Player is running “Two”.");
+  expect(installed).toBe(false);
+});
+
+test("a second one of the same name is not the one the user was told of", async () => {
+  await startPlayer();
+  let machines = ["Mac"];
+  registerService("player", {
+    isActive: () => false,
+    usesPackage: () => machines.length > 0,
+    runs: () => machines,
+    stop: () => fixturePromise(() => true),
+  });
+  answers = [
+    () => {
+      machines = ["Mac", "Mac"];
+      return true;
+    },
+    () => false,
+  ];
+  expect(await remove("disk", { confirm: true })).toBe(false);
+  expect(asked[1]).toContain("Player is running “Mac” and “Mac”.");
+  expect(installed).toBe(true);
+});
+
 test("a program's removal asks only when something would be shut down", async () => {
   await startPlayer();
   answers = [() => false];

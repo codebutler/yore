@@ -63,11 +63,16 @@ export function packageUse(pkgId: string): PackageUse | null {
   return owner && { owner, title: ownerLabel(pkgId), runs: serviceRuns(owner, pkgId) };
 }
 
-/** Whether the user, told of `told`, knows all that `use` would shut down. */
+/** Whether the user, told of `told`, knows all that `use` would shut down (two
+ *  may have one name). */
 function covers(told: PackageUse | null, use: PackageUse): boolean {
   if (told?.owner !== use.owner) return false;
   if (!use.runs.length) return !told.runs.length;
-  return use.runs.every((name) => told.runs.includes(name));
+  const known = [...told.runs];
+  return use.runs.every((name) => {
+    const at = known.indexOf(name);
+    return at >= 0 && known.splice(at, 1).length > 0;
+  });
 }
 
 /** Stop what uses the package (the way its app shuts it down, else by quitting
@@ -79,7 +84,7 @@ async function stopRunningOwner(pkgId: string): Promise<boolean> {
   const owner = runningOwner(pkgId);
   if (!owner) return true;
   const stopping = stopServiceRuns(owner, pkgId);
-  if (stopping) return (await stopping) && waitFor(() => !runningOwner(pkgId), 3000);
+  if (stopping) return stopping;
   await quitApp(owner);
   // quitApp resolves before its deferred teardown runs (a windowless app tears
   // down on a SHOW_HIDE_MS timer), and can be vetoed outright by a close

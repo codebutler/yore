@@ -434,7 +434,7 @@ test("a list of printers that cannot be read is not written over", async () => {
   const { host, until } = open();
   undo.push(host.look());
   await until((state) => state?.found.length === 1);
-  expect(await host.add("Study_2").catch(String)).toContain("cannot be read");
+  expect(await host.add("Study_2").catch(String)).toContain("Couldn’t read the list");
   expect(readFileSync(join(home, "config/yore/printers.json"), "utf8")).toBe("{ not");
 });
 

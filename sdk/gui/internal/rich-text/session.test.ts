@@ -450,6 +450,20 @@ test("what others change leaves the caret at its text and what is typed next in 
   expect(again.state.selection).toEqual({ anchor: 9, focus: 5 });
 });
 
+test("letters typed between the changes of others go on in one SPAN", () => {
+  const owner = new RichEditingSession("<p>One: </p><p>Two: </p>", options);
+  apply(owner, { type: "select", selection: { anchor: 5, focus: 5 } });
+  apply(owner, { type: "typing-font", mark: "bold", enabled: true });
+  for (const [index, letter] of [..."mine"].entries()) {
+    const { html } = apply(owner, { type: "insert-text", text: letter }).document.current;
+    apply(owner, { type: "receive-document", source: html.replace("Two: ", `Two: ${index}`) });
+  }
+  const { html } = owner.snapshot().document.current;
+  expect(html).toContain("mine</span></p>");
+  expect(html.split("<span")).toHaveLength(2);
+  expect(html).toContain("Two: 3210");
+});
+
 test("equivalent remote markup preserves source, exact selection and history", () => {
   const owner = new RichEditingSession("<P>abc</P>", options);
   apply(owner, { type: "insert-text", text: "X" });

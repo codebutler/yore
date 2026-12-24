@@ -10,7 +10,12 @@ import type {
   RichTextTreePoint,
 } from "../../../platform/renderer/rich-text-contract.ts";
 import { resolveRichTreePoint } from "../../../platform/renderer/rich-text-selection.ts";
-import { initialRichCaret, richSelectionOffsets, richTreePoint } from "./selection.ts";
+import {
+  initialRichCaret,
+  richSelectionOffsets,
+  richSelectionPoints,
+  richTreePoint,
+} from "./selection.ts";
 import { buildOffsetMap, type OffsetMapOpts } from "../../../platform/text-offsets.ts";
 import { enforceRichFontMark, setRichInlineMark, type RichInlineMark } from "./marks.ts";
 import { replaceRichRange, richTextLeaf, richPasteNodes } from "./range.ts";
@@ -203,6 +208,15 @@ function receiveAdmittedDocument(
     anchor: movedOffset(before, after, state.current.selection.anchor),
     focus: movedOffset(before, after, state.current.selection.focus),
   });
+  // A caret stands beside the letter before it, in the look that letter has: what
+  // is typed next goes on there, and needs no SPAN of its own for each letter.
+  const isCaret = selection.anchor === selection.focus;
+  const treeSelection =
+    isCaret && selection.anchor === 0
+      ? received.current.treeSelection
+      : isCaret
+        ? richSelectionPoints(received.current.root, selection, options.offsets)
+        : undefined;
   return Object.freeze({
     ...received,
     revision: state.revision + 1,
@@ -210,9 +224,7 @@ function receiveAdmittedDocument(
       html: received.current.html,
       root: received.current.root,
       source: received.current.source,
-      ...(selection.anchor === 0 && selection.focus === 0 && received.current.treeSelection
-        ? { treeSelection: received.current.treeSelection }
-        : {}),
+      ...(treeSelection ? { treeSelection } : {}),
       selection,
     }),
   });

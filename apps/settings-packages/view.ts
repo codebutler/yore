@@ -32,7 +32,7 @@ import {
 } from "../../sdk/system/packages.ts";
 import { persisted, requestPersistence } from "../../sdk/system/storage.ts";
 import { itemAt } from "../../sdk/std/array.ts";
-import { packageRowStatus } from "./status.ts";
+import { type ListedPackage, packageRowStatus, whileAsking } from "./status.ts";
 
 export interface PackagesView {
   refresh(): void;
@@ -41,7 +41,7 @@ export interface PackagesView {
 
 function packagesView(cx: ViewCx): { root: Window } & Omit<PackagesView, "dispose"> {
   // Remove-package confirms belong to this control panel's window.
-  const rows = signal<PackageInfo[]>([]);
+  const rows = signal<ListedPackage[]>([]);
   const busy = signal(false);
   const status = signal("");
 
@@ -68,8 +68,7 @@ function packagesView(cx: ViewCx): { root: Window } & Omit<PackagesView, "dispos
     }
   }
 
-  async function refresh(): Promise<void> {
-    const loaded = await loadPackages();
+  function show(loaded: ListedPackage[]): void {
     rows.set(loaded);
     const installed = loaded.filter((r) => r.state !== "missing").length;
     status.set(
@@ -77,17 +76,36 @@ function packagesView(cx: ViewCx): { root: Window } & Omit<PackagesView, "dispos
     );
   }
 
+  let turn = 0;
+  /** Shows what is on this computer, then what the package hosts say.
+   *  `said` stands in the status bar instead of the count. */
+  async function refresh(said?: string): Promise<void> {
+    const mine = ++turn;
+    try {
+      for (const offline of [true, false]) {
+        const loaded = await loadPackages({ offline });
+        // A later refresh shows its own.
+        if (mine !== turn) return;
+        show(offline ? whileAsking(loaded, rows.get()) : loaded);
+        if (said) status.set(said);
+      }
+    } catch (error) {
+      console.warn("[packages] the list could not be read:", error);
+      if (mine === turn) status.set("Couldn't list the packages. Open this window again.");
+    }
+  }
+
   async function doInstall(pkg: PackageInfo): Promise<void> {
     if (busy.get()) return;
     busy.set(true);
+    let failed: string | undefined;
     try {
       await installPackage(pkg.id); // a user cancel resolves quietly (false)
     } catch (err) {
-      status.set(`Couldn't install ${pkg.title}: ${(err as Error).message}`);
-    } finally {
-      busy.set(false);
-      void refresh();
+      failed = `Couldn't install ${pkg.title}: ${(err as Error).message}`;
     }
+    busy.set(false);
+    await refresh(failed);
   }
 
   async function doUninstall(pkg: PackageInfo): Promise<void> {
@@ -101,8 +119,7 @@ function packagesView(cx: ViewCx): { root: Window } & Omit<PackagesView, "dispos
       outcome = `Couldn't remove ${pkg.title}: ${(err as Error).message}`;
     }
     busy.set(false);
-    await refresh();
-    status.set(outcome);
+    await refresh(outcome);
   }
 
   // Standard Button face; danger rows tint the label accent.
@@ -114,7 +131,7 @@ function packagesView(cx: ViewCx): { root: Window } & Omit<PackagesView, "dispos
     return danger ? button.foreground(accent(1)) : button;
   }
 
-  function buildRow(pkg: PackageInfo, row: ListViewRow): ListViewRow {
+  function buildRow(pkg: ListedPackage, row: ListViewRow): ListViewRow {
     const status = packageRowStatus(pkg);
     const statusLine = new Text().foreground(fg(0.65)).text(status.line);
     if (pkg.unavailableReason) statusLine.tooltip(pkg.unavailableReason);
@@ -217,7 +234,10 @@ function packagesView(cx: ViewCx): { root: Window } & Omit<PackagesView, "dispos
             rows.get().map((pkg) => ({
               id: pkg.id,
               label: pkg.title,
-              detail: `${pkg.state} ${pkg.installedVersion ?? ""} ${pkg.version}`,
+              // (What a row says, so that it is drawn again when that changes.)
+              detail: [pkg.state, pkg.installedVersion, pkg.version, pkg.published, pkg.checking]
+                .map(String)
+                .join(" "),
             })),
           ),
         )

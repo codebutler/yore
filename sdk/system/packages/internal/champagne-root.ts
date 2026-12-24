@@ -133,14 +133,18 @@ export function markChampagneRootLaunched(version: string): void {
   writeLocalStorage(launchedVersionKey, version);
 }
 
-export async function champagneRootStatus(version?: number | string): Promise<PackageStatus> {
+export async function champagneRootStatus(
+  version?: number | string,
+  fetchImpl?: typeof fetch,
+): Promise<PackageStatus> {
   const offline = readLocalStorage(offlineVersionKey);
   if (offline) {
     let current = offline === version;
     if (!current && version !== undefined) {
       // Still current when the offered version keeps the image that was made offline.
       try {
-        current = (await resolveChampagneRoot()).cache === readLocalStorage(offlineCacheKey);
+        current =
+          (await resolveChampagneRoot(fetchImpl)).cache === readLocalStorage(offlineCacheKey);
       } catch {
         current = false;
       }

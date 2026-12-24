@@ -9422,6 +9422,7 @@ A notification with a progress bar, for a job that takes a while.
 Packages: the heavy content apps fetch on demand — encyclopedias, maps, guest systems, language models.
 
 - `static packages()` → `system/packages.Packages.packages` — `packages() as List(of PackageInfo)`. Every package the desktop offers, with what is installed (a channel package's live version when online).
+- `static packages(_)` → `system/packages.Packages.packages` — `packages(options as PackageListOptions) as List(of PackageInfo)`. Every package the desktop offers, with what is installed (a channel package's live version when online).
 - `static install(_)` → `system/packages.Packages.install` — `install(id as String) as Bool`. Installs or updates the package `id` through the Setup wizard; false when the user cancels it.
 - `static remove(_)` → `system/packages.Packages.remove` — `remove(id as String) as Bool`. Removes the package `id` (its disc to the Trash, or its cached files); false when it stays or was not installed.
 - `static remove(_,_)` → `system/packages.Packages.remove` — `remove(id as String, options as RemovePackageOptions) as Bool`. Removes the package `id` (its disc to the Trash, or its cached files); false when it stays or was not installed.

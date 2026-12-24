@@ -101,11 +101,25 @@ export interface PackageInfo {
   readonly removalNote?: string;
 }
 
-/** Every package the desktop offers, with what is installed (a channel package's live version when online). */
-export async function packages(): Promise<PackageInfo[]> {
+/** How the packages are listed. */
+export interface PackageListOptions {
+  /** Answer at once from what is on this computer, without asking the package
+   *  hosts (off by default). `published` is then null for a package that is
+   *  not installed and whose host would have to be asked. */
+  readonly offline?: boolean;
+}
+
+/**
+ * Every package the desktop offers, with what is installed (a channel package's live version when online).
+ *
+ * It asks the package hosts, which can take some seconds. To show a list at
+ * once, ask with `offline` first.
+ */
+export async function packages(options: PackageListOptions = {}): Promise<PackageInfo[]> {
   const remote = packagesWorkerTransport();
-  if (remote) return remote.packages();
-  const rows = (await loadPackageRows()).filter((row) =>
+  const offline = options.offline === true;
+  if (remote) return remote.packages({ offline });
+  const rows = (await loadPackageRows({ offline })).filter((row) =>
     listedHere(row, Boolean(ownerOfPackage(row.pkg.pkgId))),
   );
   // Removing one asks again, and does not go on without an answer.

@@ -713,7 +713,7 @@ export function installWorkerServiceProxies(options: {
   };
   cleanups.push(
     setPackagesWorkerTransport({
-      packages: () => call<PackageInfo[]>("packages", "list", []),
+      packages: (options) => call<PackageInfo[]>("packages", "list", [options?.offline === true]),
       install: (id) => call<boolean>("packages", "install", [id]),
       remove: (id, told) => call<boolean | RemovalQuestion>("packages", "remove", [id, told]),
       ensureDisc: async (id) =>

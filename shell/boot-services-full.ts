@@ -135,9 +135,9 @@ function createWorkerDesktopServices(): DesktopBootService {
     afterShellMounted(own) {
       own(
         registerDesktopWorkerServiceHandlers({
-          "packages.list": async () => {
+          "packages.list": async (offline) => {
             const { packages } = await import("../sdk/system/packages.ts");
-            return packages();
+            return packages({ offline: offline === true });
           },
           "packages.install": async (id) => {
             const { install } = await import("../sdk/system/packages.ts");

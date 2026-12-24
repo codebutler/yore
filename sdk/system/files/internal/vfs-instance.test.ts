@@ -71,7 +71,7 @@ test("large native writes require confirmed space, including headroom", async ()
     expect(await vfs.storageQuotaShortfall(100)).toBeNull();
     expect(await vfs.storageQuotaShortfall(101)).toContain("Not enough disk space");
     fail = true;
-    expect(await vfs.storageQuotaShortfall(100)).toContain("did not start");
+    expect(await vfs.storageQuotaShortfall(100)).toContain("Couldn’t check the free space");
     expect(await vfs.storageQuotaShortfall(0)).toBeNull();
   } finally {
     await vfs.dispose();

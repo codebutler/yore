@@ -63,7 +63,7 @@ test("udpCapability derives a scannable line from the udp flag", () => {
     ),
   );
   expect(anura.ok).toBe(false);
-  expect(anura.text).toMatch(/TCP only/);
+  expect(anura.text).toMatch(/No UDP/);
 });
 
 test("providerIdForUrl migrates known legacy endpoints", () => {

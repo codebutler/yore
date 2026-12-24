@@ -67,7 +67,7 @@ test("large and binary Markdown starts with preview off but ordinary Markdown do
     "large",
   );
   expect(markdownPreviewNotice("界".repeat(175_000))).toContain("large");
-  expect(markdownPreviewNotice("# Notes\u0000data")).toContain("binary");
+  expect(markdownPreviewNotice("# Notes\u0000data")).toContain("does not look like text");
   expect(markdownPreviewNotice("a".repeat(9000) + "\ufffd" + "b".repeat(9000))).toBeNull();
   expect(markdownPreviewNotice("a".repeat(2047) + "😀界" + "b".repeat(2047))).toBeNull();
   expect(markdownPreviewNotice("# Notes\fNew page")).toBeNull();

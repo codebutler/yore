@@ -664,6 +664,30 @@ test("openWrite appends to the file", async () => {
   expect([...(await readFile(path))]).toEqual([1, 2, 3, 4]);
 });
 
+test("openWrite writes at an offset, in the file as it is", async () => {
+  const path = `${home}/Documents/disk.img`;
+  await writeFile(path, "0123456789");
+  const id = (await fs.stat(path))?.id;
+  const writer = await fs.openWrite(path, { append: true });
+  await writer.writeAt(2, new Uint8Array([97, 98]));
+  expect(writer.size).toBe(10);
+  await writer.writeAt(11, new Uint8Array([99]));
+  expect(writer.size).toBe(12);
+  await writer.write(new Uint8Array([100]));
+  expect(await writer.writeAt(-1, new Uint8Array(1)).catch((e: unknown) => e)).toBeInstanceOf(
+    RangeError,
+  );
+  await writer.sync();
+  await writer.close();
+  expect(await readFile(path, "utf8")).toBe("01ab456789\0cd");
+  expect((await fs.stat(path))?.id).toBe(id);
+  // One that is not there yet is made.
+  const made = await fs.openWrite(`${home}/Documents/new.img`, { append: true });
+  await made.writeAt(1, new Uint8Array([97]));
+  await made.close();
+  expect(await readFile(`${home}/Documents/new.img`, "utf8")).toBe("\0a");
+});
+
 test("openWrite says when a folder did not take what was written", async () => {
   // A server that is full: closing the file fails, and nobody is told.
   const host = testOps(root, home);

@@ -1,5 +1,6 @@
 // File-management policy shared by desktop icons and every Filer view.
 import { boundFileSystem, listForView } from "../../sdk/system/files/internal/files-binding.ts";
+import { nameFault } from "../../sdk/system/files/internal/name-fault.ts";
 import { confirmDialog, progressDialog, type DialogParent } from "../../sdk/system/dialog.ts";
 import type { CopyWatch } from "../../sdk/platform/copy-steps.ts";
 import { errorText, YoreError } from "../../sdk/std/errors.ts";
@@ -161,8 +162,8 @@ export async function showWork<T>(
 }
 
 function requireName(name: string): void {
-  if (name.includes("/") || name.includes("\0")) throw new Error("A name can’t contain “/”.");
-  if (!name.trim() || name === "." || name === "..") throw new Error("Choose another name.");
+  const fault = nameFault(name);
+  if (fault) throw new Error(fault);
 }
 
 export async function renameFile(

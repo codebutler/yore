@@ -11,7 +11,7 @@ import type { SyncVfs } from "../../../../system/kernel/internal/wasi/sync-vfs.t
 // entire file into a JavaScript buffer for every small read/write.
 
 import { YoreError } from "../../../../std/errors.ts";
-import { isJoinable, joinableBlob } from "../../../../std/joinable-blob.ts";
+import { isJoinable, resizeInPlace } from "../../../../std/joinable-blob.ts";
 import type * as VfsModule from "../../../../system/files.ts";
 import { moveOne, removeOne } from "../../../../system/emulated/internal/folder.ts";
 
@@ -56,12 +56,13 @@ export function createVfsAdapter(vfs: typeof VfsModule) {
     return blob.size;
   }
 
-  async function append(path: string, bytes: Uint8Array) {
+  /** Changes a file where it is, one that is too large to be read for it. */
+  async function inPlace(path: string, act: (writer: VfsModule.FileWriter) => Promise<void>) {
     if (!vfs.isWritablePath(path)) throw new YoreError(`Read-only path: ${path}`, "EROFS");
     await track(async () => {
       const writer = await vfs.openWrite(path, { append: true });
       try {
-        await writer.write(bytes.slice());
+        await act(writer);
       } finally {
         await writer.close();
       }
@@ -119,13 +120,11 @@ export function createVfsAdapter(vfs: typeof VfsModule) {
     },
     async write(path: string, offset: number, bytes: Uint8Array) {
       if (path === DEV_NULL) return bytes.length;
-      const there = await readBlobOrEmpty(path);
-      // A large file on the computer's disk is not read to add to its end.
-      if (offset === there.size && !isJoinable(there)) {
-        await append(path, bytes);
+      const cur = await readBlobOrEmpty(path);
+      if (!isJoinable(cur)) {
+        await inPlace(path, (writer) => writer.writeAt(offset, bytes.slice()));
         return bytes.length;
       }
-      const cur = await joinableBlob(there);
       const end = offset + bytes.length;
       await writeBlob(
         path,
@@ -140,8 +139,11 @@ export function createVfsAdapter(vfs: typeof VfsModule) {
     },
     async truncate(path: string, size: number) {
       if (path === DEV_NULL) return;
-      const there = await readBlobOrEmpty(path);
-      const cur = size > there.size ? await joinableBlob(there) : there;
+      const cur = await readBlobOrEmpty(path);
+      if (size > 0 && !isJoinable(cur)) {
+        await inPlace(path, (writer) => resizeInPlace(writer, size));
+        return;
+      }
       await writeBlob(
         path,
         size > cur.size ? new Blob([cur, new Uint8Array(size - cur.size)]) : cur.slice(0, size),

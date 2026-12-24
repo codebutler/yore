@@ -61,7 +61,7 @@ import { mayHaveThumbnail, type ThumbnailAsk } from "./file-thumbnail.ts";
 import type { FileSystemHost } from "./files-binding.ts";
 import { createDiskWatches } from "./disk-watches.ts";
 import { hears, vfsWatch, type WatchOptions } from "./file-watch.ts";
-import { asBlob, type FileWriter, type OpenWriteOpts } from "./open-write.ts";
+import { asBlob, checkOffset, type FileWriter, type OpenWriteOpts } from "./open-write.ts";
 import { SERVICE_RECORDS } from "./closed-records.ts";
 import {
   anotherItem,
@@ -2694,10 +2694,38 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
           else if (now) await changed(now);
         });
       },
-      // Each write is already on disk: there is nothing buffered to flush.
+      async writeAt(offset, data) {
+        guard();
+        checkOffset(offset);
+        const bytes = new Uint8Array(await asBlob(data).arrayBuffer());
+        if (bytes.byteLength === 0) return;
+        await inOrder(order, [path], async () => {
+          // (One that is only gone on with is made by its first bytes.)
+          if (!last) await changed(await ops.append(path, new Uint8Array(), { into }));
+          const end = Math.max(size, offset + bytes.byteLength);
+          if (ops.writeAt) {
+            const now = await ops.writeAt(path, offset, bytes, its());
+            size = end;
+            await changed(now);
+            return;
+          }
+          const whole = new Uint8Array(end);
+          whole.set((await ops.read(path, its())).subarray(0, end));
+          whole.set(bytes, offset);
+          last = (await writeFile(path, whole, UNVERSIONED)).stat;
+          size = end;
+        });
+      },
+      // Each write is with the system already: there is nothing buffered here.
       flush() {
         guard();
         return Promise.resolve();
+      },
+      async sync() {
+        guard();
+        await inOrder(order, [path], async () => {
+          if (last) await ops.sync?.(path, its());
+        });
       },
       close() {
         // A file written a part at a time is no version until it is whole.

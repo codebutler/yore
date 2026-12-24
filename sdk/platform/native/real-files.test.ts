@@ -524,6 +524,28 @@ test("a file is cut to a length in place, and a volume says what is free", async
   expect(space?.total).toBeGreaterThanOrEqual(space?.free ?? Infinity);
 });
 
+test("a file is written over in place, and past its end with zeros between", async () => {
+  const path = join(root, "drive.img");
+  await ops().write(path, bytes("0123456789"));
+  const before = await stat(path);
+  await ops().writeAt?.(path, 3, bytes("abc"));
+  expect(await readFile(path, "utf8")).toBe("012abc6789");
+  const told = await ops().writeAt?.(path, 12, bytes("z"));
+  expect(await readFile(path, "utf8")).toBe("012abc6789\0\0z");
+  expect(told?.size).toBe(13);
+  expect((await stat(path)).ino).toBe(before.ino);
+  await ops().sync?.(path);
+  expect(await readFile(path, "utf8")).toBe("012abc6789\0\0z");
+  const unsynced = await ops()
+    .sync?.(join(root, "none.img"))
+    .catch((error: unknown) => String(error));
+  expect(unsynced).toContain("ENOENT");
+  const none = await ops()
+    .writeAt?.(join(root, "none.img"), 0, bytes("a"))
+    .catch((error: unknown) => String(error));
+  expect(none).toContain("ENOENT");
+});
+
 test("a link that cannot be followed is there, and says why", async () => {
   const folder = join(root, "links");
   await mkdir(folder);

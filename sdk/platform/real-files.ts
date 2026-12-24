@@ -209,6 +209,12 @@ export interface RealFileOperations {
   append(path: string, bytes: Uint8Array): Promise<RealStat>;
   /** Cuts the file to its first `length` bytes, in place; the same. */
   truncate?(path: string, length: number): Promise<RealStat>;
+  /** Writes over what the file has from `offset` on, in place, and past its end
+   *  makes it longer; what lies between is zeros. The same. */
+  writeAt?(path: string, offset: number, bytes: Uint8Array): Promise<RealStat>;
+  /** Resolves when what was written to the file in place is on the disk itself:
+   *  a computer that stops then has it. */
+  sync?(path: string): Promise<void>;
   mkdir(path: string, recursive: boolean): Promise<void>;
   /** Gives the item at `from` the name `to`, in one step. Another item that
    *  has that name is never replaced (`EEXIST`) unless `overwrite` says so; a

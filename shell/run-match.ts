@@ -25,3 +25,18 @@ export function matchPrograms<T extends FoundProgram>(typed: string, programs: r
   }
   return ranked.flatMap((each) => each.sort((a, b) => a.label.localeCompare(b.label)));
 }
+
+/** The folder `typed` names, unless a program has that name. Settings is one,
+ *  and each of its panels says that word of itself. */
+export function folderNamed<T extends { readonly type?: string; readonly name?: string }>(
+  typed: string,
+  entries: readonly T[],
+  programs: readonly FoundProgram[],
+): T | null {
+  const needle = typed.trim().toLowerCase();
+  if (programs.some(({ id, label }) => [id.toLowerCase(), label.toLowerCase()].includes(needle)))
+    return null;
+  return (
+    entries.find((each) => each.type === "folder" && each.name?.toLowerCase() === needle) ?? null
+  );
+}

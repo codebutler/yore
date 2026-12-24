@@ -14,7 +14,7 @@ import { Style } from "../sdk/gui/internal/style.ts";
 
 import { pushHandler } from "../sdk/system/keyboard.ts";
 import { onRunKey } from "./run-key.ts";
-import { matchPrograms, type FoundProgram } from "./run-match.ts";
+import { folderNamed, matchPrograms, type FoundProgram } from "./run-match.ts";
 import type * as ToolkitModule from "../sdk/gui/toolkit.ts";
 import type { Listbox, Window } from "../sdk/gui/toolkit.ts";
 import type {
@@ -150,6 +150,14 @@ function appCandidates() {
 
 function matchApps(q: string) {
   return matchPrograms(q, appCandidates()).slice(0, MAX_SUGGESTIONS);
+}
+
+/** A folder of the system by its name, as the Start menu has it. */
+function matchFolder(q: string, folders: readonly FileEntry[]): Suggestion[] {
+  const entry = folderNamed(q, folders, appCandidates());
+  if (!entry) return [];
+  const icon = glyphForEntry(entry as Parameters<typeof glyphForEntryFn>[0]);
+  return [{ kind: "path", entry, label: entry.name, icon }];
 }
 
 async function matchPath(q: string) {
@@ -459,6 +467,11 @@ async function openRun(initialValue: string): Promise<void> {
     activeListbox?.highlight(state.selectedIndex);
   }
 
+  // Read once: what is typed is matched at once, so that Enter means it.
+  let folders: readonly FileEntry[] = [];
+  ownRunOperation(async () => {
+    folders = await vfsList("/System").catch(() => []);
+  });
   let updateToken = 0;
   async function updateSuggestions() {
     const my = ++updateToken;
@@ -474,7 +487,7 @@ async function openRun(initialValue: string): Promise<void> {
       // by name and drop the URL payload.
       next = [];
     } else if (!/^https?:\/\//i.test(q)) {
-      next = matchApps(q);
+      next = [...matchFolder(q, folders), ...matchApps(q)].slice(0, MAX_SUGGESTIONS);
     }
     // Late results from a previous keystroke are discarded so the user
     // never sees stale suggestions flicker in.

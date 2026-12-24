@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { manifest } from "./platforms/linux-programs/chooser/manifest.ts";
-import { matchPrograms } from "./run-match.ts";
+import { folderNamed, matchPrograms } from "./run-match.ts";
 
 const programs = [
   { id: "page", label: "Page", keywords: ["text", "wireless"] },
@@ -33,4 +33,12 @@ test("what the Chooser is for finds it", () => {
   for (const typed of ["Bluetooth", "blue", "Wi-Fi", "wifi", "headph", "Keyboard", "mouse"])
     expect(found(typed)).toEqual(["chooser"]);
   expect(found("network")).toEqual(["settings-network", "chooser"]);
+});
+
+test("a folder of the system is found by its whole name, unless a program has it", () => {
+  const settings = { type: "folder", name: "Settings" };
+  const entries = [{ type: "file", name: "Text" }, { type: "folder", name: "Page" }, settings];
+  expect(folderNamed(" settings", entries, programs)).toBe(settings);
+  for (const typed of ["setting", "text", "page", ""])
+    expect(folderNamed(typed, entries, programs)).toBeNull();
 });

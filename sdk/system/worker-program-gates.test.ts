@@ -23,7 +23,6 @@ const { makeProgram } = await import("./program/internal/program.ts");
 const { setSharingWorkerTransport } = await import("./sharing/internal/transport.ts");
 const { setPackagesWorkerTransport } = await import("./packages/internal/transport.ts");
 const { setSyncWorkerTransport } = await import("./sync/internal/transport.ts");
-const { bindFileSystem } = await import("./files/internal/files-binding.ts");
 const sharing = await import("./sharing.ts");
 const { bindFileSystem } = await import("./files/internal/files-binding.ts");
 const packages = await import("./packages.ts");

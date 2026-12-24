@@ -6,6 +6,7 @@
 // This database is new and owned by the tree storage alone. It never opens,
 // reads or upgrades the old `yore-vfs` store.
 
+import { homeDatabaseError } from "../home-database.ts";
 import {
   META_KEY_PATHS,
   metaKey,
@@ -60,7 +61,7 @@ function openDatabase(name: string): Promise<IDBDatabase> {
       resolve(open.result);
     };
     open.onerror = () => {
-      reject(open.error ?? new Error("IndexedDB open failed"));
+      reject(homeDatabaseError(open.error));
     };
     open.onblocked = () => {
       reject(new Error(`The ${name} database is held open elsewhere`));

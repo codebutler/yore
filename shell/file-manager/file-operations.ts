@@ -120,13 +120,13 @@ export async function confirmEmptyTrash(parent: DialogParent = null): Promise<vo
   // stays too: `remove` takes the item with this id, or none.
   await reportFileOperation("Couldn’t empty Trash", async () => {
     const inTrash = async () =>
-      new Map((await listForView(trash)).map((entry) => [entry.path, entry]));
+      new Map((await listForView(trash)).map((entry) => [String(entry.path), entry]));
     /** Where the item is among `entries`, by another name too. */
     const itIn = (entries: ReadonlyMap<string, FileEntry>, item: FileEntry) => {
       // (A link has the id of what it leads to, and one of its own.)
       const isIt = (now: FileEntry | undefined) =>
         now?.id === item.id && now?.linkId === item.linkId;
-      const there = entries.get(item.path);
+      const there = entries.get(String(item.path));
       return isIt(there) ? there : [...entries.values()].find(isIt);
     };
     const before = await inTrash();
@@ -136,16 +136,16 @@ export async function confirmEmptyTrash(parent: DialogParent = null): Promise<vo
       if (!now || now.isLate) continue;
       const id = now.linkTarget ? now.linkId : now.id;
       if (typeof id !== "string") continue;
-      await files.remove(now.path, { id }).catch((error: unknown) => {
+      await files.remove(String(now.path), { id }).catch((error: unknown) => {
         console.warn("[trash] could not delete", now.path, error);
       });
     }
     const after = await inTrash();
     // Of a late one, then or now, nobody can say that it is another.
-    const stayed = items.filter(
-      (item) =>
-        itIn(after, item) ?? (item.isLate ? after.get(item.path) : after.get(item.path)?.isLate),
-    );
+    const stayed = items.filter((item) => {
+      const there = after.get(String(item.path));
+      return itIn(after, item) ?? (item.isLate ? there : there?.isLate);
+    });
     if (stayed.length)
       notify(`Couldn’t delete ${named(stayed.map((item) => String(item.name)))} from the Trash.`);
   });

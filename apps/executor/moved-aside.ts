@@ -9,7 +9,8 @@
 //
 // A file of the user's may be called like that. Only a file with a note is moved,
 // and only while it is the same file; a rename that is not followed by a new file
-// under the old name was a program's own, and its note goes.
+// under the old name was a program's own, and its note goes. When nothing at all
+// follows it, the Mac was ended there, and the file gets its name back.
 
 /** What the engine calls a file while it makes its new form, in the same folder. */
 const ENGINE_NAME = /^[0-9a-f]{4}(-[0-9a-f]{4}){3}$/;
@@ -115,7 +116,7 @@ export class MovedAside {
 
   /** Puts back what this Mac left aside in `dir`. */
   async putBack(files: AsideFiles, dir: string): Promise<PutBack[]> {
-    if (this.#fresh !== null) this.forget(this.#fresh);
+    this.#fresh = null;
     const here = [...this.#own].filter(([at]) => at.startsWith(dir === "/" ? "/" : `${dir}/`));
     return this.#putBack(files, here);
   }
@@ -142,7 +143,7 @@ export class MovedAside {
         this.#own.delete(at);
         this.#save(at);
       } catch (error) {
-        console.warn("[executor] still under the engine's name:", at, was, error); // the next start tries
+        console.warn("[executor] still under the engine's name:", at, was, error); // the next page tries
       }
     }
     return done;

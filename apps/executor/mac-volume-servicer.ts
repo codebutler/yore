@@ -162,6 +162,19 @@ export function createMacVolumeServicer(
   const enoent = (p: string): never => {
     throw new VfsError("ENOENT", p);
   };
+  /** The change in service, if any: there is one request at a time. */
+  let changing: Promise<unknown> = Promise.resolve();
+  function change<T>(
+    p: string,
+    run: (files: Live["backing"], rel: string, m: Live) => Promise<T>,
+  ): Promise<T> {
+    const m = findMount(p);
+    if (!m) return enoent(p);
+    if (m.readOnly) throw new VfsError("EROFS", p);
+    const done = run(m.backing, relOf(p, m), m);
+    changing = done.catch(() => {}); // its caller hears of it
+    return done;
+  }
   const router = {
     stat: (p: string) => {
       const m = findMount(p);
@@ -175,37 +188,16 @@ export function createMacVolumeServicer(
       const m = findMount(p);
       return m ? m.backing.read(relOf(p, m), off, len) : enoent(p);
     },
-    write: (p: string, off: number, bytes: Uint8Array) => {
-      const m = findMount(p);
-      if (!m) return enoent(p);
-      if (m.readOnly) throw new VfsError("EROFS", p);
-      return m.backing.write(relOf(p, m), off, bytes);
-    },
-    truncate: (p: string, size: number) => {
-      const m = findMount(p);
-      if (!m) return enoent(p);
-      if (m.readOnly) throw new VfsError("EROFS", p);
-      return m.backing.truncate(relOf(p, m), size);
-    },
-    mkdir: (p: string) => {
-      const m = findMount(p);
-      if (!m) return enoent(p);
-      if (m.readOnly) throw new VfsError("EROFS", p);
-      return m.backing.mkdir(relOf(p, m));
-    },
-    remove: (p: string) => {
-      const m = findMount(p);
-      if (!m) return enoent(p);
-      if (m.readOnly) throw new VfsError("EROFS", p);
-      return m.backing.remove(relOf(p, m));
-    },
-    move: (src: string, dst: string) => {
-      const m = findMount(src);
-      if (!m) return enoent(src);
-      if (m.readOnly) throw new VfsError("EROFS", src);
-      if (findMount(dst) !== m) throw new VfsError("EXDEV", dst); // cross-mount move
-      return m.backing.move(relOf(src, m), relOf(dst, m));
-    },
+    write: (p: string, off: number, bytes: Uint8Array) =>
+      change(p, (files, rel) => files.write(rel, off, bytes)),
+    truncate: (p: string, size: number) => change(p, (files, rel) => files.truncate(rel, size)),
+    mkdir: (p: string) => change(p, (files, rel) => files.mkdir(rel)),
+    remove: (p: string) => change(p, (files, rel) => files.remove(rel)),
+    move: (src: string, dst: string) =>
+      change(src, (files, rel, m) => {
+        if (findMount(dst) !== m) throw new VfsError("EXDEV", dst); // cross-mount move
+        return files.move(rel, relOf(dst, m));
+      }),
   };
   const servicer = createServicer(sab, router, { byteOffset, byteLength });
 
@@ -250,6 +242,9 @@ export function createMacVolumeServicer(
       } catch {
         /* a non-shared buffer (some test paths) can't be notified — fine */
       }
+      // A Mac that is ended doesn't wait for its answer, but the change goes on.
+      // What only reads is not waited for: a neighbor may be gone.
+      await changing;
       for (const m of all) await m.backing.settle(); // each may ask something
     },
   };

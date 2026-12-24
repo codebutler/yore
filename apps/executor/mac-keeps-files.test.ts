@@ -15,12 +15,14 @@ import {
 } from "../../sdk/system/files/internal/backends/tree-user-fs.ts";
 import { createVfsInstance } from "../../sdk/system/files/internal/vfs-instance.ts";
 import { encodeFInfo } from "../../sdk/system/files/mac.ts";
+import { encodeRequest, OP, viewsOf } from "../../sdk/system/kernel/futex.ts";
 import {
   macVolumeBacking,
   type MacStorage,
   type MacVfsApi,
   type MacVolumeBacking,
 } from "./mac-volume-backing.ts";
+import { createMacVolumeServicer } from "./mac-volume-servicer.ts";
 import { MovedAside, type NoteStore, type PutBack } from "./moved-aside.ts";
 
 const DISK = "/Home/Mac";
@@ -264,6 +266,58 @@ test("a file whose new form can't even be made has its name again", async () => 
     expect(await names(DISK)).toEqual(["Letter"]);
     await isWhole(`${DISK}/Letter`);
   } finally {
+    await vfs.dispose();
+  }
+});
+
+test("a file has its name again when the Mac is ended right after the engine moved it", async () => {
+  const { vfs, mac, notes, back, names, isWhole } = await macWithLetter();
+  try {
+    await mac.move("Letter", ENGINE_NAME);
+    await mac.settle();
+    expect(await names(DISK)).toEqual(["Letter"]);
+    await isWhole(`${DISK}/Letter`);
+    expect(back).toEqual([{ name: "Letter", now: "Letter" }]);
+    expect(notes.text).toBeNull();
+  } finally {
+    await vfs.dispose();
+  }
+});
+
+test("a Mac that is ended while a file is moved waits for the move", async () => {
+  const { vfs, files, storage, notes, names, isWhole } = await macWithLetter();
+  const reached = Promise.withResolvers<void>();
+  const held = Promise.withResolvers<void>();
+  const slow: MacVfsApi = {
+    ...files,
+    move: async (...args) => {
+      reached.resolve();
+      await held.promise;
+      return files.move(...args);
+    },
+  };
+  const servicer = createMacVolumeServicer(
+    {},
+    { mounts: [{ prefix: "/mac", rootDir: DISK, files: slow }], autoDrain: false, storage },
+  );
+  try {
+    const to = bytes(`/mac/${ENGINE_NAME}`);
+    encodeRequest(viewsOf(servicer.sab), OP.MOVE, {
+      path: "/mac/Letter",
+      argLen: to.length,
+      data: to,
+    });
+    const served = servicer.serviceOnce();
+    await reached.promise;
+    const stopped = servicer.stop();
+    held.resolve();
+    await Promise.all([served, stopped]);
+
+    expect(await names(DISK)).toEqual(["Letter"]);
+    await isWhole(`${DISK}/Letter`);
+    expect(notes.text).toBeNull();
+  } finally {
+    held.resolve();
     await vfs.dispose();
   }
 });

@@ -1314,6 +1314,14 @@ user's own key is up, however late the method says so. Every time a program is
 told is on one clock (`CLOCK_MONOTONIC`): SDL reckons from them how long a key
 was held.
 
+It has the keyboard only while a text field is turned on, and lets go in its own
+time (17 to 370 ms were seen) after the field is off or the keyboard elsewhere.
+What it is handed until then it never reads: Ctrl's release after Ctrl+Shift+P
+was lost so, and the next letter was a command. So once its hold ends, whichever
+way, the program with the keyboard gets those keys in their order, is told that
+what is up is up, and hears the modifiers as they are (`server/unread.rs`). Of an
+input method that crashed, the letters it had taken before are lost.
+
 A held key stops at its release, when another window or a layer gets the
 keyboard, and when the screen locks.
 
@@ -1960,7 +1968,9 @@ Debug: the desktop's log is `~/.local/state/yore/desktop.log`.
 resize had a picture that did not fit its window, `YORE_SKIA_OUTPUT_DAMAGE_VERIFY=1` checks each
 partial frame, in the desktop or in the app it is given to, `YORE_SKIA_OUTPUT_DAMAGE=0` draws every frame whole.
 `YORE_TURN_DEBUG=1` says of each turn of the loop over 50 ms what it was spent
-on, `YORE_INPUT_DEBUG=1` which keys were 20 ms late, and where.
+on, `YORE_INPUT_DEBUG=1` which keys were 20 ms late, and where. `YORE_KEYS_DEBUG=1`
+says of every key where it went and with which modifiers. That is all that is
+typed, passwords too: only for a computer that is being tried.
 
 `scripts/native/linux/check-keys.py`, run as root on a machine with the desktop,
 types in programs on a keyboard of its own while the computer is busy
@@ -1997,6 +2007,9 @@ they saved with what was typed.
   placed by the desktop, not relative to one another. Where a program draws its own frame, as
   Wine's do unless told otherwise, it takes the pointer to be where it is on the
   desktop, and a click lands beside the pointer.
+- An input method does not compose in a field of a popup, such as the Command
+  Palette's: SDL turns it on only for the window with the keyboard. Letters and
+  accents arrive.
 - Cam cannot take the background away: nothing here tells a person from it. It
   has no choice between two cameras.
 - Machines: systems whose images only v86 reads: Arch Hurd, Arch Linux, BSD/OS,

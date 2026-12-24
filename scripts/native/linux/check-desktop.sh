@@ -1,7 +1,8 @@
 #!/bin/bash
 # The Linux desktop, built, packaged and run with no screen, in a container:
 #   check-desktop.sh [<folder for the pictures and logs>]
-# scripts/e2e/linux-web.ts holds web pages to their rules, and
+# scripts/e2e/linux-web.ts holds web pages to their rules, linux-share.ts there
+# the file server to what it may take of the computer, and
 # scripts/e2e/linux-desktop.ts says what else is held.
 set -euo pipefail
 here="$(cd "$(dirname "$0")/../../.." && pwd)"
@@ -26,4 +27,5 @@ docker run --rm -v yore-linux-build:/b:ro -v "$here":/src:ro -v "$out":/out -w /
   yore-linux-build:latest bash -euo pipefail -c '
   cp -a /b/stage/. /
   useradd -m yore
+  su yore -c "cd /src && timeout 300 /b/bun/bun scripts/e2e/linux-share.ts" | tee /out/share.log
   su yore -c "cd /src && /b/bun/bun scripts/e2e/linux-desktop.ts --out /out"'

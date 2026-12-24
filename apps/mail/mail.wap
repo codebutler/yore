@@ -1739,6 +1739,7 @@ resources:
       - Incoming mail is opened and filed automatically while Mail is running. Closing the window keeps Mail in the tray, where its icon shows when unread mail is waiting.
       - Click the sender to save them to the Address Book, or to open their card.
       - **View Signature** shows the signature a letter carries and checks it.
+      - If you sync Mail's folder in Settings ▸ Sync, every computer that has the folder can read all the letters in it, also the ones that apps send each other.
 
       ## Composing
 

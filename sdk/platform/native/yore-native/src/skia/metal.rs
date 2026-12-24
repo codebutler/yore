@@ -50,7 +50,7 @@ use super::bridge::{
     yore_skia_surface_put, yore_skia_surface_unref,
 };
 use super::gpu_time::{GpuAttribution, GpuFrameTiming, GpuSpanLog, SkiaSpan};
-use super::input_queue::{self, Event, MOST_EVENTS};
+use super::input_queue::{Event, InputQueue};
 use super::sdl::*;
 
 /// Whether a host draws into the persistent output texture (`MetalHost::output_mode`)
@@ -1022,9 +1022,7 @@ pub(crate) struct MetalApp {
     gpu: RefCell<GpuState>,
     /// Owned `GrDirectContext*` created by `yore_skia_mtl_context_create`.
     context: Cell<*mut c_void>,
-    events: RefCell<VecDeque<Event>>,
-    /// Whether events were dropped, which is said once.
-    overflowed: Cell<bool>,
+    events: RefCell<InputQueue>,
     /// Each open gamepad, and whether it announces its changes (`pad_wake.rs`).
     gamepads: RefCell<HashMap<SDL_JoystickID, (*mut SDL_Gamepad, bool)>>,
     cursors: RefCell<CursorState>,
@@ -1130,10 +1128,7 @@ impl MetalApp {
     /// loop's idle wait (`native_loop.rs`) counts them as input JavaScript has
     /// not read. Never fails: whoever sends too much must not end the app.
     fn push_event(&self, event: Event) {
-        let lost = input_queue::push(&mut self.events.borrow_mut(), event);
-        if lost && !self.overflowed.replace(true) {
-            eprintln!("[input] {MOST_EVENTS} events wait to be read: some are dropped");
-        }
+        self.events.borrow_mut().push(event);
         super::native_loop::note_input();
     }
 
@@ -2542,8 +2537,7 @@ fn make_app(
         spans,
         gpu: RefCell::new(GpuState::default()),
         context: Cell::new(raw_ctx),
-        events: RefCell::new(VecDeque::new()),
-        overflowed: Cell::new(false),
+        events: RefCell::new(InputQueue::default()),
         gamepads: RefCell::new(HashMap::new()),
         cursors: RefCell::new(CursorState::default()),
         windows: RefCell::new(HashMap::new()),

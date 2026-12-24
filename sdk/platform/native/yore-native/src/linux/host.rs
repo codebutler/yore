@@ -14,7 +14,7 @@
 //! can repaint only what changed (buffer age 1, `docs/skia-output-damage.md`).
 
 use std::cell::{Cell, RefCell};
-use std::collections::{HashMap, VecDeque};
+use std::collections::HashMap;
 use std::ffi::{CStr, CString, c_char, c_int, c_void};
 use std::mem::size_of;
 use std::os::fd::RawFd;
@@ -28,7 +28,7 @@ use crate::input::{
 };
 use crate::skia::bridge::*;
 pub(super) use crate::skia::input_queue::Event;
-use crate::skia::input_queue::{self, MOST_EVENTS};
+use crate::skia::input_queue::{InputQueue, MOST_EVENTS};
 use crate::skia::sdl::*;
 
 use super::accessibility::{Reader, Signal};
@@ -150,9 +150,7 @@ struct LinuxApp {
     gl: Cell<SDL_GLContext>,
     context: Cell<*mut c_void>,
     event_clock_offset: f64,
-    events: RefCell<VecDeque<Event>>,
-    /// That events were dropped has been said.
-    overflowed: Cell<bool>,
+    events: RefCell<InputQueue>,
     /// The files SDL names of the drop it is telling of.
     named: RefCell<Vec<Event>>,
     /// Drops whose files are not known yet, in the order they were made.
@@ -251,10 +249,7 @@ struct FrameCtx {
 impl LinuxApp {
     /// Never fails: whoever sends too much must not end the desktop.
     fn push_event(&self, event: Event) {
-        let lost = input_queue::push(&mut self.events.borrow_mut(), event);
-        if lost && !self.overflowed.replace(true) {
-            eprintln!("[input] {MOST_EVENTS} events wait to be read: some are dropped");
-        }
+        self.events.borrow_mut().push(event);
     }
 
     fn display_geometry(&self) -> Option<(display::Geometry, u32)> {
@@ -1151,8 +1146,7 @@ fn make_app(fail_stage: c_int, system_requests: bool) -> Result<Rc<LinuxApp>, St
         gl: Cell::new(ptr::null_mut()),
         context: Cell::new(ptr::null_mut()),
         event_clock_offset: now_ms() - unsafe { SDL_GetTicksNS() } as f64 / 1e6,
-        events: RefCell::new(VecDeque::new()),
-        overflowed: Cell::new(false),
+        events: RefCell::new(InputQueue::default()),
         named: RefCell::default(),
         drops: RefCell::default(),
         dropped: Cell::default(),

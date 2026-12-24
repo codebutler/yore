@@ -1994,7 +1994,8 @@ A snapshot test compares a picture with one the project keeps:
 - **The panel's ⋯ menu** has **Run tests on save**: then every Save Now
   (`Ctrl/⌘-S`) runs the tests quietly — the panels stay where they are, and
   Output gets the results after a separator line. Wrench remembers the
-  choice for each project. **Show Details** hides or shows the detail pane.
+  choice for each project; tests that may not start yet are left out, and
+  Output says so. **Show Details** hides or shows the detail pane.
 - **Output** logs each run: a line per result and a summary. A run clears
   Output first, unless a program is running, when a separator marks where
   the tests begin.

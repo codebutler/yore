@@ -1519,6 +1519,10 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     options.covers?.(on);
   }
 
+  /** The monitor `at` is on; `display` is all of them. */
+  const wholeScreen = (at: WaylandRect): WaylandRect =>
+    screens().length > 1 ? screenOf(at) : { left: 0, top: 0, ...options.display() };
+
   function fullscreen(top: Toplevel, on: boolean) {
     if (!top.win || !top.surface || on === (top.fullscreen !== null)) return;
     if (on) {
@@ -1533,11 +1537,7 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
       host.setCoversScreen(top.win, true);
       top.win.setClientDecorated(true);
       top.surface.setDragBlocked(true);
-      // The monitor it is on; `display` is all of them.
-      const area =
-        screens().length > 1
-          ? screenOf(top.fullscreen.frame)
-          : { left: 0, top: 0, ...options.display() };
+      const area = wholeScreen(top.fullscreen.frame);
       const { left, top: y, width, height } = area;
       top.win.setFrame({ left, top: y, width, height });
       tellSize(top, false, area);
@@ -1578,6 +1578,18 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     };
     popup.view.place(popup.rect);
     placePopups(popup.id);
+  }
+  /** The part of the desktop a popup opened from `parent` at `at` may use, on
+   *  the screen it is opened on. The taskbar lies over what a window opens, so
+   *  that stays beside it; a menu of a panel that lies over the taskbar, or of
+   *  a window that covers it, may go anywhere. */
+  function popupRoom(parent: number, at: WaylandRect): WaylandRect {
+    let from = parent;
+    // A chain that does not end is refused where it is shown.
+    for (let steps = popups.size; steps > 0; steps--) from = popups.get(from)?.parent ?? from;
+    const panel = layers.get(parent);
+    const isOver = toplevels.get(from)?.fullscreen || (panel && panel.z + 1 >= Z_LAYERS.taskbar);
+    return isOver ? wholeScreen(at) : options.free(at);
   }
   function placePopups(parent: number) {
     for (const popup of popups.values()) if (popup.parent === parent) place(popup);
@@ -1705,13 +1717,15 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
         return;
       }
       case "place-popup": {
-        const parent = rectOf(event.parent);
-        const area = options.display();
+        const { left, top } = rectOf(event.parent) ?? { left: 0, top: 0 };
+        const { width, height } = event;
+        const at = { left: left + event.x, top: top + event.y, width, height };
+        const room = popupRoom(event.parent, at);
         server.placePopup(event.id, {
-          x: Math.round(-(parent?.left ?? 0)),
-          y: Math.round(-(parent?.top ?? 0)),
-          width: area.width,
-          height: area.height,
+          x: Math.round(room.left - left),
+          y: Math.round(room.top - top),
+          width: Math.floor(room.width),
+          height: Math.floor(room.height),
         });
         return;
       }

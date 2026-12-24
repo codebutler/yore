@@ -63,6 +63,7 @@ async function desktop(focused: number) {
     {
       notices: createNoticeLog(),
       restart: () => {},
+      popupRoom: () => ({ width: 1440, height: 871.5 }),
       visits: {
         claim: (secret) => secret === "said on the line",
         trusts: (_bus, sender) => Promise.resolve(sender === ":1.5"),
@@ -175,4 +176,9 @@ test("a program keeps visitors from its secret until it says so, or is gone", as
   await it.call("KeepPrivate", 7, true, false);
   it.gone(":1.7");
   expect(it.kept).toEqual(["kept", "let go", "kept", "let go"]);
+});
+
+test("a program is told how large a menu may be, in whole points", async () => {
+  const it = await desktop(7);
+  expect(await it.call("PopupRoom", 8)).toEqual([1440, 871]);
 });

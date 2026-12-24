@@ -1,6 +1,7 @@
 // Pure floating-layer positioning tests — no DOM, safe under bun test.
 import { test, expect } from "bun:test";
 import {
+  besideTaskbar,
   clampMenuMaxWidth,
   computePlacement,
   fitFloating,
@@ -11,6 +12,7 @@ import {
 } from "./floating-layer.ts";
 
 const VP = { width: 1000, height: 800 };
+const VP_LARGE = { width: 4000, height: 1440 };
 // A small anchor near the middle-top.
 const mid: Bounds = { left: 400, top: 100, right: 480, bottom: 124 };
 
@@ -173,4 +175,67 @@ test("narrow or touch viewports opt into in-place drill-down and clamp menu widt
   expect(usesDrillDownSubmenu(500, false)).toBe(false);
   expect(clampMenuMaxWidth(390)).toBe(374);
   expect(clampMenuMaxWidth(100)).toBe(120);
+});
+
+test("a layer is no larger than the host has room for, wherever it opens", () => {
+  const area = { width: 4000, height: 1440, most: { width: 1440, height: 872 } };
+  const at = { left: 2200, right: 2200, top: 1300, bottom: 1300 };
+  // One that fits opens as if nothing were said.
+  expect(fitFloating(at, 200, 300, "bottom-start", area)).toEqual(
+    fitFloating(at, 200, 300, "bottom-start", VP_LARGE),
+  );
+  const long = fitFloating(at, 200, 2000, "bottom-start", area);
+  expect(long).toMatchObject({ left: 2200, maxHeight: 856, side: "above" });
+  expect(long.top + 856).toBe(1300);
+  expect(fitFloating(at, 200, 2000, "right-start", area).maxHeight).toBe(856);
+  expect(fitFloating(at, 200, 2000, "center", area).maxHeight).toBe(856);
+});
+
+// ── Beside the taskbar ──
+
+const SCREEN = { left: 0, top: 0, width: 1440, height: 900 };
+const point = (left: number, top: number) => ({ left, top, width: 0, height: 0 });
+
+test("a floating layer keeps clear of the taskbar, whichever edge it is on", () => {
+  for (const work of [
+    { left: 0, top: 0, width: 1440, height: 872 },
+    { left: 0, top: 28, width: 1440, height: 872 },
+    { left: 60, top: 0, width: 1380, height: 900 },
+    { left: 0, top: 0, width: 1380, height: 900 },
+  ])
+    expect(besideTaskbar(SCREEN, work, point(700, 400))).toEqual(work);
+});
+
+test("what opens from the taskbar itself may lie over it", () => {
+  const work = { left: 0, top: 0, width: 1440, height: 872 };
+  // Its buttons, and a right-click on it.
+  const button = { left: 4, top: 874, width: 60, height: 24 };
+  expect(besideTaskbar(SCREEN, work, button)).toEqual(SCREEN);
+  expect(besideTaskbar(SCREEN, work, point(700, 872))).toEqual(SCREEN);
+  // A window's own button that reaches under it is not one of them.
+  const reaching = { left: 300, top: 860, width: 60, height: 24 };
+  expect(besideTaskbar(SCREEN, work, reaching)).toEqual(work);
+  expect(besideTaskbar(SCREEN, work, point(700, 871))).toEqual(work);
+});
+
+test("a screen of its own keeps its whole area, and no taskbar takes nothing", () => {
+  const second = { left: 1440, top: 0, width: 1920, height: 1080 };
+  expect(besideTaskbar(second, second, point(2000, 1070))).toEqual(second);
+  expect(besideTaskbar(SCREEN, null, point(700, 400))).toEqual(SCREEN);
+  // A work area nobody measured yet.
+  const none = { left: 0, top: 0, width: 0, height: 0 };
+  expect(besideTaskbar(SCREEN, none, point(700, 400))).toEqual(SCREEN);
+});
+
+test("a menu low in a window ends above the taskbar, and scrolls when it is longer", () => {
+  const work = { left: 0, top: 0, width: 1440, height: 872 };
+  const at = { left: 600, right: 600, top: 860, bottom: 860 };
+  const area = besideTaskbar(SCREEN, work, point(600, 860));
+  const short = fitFloating(at, 160, 300, "bottom-start", area);
+  expect(short.maxHeight).toBeNull();
+  expect(short.top + 300).toBeLessThanOrEqual(872);
+  const long = fitFloating(at, 160, 2000, "bottom-start", area);
+  expect(long.maxHeight).not.toBeNull();
+  expect(long.top).toBeGreaterThanOrEqual(0);
+  expect(long.top + (long.maxHeight ?? 2000)).toBeLessThanOrEqual(872);
 });

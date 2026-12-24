@@ -33,6 +33,7 @@ use super::accessibility::{Reader, Signal};
 use super::display;
 use super::dropped::{Answer, Dropped};
 use super::gl::{self, Output};
+use super::late;
 use super::wake::{FdWake, Wake};
 
 const TAG_LINUX_APP: u32 = 1;
@@ -734,6 +735,11 @@ impl LinuxApp {
                 out.values[14] = f64::from(u32::from(yore_input_sdl_key_location(k.scancode)));
                 out.values[9] = f64::from(u8::from(k.repeat));
                 out.text = copy_text(unsafe { SDL_GetKeyName(k.key) });
+                late::way(|| {
+                    let went = if k.down { "down" } else { "up" };
+                    let (window, held) = (k.window_id, out.values[8]);
+                    format!("window {window} hears {} {went} with {held}", k.raw)
+                });
             }
             SDL_EVENT_TEXT_INPUT => {
                 out.values[0] = 8.0;

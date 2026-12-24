@@ -24,6 +24,7 @@ import {
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { bunSqliteFileHost } from "../../sdk/system/files/internal/backends/bun-sqlite-host.ts";
+import { pageLines, RICH_TEXT_TREE_HEADER } from "../../sdk/platform/page-text.ts";
 import { programDigest } from "../../sdk/system/scripting/internal/script-run.ts";
 import { openSharedYoreStore } from "../../shell/platforms/macos-app/shared-store.ts";
 import { createNativeStorage } from "../native/storage.ts";
@@ -278,7 +279,13 @@ const EXCHANGE = `
   }
   console.log(turns + " exchanges");`;
 
-const type = (words: string) => spawnSync("wtype", ["-d", "20", words], { env });
+/** What a document says: of Page's own form, the words in it. */
+function words(document: string): string {
+  const saved = readFileSync(document, "utf8");
+  return saved.startsWith(RICH_TEXT_TREE_HEADER) ? pageLines(saved, 100).join(" ") : saved;
+}
+
+const type = (text: string) => spawnSync("wtype", ["-d", "20", text], { env });
 
 /** Types into a document while its folder and a link beside it, which leads to
  *  another folder with a file of its name, change names all the time. */
@@ -300,7 +307,7 @@ async function exchanged(
   const child = start(app, command, ...given, document);
   await sleep(9000);
   type("before ");
-  await until(`${app} to save`, () => readFileSync(document, "utf8").includes("before"), 20);
+  await until(`${app} to save`, () => words(document).includes("before"), 20);
   const between = [`A=${folder}`, `B=${link}`, "SECONDS=25"];
   const exchange = start(`${app}-exchange`, "env", ...between, process.execPath, "-e", EXCHANGE);
   for (let word = 1; alive(exchange); word++) {
@@ -312,7 +319,7 @@ async function exchanged(
   await sleep(4000);
   keep(`6-${app}`);
   const kept = readFileSync(join(elsewhere, name), "utf8");
-  const saved = readFileSync(document, "utf8");
+  const saved = words(document);
   hold(
     `${app}: nothing is saved where a link in its folder's place leads`,
     exchange.exitCode === 0 && kept === "KEEP" && readdirSync(elsewhere).length === 1,
@@ -320,7 +327,7 @@ async function exchanged(
   );
   hold(
     `${app}: the document has what was typed`,
-    alive(child) && /before w1 .*after/.test(saved.replaceAll("&nbsp;", " ")),
+    alive(child) && /before w1 .*after/.test(saved),
     JSON.stringify(saved),
   );
   await stop(app, "SIGKILL");

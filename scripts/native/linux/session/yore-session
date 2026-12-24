@@ -17,6 +17,14 @@ if [ -z "$DBUS_SESSION_BUS_ADDRESS" ] && command -v dbus-run-session >/dev/null;
   exec dbus-run-session -- "$0" "$@"
 fi
 
+# A computer under test keeps to a relay of its own (sdk/system/yorenet/internal/
+# relays.ts). It is set for the user's services (~/.config/environment.d), and
+# each program joins YoreNet for itself.
+if [ -z "$YORE_NET_TEST_RELAY" ] && [ -S "$XDG_RUNTIME_DIR/systemd/private" ]; then
+  relay=$(systemctl --user show-environment 2>/dev/null | sed -n 's/^YORE_NET_TEST_RELAY=//p')
+  [ -z "$relay" ] || export YORE_NET_TEST_RELAY="$relay"
+fi
+
 # Where Flatpak's programs are (their Start menu entries, icons and types). Its
 # own script says so to login shells, and a login manager starts none.
 [ ! -r /etc/profile.d/flatpak.sh ] || . /etc/profile.d/flatpak.sh

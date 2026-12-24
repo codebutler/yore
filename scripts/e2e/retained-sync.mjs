@@ -58,6 +58,11 @@ try {
   await win.getByText("This is not an invite link.", { exact: true }).waitFor();
 
   await win.getByRole("button", { name: "Leave", exact: true }).click();
+  await page
+    .locator('.yore-window[app="dialog"]:visible')
+    .last()
+    .getByRole("button", { name: "Leave", exact: true })
+    .click();
   await win.getByText("No synced folders", { exact: true }).waitFor();
   await win.getByText("Left the folder.", { exact: true }).waitFor();
 

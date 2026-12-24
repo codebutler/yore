@@ -7,6 +7,7 @@ import {
   DESKTOP_BUS,
   DESKTOP_PATH,
   senderPid,
+  type PopupRoom,
 } from "../../../sdk/platform/native/linux/desktop-bus.ts";
 import { isYoreNet } from "../../../sdk/platform/native/linux/yorenet-bus.ts";
 import {
@@ -88,6 +89,8 @@ export interface DesktopVisits {
 export interface DesktopParts {
   readonly notices: NoticeLog;
   readonly visits: DesktopVisits;
+  /** The largest a menu may be on any monitor (desktop-bus.ts). */
+  popupRoom(): PopupRoom;
   /** Starts the desktop again, once the user's programs have closed. */
   restart(): void;
   /** Keeps what shows now from whoever looks from another computer. `cancel`
@@ -130,6 +133,7 @@ export async function serveDesktop(
         EdgeCovered: "uss",
         NoticesChanged: "",
         PrivateCancelled: "s",
+        RoomChanged: "",
         ScreenHoldersChanged: "",
       },
       methods: {
@@ -287,6 +291,14 @@ export async function serveDesktop(
             const since = focus.tokens.take(text(token));
             if (since !== null) focus.raise(await senderPid(bus, sender), since);
             return undefined;
+          },
+        },
+        PopupRoom: {
+          in: "",
+          out: "ii",
+          call: () => {
+            const { width, height } = parts.popupRoom();
+            return [Math.floor(width), Math.floor(height)];
           },
         },
         ScreenHolders: {

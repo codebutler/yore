@@ -344,6 +344,7 @@ test("a home that is the user's own is added to once, and nothing in it replaced
     createRealFileSystem({
       ops: { ...bunRealFileOperations(), homeDirectory: () => home },
       appDataRoot: join(home, ".data"),
+      closed: { yore: [] },
       folders: {
         games: join(home, "Games"),
         shared: join(home, "Public"),

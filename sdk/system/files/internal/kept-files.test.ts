@@ -1,8 +1,19 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { mkdir, mkdtemp, readFile, realpath, rm, stat, symlink, writeFile } from "node:fs/promises";
+import {
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  realpath,
+  rm,
+  stat,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { bindFilePanelHost } from "../../../platform/file-panels.ts";
+import { createXdgTrash } from "../../../platform/native/linux/trash.ts";
 import { bunRealFileOperations } from "../../../platform/native/real-files.ts";
 import type { FileSystemHost } from "./files-binding.ts";
 import { keptPlace } from "./kept-files.ts";
@@ -36,6 +47,7 @@ beforeEach(async () => {
       homeDirectory: () => home,
     },
     appDataRoot: appData,
+    closed: { yore: [] },
   });
 });
 afterEach(async () => {
@@ -54,20 +66,46 @@ async function refused(call: () => Promise<unknown>): Promise<void> {
 
 test("which places are Yore's own", () => {
   const at = "/Users/me/Library/Application Support/Yore";
-  expect(keptPlace(at, `${at}/identity.sqlite3`)).toBe("kept");
-  expect(keptPlace(at, `${at}/SETTINGS.SQLITE3-WAL`)).toBe("kept");
-  expect(keptPlace(at.toLowerCase(), `${at}/profiles/x/settings.sqlite3`)).toBe("kept");
-  expect(keptPlace(at, `${at}/Profiles`)).toBe("kept");
-  expect(keptPlace(at, at)).toBe("holds");
-  expect(keptPlace(at, "/Users/me/Library")).toBe("holds");
-  expect(keptPlace(at, "/")).toBe("holds");
-  expect(keptPlace(at, `${at}/text`)).toBeNull();
+  const kind = (place: string, appDataRoot = at) => keptPlace({ appDataRoot, yore: [] }, place);
+  expect(kind(`${at}/identity.sqlite3`)).toBe("kept");
+  expect(kind(`${at}/SETTINGS.SQLITE3-WAL`)).toBe("kept");
+  expect(kind(`${at}/profiles/x/settings.sqlite3`, at.toLowerCase())).toBe("kept");
+  expect(kind(`${at}/Profiles`)).toBe("kept");
+  expect(kind(at)).toBe("holds");
+  expect(kind("/Users/me/Library")).toBe("holds");
+  expect(kind("/")).toBe("holds");
+  expect(kind(`${at}/text`)).toBeNull();
   // An app's own database in its own folder is the app's.
-  expect(keptPlace(at, `${at}/mail/mail.sqlite3`)).toBeNull();
-  expect(keptPlace(at, `${at}2/identity.sqlite3`)).toBeNull();
-  expect(keptPlace(at, "/Users/me/identity.sqlite3")).toBeNull();
+  expect(kind(`${at}/mail/mail.sqlite3`)).toBeNull();
+  expect(kind(`${at}2/identity.sqlite3`)).toBeNull();
+  expect(kind("/Users/me/identity.sqlite3")).toBeNull();
   // An accent written as one character or as two is the same name.
-  expect(keptPlace("/Users/ren\u00e9/Yore", "/Users/rene\u0301/Yore/files.sqlite3")).toBe("kept");
+  expect(kind("/Users/rene\u0301/Yore/files.sqlite3", "/Users/ren\u00e9/Yore")).toBe("kept");
+});
+
+test("the settings and records in folders of their own are Yore's too", () => {
+  const share = "/home/me/.local/share/yore";
+  const config = "/home/me/.config/yore";
+  const run = "/run/user/1000/yore";
+  const places = {
+    appDataRoot: `${share}/apps`,
+    yore: [share, config, run],
+    open: [`${run}/neighbors`],
+  };
+  const kind = (place: string) => keptPlace(places, place);
+  expect(kind(`${config}/settings.sqlite3`)).toBe("kept");
+  expect(kind(config)).toBe("kept");
+  expect(kind(`${share}/services/storage.sqlite3`)).toBe("kept");
+  expect(kind(`${share}/apps/identity.sqlite3`)).toBe("kept");
+  expect(kind(`${share}/apps/text/draft.txt`)).toBeNull();
+  expect(kind("/home/me/.config")).toBe("holds");
+  expect(kind("/home/me/.config/other")).toBeNull();
+  // The neighbors' folders are mounted beside its sockets.
+  expect(kind(`${run}/desktop.sock`)).toBe("kept");
+  expect(kind(`${run}/neighbors/desk/Shared/a.txt`)).toBeNull();
+  // What a process has in memory and has open.
+  expect(kind("/proc/1234/mem")).toBe("kept");
+  expect(kind("/proc/cpuinfo")).toBeNull();
 });
 
 test("Yore's own files are neither read nor written, however they are named", async () => {
@@ -186,4 +224,140 @@ test("a move still replaces what the user said it may", async () => {
   await writeFile(other, "other");
   await fs.move(mine, other, { overwrite: true });
   expect(await readFile(other, "utf8")).toBe("mine");
+});
+
+test("folders a host names are closed as well", async () => {
+  const config = join(home, ".config", "yore");
+  await mkdir(config, { recursive: true });
+  await writeFile(join(config, "settings.sqlite3"), "the switches");
+  fs = createRealFileSystem({
+    ops: { ...bunRealFileOperations(() => Promise.resolve(null)), homeDirectory: () => home },
+    appDataRoot: appData,
+    closed: { yore: [config] },
+  });
+  await refused(() => fs.readText(join(config, "settings.sqlite3")));
+  await refused(() => fs.writeText(join(config, "settings.sqlite3"), "mine"));
+  await refused(() => fs.move(join(home, ".config"), join(home, "Documents", "taken")));
+  await fs.writeText(join(home, ".config", "other"), "mine");
+});
+
+test("a link that leads to one of them is not made, and not copied", async () => {
+  const documents = join(home, "Documents");
+  await refused(() => fs.mkAlias(join(documents, "key"), join(appData, "identity.sqlite3")));
+  await symlink(join(appData, "identity.sqlite3"), join(documents, "there"));
+  await refused(() => fs.copy(join(documents, "there"), join(documents, "again")));
+  expect(await readdir(documents)).toEqual(["there"]);
+});
+
+test("nothing takes the place of what was judged before it is used", async () => {
+  const documents = join(home, "Documents");
+  const folder = join(documents, "folder");
+  await mkdir(folder);
+  await writeFile(join(folder, "identity.sqlite3"), "mine");
+  await symlink(appData, join(documents, "link"));
+  const real = bunRealFileOperations(() => Promise.resolve(null));
+  let armed = true;
+  let swapped: Promise<unknown> = Promise.resolve();
+  // Once the operation was judged, and before it is done, the folder it is in
+  // goes and a link to Yore's own gets its name.
+  const swap = async () => {
+    if (armed) {
+      armed = false;
+      swapped = fs
+        .move(folder, join(documents, "away"))
+        .then(() => fs.move(join(documents, "link"), folder));
+    }
+    await Bun.sleep(50);
+  };
+  fs = createRealFileSystem({
+    ops: {
+      ...real,
+      homeDirectory: () => home,
+      async read(path) {
+        await swap();
+        return real.read(path);
+      },
+      async write(path, bytes) {
+        await swap();
+        await real.write(path, bytes);
+      },
+    },
+    appDataRoot: appData,
+    closed: { yore: [] },
+  });
+  const path = join(folder, "identity.sqlite3");
+  expect(await fs.readText(path)).toBe("mine");
+  await swapped;
+  await refused(() => fs.readText(path));
+
+  // The same of a write.
+  await fs.move(folder, join(documents, "link"));
+  await fs.move(join(documents, "away"), folder);
+  armed = true;
+  await fs.writeText(path, "changed");
+  await swapped;
+  expect(await readFile(join(documents, "away", "identity.sqlite3"), "utf8")).toBe("changed");
+  expect(await readFile(join(appData, "identity.sqlite3"), "utf8")).toBe("the key");
+});
+
+test("what does not touch a place in use does not wait for it", async () => {
+  const documents = join(home, "Documents");
+  await writeFile(join(documents, "long"), "long");
+  await writeFile(join(documents, "other"), "other");
+  const real = bunRealFileOperations(() => Promise.resolve(null));
+  let end = () => {};
+  const ended = new Promise<void>((resolve) => {
+    end = resolve;
+  });
+  fs = createRealFileSystem({
+    ops: {
+      ...real,
+      homeDirectory: () => home,
+      async read(path) {
+        if (path.endsWith("/long")) await ended;
+        return real.read(path);
+      },
+    },
+    appDataRoot: appData,
+    closed: { yore: [] },
+  });
+  const long = fs.readText(join(documents, "long"));
+  await fs.move(join(documents, "other"), join(documents, "renamed"));
+  expect(await fs.readText(join(documents, "renamed"))).toBe("other");
+  end();
+  expect(await long).toBe("long");
+});
+
+test("a record in the Trash puts nothing among them", async () => {
+  const share = join(home, "Trash");
+  const files = join(share, "files");
+  await mkdir(files, { recursive: true, mode: 0o700 });
+  await mkdir(join(share, "info"), { mode: 0o700 });
+  const trash = createXdgTrash({ home: share, uid: process.getuid?.() ?? 0 });
+  fs = createRealFileSystem({
+    ops: { ...bunRealFileOperations(() => Promise.resolve(null)), homeDirectory: () => home },
+    appDataRoot: appData,
+    closed: { yore: [] },
+    folders: { trash: files },
+    trash,
+  });
+  await symlink(appData, join(home, "Documents", "link"));
+  const record = (path: string) =>
+    writeFile(join(share, "info", "a.trashinfo"), `[Trash Info]\nPath=${encodeURI(path)}\n`);
+  await writeFile(join(files, "a"), "mine");
+  for (const path of [
+    join(appData, "settings.sqlite3"),
+    join(appData, "Profiles", "wrench", "settings.sqlite3"),
+    join(home, "Documents", "link", "files.sqlite3-wal"),
+  ]) {
+    await record(path);
+    await refused(() => fs.restoreFromTrash(join(files, "a")));
+    expect(await stat(path).catch(() => null)).toBeNull();
+  }
+  // Nor was a folder made for it.
+  expect(await stat(join(appData, "Profiles", "wrench")).catch(() => null)).toBeNull();
+  const back = join(home, "Documents", "a");
+  await record(back);
+  expect(await fs.restoreFromTrash(join(files, "a"))).toBe(back);
+  expect(await readFile(back, "utf8")).toBe("mine");
 });

@@ -45,7 +45,9 @@ beforeAll(async () => {
     homeDirectory: () => home,
     watch: () => () => {},
   };
-  unbind = bindFileSystem(createRealFileSystem({ ops, appDataRoot: join(home, "data") }));
+  unbind = bindFileSystem(
+    createRealFileSystem({ ops, appDataRoot: join(home, "data"), closed: { yore: [] } }),
+  );
 });
 afterAll(async () => {
   unbind();

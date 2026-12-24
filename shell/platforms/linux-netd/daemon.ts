@@ -43,7 +43,12 @@ import {
   networkState,
   peerStats,
 } from "../../../sdk/system/yorenet.ts";
-import { linuxNamedFolders, linuxYoreFolders, neighborsFolder } from "../linux-app/folders.ts";
+import {
+  linuxClosedFolders,
+  linuxNamedFolders,
+  linuxYoreFolders,
+  neighborsFolder,
+} from "../linux-app/folders.ts";
 import { linuxNetwork } from "../linux-app/network.ts";
 import { busNotices } from "../linux-app/notices.ts";
 import { openSharedYoreStore } from "../macos-app/shared-store.ts";
@@ -163,6 +168,7 @@ export async function runYoreNetDaemon(options: {
     const real = createRealFileSystem({
       ops,
       appDataRoot: own.appData,
+      closed: linuxClosedFolders(folders),
       folders: linuxNamedFolders(folders),
     });
     push(bindSeam("bindFileSystem", () => bindFileSystem(real)));

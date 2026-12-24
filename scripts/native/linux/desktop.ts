@@ -295,6 +295,7 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
     const files = createRealFileSystem({
       ops,
       appDataRoot: root.appData,
+      closed: root.closed,
       records: stored.files,
       ...root.present?.files,
     });

@@ -60,7 +60,7 @@ const ops = {
   readAt: async (path, offset, length) => disk.readAt(await asWritten(path), offset, length),
   write: async (path, bytes) => disk.write(await asWritten(path), bytes),
 };
-const files = createRealFileSystem({ ops, appDataRoot: join(home, "data") });
+const files = createRealFileSystem({ ops, appDataRoot: join(home, "data"), closed: { yore: [] } });
 
 /** @type {Set<(change: FileChange) => unknown>} */
 const watching = new Set();

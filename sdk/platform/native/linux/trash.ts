@@ -5,14 +5,17 @@
 import { lstat, mkdir, open, readdir, readFile, realpath, rm, unlink } from "node:fs/promises";
 import { basename, dirname, join, relative } from "node:path";
 import { YoreError } from "../../../std/errors.ts";
+import type { RealMoving } from "../../real-files.ts";
 import { renameToNew } from "../real-file-move.ts";
 import { bunRenameNew } from "../real-file-rename.ts";
 
 export interface XdgTrash {
   /** Moves the item to the Trash; resolves with where it went. */
   trash(path: string): Promise<string>;
-  /** Moves a trashed item back; resolves with where it is. */
-  restore(trashed: string): Promise<string>;
+  /** Moves a trashed item back, by way of `moving`: a record is a file, and
+   *  anybody may have written where it says the item was. Resolves with where
+   *  it is. */
+  restore(trashed: string, moving: RealMoving): Promise<string>;
   /** Deletes everything in the home Trash and in the trash of each volume. */
   empty(): Promise<void>;
   /** The trashed items on other volumes. */
@@ -222,7 +225,7 @@ export function createXdgTrash(options: XdgTrashOptions): XdgTrash {
       }
     },
 
-    async restore(trashed) {
+    async restore(trashed, moving) {
       const files = dirname(trashed);
       const root = dirname(files);
       if (basename(files) !== "files") throw new Error(`${trashed} is not a trashed item`);
@@ -244,11 +247,13 @@ export function createXdgTrash(options: XdgTrashOptions): XdgTrash {
         if (from.startsWith("/") || !within(top, path) || !within(top, await landing(path)))
           throw new Error(`${info} names a place outside its volume`);
       }
-      // Before any folder is made for it.
-      if (await exists(path)) throw new YoreError(`“${path}” already exists`, "EEXIST");
-      await mkdir(dirname(path), { recursive: true });
-      // In one step: what took its place meanwhile is not replaced either.
-      await renameToNew(trashed, path, renameNew);
+      await moving(trashed, path, async (item, place) => {
+        // Before any folder is made for it.
+        if (await exists(place)) throw new YoreError(`“${path}” already exists`, "EEXIST");
+        await mkdir(dirname(place), { recursive: true });
+        // In one step: what took its place meanwhile is not replaced either.
+        await renameToNew(item, place, renameNew);
+      });
       await unlink(info);
       return path;
     },

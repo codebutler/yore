@@ -226,6 +226,7 @@ for (const { platform, name } of STANDALONE_ROOTS)
       const files = createRealFileSystem({
         ops: realFileOperations(),
         appDataRoot: join(profile, "support"),
+        closed: { yore: [] },
       });
       // Every optional binding: a seam the macOS app binds only for an app
       // that reaches it is bound here, as the `owner` column says it can be.

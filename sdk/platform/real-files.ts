@@ -78,6 +78,14 @@ export interface RealMoveOptions {
   readonly acrossVolumes?: boolean;
 }
 
+/** Runs `run`, which moves the item at `from` to `to`, on the real places of
+ *  both; rejects, and runs nothing, where that may not be. */
+export type RealMoving = (
+  from: string,
+  to: string,
+  run: (from: string, to: string) => Promise<void>,
+) => Promise<void>;
+
 /** The host's real files. Every operation rejects with a Node-style error
  *  whose `code` is the errno name (`ENOENT`, `EEXIST`, `EACCES`, …). */
 export interface RealFileOperations {

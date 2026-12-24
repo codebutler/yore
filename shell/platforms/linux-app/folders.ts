@@ -24,6 +24,21 @@ export const linuxYoreFolders = (folders: XdgFolders) => ({
   records: join(folders.data, "yore/services"),
 });
 
+/** What a program may not reach here (kept-files.ts). */
+export function linuxClosedFolders(folders: XdgFolders) {
+  const mounted = neighborsFolder(folders);
+  return {
+    yore: [
+      join(folders.data, "yore"),
+      join(folders.data, "yore-login"),
+      linuxYoreFolders(folders).settings,
+      // Its sockets.
+      ...(folders.runtime === null ? [] : [join(folders.runtime, "yore")]),
+    ],
+    open: mounted === null ? [] : [mounted],
+  };
+}
+
 /** Where the neighbors' shared folders are; null outside a session. */
 export const neighborsFolder = (folders: XdgFolders): string | null =>
   folders.runtime && join(folders.runtime, "yore/neighbors");

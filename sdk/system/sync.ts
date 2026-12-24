@@ -80,6 +80,8 @@ export interface SyncShare {
   readonly localRoot: string;
   /** Whether syncing is paused here. */
   readonly paused: boolean;
+  /** Whether this desktop is on YoreNet; while it is not, the share waits, and goes on by itself. */
+  readonly online: boolean;
   /** When it last synced, in milliseconds since 1970, or null. */
   readonly lastSyncAt: number | null;
   /** Whether this desktop started it. */
@@ -188,13 +190,14 @@ function questionOf(view: ShareStatusView): SyncQuestion | null {
   };
 }
 
-function share(rec: ShareRecord, me: string | undefined): SyncShare {
+function share(rec: ShareRecord, me: string | undefined, online: boolean): SyncShare {
   const view = statusProp.get().shares.find(({ id }) => id === rec.id);
   return {
     id: rec.id,
     name: rec.name,
     localRoot: rec.localRoot,
     paused: rec.paused === true,
+    online,
     lastSyncAt: rec.lastSyncAt,
     isOwner: !!me && rec.creatorPubkey === me,
     role: rec.role === "read-only" ? "read-only" : "read-write",
@@ -210,7 +213,7 @@ export async function shares(): Promise<SyncShare[]> {
   if (remote) return remote.shares();
   return here(async ({ sharesMod, keysMod }) => {
     const me = keysMod.current()?.signingPubkey;
-    return (await sharesMod.listShares()).map((rec) => share(rec, me));
+    return (await sharesMod.listShares()).map((rec) => share(rec, me, sharesMod.isOnline()));
   });
 }
 
@@ -230,6 +233,7 @@ export async function createShare(name: string, options: SyncOptions = {}): Prom
         ...(options.localRoot ? { localRoot: options.localRoot } : {}),
       }),
       keysMod.current()?.signingPubkey,
+      sharesMod.isOnline(),
     ),
   );
 }
@@ -263,6 +267,7 @@ export async function joinShare(invite: string, options: SyncOptions = {}): Prom
         ...(options.localRoot ? { localRoot: options.localRoot } : {}),
       }),
       keysMod.current()?.signingPubkey,
+      sharesMod.isOnline(),
     ),
   );
 }
@@ -401,6 +406,7 @@ export async function joinFromDevice(
         options.localRoot ? { localRoot: options.localRoot } : {},
       ),
       keysMod.current()?.signingPubkey,
+      sharesMod.isOnline(),
     ),
   );
 }

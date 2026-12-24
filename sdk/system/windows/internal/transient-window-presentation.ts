@@ -47,6 +47,7 @@ import { windowAnimationState } from "./window-state.ts";
 import {
   restorePresentationTeardown,
   setPresentationTeardown,
+  sheetSlots,
 } from "./window-presentation-state.ts";
 
 /** Arrival gets out of the way fast, then settles. Departure is its time

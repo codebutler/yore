@@ -153,6 +153,7 @@ function rig() {
       dispatch: () => 0,
       events: () => queue.splice(0),
       activate: (id) => calls.push(`keyboard ${String(id)}`),
+      shut: (on) => calls.push(on ? "keyboard nobody's" : "open"),
       state: (id, now) => told.push(`${String(id)} ${now.maximized ? "maximized" : "plain"}`),
       resize: (id, { width, height }, now) =>
         calls.push(`size ${String(id)} ${String(width)}x${String(height)}${now ? " so far" : ""}`),
@@ -488,11 +489,11 @@ test("behind the lock no program has the keyboard, and then the right one", asyn
   say({ type: "focus-requested", id: 1 });
   calls.length = 0;
   clients.lockChanged(true);
-  expect(calls).toEqual(["keyboard null"]);
+  expect(calls).toEqual(["keyboard nobody's"]);
   // One that opens meanwhile has to wait for it.
   appear(3);
   await make();
-  expect(calls.filter((call) => call.startsWith("keyboard"))).toEqual(["keyboard null"]);
+  expect(calls.filter((call) => call.startsWith("keyboard"))).toEqual(["keyboard nobody's"]);
   clients.lockChanged(false);
   expect(calls.at(-1)).toBe("keyboard 3");
 });

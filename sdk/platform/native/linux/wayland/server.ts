@@ -219,6 +219,9 @@ export interface WaylandServer {
   /** Whoever holds a key lets go of it, though it may still be down. */
   letGo(): void;
   activate(id: number | null): void;
+  /** Takes the keyboard from everyone, and gives it to nobody that asks, while
+   *  the screen is locked. Once it is open, `activate` says whose it is. */
+  shut(shut: boolean): void;
   /** Null lets the client choose. */
   resize(id: number, size: WaylandSize | null, resizing?: boolean): void;
   state(
@@ -322,6 +325,7 @@ const COMMAND = {
   zone: 24,
   zoned: 25,
   framed: 26,
+  shut: 27,
 } as const;
 
 const EVENT_VALUES = 16;
@@ -532,6 +536,9 @@ export function startWaylandServer(
     activate(id) {
       if (id === null) command(COMMAND.deactivate);
       else command(COMMAND.activate, id);
+    },
+    shut(shut) {
+      command(COMMAND.shut, 0, shut ? 1 : 0);
     },
     resize(id, target, resizing = false) {
       command(COMMAND.size, id, target?.width ?? 0, target?.height ?? 0, resizing ? 1 : 0);

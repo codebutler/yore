@@ -1870,7 +1870,8 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     lockChanged(locked) {
       if (locked === isLocked) return;
       isLocked = locked;
-      server.activate(locked ? null : keyboardOf);
+      server.shut(locked);
+      if (!locked) server.activate(keyboardOf);
     },
     freePointer,
     covers: (x, y) => programAt(x, y) !== 0,

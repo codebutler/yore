@@ -31,6 +31,7 @@ import {
 import {
   copyOpenFile,
   copyRealItem,
+  isOnlyRespelled,
   modeOfCopy,
   modeOfMoved,
   openAsSeen,
@@ -366,6 +367,14 @@ describe("copy", () => {
     expect(await text(at("other"))).toBe("other");
     expect(await code(ops.copy(at("f"), at("f", "in")))).toBe("EINVAL");
   });
+});
+
+test("a name is another spelling of the item only where nothing else can be meant", () => {
+  expect(isOnlyRespelled("Notes.txt", "notes.txt", ["Notes.txt", "other"])).toBe(true);
+  // It is an item of its own, or there is a third; or the name differs.
+  expect(isOnlyRespelled("Notes.txt", "notes.txt", ["Notes.txt", "notes.txt"])).toBe(false);
+  expect(isOnlyRespelled("Notes.txt", "notes.txt", ["Notes.txt", "NOTES.txt"])).toBe(false);
+  expect(isOnlyRespelled("Notes.txt", "note.txt", ["Notes.txt"])).toBe(false);
 });
 
 test("what is not whole yet says at its end which file it is", async () => {

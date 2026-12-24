@@ -85,16 +85,23 @@ async function itemAt(path: string): Promise<Stats | null> {
   }
 }
 
+/** Whether, in a folder with these `names`, `to` can only mean `from`: it is
+ *  none of them, and `from` alone is spelled like it but for capitals. */
+export function isOnlyRespelled(from: string, to: string, names: readonly string[]): boolean {
+  const plain = (name: string) => name.normalize("NFC").toLowerCase();
+  const alike = names.filter((name) => plain(name) === plain(to));
+  return !names.includes(to) && alike.length === 1 && alike[0] === from;
+}
+
 /** Whether `to` is `from` itself, found under another spelling of its name (a
  *  volume that does not tell capitals apart). Two hard links are two items. */
 async function isRespelling(from: string, to: string): Promise<boolean> {
   const [a, b] = [await itemAt(from), await itemAt(to)];
-  return (
-    a !== null &&
-    b !== null &&
-    sameInode(a, b) &&
-    !(await readdir(dirname(to))).includes(basename(to))
-  );
+  if (a === null || b === null) return false;
+  const names = await readdir(dirname(to));
+  if (sameInode(a, b)) return !names.includes(basename(to));
+  // (A server's folder may number an item by how it was asked for.)
+  return dirname(from) === dirname(to) && isOnlyRespelled(basename(from), basename(to), names);
 }
 
 /** What a volume says that has no such rename. */

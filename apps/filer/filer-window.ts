@@ -150,6 +150,8 @@ interface FolderTab extends FilerDocumentTab {
   folderView: FolderViewHandle | null;
   /** What its folder lists; null until that is known. */
   lastEntries: readonly FilerEntry[] | null;
+  /** The folder it is going to, while that takes its time (NavHooks.onWait). */
+  waitsFor: string | null;
   findQuery: string;
   /** The folder Find searches under: where the user last took the tab. It
    *  stays put while the tab shows the folders its matches are in. */
@@ -362,6 +364,11 @@ export async function openFiler(
       refreshTreeWidget(view.tree, tree.roots(), tree.expanded(), current()?.currentPath ?? "/");
   }
 
+  const statusOf = ({ waitsFor, lastEntries }: FolderTab): string => {
+    if (waitsFor === null) return itemCount(lastEntries);
+    return waitsFor ? `Opening “${pathLabel(waitsFor)}”…` : "Opening…";
+  };
+
   function showTab(tab: FolderTab): void {
     if (!view || !win || !live()) return;
     if (presented && presented !== tab) presented.findQuery = view.findQuery.get();
@@ -370,7 +377,7 @@ export async function openFiler(
     view.findQuery.set(tab.findQuery);
     switching = false;
     presentFind(tab);
-    view.statusText.set(itemCount(tab.lastEntries));
+    view.statusText.set(statusOf(tab));
     pathField?.dispose();
     pathField = new PathField({
       path: tab.currentPath,
@@ -455,7 +462,7 @@ export async function openFiler(
         onListChange: (entries) => {
           tab.lastEntries = entries;
           if (tab === current()) {
-            currentView().statusText.set(itemCount(entries));
+            currentView().statusText.set(statusOf(tab));
             canRename.set(tab.folderView?.canRename() ?? false);
           }
         },
@@ -620,6 +627,12 @@ export async function openFiler(
       id,
       path,
       {
+        onWait: (waitsFor) => {
+          const tab = tabFor();
+          if (tab.waitsFor === waitsFor || !live()) return;
+          tab.waitsFor = waitsFor;
+          if (tab === current()) currentView().statusText.set(statusOf(tab));
+        },
         onNavigate: (nextPath, nextId, changed) => {
           const tab = tabFor();
           if (changed) {
@@ -660,6 +673,7 @@ export async function openFiler(
       selectedPaths: new Set(selected ? [selected] : []),
       folderView: null,
       lastEntries: null,
+      waitsFor: null,
       findQuery: "",
       findRoot: path,
       revealed: false,

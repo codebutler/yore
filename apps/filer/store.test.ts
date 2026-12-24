@@ -27,6 +27,39 @@ test("a folder that answers late does not open over where the user went meanwhil
   }
 });
 
+test("a folder that takes its time to answer is said to be opening, and Back is a move too", async () => {
+  const pending = Promise.withResolvers<unknown>();
+  const back = Promise.withResolvers<string>();
+  const unbind = bindFileSystem({
+    stat: (path: string) =>
+      path === "/dead" ? pending.promise : Promise.resolve({ id: path, path, type: "folder" }),
+    pathFor: () => back.promise,
+  } as unknown as Parameters<typeof bindFileSystem>[0]);
+  const opened: string[] = [];
+  const waits: (string | null)[] = [];
+  const nav = createNav("/", "/", {
+    onNavigate: (path) => void opened.push(path),
+    onWait: (path) => void waits.push(path),
+  });
+  try {
+    const slow = nav.navigate("/dead");
+    await Bun.sleep(1200);
+    expect(waits).toEqual(["/dead"]);
+    pending.resolve({ id: "/dead", path: "/dead", type: "folder" });
+    await slow;
+    expect(waits).toEqual(["/dead", null]);
+    // They go back, and somewhere else before that has answered.
+    const going = nav.goBack();
+    await nav.navigate("/near");
+    back.resolve("/");
+    await going;
+    expect(opened).toEqual(["/dead", "/near"]);
+    expect(nav.currentPath()).toBe("/near");
+  } finally {
+    unbind();
+  }
+});
+
 test("a folder that is not listed yet is not said to be empty", () => {
   expect(itemCount(null)).toBe("");
   expect(itemCount([])).toBe("0 items");

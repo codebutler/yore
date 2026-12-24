@@ -24,6 +24,8 @@ export class LastWrites {
   readonly #giveUp: () => void;
   readonly #ms: number;
   #leaving: ReturnType<typeof setTimeout> | undefined;
+  /** Hears each time that the stack has taken some more. */
+  moved: (() => void) | null = null;
 
   /** `giveUp` breaks the connection off, or does nothing if it is over. */
   constructor(
@@ -43,6 +45,7 @@ export class LastWrites {
       pieces.push(
         this.#writer.write(bytes.subarray(at, at + WRITE_BYTES)).then(() => {
           if (this.#leaving) this.wait();
+          this.moved?.();
         }),
       );
     }

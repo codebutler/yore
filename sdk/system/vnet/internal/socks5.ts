@@ -263,9 +263,12 @@ export async function handleSocks5Connection(
       }
       if (activeUpstream.end) {
         // Its answer may still come. A quiet one is not waited for forever,
-        // since a client that has gone altogether looks the same.
+        // since a client that has gone altogether looks the same. While what
+        // the client sent is still going out, it cannot be expected yet.
         last.wait();
-        activeUpstream.end();
+        activeUpstream.end(() => {
+          if (!over) last.wait();
+        });
       } else {
         activeUpstream.close();
         finish();

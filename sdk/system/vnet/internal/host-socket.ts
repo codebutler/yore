@@ -87,9 +87,10 @@ export function adaptByteStream(duplex: ByteDuplex, lastWritesMs = LAST_WRITES_M
         });
       sending = sent;
     },
-    end() {
+    end(moved) {
       if (closed || done) return;
       done = true;
+      last.moved = moved ?? null;
       // After all that was sent
       writer.close().catch(() => {});
     },

@@ -194,4 +194,31 @@ describe("a client that takes nothing is given up after ten minutes", () => {
     expect(upstream).toEqual({ ended: 1, closed: 1 });
     expect(duplex.seen.aborted).toBe(1);
   });
+
+  test("not one whose last words are still going out: the answer comes after them", async () => {
+    const client = makeDuplex();
+    const server = makeDuplex();
+    void handleSocks5Connection(client, () => Promise.resolve(adaptByteStream(server)));
+    client.say(5, 1, 0);
+    await settle();
+    client.take();
+    client.say(5, 1, 0, 1, 10, 0, 2, 1, 0, 80);
+    await settle();
+    client.take();
+    await settle();
+    const { taken } = client.seen;
+    client.say(...new Uint8Array(LENGTH));
+    client.end();
+
+    for (let i = 0; i < 10 && server.seen.taken < LENGTH; i++) {
+      await pass(9 * MINUTE);
+      server.take();
+    }
+    await pass(9 * MINUTE);
+    expect(server.seen).toEqual({ taken: LENGTH, aborted: 0 });
+    server.say(1, 2, 3);
+    await settle();
+    client.take();
+    expect(client.seen).toEqual({ taken: taken + 3, aborted: 0 });
+  });
 });

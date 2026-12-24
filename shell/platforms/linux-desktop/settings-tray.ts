@@ -106,7 +106,9 @@ export function together(names: readonly string[]): string {
 }
 
 /** Programs' names, each once, as the interface shows them. */
-const namesOf = (programs: readonly string[]) => [...new Set(programs.map(plainName))];
+const namesOf = (programs: readonly string[]) => [
+  ...new Set(programs.map((each) => plainName(each))),
+];
 
 const inUse = (names: readonly string[]) =>
   names.reduce((menu, name) => menu.add(new Menu(name).header()), new Menu());

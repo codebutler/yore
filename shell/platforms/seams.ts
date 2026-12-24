@@ -172,6 +172,18 @@ export const SEAMS = [
     unbound: PROBED,
   },
   {
+    seam: "bindTextIndexHost",
+    module: "sdk/platform/text-index.ts",
+    // yore-search's, which Filer's Find and Settings ▸ Security ask.
+    owner: {
+      yoreos: "unavailable",
+      "macos-app": "unavailable",
+      "ios-app": "unavailable",
+      "linux-app": "platform",
+    },
+    unbound: PROBED,
+  },
+  {
     seam: "bindFileServersHost",
     module: "sdk/platform/file-servers.ts",
     // yore-mounts', as Filer's Places and the Chooser show them.

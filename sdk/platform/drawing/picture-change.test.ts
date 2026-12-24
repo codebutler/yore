@@ -33,7 +33,10 @@ const change = (before: PictureCommand[], after: PictureCommand[]) =>
   pictureChange(before, after, screen, width);
 
 test("a logo that moves changes where it was and where it is, its glow included", () => {
-  const logo = (x: number): PictureCommand => ({ op: "drawText", args: ["yore", x, 200, glow, font] });
+  const logo = (x: number): PictureCommand => ({
+    op: "drawText",
+    args: ["yore", x, 200, glow, font],
+  });
   const moved = change([clear, logo(100)], [clear, logo(102)]);
   const box = boxAround(moved?.boxes ?? []);
   expect(box?.left).toBeLessThanOrEqual(100 - 18);

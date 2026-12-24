@@ -35,6 +35,7 @@
     "shell/platforms/linux-desktop/**",
     "shell/platforms/linux-greeter/**",
     "shell/platforms/linux-mounts/**",
+    "shell/platforms/linux-search/**",
     "shell/platforms/linux-netd/**",
     "shell/platforms/linux-share/**",
     "shell/platforms/linux-updates/**",

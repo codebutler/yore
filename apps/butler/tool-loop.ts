@@ -83,6 +83,7 @@ export async function runToolTurn(
   // running (a genuine stuck loop). We do NOT dedup individual calls —
   // legitimate sequences repeat a call (calc 1+1 presses "1" twice).
   let lastPlan = "";
+  const isStopped = () => signal.aborted;
   try {
     for (let step = 0; step < MAX_TOOL_STEPS; step++) {
       if (signal.aborted) break;
@@ -96,7 +97,7 @@ export async function runToolTurn(
       decision.push({ role: "assistant", content: text });
       const results: { name: string; result: string }[] = [];
       for (const call of calls) {
-        if (signal.aborted) break;
+        if (isStopped()) break;
         const r = await execToolCall(call);
         log("tool:", call.name, call.arguments, "→", resultInLog(deps, r.result));
         results.push(r);

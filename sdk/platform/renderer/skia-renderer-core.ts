@@ -11249,8 +11249,7 @@ export class SkiaWidgetRenderer
           const change = tree.pictureChange(drawing.last, value);
           drawing.last = value;
           drawing.stale = joinedChange(drawing.stale, change);
-          drawing.news =
-            drawing.news === undefined ? change : joinedChange(drawing.news, change);
+          drawing.news = drawing.news === undefined ? change : joinedChange(drawing.news, change);
           const tail = drawing.pending[drawing.pending.length - 1];
           if (
             tail &&

@@ -9,3 +9,4 @@ async function run(mode: string): Promise<void> {
 
 test("each share joined by a link gets a folder of its own", () => run("own-folders"));
 test("a folder in, around or of another share is refused", () => run("overlap"));
+test("a moved share goes on in its new folder, and never in another's", () => run("move"));

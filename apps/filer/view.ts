@@ -6,6 +6,7 @@ import { hiddenFilesShown, showHiddenFiles } from "../../sdk/system/files/hidden
 import {
   Tree,
   Box,
+  Checkbox,
   Command,
   ToolbarItem,
   SearchField,
@@ -30,7 +31,14 @@ import {
   Icon,
   run,
 } from "../../sdk/gui/toolkit.ts";
-import { computed, signal, untrack, type ReadSignal, type Signal } from "../../sdk/std/signal.ts";
+import {
+  computed,
+  effect,
+  signal,
+  untrack,
+  type ReadSignal,
+  type Signal,
+} from "../../sdk/std/signal.ts";
 import { mountView } from "../../sdk/gui/view.ts";
 import { isMobile } from "../../sdk/system/environment.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
@@ -57,6 +65,8 @@ export interface FilerFindItem {
   readonly match: readonly [number, number] | null;
   /** The folder the match is in, as the row's second line. */
   readonly location: string;
+  /** What is in the file around the words, or "". */
+  readonly around: string;
   readonly glyph: GlyphSpec | null;
 }
 
@@ -80,6 +90,8 @@ export interface FilerViewHandle {
   findStatusText: Signal<string>;
   /** What the panel says in place of matches (no query yet). */
   findHintText: Signal<string>;
+  /** What Find has yet to look into, or "". */
+  findNoteText: Signal<string>;
   statusText: Signal<string>;
   findField: SearchField;
 }
@@ -121,6 +133,10 @@ interface FilerViewOptions {
   onFindReveal: (path: string) => void;
   /** A match was double-clicked: open it. */
   onFindOpen: (path: string) => void;
+  /** Whether Find looks inside files, too; null where it cannot. */
+  lookInside: ReadSignal<boolean> | null;
+  /** The user wants it so, or not: whether it is so then. */
+  onLookInside: (on: boolean) => Promise<boolean>;
 }
 
 function toTreeNode(n: TreeNodeData): TreeNode {
@@ -141,6 +157,7 @@ function filerView(window: Window, opts: FilerViewOptions): FilerViewHandle {
   const findItems = signal<readonly FilerFindItem[]>([]);
   const findSelected = signal<string | null>(null);
   const findStatusText = signal("");
+  const findNoteText = signal("");
   const findHintText = signal("");
   const statusText = signal("");
 
@@ -339,6 +356,30 @@ function filerView(window: Window, opts: FilerViewOptions): FilerViewHandle {
     .borderBottom(accentColor(0.4))
     .bindText(findStatusText)
     .bindVisible(computed(() => findStatusText.get() !== ""));
+  // While not every file was read, on lines of its own: it is a sentence.
+  const insideNote = new Text()
+    .flexNone()
+    .padX(10)
+    .padY(4)
+    .size(13)
+    .foreground(fg(0.6))
+    .borderBottom(accentColor(0.15))
+    .bindText(findNoteText)
+    .bindVisible(computed(() => findNoteText.get() !== ""));
+  const { lookInside } = opts;
+  const insideCheck = new Checkbox("Look inside files, too")
+    .checked(lookInside?.get() ?? false)
+    .onChange((on) => {
+      void opts.onLookInside(on).then((is) => insideCheck.checked(is));
+    });
+  if (lookInside) effect(() => insideCheck.checked(lookInside.get()));
+  const insideRow = new Box()
+    .flexNone()
+    .padX(10)
+    .padY(4)
+    .borderBottom(accentColor(0.15))
+    .visible(lookInside !== null)
+    .child(insideCheck);
   const findList = new ListView<string>()
     .noBorder()
     .bindValue(findSelected)
@@ -358,26 +399,42 @@ function filerView(window: Window, opts: FilerViewOptions): FilerViewHandle {
         .padY(3)
         .leading(new Icon(item.glyph, { box: 14, icon: 14, inside: 14 }).flexNone())
         .nowrap();
+      const name = new Text(
+        item.name.slice(0, from),
+        run(item.name.slice(from, to)).bold(),
+        item.name.slice(to),
+      )
+        .style("inline")
+        .grow()
+        .minW(0)
+        .nowrap()
+        .ellipsis();
+      const where = new Text(item.location)
+        .style("inline")
+        .size(13)
+        .foreground(fg(0.5))
+        .maxW("50%")
+        .nowrap()
+        .ellipsis();
+      if (!item.around) {
+        row.child(name).trailing(where);
+        return;
+      }
+      // What is in it goes under both, over the row's width.
       row.child(
-        new Text(
-          item.name.slice(0, from),
-          run(item.name.slice(from, to)).bold(),
-          item.name.slice(to),
-        )
-          .style("inline")
+        new Box()
+          .flexCol()
           .grow()
           .minW(0)
-          .nowrap()
-          .ellipsis(),
-      );
-      row.trailing(
-        new Text(item.location)
-          .style("inline")
-          .size(13)
-          .foreground(fg(0.5))
-          .maxW("50%")
-          .nowrap()
-          .ellipsis(),
+          .child(new Box().flexRow().gap(8).minW(0).child(name).child(where))
+          .child(
+            new Text(item.around)
+              .size(13)
+              .foreground(fg(0.6))
+              .nowrap()
+              .ellipsis()
+              .tooltip(item.around),
+          ),
       );
     })
     .bindRows(
@@ -385,7 +442,7 @@ function filerView(window: Window, opts: FilerViewOptions): FilerViewHandle {
         findItems.get().map((item) => ({
           id: item.id,
           label: item.name,
-          detail: item.location,
+          detail: item.around ? `${item.location} · ${item.around}` : item.location,
           marks: item.match ? [item.match[0], item.match[1]] : undefined,
         })),
       ),
@@ -400,7 +457,9 @@ function filerView(window: Window, opts: FilerViewOptions): FilerViewHandle {
     .minW(0)
     .background(accentColor(0.03))
     .child(findField)
+    .child(insideRow)
     .child(findStatus)
+    .child(insideNote)
     .child(findList);
   // Escape in the field closes the panel and ends the search.
   findField.onEscape(() => {
@@ -501,6 +560,7 @@ function filerView(window: Window, opts: FilerViewOptions): FilerViewHandle {
     findItems,
     findSelected,
     findStatusText,
+    findNoteText,
     findHintText,
     statusText,
     findField,

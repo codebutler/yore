@@ -329,7 +329,10 @@ export function pictureChange(
   )
     last++;
   const boxes: ChangedBox[] = [];
-  for (const step of [...old.slice(same, old.length - last), ...now.slice(same, now.length - last)]) {
+  for (const step of [
+    ...old.slice(same, old.length - last),
+    ...now.slice(same, now.length - last),
+  ]) {
     const placed = reach(step, width);
     if (!placed) return null;
     boxes.push(placed);

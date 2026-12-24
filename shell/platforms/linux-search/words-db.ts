@@ -1,0 +1,155 @@
+// The words of the user's files (SQLite's FTS5). Only which words are in which
+// file is kept, not the text itself and not where in the file: the text is in
+// the file, and a file that is found is read once more to show it.
+import { mkdirSync, rmSync, statSync } from "node:fs";
+import { dirname } from "node:path";
+// @ts-expect-error -- bun:sqlite is provided only by the pinned native runtime.
+import * as sqlite from "bun:sqlite";
+
+interface Statement {
+  all(...values: readonly (string | number)[]): unknown[];
+  get(...values: readonly (string | number)[]): unknown;
+  run(...values: readonly (string | number)[]): { lastInsertRowid: number | bigint };
+}
+interface Database {
+  run(sql: string): void;
+  query(sql: string): Statement;
+  close(): void;
+}
+const { Database: Sqlite } = sqlite as unknown as {
+  Database: new (path: string, options: { create: true }) => Database;
+};
+
+/** Another one begins anew. */
+const VERSION = 1;
+
+export interface KeptFile {
+  readonly id: number;
+  readonly modified: number;
+  readonly size: number;
+}
+
+export interface WordsDb {
+  /** Every file it knows, by path; those without words, too. */
+  files(): Map<string, KeptFile>;
+  /** How many of them have words. */
+  count(): number;
+  bytes(): number;
+  /** `words` null: there are none in it, so that it is not read again. */
+  put(path: string, file: Omit<KeptFile, "id">, words: string | null): void;
+  drop(path: string): void;
+  /** The newest files under `folder` with all of `words`, each the beginning of
+   *  one. */
+  find(words: readonly string[], folder: string, most: number): string[];
+  /** Runs `work` as one change. */
+  together(work: () => void): void;
+  close(): void;
+}
+
+/** What was typed as the words that are looked for. */
+export const wordsIn = (typed: string): string[] =>
+  Array.from(typed.normalize("NFC").matchAll(/[\p{L}\p{N}\p{M}\p{Co}]+/gu), ([word]) => word).slice(
+    0,
+    16,
+  );
+
+export function deleteWords(path: string): void {
+  for (const end of ["", "-wal", "-shm"]) rmSync(path + end, { force: true });
+}
+
+export function openWordsDb(path: string): WordsDb {
+  mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
+  const open = (): Database => {
+    const made = new Sqlite(path, { create: true });
+    try {
+      made.run("PRAGMA journal_mode = WAL");
+      made.run("PRAGMA synchronous = NORMAL");
+      const { user_version: version } = made.query("PRAGMA user_version").get() as {
+        user_version: number;
+      };
+      if (version === VERSION) return made;
+      if (version !== 0) throw new Error("another version");
+      made.run(
+        "CREATE TABLE files (id INTEGER PRIMARY KEY, path TEXT NOT NULL UNIQUE, modified INTEGER NOT NULL, size INTEGER NOT NULL, has INTEGER NOT NULL) STRICT",
+      );
+      made.run(
+        "CREATE VIRTUAL TABLE words USING fts5(text, content='', contentless_delete=1, detail=none, tokenize='unicode61 remove_diacritics 2')",
+      );
+      made.run(`PRAGMA user_version = ${String(VERSION)}`);
+      return made;
+    } catch (error) {
+      made.close();
+      throw error;
+    }
+  };
+  // One that is broken or of another version is made anew: the files are there.
+  let db: Database;
+  try {
+    db = open();
+  } catch {
+    deleteWords(path);
+    db = open();
+  }
+  const drop = (each: string) => {
+    const was = db.query("SELECT id FROM files WHERE path = ?").get(each) as { id: number } | null;
+    if (!was) return;
+    db.query("DELETE FROM words WHERE rowid = ?").run(was.id);
+    db.query("DELETE FROM files WHERE id = ?").run(was.id);
+  };
+  return {
+    files: () =>
+      new Map(
+        (
+          db.query("SELECT id, path, modified, size FROM files").all() as (KeptFile & {
+            path: string;
+          })[]
+        ).map((each) => [each.path, each]),
+      ),
+    count: () =>
+      (db.query("SELECT count(*) AS n FROM files WHERE has = 1").get() as { n: number }).n,
+    bytes: () =>
+      ["", "-wal"].reduce(
+        (sum, end) => sum + (statSync(path + end, { throwIfNoEntry: false })?.size ?? 0),
+        0,
+      ),
+    put(each, { modified, size }, words) {
+      drop(each);
+      const { lastInsertRowid: id } = db
+        .query("INSERT INTO files (path, modified, size, has) VALUES (?, ?, ?, ?)")
+        .run(each, modified, size, words === null ? 0 : 1);
+      if (words !== null)
+        db.query("INSERT INTO words (rowid, text) VALUES (?, ?)").run(Number(id), words);
+    },
+    drop,
+    find(words, folder, most) {
+      if (!words.length) return [];
+      const under = folder === "/" ? "/" : `${folder}/`;
+      return (
+        db
+          .query(
+            // (What begins with "a/" is what stands between "a/" and "a0".)
+            "SELECT path FROM words JOIN files ON files.id = words.rowid WHERE words MATCH ? AND path >= ? AND path < ? ORDER BY modified DESC LIMIT ?",
+          )
+          .all(
+            words.map((word) => `"${word}"*`).join(" "),
+            under,
+            `${under.slice(0, -1)}0`,
+            most,
+          ) as { path: string }[]
+      ).map((each) => each.path);
+    },
+    together(work) {
+      db.run("BEGIN");
+      try {
+        work();
+        db.run("COMMIT");
+      } catch (error) {
+        db.run("ROLLBACK");
+        throw error;
+      }
+    },
+    close: () => {
+      db.close();
+    },
+  };
+}

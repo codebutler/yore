@@ -1,5 +1,8 @@
 import { expect, test } from "bun:test";
-import type { DBusCall, DBusConnection } from "../../../sdk/platform/native/linux/dbus/connection.ts";
+import type {
+  DBusCall,
+  DBusConnection,
+} from "../../../sdk/platform/native/linux/dbus/connection.ts";
 import type { DBusMessage, DBusValue } from "../../../sdk/platform/native/linux/dbus/wire.ts";
 import { playingLook } from "./playing-tray.ts";
 import { followPlayers, readPlayer } from "./players.ts";

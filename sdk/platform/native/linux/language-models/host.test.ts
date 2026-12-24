@@ -28,7 +28,13 @@ function fake(over: Partial<LinuxLanguageModels> = {}) {
     idleMs: 60,
     ...over,
   });
-  return { host, log, fail: (message: string) => fail(message) };
+  return {
+    host,
+    log,
+    fail: (message: string) => {
+      fail(message);
+    },
+  };
 }
 const request = { messages: [{ role: "user" as const, content: "x" }] };
 
@@ -76,8 +82,8 @@ test("nothing is started that there is no memory for", async () => {
   const { models, preferred } = await host.list();
   expect(preferred).toBe("qwen3-0.6b");
   expect(models.find(({ id }) => id === "qwen3.5-9b")?.unavailable).toContain("too much for this");
-  await expect(host.open("qwen3.5-9b")).rejects.toThrow("too much for this computer");
-  await expect(host.open("qwen3-0.6b")).rejects.toThrow("0.5 GB are free");
+  expect(host.open("qwen3.5-9b")).rejects.toThrow("too much for this computer");
+  expect(host.open("qwen3-0.6b")).rejects.toThrow("0.5 GB are free");
   expect(log).toEqual([]);
 });
 
@@ -95,6 +101,6 @@ test("where a model cannot be shut in only Ollama's are offered", async () => {
   const { models, preferred } = await host.list();
   expect(models.filter((model) => !model.unavailable).map((model) => model.id)).toEqual([id]);
   expect(preferred).toBe(id);
-  await expect(host.open("qwen3-0.6b")).rejects.toThrow("no Landlock");
+  expect(host.open("qwen3-0.6b")).rejects.toThrow("no Landlock");
   expect(log).toEqual([]);
 });

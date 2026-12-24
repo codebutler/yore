@@ -186,7 +186,11 @@ export function openDialog({
         }
         if (growBody) bodyBox.flexCol().grow().minH(0);
         if (bodyContent) bodyBox.child(bodyContent);
-        else bodyBox.text(message || "");
+        else {
+          bodyBox.text(message || "").wrapAnywhere();
+          // (As wide as a line that is still read well, not as the screen.)
+          if (!mobile) bodyBox.maxW(520);
+        }
 
         const hasCancel = (mode === "confirm" || mode === "custom") && showCancel;
         const extras = extraButtons || [];

@@ -743,7 +743,8 @@ links to Yore's own pages that the user presses, and the page's console.
   other files' pages share what they keep.
 - *Downloads.* One goes where the user says, over no file they did not agree to
   replace. One that replaces is made beside the file, as `name.part`, and takes
-  its place when it is complete; the old file goes to the Trash.
+  its place when it is complete; the old file goes to the Trash. Closing the app
+  leaves nothing of a download that is not complete (`yore_web_end`).
 - *Scripts in pages* (`<?wren ?>`) run on no platform in a page outside the
   user's own site: any other opens as it is, a download as well.
 - *Left to WebKit's sandbox.* The app holds a request against where it or the
@@ -996,6 +997,36 @@ SMB 3.0, and being found by itself in Windows' Network or the Finder's sidebar
 (type `\\<address>` or `smb://<address>`). For old Macs: Finder comments and icons
 are kept only while the server runs, a Mac's own shared folders are not in Filer,
 and a Mac in QEMU finds none.
+
+### Looking inside files
+
+Filer's Find knows names. With **Look inside files, too** it also finds a file by
+the words in it: by their beginnings, all of them, the newest file first. It is
+off until the user says yes, at the first Find that asks for it. Settings ▸
+Security ▸ File History switches it off again, which deletes what was kept.
+
+`yore-search` (`linux-search/`) keeps the words (`~/.cache/yore/search/words.db`,
+SQLite's FTS5): which words are in which file, not the text and not where. To show
+a line of a file that was found, the file is read once more.
+
+- **What is read:** the home folder. Never hidden folders, `~/Library`,
+  `node_modules` and the like, folders with a `CACHEDIR.TAG`, another disk or
+  server that is mounted in it, key stores, and any text with a private key in it.
+  Links are not followed, also not by a folder that became one later.
+- **Of what kinds:** plain text of any name, HTML and XML, Word, Excel,
+  PowerPoint, OpenDocument, EPUB, and PDF (Yore's own PDFium). At most a million
+  characters of a file, and no document over 64 MB. Not: pictures of text, the old
+  `.doc`. A word in the middle of a longer one is not found, so Chinese and
+  Japanese, which write none apart, are found only from the beginning of a phrase.
+- **When:** `yore-search-look.timer` looks for changes each half hour, and so does
+  a Find, but not on battery. It reads the newest first, takes at most half of one processor, and waits
+  on battery and while programs have to wait for a processor
+  (`/proc/pressure/cpu`). It ends when there is nothing to do.
+- **Files are strangers.** They are read in a process of its own (`yore-search
+  read`), which is ended when a file takes over 20 seconds, and which can talk to
+  no network. It has the user's rights otherwise: it is no sandbox.
+- **What is gone** is no longer found, but its words can stay in the database's
+  pages until something else is written there.
 
 ### Older versions of files
 

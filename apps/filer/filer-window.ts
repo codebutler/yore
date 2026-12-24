@@ -32,6 +32,9 @@ import {
   type GlyphSpec,
 } from "../../sdk/system/icons.ts";
 import { createFolderView, type FolderViewHandle } from "../../shell/file-manager/folder-view.ts";
+import { fileContents } from "../../sdk/system/files/contents.ts";
+import { alertDialog, confirmDialog } from "../../sdk/system/dialog.ts";
+import { errorText } from "../../sdk/std/errors.ts";
 import { PathField } from "../../sdk/system/files/path-field.ts";
 import { Box, Icon, Image, Text, effect, type Window } from "../../sdk/gui/toolkit.ts";
 import { signal, untrack, type Signal } from "../../sdk/std/signal.ts";
@@ -57,6 +60,12 @@ import {
   walkFind,
   findRows,
   findStatus,
+  FIND_MAX_RESULTS,
+  insideMatches,
+  insideNote,
+  joinMatches,
+  loadLookInside,
+  saveLookInside,
   type FindEntry,
   type NavController,
 } from "./store.ts";
@@ -69,6 +78,8 @@ declare const console: Omit<typeof globalThis.console, "error"> & {
 };
 
 const FIND_DEBOUNCE_MS = 180;
+/** While files are still read, they are asked again only so often. */
+const INSIDE_EACH_MS = 3000;
 let tabSequence = 0;
 const tabOwners = new Map<string, { detach: (id: string) => FolderTab | null }>();
 
@@ -144,6 +155,8 @@ interface FolderTab extends FilerDocumentTab {
   /** The tab's last move was Find showing a match. */
   revealed: boolean;
   findResults: FindEntry[] | null;
+  /** Those found by what is in them. */
+  findInside: readonly FindEntry[];
   findSearching: boolean;
   findCapped: boolean;
   /** The match last picked in the Find panel. */
@@ -225,6 +238,10 @@ export async function openFiler(
   // What the current tab's history allows, for the Back/Forward/Up commands.
   const navState = signal({ back: false, forward: false, up: false });
   const canRename = signal(false);
+  /** Null where files are found by their names alone. */
+  const contents = fileContents();
+  const lookInside = signal(loadLookInside() && (contents?.read().isOn ?? false));
+  let insideAskedAt = 0;
   const current = () => tabs.get().find((tab) => tab.id === active.get()) ?? null;
   const live = () => win?.lifecycle === "mounted";
   const tree = createTreeStore({
@@ -468,26 +485,69 @@ export async function openFiler(
     const searched = tab.findResults !== null || tab.findSearching;
     const query = tab.findQuery;
     view.findItems.set(
-      findRows(tab.findResults ?? [], tab.findRoot, query).map((row) => ({
+      findRows(matchesOf(tab), tab.findRoot, query).map((row) => ({
         id: row.id,
         name: row.name,
         match: row.match,
         location: row.location,
+        around: row.around,
         glyph: glyphForEntry(row.entry),
       })),
     );
     view.findSelected.set(tab.findSelected);
     view.findStatusText.set(
       searched
-        ? findStatus(tab.findRoot, tab.findResults?.length ?? null, {
+        ? findStatus(tab.findRoot, tab.findResults && matchesOf(tab).length, {
             searching: tab.findSearching,
             capped: tab.findCapped,
           })
         : "",
     );
+    view.findNoteText.set(
+      searched && contents && untrack(() => lookInside.get()) ? insideNote(contents.read()) : "",
+    );
     view.findHintText.set(
       searched ? "" : `Type a name to find it in ${pathLabel(tab.findRoot)} and its folders.`,
     );
+  }
+
+  const matchesOf = (tab: FolderTab): FindEntry[] =>
+    joinMatches(tab.findResults ?? [], tab.findInside);
+
+  /** Looks for `tab`'s query inside the files, if the user wants that. */
+  async function searchInside(tab: FolderTab): Promise<void> {
+    if (!contents || !untrack(() => lookInside.get())) return;
+    const token = tab.findToken;
+    insideAskedAt = Date.now();
+    const found = await insideMatches(
+      await contents.find(tab.findQuery, tab.findRoot, FIND_MAX_RESULTS),
+    );
+    if (!live() || !tabs.get().includes(tab) || token !== tab.findToken) return;
+    tab.findInside = found;
+    presentFind(tab);
+  }
+
+  /** The user wants Find to look inside files, or not: whether it does then. */
+  async function wantInside(on: boolean): Promise<boolean> {
+    if (!contents) return false;
+    if (on && !contents.read().isOn) {
+      const sure = await confirmDialog(
+        "Yore reads the texts and documents in your own folder and keeps a list of the words in them, on this computer alone. The first time takes a while, and waits while the computer runs on its battery or is busy. Hidden folders and the Library are left out.\n\nSettings ▸ Security switches it off and deletes the list.",
+        { parent: win, title: "Look Inside Files", okLabel: "Look Inside Files" },
+      );
+      if (!sure) return false;
+      try {
+        await contents.switchOn(true);
+      } catch (error) {
+        await alertDialog(errorText(error), { parent: win, title: "Look Inside Files" });
+        return false;
+      }
+    }
+    saveLookInside(on);
+    lookInside.set(on);
+    const tab = current();
+    if (tab) search(tab);
+    return on;
   }
 
   /** Searches under `tab`'s Find folder, or ends its search when the panel
@@ -496,6 +556,7 @@ export async function openFiler(
     stopFind(tab);
     const query = tab.findQuery.trim().toLowerCase();
     tab.findResults = null;
+    tab.findInside = [];
     tab.findSelected = null;
     tab.findCapped = false;
     tab.findSearching = findOpen() && !!query;
@@ -523,6 +584,11 @@ export async function openFiler(
         })
         .catch((error: unknown) => console.error("[filer/find] walk failed:", error)),
     );
+    launch(() =>
+      searchInside(tab).catch((error: unknown) => {
+        console.error("[filer/find] nothing looked inside the files:", error);
+      }),
+    );
   }
 
   /** Shows a match in its folder: the tab goes there and selects it. The
@@ -544,7 +610,7 @@ export async function openFiler(
   }
 
   function openMatch(tab: FolderTab, path: string): void {
-    const entry = tab.findResults?.find((item) => item.path === path);
+    const entry = matchesOf(tab).find((item) => item.path === path);
     if (entry) launch(() => openEntryTile(tab, entry));
   }
 
@@ -602,6 +668,7 @@ export async function openFiler(
       findRoot: path,
       revealed: false,
       findResults: null,
+      findInside: [],
       findSearching: false,
       findCapped: false,
       findSelected: null,
@@ -693,6 +760,8 @@ export async function openFiler(
     },
     (window) =>
       buildFilerView(window, {
+        lookInside: contents && lookInside,
+        onLookInside: wantInside,
         treeRoots: () => tree.roots(),
         treeExpanded: () => tree.expanded(),
         onTreeSelect: (id) => {
@@ -796,6 +865,18 @@ export async function openFiler(
     });
     findWasOpen = open;
   });
+  if (contents)
+    win.own(
+      contents.subscribe(() => {
+        lookInside.set(loadLookInside() && contents.read().isOn);
+        const tab = current();
+        if (!tab || !findOpen() || !tab.findQuery.trim()) return;
+        presentFind(tab);
+        // More was read: it may be in that.
+        if (contents.read().left && Date.now() - insideAskedAt < INSIDE_EACH_MS) return;
+        launch(() => searchInside(tab).catch(() => {}));
+      }),
+    );
   view.findField.onEnter(() => {
     const tab = current();
     if (tab) search(tab);

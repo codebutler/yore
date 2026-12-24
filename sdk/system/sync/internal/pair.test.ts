@@ -1009,6 +1009,54 @@ test(
   LIMIT,
 );
 
+test.each([
+  ["within an hour are counted together, over a restart too", {}, true],
+  ["longer ago are not", { hastyCountMs: 0 }, false],
+] as const)(
+  "what an older Yore had deleted %s",
+  async (_when, times, asks) => {
+    const files = many(30);
+    const pair = await together(files);
+    const { a, b } = pair;
+    const hello = await b.ask("hello");
+    // The test speaks for the other one.
+    pair.connected = false;
+    await a.ask("times", { times });
+    const share = await a.share();
+    const entries = Object.values(share.synced)
+      .map(({ rev: _, past: __, ...rest }) => rest)
+      .sort((x, y) => (x.path < y.path ? -1 : 1));
+    const names = Object.keys(files);
+    for (let part = 0; part < 3; part++) {
+      const gone = entries
+        .slice(part * 8, part * 8 + 8)
+        .map((entry) => ({ ...entry, deleted: true, deletedAt: Date.now(), peer: "b", seq: 9 }));
+      if (part === 2) {
+        await a.ask("stop");
+        await a.ask("start");
+        await a.ask("meet", { hello });
+        await pair.rest();
+      }
+      await a.asOneDeletion(() => a.ask("wire", { kind: "chg", payload: told(share, gone) }));
+      await pair.rest();
+      const left = part === 2 && asks ? 16 : part * 8 + 8;
+      expect(Object.keys(await a.files())).toEqual(names.slice(left));
+    }
+    const stop = await stopOf(a);
+    if (!asks) {
+      expect(stop).toBeUndefined();
+      return;
+    }
+    expect(stop).toMatchObject({ why: "many", files: 8, known: 14, from: "Laptop" });
+    await a.ask("answer", { answer: "keep", question: stop?.question });
+    await pair.rest();
+    expect(Object.keys(await a.files())).toEqual(names.slice(16));
+    // It was asked: the count begins anew.
+    expect((await a.share()).hastyTaken).toBeUndefined();
+  },
+  LIMIT,
+);
+
 test(
   "an older Yore that knows of a file is not taken to have had it",
   async () => {

@@ -313,6 +313,8 @@ int main(int count, char **words) {
       .key = on_key, .pointer = on_pointer, .wheel = on_wheel, .size = show_size, .own = on_told});
   myargc = count - 2;
   myargv = words + 2;
+  // It asks whether its settings lie beside the program, and wants a place.
+  M_SetExeDir();
   D_DoomMain();
   while (frame) {
     if (engine_paused()) emscripten_sleep(100);

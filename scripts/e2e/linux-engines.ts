@@ -103,7 +103,8 @@ function run(program: string, words: readonly string[], label: string): Seen {
       seen.last = { width, height, aspect, hash: crc32(data) };
       if (seen.keep !== null) {
         seen.shot = { ...picture, data: data.slice() };
-        seen.colours = new Set(new Uint32Array(data.slice().buffer)).size;
+        // The most there were: a game may be black between two of its pictures.
+        seen.colours = Math.max(seen.colours, new Set(new Uint32Array(data.slice().buffer)).size);
         if (out) writeFileSync(join(out, `${seen.keep}.png`), png(picture));
         seen.keep = null;
       }

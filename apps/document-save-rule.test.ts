@@ -63,7 +63,7 @@ test("every app that writes documents can show the file again, as another progra
   const sources = readdirSync(import.meta.dir, { recursive: true, encoding: "utf8" })
     .filter((file) => file.endsWith(".ts") && !file.endsWith(".test.ts"))
     .map((file) => ({
-      app: file.split(/[\\/]/)[0],
+      app: file.split(/[\\/]/)[0] ?? "",
       text: readFileSync(join(import.meta.dir, file), "utf8"),
     }));
   const having = (pattern: RegExp) =>

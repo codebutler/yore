@@ -257,7 +257,7 @@ export function create() {
           if (timer) clearTimeout(timer);
           timer = null;
           dirty = false;
-          transport?.stop();
+          player.stop();
           saving.loaded(current, record(now));
           editor.song.set(now);
           editor.selection.set([]);

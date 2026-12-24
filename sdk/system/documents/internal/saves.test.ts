@@ -1,6 +1,6 @@
 import { fixturePromise } from "../../../std/testing/promise.ts";
 import { expect, test } from "bun:test";
-import { holdsDocument, isUndecidedSave, saveQueue } from "../saves.ts";
+import { holdsDocument, isUndecidedSave, saveQueue, type DocumentSaves } from "../saves.ts";
 
 test("unchanged admitted markup does not rewrite source; changed snapshots save in order", async () => {
   const writes: string[] = [];
@@ -152,8 +152,8 @@ function contested(answers: ("mine" | "theirs" | null | Promise<"theirs">)[]) {
     Object.assign(file, { body, modifiedAt: file.modifiedAt + 1, size: body.length });
     return { modifiedAt: file.modifiedAt, size: file.size };
   };
-  const flush = () => saves.save(state.shown);
-  const saves = saveQueue(
+  const flush = (): Promise<void> => saves.save(state.shown);
+  const saves: DocumentSaves = saveQueue(
     async (content, base, answer) => {
       await Promise.resolve();
       if (state.isFull) throw new Error("no room");
@@ -292,7 +292,7 @@ test("one with something unsaved asks, and not again for a question left open", 
 });
 
 test("what the user types while the file is read stays, and is asked about", async () => {
-  const read = Promise.withResolvers<void>();
+  const read = Promise.withResolvers<undefined>();
   const { file, state, flush, elsewhere, heard } = contested(["mine"]);
   state.reading = read.promise;
   elsewhere("theirs");
@@ -300,7 +300,7 @@ test("what the user types while the file is read stays, and is asked about", asy
   await new Promise((done) => setTimeout(done, 0));
   state.shown = "start, and mine";
   const saving = flush();
-  read.resolve();
+  read.resolve(undefined);
   await Promise.all([reloading, saving]);
   expect([file.body, state.asked, state.kept]).toEqual(["start, and mine", 1, ["theirs"]]);
 });

@@ -63,7 +63,7 @@ export function documentSaves<T = string>(
   );
   if (file) {
     isUserBusy = busyIn(win);
-    watchFile(win, file, saves.fileChanged, { statById, watch }, isInTheMiddle);
+    watchFile(win, file, (look) => saves.fileChanged(look), { statById, watch }, isInTheMiddle);
   }
   return saves;
 }

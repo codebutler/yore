@@ -15,7 +15,7 @@ export interface NeverAgain {
   choose(): void;
 }
 /** The button for it. */
-export const NEVER_AGAIN = { label: "Don't Ask Again", value: "never", leading: true } as const;
+export const NEVER_AGAIN = { label: "Never Allow", value: "never", leading: true } as const;
 /** It among a dialog's buttons, where there is such a way out. */
 export const neverAgainButton = (way: NeverAgain | undefined): DialogExtraButton[] =>
   way ? [{ ...NEVER_AGAIN, tooltip: way.note }] : [];

@@ -56,8 +56,8 @@ const UNLOCK = question({
 });
 const OLD: SecretQuestion = {
   ...UNLOCK,
-  message: "Enter your old login password.",
-  description: "Your saved passwords still use it.",
+  message: "Enter the old password of your saved passwords.",
+  description: "Usually it is the login password you had before.",
 };
 const EITHER: SecretQuestion = {
   ...UNLOCK,

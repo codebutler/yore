@@ -19,15 +19,15 @@ test("who asks is said as far as it is known", () => {
   ).toBeNull();
   const other = asked("/home/ada/oo7-daemon\n\n\u202egnp");
   expect(other?.asks).toBe(
-    "Give “oo7-daemon gnp” your password?\n\nOnly if you started this program.",
+    "“oo7-daemon gnp” wants a password.\n\nIt is not your password keyring. Don’t enter your login password.",
   );
   expect(other?.path).toBe("/home/ada/oo7-daemon gnp");
-  expect(asked("/home/ada/ask", "confirm")?.asks).toBe("Answer “ask”?");
+  expect(asked("/home/ada/ask", "confirm")?.asks).toContain("not your password keyring");
   const updated = asked("/usr/lib/oo7-daemon (deleted)");
   expect(updated?.asks).toContain("“oo7-daemon”");
   expect(updated?.asks).toContain("updated or removed. Log out and in again");
   const cut = asked(`/tmp/${"folder/".repeat(100)}oo7-daemon`);
   expect(cut?.path).toMatch(/^\/tmp\/folder.*….*\/oo7-daemon$/u);
   expect(cut?.path.length).toBeLessThan(130);
-  expect(asked("")?.asks).toContain("an unknown program");
+  expect(asked("")?.asks).toContain("An unknown program");
 });

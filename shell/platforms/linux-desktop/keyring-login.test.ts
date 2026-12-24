@@ -115,7 +115,7 @@ test("a changed login password can be the keyring's from then on", async () => {
   const all = await login({ gavePassword: true, typed: ["old", "bad", "new"] });
   expect([all.now, all.file, all.told]).toEqual(["new", "new", []]);
   expect(all.warnings).toEqual(["", "", "Two tries are left."]);
-  expect(all.asked[0]?.message).toContain("old login password");
+  expect(all.asked[0]?.message).toContain("old password of your saved passwords");
   const kept = await login({ gavePassword: true, typed: ["old", null] });
   expect([kept.now, kept.file]).toEqual(["old", "old"]);
 });

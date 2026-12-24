@@ -314,15 +314,15 @@ changes with the login's; a password that root sets for a user never reaches it.
 desktop's own (`keyring-dialog.ts`), over every window and with the keyboard;
 another program's virtual keyboard does not reach it. One question is up at a
 time, those for an administrator's password (`polkit.ts`) included. What is
-typed crosses the bus encrypted, and is in no log. The first line says who asks,
-which the desktop finds out itself: "the password keyring" is the process that
+typed crosses the bus encrypted, and is in no log. A question of the password keyring has no line of its own
+about who asks, which the desktop finds out itself: "the password keyring" is the process that
 owns `org.freedesktop.secrets` and runs the file a package installed, looked at
 again before it gets the answer. The question at login goes the same way: its
 passwords are sent to that process's own name on the bus, which no other can
 take. Anyone else is named by the path of its
 program, and is said not to be the keyring. Which program wanted the password
 the keyring does not say, so neither does the dialog. A caller's own words stand
-below that line, without control or direction characters, cut to a length and in
+below that, without control or direction characters, cut to a length and in
 a box that scrolls.
 
 *What this does not protect from* is a program of the same user that means
@@ -1293,11 +1293,11 @@ password is typed into the desktop, no program hears any, and none is asked abou
 Every question the portal has the desktop put for a program goes through one
 place (`program-questions.ts`): to use the desktop, to hear keys, to see the
 screen, to pick a colour, to take a picture, and the portal's own ("Allow … to
-Take Screenshots?"). One of a program at a time. After a no the next has Don't
-Ask Again, which Settings ▸ Security lists ("ask you for anything") and forgets.
+Take Screenshots?"). One of a program at a time. After a no the next has Never
+Allow, which Settings ▸ Security lists ("ask you for anything") and forgets.
 After three in a row that were not agreed to, the program is refused for five
-minutes and nobody is asked; the first question after that has Don't Ask Again.
-All programs the portal knows no name of count as one, and their Don't Ask Again
+minutes and nobody is asked; the first question after that has Never Allow.
+All programs the portal knows no name of count as one, and their Never Allow
 holds until the user logs off.
 
 Refused so is an error on the bus and no answer: the portal keeps any answer to
@@ -1443,7 +1443,7 @@ pacman's lock is pacman's: while another one runs an update
 says so and does nothing. A lock left behind by a crash is not removed, as nobody
 can be sure of it from here; the window gives the command.
 
-**Restart Yore to finish** ends the desktop with the status `yore-session` starts it
+**Restart Yore** ends the desktop with the status `yore-session` starts it
 again for, by way of the same questions as any Log Off. It is offered when the
 desktop runs a program that was replaced. When the kernel's modules are no longer
 those of the kernel that runs, the window and a notification say that the
@@ -1504,8 +1504,8 @@ runners are shared with jobs that run what pull requests bring.
 **Nothing is published yet, and there is no key.**
 
 When the key that signs is not known to a computer, was revoked or has ended, pacman
-updates nothing at all on it. The taskbar then says that updates have stopped, and the
-window what helps: to install `yore-repository` by hand again, or to take its entry out.
+updates nothing at all on it. The taskbar then says that updates are blocked, and the
+window's Help what to do: install `yore-repository` by hand again, or take its entry out.
 
 **A computer gets the repository** once, by hand. That one package is not checked by
 pacman, which does not know the key yet. Its key is to be compared with the one here,

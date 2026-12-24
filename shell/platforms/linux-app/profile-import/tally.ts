@@ -31,9 +31,10 @@ const WAITS = {
   // Not said: all of them are in their places.
   own: "",
   said: "Someone may have changed them. Check them before you move them: other people or programs could use them.",
-  others: "They may not be yours. To bring them in, import the profile again with its passphrase.",
+  others:
+    "They may not be yours. To bring them in, import the profile again as its user, with its passphrase.",
   unsigned:
-    "They may not be yours. To bring them in, export the profile again with the newest Yore. If you can't, import it again with its passphrase and its letters.",
+    "They may not be yours. To bring them in, export the profile again with the newest Yore. If you can't, import it again as its user, with its passphrase and its letters.",
 };
 
 export class Tally {

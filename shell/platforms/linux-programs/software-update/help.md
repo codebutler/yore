@@ -28,8 +28,8 @@ package while the key is wrong, so compare the key yourself:
    tar -xzOf yore-repository-*.pkg.tar.gz usr/share/pacman/keyrings/yore.gpg | gpg --show-keys
    ```
 
-   Compare the fingerprint with the one in Yore's documentation. When they
-   differ, do not install it.
+   Compare the fingerprint with the one in the instructions you installed Yore
+   with. When they differ, or you do not have them any more, do not install it.
 3. Install it: `sudo pacman -U yore-repository-*.pkg.tar.gz`
 4. Press **Check Now** again.
 

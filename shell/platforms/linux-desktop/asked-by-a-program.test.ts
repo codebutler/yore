@@ -190,7 +190,7 @@ describe.each<[string, string, unknown, unknown, () => Promise<unknown>]>([
   });
 });
 
-test("Don't Ask Again is a no that is kept, and is offered only when it is given", async () => {
+test("Never Allow is a no that is kept, and is offered only when it is given", async () => {
   let chosen = 0;
   const answered = askToAllow({
     title: "Share Your Screen",
@@ -200,7 +200,7 @@ test("Don't Ask Again is a no that is kept, and is offered only when it is given
     neverAgain: { note: "Refuses whatever Meet asks.", choose: () => void chosen++ },
   });
   await settle();
-  const found = mounted && buttons(mounted).find((each) => each.getText() === "Don't Ask Again");
+  const found = mounted && buttons(mounted).find((each) => each.getText() === "Never Allow");
   // It gives nothing away, so it need not wait.
   found?.activate();
   await settle();

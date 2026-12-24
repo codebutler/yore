@@ -80,7 +80,13 @@ export const askDespite = (
       .child(
         new Text(sayEach(blockers.map(({ who, why }) => (why ? `${who}: ${why}` : who)))).preWrap(),
       );
-  // Then this is why it is asked at all: the programs close before it is.
-  else body.child(new Text("You may need an administrator's password."));
+  // The programs are gone when it is asked for, and without it the computer stays on.
+  body.child(
+    new Text(
+      purpose === "sleep"
+        ? "You may need an administrator's password."
+        : "Your programs close first. Then you may need an administrator's password.",
+    ),
+  );
   return ask(purpose, body, calledOff);
 };

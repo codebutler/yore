@@ -10,7 +10,6 @@ import type {
 import { keepOutOfDumps } from "../../../sdk/platform/native/linux/core-dumps.ts";
 import { plainText } from "../../../sdk/platform/native/linux/plain-text.ts";
 import { customDialog } from "../../../sdk/system/dialog.ts";
-import { moreText } from "../../../sdk/system/dialog/internal/more.ts";
 
 /** Of the caller's words, in pixels; more of them scrolls. */
 const WORDS_HEIGHT = 150;
@@ -36,13 +35,14 @@ export function askedBy(
   if (keyring) return null;
   const path = shortPath(program.replace(GONE, ""));
   const name = path.slice(path.lastIndexOf("/") + 1);
-  const who = name ? `“${name}”` : "an unknown program";
-  if (kind === "confirm") return { asks: `Answer ${who}?`, path };
+  const who = name ? `“${name}”` : "An unknown program";
+  if (kind === "confirm")
+    return { asks: `${who} asks you something. It is not your password keyring.`, path };
   return {
-    asks: `Give ${who} your password?\n\n${
+    asks: `${who} wants a password.\n\n${
       GONE.test(program)
         ? "It was updated or removed. Log out and in again first."
-        : "Only if you started this program."
+        : "It is not your password keyring. Don’t enter your login password."
     }`,
     path,
   };
@@ -96,7 +96,8 @@ async function askSecret(
     const body = new Box().flexCol().gap(8).w(340);
     // The desktop's own words come first. The caller's, however long, are in a
     // box of their own: they push neither these nor the buttons away.
-    if (asks) body.child(new Text(asks.asks).preWrap()).child(moreText(asks.path));
+    if (asks)
+      body.child(new Text(asks.asks).preWrap()).child(new Text(asks.path).size(12).preWrap());
     const words = new Box().flexCol().gap(8).maxH(WORDS_HEIGHT).scrollY();
     if (asks && (question.message || question.description || question.warning))
       words.child(new Text("It says:").style("caption"));
@@ -128,7 +129,11 @@ async function askSecret(
     if (problem) body.child(new Text(problem).foreground(dangerColor()));
     const dialog = customDialog({
       // Another program's own title could be the keyring's.
-      title: asks ? "Unknown Program" : question.title || "Saved Passwords",
+      title: asks
+        ? question.kind === "confirm"
+          ? "Unknown Program"
+          : "Password Request"
+        : question.title || "Saved Passwords",
       body,
       okLabel: goesOn,
       cancelLabel: (goesOn !== "Continue" && question.cancelLabel) || "Cancel",

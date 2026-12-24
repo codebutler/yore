@@ -14,7 +14,7 @@ patches are applied.
 
 Linux builds the same commit over the system's OpenGL ES with
 `scripts/native/linux/build-angle.sh`: `linux.json` pins what it needs beside this, and
-`native-linux.gn` chooses the backend. It has not been run yet
+`native-linux.gn` chooses the backend. Only its `--probe` has run
 ([the plan](../../docs/native-webgl.md)).
 
 ## Build

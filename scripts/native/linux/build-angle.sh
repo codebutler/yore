@@ -5,9 +5,8 @@
 #   build-angle.sh           into $YORE_LINUX_CACHE/native/lib/angle
 #   build-angle.sh --probe   everything but the compile: fetches the sources,
 #                            makes the build's files, and compiles one file
-# The sources are ANGLE's own, unchanged. Its build is made for Google's clang;
-# the container's is an ordinary one, so a compiler of ours stands before it that
-# leaves out the options it does not know.
+# The sources are ANGLE's own, unchanged. Its build is made for Google's clang,
+# which there is none of for Linux on ARM; the container's (23) does as well.
 set -euo pipefail
 here="$(cd "$(dirname "$0")/../../.." && pwd)"
 cache="${YORE_LINUX_CACHE:-/b}/angle-cache"
@@ -38,41 +37,8 @@ version="$(basename "$(clang -print-resource-dir)")"
 llvm="$tools/llvm"
 rm -rf "$llvm"
 mkdir -p "$llvm/bin" "$llvm/lib/clang/$version/lib/$machine-unknown-linux-gnu"
-for tool in lld ld.lld llvm-ar llvm-nm llvm-objcopy llvm-readelf llvm-strip; do ln -s "$(command -v $tool)" "$llvm/bin/$tool"; done
+for tool in clang clang++ lld ld.lld llvm-ar llvm-nm llvm-objcopy llvm-readelf llvm-strip; do ln -s "$(command -v $tool)" "$llvm/bin/$tool"; done
 ln -s "$(gcc -print-libgcc-file-name)" "$llvm/lib/clang/$version/lib/$machine-unknown-linux-gnu/libclang_rt.builtins.a"
-# Options that clang's newest versions brought, one a line.
-unknown=()
-while read -r option; do
-  # shellcheck disable=SC2086 # An option of two words is two.
-  clang $option -x c -c /dev/null -o /dev/null 2>/dev/null || unknown+=("$option")
-done <<'OPTIONS'
--fno-lifetime-dse
--fdiagnostics-show-inlining-chain
--mllvm -split-threshold-for-reg-with-hint=0
--mllvm -instcombine-lower-dbg-declare=0
--Wa,--crel,--allow-experimental-crel
-OPTIONS
-echo "[angle] clang $version does not know: ${unknown[*]:-nothing new}"
-for name in clang clang++; do
-  {
-    echo '#!/bin/bash'
-    echo 'words=()'
-    echo 'while [ $# -gt 0 ]; do'
-    echo '  case "$1 ${2:-}" in'
-    for option in "${unknown[@]}"; do
-      case "$option" in
-        *' '*) echo "    '$option') shift 2; continue ;;" ;;
-        *) echo "    '$option '*) shift; continue ;;" ;;
-      esac
-    done
-    echo '  esac'
-    echo '  words+=("$1"); shift'
-    echo 'done'
-    echo "exec $(command -v $name) \"\${words[@]}\""
-  } > "$llvm/bin/$name"
-  chmod 755 "$llvm/bin/$name"
-done
-
 cd "$angle"
 mkdir -p "$out"
 {

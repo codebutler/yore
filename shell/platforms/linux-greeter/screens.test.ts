@@ -6,7 +6,7 @@ import type { LinuxScreen } from "../../../sdk/platform/native/linux/display.ts"
 import { recordingEnvironment } from "../../../sdk/gui/test-environment.ts";
 import { installLoginScreens } from "./screens.ts";
 
-const { geometry } = recordingEnvironment().services;
+const { geometry } = recordingEnvironment().environment.services;
 
 const screen = (name: string, x: number, enabled = true): LinuxScreen => ({
   name,

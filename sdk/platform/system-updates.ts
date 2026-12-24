@@ -11,6 +11,20 @@ export interface PackageChange {
   readonly size: number;
 }
 
+/** Where the package of the installed Yore is to come from, for going back to it
+ *  once a newer one is installed. */
+export interface WayBack {
+  readonly version: string;
+  /** It is on this computer, is downloaded once more before the update, or is
+   *  nowhere to be had. */
+  readonly from: "here" | "repository" | "nowhere";
+  /** Where it is nowhere: an older one that is still here, and is gone back to
+   *  instead. */
+  readonly older: string | null;
+  /** What is downloaded for it, in bytes; 0 for nothing, or not known. */
+  readonly size: number;
+}
+
 /** Something the package manager must know before it goes on. */
 export interface UpdateQuestion {
   /** Each is asked once: an answer names the one it is to. */
@@ -60,6 +74,9 @@ export interface SystemUpdatesState {
   readonly installed: string | null;
   /** The version of Yore that can be gone back to. */
   readonly previous: string | null;
+  /** What there will be to go back to once `waiting` is installed; null when no
+   *  new Yore is among it, or nobody knows yet. */
+  readonly wayBack: WayBack | null;
   /** What must start again before all of an update is in use. */
   readonly restart: "none" | "desktop" | "computer";
 }

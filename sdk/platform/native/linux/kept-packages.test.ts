@@ -3,9 +3,13 @@ import { mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
+  earlierAddress,
+  hasPackage,
   installedVersion,
+  keepAfterUpdate,
   keepOnly,
   keepPackage,
+  offeredPackage,
   packageVersion,
   passedOver,
   previousPackage,
@@ -59,6 +63,53 @@ test("the way back outlives pacman's cache, and takes no room of its own", () =>
   // It is no way back from itself.
   expect(previousPackage("1-1", kept, newer)).toBeNull();
   expect(keepPackage("2-1", [cache], kept)).toBe(false);
+});
+
+test("an earlier version is where the newest one is, under its own name", () => {
+  const server = "https://packages.example/aarch64/";
+  const offered = offeredPackage(
+    `yore-desktop-extras 9-1 ${server}x\nyore-desktop 3-1 ${server}${file("3-1")}\n`,
+  );
+  expect(offered).toEqual({ version: "3-1", address: server + file("3-1") });
+  expect(offeredPackage("error: target not found: yore-desktop\n")).toBeNull();
+  expect(offered && earlierAddress("0.1.0.r1.gabc-1", offered)).toBe(
+    server + file("0.1.0.r1.gabc-1"),
+  );
+  // Of a file by another name nothing is known.
+  expect(earlierAddress("1-1", { version: "3-1", address: `${server}newest` })).toBeNull();
+});
+
+test("a download that broke off is not kept, nor in the way of what is", () => {
+  mkdirSync(join(kept, ".again"), { recursive: true });
+  writeFileSync(join(kept, ".again", file("1-1")), "half");
+  expect(hasPackage("1-1", [kept, cache])).toBe(false);
+  writeFileSync(join(cache, file("1-1")), "one");
+  expect(hasPackage("1-1", [kept, cache])).toBe(true);
+  keepPackage("1-1", [cache], kept);
+  keepOnly(["1-1"], kept);
+  expect(readdirSync(kept)).toEqual([file("1-1")]);
+});
+
+test("a version that is not kept leaves the newest one before it to go back to", () => {
+  for (const version of ["1-1", "3-1", "2-1"]) {
+    writeFileSync(join(cache, file(version)), version);
+    keepPackage(version, [cache], kept);
+  }
+  setReplaced("1-1", kept);
+  // 4-1 was installed from a file, and 5-1 takes its place.
+  const offered = previousPackage("4-1", kept, newer, "4-1")?.version;
+  expect(offered).toBe("3-1");
+  setReplaced("4-1", kept);
+  keepAfterUpdate("4-1", "5-1", kept, newer);
+  expect(previousPackage("5-1", kept, newer)?.version).toBe("3-1");
+  // The next update has a better one, and tidies up.
+  for (const version of ["5-1", "6-1"]) {
+    writeFileSync(join(cache, file(version)), version);
+    keepPackage(version, [cache], kept);
+  }
+  setReplaced("5-1", kept);
+  keepAfterUpdate("5-1", "6-1", kept, newer);
+  expect(readdirSync(kept).sort()).toEqual(["replaced", file("5-1"), file("6-1")]);
 });
 
 test("a package with no signature is kept without one", () => {

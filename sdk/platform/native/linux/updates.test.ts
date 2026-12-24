@@ -3,7 +3,15 @@ import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DBusError } from "./dbus/connection.ts";
-import { kernelReplaced, programReplaced, readFound, serviceError } from "./updates.ts";
+import {
+  counted,
+  type Found,
+  kernelReplaced,
+  programReplaced,
+  readFound,
+  servedPackage,
+  serviceError,
+} from "./updates.ts";
 
 let root = "";
 beforeEach(() => {
@@ -51,6 +59,7 @@ test("what another program found is read as far as it is that", () => {
     checked: 5,
     error: "",
     waiting: [{ name: "a", version: "2", from: "1", size: 3 }],
+    wayBack: null,
   });
 });
 
@@ -64,4 +73,39 @@ test("the service's own words reach the user, and the bus's do not", () => {
   expect(serviceError(bus).message).toBe(
     "Yore's update service could not be reached. Nothing was changed.",
   );
+});
+
+test("a package can be had again with its signature only", async () => {
+  const asked: string[] = [];
+  const server =
+    (...statuses: number[]) =>
+    (address: string) => {
+      asked.push(address);
+      const status = statuses.shift() ?? 404;
+      return Promise.resolve(new Response(null, { status, headers: { "content-length": "7" } }));
+    };
+  expect(await servedPackage("https://x/a", server(200, 200))).toEqual({ size: 7 });
+  expect(asked).toEqual(["https://x/a", "https://x/a.sig"]);
+  expect(await servedPackage("https://x/a", server(404, 404))).toBeNull();
+  expect(await servedPackage("https://x/a", server(200, 404))).toBeNull();
+  // Not known is not the same as gone.
+  await expect(servedPackage("https://x/a", server(503, 503))).rejects.toThrow("503");
+  expect(await servedPackage("file:///x/a", server(200, 200))).toBeNull();
+});
+
+test("a count that was overtaken does not write over what is newer", () => {
+  const known: Found = { checked: 5, error: "", waiting: [], wayBack: null };
+  const next = { ...known, waiting: [{ name: "a", version: "2", from: "1", size: 3 }] };
+  expect(counted(known, known, next)).toBe(next);
+  expect(counted(known, known, { ...known })).toBeNull();
+  expect(counted(known, { ...known, checked: 6 }, next)).toBe("overtaken");
+});
+
+test("what there is to go back to is kept with what was found", () => {
+  const found = (wayBack: unknown) =>
+    readFound(JSON.stringify({ checked: 5, error: "", waiting: [], wayBack }))?.wayBack;
+  const wayBack = { version: "2-1", from: "nowhere", older: "1-1", size: 0 };
+  expect(found(wayBack)).toEqual({ version: "2-1", from: "nowhere", older: "1-1", size: 0 });
+  expect(found({ ...wayBack, older: 7 })?.older).toBeNull();
+  expect(found({ ...wayBack, from: "elsewhere" })).toBeNull();
 });

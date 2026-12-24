@@ -1,5 +1,9 @@
 // What the window says of each state.
-import type { SystemUpdatesState, UpdateRun } from "../../../../sdk/platform/system-updates.ts";
+import type {
+  SystemUpdatesState,
+  UpdateRun,
+  WayBack,
+} from "../../../../sdk/platform/system-updates.ts";
 import { PROCEED, signatureRefused } from "../../../../sdk/platform/native/linux/pacman.ts";
 import { byteSize } from "../../../../sdk/std/number-format.ts";
 
@@ -30,7 +34,7 @@ const RUNNING: Readonly<Record<UpdateRun["phase"], string>> = {
   finishing: "Finishing…",
 };
 
-function runLook(run: UpdateRun): UpdateLook {
+function runLook(run: UpdateRun, previous: string | null): UpdateLook {
   const back = run.kind === "go-back";
   const install = run.kind === "install";
   if (run.outcome === null) {
@@ -72,16 +76,30 @@ function runLook(run: UpdateRun): UpdateLook {
     case "done":
       return {
         headline: back ? "The previous version of Yore is back" : `${what} is installed`,
-        detail: "",
+        detail:
+          !back && !previous && run.packages.some((each) => each.startsWith("yore-desktop-"))
+            ? "No earlier version of Yore is kept here to go back to."
+            : "",
       };
   }
+}
+
+/** What the update leaves to go back to, where that is not simply here. */
+export function wayBackText(wayBack: WayBack | null): string {
+  if (wayBack?.from === "nowhere")
+    return wayBack.older
+      ? `Yore ${wayBack.version} cannot be had again: after this update, Go Back leads to Yore ${wayBack.older}.`
+      : "There is nothing to go back to after this update.";
+  if (wayBack?.from !== "repository") return "";
+  const size = wayBack.size ? ` (${byteSize(wayBack.size)})` : "";
+  return `Yore ${wayBack.version} is downloaded once more first${size}, to go back to.`;
 }
 
 /** `dismissed` is the end of a run the user has seen: what waits is said
  *  instead. */
 export function updateLook(state: SystemUpdatesState, dismissed: boolean, now: number): UpdateLook {
   const { run, waiting, checked, checking, checkError, passedOver } = state;
-  if (run && (run.outcome === null || !dismissed)) return runLook(run);
+  if (run && (run.outcome === null || !dismissed)) return runLook(run, state.previous);
   const when = checked === null ? "Not checked yet" : `Checked ${ago(checked, now)}`;
   // Once a newer one waits, the version itself is no more to be had.
   const left =
@@ -93,7 +111,7 @@ export function updateLook(state: SystemUpdatesState, dismissed: boolean, now: n
   if (waiting.length)
     return {
       headline: `${count(waiting.length, "update")} ${waiting.length === 1 ? "waits" : "wait"}`,
-      detail: [when, left].filter(Boolean).join(". "),
+      detail: [when, left || wayBackText(state.wayBack)].filter(Boolean).join(". "),
     };
   return {
     headline: checked === null ? "Look for updates" : "Everything is up to date",

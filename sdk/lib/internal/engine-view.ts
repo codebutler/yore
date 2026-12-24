@@ -22,6 +22,8 @@ const PADS_EVERY = 8;
  *  engine's clock and the sound card's are never quite the same. */
 const SOUND_AHEAD = 0.04;
 const SOUND_MOST = 0.2;
+/** Where there is no sound card, how often one is looked for, ms. */
+const SOUND_AGAIN = 5000;
 
 const BLACK = { width: 1, height: 1, data: new Uint8ClampedArray([0, 0, 0, 255]) };
 
@@ -95,8 +97,9 @@ export function bindEnginePads(engine: Pick<EngineProcess, "pads">): {
   };
 }
 
-/** What an engine plays, as it says it. */
-export function createEngineSound(): {
+/** What an engine plays, as it says it. It goes on without where nothing can be
+ *  heard: a computer may have no sound card, and a sound card may be taken away. */
+export function createEngineSound(open: () => PcmStream = createPcmStream): {
   readonly play: (rate: number, channels: number, samples: Int16Array<ArrayBuffer>) => void;
   mute(muted: boolean): void;
   close(): void;
@@ -105,27 +108,40 @@ export function createEngineSound(): {
   let closed = false;
   let pcm: { readonly stream: PcmStream; readonly rate: number; readonly channels: number } | null =
     null;
+  let again = 0;
+  const heard = (rate: number, channels: number, samples: Int16Array<ArrayBuffer>) => {
+    if (pcm?.rate !== rate || pcm.channels !== channels) {
+      pcm?.stream.close();
+      pcm = null;
+      pcm = { stream: open(), rate, channels };
+    }
+    const waits = pcm.stream.queuedFrames?.();
+    if (waits !== undefined && waits > rate * SOUND_MOST) return;
+    const silence = waits === 0 ? Math.round(rate * SOUND_AHEAD) : 0;
+    const frames = samples.length / channels;
+    pcm.stream.play(
+      rate,
+      Array.from({ length: channels }, (_, channel) => {
+        const one = new Float32Array(silence + frames);
+        for (let at = 0; at < frames; at++)
+          one[silence + at] = (samples[at * channels + channel] ?? 0) / 32768;
+        return one;
+      }),
+    );
+  };
   return {
     play(rate, channels, samples) {
       // An engine says these itself, and may say anything.
       if (muted || closed || channels < 1 || channels > 8 || rate < 1000 || rate > 384_000) return;
-      if (pcm?.rate !== rate || pcm.channels !== channels) {
+      if (performance.now() < again) return;
+      try {
+        heard(rate, channels, samples);
+      } catch (error) {
+        if (!again) console.error("[engine] it plays without sound:", error);
+        again = performance.now() + SOUND_AGAIN;
         pcm?.stream.close();
-        pcm = { stream: createPcmStream(), rate, channels };
+        pcm = null;
       }
-      const waits = pcm.stream.queuedFrames?.();
-      if (waits !== undefined && waits > rate * SOUND_MOST) return;
-      const silence = waits === 0 ? Math.round(rate * SOUND_AHEAD) : 0;
-      const frames = samples.length / channels;
-      pcm.stream.play(
-        rate,
-        Array.from({ length: channels }, (_, channel) => {
-          const one = new Float32Array(silence + frames);
-          for (let at = 0; at < frames; at++)
-            one[silence + at] = (samples[at * channels + channel] ?? 0) / 32768;
-          return one;
-        }),
-      );
     },
     mute(value) {
       muted = value;

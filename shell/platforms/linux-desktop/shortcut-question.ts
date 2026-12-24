@@ -4,7 +4,7 @@
 import { Box, Button, computed, dangerColor, signal, Text } from "../../../sdk/gui/toolkit.ts";
 import type { ProgramShortcut } from "../../../sdk/system/program-shortcuts.ts";
 import { customDialog } from "../../../sdk/system/dialog.ts";
-import { NEVER_AGAIN } from "../../../sdk/system/dialog/internal/ask-to-allow.ts";
+import { NEVER_AGAIN, neverAgainButton } from "../../../sdk/system/dialog/internal/ask-to-allow.ts";
 import type { ShortcutQuestion } from "./global-shortcuts.ts";
 import { chordText } from "./shortcut-chords.ts";
 
@@ -84,21 +84,26 @@ export async function askForShortcuts(
       .gap(10)
       .w(420)
       .children([
-        new Text(
-          `${question.name} would like to hear these keys, also while you use another program. It hears no others.`,
-        ).preWrap(),
+        new Text(`Allow ${question.name} to use these keys in every program?`).preWrap(),
         list,
         new Text()
           .preWrap()
           .bindText(refused)
           .foreground(dangerColor())
           .bindVisible(computed(() => refused.get() !== "")),
-        new Text("Press a button to choose other keys, or Backspace for none.").size(12),
-        ...(neverAgain ? [new Text(neverAgain.note).preWrap()] : []),
+        new Text()
+          .size(12)
+          .bindText(
+            computed(() =>
+              picking.get() === null
+                ? "Click a shortcut to change it."
+                : "Press Backspace for no shortcut.",
+            ),
+          ),
       ]),
     okLabel: "Don't Allow",
     cancel: false,
-    extraButtons: [...(neverAgain ? [NEVER_AGAIN] : []), { label: ALLOW, value: ALLOW }],
+    extraButtons: [...neverAgainButton(neverAgain), { label: ALLOW, value: ALLOW }],
     agree: [ALLOW],
     modal: false,
     signal: until,

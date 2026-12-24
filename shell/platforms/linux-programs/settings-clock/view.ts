@@ -78,7 +78,7 @@ function clockView(cx: ViewCx): { root: Window } {
   const date = new Input().type("date").value(first.date).w(130).ariaLabel("Date");
   const time = new Input().type("time").value(first.time).w(80).ariaLabel("Time");
   const byHand = computed(() => clock.get() !== undefined && clock.get()?.network !== true);
-  const network = new Checkbox("The network sets the clock")
+  const network = new Checkbox("Set the time automatically")
     .bindChecked(computed(() => clock.get()?.network === true))
     .bindEnabled(computed(() => ready.get() && clock.get()?.network !== null))
     .onChange((on) => {
@@ -87,19 +87,19 @@ function clockView(cx: ViewCx): { root: Window } {
       const now = fieldsOf(new Date());
       date.value(now.date);
       time.value(now.time);
-      if (host) does(() => host.setNetwork(on), "The clock's setting was not changed.");
+      if (host) does(() => host.setNetwork(on), "Couldn't change the setting.");
     });
   const set = new Button("Set").minW(0).onClick(() => {
     const at = momentOf(date.getValue(), time.getValue());
     if (!at) {
-      void alertDialog("There is no such day or time.", {
+      void alertDialog("That date or time doesn't exist.", {
         title: "Date & Time",
         parent: win,
         signal: over.signal,
       });
       return;
     }
-    if (host) does(() => host.setTime(at), "The clock was not set.");
+    if (host) does(() => host.setTime(at), "Couldn't set the clock.");
   });
 
   const zone = computed(() => clock.get()?.zone ?? "");
@@ -123,12 +123,12 @@ function clockView(cx: ViewCx): { root: Window } {
           },
           environmentOf(choose),
         ).onPick(({ id }) => {
-          if (id !== zone.get()) does(() => host.setZone(id), "The time zone was not changed.");
+          if (id !== zone.get()) does(() => host.setZone(id), "Couldn't change the time zone.");
         });
       })
       .catch((error: unknown) => {
         console.error("[clock] no zones", error);
-        void alertDialog("The computer's list of time zones cannot be read.", {
+        void alertDialog("Couldn't load the time zones.", {
           title: "Date & Time",
           parent: win,
           signal: over.signal,
@@ -143,7 +143,7 @@ function clockView(cx: ViewCx): { root: Window } {
       .flexCol()
       .gap(12)
       .p(12)
-      .child(note("The computer's clock cannot be set from here.").bindHidden(has))
+      .child(note("You can't set this computer's clock here.").bindHidden(has))
       .child(
         new Frame()
           .section("clock", "Clock")
@@ -156,11 +156,9 @@ function clockView(cx: ViewCx): { root: Window } {
                   const now = clock.get();
                   if (!now) return "";
                   if (now.network === null)
-                    return "Nothing on this computer asks the network for the time.";
-                  if (!now.network) return "Set it here. Off, it slowly goes wrong.";
-                  return now.synchronized
-                    ? "It is right: the network was asked."
-                    : "The network has not answered yet.";
+                    return "This computer can't set the time automatically.";
+                  if (!now.network) return "Set the time yourself.";
+                  return now.synchronized ? "The clock is right." : "Waiting for the time server…";
                 }),
               ),
               new Box()
@@ -207,7 +205,7 @@ function clockView(cx: ViewCx): { root: Window } {
                     ),
                 )
                 .child(choose),
-              note("Everybody on this computer has the same one."),
+              note("This applies to everyone on this computer."),
             ),
           ),
       )

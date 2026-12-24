@@ -244,8 +244,8 @@ export function createCapture(options: CaptureOptions): Capture {
     if (!kept) return;
     await copyImage(kept.png);
     notify(
-      `It is on the clipboard, and in ${basename(options.folder)}.`,
-      { title: "Screenshot taken", actions: ["Open", "Show Folder"] },
+      `In ${basename(options.folder)}, and on the clipboard.`,
+      { title: "Screenshot saved", actions: ["Open", "Show Folder"] },
       (action) => {
         options.openFile(action === "Open" ? kept.path : options.folder);
       },
@@ -275,7 +275,9 @@ export function createCapture(options: CaptureOptions): Capture {
     print(what) {
       if (options.locked()) return;
       print(what).catch((error: unknown) => {
-        notify(`No picture was taken: ${error instanceof Error ? error.message : String(error)}`);
+        notify(
+          `Couldn't take a screenshot: ${error instanceof Error ? error.message : String(error)}`,
+        );
       });
     },
     async picture({ choose, program, signal }) {
@@ -283,8 +285,8 @@ export function createCapture(options: CaptureOptions): Capture {
       if (!choose) return (await keep(everything()))?.path ?? null;
       const picked = await pick(offers(true, true), program, signal, {
         title: "Take a Screenshot",
-        message: `${program.name} wants a picture of the screen. What should be in it?`,
-        okLabel: "Take It",
+        message: `What should ${program.name} get a picture of?`,
+        okLabel: "Take Screenshot",
       });
       return picked ? ((await keep(picked.source))?.path ?? null) : null;
     },
@@ -305,8 +307,8 @@ export function createCapture(options: CaptureOptions): Capture {
       const picked =
         (last === undefined || signal.aborted ? undefined : found.get(last)) ??
         (await pick(found, program, signal, {
-          title: "Share the Screen",
-          message: `${program.name} wants to see your screen. What may it see?`,
+          title: "Share Your Screen",
+          message: `What do you want to share with ${program.name}?`,
           okLabel: "Share",
         }));
       if (!picked) return null;

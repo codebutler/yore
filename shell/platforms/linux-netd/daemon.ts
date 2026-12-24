@@ -463,8 +463,8 @@ export async function runYoreNetDaemon(options: {
       console.warn("[yore-netd] a file was not taken:", path, error);
       const name = nameToUser(basename(path));
       const kept = await keepIn(folders.user.downloads, name, file);
-      notices.show(`It is kept as ${kept}.`, {
-        title: `“${name}” could not be put on the other computer`,
+      notices.show(`It is in ${basename(folders.user.downloads)}, as “${basename(kept)}”.`, {
+        title: `“${name}” was not copied to the other computer`,
         timeout: 0,
       });
     };

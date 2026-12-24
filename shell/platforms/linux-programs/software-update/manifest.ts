@@ -6,5 +6,6 @@ export const manifest = {
   icon: "px-download",
   description: "Update Yore and everything else on this computer.",
   keywords: ["update", "upgrade", "pacman", "packages", "version", "settings"],
+  help: "shell/platforms/linux-programs/software-update/help.md",
   module: () => import("./index.ts"),
 };

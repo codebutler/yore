@@ -364,9 +364,10 @@ export function create() {
   /** Throws a place away, once the user agreed. */
   async function removePlace(place: Place, parent: Window): Promise<void> {
     const names = place.programs.map((program) => program.name);
-    const what = names.length ? `${names.join(", ")} and everything` : "everything";
     const agreed = await confirmDialog(
-      `Its drive C: goes to the Trash, with ${what} it saved there. The file it was started from stays where it is.`,
+      names.length > 1
+        ? `${names.join(", ")} and everything saved in them go to the Trash.`
+        : "Everything saved in it goes to the Trash.",
       { title: `Remove ${place.name}?`, okLabel: "Remove", parent },
     );
     if (agreed) await discard(place.id, place.name);
@@ -461,7 +462,7 @@ export function create() {
         .bindVisible(computed(() => opened?.running.get().has(place.get()?.id ?? "") ?? false))
         .onRun(
           onPlace(async (now) => {
-            const agreed = await confirmDialog(`What was not saved in “${now.name}” is lost.`, {
+            const agreed = await confirmDialog("Unsaved changes will be lost.", {
               title: `Stop ${now.name}?`,
               okLabel: "Stop",
               parent: win,

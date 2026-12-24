@@ -86,7 +86,7 @@ export function buildShelfView(win: Window, options: ShelfViewOptions): ShelfVie
     const stop = command("stop", "Stop", "px-stop", async () => {
       const now = item.get();
       if (!now) return;
-      const agreed = await confirmDialog(`What was not saved in “${now.name}” is lost.`, {
+      const agreed = await confirmDialog("Unsaved changes will be lost.", {
         title: `Stop ${now.name}?`,
         okLabel: "Stop",
         parent: win,
@@ -114,7 +114,7 @@ export function buildShelfView(win: Window, options: ShelfViewOptions): ShelfVie
       const now = item.get();
       const path = now && options.folder(now);
       const entry = path ? await stat(path) : null;
-      if (!entry) throw new Error("Its folder is not there.");
+      if (!entry) throw new Error("Its folder is gone.");
       await openEntry(entry);
     }).bindVisible(
       computed(() => {
@@ -125,8 +125,7 @@ export function buildShelfView(win: Window, options: ShelfViewOptions): ShelfVie
     const remove = command("remove", "Remove…", "px-trash", async () => {
       const now = item.get();
       if (!now) return;
-      if (shelf.running.get().has(now.id))
-        throw new Error(`“${now.name}” is running. Stop it first.`);
+      if (shelf.running.get().has(now.id)) throw new Error(`Stop “${now.name}” first.`);
       const agreed = await confirmDialog(options.removal(now), {
         title: `Remove ${now.name}?`,
         okLabel: "Remove",
@@ -272,8 +271,7 @@ export function buildShelfView(win: Window, options: ShelfViewOptions): ShelfVie
             computed(() => {
               const now = item.get();
               if (!now) return "";
-              if (isRunning.get())
-                return `${now.name} is running. New settings count from its next start.`;
+              if (isRunning.get()) return `Restart ${now.name} to use new settings.`;
               return options.folder(now) ?? "";
             }),
           ),

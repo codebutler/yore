@@ -50,6 +50,8 @@ export interface DialogExtraButton {
   readonly value: JsonValue;
   /** Sit at the start of the button row (Help) rather than beside OK. */
   readonly leading?: boolean;
+  /** What it does beyond its label, for whoever points at it. */
+  readonly tooltip?: string;
 }
 
 export function openDialog({
@@ -248,6 +250,7 @@ export function openDialog({
           const btn = new Button(extra.label)
             .dialog({ mobile })
             .enabled(!agree.includes(extra.label));
+          if (extra.tooltip) btn.tooltip(extra.tooltip);
           btn.onClick(() => {
             closeWith(extra.value);
           });
@@ -399,12 +402,14 @@ export function customDialogWindow(dialog: CustomDialog): Window | null {
 
 /** Brings a floating question (`modal: false`) to the user once it is up, and
  *  the keyboard to it: by itself it comes in front and hears no key, for the
- *  user may be typing. For one the user's own request led to. */
-export function bringDialogForward(dialog: CustomDialog): void {
+ *  user may be typing. For one the user's own request led to. `then` has its
+ *  window. */
+export function bringDialogForward(dialog: CustomDialog, then?: (win: Window) => void): void {
   void shownDialog(dialog).then((win) => {
     if (win.lifecycle !== "mounted") return;
     win.activate();
     takeDialogKeys(dialog);
+    then?.(win);
   });
 }
 

@@ -230,7 +230,7 @@ export function openUpdatesService(
           question: null,
           outcome: "lost",
           error:
-            "The update service ended in the middle of it. pacman may still be at work: /var/log/pacman.log says what it did.",
+            "The update may still be running. Wait a few minutes, then check again. (Details: /var/log/pacman.log)",
         });
     }),
   ];

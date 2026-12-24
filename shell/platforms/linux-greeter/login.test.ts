@@ -87,7 +87,7 @@ test("a wrong password is said, and asked for again", async () => {
     user: "ada",
     messages: [
       { text: "2 tries left", error: true },
-      { text: "You could not be logged in.", error: true },
+      { text: "Login failed. Check your password and try again.", error: true },
     ],
   });
   expect(said).toEqual(["create ada", "answer no", "answer null", "cancel", "create ada"]);

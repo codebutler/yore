@@ -41,7 +41,7 @@ export function followRemoteDesktop(connection: () => Promise<DBusConnection>): 
       .then((yes) => {
         if (yes) return;
         show();
-        notify("It stays as it is while somebody uses this desktop from afar.", {
+        notify("You can't change this during a remote session. Disconnect first.", {
           title: "Remote Desktop",
         });
       })

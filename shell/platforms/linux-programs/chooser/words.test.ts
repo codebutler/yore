@@ -84,7 +84,7 @@ test("the line at the bottom is about what is asked, also of a thing that is not
 test("an empty list says how to fill it", () => {
   expect(nothingOf(kind({ radio: { on: false } }))).toEqual([
     "Wi-Fi is off.",
-    "Tick Use Wi-Fi to look for networks.",
+    "Tick Use Wi-Fi to find networks.",
   ]);
   expect(nothingOf(kind({ id: "input" }))[1]).toContain("hold its button");
 });

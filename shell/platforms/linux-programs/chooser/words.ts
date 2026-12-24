@@ -137,35 +137,25 @@ export function verbsOf(kind: NearbyKindId, thing: NearbyThing | null) {
 
 /** What stands where the list would, while nothing is in it. */
 export function nothingOf({ id, radio, why, isOff }: NearbyKind): readonly [string, string] {
-  if (id === "printer" && isOff)
-    return [
-      "Printing is switched off.",
-      "CUPS prints and Avahi finds printers. Both are installed, and do not run on this computer.",
-    ];
+  if (id === "printer" && isOff) return ["Printing is off.", "Turn it on to find printers."];
   if (id === "computer")
     return isOff
-      ? [
-          "No computer is found on this network.",
-          "Those with Yore, here or far away, are found over YoreNet, which is not connected.",
-        ]
-      : [
-          "No other computer is found yet.",
-          "Those with Yore, and those of this network that share folders, turn up here by themselves.",
-        ];
+      ? ["No computers found on this network.", "Connect to YoreNet to find more."]
+      : ["No computers found yet.", "Computers that have Yore or share folders appear here."];
   if (id === "printer")
     return [
-      why === null ? "No printer is there yet." : "Printers cannot be looked for.",
-      why ?? "Switch it on. One on this network or on a cable turns up by itself.",
+      why === null ? "No printers found yet." : "Couldn't look for printers.",
+      why ?? "Turn your printer on.",
     ];
   const name = radioName(id);
   if (radio && !radio.on)
     return [
       `${name} is off.`,
-      `Tick Use ${name} to look for ${id === "wifi" ? "networks" : "devices"}.`,
+      `Tick Use ${name} to find ${id === "wifi" ? "networks" : "devices"}.`,
     ];
   return id === "wifi"
-    ? ["No network is in reach yet.", "Those in reach turn up here by themselves."]
-    : ["Nothing is in reach yet.", "Switch it on, and hold its button until the light blinks."];
+    ? ["No networks found yet.", "Networks in range appear here."]
+    : ["No devices found yet.", "Turn yours on, and hold its button until the light blinks."];
 }
 
 /** What is switched on from here where it is off. */
@@ -173,12 +163,12 @@ export function switchOnOf(kind: NearbyKindId): { readonly verb: string; readonl
   return kind === "computer"
     ? {
         verb: "Connect to YoreNet",
-        note: "Everybody on YoreNet then sees this computer's name.",
+        note: "Everyone on YoreNet will see this computer's name.",
       }
     : {
         // What finds printers (Avahi) also says that this computer is there.
-        verb: "Switch On Printing…",
-        note: "Other computers on this network then see this one's name.",
+        verb: "Turn On Printing…",
+        note: "Others on this network will see this computer's name.",
       };
 }
 
@@ -189,7 +179,7 @@ export function statusOf(kind: NearbyKind, picked: NearbyThing | null): string {
     if (kind.isOff) return kind.why ?? "YoreNet is not connected";
     return `Looking for computers… ${String(kind.things.length)} found`;
   }
-  if (kind.isOff) return "Printing is switched off";
+  if (kind.isOff) return "Printing is off";
   if (kind.why !== null) return kind.why;
   if (kind.id === "printer") {
     const found = kind.things.filter((each) => each.state === "new").length;

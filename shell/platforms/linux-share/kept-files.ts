@@ -137,7 +137,7 @@ const settle = ({ root, path }: Left, aside: Aside): Promise<string | null> =>
         await renameToNew(by, `${folderOf(by)}/${stays}`, aside.renameNew);
         said.push(`it stays in ${folder}/${stays}`);
         aside.notify(
-          `A save by an old Mac was cut short, and the Trash did not take what ${refused.join(", ")} held before. It is in ${folder}/${stays}`,
+          `An old Mac did not finish saving ${refused.join(", ")}. The version before is in ${folder}/${stays}`,
         );
         return said.join("; ");
       }

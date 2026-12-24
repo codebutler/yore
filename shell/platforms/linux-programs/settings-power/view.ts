@@ -119,8 +119,7 @@ function powerView(cx: ViewCx): { root: Window } {
           .child(choice("Turn the screen off after", "screenOffSec").p(8).padB(0))
           .child(
             note(
-              "Not while a movie plays. The screen also locks a minute later, unless Screen Saver " +
-                "is set not to ask for the password.",
+              "Not while a movie plays. A minute later it locks, if Screen Saver asks for the password.",
             ).p(8),
           )
           .child(
@@ -154,11 +153,7 @@ function powerView(cx: ViewCx): { root: Window } {
               .child(new Text().size(16).bindText(computed(() => look.get()?.label ?? ""))),
           )
           .child(choice("Go to sleep after", "batterySleepSec").p(8).padB(0))
-          .child(
-            note("Programs stay open while the computer sleeps. Any of them may keep it awake.").p(
-              8,
-            ),
-          ),
+          .child(note("Programs stay open while the computer sleeps.").p(8)),
       ),
   };
 }

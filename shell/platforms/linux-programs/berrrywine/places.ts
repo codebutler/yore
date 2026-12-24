@@ -545,7 +545,7 @@ export async function openPlaces(options: PlacesOptions) {
       const there = await realpath(used).catch(() => used);
       if (within(real, there) || within(there, real))
         throw new Error(
-          `${find(other)?.name ?? "Another program"} runs from the same folder, and one of the two may do more than the other. End it first.`,
+          `Quit ${find(other)?.name ?? "the other program from this folder"} first. Both use the same folder.`,
         );
     }
     inUse.set(id, { folder: path, reach });

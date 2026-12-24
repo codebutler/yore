@@ -250,7 +250,7 @@ export function createScreenLock(options: {
       options.sleep?.act().catch((error: unknown) => {
         if (locked)
           show({
-            message: `The computer did not go to sleep. ${error instanceof Error ? error.message : String(error)}`,
+            message: `Couldn't go to sleep. ${error instanceof Error ? error.message : String(error)}`,
           });
       });
   };

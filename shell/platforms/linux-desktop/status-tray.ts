@@ -217,8 +217,8 @@ export function showBattery(system: DBusConnection, ended: AbortSignal): void {
       });
     }
     if (passedLow(last, battery) !== null)
-      notify(`${String(battery.level)}% is left. Plug the computer in.`, {
-        title: "The battery is low",
+      notify(`${String(battery.level)}% left. Plug in your computer.`, {
+        title: "Low battery",
         timeout: 0,
       });
     last = battery;

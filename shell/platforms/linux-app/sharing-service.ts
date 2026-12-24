@@ -50,7 +50,7 @@ export function followSharing(connection: () => Promise<DBusConnection>): () => 
         ask<boolean>("forgetShellPeer", pubkey)
           .then((done) => {
             if (done) return;
-            notify("It stays as it is while somebody uses this desktop from afar.", {
+            notify("You can't change this during a remote session. Disconnect first.", {
               title: "Remote Shell",
             });
           })

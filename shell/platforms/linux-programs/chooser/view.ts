@@ -369,9 +369,9 @@ function chooserView(cx: ViewCx) {
       case "also-types":
         return yesOrNo(
           question,
-          `“${label}” can also type like a keyboard, which few of its kind do. Use it only if you know that it is yours.`,
-          "Do Not Use It",
-          "Use It",
+          `“${label}” can also type like a keyboard. Connect it?`,
+          "Don't Connect",
+          "Connect",
         );
       case undefined:
         break;
@@ -519,8 +519,8 @@ function chooserView(cx: ViewCx) {
     return kind
       ? nothingOf(kind)
       : ([
-          "Nothing can be chosen here.",
-          "This computer has no Wi-Fi, no Bluetooth, no printing and no network.",
+          "Nothing to choose here.",
+          "This computer has no Wi-Fi, Bluetooth, printers or network.",
         ] as const);
   });
   const none = new Box()

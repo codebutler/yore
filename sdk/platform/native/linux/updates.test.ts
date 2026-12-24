@@ -72,7 +72,7 @@ test("the service's own words reach the user, and the bus's do not", () => {
     'Rejected send message, 1 matched rules; type="method_call"',
   );
   expect(serviceError(bus).message).toBe(
-    "Yore's update service could not be reached. Nothing was changed.",
+    "Couldn't reach Yore's update service. Nothing was changed.",
   );
 });
 

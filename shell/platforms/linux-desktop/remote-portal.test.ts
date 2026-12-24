@@ -189,7 +189,7 @@ const refusal = (asked: Promise<unknown>) => asked.then(() => "", String);
 test("a program uses the desktop once the user allows it, while the icon stands", async () => {
   expect(await refusal(does("NotifyPointerMotion", "dd", 1, 1))).not.toBe("");
   expect((await begin("helper", "/s")).status).toBe(0);
-  expect(asked[0]?.message).toContain("helper wants to use your mouse, keyboard and touch screen");
+  expect(asked[0]?.message).toContain("Allow helper to control this computer?");
   // It did not ask to come back: nothing is remembered.
   expect(asked[0]?.lasting).toEqual({ always: false, block: false });
   expect(tray).toEqual(["program-control"]);

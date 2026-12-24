@@ -25,21 +25,40 @@ function shortPath(path: string): string {
     : all.join("");
 }
 
-/** What is known of who asks. The program that made the keyring ask is not:
+/** What is known of a program that asks and is not the password keyring; null
+ *  for the keyring itself. The program that made the keyring ask is not known:
  *  the bus does not say, and it could say anything itself. */
-export function askedBy({ keyring, program }: SecretAsker): string {
-  if (keyring) return "The password keyring asks.";
-  const who = shortPath(program.replace(GONE, "")) || "A program that is not known";
-  return `${who} asks. It is not known to be the password keyring${
-    GONE.test(program) ? ": its file was updated or removed. Log in again to be sure." : "."
-  }`;
+export function askedBy(
+  { keyring, program }: SecretAsker,
+  kind: SecretQuestion["kind"],
+): { readonly asks: string; readonly path: string } | null {
+  if (keyring) return null;
+  const path = shortPath(program.replace(GONE, ""));
+  const name = path.slice(path.lastIndexOf("/") + 1);
+  const who = name ? `“${name}”` : "An unknown program";
+  if (kind === "confirm")
+    return { asks: `${who} asks you something. It is not your password keyring.`, path };
+  return {
+    asks: `${who} wants a password.\n\n${
+      GONE.test(program)
+        ? "It was updated or removed. Log out and in again first."
+        : "It is not your password keyring. Don’t enter your login password."
+    }`,
+    path,
+  };
 }
 
 /** What is wrong with a new password, or worth saying once; "" goes on. */
-export function newPasswordProblem(first: string, second: string, warned: boolean): string {
-  if (first !== second) return "The two are not the same.";
+export function newPasswordProblem(
+  first: string,
+  second: string,
+  warned: boolean,
+  /** The button that goes on. */
+  button: string,
+): string {
+  if (first !== second) return "The passwords don’t match.";
   if (!first && !warned)
-    return "Without a password, anyone who can read this computer’s files can read what is kept. Go on again to have none.";
+    return `Leave your saved passwords unprotected? Press ${button} again to confirm.`;
   return "";
 }
 
@@ -47,10 +66,9 @@ export function newPasswordProblem(first: string, second: string, warned: boolea
  *  keyring only says to unlock it, and would keep whatever is typed. */
 export const firstPassword = (question: SecretQuestion): SecretQuestion => ({
   ...question,
-  title: "New Keyring Password",
-  message: "Choose the password that locks your passwords",
-  description:
-    "The passwords programs save are kept locked on this computer. With your login password they are unlocked when you log in.",
+  title: "Protect Saved Passwords",
+  message: "Choose a password for your saved passwords.",
+  description: "Use your login password and they unlock when you log in.",
   choosing: true,
   continueLabel: "Create",
 });
@@ -64,19 +82,25 @@ async function askSecret(
   let problem = "";
   let warned = false;
   let { chosen } = question;
+  const asks = askedBy(question.asker, question.kind);
+  // What an unknown program would have its button say could be anything.
+  const goesOn = asks && question.kind !== "confirm" ? "Continue" : question.continueLabel || "OK";
   for (;;) {
     const fields =
       question.kind === "confirm"
         ? []
-        : (question.choosing ? ["Password", "The same again"] : ["Password"]).map((name) => ({
+        : (question.choosing ? ["Password", "Confirm password"] : ["Password"]).map((name) => ({
             name,
             input: new Input().type("password").ariaLabel(name).wFull(),
           }));
     const body = new Box().flexCol().gap(8).w(340);
     // The desktop's own words come first. The caller's, however long, are in a
     // box of their own: they push neither these nor the buttons away.
-    body.child(new Text(askedBy(question.asker)));
+    if (asks)
+      body.child(new Text(asks.asks).preWrap()).child(new Text(asks.path).size(12).preWrap());
     const words = new Box().flexCol().gap(8).maxH(WORDS_HEIGHT).scrollY();
+    if (asks && (question.message || question.description || question.warning))
+      words.child(new Text("It says:").style("caption"));
     for (const [text, style] of [
       [question.message, "bold"],
       [question.description, "body"],
@@ -105,12 +129,14 @@ async function askSecret(
     if (problem) body.child(new Text(problem).foreground(dangerColor()));
     const dialog = customDialog({
       // Another program's own title could be the keyring's.
-      title: question.asker.keyring
-        ? question.title || "Password Keyring"
-        : `A Program ${question.kind === "confirm" ? "Has a Question" : "Asks for a Password"}`,
+      title: asks
+        ? question.kind === "confirm"
+          ? "Unknown Program"
+          : "Password Request"
+        : question.title || "Saved Passwords",
       body,
-      okLabel: question.continueLabel || "OK",
-      cancelLabel: question.cancelLabel || "Cancel",
+      okLabel: goesOn,
+      cancelLabel: (goesOn !== "Continue" && question.cancelLabel) || "Cancel",
       ...(fields[0] ? { initialFocus: fields[0].input } : {}),
       signal,
     });
@@ -123,7 +149,7 @@ async function askSecret(
     cancelled.removeEventListener("abort", dismiss);
     const [first = "", second = first] = fields.map(({ input }) => input.getValue());
     if (!yes) return null;
-    problem = question.choosing ? newPasswordProblem(first, second, warned) : "";
+    problem = question.choosing ? newPasswordProblem(first, second, warned, goesOn) : "";
     if (!problem) return { password: new TextEncoder().encode(first), chosen };
     warned = first === second;
   }

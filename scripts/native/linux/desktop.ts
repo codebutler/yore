@@ -868,7 +868,7 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
             vmstat: () => readFileSync("/proc/vmstat", "utf8"),
             ending: () => sessionEnd.ending(),
             crashed(entry, why, again) {
-              confirmDialog(why, {
+              confirmDialog(`Open it again?\n\n${why}`, {
                 title: `${entry.name} quit unexpectedly`,
                 okLabel: "Reopen",
                 cancelLabel: "Close",
@@ -1378,8 +1378,8 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
               failed(why) {
                 const text =
                   why === "missing"
-                    ? "Orca, the screen reader, is not installed. Settings ▸ Displays installs it."
-                    : `Orca did not start: ${why.error}`;
+                    ? "The screen reader isn't installed. Install it in Settings ▸ Displays."
+                    : `The screen reader didn't start: ${why.error}`;
                 notify(text, { title: "Screen Reader" });
               },
             },

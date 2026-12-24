@@ -307,7 +307,7 @@ test("a folder with something in it that the phone tells nothing of is not delet
 });
 
 test("a phone that is locked says what to do", () => {
-  expect(phone([], ALL).check()).rejects.toThrow("Unlock it");
+  expect(phone([], ALL).check()).rejects.toThrow("Unlock the device");
 });
 
 test("the time a device says", () => {

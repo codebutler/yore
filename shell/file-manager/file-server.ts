@@ -55,7 +55,7 @@ async function askLogin(
         .flexRow()
         .gap(10)
         .child(new Icon("px-server", { box: 32, icon: 32, accent: 1 }).flexNone())
-        .child(new Text(`${host} wants to know who you are there.`)),
+        .child(new Text(`Log in to ${host}`)),
     )
     .child(
       new Box()
@@ -67,8 +67,7 @@ async function askLogin(
         .child(password),
     )
     .child(remember);
-  if (refused)
-    body.child(new Text("The name or the password was not taken.").foreground(dangerColor()));
+  if (refused) body.child(new Text("Wrong name or password. Try again.").foreground(dangerColor()));
   const dialog = customDialog({
     parent,
     title: `Connect to ${host}`,
@@ -88,7 +87,7 @@ async function askLogin(
 /** Whether the server that says it is `host` is the right one. */
 const askTrust = (host: string, fingerprint: string, parent: DialogParent): Promise<boolean> =>
   confirmDialog(
-    `This computer was never on ${host} before. The key it shows is\n\n${fingerprint}\n\nWhoever looks after it can tell you whether that is right. Connect?`,
+    `Is this the key of ${host}?\n\n${fingerprint}\n\nAsk whoever runs the server. A wrong key means it is not the right one.`,
     { title: `Connect to ${host}`, okLabel: "Connect", parent },
   );
 
@@ -113,10 +112,13 @@ async function askFolder(
       .child(
         folders.length
           ? which
-          : new Notice().padX(8).padY(6).child(new Text("It has none for you.").style("inline")),
+          : new Notice()
+              .padX(8)
+              .padY(6)
+              .child(new Text("No folders are shared with you.").style("inline")),
       )
       .child(
-        new Text("It becomes a folder of this computer, for every program.").foreground(
+        new Text("Every program can then use it like your own folders.").foreground(
           foregroundColor(0.65),
         ),
       ),
@@ -143,7 +145,7 @@ async function askServerAddress(parent: DialogParent): Promise<string | null> {
       .flexCol()
       .gap(8)
       .w(400)
-      .child(new Text("Choose a file server, or type the name or address of one:"))
+      .child(new Text("Choose a file server, or type its address:"))
       .child(new Box().relative().child(list).child(none.absolute().top(0).left(0)))
       .child(address),
     okLabel: "Connect",
@@ -230,7 +232,7 @@ export async function openFileServer(
         // It would be sent for all to read, so none is asked for.
         if (address.kind === "dav")
           throw new YoreError(
-            `${host} asks for a password, and its address begins with http, not https: everybody on the way could read it. If the server has https, connect to that address`,
+            `Others could read your password on this connection. Use an https address for ${host}`,
             "EPROTO",
             { cause: error },
           );

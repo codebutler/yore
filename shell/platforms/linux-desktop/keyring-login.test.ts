@@ -99,7 +99,10 @@ test("an unlocked keyring is not asked about", async () => {
 test("after a login without a password, its password unlocks it", async () => {
   const { now, warnings, file, checked } = await login({ typed: ["bad", "old"] });
   expect(now).toBe("old");
-  expect(warnings).toEqual(["", "That is not the keyring’s password."]);
+  expect(warnings).toEqual([
+    "",
+    "Wrong password. If you changed your login password, enter the old one.",
+  ]);
   expect([file, checked]).toEqual(["old", []]);
 });
 
@@ -112,7 +115,7 @@ test("a changed login password can be the keyring's from then on", async () => {
   const all = await login({ gavePassword: true, typed: ["old", "bad", "new"] });
   expect([all.now, all.file, all.told]).toEqual(["new", "new", []]);
   expect(all.warnings).toEqual(["", "", "Two tries are left."]);
-  expect(all.asked[0]?.message).toContain("login password does not open");
+  expect(all.asked[0]?.message).toContain("old password of your saved passwords");
   const kept = await login({ gavePassword: true, typed: ["old", null] });
   expect([kept.now, kept.file]).toEqual(["old", "old"]);
 });
@@ -125,11 +128,9 @@ test("where it is not known what the login gave, the right answer tells", async 
 test("a change that fails says which password opens it now", async () => {
   const before = await login({ gavePassword: true, typed: ["old", "new"], breaks: "before" });
   expect(before.now).toBe("old");
-  expect(before.told).toEqual([
-    "The password could not be changed. The old one still opens the keyring. The disk is full",
-  ]);
+  expect(before.told).toEqual(["The password wasn’t changed. Use the old one. The disk is full"]);
   const after = await login({ gavePassword: true, typed: ["old", "new"], breaks: "after" });
-  expect([after.now, after.told[0]?.includes("The new one opens")]).toEqual(["new", true]);
+  expect([after.now, after.told[0]?.includes("Use the new one")]).toEqual(["new", true]);
   const gone = await login({ gavePassword: true, typed: ["old", "new"], breaks: "gone" });
-  expect([gone.now, gone.told[0]?.includes("It is not known which")]).toEqual([null, true]);
+  expect([gone.now, gone.told[0]?.includes("may not have changed")]).toEqual([null, true]);
 });

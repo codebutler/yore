@@ -47,24 +47,25 @@ const who = ({ name, key }: Pick<Visitor, "name" | "key">): string => {
   return clean ? `${clean} (${short})` : short;
 };
 
-export const WHAT_THEY_CAN =
-  "can do everything you can: open and change your files, run programs, and send things in your name.";
-
 function worded(question: VisitQuestion): Shown {
-  if (question.grant === "shell")
-    return {
-      title: "Remote Shell",
-      message: `${who(question)} wants to open a shell on this computer.\n\nWhoever has one ${WHAT_THEY_CAN}\n\nAlways Allow lets them in from now on without asking, also when nobody is here. A shell ends when the screen locks or the screen saver starts.`,
-    };
-  const wants =
-    question.grant === "control"
-      ? "wants to use your desktop.\n\nWhoever uses it " + WHAT_THEY_CAN
-      : "wants to see your desktop, with everything on it.";
-  const allowed = question.grant === "control" ? "lets them in" : "lets them see it";
-  return {
-    title: "Remote Desktop",
-    message: `${who(question)} ${wants}\n\nAlways Allow ${allowed} from now on without asking, also when nobody is here. A visit ends when the screen locks or the screen saver starts.`,
-  };
+  const always = "Also when you are away.";
+  const name = who(question);
+  switch (question.grant) {
+    case "shell":
+      return {
+        title: "Remote Terminal",
+        message: `Allow ${name} to run commands on this computer?\n\nThey can do anything you can.`,
+        always,
+      };
+    case "control":
+      return {
+        title: "Remote Control",
+        message: `Allow ${name} to control this computer?\n\nThey can do anything you can.`,
+        always,
+      };
+    default:
+      return { title: "Screen Sharing", message: `Allow ${name} to see your screen?`, always };
+  }
 }
 
 export function createVisitors(options: {
@@ -111,12 +112,12 @@ export function createVisitors(options: {
     for (const visitor of here) {
       items.push(
         new Menu(
-          `${visitor.shell ? "Shell of" : visitor.control ? "Controlled by" : "Viewed by"} ${who(visitor)}`,
+          `${visitor.shell ? "Terminal used by" : visitor.control ? "Controlled by" : "Viewed by"} ${who(visitor)}`,
         ).enabled(false),
       );
       if (visitor.control)
         items.push(
-          new Menu("Revoke Control").onClick(() => {
+          new Menu("Stop Control").onClick(() => {
             end(visitor, "control");
           }),
         );
@@ -143,7 +144,7 @@ export function createVisitors(options: {
       id: ICON,
       icon: "px-monitor",
       label: named
-        ? `${named.shell ? "A shell is open for" : `Your desktop is ${controlling ? "controlled" : "viewed"} by`} ${who(named)}${more}`
+        ? `${named.shell ? "A terminal is used by" : `Your screen is ${controlling ? "controlled" : "viewed"} by`} ${who(named)}${more}`
         : "",
       color: Color.danger,
       attention: controlling !== undefined,
@@ -158,10 +159,10 @@ export function createVisitors(options: {
       const asked = agreed.delete(`${visitor.shell ? "shell" : "view"} ${visitor.key}`);
       const askedControl = visitor.control && agreed.delete(`control ${visitor.key}`);
       if (visitor.control && !before?.control) {
-        if (!askedControl) options.notify(`${who(visitor)} uses your desktop now.`);
+        if (!askedControl) options.notify(`${who(visitor)} is controlling this computer.`);
       } else if (!before && !asked)
         options.notify(
-          `${who(visitor)} ${visitor.shell ? "has a shell on this computer" : "sees your desktop"} now.`,
+          `${who(visitor)} is ${visitor.shell ? "using a terminal on this computer" : "viewing your screen"}.`,
         );
     }
   };

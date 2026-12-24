@@ -111,8 +111,8 @@ describe.each<[string, string, unknown, unknown, () => Promise<unknown>]>([
     false,
     () =>
       askToAllow({
-        title: "Allow Taking Screenshots?",
-        body: "Cheese wants to take a picture at any time.",
+        title: "Screenshots",
+        body: "Allow Cheese to take screenshots?",
         agree: "Allow",
         refuse: "Don't Allow",
       }),
@@ -124,8 +124,8 @@ describe.each<[string, string, unknown, unknown, () => Promise<unknown>]>([
     null,
     () =>
       askWhat({
-        title: "Share the Screen",
-        message: "Meet wants to see your screen. What may it see?",
+        title: "Share Your Screen",
+        message: "What do you want to share with Meet?",
         okLabel: "Share",
         offered: [{ id: "screen", label: "Whole Screen", icon: "px-monitor", root: null }],
       }),
@@ -190,17 +190,17 @@ describe.each<[string, string, unknown, unknown, () => Promise<unknown>]>([
   });
 });
 
-test("Don't Ask Again is a no that is kept, and is offered only when it is given", async () => {
+test("Never Allow is a no that is kept, and is offered only when it is given", async () => {
   let chosen = 0;
   const answered = askToAllow({
-    title: "Share the Screen",
-    body: "Meet wants to see your screen.",
+    title: "Share Your Screen",
+    body: "Share your screen with Meet?",
     agree: "Share",
     refuse: "Cancel",
-    neverAgain: { note: "It asks no more.", choose: () => void chosen++ },
+    neverAgain: { note: "Refuses whatever Meet asks.", choose: () => void chosen++ },
   });
   await settle();
-  const found = mounted && buttons(mounted).find((each) => each.getText() === "Don't Ask Again");
+  const found = mounted && buttons(mounted).find((each) => each.getText() === "Never Allow");
   // It gives nothing away, so it need not wait.
   found?.activate();
   await settle();

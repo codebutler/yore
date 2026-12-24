@@ -40,14 +40,15 @@ export function createUninstaller(options: {
       .map(({ name }) => name);
     const kept = await sizeOfFolder(flatpakData(homedir(), program.id));
     const data = new Checkbox(
-      `Delete what it kept too (${byteSize(kept)}): its settings, and files saved in it`,
+      `Also delete its settings and the files saved in it (${byteSize(kept)})`,
     );
     const body = new Box().flexCol().gap(8).w(360);
+    const isSystem = program.scope === "system";
     body.child(
       new Text(
-        `${list.format(names.length ? names : [entry.name])} will be uninstalled${
-          program.scope === "system" ? ", for everybody on this computer" : ""
-        }. Your documents stay.`,
+        isSystem || names.length > 1
+          ? `This removes ${list.format(names.length ? names : [entry.name])}${isSystem ? " for everyone" : ""}.`
+          : "Your documents are kept.",
       ),
     );
     if (kept) body.child(data);
@@ -75,7 +76,7 @@ export function createUninstaller(options: {
             ask(entry, program).catch(async (error: unknown) => {
               if (wasNotAllowed(error)) return;
               await alertDialog(
-                `${entry.name} was not uninstalled. ${error instanceof Error ? error.message : String(error)}`,
+                `Couldn't uninstall ${entry.name}. ${error instanceof Error ? error.message : String(error)}`,
                 { title: TITLE },
               );
             }),

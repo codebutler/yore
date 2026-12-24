@@ -245,8 +245,8 @@ export function createReader(command: readonly string[], home: string): Reader {
     if (hasClosed()) return null;
     throw new Error(
       began === "late"
-        ? "The program that reads the files did not start in time. Try again when the computer has less to do."
-        : "Yore cannot shut in the program that reads the files here, so it reads none.",
+        ? "The computer is too busy to search inside files. Try again later."
+        : "Searching inside files isn't available on this computer.",
     );
   };
   const readNow = async (path: string): Promise<string | null> => {

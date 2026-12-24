@@ -113,7 +113,7 @@ test("one that is called off while it waits is never shown, and holds up no othe
   expect(await third).toBe("yes");
 });
 
-test("Don't Ask Again holds, for one without a name until the user logs out", async () => {
+test("Never Allow holds, for one without a name until the user logs out", async () => {
   await ask(false);
   await ask(false);
   offered.at(-1)?.choose();

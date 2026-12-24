@@ -194,7 +194,7 @@ function soundView(cx: ViewCx): { root: Window } {
       .flexCol()
       .gap(12)
       .p(12)
-      .child(note("The computer's sound does not answer.").bindVisible(isMissing))
+      .child(note("Sound isn't working. Try restarting the computer.").bindVisible(isMissing))
       .child(
         new Frame()
           .section("speaker", "Speakers")

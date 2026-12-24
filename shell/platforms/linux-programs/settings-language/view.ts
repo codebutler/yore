@@ -163,10 +163,10 @@ function languageView(cx: ViewCx): { root: Window } {
           .bindText(
             computed(() =>
               busy.get()
-                ? "One moment: a language that was not used here before is set up first."
+                ? "Setting up the language…"
                 : now.get()?.fromNextLogin
-                  ? "Log off and on again: your programs go by it from then on."
-                  : "Everybody on this computer has the same. A change is there from the next login on.",
+                  ? "Log off and on again to use it."
+                  : "This applies to everyone, from the next login.",
             ),
           ),
       ),

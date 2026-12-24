@@ -41,11 +41,19 @@ export function reportNavigation(
   const follow = (event: MouseEvent) => {
     // An `a` in a drawing may lead somewhere with no `href` to be seen, and in
     // a formula anything can be a link.
-    const link = closest(event.target, "a[href], area[href], svg a, math[*|href], math [*|href]");
+    const links = "a[href], area[href], svg a, math[*|href], math [*|href]";
+    // By the way the click went: `target` is the host of a shadow root, not
+    // the link in it.
+    const isLink = (on: EventTarget): on is Element =>
+      // The way ends at the window, where a name of the page's own may answer.
+      typeof (on as Partial<Element>).matches === "function" && (on as Element).matches(links);
+    const link = event.composedPath().find(isLink);
     if (!link) return;
+    // The page did something of its own with it.
+    const isPrevented = event.defaultPrevented;
     event.preventDefault();
     const href = link.getAttribute("href") ?? link.getAttribute("xlink:href");
-    if (href?.startsWith("#")) goWithin(href.slice(1));
+    if (href?.startsWith("#") && !isPrevented) goWithin(href.slice(1));
     if (href) report({ type: "link", href });
   };
   doc.addEventListener("click", follow);

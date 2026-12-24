@@ -52,7 +52,6 @@ function packagesView(cx: ViewCx): { root: Window } & Omit<PackagesView, "dispos
 
   async function refreshProtection(): Promise<void> {
     if (requestingProtection.get()) return;
-    protection.set(undefined);
     const current = await persisted();
     protection.set(current);
     if (current) requestDenied.set(false);
@@ -195,22 +194,22 @@ function packagesView(cx: ViewCx): { root: Window } & Omit<PackagesView, "dispos
         .padY(8)
         .padX(12)
         .borderBottom(fg(0.2))
+        // Only while the browser may delete files: on a real disk, or once
+        // they are protected, there is nothing to say or press.
+        .bindVisible(
+          computed(() => {
+            const state = protection.get();
+            return requestingProtection.get() || state === false || state === null;
+          }),
+        )
         .child(
           new Text().bindText(
             computed(() => {
               if (requestingProtection.get()) return "Asking the browser…";
-              switch (protection.get()) {
-                case true:
-                  return "The browser will not delete your files.";
-                case false:
-                  return requestDenied.get()
-                    ? "Your browser refused. It may delete your files when storage is low."
-                    : "The browser may delete your files when storage is low.";
-                case null:
-                  return "This browser can’t protect your files.";
-                case undefined:
-                  return "Checking…";
-              }
+              if (protection.get() === null) return "This browser can’t protect your files.";
+              return requestDenied.get()
+                ? "Your browser refused. It may delete your files when storage is low."
+                : "The browser may delete your files when storage is low.";
             }),
           ),
         )

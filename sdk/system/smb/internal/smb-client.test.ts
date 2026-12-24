@@ -427,6 +427,43 @@ describe("Unified SMB Client <-> Server loopback", () => {
     }
   });
 
+  test("a server that says it took more than it was sent is not believed", async () => {
+    const { backend } = makeTestBackend();
+    for (const wanted of [445, 139]) {
+      const client = await connectSmbClient({
+        host: "10.0.2.1",
+        serverName: "YORE",
+        credentials: { kind: "guest" },
+        connectTcp: (_host, port) => {
+          if (port !== wanted) return Promise.reject(new Error("ECONNREFUSED"));
+          let stream: SmbByteStream | null = null;
+          const mux = new SmbConnectionMux({
+            directTcp: wanted === 445,
+            backend: {
+              ...backend,
+              write: async (handle, offset, data) =>
+                (await backend.write(handle, offset, data)) + 1,
+            },
+            connId: `loop-more-${String(wanted)}`,
+            send: (bytes) => {
+              queueMicrotask(() => {
+                stream?.onData?.(bytes);
+              });
+            },
+          });
+          stream = makeLoopbackPair(mux);
+          return Promise.resolve(stream);
+        },
+      });
+      const share = await client.connectShare("Shared");
+      const failure = await upload(share, `more-${String(wanted)}.txt`, enc.encode("abc")).catch(
+        (e: unknown) => e,
+      );
+      expect(failure).toMatchObject({ code: "EIO" });
+      await client.close();
+    }
+  });
+
   test("Hostile server sending oversized frame fails cleanly without hanging", async () => {
     let failed = false;
     try {

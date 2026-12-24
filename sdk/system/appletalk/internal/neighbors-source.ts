@@ -52,6 +52,7 @@ import { YoreError } from "../../../std/errors.ts";
 import { now as clockNow } from "../../../std/time.ts";
 import { mimeForName } from "../../files/internal/mime.ts";
 import {
+  MAX_FAR_BYTES,
   pour,
   writeWhole,
   type PieceWriter,
@@ -1232,8 +1233,14 @@ export class AppleTalkNeighbors implements ClientRole {
   }
 
   async readBlob(id: string, remote: string): Promise<Blob> {
+    const source = await this.openReadSource(id, remote);
+    // The size is the Mac's word, so it is looked at before anything is read.
+    if (source.size > MAX_FAR_BYTES) {
+      await source.close();
+      throw new YoreError(`${remote} is too large to copy this way (over 1 GB)`, "EFBIG");
+    }
     const parts: BlobPart[] = [];
-    await pour(await this.openReadSource(id, remote), (bytes) => {
+    await pour(source, (bytes) => {
       parts.push(bytes);
       return Promise.resolve();
     });
@@ -1282,7 +1289,9 @@ export class AppleTalkNeighbors implements ClientRole {
         for (let at = 0; at < bytes.length; ) {
           const chunk = bytes.slice(at, at + WRITE_CHUNK);
           const end = (await session.forkWrite(fork, offset + at, chunk)) - offset;
-          if (end <= at) throw new YoreError("The Mac stopped taking the file.", "EIO");
+          // (One that says it took more would leave a gap that nobody sees.)
+          if (end <= at || end > at + chunk.length)
+            throw new YoreError("The Mac stopped taking the file.", "EIO");
           at = end;
         }
       },

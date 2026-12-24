@@ -633,13 +633,13 @@ test("apps/viewer runs PDF (password prompt + followById watch) and OBJ MeshView
   });
 
   // Fake password prompt returning "secret" on first request.
-  const promptMessages: string[] = [];
+  const prompts: Array<{ message: string; password?: boolean }> = [];
   const unbindDialog = setDialogWorkerTransport({
     alert: () => Promise.resolve(),
     confirm: () => Promise.resolve(true),
     message: () => Promise.resolve(null),
-    prompt: (message) => {
-      promptMessages.push(message);
+    prompt: (message, opts) => {
+      prompts.push({ message, password: opts.password });
       return Promise.resolve("secret");
     },
     openFile: () => Promise.resolve(null),
@@ -715,7 +715,8 @@ test("apps/viewer runs PDF (password prompt + followById watch) and OBJ MeshView
       3000,
       "pdf loaded with 3 pages",
     );
-    expect(promptMessages.length).toBe(1);
+    // The hidden-field option crosses with the prompt.
+    expect(prompts).toEqual([{ message: "Password for sample.pdf:", password: true }]);
     expect(desktop.watchHandlers.size).toBeGreaterThan(0);
 
     // Click Contents tab to verify the PDF outline ("Chapter 1") crossed from main's PdfEngine.

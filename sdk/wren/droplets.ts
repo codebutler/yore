@@ -76,6 +76,8 @@ import { createVM, WATCHDOG_MESSAGE, type WrenVM } from "./index.ts";
 import { ON_OPEN, openedFiles } from "./opened-files.ts";
 import { notRespondingSheet } from "./not-responding.ts";
 import { reportLaunchFailure } from "../system/apps/internal/launch-alert.ts";
+import { startFrom, startWindow } from "../system/apps/internal/start-window.ts";
+import type { DialogParent } from "../system/dialog.ts";
 import { YoreError } from "../std/errors.ts";
 import {
   dropletStem,
@@ -210,7 +212,13 @@ function makeDropletModule(id: string, stem: string, inode: unknown) {
         const text = rec && typeof rec.body !== "string" ? await readBlob(rec.path ?? "") : null;
         const source = (text ? await text.text() : rec?.body) || "";
         if (!dropletProblem(source))
-          await checkMayStart({ kind: "script", name: stem, path: rec?.path ?? "", text: source });
+          await checkMayStart({
+            kind: "script",
+            name: stem,
+            path: rec?.path ?? "",
+            text: source,
+            parent: startWindow(id),
+          });
         return source;
       })().catch((error: unknown) => {
         // The next launch asks again; until then the droplet is not running.
@@ -399,6 +407,7 @@ function registerAs(id: string, entry: VfsEntryLike, hidden: boolean) {
   const stem = row.label;
   const inode = entry.id as string;
   const verbNames = "verbs" in row && row.verbs ? Object.keys(row.verbs) : [];
+  const admit = (program: FileProgram) => checkMayStart({ ...program, parent: startWindow(id) });
   registerDynamicApp(id, {
     ...row,
     // A made wallpaper or screensaver is a desktop visual: the
@@ -411,13 +420,11 @@ function registerAs(id: string, entry: VfsEntryLike, hidden: boolean) {
           appKind === "terminal"
           ? () =>
               import("./runtime/made-app.ts").then((m) =>
-                m.madeTerminalFileModule(id, inode, checkMayStart),
+                m.madeTerminalFileModule(id, inode, admit),
               )
           : appKind === "app"
             ? () =>
-                import("./runtime/made-app.ts").then((m) =>
-                  m.madeAppFileModule(id, inode, checkMayStart),
-                )
+                import("./runtime/made-app.ts").then((m) => m.madeAppFileModule(id, inode, admit))
             : () =>
                 import("./runtime/made-app.ts").then((m) =>
                   m.madeVisualFileModule(id, appKind, inode, (program) =>
@@ -621,20 +628,26 @@ export async function restoreDroplets() {
 // Context-menu "Run" on a Wren script. A registered droplet opens through
 // its app id; anything else gets a hidden ad-hoc registration
 // so the run still flows through the standard droplet lifecycle
-// (console window, process record, quit-on-close).
-export async function runWrenEntry(entry: VfsEntryLike | null | undefined) {
+// (console window, process record, quit-on-close). `parent` is the window it
+// is run from (a Filer folder), which the question about it is a sheet on.
+export async function runWrenEntry(
+  entry: VfsEntryLike | null | undefined,
+  parent: DialogParent = null,
+) {
   if (!entry) return;
   if (!isWrenScript(entry))
     throw new YoreError(`${String(entry.name)} is not a Wren script.`, "EINVAL");
   const id = inodeRegisteredAs(entry.id) || registerDropletFile(entry, { hidden: true });
-  await openApp(id);
+  await startFrom(parent, id, () => openApp(id));
 }
 
 // Drag-drop onto a droplet tile (a script Save as Droplet marked, or a made
 // app): route each dropped path to the droplet's openFile → Main.onOpen(path).
+// `parent` is the window the tile is in, as in runWrenEntry.
 export async function openPathsWithDroplet(
   tileEntry: { id?: unknown; appId?: unknown; type?: string; creator?: unknown },
   paths: string[],
+  parent: DialogParent = null,
 ) {
   const id = dropletIdForEntry(tileEntry as Parameters<typeof dropletIdForEntry>[0]);
   const app = id ? propertyAt(APPS, id) : undefined;
@@ -651,7 +664,7 @@ export async function openPathsWithDroplet(
     if (s) {
       if (!mod.openFile) throw new Error(`Droplet ${id} has no openFile entry point`);
       try {
-        await mod.openFile(s);
+        await startFrom(parent, id, () => mod.openFile?.(s));
       } catch (error) {
         // The user refused to run it (no alert), or it could not start.
         reportLaunchFailure({ id, label: app.label || id }, error);

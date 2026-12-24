@@ -119,7 +119,7 @@ const NO_HOST_SERVICES: UiHostServices = Object.freeze({});
 /** Host-owned services and root mounting. Native targets stay in the mount closure. */
 export class UiEnvironment {
   readonly retirement = new AsyncRetirement();
-  readonly #mounts = new Set<UiMount>();
+  readonly #mounts = new Map<UiMount, WidgetNode>();
   #disposed = false;
   #hostServices: UiHostServices | null = null;
   readonly #cleanups: Dispose[] = [];
@@ -139,6 +139,10 @@ export class UiEnvironment {
   }
   get mountedRoots(): number {
     return this.#mounts.size;
+  }
+  /** Every root mounted now, in the order they were mounted. */
+  roots(): readonly WidgetNode[] {
+    return [...this.#mounts.values()];
   }
 
   /** The windows, files, sessions and state store the host attached
@@ -210,7 +214,7 @@ export class UiEnvironment {
         }
       },
     };
-    this.#mounts.add(mount);
+    this.#mounts.set(mount, root);
     root.own(() => {
       mount.unmount();
     });
@@ -227,7 +231,7 @@ export class UiEnvironment {
     if (this.#disposed) return;
     this.#disposed = true;
     const errors: unknown[] = [];
-    for (const mount of this.#mounts) {
+    for (const mount of this.#mounts.keys()) {
       try {
         mount.dispose();
       } catch (error) {

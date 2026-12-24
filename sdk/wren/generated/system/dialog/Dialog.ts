@@ -138,6 +138,7 @@ export const Dialog = defineService("Dialog", {
               okLabel: t.optional(t.string),
               cancelLabel: t.optional(t.string),
               trim: t.optional(t.bool),
+              password: t.optional(t.bool),
             },
             "PromptOptions",
           ),
@@ -146,7 +147,7 @@ export const Dialog = defineService("Dialog", {
       t.optional(t.string),
       "Asks for a line of text; returns what the user typed, or null on Cancel.",
       {
-        docs: 'The answer is trimmed unless `trim` is false.\n\n```wren\nimport "system/dialog" for Dialog\nvar name = Dialog.prompt("Name the file:", {"defaultValue": "Untitled", "okLabel": "Save"})\nif (name != null) System.print(name.count > 0) //> true\n```',
+        docs: 'The answer is trimmed unless `trim` is false. With `password` the typed text\nis hidden and never trimmed: ask for passwords, keys and tokens that way.\n\n```wren\nimport "system/dialog" for Dialog\nvar name = Dialog.prompt("Name the file:", {"defaultValue": "Untitled", "okLabel": "Save"})\nif (name != null) System.print(name.count > 0) //> true\n```',
       },
     ),
     promptDate: method(

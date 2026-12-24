@@ -8,6 +8,7 @@ import { propertyAt } from "../../../std/record.ts";
 import { APPS, loadAppModule } from "../../apps.ts";
 import { type DialogParent, alertDialog } from "../../dialog.ts";
 import { reportLaunchFailure } from "../../apps/internal/launch-alert.ts";
+import { startFrom } from "../../apps/internal/start-window.ts";
 import { isLaunchCancellation, launchFailureReported } from "../../apps/internal/launch-failure.ts";
 
 // The VFS-entry slice the opener reads. Deliberately loose (all optional +
@@ -78,7 +79,7 @@ export async function openWithApp(
     return;
   }
   try {
-    return await mod.openFile(entry);
+    return await startFrom(parent, appId, () => mod.openFile?.(entry));
   } catch (error) {
     // The app could not open it (unreadable, or a document its editor cannot
     // show here): say so like the two refusals above, rather than letting the

@@ -5,8 +5,9 @@ import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { memoryWidgetState } from "../../../gui/internal/host-services.ts";
 import { windowSystem } from "../../../gui/internal/window-system.ts";
 import { recordingWindowEnvironment } from "../../../gui/test-environment.ts";
-import { Button, Text, type Widget, type Window } from "../../../gui/toolkit.ts";
+import { Button, Text, Window, type Widget } from "../../../gui/toolkit.ts";
 import { bindLifecycleHost } from "../../../platform/lifecycle.ts";
+import { required } from "../../../std/testing/required.ts";
 import * as timers from "../../../std/timers.ts";
 import { bindAppRuntime } from "../../apps.ts";
 import type { AppRuntime } from "../../apps/internal/app-runtime.ts";
@@ -22,6 +23,9 @@ import { askPermission, createPermissionGate, PermissionError } from "./permissi
 
 let host: ReturnType<typeof recordingWindowEnvironment>;
 let opened: Promise<Window>;
+/** Every window that was mounted, in order. */
+let mountedWindows: Window[];
+let system: DesktopWindowSystem;
 let releases: (() => void)[];
 /** The second a question has to be read; the test lets it pass. */
 let readIt: () => void;
@@ -35,7 +39,8 @@ beforeEach(() => {
   host = recordingWindowEnvironment(1024, 720, {
     host: { windows: createMountedWindowHost(), widgetState: memoryWidgetState() },
   });
-  const system = new DesktopWindowSystem(host.scheduler, {
+  mountedWindows = [];
+  system = new DesktopWindowSystem(host.scheduler, {
     windowsChanged() {},
     windowOpened() {},
     windowClosing() {},
@@ -68,6 +73,7 @@ beforeEach(() => {
       ...mounts,
       async mountExistingWindow(existing, manifest, scope) {
         const win = await mounts.mountExistingWindow(existing, manifest, scope);
+        mountedWindows.push(win);
         mounted.resolve(win);
         return win;
       },
@@ -152,6 +158,27 @@ test.each([
   expect(takes().sort()).toEqual([...yes, ...no].sort());
   press(win, yes[0]);
   await asked;
+});
+
+test("asked in a window, it stays above it and holds its input", async () => {
+  const editor = new Window({ frame: { name: "Editor" } });
+  await editor.show(null, undefined, undefined, undefined, host.environment);
+  // No renderer here that answers the window's own activation.
+  system.bringToFront(editor);
+  expect(editor.isActive()).toBe(true);
+  const answer = askPermission("Run App", "Allow ", "Sort", " to run?", { parent: editor });
+  await until(() => mountedWindows.length > 1);
+  const question = required(mountedWindows[1], "the question");
+  await until(() => question.isActive());
+  // What is pressed in the editor goes to its sheet, and brings both to the front.
+  expect(system.inputWindow(editor)).toBe(question);
+  expect(system.acceptsWindowPointer(editor)).toBe(true);
+  expect(editor.isActive()).toBe(true);
+  expect(question.isActive()).toBe(true);
+  readIt();
+  press(question, "Once");
+  expect(await answer).toBe("once");
+  expect(system.inputWindow(editor)).toBe(editor);
 });
 
 test("a question a link raised: Cancel answers Enter and Escape", async () => {

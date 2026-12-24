@@ -13,9 +13,10 @@ import {
 } from "./version-ledger.ts";
 import type { HistoryFile, WriteCtx, SessionInfo } from "./file-records.ts";
 import { usageOf } from "./history-usage.ts";
+import { LEFT_OVER, isLeftOver, leftoverGroups, mayBeEngines, type Leftover } from "./leftovers.ts";
 import type { SessionRow } from "./versions-policy.ts";
 import { YoreError } from "../../../std/errors.ts";
-import { contentChanged } from "./versions-policy.ts";
+import { contentChanged, payloadSize } from "./versions-policy.ts";
 import { folderPolicyForSubPath } from "./folder-policy.ts";
 import { validateEntryName } from "./linux-posix.ts";
 import {
@@ -43,6 +44,10 @@ function dirname(path: string) {
   const index = path.lastIndexOf("/");
   return index <= 0 ? "/" : path.slice(0, index);
 }
+
+/** How many records are read for their size at a time: what is saved meanwhile
+ *  waits for these only. */
+const SIZES_AT_ONCE = 200;
 
 /** How many paths in one folder make statMany list the folder instead of
  *  looking each name up. */
@@ -175,6 +180,74 @@ export function createUserFs({
     const { tab: _owner, ...info } = row;
     return { ...info, participants: row.participants.map((p) => ({ ...p })) };
   };
+
+  /** Deletes a record and all below it, each with its versions and sessions. */
+  async function deleteTree(tx: UserFsWriteTransaction, id: string) {
+    const seen = new Set([USER_FS_ROOT_ID]);
+    const waiting = [id];
+    for (let at = waiting.pop(); at !== undefined; at = waiting.pop()) {
+      if (seen.has(at)) continue;
+      seen.add(at);
+      if (!storage.deletesTrees)
+        for (const child of await tx.listChildren(at)) waiting.push(child.id);
+      await tx.purgeVersions(at);
+      await tx.deleteRecord(at);
+    }
+  }
+
+  /** Deletes what an item is to replace: as on a disk, no folder that holds
+   *  something (hidden files too, or the item itself). */
+  async function replaceItem(tx: UserFsWriteTransaction, clash: UserRecord) {
+    // A file as well: an older Yore's write over a folder left one with all
+    // that the folder held below it.
+    if ((await tx.listChildren(clash.id)).length)
+      throw new YoreError(`ENOTEMPTY: ${clash.name} holds other items`, "ENOTEMPTY");
+    await deleteTree(tx, clash.id);
+  }
+
+  /** As on a disk, a folder does not become a file: what it holds would be at
+   *  no path. */
+  function staysFolder(existing: UserRecord | null, next: UserRecord) {
+    if (existing?.type === "folder" && next.type !== "folder")
+      throw new YoreError(`EISDIR: ${existing.name || "/"} is a folder`, "EISDIR");
+  }
+
+  /** The records' sizes, or null where one may be Yore's own. */
+  async function sizesOf(ids: readonly string[]) {
+    const sizes = new Map<string, number>();
+    for (let at = 0; at < ids.length; at += SIZES_AT_ONCE) {
+      const areUsers = await storage.read(async (tx) => {
+        for (const id of ids.slice(at, at + SIZES_AT_ONCE)) {
+          const record = await tx.getRecord(id);
+          if (!record) continue;
+          if (mayBeEngines(record)) return false;
+          sizes.set(id, payloadSize(record));
+        }
+        return true;
+      });
+      if (!areUsers) return null;
+    }
+    return sizes;
+  }
+
+  /** Does `work` to each item of `ids` that is left over still, one at a time: a
+   *  save made meanwhile waits for one only, and a file's bytes, which a browser
+   *  may store again when its record is written, are there twice for one only. */
+  async function withLeftovers(
+    ids: readonly string[],
+    work: (tx: UserFsWriteTransaction, record: UserRecord) => Promise<void>,
+  ) {
+    const found = new Set((await backend.leftovers())?.map(({ id }) => id));
+    for (const id of ids) {
+      if (!found.has(id)) continue;
+      await storage.write(async (tx) => {
+        const record = await tx.getRecord(id);
+        if (record && isLeftOver(record, await tx.getRecord(String(record.parentId))))
+          await work(tx, record);
+      });
+    }
+  }
+
   const backend: UserFsBackend = {
     name: "userFS",
     rootId: USER_FS_ROOT_ID,
@@ -299,6 +372,7 @@ export function createUserFs({
             name: "",
             modifiedAt: now(),
           } as UserRecord;
+          staysFolder(existing, next);
           await accountWrite(tx, existing, next, ctx);
           return { ...(await tx.putRecord(next)), path: "/" };
         }
@@ -318,6 +392,7 @@ export function createUserFs({
           name,
           modifiedAt: now(),
         } as UserRecord;
+        staysFolder(existing, next);
         await accountWrite(tx, existing, next, ctx, subPath);
         return { ...(await tx.putRecord(next)), path: subPath };
       });
@@ -341,9 +416,7 @@ export function createUserFs({
     remove(subPath) {
       return storage.write(async (tx) => {
         const record = await resolveSubPath(tx, subPath);
-        if (!record) return;
-        await tx.purgeVersions(record.id);
-        await tx.deleteRecord(record.id);
+        if (record) await deleteTree(tx, record.id);
       });
     },
 
@@ -361,8 +434,7 @@ export function createUserFs({
         const clash = await tx.getChild(destinationParent.id, destinationName);
         if (clash && clash.id !== record.id) {
           if (!overwrite) throw new YoreError(`EEXIST: ${dstSubPath} already exists`, "EEXIST");
-          await tx.purgeVersions(clash.id);
-          await tx.deleteRecord(clash.id);
+          await replaceItem(tx, clash);
         }
         const updated: UserRecord = {
           ...record,
@@ -392,6 +464,8 @@ export function createUserFs({
       return storage.write(async (tx) => {
         const existing = await tx.getRecord(id);
         if (!existing) throw new Error("ENOENT: id " + id);
+        if (ctx?.rewords && ctx.rewords.modifiedAt !== existing.modifiedAt)
+          throw new YoreError(`ECHANGED: id ${id} is not as it was read`, "ECHANGED");
         const next: UserRecord = {
           ...prepared,
           id: existing.id,
@@ -399,7 +473,8 @@ export function createUserFs({
           name: existing.name,
           modifiedAt: now(),
         } as UserRecord;
-        await accountWrite(tx, existing, next, ctx);
+        staysFolder(existing, next);
+        if (!ctx?.rewords) await accountWrite(tx, existing, next, ctx);
         await tx.putRecord(next);
         const result = await withPath(tx, next);
         if (!result) throw new Error("ENOENT: id " + id);
@@ -419,6 +494,7 @@ export function createUserFs({
           name: existing.name,
           modifiedAt: now(),
         };
+        staysFolder(existing, next);
         await accountWrite(tx, existing, next, ctx);
         await tx.putRecord(next);
         const result = await withPath(tx, next);
@@ -428,10 +504,7 @@ export function createUserFs({
     },
 
     removeById(id) {
-      return storage.write(async (tx) => {
-        await tx.purgeVersions(id);
-        await tx.deleteRecord(id);
-      });
+      return storage.write((tx) => deleteTree(tx, id));
     },
 
     pathFor(id) {
@@ -454,8 +527,7 @@ export function createUserFs({
         const clash = await tx.getChild(nextParentId, nextName);
         if (clash && clash.id !== id) {
           if (!overwrite) throw new YoreError(`EEXIST: ${nextName} already exists`, "EEXIST");
-          await tx.purgeVersions(clash.id);
-          await tx.deleteRecord(clash.id);
+          await replaceItem(tx, clash);
         }
         const updated: UserRecord = {
           ...record,
@@ -512,6 +584,42 @@ export function createUserFs({
         if (path !== null) files.push({ id: recordId, path, state: "here", ...kept });
       }
       return { bytes, namedBytes, limit: null, files };
+    },
+
+    async leftovers() {
+      if (storage.deletesTrees) return null;
+      const left: Leftover[] = [];
+      for (const group of leftoverGroups(await storage.read((tx) => tx.allRecordHeaders()))) {
+        const sizes = await sizesOf(group.flatMap(({ all }) => all));
+        if (!sizes) continue;
+        for (const { top, files } of group)
+          left.push({
+            id: top.id,
+            name: top.name,
+            type: top.type,
+            modifiedAt: top.modifiedAt,
+            files: files.length,
+            bytes: files.reduce((sum, id) => sum + (sizes.get(id) ?? 0), 0),
+          });
+      }
+      return left.sort((a, b) => b.bytes - a.bytes);
+    },
+
+    adoptLeftovers(ids, subPath) {
+      return withLeftovers(ids, async (tx, record) => {
+        const folder = await resolveSubPath(tx, subPath);
+        if (folder?.type !== "folder") throw new Error("ENOENT: " + subPath);
+        const [, stem = record.name, ending = ""] = /^(.+?)(\.[^.]+)?$/.exec(record.name) ?? [];
+        let { name } = record;
+        for (let n = 2; await tx.getChild(folder.id, name); n++)
+          name = `${stem} (${String(n)})${ending}`;
+        // Its date, its versions and its sessions stay as they are.
+        await tx.putRecord({ ...record, ...LEFT_OVER, parentId: folder.id, name });
+      });
+    },
+
+    deleteLeftovers(ids) {
+      return withLeftovers(ids, (tx, { id }) => deleteTree(tx, id));
     },
 
     async restoreVersionById(id, vid, ctx) {

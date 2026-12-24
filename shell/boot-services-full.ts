@@ -271,10 +271,6 @@ function createWorkerDesktopServices(): DesktopBootService {
             const { getSharedPaths } = await import("../sdk/system/neighbors/identity.ts");
             return getSharedPaths();
           },
-          "neighbors.setSharedPaths": async (paths) => {
-            const { setSharedPaths } = await import("../sdk/system/neighbors/identity.ts");
-            return setSharedPaths(paths as string[] | null);
-          },
           "neighbors.getSharingEnabled": async () => {
             const { getSharingEnabled } = await import("../sdk/system/neighbors/identity.ts");
             return getSharingEnabled();

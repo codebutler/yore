@@ -1,6 +1,9 @@
 import { expect, spyOn, test } from "bun:test";
 import { ARRIVE_MS, LATE_MS, STALL_MS } from "./pace.ts";
-import type { WindowFramePacer } from "../../../sdk/platform/renderer/window-frame-contract.ts";
+import type {
+  WindowContentSizeLimits,
+  WindowFramePacer,
+} from "../../../sdk/platform/renderer/window-frame-contract.ts";
 import type { WidgetId } from "../../../sdk/platform/renderer/widget-id-contract.ts";
 import type {
   WaylandKeySample,
@@ -76,6 +79,8 @@ function rig() {
   const large = new Set<string>();
   /** The app each window is of. */
   const apps = new Map<string, string>();
+  /** The sizes each window was known to allow when it was made. */
+  const allowed = new Map<string, WindowContentSizeLimits | undefined>();
   /** The programs that were started, and wait for their window. */
   const starts: { id: string; label: string; at: number }[] = [];
   let layerPointer: ((sample: WaylandPointerSample) => void) | null = null;
@@ -220,9 +225,10 @@ function rig() {
           dispose: () => calls.push("layer gone"),
         });
       },
-      mountToplevel: ({ instanceKey, sheet, app }) =>
+      mountToplevel: ({ instanceKey, sheet, app, limits }) =>
         new Promise((resolve) => {
           apps.set(instanceKey, app);
+          allowed.set(instanceKey, limits);
           if (sheet)
             calls.push(
               `${instanceKey} is a sheet on ${name(sheet.on)} under ${String(sheet.titlebar)}`,
@@ -393,6 +399,7 @@ function rig() {
     typed,
     takesText: (on: boolean) => void (takesText = on),
     apps,
+    allowed,
     starts,
     shut: (on: boolean) => void (shut = on),
     tooLarge: (id: number) => void large.add(`wayland-${String(id)}`),
@@ -1803,4 +1810,15 @@ test("a window something goes wrong with keeps showing", async () => {
   say({ type: "minimize", id: 1 });
   expect(calls).toContain("minimize wayland-1");
   expect(calls).not.toContain("asked 1 to close");
+});
+
+test("a window is made with the sizes its program allows, which say whether it may be maximized", async () => {
+  const { say, draw, make, allowed } = rig();
+  say(
+    { type: "created", id: 1, client: 1, pid: 1 },
+    { type: "limits", id: 1, minWidth: 1445, minHeight: 883, maxWidth: 1445, maxHeight: 883 },
+  );
+  draw(1, 1445, 883);
+  await make();
+  expect(allowed.get("wayland-1")).toMatchObject({ minWidth: 1445, maxWidth: 1445 });
 });

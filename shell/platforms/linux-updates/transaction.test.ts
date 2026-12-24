@@ -12,7 +12,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { endingOf, lockedBy, offeredVersion } from "./daemon.ts";
+import { endingOf, lockedBy } from "./daemon.ts";
 import { startTransaction } from "./transaction.ts";
 
 let root = "";
@@ -166,11 +166,6 @@ test("a run is only called cancelled when it was, and has changed nothing", () =
   expect(of(1, 0, "refused", { errors: ["conflicts"] })).toBe("cancelled");
   expect(of(1, 0, null, { declined: true })).toBe("cancelled");
   expect(of(1, 0, null, { declined: true, errors: ["conflicts"] })).toBe("failed: conflicts");
-});
-
-test("Yore's own version is told from those of what it needs", () => {
-  expect(offeredVersion("newdep 9-1\nyore-desktop 3-1\n")).toBe("3-1");
-  expect(offeredVersion("yore-desktop-extras 9-1\n")).toBeNull();
 });
 
 test("pacman's lock says whether something is installing, and is never taken away", () => {

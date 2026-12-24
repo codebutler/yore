@@ -788,6 +788,8 @@ links to Yore's own pages that the user presses, and the page's console.
   content goes to by itself is asked for, and its answer never shown. That holds
   for a page of the web in one, too: one that sends its visitors on by a script
   or a refresh stays, where a browser's frame would follow.
+  A link to a place in the content itself scrolls there, unless the page answers
+  the press.
 - *YoreNet's sites.* `yore://` and the system's pages are schemes the app
   answers (`addresses.ts`); a site is its key, so its storage stays its own
   under any name. A page of the web gets nothing of a site and leads to one only
@@ -941,7 +943,8 @@ on a thread of its own, `files.ts` answers them.
   closes it or syncs it, and that is where a failure is heard. One that was not
   taken is kept in Downloads, with a notice; one that was still open when Yore or
   the computer stopped is, too, with the next login (`yore-unsent.service`). Yore
-  sends neither again by itself. Yore's own programs do not hear what closing a
+  sends neither again by itself. Places shows a server that is being let go until
+  all that was open is sent. Yore's own programs do not hear what closing a
   file says, so a save syncs, and a copy looks whether all of it arrived before
   the original goes. Two programs that write to one file
   there at once have the same copy; another computer that does is overwritten.
@@ -1451,6 +1454,13 @@ cache in `/var/cache/yore/packages`. Go Back installs it with `pacman -U`, and
 the version gone back from is left out of later updates (`--ignore`) until there is
 a newer one, also when it was put back by hand. Nothing else goes back.
 
+A Yore that was installed from a file is not in pacman's cache. The repository
+takes no package away, so the earlier one is looked for beside the newest. If it is there with
+its signature, the update has pacman download it first and keeps it, and the
+window says so with its size. If not, the window says before the update that there will
+be nothing to go back to, or which older one, still kept here, Go Back will lead to. If the download fails, the update goes on without it.
+Where no earlier version is kept at all, its end says so.
+
 A Yore that does not start has no window to go back from. After three faults in a
 row `yore-session` asks on the text screen whether to go back, has the same service
 do it, with the password typed there, and starts the desktop again; one that was
@@ -1816,7 +1826,9 @@ through a socket that says so (`wayland/apart-socket.ts`,
 `wp_security_context_v1`). Beyond what every sandboxed program is refused, it is
 told of no copy and no selection, and no drag reaches it (`server/apart.rs`).
 Ctrl+V or Shift+Insert in its window hands it the text or picture that was
-copied last, once. What it copies is taken for three seconds after a key or a
+copied last, once; an emulated Mac's program (`mac` there) gets it with Command+V
+instead, which is the left Alt or a logo key and the V key, whatever the layout
+has on them. What it copies is taken for three seconds after a key or a
 click in its window. Its windows have the name and the icon of the entry whose id
 the socket was made with, whatever `app_id` they give. Paste chosen from a menu of its own gives nothing: the
 desktop cannot see that it was chosen.
@@ -1895,6 +1907,14 @@ anyway; what is hidden or Yore's it is not shown when it looks for games either.
 
 Mac OS X itself is in no package. The app offers to download it (`champagne/system.ts`):
 the pieces the browser reads one by one, put together to one image of 4.8 GB.
+
+Whether the folder a program is in is its own is said by `programPlace`
+(`sdk/system/emulated.ts`), by where that folder and the user's really are: with
+Documents on another disk, or a home folder that is a link, too. A program on
+another computer (a neighbor's share, a file server, whatever `/proc/self/mounts`
+says comes over a network) is copied here with its folder, and the copy is what
+is asked about and started: over there it could change in between. The user's
+home folder is their own even so.
 
 Two rules for whoever adds one. A guest can leave a link in any folder it writes
 to, so nothing in there is written, copied or thrown away by a path from outside:
@@ -2038,11 +2058,11 @@ they saved with what was typed.
   Now on the desktop's own question at login does not set it off.
 - A program that gives up waiting does not take the keyring's question back.
 - Text opens a file that is not UTF-8 read only.
-- PumpkinOS does not start: its engine cannot start its threads here. It says so
-  after a minute.
+- The Palm's clock goes by the time zone in the Palm's own preferences, which is
+  Los Angeles' under an American locale (#3077).
 - Updates: the repository is empty, and its workflow has not run. A Yore that was
-  installed with `makepkg -si` has no package in pacman's cache, so its first
-  update leaves nothing to go back to. New settings that packages leave beside the
+  built here and never published cannot be downloaded again: unless its package
+  is in pacman's cache, its first update leaves nothing to go back to. New settings that packages leave beside the
   user's (`.pacnew`) are only named in Show Details. The daily check does not ask whether the
   connection is a metered one. The database and its signature are two uploads: a
   check in the moment between them fails, and the next one does not.

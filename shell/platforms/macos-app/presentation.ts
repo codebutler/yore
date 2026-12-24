@@ -96,6 +96,7 @@ export interface StandaloneRoot {
     | "neighborPicture"
     | "yoreFolders"
     | "folderKind"
+    | "isShared"
   >;
   /** Opens a web address (the OS's own opener when absent). */
   openWeb?(url: string): Promise<void>;

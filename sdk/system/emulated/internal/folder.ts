@@ -120,7 +120,7 @@ export async function linksUp(
   if (!files.realPath) return false;
   try {
     const to = await files.realPath(path);
-    const from = await Promise.all(on.map(async (it) => (await files.realPath?.(it)) ?? null));
+    const from = await Promise.all(on.map((it) => files.realPath?.(it)));
     return to === null || from.some((it) => !it || to === "/" || within(it, to));
   } catch {
     return true;

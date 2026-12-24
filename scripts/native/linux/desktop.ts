@@ -187,6 +187,7 @@ import {
 } from "../../../shell/platforms/linux-desktop/visitor-gate.ts";
 import { screensaverActive } from "../../../sdk/system/screensaver/internal/active.ts";
 import { drawsInTheDark } from "../../../shell/platforms/linux-desktop/seen.ts";
+import { trayInSight } from "../../../shell/platforms/linux-desktop/tray-icon.ts";
 import { createScreenPixels } from "../../../shell/platforms/linux-desktop/screen-pixels.ts";
 import { openPipeWireCast } from "../../../sdk/platform/native/linux/cast.ts";
 import { windowSystem } from "../../../sdk/gui/internal/window-system.ts";
@@ -206,7 +207,6 @@ import { stat } from "../../../sdk/system/files.ts";
 import { closeAllTaskbarOverlays } from "../../../shell/taskbar/overlay-coordinator.ts";
 import { dismissTooltip } from "../../../sdk/gui/internal/tooltips.ts";
 import { closeAllMenus } from "../../../sdk/gui/internal/menu-engine.ts";
-import * as tray from "../../../sdk/system/tray.ts";
 import { openEntry } from "../../../sdk/system/files/internal/file-opener.ts";
 import { observeInput } from "../../../shell/platforms/observed-input.ts";
 import { createVisual } from "../../../shell/platforms/linux-desktop/visuals.ts";
@@ -1175,7 +1175,7 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
               gate,
               remote: visitor,
               pixels,
-              tray,
+              tray: trayInSight,
               ask: askAboutVisit,
               clipboard,
               notify(text) {
@@ -1225,7 +1225,7 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
             openCast: (size, fps) =>
               openPipeWireCast(join(dirname(process.execPath), "libyore-cast.so"), size, fps),
             ask: askWhat,
-            tray,
+            tray: trayInSight,
             askWhere: (asked) => askWhere(surface.environment, asked),
             openFile(path) {
               stat(path)
@@ -1268,7 +1268,7 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
               allow: allowControl,
               onChange: onPermissionsChange,
             },
-            tray,
+            tray: trayInSight,
             notify(text) {
               notify(text, { title: "Use Your Desktop" });
             },

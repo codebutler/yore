@@ -55,6 +55,44 @@ export interface BrowserAnnouncementEvent {
  *  one who came in by the door, who writes a megabyte at a time. */
 const [BEFORE_LOGIN, ONCE_IN] = [68 * 1024, 1088 * 1024];
 
+/** As much as may be on its way to a visitor before the next question is looked
+ *  at. */
+const MOST_UNTAKEN = 2 * 1024 * 1024;
+
+/** How much of what was answered has not gone out yet, for a mux that has not
+ *  the connection itself. `room` is its `sent`. */
+export class UntakenAnswers {
+  #bytes = 0;
+  #isOver = false;
+  #goOn: (() => void) | null = null;
+
+  sent(bytes: number): void {
+    this.#bytes += bytes;
+  }
+
+  taken(bytes: number): void {
+    this.#bytes -= bytes;
+    if (this.#hasRoom) this.#goOn?.();
+  }
+
+  /** The connection is over: nothing more is taken, and nobody waits for it. */
+  end(): void {
+    this.#isOver = true;
+    this.#goOn?.();
+  }
+
+  room(): Promise<void> | undefined {
+    if (this.#hasRoom) return undefined;
+    return new Promise((resolve) => {
+      this.#goOn = resolve;
+    });
+  }
+
+  get #hasRoom(): boolean {
+    return this.#isOver || this.#bytes <= MOST_UNTAKEN;
+  }
+}
+
 /**
  * Per-TCP-connection SMB multiplexer handling both Direct TCP (:445) and
  * NetBIOS Session Service (:139) framing, automatic SMB1 -> SMB2 upgrade,

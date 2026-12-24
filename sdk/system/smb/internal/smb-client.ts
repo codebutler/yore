@@ -166,6 +166,9 @@ export interface SmbShareClient {
   readonly shareName: string;
   listDir(relPath: string): Promise<readonly SmbFileStat[]>;
   stat(relPath: string): Promise<SmbFileStat | null>;
+  /** The length of a file as the server gives it when the file is opened, or
+   *  null for none: what a copy is held to. A listing may have an older one. */
+  sizeOf(relPath: string): Promise<number | null>;
   readRange(relPath: string, offset: number, length: number): Promise<Uint8Array>;
   readAll(relPath: string): Promise<Uint8Array>;
   /** Opens a file for writing: one that is there, or a new one, which must not
@@ -217,6 +220,12 @@ const NOTHING_THERE = new Set<number>([
   0x00120001, // ERRDOS, ERRnofiles
 ]);
 
+/** How a read at the end of a file answers over SMB1. */
+const THE_END = new Set<number>([
+  NTSTATUS.END_OF_FILE,
+  0x00260001, // ERRDOS, ERRhandleEOF
+]);
+
 /** Whether every letter of a name fits a byte. */
 const fitsBytes = (name: string) => name.split("").every((char) => char.charCodeAt(0) < 256);
 
@@ -236,11 +245,11 @@ const MAX_WHOLE_BYTES = 1024 * 1024 * 1024;
 /** A whole file, in pieces of at most `MAX_READ_BYTES`. As long as the server
  *  says it is, or an error: never part of one. */
 export async function readWhole(
-  share: Pick<SmbShareClient, "stat" | "readRange">,
+  share: Pick<SmbShareClient, "sizeOf" | "readRange">,
   relPath: string,
 ): Promise<Uint8Array[]> {
-  const size = (await share.stat(relPath))?.size;
-  if (size === undefined) throw new YoreError(`No such file: ${relPath}`, "ENOENT");
+  const size = await share.sizeOf(relPath);
+  if (size === null) throw new YoreError(`No such file: ${relPath}`, "ENOENT");
   // The size is the server's word, so it is looked at before anything is read.
   if (!Number.isSafeInteger(size) || size < 0)
     throw new YoreError(`The server states no usable size for ${relPath}`, "EIO");
@@ -1043,6 +1052,11 @@ async function handshakeSmb2(
             }
           },
 
+          // (Its stat opens the file.)
+          async sizeOf(this: SmbShareClient, relPath: string) {
+            return (await this.stat(relPath))?.size ?? null;
+          },
+
           readRange,
 
           async readAll(this: SmbShareClient, relPath: string) {
@@ -1577,13 +1591,14 @@ async function handshakeSmb1(
         const openFile = async (
           relPath: string,
           how: "read" | "there" | "new",
-        ): Promise<number> => {
+        ): Promise<{ readonly fid: number; readonly sizeLow: number }> => {
           const clean = relPath.replace(/^[/\\]+/, "").replace(/\//g, "\\");
           const w = new Uint8Array(30);
           const path = pathBytes(clean, bytesAt(w));
           if (how === "new" && getsAnotherName(clean)) refuseName(clean);
           w[0] = SMB1_CMD.NO_ANDX_COMMAND;
           const dv = new DataView(w.buffer);
+          dv.setUint16(4, 1, true); // REQ_ATTRIB: without it the answer has no size
           dv.setUint16(6, how === "read" ? 0 : 2, true); // AccessMode: 0=R, 2=RW
           dv.setUint16(16, how === "new" ? 0x10 : 0x01, true); // CreateOnly or OpenExisting
           const resp = await transport.roundTrip(
@@ -1607,7 +1622,10 @@ async function handshakeSmb1(
               `SMB1 open ${clean} failed`,
             );
           }
-          return new DataView(resp.buffer, resp.byteOffset + 33).getUint16(4, true);
+          if (resp.length < 33 + 16)
+            throw new SmbStatusError(NTSTATUS.INVALID_SMB, "bad SMB1 open response");
+          const about = new DataView(resp.buffer, resp.byteOffset + 33);
+          return { fid: about.getUint16(4, true), sizeLow: about.getUint32(12, true) };
         };
 
         /** A server may say only now that what was written has no room. */
@@ -1665,7 +1683,7 @@ async function handshakeSmb1(
           ).filter((e) => e.name !== "." && e.name !== "..");
         };
 
-        const stat = async (relPath: string): Promise<SmbFileStat | null> => {
+        const listed = async (relPath: string): Promise<SmbFileStat | null> => {
           const clean = relPath.replace(/^[/\\]+/, "").replace(/\//g, "\\");
           if (!clean) {
             return {
@@ -1688,12 +1706,45 @@ async function handshakeSmb1(
           return siblings.find((e) => e.name.toLowerCase() === leaf.toLowerCase()) ?? null;
         };
 
+        /** NTFS lists an old size for a file that is being written, or that has
+         *  a second name. An open gives the right one, of which SMB1's answer
+         *  has the low 32 bits. */
+        const openedSize = async (relPath: string, entry: SmbFileStat): Promise<number> => {
+          if (entry.isDir || !Number.isSafeInteger(entry.size) || entry.size < 0) return entry.size;
+          const { fid, sizeLow } = await openFile(relPath, "read");
+          await closeFid(fid);
+          const low = entry.size % 0x100000000;
+          if (sizeLow === low) return entry.size;
+          // The listing may be behind by more than these bits can say, and a
+          // server may leave them out: a file does not go on after its end.
+          for (const size of [entry.size - low + sizeLow, entry.size])
+            if (!(await readRange(relPath, size, 1)).length) return size;
+          throw new YoreError(`The server states no usable size for ${relPath}`, "EIO");
+        };
+
+        const sizeOf = async (relPath: string): Promise<number | null> => {
+          const entry = await listed(relPath);
+          return entry && (await openedSize(relPath, entry));
+        };
+
+        const stat = async (relPath: string): Promise<SmbFileStat | null> => {
+          const entry = await listed(relPath);
+          if (!entry || entry.isDir) return entry;
+          try {
+            return { ...entry, size: await openedSize(relPath, entry) };
+          } catch (error) {
+            // One that cannot be read is there all the same.
+            if (error instanceof SmbStatusError || error instanceof YoreError) return entry;
+            throw error;
+          }
+        };
+
         const readRange = async (
           relPath: string,
           offset: number,
           length: number,
         ): Promise<Uint8Array> => {
-          const fid = await openFile(relPath, "read");
+          const { fid } = await openFile(relPath, "read");
           try {
             const chunks: Uint8Array[] = [];
             let pos = offset;
@@ -1721,7 +1772,7 @@ async function handshakeSmb1(
                 ),
               );
               const hdr = parseSmb1Header(resp);
-              if (hdr?.status === NTSTATUS.END_OF_FILE) break;
+              if (hdr && THE_END.has(hdr.status)) break;
               // (As in SMB2: an error is no end.)
               if (hdr?.status !== NTSTATUS.SUCCESS)
                 throw new SmbStatusError(hdr?.status ?? NTSTATUS.INVALID_SMB, "SMB1 read failed");
@@ -1800,6 +1851,8 @@ async function handshakeSmb1(
 
           stat,
 
+          sizeOf,
+
           readRange,
 
           async readAll(this: SmbShareClient, relPath: string) {
@@ -1809,7 +1862,7 @@ async function handshakeSmb1(
           // It has no setLength: SMB1's own way to cut a file is a request that
           // this client does not speak.
           async openWriter(relPath, how) {
-            const fid = await openFile(relPath, how);
+            const { fid } = await openFile(relPath, how);
             return {
               async write(at, data) {
                 for (let sent = 0; sent < data.length; ) {

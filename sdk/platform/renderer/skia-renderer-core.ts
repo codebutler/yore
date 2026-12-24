@@ -982,6 +982,9 @@ export interface SkiaTarget {
   readonly videoMedia?: SkiaVideoProvider;
   readonly editingHost?: {
     readonly keyboardPlatform?: EditorKeyboardPlatform;
+    /** Whose text input this is, where several targets share one (an OS
+     *  window and its popups); without it, this object's own. */
+    readonly place?: object;
     readClipboard(): string | null;
     writeClipboard(text: string): boolean;
     /** The clipboard's HTML, where the host clipboard carries more than text. */
@@ -8436,6 +8439,8 @@ export class SkiaWidgetRenderer
   #keyboardLastUsed = true;
   readonly inputConfig: RendererInputConfig;
   readonly #trees = new Map<WidgetId, SkiaTree>();
+  /** The root that spoke last for each text input (`#tellTextInput`). */
+  readonly #textInputs = new WeakMap<object, SkiaTree>();
   readonly #framePatchCosts = new Map<WidgetId, number>();
   #surfaceFlushCost = 1;
   /** Canvases released with `preserve` and not adopted yet; closed after a
@@ -10863,6 +10868,25 @@ export class SkiaWidgetRenderer
     tree.keyPressedRevision++;
   }
 
+  /** Turns the text input `tree` shares with the other roots of its place on
+   *  or off. A root that only loses its focus (a popover fading away after it
+   *  gave the focus back) leaves alone what another root has turned on. */
+  #tellTextInput(
+    tree: SkiaTree,
+    caret: Rect | null,
+    active: boolean,
+    textEntry?: TextEntryTraits,
+  ): void {
+    const host = tree.editingHost;
+    if (!host) return;
+    const place = host.place ?? tree.target.editingHost ?? host;
+    const last = this.#textInputs.get(place);
+    if (tree.focus === null && last && last !== tree && !last.stopped && last.focus !== null)
+      return;
+    this.#textInputs.set(place, tree);
+    host.textInput(caret, active, textEntry);
+  }
+
   #focus(
     tree: SkiaTree,
     id: WidgetId | null,
@@ -10913,7 +10937,8 @@ export class SkiaWidgetRenderer
       // layout lands (#1974).
       const placed = id === null || tree.layout.has(id);
       tree.pendingTextInput = placed ? null : { id, revision };
-      tree.editingHost?.textInput(
+      this.#tellTextInput(
+        tree,
         !placed
           ? null
           : id !== null && tree.isEditor(id)
@@ -10947,7 +10972,8 @@ export class SkiaWidgetRenderer
       // the desktop's focus back, and its text input with it.
       const placed = tree.layout.has(id);
       if (!placed) tree.pendingTextInput = { id, revision: tree.focusRevision };
-      tree.editingHost?.textInput(
+      this.#tellTextInput(
+        tree,
         !placed
           ? null
           : tree.isEditor(id)
@@ -11328,7 +11354,8 @@ export class SkiaWidgetRenderer
           if (command.action.area) tree.canvasTextInputAreas.set(command.id, command.action.area);
           else tree.canvasTextInputAreas.delete(command.id);
           if (tree.focus === command.id && tree.isTextCanvas(command.id)) {
-            tree.editingHost?.textInput(
+            this.#tellTextInput(
+              tree,
               tree.layout.has(command.id) ? tree.canvasCaret(command.id) : null,
               tree.canvasTextInputActive(command.id),
               tree.textEntry(command.id),

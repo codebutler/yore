@@ -10,7 +10,8 @@ import { basename, join } from "node:path";
 import { refused } from "../../sdk/lib/webkit/addresses.ts";
 import { heldPage } from "../../sdk/gui/internal/web-page.ts";
 import { failurePage, RELOAD } from "../../sdk/lib/webkit/failure-page.ts";
-import { pagePolicy } from "../../sdk/lib/webkit/web-content.ts";
+import { contentBridge, pagePolicy, sandboxPolicy } from "../../sdk/lib/webkit/web-content.ts";
+import type { WebViewSandbox } from "../../sdk/platform/renderer/types.ts";
 import {
   startWebEngine,
   type WebAnswer,
@@ -862,6 +863,57 @@ cases["held"] = async () => {
   };
   const asks = [await strict({}), await strict({ policy: pagePolicy({}, false) })];
   holds("beside the app's policy a page's own counts for nothing", asks, [false, true]);
+};
+cases["origin"] = async () => {
+  // What an app may ask for a document that runs scripts, and what it gets.
+  const page =
+    `<a href="place" style="position:fixed;inset:0">x</a><script>` +
+    `let kept = "kept"; try { localStorage.a = 1 } catch { kept = "nothing" }` +
+    `document.title = origin + " " + kept</script>`;
+  for (const sandbox of [{ scripts: true }, { scripts: true, sameOrigin: true }]) {
+    const tab = new Tab({
+      private: true,
+      content: true,
+      policy: pagePolicy(sandbox, false),
+      bridge: contentBridge(sandbox),
+    });
+    await tab.shows(page, "https://document.invalid/");
+    const asked = Object.keys(sandbox).join(" and ");
+    holds(`a document with ${asked} has an origin of its own`, await tab.title(), "null nothing");
+    await tab.press();
+    await wait(500);
+    const told = tab.heard("message").map((event) => event.type === "message" && event.text);
+    holds("and its links are the app's", told, ['[{"type":"link","href":"place"}]']);
+    tab.close();
+  }
+};
+cases["places"] = async () => {
+  // A link to a place in the page, over all of what is seen of it.
+  const page = (more = "") =>
+    `<style>* { margin: 0 }</style><a href="#there" style="position:fixed;inset:0">x</a>` +
+    `<p style="height:2000px"></p><h1 id="there">There</h1><p style="height:2000px"></p>${more}`;
+  const pressed = async (sandbox: WebViewSandbox, html: string) => {
+    const { policy, noScripts } = sandboxPolicy(sandbox);
+    const bridge = contentBridge(sandbox);
+    const tab = new Tab({ private: true, content: true, noScripts, policy, bridge });
+    await tab.shows(html, "https://document.invalid/");
+    await tab.press();
+    await wait(500);
+    const went = await tab.page.evaluate("String(Math.round(scrollY))", true).catch(String);
+    const told = tab.heard("message").length;
+    tab.close();
+    return [went, told];
+  };
+  const within = { scripts: true };
+  holds("a link to a place goes there, and is told", await pressed(within, page()), ["2000", 1]);
+  holds("without scripts too", await pressed({ sameOrigin: true }, page()), ["2000", 1]);
+  const elsewhere = `<base href="${WEB}/else/">${page(`<img name="getElementById">`)}`;
+  holds("a base and names in the markup change nothing of it", await pressed(within, elsewhere), [
+    "2000",
+    1,
+  ]);
+  const answer = page(`<script>document.onclick = () => false</script>`);
+  holds("one the page answers itself stays", await pressed(within, answer), ["0", 1]);
 };
 // The last: what its page began goes on for a while.
 cases["race"] = async () => {

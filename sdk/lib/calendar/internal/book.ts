@@ -223,7 +223,7 @@ export class CalendarBook {
       organizer: attendeeCopy ? `Organized by ${event.organizerName || "(unknown)"}` : "",
       conflict: !!event?.conflict,
       recurring: !!event?.recur,
-      hasRoom: !!event?.meeting,
+      hasRoom: !!event?.meeting?.password,
       roomLabel: event && meetingPhase(event, now) === "over" ? "Minutes" : "Join Room",
       calendars: folders
         .filter((f) => !f.pending && (readOnly || !f.subscription))
@@ -352,13 +352,13 @@ export class CalendarBook {
     if (wantsRoom) {
       const id = parent?.id || core.newId();
       data.id = id;
-      data.meeting =
-        parent?.meeting ??
-        ({
-          kind: "buzz-room",
-          room: roomNameFor(id),
-          password: newPassword(core.randomBytes(16)),
-        } satisfies BuzzMeeting);
+      data.meeting = parent?.meeting?.password
+        ? parent.meeting
+        : ({
+            kind: "buzz-room",
+            room: roomNameFor(id),
+            password: newPassword(core.randomBytes(16)),
+          } satisfies BuzzMeeting);
     } else data.meeting = null;
     const saved = parent
       ? await core.update(parent.id, data)
@@ -458,7 +458,7 @@ export class CalendarBook {
   /** Opens event `id`'s Buzz room (its minutes once it is over); `start` and `end` are the occurrence's. */
   async openRoom(id: string, start: number, end: number): Promise<void> {
     const event = this.#core.event(id);
-    if (!event?.meeting) return;
+    if (!event?.meeting?.password) return;
     // Buzz joins the room as the user.
     await checkProgramMay(this.#program, "chat");
     await this.#core.openRoom(event, start || event.dtStart, end || event.dtEnd);

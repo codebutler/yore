@@ -673,6 +673,8 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
       videoMedia: options.videoMedia,
       editingHost: {
         keyboardPlatform: options.keyboardPlatform ?? "mac",
+        // The window's, and its popups' with it.
+        place: win,
         readClipboard: () => os.readClipboardText(),
         writeClipboard: (value) => os.writeClipboardText(value),
         textInput: (rect, active = rect !== null) => {

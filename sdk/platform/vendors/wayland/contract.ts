@@ -174,6 +174,9 @@ export interface WaylandWindowHost {
     /** The size its client drew it at: it is placed and shown at that size,
      *  and where it was is not kept for a later window. */
     readonly bodySize?: { readonly width: number; readonly height: number };
+    /** The sizes its client allows, for where it opens: one larger than the
+     *  screen is not maximized if it has a single size. */
+    readonly limits?: WindowContentSizeLimits;
     /** Shown as a sheet on a window that takes one (`takesSheet`). It is
      *  given back before it slides out, for its picture to be in it. */
     readonly sheet?: WaylandSheet;

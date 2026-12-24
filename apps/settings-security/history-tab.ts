@@ -2,7 +2,7 @@
 // take, which files they are of, the ones whose file is gone, and clearing
 // them. (One file's versions are in its own Version History.)
 
-import { computed, signal } from "../../sdk/std/signal.ts";
+import { computed, effect, signal, untrack, type ReadSignal } from "../../sdk/std/signal.ts";
 import { byteSize } from "../../sdk/std/number-format.ts";
 import {
   Box,
@@ -28,6 +28,7 @@ import {
   type HistoryFile,
   type HistoryUsage,
 } from "../../sdk/system/files/history.ts";
+import { buildLeftoversPanel } from "./leftovers-panel.ts";
 
 export interface FileHistoryTab {
   readonly widget: Box;
@@ -107,7 +108,8 @@ function wordsPanel(window: Window): Frame | null {
     .child(new Text().padX(10).bindText(computed(() => wordsLine(state.get()))));
 }
 
-export function buildFileHistoryTab(window: Window): FileHistoryTab {
+/** `isOpen`: whether the tab is the one that is shown. */
+export function buildFileHistoryTab(window: Window, isOpen: ReadSignal<boolean>): FileHistoryTab {
   const usage = signal<HistoryUsage | null>(null);
   const loaded = signal(false);
   const busy = signal(false);
@@ -257,6 +259,12 @@ export function buildFileHistoryTab(window: Window): FileHistoryTab {
         ),
     );
 
+  // Every file's record is looked at: only for somebody who has this tab open.
+  const left = buildLeftoversPanel(window);
+  effect(() => {
+    if (isOpen.get()) untrack(() => void left.look());
+  });
+
   const files = () => usage.get()?.files ?? [];
   const words = wordsPanel(window);
   return {
@@ -269,6 +277,7 @@ export function buildFileHistoryTab(window: Window): FileHistoryTab {
       .scrollY()
       .child(panel)
       .children(words ? [words] : [])
+      .child(left.widget)
       .child(
         list(
           "Files That Are Gone",
@@ -281,6 +290,8 @@ export function buildFileHistoryTab(window: Window): FileHistoryTab {
           files().filter(({ state }) => state !== "gone"),
         ),
       ),
-    refresh,
+    async refresh() {
+      await Promise.all([refresh(), isOpen.get() ? left.look() : null]);
+    },
   };
 }

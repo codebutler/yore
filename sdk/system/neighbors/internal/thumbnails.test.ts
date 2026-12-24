@@ -10,6 +10,7 @@ import type { CanvasPixels } from "../../../platform/renderer/canvas-values-cont
 import {
   bindThumbnailEngine,
   DrawingOverrun,
+  NoRoomToDraw,
   type ThumbnailSource,
 } from "../../../platform/thumbnails.ts";
 import { bytesToBase64 } from "../../../std/internal/base64.ts";
@@ -660,6 +661,26 @@ test("a neighbor whose file took too long waits, and nobody else does", async ()
     expect(answers.get("slow2")).toMatchObject({ error: "EBUSY" });
     expect(answers.get("fine1")).toMatchObject({ ok: true, data: { type: JPEG } });
   } finally {
+    hearsAnswer = null;
+  }
+});
+
+test("a neighbor waits too when memory was short, and their file is drawn later", async () => {
+  await put("/Shared/large1", image());
+  others = [["m", "Mia"]];
+  const answers: Json[] = [];
+  hearsAnswer = (answer) => answers.push(answer);
+  try {
+    drawing = () => Promise.reject(new NoRoomToDraw());
+    askAs("m", "large1");
+    await until(() => answers.length === 1);
+    // Not "it has none", which would be remembered.
+    expect(answers[0]).toMatchObject({ ok: false, error: "EIO" });
+    askAs("m", "large1");
+    await until(() => answers.length === 2);
+    expect(answers[1]).toMatchObject({ ok: false, error: "EBUSY" });
+  } finally {
+    drawing = null;
     hearsAnswer = null;
   }
 });

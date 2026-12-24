@@ -28,6 +28,7 @@ import {
   type RealMoveOptions,
 } from "../real-files.ts";
 import { copyYoreAttributes } from "./real-file-attribute-copy.ts";
+import { volumeKind, type VolumeKind } from "./volume-kind.ts";
 import { writeAll } from "./write-all.ts";
 
 /** Renames `from` to `to` in one step, only where `to` is no item yet. Answers
@@ -38,6 +39,8 @@ export interface MoveTools {
   /** The host's one-step rename that replaces nothing, where it has one. */
   readonly renameNew?: RenameNew | null | undefined;
   readonly attributes?: RealFileAttributes | null | undefined;
+  /** What stands behind a folder (`volumeKind` when none). */
+  readonly volumeKind?: (path: string) => Promise<VolumeKind>;
 }
 
 const codeOf = (error: unknown): unknown => (error as { code?: unknown } | null)?.code;
@@ -46,10 +49,12 @@ const messageOf = (error: unknown): string =>
 
 const taken = (path: string) => new YoreError(`EEXIST: ${path} already exists`, "EEXIST");
 
+/** The longest name every volume takes, in bytes (an encrypted home's). */
+const LONGEST_NAME = 143;
+
 let sequence = 0;
-/** A name of our own for what is not whole yet. It carries nothing of the
- *  real one, which may already be as long as a name can be. `owner` begins what
- *  one program finds its own by. */
+/** A name of our own for what is not whole yet. `owner` begins what one program
+ *  finds its own by. */
 export function temporaryIn(folder: string, owner = ""): string {
   sequence += 1;
   const mark = Math.random().toString(36).slice(2, 8);
@@ -57,6 +62,16 @@ export function temporaryIn(folder: string, owner = ""): string {
     folder,
     `${REAL_WRITE_TEMP_PREFIX}${owner}${String(process.pid)}-${String(sequence)}-${mark}`,
   );
+}
+
+/** One beside `path` for its new bytes. It ends with the file's own name (see
+ *  `nameToUser`), or with what there is room for of its end. */
+export function temporaryFor(path: string): string {
+  const temporary = temporaryIn(dirname(path));
+  const letters = Array.from(basename(path));
+  const room = LONGEST_NAME - Buffer.byteLength(basename(temporary)) - 1;
+  while (Buffer.byteLength(letters.join("")) > room) letters.shift();
+  return `${temporary}-${letters.join("")}`;
 }
 
 async function itemAt(path: string): Promise<Stats | null> {
@@ -196,11 +211,13 @@ function pathOfOpen(file: FileHandle, info: Stats): string | null {
 }
 
 /** Copies an open file to the new file `at`: as the system does it, which may
- *  share the bytes on the disk, and byte by byte where that cannot be had. */
+ *  share the bytes on the disk, and byte by byte where that cannot be had.
+ *  `sure`: the bytes written here are asked to be on the disk. */
 export async function copyOpenFile(
   file: FileHandle,
   at: string,
   source: string | null,
+  sure = false,
 ): Promise<void> {
   if (source)
     try {
@@ -218,6 +235,12 @@ export async function copyOpenFile(
       await writeAll(copy, part.subarray(0, bytesRead), done);
       done += bytesRead;
     }
+    if (sure) await handleOnDisk(copy);
+  } catch (error) {
+    // Before it is closed: `yore-mounts` keeps for the user what is closed and
+    // was not taken, and this one's original is still there.
+    await rm(at, { force: true }).catch(() => undefined);
+    throw error;
   } finally {
     await copy.close();
   }
@@ -379,15 +402,20 @@ function copiedLink(text: string, folder: string, root: string): string {
 
 /** Copies the item at `from` to `to`, a folder with all that is in it.
  *  `whole` carries owners, dates and Yore's attributes too, puts every byte on
- *  the disk, and refuses what changes meanwhile. A folder at `to` itself is
- *  the user's alone until `openUp`: one that may not be written to could not
- *  be given its name. */
+ *  the disk, and refuses what changes meanwhile. A server's bytes are asked to
+ *  be on its disk in any case: it may say only then that it did not take them.
+ *  (On a disk here that takes ten times as long as the copy of a small file.)
+ *  A folder at `to` itself is the user's alone until `openUp`: one that may not
+ *  be written to could not be given its name. */
 async function copyItem(
   from: string,
   to: string,
-  options: { readonly whole: boolean; readonly attributes: RealFileAttributes | null },
+  whole: boolean,
+  tools: MoveTools,
 ): Promise<Copied[]> {
   const copied: Copied[] = [];
+  const kind = await (tools.volumeKind ?? volumeKind)(dirname(to));
+  const sure = whole || kind !== "disk";
   // Its real place: a relative link leads on from there.
   const root = join(await realpath(dirname(from)), basename(from));
 
@@ -396,8 +424,8 @@ async function copyItem(
     await chown(at, was.uid, was.gid).catch(async () => {
       await chown(at, (await lstat(at)).uid, was.gid).catch(() => undefined);
     });
-    if (options.attributes)
-      await copyYoreAttributes(options.attributes, path, at).catch((error: unknown) => {
+    if (tools.attributes)
+      await copyYoreAttributes(tools.attributes, path, at).catch((error: unknown) => {
         if (codeOf(error) !== "ENOTSUP") throw error;
       });
   }
@@ -411,21 +439,23 @@ async function copyItem(
       await mkdir(at, 0o700);
       for (const name of await readdir(path))
         await copy(join(path, name), join(real, name), join(at, name));
-      if (options.whole) {
+      if (whole) {
         await folderOnDisk(at);
         await dress(was, path, at);
       }
-      if (at !== to) await withFolder(at, (folder) => openUp(folder, was, options.whole));
+      if (at !== to) await withFolder(at, (folder) => openUp(folder, was, whole));
     } else if (was.isFile()) {
       const file = await openAsSeen(path, was);
       try {
-        await copyOpenFile(file, at, pathOfOpen(file, was));
+        // A program says it only to whoever wrote the bytes.
+        const source = kind === "program" ? null : pathOfOpen(file, was);
+        await copyOpenFile(file, at, source, sure);
       } finally {
         await file.close();
       }
       // (Writable meanwhile: attributes are refused on a file that is not.)
       await chmod(at, 0o600).catch(() => undefined);
-      if (options.whole) await dress(was, path, at);
+      if (whole) await dress(was, path, at);
       const copy = await open(at, "r");
       try {
         // Another computer's folder may say only when a file is closed that it
@@ -434,14 +464,14 @@ async function copyItem(
         // The original of a move is removed then: one that could be read only in
         // part would be lost, so what it says of itself counts.
         const isShort = (await copy.stat()).size < least;
-        if (isShort && (options.whole || !(await hasAll(copy, path, was))))
+        if (isShort && (whole || !(await hasAll(copy, path, was))))
           throw new YoreError(`EIO: not all of ${path} arrived at ${to}`, "EIO");
-        if (options.whole) await handleOnDisk(copy);
-        await openUp(copy, was, options.whole);
+        if (sure) await handleOnDisk(copy);
+        await openUp(copy, was, whole);
       } finally {
         await copy.close();
       }
-      if (options.whole && !unchanged(was, await lstat(path)))
+      if (whole && !unchanged(was, await lstat(path)))
         throw new YoreError(`EBUSY: ${path} changed while it was copied`, "EBUSY");
     } else throw new YoreError(`${path} is a device or a pipe, not a file`, "ENOTSUP");
   }
@@ -508,7 +538,8 @@ async function staged<T>(to: string, make: (place: string) => Promise<T>): Promi
   const folder = temporaryIn(dirname(to));
   await mkdir(folder, 0o700);
   try {
-    return await make(join(folder, "item"));
+    // (By its own name: a server that does not take it says which file it was.)
+    return await make(join(folder, basename(to)));
   } finally {
     // (Never through a link: `rm` takes a link by itself.)
     await rm(folder, { recursive: true, force: true }).catch((error: unknown) => {
@@ -523,7 +554,7 @@ export async function copyRealItem(from: string, to: string, tools: MoveTools): 
   if (await itemAt(to)) throw taken(to);
   await requireOutside(from, to);
   await staged(to, async (place) => {
-    const [top] = await copyItem(from, place, { whole: false, attributes: null });
+    const [top] = await copyItem(from, place, false, tools);
     const name = () => renameToNew(place, to, tools.renameNew);
     if (!top?.was.isDirectory()) return name();
     await withFolder(place, async (folder) => {
@@ -544,10 +575,7 @@ async function moveAcross(
   if (!overwrite && (await itemAt(to))) throw taken(to);
   await requireOutside(from, to);
   const failure = await staged(to, async (place) => {
-    const copied = await copyItem(from, place, {
-      whole: true,
-      attributes: tools.attributes ?? null,
-    });
+    const copied = await copyItem(from, place, true, tools);
     const copy = await lstat(place);
     const top = copied[0]?.was;
     const give = async () => {

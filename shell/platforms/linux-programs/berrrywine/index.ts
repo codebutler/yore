@@ -1,7 +1,7 @@
 // Berrrywine on Linux: the catalog and the user's own Windows programs, in the
 // system's Wine. This is lifecycle; whether a program may start, and with what,
 // is said by apps/berrrywine/may-start.ts, and how it runs is places.ts's.
-import { open, realpath, rename } from "node:fs/promises";
+import { mkdir, open, realpath, rename } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { createCatalog, type OwnPrograms } from "../../../../apps/berrrywine/catalog-window.ts";
@@ -9,7 +9,8 @@ import type { DemoRow, ListedProgram } from "../../../../apps/berrrywine/catalog
 import type { WineDemo } from "../../../../apps/berrrywine/catalog.ts";
 import {
   allowed,
-  programFolder,
+  broughtDir,
+  placeOfProgram,
   type Allowed,
   type WineEntry,
 } from "../../../../apps/berrrywine/may-start.ts";
@@ -46,6 +47,7 @@ import { DOSBox } from "../../../../sdk/system/scripting/clients.ts";
 import { hideWindowGroup } from "../../../../sdk/system/windows.ts";
 import { getAllInstanceWindows } from "../../../../sdk/system/windows/mount.ts";
 import { freshFolder, isFolder, wayOut } from "../shelf/folders.ts";
+import { bring } from "./brought.ts";
 import { menuPrograms, placePicture } from "./menu.ts";
 import {
   openPlaces,
@@ -119,6 +121,12 @@ export function create() {
 
   const say = (title: string, message: string, parent?: Window) =>
     alertDialog(message, { title, ...(parent ? { parent } : {}) });
+
+  /** Where programs from other computers are kept, by where that really is. */
+  const brought = async () => {
+    await mkdir(broughtDir(), { recursive: true });
+    return realpath(broughtDir());
+  };
 
   let writing = Promise.resolve();
   /** The names and pictures the desktop knows the programs by. */
@@ -220,11 +228,12 @@ export function create() {
     path: string,
     name: string,
   ): Promise<(Allowed & Pick<PlaceStart, "unchanged">) | null> {
-    const deep = programFolder(path) !== null;
+    const place = await placeOfProgram(path);
+    const deep = place.folder !== null;
     const all = await codeFiles(path, deep);
     const digest = all.find((it) => it.path === "")?.digest ?? "";
     const beside = all.filter((it) => it.path !== "");
-    const start = await allowed(path, name, digest, beside, { native: true });
+    const start = await allowed(path, name, digest, beside, place, { native: true });
     if (!start) return null;
     const asked = [{ path: "", digest }, ...start.code];
     return {
@@ -261,13 +270,16 @@ export function create() {
   /** Opens a file of the user's. */
   async function openPath(given: string): Promise<boolean> {
     // The program is where the file is, not where a link to it lies.
-    const path = await realpath(given);
-    return once(path, async () => {
-      const name = basename(path);
-      if (!(await runsHere(path, name)) || !(await ready())) return false;
+    const there = await realpath(given);
+    return once(there, async () => {
+      const name = basename(there);
+      if (!(await runsHere(there, name)) || !(await ready())) return false;
       const places = await opening;
       const progress = shown(name);
       try {
+        const place = await placeOfProgram(there);
+        if (place.isShared) progress.say("Preparing a copy…");
+        const path = place.isShared ? await bring(there, place, await brought()) : there;
         if (/\.hlp$/i.test(path)) {
           // It can hold macros, so it is read like a program nobody trusts.
           await places.start(

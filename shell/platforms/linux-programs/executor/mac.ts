@@ -185,6 +185,7 @@ export async function macCommand(options: MacOptions): Promise<MacCommand> {
     app: id,
     instance: mark,
     told: withFiles,
+    mac: true,
   });
   const sandbox = openSandbox(
     {

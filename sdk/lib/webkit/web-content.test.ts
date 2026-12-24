@@ -11,7 +11,10 @@ import type {
   WebPage,
   WebPageOptions,
 } from "../../platform/native/linux/webkit/engine.ts";
-import { withDesktopWebChrome } from "../../platform/renderer/dom/web-view-document.ts";
+import {
+  sandboxTokens,
+  withDesktopWebChrome,
+} from "../../platform/renderer/dom/web-view-document.ts";
 import { windowTakes } from "./page-canvas.ts";
 import { pagePolicy, sandboxPolicy, startWebContent } from "./web-content.ts";
 
@@ -31,6 +34,14 @@ test("a document may do only what its sandbox allows", () => {
     policy: "script-src 'none'; form-action 'none'",
     noScripts: true,
   });
+});
+
+test("the desktop's origin is never with scripts, as in the browser", () => {
+  for (const forms of [false, true]) {
+    const both = { scripts: true, sameOrigin: true, forms };
+    expect(sandboxPolicy(both)).toEqual(sandboxPolicy({ scripts: true, forms }));
+    expect(sandboxPolicy(both).policy).toBe(`sandbox ${sandboxTokens(both)}`);
+  }
 });
 
 test("what holds a page back is in the policy the engine is given, beside its sandbox", () => {

@@ -22,11 +22,17 @@ import {
 import { readLoginLook } from "../../../sdk/platform/native/linux/login-look.ts";
 import { openLoginKeyboardList } from "../../../sdk/platform/native/linux/bluetooth-keyboards.ts";
 import type { LinuxDisplay } from "../../../sdk/platform/native/linux/display.ts";
+import { useComputerFormats } from "../../../sdk/platform/native/linux/formats.ts";
 import { cancelGreetd, connectGreetd } from "../../../sdk/platform/native/linux/greetd.ts";
 import type { LinuxKeyboard } from "../../../sdk/platform/native/linux/keyboard.ts";
 import { createNativePixelWorkerSurfaces } from "../../../sdk/platform/native/pixels/worker-surfaces.ts";
 import { bindPreferences } from "../../../sdk/platform/preferences.ts";
 import { bindStorageHost } from "../../../sdk/platform/storage-host.ts";
+import {
+  bindEditorWorkerFactories,
+  type EditorWorkerFactories,
+} from "../../../sdk/gui/internal/editor-worker-factories.ts";
+import { useComputerCalendar } from "../../../sdk/std/internal/calendar.ts";
 import { computed, signal } from "../../../sdk/std/signal.ts";
 import { COLOR_SCHEME_KEY } from "../../../sdk/system/appearance/internal/color-scheme-prefs.ts";
 import { installDesktopEnvironment } from "../../../sdk/system/environment/internal/ui-environment.ts";
@@ -64,6 +70,8 @@ export interface LinuxLoginOptions {
   /** Null in a window of another session, as is its keyboard. */
   readonly display: LinuxDisplay | null;
   readonly keyboard: LinuxKeyboard | null;
+  /** A press in a text field asks one of them where its text runs. */
+  readonly workers: EditorWorkerFactories;
 }
 
 const BEAT_MS = 2000;
@@ -124,11 +132,19 @@ export async function runLinuxLogin(options: LinuxLoginOptions): Promise<Greeter
   try {
     const kept = join(folders.data, "yore-login");
     mkdirSync(kept, { recursive: true });
+    const stopEditors = bindEditorWorkerFactories(options.workers);
+    releases.push(() => {
+      stopEditors().catch((error: unknown) => {
+        console.error("[login] teardown:", error);
+      });
+    });
     const storage = createNativeStorage(kept);
     releases.push(() => {
       storage.dispose();
     });
     releases.push(bindStorageHost(storage));
+    releases.push(useComputerCalendar());
+    releases.push(useComputerFormats());
     const memory = join(folders.home, "choices.json");
     const look = readLoginLook(lastUid(memory));
     storage.local.set(COLOR_SCHEME_KEY, look);

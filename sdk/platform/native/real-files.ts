@@ -47,7 +47,7 @@ import {
   modeOfCopy,
   moveRealItem,
   rewriteInPlace,
-  temporaryIn,
+  temporaryFor,
   type MoveTools,
   type RenameNew,
 } from "./real-file-move.ts";
@@ -346,7 +346,7 @@ export function bunRealFileOperations(
         await rewriteInPlace(target, before, bytes);
         return;
       }
-      const temp = temporaryIn(dirname(target));
+      const temp = temporaryFor(target);
       try {
         // Nobody else reads the replacement of a private file, not even
         // before it has the original's permissions.

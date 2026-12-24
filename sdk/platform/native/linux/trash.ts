@@ -18,6 +18,8 @@ export interface XdgTrash {
    *  anybody may have written where it says the item was. Resolves with where
    *  it is. */
   restore(trashed: string, moving: RealMoving): Promise<string>;
+  /** Where an item in the home Trash was, by its record; null when none says. */
+  cameFrom(trashed: string): Promise<string | null>;
   /** Deletes everything in the home Trash and in the trash of each volume. */
   empty(): Promise<void>;
   /** The trashed items on other volumes. */
@@ -124,6 +126,13 @@ export function createXdgTrash(options: XdgTrashOptions): XdgTrash {
         if (code(error) !== "EEXIST") throw error;
       });
     await requireOwnTrash(root);
+  }
+
+  /** The record of the item `trashed`, and where that says it was. */
+  async function recorded(trashed: string): Promise<{ info: string; from: string | null }> {
+    const info = join(dirname(dirname(trashed)), "info", `${basename(trashed)}.trashinfo`);
+    const written = /^Path=(.*)$/m.exec(await readFile(info, "utf8"))?.[1];
+    return { info, from: written ? decodeURIComponent(written) : null };
   }
 
   /** Volumes that were asked and have not answered yet. */
@@ -235,11 +244,8 @@ export function createXdgTrash(options: XdgTrashOptions): XdgTrash {
       const root = dirname(files);
       if (basename(files) !== "files") throw new Error(`${trashed} is not a trashed item`);
       await requireOwnTrash(root);
-      const info = join(root, "info", `${basename(trashed)}.trashinfo`);
-      const text = await readFile(info, "utf8");
-      const written = /^Path=(.*)$/m.exec(text)?.[1];
-      if (!written) throw new Error(`${info} does not say where the item was`);
-      const from = decodeURIComponent(written);
+      const { info, from } = await recorded(trashed);
+      if (from === null) throw new Error(`${info} does not say where the item was`);
       let path: string;
       if ((await realpath(root)) === (await realpath(options.home))) {
         if (!from.startsWith("/")) throw new Error(`${info} does not name an absolute place`);
@@ -261,6 +267,19 @@ export function createXdgTrash(options: XdgTrashOptions): XdgTrash {
       });
       await unlink(info);
       return path;
+    },
+
+    async cameFrom(trashed) {
+      try {
+        const files = await realpath(join(options.home, "files"));
+        if (dirname(trashed) !== files) return null;
+        const { from } = await recorded(trashed);
+        return from?.startsWith("/") ? from : null;
+      } catch (error) {
+        // (One another program put there may have none, or one that says nothing.)
+        if (missing(error) || error instanceof URIError) return null;
+        throw error;
+      }
     },
 
     async empty() {

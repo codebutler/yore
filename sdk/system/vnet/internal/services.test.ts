@@ -703,6 +703,30 @@ describe("connSurface", () => {
     expect(closed).toBe(true);
   });
 
+  test("says when what was written has gone out", async () => {
+    let go = () => {};
+    const writable = new WritableStream<Uint8Array>({
+      write: () =>
+        new Promise<void>((resolve) => {
+          go = resolve;
+        }),
+    });
+    const surf = connSurface({ readable: new ReadableStream<Uint8Array>(), writable });
+    const gone: string[] = [];
+    surf.write(enc.encode("abc"), () => void gone.push("abc"));
+    surf.write(enc.encode("de"), () => void gone.push("de"));
+    const settle = () => new Promise((r) => setTimeout(r, 10));
+    await settle();
+    expect(gone).toEqual([]);
+    go();
+    await settle();
+    expect(gone).toEqual(["abc"]);
+    go();
+    await settle();
+    expect(gone).toEqual(["abc", "de"]);
+    surf.close();
+  });
+
   test("reads nothing while it is paused, and goes on where it was", async () => {
     let taken = 0;
     const readable = new ReadableStream<Uint8Array>(

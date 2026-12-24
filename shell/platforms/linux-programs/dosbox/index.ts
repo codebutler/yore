@@ -8,11 +8,11 @@ import type { AppFactoryContext } from "../../../../sdk/system/apps.ts";
 import { openFileDialog, openFolderDialog } from "../../../../sdk/system/dialog.ts";
 import { confirmPermission } from "../../../../sdk/system/dialog/internal/open-dialog.ts";
 import { appDataFolder, folder as userFolder } from "../../../../sdk/system/files.ts";
-import { folderKind } from "../../../../sdk/system/files/internal/files-binding.ts";
+import { folderKind, isSharedPlace } from "../../../../sdk/system/files/internal/files-binding.ts";
 import { toolkitApp } from "../../../../sdk/system/windows/toolkit-app.ts";
 import type { Window } from "../../../../sdk/gui/toolkit.ts";
 import { startApart } from "../shelf/apart.ts";
-import { isFolder, unpack } from "../shelf/folders.ts";
+import { copyFolder, isFolder, unpack } from "../shelf/folders.ts";
 import { holdFolder } from "../shelf/held.ts";
 import { openShelf, type ShelfItem } from "../shelf/shelf.ts";
 import { buildShelfView, type ShelfView } from "../shelf/view.ts";
@@ -45,8 +45,7 @@ export function create(context: AppFactoryContext) {
     ],
     async start(item, names) {
       if (item.id === PROMPT) await mkdir(item.place, { recursive: true });
-      else if (!(await isFolder(item.place)))
-        throw new Error(`Its folder ${item.place} is not there any more.`);
+      else if (!(await isFolder(item.place))) throw new Error(`Its folder is gone: ${item.place}`);
       const program = item.values[PROGRAM];
       const settings = "/run/user/yore/dosbox.conf";
       const text = configuration({
@@ -81,8 +80,7 @@ export function create(context: AppFactoryContext) {
     programs.set(new Map([...programs.get(), [item.id, found]]));
   };
 
-  const add = async (name: string, { folder: given, program }: FoundProgram): Promise<string> => {
-    const folder = await realpath(given);
+  const add = (name: string, { folder, program }: FoundProgram): string => {
     // The same program again is the game that is there.
     const same = shelf.items
       .get()
@@ -92,18 +90,23 @@ export function create(context: AppFactoryContext) {
   };
 
   /** Adds the game in `folder`; throws when there is none. */
-  const addFolder = async (folder: string): Promise<string> => {
+  const addFolder = async (given: string): Promise<string> => {
+    const folder = await realpath(given);
     // A game writes to its disk, and there is one game to a disk.
     if (folderKind(folder) === "wide")
       throw new Error(`${folder} holds other things too. Choose the folder of one game.`);
     const [program] = await programsIn(folder);
-    if (!program) throw new Error(`There is no DOS program in ${folder}.`);
-    return add(basename(folder), { folder, program });
+    if (!program) throw new Error(`No DOS program was found in ${folder}.`);
+    // Others write to one that is on another computer.
+    const disk = isSharedPlace(folder) ? await copyFolder(folder, games()) : folder;
+    return add(basename(given), { folder: disk, program });
   };
 
   /** Adds the archive or the program `file`, once the user agreed to what the
    *  program gets. */
-  const addFile = async (file: string, win?: Window): Promise<string | null> => {
+  const addFile = async (given: string, win?: Window): Promise<string | null> => {
+    // What the user is asked about is what the program gets, links or not.
+    const file = await realpath(given);
     if (!isDosProgram(file)) return addFolder(await unpack(file, games()));
     const name = basename(file);
     const known = shelf.items
@@ -111,10 +114,11 @@ export function create(context: AppFactoryContext) {
       .find((item) => join(item.place, String(item.values[PROGRAM] ?? "")) === file);
     if (known) return known.id;
     const found = await diskOf(file, games(), (folder) =>
-      confirmPermission(
-        `It can read and change what is in the folder it is in, ${folder}, and nothing else.`,
-        { title: `Run ${name}?`, okLabel: "Run", ...(win ? { parent: win } : {}) },
-      ),
+      confirmPermission(`Run “${name}”? It can change the files in “${basename(folder)}”.`, {
+        title: "Run",
+        okLabel: "Run",
+        ...(win ? { parent: win } : {}),
+      }),
     );
     return found && add(name.replace(/\.[^.]*$/, ""), found);
   };
@@ -182,8 +186,6 @@ export function create(context: AppFactoryContext) {
                   label: "Start",
                   kind: "enum",
                   options: options.map((value) => ({ value, label: value })),
-                  description:
-                    "The program of the game’s that is started. One of them often sets up its sound.",
                 },
                 ...(PROGRAM_SETTINGS.specs ?? []),
               ],
@@ -192,7 +194,6 @@ export function create(context: AppFactoryContext) {
           ];
         },
         folder: (item) => item.place,
-        removal: (item) => `Its files stay where they are, in ${item.place}.`,
       }),
     {
       onQuit(view) {

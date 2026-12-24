@@ -268,7 +268,7 @@ export const Files = defineService("Files", {
       t.value(FileEntry),
       "Renames (or moves, within one volume) the item at srcPath to dstPath; returns it.",
       {
-        docs: "It keeps its id, so editors holding it follow. Aborts with `EEXIST` when\ndstPath is another item (see `MoveOptions`), and with `EXDEV` across\nvolumes (copy, then remove).",
+        docs: "It keeps its id, so editors holding it follow. Aborts with `EEXIST` when\ndstPath is another item (with `overwrite` it is replaced, a folder only while\nit is empty: `ENOTEMPTY`), and with `EXDEV` across volumes (copy, then\nremove).",
       },
     ),
     copy: method(
@@ -293,7 +293,7 @@ export const Files = defineService("Files", {
       t.value(FileEntry),
       "Moves the item at srcPath to dstPath within one volume; returns it.",
       {
-        docs: 'Same as rename. It keeps its id and its version history. An item that is\nalready at dstPath is never replaced unless `overwrite` says so.\n\n```wren\nimport "system/files" for Files\nvar docs = Files.folder("documents")\nFiles.writeText(docs + "/first.txt", "first")\nFiles.writeText(docs + "/second.txt", "second")\nSystem.print(Fiber.new { Files.move(docs + "/first.txt", docs + "/second.txt") }.try() is String) //> true\nFiles.move(docs + "/first.txt", docs + "/second.txt", {"overwrite": true})\nSystem.print(Files.readText(docs + "/second.txt")) //> first\n```',
+        docs: 'Same as rename. It keeps its id and its version history. An item that is\nalready at dstPath is never replaced unless `overwrite` says so, and a\nfolder only while it is empty (`ENOTEMPTY`).\n\n```wren\nimport "system/files" for Files\nvar docs = Files.folder("documents")\nFiles.writeText(docs + "/first.txt", "first")\nFiles.writeText(docs + "/second.txt", "second")\nSystem.print(Fiber.new { Files.move(docs + "/first.txt", docs + "/second.txt") }.try() is String) //> true\nFiles.move(docs + "/first.txt", docs + "/second.txt", {"overwrite": true})\nSystem.print(Files.readText(docs + "/second.txt")) //> first\n```',
       },
     ),
     readBlob: method(
@@ -519,7 +519,7 @@ export const Files = defineService("Files", {
       t.value(FileEntry),
       "Renames the entry with id, or moves it into the folder with parentId; returns it.",
       {
-        docs: 'Aborts with `EEXIST` when another item there has that name.\n\n```wren\nimport "system/files" for Files\nvar e = Files.stat(Files.folder("documents") + "/hello.txt")\nSystem.print(Files.renameById(e.id, {"name": "hi.txt"}).path) //> /Home/Documents/hi.txt\n```',
+        docs: 'Aborts with `EEXIST` when another item there has that name; with `overwrite`\nit is replaced, a folder only while it is empty (`ENOTEMPTY`).\n\n```wren\nimport "system/files" for Files\nvar e = Files.stat(Files.folder("documents") + "/hello.txt")\nSystem.print(Files.renameById(e.id, {"name": "hi.txt"}).path) //> /Home/Documents/hi.txt\n```',
       },
     ),
     listVersionsById: method(

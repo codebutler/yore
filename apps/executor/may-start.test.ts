@@ -349,6 +349,19 @@ test("a neighbor's program always runs from a copy", async () => {
   }
 });
 
+test("one that lies right in a neighbor's share gets nothing else of the share", async () => {
+  for (const access of ["own", "files"] as const) {
+    saved.clear();
+    answer = access;
+    put("/Neighbors/ann/Shared/Game", "game");
+    put("/Neighbors/ann/Shared/Letter", "dear");
+    const it = await start("/Neighbors/ann/Shared/Game");
+    expect(it.path).toStartWith(`${DATA}/`);
+    expect(await files.stat(`${parent(required(it.path))}/Letter`)).toBeNull();
+    expect((await sees(it)).includes("/Neighbors/ann/Shared")).toBe(false);
+  }
+});
+
 test("less access never shares a System Folder with more", async () => {
   put("/Home/Game/Game", "game");
   answer = "own";

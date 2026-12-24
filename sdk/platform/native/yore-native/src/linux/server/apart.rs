@@ -1,9 +1,10 @@
 //! Programs the user runs without trusting them, each in a sandbox of Yore's
 //! ("Run" for a Windows program). Other sandboxes' programs have the clipboard
 //! as every program has: while they have the keyboard. These are told of no
-//! copy at all. The user's own Ctrl+V hands one over, and what they copy is
-//! taken only in answer to a key or a click.
+//! copy at all. The user's own Ctrl+V (Command+V in a program of the Mac) hands
+//! one over, and what they copy is taken only in answer to a key or a click.
 
+use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -33,8 +34,27 @@ use smithay::wayland::selection::primary_selection::{
 
 use super::{Client, Kept, State};
 
-/// What Yore's own sandbox says it is (`wp_security_context_v1`).
-pub(super) const ENGINE: &str = "computer.yore.apart";
+/// What Yore's own sandbox says it is (`wp_security_context_v1`), and for a
+/// program of the Macintosh.
+const ENGINE: &str = "computer.yore.apart";
+const MAC_ENGINE: &str = "computer.yore.apart.mac";
+
+/// The key that makes Paste of a V, as who started the program said.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Pastes {
+    Control,
+    /// Command, which is beside the space bar.
+    Command,
+}
+
+/// None for another's sandbox.
+pub(super) fn pastes_with(engine: &str) -> Option<Pastes> {
+    match engine {
+        ENGINE => Some(Pastes::Control),
+        MAC_ENGINE => Some(Pastes::Command),
+        _ => None,
+    }
+}
 
 /// How long after a key or a click a copy is still an answer to it. (An
 /// emulated program may be slow.)
@@ -43,20 +63,45 @@ const ANSWER: Duration = Duration::from_secs(3);
 pub(super) fn is_apart(client: &WaylandClient) -> bool {
     client
         .get_data::<Client>()
-        .is_some_and(|data| matches!(data.kept, Kept::Apart(_)))
+        .is_some_and(|data| matches!(data.kept, Kept::Apart(..)))
 }
 
 /// What the desktop knows the program of a window kept apart as. It cannot say
 /// itself that it is another.
 pub(super) fn known_as(window: &WlSurface) -> Option<Arc<str>> {
     match &window.client()?.get_data::<Client>()?.kept {
-        Kept::Apart(app) => Some(Arc::clone(app)),
+        Kept::Apart(app, _) => Some(Arc::clone(app)),
         Kept::Not | Kept::Sandboxed => None,
     }
 }
 
-/// Whether the user pastes with this key.
-pub(super) fn pastes(modifiers: &ModifiersState, key: &KeysymHandle<'_>) -> bool {
+/// Whether Command+V is typed with `evdev`, `held` being what the program knows
+/// is down. An emulated Mac goes by the keys and not by what is written on them:
+/// Alt and the logo keys are Command. The right Alt is Option, on every layout,
+/// and with it V types a character.
+fn is_command_v(evdev: u32, held: &HashMap<u32, bool>) -> bool {
+    const V: u32 = 47;
+    const COMMAND: [u32; 3] = [56, 125, 126];
+    const OTHERS: [u32; 3] = [29, 97, 100];
+    let any = |keys: [u32; 3]| keys.iter().any(|key| held.contains_key(key));
+    evdev == V && any(COMMAND) && !any(OTHERS)
+}
+
+/// Whether the user pastes into the program of `focus` with this key.
+pub(super) fn pastes(
+    focus: &WlSurface,
+    modifiers: &ModifiersState,
+    key: &KeysymHandle<'_>,
+    evdev: u32,
+    held: &HashMap<u32, bool>,
+) -> bool {
+    let client = focus.client();
+    let kept = client
+        .as_ref()
+        .and_then(|client| client.get_data::<Client>());
+    if let Some(Kept::Apart(_, Pastes::Command)) = kept.map(|data| &data.kept) {
+        return is_command_v(evdev, held);
+    }
     if modifiers.alt || modifiers.logo {
         return false;
     }

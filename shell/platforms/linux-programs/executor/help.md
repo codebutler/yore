@@ -52,5 +52,7 @@ Programs you start in the Browser have the Mac disk, and nothing else.
 | `Alt` or `Super` | Command |
 | Right `Alt` | Option |
 
+Paste what you copied elsewhere with `Alt`+`V`, not from the Edit menu.
+
 If a program draws to the whole screen, or its windows look wrong, choose
 **Settings ▸ Window mode ▸ Single window**: the whole Mac is one window then.

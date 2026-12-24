@@ -5,6 +5,7 @@
 //
 // Until the other side has it as it is, a note lies beside it with its path
 // there: what is found with one after this process was killed is not thrown away.
+// Both are soon on the disk, for a computer that goes off.
 import { randomUUID } from "node:crypto";
 import { readdirSync } from "node:fs";
 import {
@@ -16,7 +17,7 @@ import {
   readFile,
   rename,
   rm,
-  writeFile,
+  stat,
   type FileHandle,
 } from "node:fs/promises";
 import { join, parse } from "node:path";
@@ -45,6 +46,8 @@ interface Held {
   /** What the note beside it says; null when there is none. */
   noted: string | null;
   noting: Promise<void>;
+  /** Runs while something written is not on the disk here. */
+  saving: ReturnType<typeof setTimeout> | null;
   /** A write went wrong here: it is not what the program meant, and is not sent. */
   spoilt: Error | null;
 }
@@ -100,6 +103,9 @@ export async function copyInto(folder: string, name: string, from: string): Prom
 }
 
 const NOTE = ".unsent";
+/** How long what was written may be in memory only: the system waits half a
+ *  minute, and what the computer had not written by then is empty. */
+const SAFE_MS = 2000;
 
 /** What is in `scratch` now, for `keepLeft`. */
 export const leftIn = (scratch: string): readonly string[] => readdirSync(scratch);
@@ -116,7 +122,11 @@ export async function keepLeft(
     const file = each.slice(0, -NOTE.length);
     if (!each.endsWith(NOTE) || !left.includes(file)) continue;
     try {
-      await keep(await readFile(join(scratch, each), "utf8"), join(scratch, file));
+      const path = await readFile(join(scratch, each), "utf8");
+      // The computer went off before its place was on the disk.
+      const isKnown = path !== "" && !path.includes("\0");
+      if (isKnown || (await stat(join(scratch, file))).size > 0)
+        await keep(isKnown ? path : "A file", join(scratch, file));
       // At once: stopped before the last one, the next start would keep it again.
       for (const done of [file, each]) await rm(join(scratch, done), { force: true });
     } catch (error) {
@@ -175,8 +185,17 @@ export function stageFiles(options: {
       const at = held.name + NOTE;
       if (says === null) await rm(at, { force: true });
       else {
-        await writeFile(`${at}~`, says, { mode: 0o600 });
+        const file = await openFile(`${at}~`, "w", 0o600);
+        try {
+          await file.writeFile(says);
+          await file.sync();
+        } finally {
+          await file.close();
+        }
         await rename(`${at}~`, at);
+        // Its name too, or a power cut leaves only the other one.
+        const folder = await openFile(options.scratch, "r");
+        await folder.sync().finally(() => folder.close());
       }
       held.noted = says;
     });
@@ -188,6 +207,17 @@ export function stageFiles(options: {
     note(held).catch((error: unknown) => {
       console.warn("[yore-mounts] a note on an unsent file:", String(error));
     });
+
+  /** Soon has it on the disk here, unless it is sent before. */
+  const saveSoon = (held: Held) => {
+    held.saving ??= setTimeout(() => {
+      held.saving = null;
+      if (held.sent === held.changes) return;
+      held.file.datasync().catch((error: unknown) => {
+        console.warn("[yore-mounts] an unsent file is not on the disk:", String(error));
+      });
+    }, SAFE_MS);
+  };
 
   /** Changes the file here by `work`, with a note of it first. */
   const change = async (held: Held, work: () => Promise<void>): Promise<void> => {
@@ -202,6 +232,7 @@ export function stageFiles(options: {
       await work();
       held.time = null;
       held.changes++;
+      saveSoon(held);
     } finally {
       held.writing--;
       void noteSafely(held);
@@ -257,6 +288,7 @@ export function stageFiles(options: {
             writing: 0,
             noted: null,
             noting: Promise.resolve(),
+            saving: null,
             spoilt: null,
           };
           all.set(path, held);
@@ -322,6 +354,8 @@ export function stageFiles(options: {
           } finally {
             if (--mine.users === 0) {
               drop(mine);
+              clearTimeout(mine.saving ?? undefined);
+              if (waits) await mine.file.datasync().catch(() => {});
               await mine.file.close();
               await mine.noting;
               if (!waits)

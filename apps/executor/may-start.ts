@@ -30,13 +30,14 @@ import {
   keptFolder,
   isPrivate,
   linksUp,
-  ownFolder,
   TakenFolder,
+  programPlace,
   programView,
   type CodeFile,
   type ContentPart,
   type DriveFiles,
   type EmulatedAccess,
+  type ProgramPlace,
 } from "../../sdk/system/emulated.ts";
 import { folder as namedFolder } from "../../sdk/system/files.ts";
 import { storage } from "../../sdk/system/prefs/app-state.ts";
@@ -161,11 +162,11 @@ export function createMacGate(
     return TakenFolder.take(programView(files, path), path, { deep, program });
   };
   const copies = () => `${places.data()}/Programs`;
-  /** The folder a program has to itself, or null. */
-  const ownOf = (path: string): string | null =>
+  /** Where a program lies. */
+  const placeOf = async (path: string): Promise<ProgramPlace> =>
     [copies(), `${places.data()}/Kept`].includes(folderOf(folderOf(path)))
-      ? folderOf(path)
-      : ownFolder(path, places.disk());
+      ? { folder: folderOf(path), isShared: false }
+      : programPlace(path, places.disk());
 
   /** Whether neighbors or other computers write to the folder it is in. */
   const others = (path: string) =>
@@ -219,11 +220,16 @@ export function createMacGate(
   }
   const alone = (it: Known) => it.code.length === it.main.length;
 
-  /** Copies the program into `folder`: at first all of its own folder, or it and
-   *  its libraries, or one of Yore's by itself; later the code that is missing. */
-  async function copyTo(folder: string, path: string, it: Known): Promise<void> {
-    const own = it.ours ? null : ownOf(path);
-    if (own && (await files.list(folder)).length === 0)
+  /** Copies the program into `folder`: at first all of its own folder (`own`), or
+   *  it and its libraries, or one of Yore's by itself; later the code that is
+   *  missing. */
+  async function copyTo(
+    folder: string,
+    path: string,
+    it: Known,
+    own: string | null,
+  ): Promise<void> {
+    if (!it.ours && own && (await files.list(folder)).length === 0)
       for (const { name = "" } of await files.list(own))
         await files.copy(`${own}/${name}`, `${folder}/${name}`);
     for (const file of it.ours ? it.main : it.code) {
@@ -234,7 +240,7 @@ export function createMacGate(
     }
   }
 
-  function started(
+  async function started(
     access: EmulatedAccess,
     path: string,
     it: Known,
@@ -243,11 +249,11 @@ export function createMacGate(
     original: string,
     /** Whether this is a copy, and the user's answer about another file. */
     copy: boolean,
-  ): MacStart {
+  ): Promise<MacStart> {
     // One with the user's files is found among them, unless it has a folder that
     // is not.
     const inHome =
-      access === "files" && within(folder.path, places.home()) && !isPrivate(folder.path);
+      access === "files" && within(folder.path, places.home()) && !(await isPrivate(folder.path));
     const prefix = access === "own" || inHome ? MAC_ROOT : "/program";
     /** What is there now, seen as it was when it was asked about. */
     const live = native ? folder.over(files) : files;
@@ -286,8 +292,7 @@ export function createMacGate(
 
   async function mayStart(path: string): Promise<MacStart | null> {
     const name = nameOf(path);
-    const own = ownOf(path);
-    const theirs = path.startsWith("/Neighbors/");
+    const { folder: own, isShared: theirs } = await placeOf(path);
     const taken = await take(path, own !== null);
     const folder = own && !theirs ? taken : null;
     const it = await known(taken.over(files), path, own !== null);
@@ -301,7 +306,7 @@ export function createMacGate(
     if (access === "own") {
       if (folder) return started(access, path, it, folder, digest, false);
       const kept = await keptFolder(files, "executor", name, digest);
-      await copyTo(kept, path, it);
+      await copyTo(kept, path, it, own);
       const copy = await take(`${kept}/${name}`);
       return started(access, `${kept}/${name}`, it, copy, digest, true);
     }
@@ -312,7 +317,7 @@ export function createMacGate(
     const kept = `${copies()}/${name.slice(0, 16)} ${digest.slice(0, 12)}`;
     for (const dir of [places.data(), copies(), kept]) await files.mkdir(dir).catch(() => {});
     for (let tries = 0; tries < 2; tries++) {
-      await copyTo(kept, path, it);
+      await copyTo(kept, path, it, own);
       const copy = await take(`${kept}/${name}`);
       const there = await known(copy.over(files), `${kept}/${name}`, true);
       const same = it.ours ? there?.ours && alone(there) : there?.digest === digest;

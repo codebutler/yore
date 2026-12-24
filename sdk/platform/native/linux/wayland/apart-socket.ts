@@ -11,11 +11,14 @@ import {
   sendFiles,
 } from "../programs/libc.ts";
 
-/** What Yore's own sandbox calls itself; apart.rs has the same. */
+/** What Yore's own sandbox calls itself, and what for a program of the
+ *  Macintosh, which is pasted into with Command: Alt here, or the logo key.
+ *  apart.rs has the same. */
 const ENGINE = "computer.yore.apart";
 /** And one whose program has the clipboard while it has the keyboard, as other
  *  sandboxes' programs do. */
 const TOLD = "computer.yore.sandbox";
+const MAC_ENGINE = "computer.yore.apart.mac";
 const MANAGER = "wp_security_context_manager_v1";
 const PATIENCE_MS = 3000;
 
@@ -90,7 +93,8 @@ export interface ApartSocket {
 
 /** Makes the socket `path`, on the desktop whose own socket is `desktop`, for
  *  the program `app`. Throws when that desktop cannot keep a program apart.
- *  `told`: the user lets it have the clipboard. */
+ *  `told`: the user lets it have the clipboard. `mac`: it is pasted into as a
+ *  Macintosh is. */
 export function openApartSocket(
   desktop: string,
   path: string,
@@ -98,7 +102,13 @@ export function openApartSocket(
     app,
     instance,
     told = false,
-  }: { readonly app: string; readonly instance: string; readonly told?: boolean },
+    mac = false,
+  }: {
+    readonly app: string;
+    readonly instance: string;
+    readonly told?: boolean;
+    readonly mac?: boolean;
+  },
 ): ApartSocket {
   const connection = connectSocket(desktop);
   const toClose = [connection];
@@ -147,7 +157,7 @@ export function openApartSocket(
     try {
       say(REGISTRY, 0, [manager, MANAGER, 1, CONTEXTS]);
       say(CONTEXTS, 1, [CONTEXT], [listener, read]);
-      say(CONTEXT, 1, [told ? TOLD : ENGINE]);
+      say(CONTEXT, 1, [told ? TOLD : mac ? MAC_ENGINE : ENGINE]);
       say(CONTEXT, 2, [app]);
       say(CONTEXT, 3, [instance]);
       say(CONTEXT, 4, []);

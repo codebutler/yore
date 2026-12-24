@@ -1,5 +1,6 @@
-import { afterEach, expect, test } from "bun:test";
+import { afterEach, beforeEach, expect, test } from "bun:test";
 import { useFormatLocale } from "../platform/format-locale.ts";
+import { bindTestStorage } from "../platform/storage-test-fixture.ts";
 import {
   dateTimeText,
   hourChoice,
@@ -11,8 +12,13 @@ import {
 
 const tea = new Date(2026, 8, 23, 14, 5, 7).getTime();
 const midnight = new Date(2026, 8, 23, 0, 5).getTime();
+let releaseStorage = () => {};
+beforeEach(() => {
+  releaseStorage = bindTestStorage(new Map());
+});
 afterEach(() => {
   setHourChoice("auto");
+  releaseStorage();
 });
 
 test("the language decides until the user does", () => {

@@ -187,6 +187,14 @@ export interface RealFileOperations {
  *  begins: a watcher ignores these. */
 export const REAL_WRITE_TEMP_PREFIX = ".yore-write-";
 
+/** What a file called `name` is to its user: one that is just being saved says
+ *  so at the end of its temporary name. */
+export function nameToUser(name: string): string {
+  if (!name.startsWith(REAL_WRITE_TEMP_PREFIX)) return name;
+  const own = name.slice(REAL_WRITE_TEMP_PREFIX.length);
+  return /^\d+-\d+-[a-z0-9]*-(.+)$/s.exec(own)?.[1] ?? name;
+}
+
 let current: RealFileOperations | null = null;
 
 export function bindRealFileOperations(ops: RealFileOperations): () => void {

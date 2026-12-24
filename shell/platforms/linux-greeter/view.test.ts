@@ -1,8 +1,9 @@
-import { expect, test } from "bun:test";
+import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { GreetdError, type GreetdStep } from "../../../sdk/platform/native/linux/greetd.ts";
+import { bindTestStorage } from "../../../sdk/platform/storage-test-fixture.ts";
 import { recordingEnvironment } from "../../../sdk/gui/test-environment.ts";
 import { signal } from "../../../sdk/std/signal.ts";
 import { YORE } from "./desktops.ts";
@@ -10,6 +11,15 @@ import { createGreeter, type GreeterChoices } from "./greeter.ts";
 import { openLoginView } from "./view.ts";
 
 const settle = () => Bun.sleep(2);
+
+// The clock over the rows reads whether the user has twelve hours.
+let releaseStorage = () => {};
+beforeEach(() => {
+  releaseStorage = bindTestStorage(new Map());
+});
+afterEach(() => {
+  releaseStorage();
+});
 
 type Shown = ReturnType<typeof recordingEnvironment>["renderer"]["mounts"][number];
 

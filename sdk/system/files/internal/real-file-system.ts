@@ -123,6 +123,8 @@ export interface RealFileSystemOptions {
   readonly yoreFolders?: readonly string[];
   /** Whether a folder is the top of a disc, or too wide to be one program's. */
   readonly folderKind?: (path: string) => FolderKind | null;
+  /** Whether a real path is on another computer, whoever mounted it here. */
+  readonly isShared?: (path: string) => boolean;
 }
 
 export type RealLauncher = {
@@ -136,6 +138,9 @@ export interface RealTrash {
    *  is. */
   restore(trashed: string, moving: RealMoving): Promise<string>;
   empty(): Promise<void>;
+  /** Where the item at this real path in the Trash folder was; null when that
+   *  is not known. Without it the Trash is open to every program. */
+  readonly cameFrom?: (trashed: string) => Promise<string | null>;
   /** The trashed items that are not in the Trash folder: each is in the trash
    *  of the volume it was on. */
   elsewhere?(): Promise<readonly string[]>;
@@ -446,13 +451,13 @@ export function createRealFileSystem(options: RealFileSystemOptions): FileSystem
 
 function realFiles(options: RealFileSystemOptions): FileSystemHost {
   const { appDataRoot } = options;
+  const trashFolder = options.folders?.trash;
   const guard = keepYoreFiles(options.ops, {
     ...options.closed,
     appDataRoot,
-    open: [
-      ...(options.folders?.trash === undefined ? [] : [options.folders.trash]),
-      ...(options.closed.open ?? []),
-    ],
+    trash: trashFolder,
+    cameFrom: options.trash?.cameFrom,
+    open: [...(trashFolder === undefined ? [] : [trashFolder]), ...(options.closed.open ?? [])],
     records: SERVICE_RECORDS.map((id) => join(appDataRoot, id)),
   });
   const { ops } = guard;
@@ -1705,7 +1710,7 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
         !context?.source && typeof creator === "string" && creator
           ? { ...context, source: creator }
           : context,
-      versioned: versioning !== false,
+      versioned: versioning !== false && !context?.rewords,
     };
   }
 
@@ -2324,6 +2329,9 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     async readURL(path: string) {
       const entry = await readEntry(path);
       const id = entry.id ?? normalize(path);
+      // Who asks may not be who it was made for. The file itself is judged: by
+      // now the path may lead to another.
+      if (urls.has(id)) await guard.open((await resolvePath(id)) ?? normalize(path));
       const held = urls.get(id);
       if (held) return held.made.url;
       const blob = await readBlob(path);
@@ -2444,6 +2452,7 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     appDataRoot: () => appDataRoot,
     yoreFolders: () => options.yoreFolders ?? [],
     ...(options.folderKind ? { folderKind: options.folderKind } : {}),
+    ...(options.isShared ? { isShared: options.isShared } : {}),
     mayOpen: (path: string) => guard.open(normalize(path)),
     mayGive: (path: string) => guard.give(normalize(path)),
     picked: (program: Program, paths: readonly string[]) => guard.picked(program, paths),
@@ -2456,5 +2465,9 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     clearAllVersions: async () => historyHere().clear(),
     restoreGoneFile,
     historyUsage: async () => (await history()?.usage()) ?? null,
+    // A disk has nothing that is in no folder.
+    leftovers: () => Promise.resolve(null),
+    trashLeftovers: () => Promise.resolve(null),
+    deleteLeftovers: () => Promise.resolve(),
   };
 }

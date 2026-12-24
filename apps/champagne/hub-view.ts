@@ -2,7 +2,7 @@
 // as icons; opening one launches it (index.ts), and the status bar follows
 // the launch until the program's first window draws. Toolkit only, no DOM.
 
-import { computed, effect, signal, type ReadSignal } from "../../sdk/std/signal.ts";
+import { computed, effect, signal, untrack, type ReadSignal } from "../../sdk/std/signal.ts";
 import { mountView } from "../../sdk/gui/view.ts";
 import {
   Box,
@@ -66,6 +66,9 @@ function hubView(window: Window, opts: HubOptions): HubView {
     .grow()
     .minH(0)
     .alignContent("start")
+    .arrowKeys()
+    // The icons stay when another is chosen: a double-click is two presses on one.
+    .bindValue(computed(() => [selectedId.get()].filter((id) => id !== null)))
     .onSelectionChange((ids) => {
       selectedId.set(ids[0] ?? null);
     })
@@ -74,7 +77,7 @@ function hubView(window: Window, opts: HubOptions): HubView {
       if (app) opts.onLaunch(app);
     });
   effect(() => {
-    const current = selectedId.get();
+    const current = untrack(() => selectedId.get());
     const running = opts.running.get();
     grid.clear();
     for (const app of opts.apps) {

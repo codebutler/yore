@@ -80,7 +80,8 @@ describe(".syncignore pattern matching", () => {
   });
 
   test("letOut names the rules by which a list may ignore less", () => {
-    expect(letOut("a\nb/\n", "# more\nb/\nx\na\n")).toEqual(["b/"]);
+    // Another order counts as a change: the last rule that fits decides.
+    expect(letOut("a\nb/\n", "# more\nb/\nx\na\n")).toEqual(["a"]);
     expect(letOut("a\nb/\n", "a\nx\nb/\nc\n")).toEqual([]);
     expect(letOut("a\n!b\n", "a\n")).toEqual([]);
     expect(letOut("*.log\n", "!x.log\n*.log\n")).toEqual([]);

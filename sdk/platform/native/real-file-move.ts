@@ -294,7 +294,8 @@ export async function replaceMeant(
       if (refused === null) {
         if (isMeant(await lstat(place))) {
           isOver = true;
-          return await letGo(place);
+          await letGo(place);
+          return;
         }
         await putBack(place, to, own, exchange, give);
         throw anotherByNow(to);

@@ -9001,7 +9001,9 @@ A file being written piece by piece: Files.openWrite made it.
 - `size` → `system/files.FileWriter.size` — `size as Num (read-only)`. Current logical byte length, including deferred mutations.
 - `write(_)` → `system/files.FileWriter.write` — `write(data as Bytes)`. Append bytes and persist (or buffer when deferPersistence is enabled).
 - `truncate(_)` → `system/files.FileWriter.truncate` — `truncate(size as Num)`. Shrink the file to `size` bytes (0 ≤ size ≤ current).
+- `writeAt(_,_)` → `system/files.FileWriter.writeAt` — `writeAt(offset as Num, data as Bytes)`. Write bytes at `offset`, over what is there. Past the end the file grows, and what lies between is zeros. A file on another computer can only grow at its end.
 - `flush()` → `system/files.FileWriter.flush` — `flush()`. Persist buffered mutations, if any.
+- `sync()` → `system/files.FileWriter.sync` — `sync()`. Wait until all that was written is on the disk itself, so that a power cut does not lose it. Fails when that cannot be done. It takes time: call it where the program must be certain, not after every write.
 - `close()` → `system/files.FileWriter.close` — `close()`. Finish the writer. Further write/truncate reject.
 - `abort()` → `system/files.FileWriter.abort` — `abort()`. Abandon the writer without deleting the partial file — resume later with `openWrite(path, { append: true })`. Same as close() for durability.
 

@@ -7,6 +7,7 @@
 import type * as Toolkit from "../../../gui/toolkit.ts";
 import type { Widget, Window } from "../../../gui/toolkit.ts";
 import type { WidgetNode } from "../../../gui/widget-kernel.ts";
+import { windowSystem } from "../../../gui/internal/window-system.ts";
 import type { JsonValue } from "../../../std/json-value.ts";
 import { desktopEnvironment } from "../../environment/internal/ui-environment.ts";
 import { isMobile } from "../../environment/internal/mobile.ts";
@@ -324,13 +325,16 @@ export function openDialog({
         }
         win = dialogWin;
         mountedWin = dialogWin;
-        if (agree.length)
-          whenReadable(dialogWin, { floats: floating && !owner }, (now) => {
+        if (agree.length) {
+          // No window may cover what a question about permission says.
+          windowSystem(dialogWin).markQuestion();
+          whenReadable(dialogWin, { floats: floating }, (now) => {
             readable = now;
             primaryControl.setEnabled(primaryOn);
             for (const { extra, btn } of extraPairs)
               if (agree.includes(extra.label)) btn.enabled(now);
           });
+        }
 
         if (floating) {
           dialogWin.startPosition("center");

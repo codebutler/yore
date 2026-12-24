@@ -190,7 +190,8 @@ export interface MessageBoxOptions {
    *  a script, another computer): the labels of the buttons that agree. They
    *  are greyed until the dialog has been in front for a second, and again each
    *  time it comes back to the front, so no click or key meant for something
-   *  else agrees. */
+   *  else agrees. It lies over every window, so that none covers what it
+   *  says; of several, one at a time can be agreed to. */
   agree?: readonly string[];
 }
 
@@ -451,6 +452,8 @@ export interface PromptOptions {
   okLabel?: string;
   cancelLabel?: string;
   trim?: boolean;
+  /** Hides what is typed. The answer is then never trimmed. */
+  password?: boolean;
   parent?: DialogParent;
   /** The owner's lifetime: when it aborts the dialog closes unanswered. */
   signal?: AbortSignal;
@@ -606,7 +609,8 @@ export interface DatePromptOptions {
 /**
  * Asks for a line of text; returns what the user typed, or null on Cancel.
  *
- * The answer is trimmed unless `trim` is false.
+ * The answer is trimmed unless `trim` is false. With `password` the typed text
+ * is hidden and never trimmed: ask for passwords, keys and tokens that way.
  *
  * @example
  * ```wren
@@ -637,6 +641,7 @@ export async function promptDialog(
   const body = new Box();
   if (message) body.child(new Text().text(message));
   const input = new Input({ bare: true }).flat().w("100%").boxBorder();
+  if (opts.password) input.password();
   if (opts.placeholder) input.placeholder(opts.placeholder);
   if (opts.defaultValue != null) input.value(opts.defaultValue);
   body.child(input);
@@ -651,8 +656,8 @@ export async function promptDialog(
     signal: opts.signal,
   }).result();
   if (!ok) return null;
-  const value = opts.trim === false ? input.getValue() : input.getValue().trim();
-  return value;
+  const value = input.getValue();
+  return opts.password || opts.trim === false ? value : value.trim();
 }
 
 /**

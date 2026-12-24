@@ -499,11 +499,20 @@ export interface OpenUrlMessage {
   url: string;
 }
 
+/** A file on a guest drive, by the desktop's name for it: its "/"-separated path
+ *  within the drive's folder. */
+export interface UnsavedFile {
+  drive: "c" | "z";
+  path: string;
+}
+
 /** The program exited (cleanly or by crash). `reason` is the human-readable
  *  failure line (already cleaned worker-side); null for a clean exit.
  *  `sawWindow` = at least one guest window ever appeared. */
 export interface ExitedMessage {
   type: "exited";
+  /** The files whose last changes could not be written. */
+  unsaved: UnsavedFile[];
   reason: string | null;
   sawWindow: boolean;
 }
@@ -526,6 +535,8 @@ export interface UnimplementedMessage {
 
 export interface ShutdownDoneMessage {
   type: "shutdown-done";
+  /** The files whose last changes could not be written. */
+  unsaved: UnsavedFile[];
 }
 
 /** The guest EDIT clipboard changed (a copy happened in the guest) — main

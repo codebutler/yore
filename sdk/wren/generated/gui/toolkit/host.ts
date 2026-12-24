@@ -2649,6 +2649,10 @@ export const membersInput = (o: M.Input): ClassImpl<typeof D.Input> => {
         o.password(opt(a.value));
       },
       isPassword: (_a, _c) => o.isPassword(),
+      secret: (a, _c) => {
+        o.secret(opt(a.value));
+      },
+      isSecret: (_a, _c) => o.isSecret(),
       type: (a, _c) => {
         o.type(nul(a.value));
       },

@@ -105,8 +105,8 @@ beforeEach(() => {
 });
 
 let requests = 0;
-/** An offer signed with `keys`, as it arrives from `peerId`; the host's answer. */
-async function call(peerId: string, keys = alice): Promise<DecidePayload | null> {
+/** An offer signed with `keys`, as it arrives from `peerId`. */
+async function send(peerId: string, keys = alice): Promise<void> {
   const body = {
     v: PROTOCOL_VERSION,
     reqId: `request${String(requests++)}`,
@@ -116,6 +116,11 @@ async function call(peerId: string, keys = alice): Promise<DecidePayload | null>
   const transcript = signatures.systemTranscript(OFFER_TAG, offerFields(body, peerId, "host"));
   const sig = bytesToHex(await signBytes(keys.nostrPrivKey, transcript));
   offer({ ...body, cols: 80, rows: 24, sig }, peerId);
+}
+
+/** One, and the host's answer. */
+async function call(peerId: string, keys = alice): Promise<DecidePayload | null> {
+  await send(peerId, keys);
   for (let i = 0; i < 200 && !decisions.length; i++) await Bun.sleep(1);
   return decisions.pop()?.decision ?? null;
 }
@@ -123,6 +128,28 @@ async function call(peerId: string, keys = alice): Promise<DecidePayload | null>
 test("a caller proven to be who it signs as is asked about, and gets a shell", async () => {
   expect(await call("alice")).toMatchObject({ ok: true });
   expect(asked).toEqual([alice.nostrPubkey]);
+});
+
+test("one question for each caller, and three at a time; the rest are told to wait", async () => {
+  const callers = [alice, mallory, generateKeypair(), generateKeypair()];
+  const named = callers.map((keys, at) => ({ keys, peer: `caller${String(at)}` }));
+  for (const { keys, peer } of named) proven.set(peer, keys.nostrPubkey);
+  const answers: ((answer: "allow" | "deny") => void)[] = [];
+  answer = () => new Promise((resolve) => answers.push(resolve));
+  const [first, second, third, fourth] = named;
+  if (!first || !second || !third || !fourth) throw new Error("four callers");
+  await send(first.peer, first.keys);
+  while (!asked.length) await Bun.sleep(1);
+  expect((await call(first.peer, first.keys))?.error).toBe("EBUSY");
+  for (const { keys, peer } of [second, third]) await send(peer, keys);
+  while (asked.length < 3) await Bun.sleep(1);
+  expect((await call(fourth.peer, fourth.keys))?.error).toBe("EBUSY");
+  expect(asked).toHaveLength(3);
+  for (const resolve of answers) resolve("deny");
+  while (decisions.length < 3) await Bun.sleep(1);
+  decisions = [];
+  answer = () => Promise.resolve("allow");
+  expect(await call(fourth.peer, fourth.keys)).toMatchObject({ ok: true });
 });
 
 test("a caller that proves no key, or another one, is refused without a question", async () => {

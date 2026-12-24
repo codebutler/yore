@@ -19,6 +19,7 @@
 
 import { YoreError } from "../../../std/errors.ts";
 import { quotedName, shownName } from "../../../std/shown-name.ts";
+import type { DialogParent } from "../../dialog.ts";
 import { forDesktop } from "../../program/internal/calling.ts";
 import { cameWithYore, programSpec, type Program } from "../../program/internal/program.ts";
 
@@ -147,10 +148,13 @@ interface QuestionDetail {
   readonly path?: string | undefined;
   /** What a yes comes to, where the sentence alone does not say it. */
   readonly about?: string | undefined;
+  /** The window it is a sheet on: where the user did what it is about. */
+  readonly parent?: DialogParent | undefined;
 }
 
 /**
- * The one permission question, screen modal: Always / Never / Once. No button
+ * The one permission question: Always / Never / Once. A sheet on `parent`, so
+ * nothing gets between the two; screen modal without one. No button
  * is the default, so an Enter typed as it appears answers nothing; Escape and
  * the close box mean "not now" (refused this time, nothing remembered).
  */
@@ -159,9 +163,11 @@ export async function askPermission(
   lead: string,
   subject: string,
   tail: string,
-  { transient = false, path, about }: QuestionDetail = {},
+  { transient = false, path, about, parent }: QuestionDetail = {},
 ): Promise<unknown> {
-  return forDesktop(() => showQuestion(title, lead, subject, tail, { transient, path, about }));
+  return forDesktop(() =>
+    showQuestion(title, lead, subject, tail, { transient, path, about, parent }),
+  );
 }
 
 /** The question itself. The program that waits for the answer has no part in
@@ -171,7 +177,7 @@ async function showQuestion(
   lead: string,
   subject: string,
   tail: string,
-  { transient, path, about }: QuestionDetail,
+  { transient, path, about, parent = null }: QuestionDetail,
 ): Promise<unknown> {
   const { openDialog } = await import("../../dialog/internal/open-dialog.ts");
   const { Box, Text: TextLabel, run } = await import("../../../gui/toolkit.ts");
@@ -195,6 +201,7 @@ async function showQuestion(
       mode: "custom",
       title,
       body,
+      parent,
       cancel: false,
       grants: true,
       defaultButton: "none",
@@ -203,13 +210,14 @@ async function showQuestion(
       agree: ["Allow"],
       extraButtons: [{ label: "Don’t Allow", value: "deny" }],
     }).then((v) => (v === true ? "once" : "deny"));
-  // Screen modal by design: a permission is a system-level grant, and the
-  // program may be running with no window of its own at all. Esc / ×
+  // Screen modal with no parent: a permission is a system-level grant, and
+  // the program may be running with no window of its own at all. Esc / ×
   // resolve false → fall through to dismissal (deny once).
   return await openDialog({
     mode: "custom",
     title,
     body,
+    parent,
     cancel: false,
     grants: true,
     defaultButton: "none",

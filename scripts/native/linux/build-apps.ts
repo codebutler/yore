@@ -76,6 +76,7 @@ export const NOT_ON_LINUX: Readonly<Record<string, string>> = {
   tic80: "its engine draws with WebGL, which a standalone app has none of",
   classicube: "its engine draws with WebGL, which a standalone app has none of",
   tuxracer: "its engine draws with WebGL, which a standalone app has none of",
+  "design-notes": "this desktop cannot say yet what is under the pointer, so no note can be taken",
 };
 
 /** Schemes an app's manifest claims that it does not claim on Linux yet, and

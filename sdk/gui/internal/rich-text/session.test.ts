@@ -454,7 +454,7 @@ test("remote tree admission preserves equivalent history and resets it on a real
 test("explicit structural revision adopts a different tree with equal HTML", () => {
   const owner = new RichEditingSession("", options);
   // The same text in two nodes, as before and after a removed line break.
-  const { root } = parseRichHtml("<p>Xa<br>b</p>", options.policy);
+  const { root } = parseRichHtml("<p>a<br>b</p>", options.policy);
   const paragraph = requiredFixtureValue(root.childNodes[0], "paragraph");
   apply(owner, {
     type: "load-tree",
@@ -465,8 +465,11 @@ test("explicit structural revision adopts a different tree with equal HTML", () 
       ],
     },
   });
+  apply(owner, { type: "select", selection: { anchor: 0, focus: 0 } });
+  apply(owner, { type: "insert-text", text: "X" });
   apply(owner, { type: "select", selection: { anchor: 2, focus: 1 } });
   const before = owner.snapshot();
+  expect(before.document.undo).toHaveLength(1);
   const joined = parseRichHtml(before.document.current.html, options.policy).root;
   expect(joined).not.toEqual(before.document.current.root);
   expect(apply(owner, { type: "receive-tree", root: joined }, true).document).toBe(before.document);

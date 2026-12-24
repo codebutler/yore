@@ -1419,8 +1419,8 @@ export class Window extends WindowBody {
     if (focusId !== null && isEditingChord(sample) && this.#editingKeysClaimed(focusId))
       return null;
     // A chord that names the Shift a press has beats one that leaves it
-    // out (a printable key matches with or without Shift): ⇧⌘Z is Redo's,
-    // never Undo's ⌘Z, even while there is nothing to redo.
+    // out (a sign matches with or without Shift): ⇧⌘] is Bring to Front's,
+    // never Bring Forward's ⌘], even while there is nothing to bring.
     // A submenu's children run by their keys too (Tile ▸ Left), so the key
     // a palette row or menu row shows always works.
     const keyed: Command[] = [];

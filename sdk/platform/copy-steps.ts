@@ -77,22 +77,24 @@ export function lettingGo(
     );
   return {
     /** For the copy's `CopyWatch`. */
-    onMade(what: CopyMade) {
+    onMade: (what: CopyMade): void => {
       made = what;
     },
-    async run<T>(work: () => Promise<T>): Promise<T> {
+    run: async <T>(work: () => Promise<T>): Promise<T> => {
       if (!signal) return work();
-      const late = Promise.withResolvers<never>();
       let timer: ReturnType<typeof setTimeout> | undefined;
-      const stop = () => {
-        timer = setTimeout(() => {
-          if (made !== "all") late.reject(made === "part" ? unfinished() : signal.reason);
-        }, stoppingMs);
-      };
+      let stop = () => {};
+      const late = new Promise<never>((_, reject) => {
+        stop = () => {
+          timer = setTimeout(() => {
+            if (made !== "all") reject(made === "part" ? unfinished() : (signal.reason as Error));
+          }, stoppingMs);
+        };
+      });
       if (signal.aborted) stop();
       else signal.addEventListener("abort", stop, { once: true });
       try {
-        return await Promise.race([work(), late.promise]);
+        return await Promise.race([work(), late]);
       } catch (error) {
         // (It could not take back what it had made.)
         throw signal.aborted && made === "part" ? unfinished() : error;

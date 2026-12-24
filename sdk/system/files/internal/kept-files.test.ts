@@ -399,7 +399,7 @@ test("a move to a server that does not answer is let go of once it is stopped", 
   const [file, share] = [join(home, "Documents", "film"), join(home, "Share")];
   await mkdir(share);
   await writeFile(file, "mine");
-  const asked = Promise.withResolvers<void>();
+  const asked = Promise.withResolvers<null>();
   const answer = Promise.withResolvers<string[]>();
   let isAsleep = false;
   fs = createRealFileSystem({
@@ -414,7 +414,7 @@ test("a move to a server that does not answer is let go of once it is stopped", 
         attributes: {
           list() {
             if (!isAsleep) return Promise.resolve([]);
-            asked.resolve();
+            asked.resolve(null);
             return answer.promise;
           },
           support: () => Promise.resolve("supported"),

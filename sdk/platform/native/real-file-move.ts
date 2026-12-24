@@ -776,8 +776,8 @@ async function staged<T>(
   steps: CopySteps,
 ): Promise<T> {
   const folder = temporaryIn(dirname(to));
-  let isLeft = false;
-  let isDone = false;
+  let isLeft = false as boolean;
+  let isDone = false as boolean;
   const leftBehind = (error: unknown) => {
     console.warn(`[real-files] ${folder} was left behind:`, error);
     isLeft = true;

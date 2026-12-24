@@ -397,7 +397,10 @@ describe("the window of a copy", () => {
         close() {},
       } as unknown as dialogs.ProgressDialog;
     });
-    return { log, bars, shown, end: () => void spy.mockRestore() };
+    const end = () => {
+      spy.mockRestore();
+    };
+    return { log, bars, shown, end };
   }
 
   test("is there only for one that takes its time, until it is done or has failed", async () => {

@@ -20,6 +20,8 @@ interface Thread {
   answer: ((copied: number) => void) | null;
 }
 
+const isBusy = ({ answer }: Thread) => answer !== null;
+
 export function createCopyRanges(): { readonly host: CopyRangeHost; dispose(): Promise<void> } {
   const threads = new Set<Thread>();
   /** The system does not copy pieces here, or the desktop ends. */
@@ -58,7 +60,7 @@ export function createCopyRanges(): { readonly host: CopyRangeHost; dispose(): P
   return {
     host: {
       copy(from, to, at, length) {
-        const free = [...threads].find(({ answer }) => !answer);
+        const free = [...threads].find((thread) => !isBusy(thread));
         if (isOver || (!free && threads.size >= THREADS)) return Promise.resolve(0);
         const thread = free ?? start();
         const request: CopyRangeRequest = { from, to, at, length };
@@ -70,9 +72,9 @@ export function createCopyRanges(): { readonly host: CopyRangeHost; dispose(): P
     },
     async dispose() {
       isOver = true;
-      await Promise.all(
-        [...threads].map(({ owned, answer }) => (answer ? owned.abandon() : owned.dispose())),
-      );
+      const [busy, free] = [[...threads].filter(isBusy), [...threads].filter((it) => !isBusy(it))];
+      for (const { owned } of busy) owned.abandon();
+      await Promise.all(free.map(({ owned }) => owned.dispose()));
     },
   };
 }

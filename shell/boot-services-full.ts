@@ -78,10 +78,11 @@ async function ensureMail(): Promise<typeof Mail> {
   return loadedMail;
 }
 
-/** Whose question about mail a worker passes on: a script may run in one. */
+/** Whose question about mail a worker passes on: a script may run in one. Null is
+ *  the desktop's own; one that says nothing of it is a stranger. */
 async function mailReader(reader: unknown): Promise<Mail.MailReadOptions> {
   const { programFor } = await import("../sdk/system/mail/internal/kinds.ts");
-  return { program: programFor(reader as KindUser | null) };
+  return { program: programFor(reader === undefined ? { app: "" } : (reader as KindUser | null)) };
 }
 
 async function wrapPackageCancel<T>(run: () => Promise<T>): Promise<unknown> {

@@ -262,8 +262,11 @@ export async function serveKeyring(
       folder,
       copies,
       atLogin: session.atLogin,
-      known: async () =>
-        (await hasKeyring(bus)) ? (await secrets.collections()).map(({ path }) => path) : null,
+      known: async () => {
+        if (!(await hasKeyring(bus))) return null;
+        const paths = (await secrets.collections()).map(({ path }) => path);
+        return { paths, startedAt: (await knownKeyring(bus))?.startedAt ?? 0 };
+      },
       restart: () => renewedKeyring(bus, wait),
       tell(found, startOver) {
         tellOfMended(found, () => {

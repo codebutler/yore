@@ -306,9 +306,21 @@ test("a save that is not on the disk is no success", async () => {
 test("a broken file without a copy keeps the keyring from being started again", async () => {
   const guard = guardKeyrings(folder);
   save(LOGIN, new Uint8Array());
-  expect(await guard.mend()).toBe(false);
+  expect(await guard.mend(PATH, 1)).toBe(false);
   save(LOGIN, sampleKeyring());
-  expect(await guard.mend()).toBe(true);
+  expect(await guard.mend(PATH, 1)).toBe(true);
+});
+
+test("what another keyring could not write keeps it from being started again", async () => {
+  const guard = guardKeyrings(folder);
+  save(LOGIN, new Uint8Array());
+  save(`${LOGIN}.yore-copy`, sampleKeyring());
+  // Its own change is the one that failed.
+  expect(await guard.mend(PATH, 1)).toBe(true);
+  expect(await guard.mend("/org/freedesktop/secrets/collection/work", 1)).toBe(false);
+  // One that started since has nothing more in memory.
+  const later = Date.now() + 1000;
+  expect(await guard.mend("/org/freedesktop/secrets/collection/work", later)).toBe(true);
 });
 
 test("a collection's file is known by its path", () => {

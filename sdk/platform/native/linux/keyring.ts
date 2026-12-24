@@ -168,10 +168,13 @@ export async function changeKeyringPassword(
   } catch (error) {
     fault = reasonOf(error);
   }
-  const opens = await opening(secrets, files, renewed, path, [from, to]).catch((error: unknown) => {
-    console.warn("[keyring] after a change that failed:", String(error));
-    return null;
-  });
+  const canStartAgain = () => files.mend(path, keyring.startedAt ?? 0);
+  const opens = await opening(secrets, canStartAgain, renewed, path, [from, to]).catch(
+    (error: unknown) => {
+      console.warn("[keyring] after a change that failed:", String(error));
+      return null;
+    },
+  );
   if (opens === to && !fault) return { opens, problem: "" };
   const which =
     opens === from
@@ -185,13 +188,13 @@ export async function changeKeyringPassword(
 /** Which of `passwords` opens it, as it is on the disk. */
 async function opening(
   secrets: Pick<SecretService, "lock" | "unlockWith">,
-  files: KeyringGuard,
+  canStartAgain: () => Promise<boolean>,
   renewed: () => Promise<PasswordTaker | null>,
   path: string,
   passwords: readonly Uint8Array[],
 ): Promise<Uint8Array | null> {
   // It would not come back with a broken file, and has in memory what is lost.
-  if (!(await files.mend())) return null;
+  if (!(await canStartAgain())) return null;
   const keyring = await renewed();
   if (!keyring) return null;
   // An open one takes any.

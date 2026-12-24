@@ -124,7 +124,7 @@ async function comes(known: string[] | null) {
     folder,
     copies: new Map(),
     atLogin: true,
-    known: () => Promise.resolve(paths),
+    known: () => Promise.resolve(paths && { paths, startedAt: 1 }),
     restart: () => Promise.resolve(it.restarts++),
     tell(found, startOver) {
       it.mended = found.mended.map(({ name }) => name);
@@ -154,6 +154,21 @@ test("oo7 is started again for what it could not read", async () => {
   put(LOGIN, sampleKeyring());
   put(WORK, new Uint8Array());
   put(`${WORK}.yore-copy`, sampleKeyring());
+  expect((await comes(["login"])).restarts).toBe(1);
+});
+
+test("oo7 is not started again while it has what it could not write in an earlier session", async () => {
+  put(LOGIN, new Uint8Array());
+  put(`${LOGIN}.yore-copy`, sampleKeyring());
+  await comes(["login"]);
+  put(WORK, new Uint8Array());
+  put(`${WORK}.yore-copy`, sampleKeyring());
+  const it = await comes(["login"]);
+  expect([it.mended, it.restarts]).toEqual([[WORK], 0]);
+  // Once that is written, nothing keeps it from it.
+  await Bun.sleep(5);
+  put(LOGIN, sampleKeyring("test", 1_760_000_000));
+  put(WORK, new Uint8Array());
   expect((await comes(["login"])).restarts).toBe(1);
 });
 

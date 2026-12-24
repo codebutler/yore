@@ -218,17 +218,13 @@ export async function openFileServer(
           address = { ...address, folder };
           isChosen = true;
         }
-        const id = writeServerAddress(address);
-        const connected = servers.connect(id, login);
-        const path = await orGivenUp(connected, connecting);
-        if (path) return path.answer;
-        // It is not wanted any more, should it still come.
-        connected
-          .then(() => servers.disconnect(id))
-          .catch((error: unknown) => {
-            console.warn("[places] a server that was given up:", errorText(error));
-          });
-        return null;
+        // Given up, it may still come: it is in Places then, and not taken
+        // away, since another window may have asked for it meanwhile.
+        const path = await orGivenUp(
+          servers.connect(writeServerAddress(address), login),
+          connecting,
+        );
+        return path?.answer ?? null;
       } catch (error) {
         if (error instanceof YoreError && error.code === UNKNOWN_SERVER) {
           if (trust)

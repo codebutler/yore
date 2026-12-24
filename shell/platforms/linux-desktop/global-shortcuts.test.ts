@@ -144,7 +144,9 @@ test("nobody is asked on a locked screen, and nothing told while a password is t
   expect((await bind("talk", "/s/1", { mute: "LOGO+m" })).status).toBe(1);
   expect(asked).toEqual([]);
   locked = false;
-  await bind("talk", "/s/2", { mute: "LOGO+m" });
+  // The same session may ask then.
+  await bind("talk", "/s/1", { mute: "LOGO+m" });
+  expect(asked).toHaveLength(1);
   secret = true;
   expect(shortcuts.take(event(6, M, META))).toBe(false);
   secret = false;

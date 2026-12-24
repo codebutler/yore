@@ -24,11 +24,11 @@ import {
   runRequest,
   type PortalAnswer,
 } from "./portal-request.ts";
+import { createPortalSessions } from "./portal-session.ts";
 import { chordOf, chordOfTrigger, chordText, whyNot } from "./shortcut-chords.ts";
 
 const PORTAL = "org.freedesktop.impl.portal.GlobalShortcuts";
 const PATH = "/org/freedesktop/portal/desktop";
-const SESSION = "org.freedesktop.impl.portal.Session";
 const [KEY_DOWN, KEY_UP, TEXT] = [6, 7, 8];
 /** No program has as many to do, and nobody reads more. */
 const MOST = 40;
@@ -46,11 +46,13 @@ export interface ShortcutQuestion {
 interface Session {
   readonly path: string;
   readonly app: string;
-  readonly ended: AbortController;
+  readonly ended: AbortSignal;
   /** What it asked to hear; null before it did. */
   ids: ReadonlySet<string> | null;
   /** What one has that no name can be kept for. */
   own: readonly ProgramShortcut[];
+  /** The user is asked about its keys anew. */
+  configuring: boolean;
 }
 
 /** A program's shortcut that was pressed. */
@@ -127,7 +129,7 @@ export function createGlobalShortcuts(options: {
     shortcuts: readonly ProgramShortcut[],
     closed: AbortSignal,
   ): Promise<readonly ProgramShortcut[] | null> => {
-    const signal = AbortSignal.any([closed, session.ended.signal]);
+    const signal = AbortSignal.any([closed, session.ended]);
     const mine = last.then(() => {
       if (signal.aborted || !options.mayAsk()) return null;
       const refusal = (keys: string) => {
@@ -179,7 +181,7 @@ export function createGlobalShortcuts(options: {
   };
 
   const tell = (member: "Activated" | "Deactivated", { session, id }: Told, time: number) => {
-    if (session.ended.signal.aborted) return;
+    if (session.ended.aborted) return;
     bus?.emit(PATH, PORTAL, member, {
       signature: "osta{sv}",
       body: [
@@ -197,32 +199,6 @@ export function createGlobalShortcuts(options: {
           signature: "oa(sa{sv})",
           body: [session.path, said(boundOf(session))],
         });
-  };
-
-  const openSession = (from: DBusConnection, path: string, app: string) => {
-    const session: Session = { path, app, ended: new AbortController(), ids: null, own: [] };
-    const stop = from.serve(path, [
-      {
-        name: SESSION,
-        properties: { version: { signature: "u", read: () => 1 } },
-        signals: { Closed: "" },
-        methods: {
-          Close: {
-            in: "",
-            out: "",
-            call() {
-              session.ended.abort();
-              return undefined;
-            },
-          },
-        },
-      },
-    ]);
-    session.ended.signal.addEventListener("abort", () => {
-      sessions.delete(path);
-      stop();
-    });
-    sessions.set(path, session);
   };
 
   /** What the program can do, and the keys it would like for each. */
@@ -278,6 +254,7 @@ export function createGlobalShortcuts(options: {
     },
     portal(from) {
       bus = from;
+      const opened = createPortalSessions(from);
       const unfollow = onShortcutProgramsChange(changed);
       const run = (
         handle: DBusValue | undefined,
@@ -298,8 +275,20 @@ export function createGlobalShortcuts(options: {
                 in: "oosa{sv}",
                 out: "ua{sv}",
                 call([, path, app]) {
-                  if (sessions.has(text(path))) return [FAILED, NOTHING];
-                  openSession(from, text(path), text(app));
+                  const made = opened.open(text(path), text(app));
+                  if (!made) return [FAILED, NOTHING];
+                  const { ended } = made;
+                  sessions.set(made.path, {
+                    path: made.path,
+                    app: made.app,
+                    ended,
+                    ids: null,
+                    own: [],
+                    configuring: false,
+                  });
+                  ended.addEventListener("abort", () => {
+                    sessions.delete(made.path);
+                  });
                   return [DONE, NOTHING];
                 },
               },
@@ -318,7 +307,11 @@ export function createGlobalShortcuts(options: {
                     const fresh = all.filter(({ id }) => !known.has(id));
                     if (fresh.length) {
                       const given = await ask(session, fresh, closed);
-                      if (!given) return [CANCELLED, NOTHING];
+                      if (!given) {
+                        // Nobody was asked: it may once the screen is unlocked.
+                        if (!options.mayAsk()) session.ids = null;
+                        return [CANCELLED, NOTHING];
+                      }
                       keep(session, given);
                     }
                     return answer(boundOf(session));
@@ -339,17 +332,20 @@ export function createGlobalShortcuts(options: {
                 out: "",
                 call([path]) {
                   const session = sessions.get(text(path));
-                  if (!session?.ids) return undefined;
-                  ask(session, boundOf(session), session.ended.signal).then(
-                    (given) => {
+                  if (!session?.ids || session.configuring) return undefined;
+                  session.configuring = true;
+                  ask(session, boundOf(session), session.ended)
+                    .then((given) => {
                       if (!given) return;
                       keep(session, given);
                       if (!session.app) changed();
-                    },
-                    (error: unknown) => {
+                    })
+                    .catch((error: unknown) => {
                       console.warn("[portal] shortcuts:", String(error));
-                    },
-                  );
+                    })
+                    .finally(() => {
+                      session.configuring = false;
+                    });
                   return undefined;
                 },
               },
@@ -358,7 +354,7 @@ export function createGlobalShortcuts(options: {
         ],
         dispose() {
           unfollow();
-          for (const session of Array.from(sessions.values())) session.ended.abort();
+          opened.dispose();
           bus = null;
         },
       };

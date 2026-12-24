@@ -15,6 +15,7 @@ import {
   onWindowBlur,
   type RawInputSample,
 } from "../../sdk/platform/input.ts";
+import { UiKeyboard } from "../../sdk/platform/ui-keyboard.ts";
 import { createSurfaceInput, TOUCH_EVENT, type SurfaceInputHost } from "./surface-input.ts";
 
 /** A native event: its kind in slot 0, then `slots` by index. */
@@ -39,7 +40,12 @@ afterEach(() => {
 
 /** createSurfaceInput over a router that records what reaches it, with the real
  *  input observers bound to what the input reports. */
-function harness(options: { shielded?: () => boolean } = {}) {
+function harness(
+  options: {
+    shielded?: () => boolean;
+    router?: Pick<SurfaceInputHost["router"], "key" | "admitsText">;
+  } = {},
+) {
   const routed: string[] = [];
   const observed = new Set<(sample: RawInputSample) => void>();
   unbind = bindInputObservers({
@@ -65,9 +71,11 @@ function harness(options: { shielded?: () => boolean } = {}) {
         routed.push(`key ${sample.kind} ${sample.key}`);
         return null;
       },
+      admitsText: () => true,
       cancelPointer(id) {
         routed.push(`cancel ${String(id)}`);
       },
+      ...options.router,
     },
     admission: { current: () => true },
     // A clock that never moves: no long press or fling fires mid-test.
@@ -75,7 +83,9 @@ function harness(options: { shielded?: () => boolean } = {}) {
     reducedMotion: () => true,
     background: () => true,
     capture() {},
-    text() {},
+    text(input) {
+      routed.push(`${input.type} ${input.text}`);
+    },
     focus() {},
     observe(sample) {
       for (const callback of Array.from(observed)) callback(sample);
@@ -192,7 +202,40 @@ describe("the iOS app's input observers", () => {
       sample.stopPropagation?.();
     });
     input.dispatch(keyA(6));
+    // Nor is what it types.
+    input.dispatch(event(8, {}, "a"));
     expect(routed).toEqual([]);
     stop();
+    input.dispatch(keyA(7));
+    input.dispatch(event(8, {}, "a"));
+    expect(routed).toEqual(["key up a", "text a"]);
+  });
+
+  test("the text of a key the desktop took is dropped, and so is an input method's under a menu", () => {
+    const keyboard = new UiKeyboard();
+    const { input, routed } = harness({
+      router: {
+        key: (sample) =>
+          keyboard.dispatch({
+            ...sample,
+            ...sample.modifiers,
+            inText: true,
+            preventDefault() {},
+            consume() {},
+          }),
+        admitsText: () => keyboard.admitsText(),
+      },
+    });
+    const close = keyboard.push("context-menu", () => true, { keys: "all" });
+    input.dispatch(keyA(6));
+    input.dispatch(event(8, {}, "a"));
+    input.dispatch(keyA(7));
+    input.dispatch(event(9, { 13: 0, 14: 1 }, "か"));
+    input.dispatch(event(8, {}, "か"));
+    expect(routed).toEqual([]);
+    close();
+    input.dispatch(keyA(6));
+    input.dispatch(event(8, {}, "a"));
+    expect(routed).toEqual(["text a"]);
   });
 });

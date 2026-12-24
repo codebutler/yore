@@ -86,6 +86,10 @@ export interface KeyboardRegistrationOptions {
   readonly tier?: KeyboardTier;
   /** Optional explicit key allowlist this handler claims (used by worker grabs). */
   readonly keys?: readonly string[] | "all";
+  /** The handler wants the key alone: its text still goes to the focused
+   *  widget, which sends both on (a remote screen). Without it, the text of a
+   *  key the handler took goes nowhere. */
+  readonly keepsText?: boolean;
 }
 export type KeyboardBroker = (
   name: string,

@@ -14487,12 +14487,14 @@ export class SkiaWidgetRenderer
    * what the DOM derives from a focused textarea or contenteditable.
    * `textEntry` is how the host's keyboard treats what is typed there: a
    * field's declared traits, verbatim in a code editor or a terminal, prose
-   * in rich text. */
+   * in rich text. `sendsBoth` marks a canvas that takes keys and their text
+   * (a browser engine, a remote screen): a key it took still types. */
   editingTarget(): {
     composing: boolean;
     caret: Rect | null;
     multiline: boolean;
     textEntry: TextEntryTraits;
+    sendsBoth?: true;
   } | null {
     const target = this.#focusedEditor();
     if (target) {
@@ -14528,6 +14530,7 @@ export class SkiaWidgetRenderer
         caret: canvas.tree.canvasCaret(canvas.id),
         multiline: false,
         textEntry: PROSE_TEXT_ENTRY,
+        sendsBoth: true,
       };
     }
     return null;

@@ -27,6 +27,14 @@ interface Registration {
   readonly factory: KeySequenceRouteFactory;
   readonly lane: RegistrationLane;
   active: boolean;
+  /** What it does with a key's text (`admitsText`). */
+  readonly text: { readonly everyKey: boolean; readonly kept: boolean; readonly focus: boolean };
+}
+
+/** The key last pressed, when a handler took it. */
+interface TakenKey {
+  readonly key: string;
+  readonly by: Registration["text"];
 }
 
 type RouteState = "provisional" | "live" | "completed" | "retiring" | "retired";
@@ -90,6 +98,7 @@ export class UiKeyboard {
   readonly #routes = new Map<string, KeySequence>();
   readonly #sequences = new Set<KeySequence>();
   readonly #captures = new Set<CancellationCapture>();
+  readonly #taken = new Map<"local" | "remote", TakenKey>();
 
   constructor() {
     this.#defaultLane = this.#makeLane("default").lane;
@@ -136,9 +145,40 @@ export class UiKeyboard {
     const lanes = initial ? this.#initialLanes(event, initial) : [this.#defaultLane];
     if (this.#disposed) return ignored();
     const key = JSON.stringify([source, keySequenceKey(event)]);
-    if (event.kind === "up") return this.#finish(key, event);
-    if (event.repeat) return this.#repeat(key, event);
+    if (event.kind === "up") {
+      if (this.#taken.get(source)?.key === key) this.#taken.delete(source);
+      return this.#finish(key, event);
+    }
+    // A held key stays taken: its first press may have closed what took it.
+    if (event.repeat) return this.#repeat(key, event, source);
+    this.#taken.delete(source);
     return this.#begin(key, event, lanes, source);
+  }
+
+  /**
+   * Whether text that arrives now goes to the focused widget. A host that
+   * delivers a key and its text apart asks before the text: a key that was
+   * taken types nothing, and while an open menu has every key, text from an
+   * input method goes nowhere either.
+   *
+   * `sendsBoth`: the focused widget takes keys and text (a canvas with a
+   * program of its own in it), so a key it took still types.
+   */
+  admitsText(sendsBoth = false, source: "local" | "remote" = "local"): boolean {
+    for (const handlers of Object.values(this.#handlers))
+      if (handlers.some((registration) => registration.text.everyKey)) return false;
+    const taken = this.#taken.get(source);
+    return !taken || taken.by.kept || (sendsBoth && taken.by.focus);
+  }
+
+  #noteTaken(
+    source: "local" | "remote",
+    key: string,
+    registration: Registration,
+    result: KeyDispatchResult,
+  ): void {
+    if (result.nativeDefault === "suppress" && !this.#taken.has(source))
+      this.#taken.set(source, { key, by: registration.text });
   }
 
   /** Detach only sequences live at entry without invoking their callbacks. */
@@ -147,6 +187,8 @@ export class UiKeyboard {
       (sequence) => source === undefined || sequence.source === source,
       "host-cancelled",
     );
+    if (source === undefined) this.#taken.clear();
+    else this.#taken.delete(source);
     let finished = false;
     return Object.freeze({
       finish: () => {
@@ -198,7 +240,17 @@ export class UiKeyboard {
     if (this.#disposed) throw new Error("UI keyboard is disposed");
     if (!lane.active) throw new Error("Keyboard registration lane is retired");
     const handlers = this.#handlers[options.tier ?? "transient"];
-    const entry: Registration = { name, factory, lane, active: true };
+    const entry: Registration = {
+      name,
+      factory,
+      lane,
+      active: true,
+      text: {
+        everyKey: options.keys === "all",
+        kept: options.keepsText ?? false,
+        focus: options.tier === "semantic",
+      },
+    };
     lane.registrations.add(entry);
     handlers.push(entry);
     return () => {
@@ -312,6 +364,7 @@ export class UiKeyboard {
 
         record.state = "live";
         this.#deliverRecord(record, state.sample, false);
+        this.#noteTaken(source, key, registration, state.result());
         // Initial invalidation closes this captured chain. It must not discover a lower shortcut.
         if (recordState() !== "live" || !this.#current(sequence) || state.stopped()) break;
       }
@@ -327,7 +380,7 @@ export class UiKeyboard {
     }
   }
 
-  #repeat(key: string, event: KeyInput): KeyDispatchResult {
+  #repeat(key: string, event: KeyInput, source: "local" | "remote"): KeyDispatchResult {
     const sequence = this.#routes.get(key);
     if (!sequence || !this.#current(sequence)) return ignored();
     const state = this.#sample(event, sequence.context);
@@ -337,6 +390,7 @@ export class UiKeyboard {
         if (!this.#current(sequence)) break;
         if (record.state !== "live") continue;
         this.#deliverRecord(record, state.sample, false);
+        this.#noteTaken(source, key, record.registration, state.result());
         if (!this.#current(sequence) || state.stopped()) break;
       }
       return state.result();

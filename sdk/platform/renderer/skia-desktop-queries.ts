@@ -153,11 +153,13 @@ export interface SkiaKeyDelivery {
  *  context the DOM renderer derives from its focused field. */
 export function skiaKeyboardIngress(
   host: SkiaDesktopEnvironment,
-  keyboard: Pick<UiKeyboard, "dispatch" | "captureCancellation">,
+  keyboard: Pick<UiKeyboard, "dispatch" | "captureCancellation" | "admitsText">,
   delivery: () => SkiaKeyDelivery | null = () => null,
 ): DesktopKeyboardIngress {
   return {
     captureCancellation: (source) => keyboard.captureCancellation(source),
+    admitsText: (source) =>
+      keyboard.admitsText(host.renderer.editingTarget()?.sendsBoth ?? false, source),
     dispatch(sample: DesktopKeySample, source) {
       const event = delivery();
       const editing = host.renderer.editingTarget();

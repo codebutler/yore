@@ -6,6 +6,7 @@ import type { XdgFolders } from "../../../sdk/platform/native/linux/xdg.ts";
 export const linuxNamedFolders = (folders: XdgFolders) => ({
   desktop: folders.user.desktop,
   documents: folders.user.documents,
+  downloads: folders.user.downloads,
   music: folders.user.music,
   movies: folders.user.movies,
   pictures: folders.user.pictures,

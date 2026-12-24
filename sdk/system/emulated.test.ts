@@ -2,6 +2,7 @@
 // answer is worth.
 
 import { afterAll, beforeAll, beforeEach, expect, mock, test } from "bun:test";
+import { vfsFolder } from "./files/internal/vfs-folders.ts";
 import { bindVfsFolders } from "./testing/internal/folders.ts";
 import type { DriveFiles } from "./emulated.ts";
 
@@ -36,12 +37,27 @@ const {
   TakenFolder,
 } = await import("./emulated.ts");
 
+const volumes = {
+  "/Game CD": "no",
+  "/run/media/ann/CD": "no",
+  "/Stick": "yes",
+  "/run/media/ann/STICK": "yes",
+} as const;
 const saved = new Map<string, "always" | "never">();
 const releases: (() => void)[] = [];
 beforeAll(() => {
   releases.push(
     // What a Linux computer has beside the apps' data.
-    bindVfsFolders({ yoreFolders: ["/Home/.config/yore"] }),
+    bindVfsFolders({
+      yoreFolders: ["/Home/.config/yore"],
+      // Downloads as the user's language calls it.
+      folder: (name) => (name === "downloads" ? "/Home/Descargas" : vfsFolder(name)),
+      isEjectable: (path) => path in volumes,
+      listMounts: () =>
+        Object.entries({ "/Home": "yes", "/Apps": "no", ...volumes } as const).map(
+          ([path, writable]) => ({ path, backend: "test", writable }),
+        ),
+    }),
     permissions.setPermissionsWorkerTransport({
       loadPermissions: () =>
         Promise.resolve([...saved].map(([appId, value]) => ({ appId, value }))),
@@ -172,7 +188,7 @@ test("a folder that holds other things is nobody's own", () => {
     "/x.exe",
     "/Home/x.exe",
     "/Home/Desktop/x.exe",
-    "/Home/Downloads/x.exe",
+    "/Home/Descargas/x.exe",
     "/Home/Documents/x.exe",
     "/Home/Library/x.exe",
     "/Home/Library/notes/x.exe",
@@ -182,10 +198,21 @@ test("a folder that holds other things is nobody's own", () => {
   ])
     expect([path, ownFolder(path, programs)]).toEqual([path, null]);
   // The same folders in the spelling of a disk that ignores case.
-  for (const path of ["/Home/desktop/x.exe", "/home/DOWNLOADS/x.exe"])
+  for (const path of ["/Home/desktop/x.exe", "/home/DESCARGAS/x.exe"])
     expect([path, ownFolder(path, programs)]).toEqual([path, null]);
-  for (const dir of ["/Home/Desktop/Game", "/Home/Downloads/Game/bin", `${programs}/Game`])
+  for (const dir of ["/Home/Desktop/Game", "/Home/Descargas/Game/bin", `${programs}/Game`])
     expect(ownFolder(`${dir}/x.exe`, programs)).toBe(dir);
+});
+
+test("the top of a disc is the program's, that of a disk with other things is not", () => {
+  const own = (path: string) => ownFolder(path, "/Home/Library/berrrywine/Programs");
+  expect(own("/Game CD/setup.exe")).toBe("/Game CD");
+  expect(own("/run/media/ann/CD/setup.exe")).toBe("/run/media/ann/CD");
+  expect(own("/Stick/setup.exe")).toBeNull();
+  expect(own("/run/media/ann/STICK/setup.exe")).toBeNull();
+  expect(own("/run/media/ann/STICK/Game/setup.exe")).toBe("/run/media/ann/STICK/Game");
+  // Read-only too, and no disc.
+  expect(own("/Apps/setup.exe")).toBeNull();
 });
 
 /** A disk with these files, and what was done to it. */

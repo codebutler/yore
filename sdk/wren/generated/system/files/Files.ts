@@ -662,6 +662,7 @@ export const Files = defineService("Files", {
           "home",
           "documents",
           "desktop",
+          "downloads",
           "music",
           "movies",
           "pictures",

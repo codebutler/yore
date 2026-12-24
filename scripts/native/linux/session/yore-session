@@ -56,8 +56,13 @@ stop() {
   [ -z "$stopping" ] && [ -n "$desktop" ] || return 0
   stopping=1
   kill -TERM "$desktop" 2>/dev/null
-  # One that cannot end is ended: the login must come back.
-  (sleep 10; kill -KILL "$desktop" 2>/dev/null) 9>&- &
+  # One that cannot end is ended: the login must come back. This ends with it:
+  # logind waits for all of a session's programs, and so does turning off.
+  (for _ in 1 2 3 4 5 6 7 8 9 10; do
+    sleep 1
+    kill -0 "$desktop" 2>/dev/null || exit
+  done
+  kill -KILL "$desktop" 2>/dev/null) 9>&- &
 }
 trap stop TERM INT HUP
 

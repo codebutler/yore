@@ -74,7 +74,8 @@ export function createNativeTextAccessibility(
         token: nextToken,
         revision: next.revision,
         label: wholeText(next.label),
-        text: previousWire && next.text === published?.text ? previousWire.text : wholeText(next.text),
+        text:
+          previousWire && next.text === published?.text ? previousWire.text : wholeText(next.text),
         anchor: next.selection.anchor,
         focus: next.selection.focus,
         left: next.bounds.left,

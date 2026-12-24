@@ -3,6 +3,7 @@
 //! these calls change both. A desktop that is a window of another session has
 //! only the second, a login screen only the first.
 
+use std::cell::RefCell;
 use std::ffi::{c_int, c_uint};
 
 use serde::Deserialize;
@@ -54,6 +55,11 @@ impl Setup {
             options: self.options(),
         }
     }
+}
+
+thread_local! {
+    /// The layouts that are set.
+    static KEYMAP: RefCell<Option<xkb::Keymap>> = const { RefCell::new(None) };
 }
 
 fn anywhere(found: bool) -> Result<(), String> {
@@ -109,6 +115,7 @@ pub unsafe extern "C" fn ys_keyboard_configure(
         anywhere(seat || programs)?;
         keys::shared().set_keymap(&keymap);
         let letters = letters(&keymap);
+        KEYMAP.set(Some(keymap));
         unsafe { out.copy_from_nonoverlapping(letters.as_ptr(), LETTERS) };
         Ok(1)
     })
@@ -145,9 +152,114 @@ pub unsafe extern "C" fn ys_keyboard_reader(symbols: *const u32, bytes: usize) -
     })
 }
 
+/// What the key `evdev` types in `layout` with the keys `held` down before it,
+/// and the modifiers those are: bit 24 is Shift, then Alt, Ctrl and Super. No
+/// character for a key that types none, or only with the next one (an accent).
+fn types(keymap: &xkb::Keymap, layout: c_uint, held: &[c_uint], evdev: c_uint) -> c_uint {
+    let mut state = xkb::State::new(keymap);
+    state.update_mask(0, 0, 0, 0, 0, layout);
+    for key in held {
+        let code = xkb::Keycode::new(key + keys::XKB_OFFSET);
+        state.update_key(code, xkb::KeyDirection::Down);
+    }
+    let symbol = state.key_get_one_sym(xkb::Keycode::new(evdev + keys::XKB_OFFSET));
+    let character = char::from_u32(xkb::keysym_to_utf32(symbol)).filter(|it| !it.is_control());
+    let names = [
+        xkb::MOD_NAME_SHIFT,
+        xkb::MOD_NAME_ALT,
+        xkb::MOD_NAME_CTRL,
+        xkb::MOD_NAME_LOGO,
+    ];
+    let mods = names.iter().enumerate().fold(0, |mods, (at, name)| {
+        let active = state.mod_name_is_active(name, xkb::STATE_MODS_EFFECTIVE);
+        mods | c_uint::from(active) << (24 + at)
+    });
+    character.map_or(0, c_uint::from) | mods
+}
+
+/// Where `layout` has the xkb symbol: the kernel's number of the key, and from
+/// bit 16 the level it is on (1 with Shift, 2 with AltGr, 3 with both).
+fn place(keymap: &xkb::Keymap, layout: c_uint, symbol: c_uint) -> Option<c_uint> {
+    (0..4).find_map(|level| {
+        (1..=248).find_map(|key| {
+            let code = xkb::Keycode::new(key + keys::XKB_OFFSET);
+            let own = layout.min(keymap.num_layouts_for_key(code).saturating_sub(1));
+            keymap
+                .key_get_syms_by_level(code, own, level)
+                .iter()
+                .any(|each| each.raw() == symbol)
+                .then_some(key | level << 16)
+        })
+    })
+}
+
+fn with_layout<T>(run: impl FnOnce(&xkb::Keymap, c_uint) -> T) -> Result<T, String> {
+    let layout = display::keyboard_layout(None).or_else(|| server::keyboard_layout(None));
+    KEYMAP.with_borrow(|keymap| {
+        let keymap = keymap.as_ref().ok_or("no keyboard layout is set")?;
+        Ok(run(keymap, layout.unwrap_or(0)))
+    })
+}
+
+/// What the key `evdev` types in the layout in use, with `held` down before it
+/// (the kernel's numbers of keys, 0 for none): see `types`.
+///
+/// # Safety
+/// `held` must be valid for `bytes`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ys_keyboard_types(held: *const u32, bytes: usize, evdev: u32) -> c_int {
+    main_boundary(-1, || {
+        require(!held.is_null(), "missing held keys")?;
+        let given = unsafe { std::slice::from_raw_parts(held, bytes / size_of::<u32>()) };
+        let held: Vec<_> = given.iter().copied().filter(|key| *key != 0).collect();
+        with_layout(|keymap, layout| types(keymap, layout, &held, evdev) as c_int)
+    })
+}
+
+/// Where the layout in use has an xkb symbol: see `place`. Where it has not,
+/// bit 30 and the character the symbol is, if any.
+#[unsafe(no_mangle)]
+pub extern "C" fn ys_keyboard_place(symbol: u32) -> c_int {
+    main_boundary(-1, || {
+        let found = with_layout(|keymap, layout| place(keymap, layout, symbol))?;
+        Ok(found.unwrap_or_else(|| 1 << 30 | xkb::keysym_to_utf32(symbol.into())) as c_int)
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_symbol_is_found_where_the_layout_has_it() {
+        let setup = Setup {
+            layout: "de,us".into(),
+            ..Setup::default()
+        };
+        let keymap = setup
+            .keymap(&xkb::Context::new(xkb::CONTEXT_NO_FLAGS))
+            .unwrap();
+        // The keys that type y, 7 and q on a US keyboard, Shift and AltGr.
+        let [y, seven, q, shift, altgr] = [21, 8, 16, 42, 100];
+        let on = |layout, character: char| {
+            place(
+                &keymap,
+                layout,
+                xkb::utf32_to_keysym(character.into()).raw(),
+            )
+        };
+        assert_eq!(on(0, 'z'), Some(y));
+        assert_eq!(on(1, 'y'), Some(y));
+        assert_eq!(on(0, '/'), Some(seven | 1 << 16));
+        assert_eq!(on(0, '@'), Some(q | 2 << 16));
+        assert_eq!(on(1, '\u{e4}'), None);
+        let typed = |held: &[u32], key| types(&keymap, 0, held, key);
+        assert_eq!(typed(&[], y), u32::from('z'));
+        assert_eq!(typed(&[shift], seven), u32::from('/') | 1 << 24);
+        // AltGr is no Alt here.
+        assert_eq!(typed(&[altgr], q), u32::from('@'));
+        assert_eq!(typed(&[], shift), 0);
+    }
 
     #[test]
     fn a_key_is_named_by_the_first_layout_with_a_letter_for_it() {

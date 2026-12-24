@@ -8,6 +8,8 @@ const symbols = {
   ys_keyboard_configure: { args: ["buffer", "buffer_length", "buffer"], returns: "i32" },
   ys_keyboard_layout: { args: ["i32"], returns: "i32" },
   ys_keyboard_reader: { args: ["buffer", "buffer_length"], returns: "i32" },
+  ys_keyboard_types: { args: ["buffer", "buffer_length", "u32"], returns: "i32" },
+  ys_keyboard_place: { args: ["u32"], returns: "i32" },
   ys_error: { args: [], returns: "cstring" },
 } as const;
 
@@ -15,7 +17,28 @@ interface Calls {
   ys_keyboard_configure(json: Uint8Array, bytes: Uint8Array, letters: Uint8Array): number;
   ys_keyboard_layout(index: number): number;
   ys_keyboard_reader(symbols: Uint32Array, bytes: Uint32Array): number;
+  ys_keyboard_types(held: Uint32Array, bytes: Uint32Array, evdev: number): number;
+  ys_keyboard_place(symbol: number): number;
   ys_error(): unknown;
+}
+
+/** What a key types in the layout in use. */
+export interface TypedKey {
+  /** "" for a key that types nothing, or only with the next one. */
+  readonly text: string;
+  readonly shift: boolean;
+  readonly alt: boolean;
+  readonly ctrl: boolean;
+  readonly meta: boolean;
+}
+
+/** `evdev` 0: the layout has no key for it. Then `text` is the character it
+ *  is, "" for one that is none. */
+export interface KeyPlace {
+  readonly evdev: number;
+  readonly shift: boolean;
+  readonly altGr: boolean;
+  readonly text: string;
 }
 
 /** One of xkb's layouts by its names: `de`, `nodeadkeys` (no variant is ""). */
@@ -54,6 +77,11 @@ export interface LinuxKeyboard {
    *  with none nobody's: pressed once they change nothing, and their events
    *  say that they are the reader's; pressed twice they are what they are. */
   giveReader(symbols: readonly number[]): void;
+  /** What the key `evdev` (the kernel's number) types with `held` down before
+   *  it, and which modifiers those are. */
+  types(evdev: number, held: readonly number[]): TypedKey;
+  /** Where the layout has an xkb symbol, and what has to be held for it. */
+  place(symbol: number): KeyPlace;
 }
 
 /** The keyboards of the display this program has open (`openLinuxDisplay`) and
@@ -92,6 +120,34 @@ export function openLinuxKeyboard(library: string): LinuxKeyboard {
       // An empty buffer has no address to pass, and 0 is no symbol.
       const symbols = Uint32Array.from([...given, 0]);
       checked(calls.ys_keyboard_reader(symbols, symbols));
+    },
+    types(evdev, held) {
+      const keys = Uint32Array.from([...held, 0]);
+      const said = checked(calls.ys_keyboard_types(keys, keys, evdev));
+      const character = said & 0xffffff;
+      const has = (bit: number) => (said & (1 << bit)) !== 0;
+      return {
+        text: character ? String.fromCodePoint(character) : "",
+        shift: has(24),
+        alt: has(25),
+        ctrl: has(26),
+        meta: has(27),
+      };
+    },
+    place(symbol) {
+      const said = checked(calls.ys_keyboard_place(symbol));
+      if (said >= 1 << 30) {
+        const character = said & 0x1fffff;
+        const text = character >= 32 ? String.fromCodePoint(character) : "";
+        return { evdev: 0, shift: false, altGr: false, text };
+      }
+      const level = said >> 16;
+      return {
+        evdev: said & 0xffff,
+        shift: (level & 1) !== 0,
+        altGr: (level & 2) !== 0,
+        text: "",
+      };
     },
   };
 }

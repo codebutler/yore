@@ -787,7 +787,12 @@ export function createPageDriver(entry: PageEntry, initial?: PageFile): PageDriv
       throw error;
     }
     if (!active()) throw retiredError;
-    if (html !== null) updateStatus();
+    if (html !== null) {
+      updateStatus();
+      // The host's file is everybody's: it holds what the others wrote as soon
+      // as what is written here. An unbroken stream of theirs does not put it off.
+      if (!entry.isPeer) entry.saveTimer ??= setTimeout(saveInBackground, SAVE_DEBOUNCE_MS);
+    }
     return html;
   };
 

@@ -203,6 +203,8 @@ async function goingBack(options: {
     chmodSync(join(home, name), 0o755);
   };
   mkdirSync(join(home, "yore"));
+  // Of a desktop before this login, which nobody took away.
+  writeFileSync(join(home, "yore/locked"), "");
   writeFileSync(join(home, "version"), "2-1\n");
   writeFileSync(join(home, "replaced"), "1-1\n");
   writeFileSync(join(home, "yore-desktop-1-1-any.pkg.tar.zst"), "");

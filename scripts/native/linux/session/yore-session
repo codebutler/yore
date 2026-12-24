@@ -185,8 +185,9 @@ while :; do
     # Its start is a login's, and unlocks. A desktop that was locked comes back
     # by way of the login screen, whichever version's script would be next.
     [ "$(cat "$YORE_SESSION/locked" 2>/dev/null)" = open ] || exit 0
-    # Where a desktop of a version before this one has it.
-    [ ! -e "$XDG_RUNTIME_DIR/yore/locked" ] || exit 0
+    # Where a desktop of a version before this one has it. One from before this
+    # login says nothing of it.
+    [ ! "$XDG_RUNTIME_DIR/yore/locked" -nt "$YORE_SESSION/locked" ] || exit 0
     # This script is another version's now, too.
     exec "$0" "$@"
   fi

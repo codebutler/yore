@@ -37,6 +37,7 @@ import { YoreError } from "../../../sdk/std/errors.ts";
 import type { Pipes } from "./mtp-client.ts";
 import { openMtpDevice } from "./mtp.ts";
 import type { ServerAddress } from "../../../sdk/platform/file-servers.ts";
+import { nameToUser } from "../../../sdk/platform/real-files.ts";
 import type { XdgFolders } from "../../../sdk/platform/native/linux/xdg.ts";
 import { serversFolder } from "../linux-app/folders.ts";
 import { busNotices } from "../linux-app/notices.ts";
@@ -240,9 +241,10 @@ export async function runMounts(options: {
   let systemBus: Promise<DBusConnection> | null = null;
   const find = findName(() => (systemBus ??= connectDBus(systemBusAddress())));
   const notices = busNotices(() => Promise.resolve(bus), { id: "filer", name: "File servers" });
+  const called = (path: string) => nameToUser(basename(path));
   /** A hidden name would hide it from the user, too. */
   const keep = (path: string, name: string) =>
-    copyInto(folders.user.downloads, basename(path).replace(/^\.+/, "") || "File", name);
+    copyInto(folders.user.downloads, called(path).replace(/^\.+/, "") || "File", name);
   /** Puts it into Downloads, and tells the user where it is either way. */
   const keepAndTell = async (path: string, name: string, title: string, what: string) => {
     try {
@@ -260,7 +262,7 @@ export async function runMounts(options: {
     console.warn("[yore-mounts] a file was not taken:", path, String(error));
     // Nobody would see the notice. The next start keeps it, and says so.
     if (ended.aborted) throw new Error("the session is over");
-    await keepAndTell(path, name, `“${basename(path)}” could not be put where it was to go`, "It");
+    await keepAndTell(path, name, `“${called(path)}” could not be put where it was to go`, "It");
   };
   const devices = pluggedDevices(options.usb, scratch, unsent, () => {
     void servers.lookForDevices().catch(() => {});
@@ -328,7 +330,7 @@ export async function runMounts(options: {
             keepAndTell(
               path,
               name,
-              `“${basename(path)}” was not sent to its server`,
+              `“${called(path)}” was not sent to its server`,
               "Yore or the computer stopped before it was. What there was of it",
             ),
           ),

@@ -39,6 +39,7 @@ import {
   setSharingEnabled,
   sharedPathsProp,
   sharingEnabledProp,
+  silentPathsProp,
 } from "./neighbors/identity.ts";
 import {
   servingEnabledProp as webServingProp,
@@ -134,7 +135,7 @@ export async function setFileSharing(on: boolean, options: SharingOptions = {}):
 }
 
 /**
- * Shares the folder `path` with neighbors: "added", "reserved" (one that may never be shared) or "duplicate".
+ * Shares the folder `path` with neighbors: "added", "reserved" (one that may never be shared), "duplicate" or "unshared" (somebody stopped sharing it before its disk had answered).
  *
  * `path` names a folder in the home folder, from the root (`Files.folder("pictures")`)
  * or from the home folder (`/Pictures`, as `sharedFolders` lists it).
@@ -143,7 +144,7 @@ export async function setFileSharing(on: boolean, options: SharingOptions = {}):
 export async function shareFolder(
   path: string,
   options: SharingOptions = {},
-): Promise<"added" | "reserved" | "duplicate"> {
+): Promise<"added" | "reserved" | "duplicate" | "unshared"> {
   const remote = sharingWorkerTransport();
   if (remote) {
     // Both are asked here: the program does not cross to the main thread.
@@ -156,11 +157,11 @@ export async function shareFolder(
   const shared = sharedPathIn(path, { folder, appDataFolder });
   if (shared === null) return "reserved";
   const current = await getSharedPaths();
-  if (current.includes(shared)) return "duplicate";
+  if (current.includes(shared) || silentPathsProp.get().includes(shared)) return "duplicate";
   await checkProgramMay(options.program, "network");
-  await addSharedPath(shared, () => checkMayGive(folder("home") + shared));
-  await announce([folder("home"), folder("desktop"), "/Neighbors"]);
-  return "added";
+  const result = await addSharedPath(shared, () => checkMayGive(folder("home") + shared));
+  if (result === "added") await announce([folder("home"), folder("desktop"), "/Neighbors"]);
+  return result;
 }
 
 /**

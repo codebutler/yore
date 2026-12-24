@@ -15,6 +15,7 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import type { FolderWatcher } from "../real-files.ts";
+import { kindOfType } from "../volume-kind.ts";
 
 const symbols = {
   inotify_init1: { args: ["i32"], returns: "i32" },
@@ -66,13 +67,6 @@ const PLACE_MS = 60_000;
 const LOOK_MS = 5 * 60_000;
 /** A folder that comes with more than this in it is better looked at whole. */
 const MOST_TOLD = 100;
-
-/** File systems whose files other computers change (`statfs`): NFS, SMB (its
- *  three names), 9P, Ceph, AFS, Coda, and what a program provides (FUSE). */
-const ELSEWHERE: ReadonlySet<number> = new Set([
-  0x6969, 0x517b, 0xff534d42, 0xfe534d42, 0x01021997, 0x00c36400, 0x5346414f, 0x73757245,
-  0x65735546,
-]);
 
 export interface FolderEvent {
   /** The number of the folder it is in. */
@@ -164,7 +158,8 @@ export function watchFolder(
   /** Whether some of it is not watched. */
   let partial = kernel === null;
   try {
-    partial ||= ELSEWHERE.has(statfsSync(root).type >>> 0);
+    // Other computers, and programs, change files where the kernel does not see it.
+    partial ||= kindOfType(statfsSync(root).type) !== "disk";
   } catch {
     partial = true;
   }

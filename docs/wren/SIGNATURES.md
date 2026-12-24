@@ -9779,7 +9779,7 @@ What this desktop shares with its neighbors on YoreNet: its name, its folders, i
 - `static computerName()` → `system/sharing.Sharing.computerName` — `computerName() as String`. This desktop's name as its neighbors see it.
 - `static setComputerName(_)` → `system/sharing.Sharing.setComputerName` — `setComputerName(name as String) as "saved" or "empty"`. Renames this desktop for its neighbors; "empty" when `name` is blank.
 - `static setFileSharing(_)` → `system/sharing.Sharing.setFileSharing` — `setFileSharing(on as Bool)`. Turns file sharing on or off: whether neighbors see this desktop's shared folders.
-- `static shareFolder(_)` → `system/sharing.Sharing.shareFolder` — `shareFolder(path as String) as "added" or "reserved" or "duplicate"`. Shares the folder `path` with neighbors: "added", "reserved" (one that may never be shared) or "duplicate".
+- `static shareFolder(_)` → `system/sharing.Sharing.shareFolder` — `shareFolder(path as String) as "added" or "reserved" or "duplicate" or "unshared"`. Shares the folder `path` with neighbors: "added", "reserved" (one that may never be shared), "duplicate" or "unshared" (somebody stopped sharing it before its disk had answered).
 - `static unshareFolder(_)` → `system/sharing.Sharing.unshareFolder` — `unshareFolder(path as String)`. Stops sharing the folder `path` (its files stay).
 - `static setWebServing(_)` → `system/sharing.Sharing.setWebServing` — `setWebServing(on as Bool)`. Serves this desktop's web site to neighbors, or stops.
 - `static setShellServing(_)` → `system/sharing.Sharing.setShellServing` — `setShellServing(on as Bool)`. Lets neighbors open this desktop's shell, or stops.

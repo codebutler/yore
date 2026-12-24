@@ -86,6 +86,11 @@ export { connectServer, connectsServers } from "./file-server.ts";
 
 /** A file server's row while it is no folder here: choosing it connects. */
 const SERVER_PREFIX = "places:server:";
+/** What its row says while it is none. */
+const UNDER_WAY: Readonly<Partial<Record<FileServer["state"], string>>> = {
+  connecting: " (connecting…)",
+  closing: " (sending what was open…)",
+};
 const iconOfServer = ({ what }: FileServer) => (what === "device" ? "px-smartphone" : "px-server");
 
 const fileServers = (): readonly FileServer[] => fileServersHost()?.read() ?? [];
@@ -428,7 +433,7 @@ export function createTreeStore(opts: {
       if (server.path !== null) continue;
       const node: TreeNodeData = {
         id: SERVER_PREFIX + server.id,
-        label: server.state === "connecting" ? `${server.label} (connecting…)` : server.label,
+        label: server.label + (UNDER_WAY[server.state] ?? ""),
         icon: iconOfServer(server),
       };
       nodesById.set(node.id, node);

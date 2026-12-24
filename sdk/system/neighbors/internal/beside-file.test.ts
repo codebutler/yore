@@ -40,7 +40,7 @@ describe("the file beside one that stays open", () => {
       await write(PATH, "");
       throw new Error("the disk is full");
     });
-    await expect(broken).rejects.toThrow("the disk is full");
+    expect(await broken.catch(String)).toBe("Error: the disk is full");
     expect(await beside.isOurs()).toBe(true);
     await beside.write(() => write(PATH, "newer"));
     expect(await beside.isOurs()).toBe(true);

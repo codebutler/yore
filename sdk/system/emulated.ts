@@ -18,7 +18,7 @@ import {
   type DriveFiles,
 } from "./emulated/internal/folder.ts";
 import { appDataFolder, folder, isEjectable, listMounts, type FolderName } from "./files.ts";
-import { realPathOf, yoreFolders } from "./files/internal/files-binding.ts";
+import { folderKind, realPathOf, yoreFolders } from "./files/internal/files-binding.ts";
 import {
   emulatedKey,
   loadPermissions,
@@ -114,12 +114,14 @@ function sharedFolders(): string[] {
   });
 }
 
-/** Whether `dir` is the top of a disc, or of another volume that comes and goes.
- *  Null: it is not the top of one. */
-function volumeAt(dir: string): "disc" | "disk" | null {
+/** What `dir` is besides a folder with a program in it: the top of a disc, or
+ *  one that holds other things too. Null: neither, as far as can be told here. */
+function kindOf(dir: string): "disc" | "wide" | null {
+  const known = folderKind(dir);
+  if (known) return known;
   try {
     const volume = isEjectable(dir) && listMounts().find((it) => it.path === dir);
-    return volume ? (volume.writable === "no" ? "disc" : "disk") : null;
+    return volume ? (volume.writable === "no" ? "disc" : "wide") : null;
   } catch {
     return null; // not every platform has volumes
   }
@@ -129,22 +131,27 @@ const parentOf = (path: string) => path.slice(0, path.lastIndexOf("/"));
 
 /**
  * The folder that is the program's own: the one it is in. Null when that
- * folder holds other things too: Home, Desktop, Downloads and the like, any
- * folder around one of them, a neighbor's share, or an app's data. Of those
- * only the folders inside `programs`, where the app keeps programs, count.
+ * folder is too wide for one program, since it holds other things too: Home,
+ * Desktop, Downloads and the like, any folder around one of them, a neighbor's
+ * share, a folder where everybody puts things, one with the settings of other
+ * programs in it, or an app's data. Of that only the folders inside `programs`,
+ * where the app keeps programs, count.
  *
  * A disc is one thing, that nobody adds to: a program at its top has all of it.
  * A disk that can be written holds whatever its user put there.
  */
 export function ownFolder(path: string, programs: string): string | null {
   const dir = parentOf(path);
-  const volume = volumeAt(dir);
-  if (volume) return volume === "disc" ? dir : null;
+  const isPrivateDir = isPrivate(dir);
+  // Only the app itself writes to those of its folders that are in the Library.
+  const isKept = dir.startsWith(`${programs}/`);
+  if (isKept && isPrivateDir) return dir;
+  const kind = kindOf(dir);
+  if (kind) return kind === "disc" ? dir : null;
   if (parentOf(dir) === "") return null;
   if (sharedFolders().some((it) => within(folded(it), folded(dir)))) return null;
   if (/^\/Neighbors\/[^/]+(?:\/[^/]+)?$/.test(dir)) return null;
-  if (dir.startsWith(`${programs}/`)) return dir;
-  return isPrivate(dir) ? null : dir;
+  return isPrivateDir ? null : dir;
 }
 
 /** One spelling of a path, whatever case or Unicode form a disk lets through. */

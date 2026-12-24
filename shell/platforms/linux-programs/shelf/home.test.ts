@@ -3,7 +3,7 @@ import { closeSync, mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs
 import { lstat, readdir, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { documentFolders, homeInSandbox, inGiven, privatePlaces } from "./home.ts";
+import { documentFolders, homeInSandbox, inGiven } from "./home.ts";
 
 const at = realpathSync(mkdtempSync(join(tmpdir(), "yore-home-")));
 afterAll(() => {
@@ -15,19 +15,6 @@ function newHome(...folders: string[]): string {
   for (const it of ["", ...folders]) mkdirSync(join(home, it), { recursive: true });
   return home;
 }
-
-test("hidden files, and what they are links to, are private", async () => {
-  const home = newHome(".ssh", "Games", "setup/config");
-  for (const it of ["data/yore", "run/user"]) mkdirSync(join(at, it), { recursive: true });
-  await symlink("setup/config", join(home, ".config"));
-  await symlink("nowhere", join(home, ".gone"));
-  await symlink(".", join(home, ".all"));
-  await symlink("/usr", join(home, ".usr"));
-  await symlink(join(at, "run/user"), join(home, ".run"));
-  expect((await privatePlaces(home, [join(at, "data/yore")], join(at, "run/user"))).sort()).toEqual(
-    [join(at, "data/yore"), join(home, ".ssh"), join(home, "setup/config")],
-  );
-});
 
 test("only folders that are really in the home folder are given", async () => {
   const home = newHome("Documents/Letters", "Media/Music", ".secret");

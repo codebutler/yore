@@ -68,6 +68,7 @@ import {
   type Whereabouts,
 } from "./real-file-versions.ts";
 import { createWindowSessions } from "./window-sessions.ts";
+import type { FolderKind } from "./files-binding.ts";
 import { checkAppDataId } from "./vfs-folders.ts";
 import type { VfsEvent, VfsListener } from "./vfs-instance.ts";
 import {
@@ -107,6 +108,8 @@ export interface RealFileSystemOptions {
   /** Folders with Yore's own things, beside the app data: the settings, the
    *  services' records. */
   readonly yoreFolders?: readonly string[];
+  /** Whether a folder is the top of a disc, or too wide to be one program's. */
+  readonly folderKind?: (path: string) => FolderKind | null;
 }
 
 export type RealLauncher = {
@@ -2395,6 +2398,7 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     appDataFolder,
     appDataRoot: () => appDataRoot,
     yoreFolders: options.yoreFolders ?? [],
+    ...(options.folderKind ? { folderKind: options.folderKind } : {}),
     listVersions: async (path: string) => listVersionsById(await idOf(path)),
     listVersionsById,
     readVersionById,

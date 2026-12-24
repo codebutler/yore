@@ -56,10 +56,14 @@ export interface MacOptions {
   readonly home: string;
   /** `privatePlaces`. */
   readonly hidden: readonly string[];
+  /** Whether a folder holds more than one program's (`folderKind`). */
+  readonly isWide: (folder: string) => boolean;
   /** `documentFolders`. */
   readonly documents: readonly GivenFolder[];
   /** The looks the engine can wear, as files for a System Folder. */
   readonly looks: string;
+  /** Where `yore-apart` is. */
+  readonly apart: string;
   readonly runtime: string;
   /** Another number for each start. */
   readonly mark: string;
@@ -117,7 +121,8 @@ exec "$@"
 `;
 
 export async function macCommand(options: MacOptions): Promise<MacCommand> {
-  const { start, id, name, at, disk, home, hidden, documents, runtime, mark, token } = options;
+  const { start, id, name, at, disk, home, hidden, documents, isWide, runtime, mark, token } =
+    options;
   const browser = start.path === null || start.folder === null;
   // The Browser's is on the Mac disk, as on a Mac.
   const system = join(at, SYSTEM);
@@ -153,13 +158,19 @@ export async function macCommand(options: MacOptions): Promise<MacCommand> {
     folders.push({ from: disk, to: room.disk, writable: true });
   else {
     const { folder } = start;
-    // Every service of the session has its socket there.
-    if (isIn(folder, runtime))
+    // The neighbors' are there, where others write while it runs.
+    if (isIn(runtime, folder))
       throw new Error("No program can run from that folder. Copy it to one of yours first.");
     const known = withFiles ? inGiven(folder, home, documents) : null;
     const isKept = hidden.some((it) => isIn(it, folder));
     const place = known === null ? folderOnDisk(folder, isKept) : `${HOME}/${known}`;
     program = `${place}/${basename(start.path)}`;
+    // One in such a folder was given a copy in its own (`ownFolder`). What is
+    // there may have changed since.
+    if (known === null && isWide(folder))
+      throw new Error(
+        `The folder of “${name}” holds other things too. Put the program in a folder of its own.`,
+      );
     if (known === null)
       // Another program may write where this folder is.
       folders.push({ from: holdFolder(folder), to: `${room.disk}/${place}`, writable: true });
@@ -193,8 +204,8 @@ export async function macCommand(options: MacOptions): Promise<MacCommand> {
       },
       wayland,
       // A Mac program has the engine's own MacTCP, and that opens connections
-      // to other computers and nothing else.
-      network: withFiles,
+      // by an address and a port, and nothing else.
+      ...(withFiles ? { network: { apart: options.apart } } : {}),
     },
     [
       "bash",

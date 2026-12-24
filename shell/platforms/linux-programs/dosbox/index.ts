@@ -7,10 +7,11 @@ import { signal } from "../../../../sdk/std/signal.ts";
 import type { AppFactoryContext } from "../../../../sdk/system/apps.ts";
 import { confirmDialog, openFileDialog, openFolderDialog } from "../../../../sdk/system/dialog.ts";
 import { appDataFolder, folder as userFolder } from "../../../../sdk/system/files.ts";
+import { folderKind } from "../../../../sdk/system/files/internal/files-binding.ts";
 import { toolkitApp } from "../../../../sdk/system/windows/toolkit-app.ts";
 import type { Window } from "../../../../sdk/gui/toolkit.ts";
 import { startApart } from "../shelf/apart.ts";
-import { isFolder, isIn, unpack } from "../shelf/folders.ts";
+import { isFolder, unpack } from "../shelf/folders.ts";
 import { holdFolder } from "../shelf/held.ts";
 import { openShelf, type ShelfItem } from "../shelf/shelf.ts";
 import { buildShelfView, type ShelfView } from "../shelf/view.ts";
@@ -90,9 +91,9 @@ export function create(context: AppFactoryContext) {
 
   /** Adds the game in `folder`; throws when there is none. */
   const addFolder = async (folder: string): Promise<string> => {
-    // A game writes to its disk, and new games are unpacked in there.
-    if (isIn(await realpath(folder), await realpath(games()).catch(games)))
-      throw new Error("All your games are in there. Choose the folder of one.");
+    // A game writes to its disk, and there is one game to a disk.
+    if (folderKind(folder) === "wide")
+      throw new Error(`${folder} holds other things too. Choose the folder of one game.`);
     const [program] = await programsIn(folder);
     if (!program) throw new Error(`There is no DOS program in ${folder}.`);
     return add(basename(folder), { folder, program });

@@ -37,6 +37,11 @@ A program that did not come with Yore is asked about before it first runs:
   the folder **Home** on its disk. What it saves beside them stays with the
   program.
 
+A program that lies among other things (in your home folder, on the desktop, in
+Downloads, in `/tmp`, at the top of a USB drive) is copied to a folder of its own
+first, with the libraries beside it, and sees nothing else that is there. If it
+needs other files too, put it with them into a folder of their own.
+
 Programs you start in the Browser have the Mac disk, and nothing else.
 **Settings ▸ Security** lists your answers.
 

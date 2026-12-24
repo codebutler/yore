@@ -96,6 +96,19 @@ which nothing begins with. The one folder that holds everything counted as
 holding nothing, and it could be added as a DOS game. Three apps had their own
 copy of that check. Now there is one.
 
+The same question kept coming back in other clothes. A program gets the folder it
+is in. What if that is the home folder? `/tmp`? The top of a USB stick, asked about
+a moment before the list of drives has arrived? Each app had a list of names, and
+each list had a hole. One function answers now, and it looks at the folder and not
+at its name: the top of a drive is on another device than the folder above it, and
+that is true before anybody has a list.
+
+Copy and paste had a hole of its own. A picture copied in a Mac program is no text,
+so nothing was sent to the desktop, and the desktop kept what it had: the text from
+before. The next paste would have put that over the picture. If the text before was
+a password, it is in the document now. A program that copied something has to say
+so, even when nobody else can use it.
+
 ## A system in eighteen thousand pieces
 
 Champagne runs programs of Mac OS X 10.6 on Apple's own libraries, and those have

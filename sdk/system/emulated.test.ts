@@ -43,6 +43,8 @@ const volumes = {
   "/Stick": "yes",
   "/run/media/ann/STICK": "yes",
 } as const;
+/** What the computer says of a folder. */
+const kinds = new Map<string, "disc" | "wide">();
 const saved = new Map<string, "always" | "never">();
 const releases: (() => void)[] = [];
 beforeAll(() => {
@@ -52,6 +54,7 @@ beforeAll(() => {
       yoreFolders: ["/Home/.config/yore"],
       // Downloads as the user's language calls it.
       folder: (name) => (name === "downloads" ? "/Home/Descargas" : vfsFolder(name)),
+      folderKind: (path) => kinds.get(path) ?? null,
       isEjectable: (path) => path in volumes,
       listMounts: () =>
         Object.entries({ "/Home": "yes", "/Apps": "no", ...volumes } as const).map(
@@ -213,6 +216,19 @@ test("the top of a disc is the program's, that of a disk with other things is no
   expect(own("/run/media/ann/STICK/Game/setup.exe")).toBe("/run/media/ann/STICK/Game");
   // Read-only too, and no disc.
   expect(own("/Apps/setup.exe")).toBeNull();
+});
+
+test("what the computer knows of a folder counts before its name", () => {
+  const programs = "/Home/Library/berrrywine/Programs";
+  const own = (path: string) => ownFolder(path, programs);
+  kinds.set("/run/media/ann/NEW", "wide").set("/run/media/ann/MAC", "disc");
+  // A link to Documents; and Yore's own, where only the app puts programs.
+  kinds.set("/Home/papers", "wide").set(`${programs}/Game`, "wide");
+  expect(own("/run/media/ann/NEW/setup.exe")).toBeNull();
+  expect(own("/run/media/ann/MAC/setup.exe")).toBe("/run/media/ann/MAC");
+  expect(own("/Home/papers/x.exe")).toBeNull();
+  expect(own(`${programs}/Game/x.exe`)).toBe(`${programs}/Game`);
+  kinds.clear();
 });
 
 /** A disk with these files, and what was done to it. */

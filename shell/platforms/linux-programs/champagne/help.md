@@ -23,8 +23,8 @@ A program has a Mac disk of its own, with its settings and what you saved on it.
 ## Your files
 
 Every Open and Save panel has a disk called **Home**. A program sees your
-Desktop, Documents, Downloads, Music, Pictures, Videos and Public folders there,
-and nothing else of the computer. It has no network. **Save into one of these
+Desktop, Documents, Downloads, Music, Pictures and Videos folders there, and
+nothing else of the computer. It has no network. **Save into one of these
 folders.** What you save beside them stays with the program, in
 `~/.local/share/yore/champagne/Homes`.
 

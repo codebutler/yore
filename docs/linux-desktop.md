@@ -1597,7 +1597,8 @@ closed, and has a `.desktop` file for its name and icon (`program-entries.ts`).
 DOSBox, ScummVM, Pumpkin and Champagne share one library window (`shelf/`). Our engines
 are built by `scripts/native/linux/build-emulators.sh`.
 
-All run in the sandbox (`shelf/apart.ts`, `executor/mac.ts`), without the network:
+All run in the sandbox (`shelf/apart.ts`, `executor/mac.ts`), without the network
+but for Executor's "with my files":
 
 - A DOS program sees the folder that is its disk `C:`, and no other.
 - ScummVM reads the user's folders, since its own window looks for games there,
@@ -1610,7 +1611,8 @@ All run in the sandbox (`shelf/apart.ts`, `executor/mac.ts`), without the networ
 
 - A Mac OS X program has a Mac disk of its own and, as a second one, a home folder
   (below). It is not asked about: it is one of the few of Apple's system that the
-  app offers. A document from anywhere else is on a third disk, alone and only to
+  app offers. The Public folder is not given to it: what is in there goes to the
+  neighbors, and the program is to have no network. A document from anywhere else is on a third disk, alone and only to
   read. Text it copies goes to the clipboard, and comes from it, as with any program
   kept apart; the engine hands it to Apple's own pasteboard (its
   `docs/pasteboard.md`).
@@ -1623,6 +1625,16 @@ in the home folder and not the home folder itself. So a `.bash_profile` or a `bi
 that a program makes is read by nobody. If settings are kept among the documents,
 with links to them from the home folder, the folder they are in is empty for the
 program; if they lie right in one of the seven, that one is not given.
+
+**A folder that is too wide to give** (`programs/wide-folder.ts`). A program gets the
+folder it is in only if that is one program's. One question says so for every
+engine (`folderKind`, asked by `ownFolder`), by what is there and not by names: the
+home folder, a folder for documents and all around them, `/tmp` and others where
+everybody writes, the top of a drive (it is on another device than the folder
+above it, so no list of drives is needed), Yore's folders, and one that is hidden,
+is a hidden one's target or has such a thing in it, are too wide. The program is
+then copied to a folder of its own, with the libraries beside it. The top of a
+disc is not: a CD is one thing.
 
 Mac OS X itself is in no package. The app offers to download it (`champagne/system.ts`):
 the pieces the browser reads one by one, put together to one image of 4.8 GB.
@@ -1670,10 +1682,12 @@ they saved with what was typed.
   such as `Documents/project/.git`, with the folder it is in. It has no network,
   and nothing else reads what it writes.
 - The network for Mac programs that run by themselves, and for Palm programs.
-- A Mac program with the user's files has the session's network, and with it the
-  abstract sockets of the session's services (X11). The program itself cannot open
-  one, only TCP and UDP connections (the engine's MacTCP); somebody who breaks out
-  of the engine could. A network of its own (`pasta`) would close that.
+- A Mac program with the user's files has the computer's network, and with it the
+  ports the computer answers on for itself (127.0.0.1): the engine's MacTCP opens
+  connections to those too. The abstract sockets of the session's services it
+  reaches only on a kernel before 6.12, or without Landlock, and only if somebody
+  broke out of the engine: `yore-apart.c` keeps it from them. X11's answers nobody
+  (`server/x11.rs`).
 - Archiver unpacks a `.sit` without resource forks; Executor keeps them.
 - Champagne: no sound and no network. Only text is copied from and to other
   programs, and it is pasted with Ctrl+V, not from the program's own menu. Input methods do not reach a Mac program, and the pointer stays an arrow. A

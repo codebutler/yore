@@ -3,7 +3,7 @@
 // in their places. What the program makes beside those, and whatever it calls
 // it, stays in its own: nothing reads a `.bash_profile` from there.
 import { randomBytes } from "node:crypto";
-import { lstat, mkdir, readdir, realpath, rename, stat } from "node:fs/promises";
+import { lstat, mkdir, realpath, rename } from "node:fs/promises";
 import { join } from "node:path";
 import type {
   SandboxCover,
@@ -17,30 +17,6 @@ import { holdFolder } from "./held.ts";
 export interface GivenFolder {
   readonly path: string;
   readonly empty: readonly string[];
-}
-
-/** What no program that is given the user's documents sees, by where it really
- *  is: Yore's folders (`library`), and the hidden files of the home folder with
- *  what they are links to. What stays is a place of the system's behind one,
- *  which everybody may read, and the session's sockets (`runtime`), which are
- *  given to none. */
-export async function privatePlaces(
-  home: string,
-  library: readonly string[],
-  runtime: string,
-): Promise<string[]> {
-  const names = (await readdir(home)).filter((name) => name.startsWith("."));
-  const hidden = await Promise.all(
-    names.map(async (name) => {
-      const path = await realpath(join(home, name)).catch(() => null);
-      // A link to all of the home folder hides itself and no more.
-      if (path === null || isIn(path, home) || isIn(path, runtime)) return [];
-      if (isIn(home, path)) return [path];
-      return (await stat(path)).uid === process.getuid?.() ? [path] : [];
-    }),
-  );
-  const own = await Promise.all(library.map((path) => realpath(path).catch(() => path)));
-  return [...new Set([...own, ...hidden.flat()])];
 }
 
 /** Those of the folders `named` (`XdgFolders.user`) that a program is given:

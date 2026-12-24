@@ -6,6 +6,7 @@ import { realpath } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { GUEST_APPS, programFor } from "../../../../apps/champagne/apps.ts";
+import { privatePlaces } from "../../../../sdk/platform/native/linux/programs/wide-folder.ts";
 import { xdgFolders } from "../../../../sdk/platform/native/linux/xdg.ts";
 import { errorText } from "../../../../sdk/std/errors.ts";
 import { byteSize } from "../../../../sdk/std/number-format.ts";
@@ -16,14 +17,14 @@ import {
   progressDialog,
   type DialogParent,
 } from "../../../../sdk/system/dialog.ts";
-import { libraryFolders } from "../../../../sdk/system/emulated.ts";
 import { appDataFolder } from "../../../../sdk/system/files.ts";
 import {
   ChampagneRootUnavailableError,
   resolveChampagneRoot,
 } from "../../../../sdk/system/packages/internal/champagne-root-channel.ts";
 import { toolkitApp } from "../../../../sdk/system/windows/toolkit-app.ts";
-import { documentFolders, privatePlaces } from "../shelf/home.ts";
+import { linuxUserPlaces } from "../../linux-app/folders.ts";
+import { documentFolders } from "../shelf/home.ts";
 import { openShelf } from "../shelf/shelf.ts";
 import { buildShelfView, type ShelfView } from "../shelf/view.ts";
 import { macFolder, macStart } from "./mac.ts";
@@ -36,7 +37,8 @@ export function create(context: AppFactoryContext) {
   mkdirSync(appDataFolder(APP), { recursive: true });
   const data = realpathSync(appDataFolder(APP));
   const home = realpathSync(homedir());
-  const { runtime, user } = xdgFolders(process.env, homedir());
+  const folders = xdgFolders(process.env, homedir());
+  const { runtime, user } = folders;
   const systemFolder = join(data, "System");
   const icons = join(dirname(process.execPath), "assets/apps/champagne/icons");
   const ended = new AbortController();
@@ -110,14 +112,17 @@ export function create(context: AppFactoryContext) {
       const system = await installedSystem(systemFolder);
       if (!system) throw new Error("Mac OS X is not there.");
       if (!runtime) throw new Error("There is no session to show its windows in.");
-      const hidden = await privatePlaces(home, libraryFolders(), runtime);
+      const hidden = privatePlaces(linuxUserPlaces(folders));
+      // What is put in this one goes to the neighbors, and these programs are
+      // to have no way out.
+      const { shared: _, ...named } = user;
       return macStart({
         item,
         names,
         data,
         system,
         home,
-        documents: await documentFolders(home, Object.values(user), hidden),
+        documents: await documentFolders(home, Object.values(named), hidden),
         document: file === undefined ? null : await realpath(file),
       });
     },

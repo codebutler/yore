@@ -453,8 +453,10 @@ export class TextEditingSession {
     this.#preferredColumn = null;
   }
   #replace(text: string, label: string, typing = false): void {
-    this.#buffer.replace(text, this.#label ?? label, typing && !this.#label && !this.#preedit);
-    this.#label = null;
+    // Typing has its own name; the one given waits for the change it is for.
+    const given = typing ? null : this.#label;
+    this.#buffer.replace(text, given ?? label, typing && !this.#preedit);
+    if (!typing) this.#label = null;
     this.#preedit = null;
     this.#preferredColumn = null;
   }
@@ -1158,7 +1160,11 @@ export class TextEditingSession {
         this.#autoClosers.clear();
         this.#dragAnchor = null;
         this.#dragBase = [];
-        this.#buffer.edit([{ from: 0, to: this.#document.length, text: replacement.text }], "Edit");
+        this.#buffer.edit(
+          [{ from: 0, to: this.#document.length, text: replacement.text }],
+          this.#label ?? "Edit",
+        );
+        this.#label = null;
         if (replacement.undo === "reset") {
           this.#buffer.clearHistory();
           this.#collaboration?.clearHistory();

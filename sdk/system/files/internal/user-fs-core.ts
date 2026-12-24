@@ -435,9 +435,24 @@ export function createUserFs({
       return backend.write(subPath, { type: "folder", ...init });
     },
 
+    // (Read and written as one step: of two patches made at once, both stay.)
     async patch(subPath, partial, ctx) {
-      const existing = await backend.read(subPath);
-      return backend.write(subPath, patched(existing, partial as Record<string, unknown>), ctx);
+      const prepared = await prepare(partial);
+      return storage.write(async (tx) => {
+        const existing = await resolveSubPath(tx, subPath);
+        requireSeen(ctx?.over, existing?.parentId, existing, subPath);
+        if (!existing) throw new Error("ENOENT: " + subPath);
+        const next: UserRecord = {
+          ...patched(existing, prepared),
+          id: existing.id,
+          parentId: existing.parentId,
+          name: existing.name,
+          modifiedAt: now(),
+        };
+        staysFolder(existing, next);
+        await accountWrite(tx, existing, next, ctx, subPath);
+        return { ...(await tx.putRecord(next)), path: subPath || "/" };
+      });
     },
 
     remove(subPath) {

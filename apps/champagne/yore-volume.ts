@@ -628,6 +628,20 @@ export function createYoreVolume(
           if (id && (e?.hidden === true) !== dotted(path))
             await files.patchById(id, { hidden: dotted(path) });
         };
+        // A new file that gets a text file's name is text from then on, as one made
+        // under that name is: many programs save by writing another file first.
+        const nameIt = async () => {
+          const e = await files.stat(to);
+          const id = str(e?.id);
+          const isNews = TEXT_NAME.test(to) && !TEXT_NAME.test(from);
+          const text =
+            e && id && isNews && !isDir(e) && !textBacked(e)
+              ? utf8(new Uint8Array(await (await files.readBlob(to)).arrayBuffer()))
+              : null;
+          if (id && text !== null)
+            await files.patchById(id, { type: "txt", body: text, hidden: dotted(to) });
+          else await reHide(to);
+        };
         if (dst && srcId !== null && str(dst.id) === srcId) {
           await files.move(from, to); // the same file, its name in another case or form
           await reHide(to);
@@ -635,7 +649,7 @@ export function createYoreVolume(
           const parent = await files.stat(parentOf(to));
           if (!parent || !isDir(parent)) throw fault(errno.ENOENT, "no such folder", parentOf(to));
           await files.move(from, to);
-          await reHide(to);
+          await nameIt();
         } else if (isDir(dst)) {
           if (!isDir(src)) throw fault(errno.EISDIR, "a folder", to);
           if ((await files.list(to, { hidden: true })).length)

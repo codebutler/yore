@@ -257,6 +257,21 @@ describe("the Yore volume", () => {
     expect(resolve("/Home/Documents/note.txt")?.hidden).toBe(false);
   });
 
+  test("a file that gets a text file's name is text, unless its bytes are not", async () => {
+    const { volume, resolve } = await setup();
+    await volume.create("/Home/Documents/.a.sb", 0o644);
+    await volume.write("/Home/Documents/.a.sb", 0, enc("Bye\n"));
+    await volume.rename("/Home/Documents/.a.sb", "/Home/Documents/a.txt");
+    expect(resolve("/Home/Documents/a.txt")).toMatchObject({ type: "txt", body: "Bye\n" });
+    expect(resolve("/Home/Documents/a.txt")?.blob).toBeUndefined();
+
+    await volume.create("/Home/Documents/.b.sb", 0o644);
+    await volume.write("/Home/Documents/.b.sb", 0, new Uint8Array([0xff, 0xfe, 0x41]));
+    await volume.rename("/Home/Documents/.b.sb", "/Home/Documents/b.txt");
+    expect(resolve("/Home/Documents/b.txt")).toMatchObject({ type: "file", hidden: false });
+    expect([...(await volume.read("/Home/Documents/b.txt", 0, 9))]).toEqual([0xff, 0xfe, 0x41]);
+  });
+
   test("a safe save (copy, attributes, times, rename over) keeps the document's ids", async () => {
     const { volume, resolve } = await setup();
     const before = await volume.stat("/Home/Documents/note.txt");

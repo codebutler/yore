@@ -49,7 +49,7 @@ import type { CalendarEventRecord } from "./store.ts";
 import {
   addDays,
   formatDateLong,
-  formatDateShort,
+  formatDateNumeric,
   startOfDay,
   toDateInput,
   toTimeInput,
@@ -110,7 +110,7 @@ function infoOf(
     note: folder.pending
       ? "Joining…"
       : sub?.error
-        ? `Can't reach ${sub.host} · as of ${formatDateShort(new Date(sub.fetchedAt))}`
+        ? `Can't reach ${sub.host} · as of ${formatDateNumeric(new Date(sub.fetchedAt))}`
         : "",
     detail: details.join("\n"),
     syncing: folder.syncing,

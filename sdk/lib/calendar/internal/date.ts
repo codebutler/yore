@@ -116,6 +116,10 @@ export function formatDateShort(d: Date) {
   return String(d.getMonth() + 1) + "/" + String(d.getDate());
 }
 
+export function formatDateNumeric(d: Date) {
+  return `${formatDateShort(d)}/${String(d.getFullYear())}`;
+}
+
 export function formatTime(d: Date) {
   let h = d.getHours();
   const m = d.getMinutes();

@@ -599,7 +599,7 @@ export function createBrushDriver(
       const published = entry.shareMod.broadcastStroke(entry, {
         strokeId: newStrokeId(),
         tool: "clear",
-        color: "#ffffff",
+        color: entry.bg,
         size: 1,
       });
       if (owner) owner.retirement.own(published);
@@ -680,7 +680,7 @@ export function createBrushDriver(
       );
       scheduleSave();
       if (entry.share) {
-        entry.draft = startDraft(entry.tool, entry.tool === "eraser" ? "#ffffff" : color, size);
+        entry.draft = startDraft(entry.tool, c, size);
         entry.draft.points = [{ x, y }];
       }
       return;

@@ -115,8 +115,8 @@ test("Brush replays every drawing tool through real CanvasKit primitives", () =>
     );
   expect(target.presentations()).toBe(7);
   expect(pickBrushColor(target.receipt, 6, 7)).toBe("#123456");
-  applyStroke(draft("clear"), target.receipt);
-  expect(pickBrushColor(target.receipt, 6, 7)).toBe("#ffffff");
+  applyStroke({ ...draft("clear"), color: "#abcdef" }, target.receipt);
+  expect(pickBrushColor(target.receipt, 6, 7)).toBe("#abcdef");
   target.dispose();
 });
 

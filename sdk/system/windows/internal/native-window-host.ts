@@ -813,6 +813,24 @@ export function createNativeWindowHost(
     render.showPopup(popup.root, popup.os, placed);
   }
 
+  /** The desktop put a popup elsewhere than asked, to keep it in sight. What
+   *  opens from it (a submenu) is placed by where it is. */
+  function popupMoved(popup: PopupRecord, x: number, y: number) {
+    const { bounds, os, kind } = popup;
+    if (!bounds || !os || popup.disposed || kind === "panel") return;
+    const by = { x: x - bounds.left, y: y - bounds.top };
+    if (by.x === 0 && by.y === 0) return;
+    const root = widgetKernel(popup.root);
+    const { left, top } = root.state.layout;
+    if (left?.unit !== "px" || top?.unit !== "px") return;
+    root.layout({
+      left: { unit: "px", value: left.value + by.x },
+      top: { unit: "px", value: top.value + by.y },
+    });
+    popup.bounds = { ...bounds, left: x, top: y };
+    render.showPopup(popup.root, os, popup.bounds);
+  }
+
   /** Another window has the user now: the panels of `except`'s stay. */
   function dismissPanels(except: WindowRecord | null) {
     for (const popup of popups.values())
@@ -834,6 +852,8 @@ export function createNativeWindowHost(
     // The window system took the popup down.
     if (kind === 1 && popup.kind === "panel") dismissOverlay(popup.root);
     if (kind === 11 || kind === 1) return;
+    if (kind === 28 && osFrameGestures)
+      popupMoved(popup, event.values[2] ?? 0, event.values[3] ?? 0);
     if (kind !== undefined && kind >= 2 && kind <= 9) {
       inputWindow = popup.base;
       render.popupInput(popup.root, event);

@@ -2013,6 +2013,41 @@ test("the room for a menu says how long it may be, not where it opens", async ()
   }
 });
 
+test("a submenu opens beside its row where the desktop moved the menu", async () => {
+  const s = standalone({ osFrameGestures: true });
+  try {
+    const { os } = await placedAt(s, "Alpha", 100, 100);
+    s.native.push(os, 2, { 2: 20, 3: 10, 8: 0 });
+    await s.settle();
+    const submenuAt = async (moved: number) => {
+      openContextMenu(
+        20,
+        110,
+        new Menu("Context").add(new Menu("New").add(new Menu("Folder"))),
+        s.environment,
+      );
+      await s.settle();
+      const [menu] = popups(s, "menu");
+      if (!menu) throw new Error("no menu window");
+      if (moved) s.native.push(menu, 28, { 2: 20, 3: 110 - moved });
+      await s.settle();
+      // Into the submenu by its row.
+      s.native.push(menu, 6, { 6: 0x40000051, 7: 81, 8: 0, 9: 0, 13: 0, 14: 0 });
+      s.native.push(menu, 6, { 6: 0x4000004f, 7: 79, 8: 0, 9: 0, 13: 0, 14: 0 });
+      await s.settle(300);
+      const offset = popups(s, "menu")[1]?.options.offset;
+      if (!offset) throw new Error("no submenu window");
+      closeAllMenus(s.environment);
+      await s.settle(300);
+      return offset;
+    };
+    const { x, y } = await submenuAt(0);
+    expect(await submenuAt(60)).toEqual({ x, y: y - 60 });
+  } finally {
+    s.dispose();
+  }
+});
+
 test("a popover past the display's left edge is kept on the display", async () => {
   const s = standalone();
   try {

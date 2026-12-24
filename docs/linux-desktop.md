@@ -784,7 +784,9 @@ the program does not. It gives each popup (`place-popup`) the free part of the
 monitor it is opened on, and the compositor moves the popup into it. A popup that
 is longer than that has to scroll, so a Yore app asks for the room there is
 (`PopupRoom`, `RoomChanged` on `computer.yore.Desktop`). All monitors are one
-output to a program, so the answer is what is free on the smallest. A full-screen
+output to a program, so the answer is what is free on the smallest. It limits how
+large a popup is, never where it opens. An app hears where its popup was put, and
+a submenu opens beside its row there. A full-screen
 window covers the taskbar, and its menus may too. The taskbar's own menus are the
 desktop's and lie over it: `floatingArea` (`sdk/gui/internal/floating-layer.ts`)
 has the same rule for everything the desktop, or Yore in a browser, draws itself.

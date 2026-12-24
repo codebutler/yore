@@ -59,10 +59,11 @@ export function fileLine({ versions, named, bytes, state }: HistoryFile): string
 }
 
 /** "12,340 files, 81 MB; 200 still to read". */
-export function wordsLine({ isOn, files, left, bytes }: TextIndexState): string {
+export function wordsLine({ isOn, files, left, bytes, waits }: TextIndexState): string {
   if (!isOn) return "Off: nothing is kept.";
   if (files === null) return "";
   const all = `${files.toLocaleString("en")} ${files === 1 ? "file" : "files"}, ${byteSize(bytes)}`;
+  if (waits === "stuck") return `${all}; new and changed files cannot be read now`;
   return left ? `${all}; ${left.toLocaleString("en")} still to read` : all;
 }
 

@@ -18,8 +18,8 @@ export interface TextIndexState {
   readonly left: number;
   /** What it takes on the disk. */
   readonly bytes: number;
-  /** Why it does not read on now. */
-  readonly waits: "" | "battery" | "busy";
+  /** Why it does not read on now; "stuck": it cannot read files at all. */
+  readonly waits: "" | "battery" | "busy" | "stuck";
 }
 
 export interface TextIndexHost {

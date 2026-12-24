@@ -935,11 +935,17 @@ on a thread of its own, `files.ts` answers them.
   to its end and names nothing but the folder itself; whatever else it says counts
   as "not empty". A file that came here in part is never sent back.
 - After a lost connection a file that is read goes on, if it is still the same one.
-  One that is written to does not, and its program is told.
+  One that is written to does not, and its program is told. On a web folder it does,
+  as it is a file of this computer until then: closing or syncing it says whether
+  the server took all of it.
 
-SMB is version 2 and 3.0 with every answer's signature checked. A server that
-wants encryption, or offers no more than SMB 1, is refused with a sentence that
-says so. SFTP is spoken over the computer's own `ssh`, so the user's keys, agent,
+SMB is version 2 and 3 with every answer's signature checked, and encrypted where
+the server or the share wants that (3.1.1 with AES-128-GCM, which Windows 10,
+Samba and macOS have). An older server is asked again, signed, how the connection
+began, so that nobody between can talk both down to a version without encryption.
+A guest has no password that a signature could be made with: whoever is between
+can read and change what a guest sees. A server that wants another encryption, or
+offers no more than SMB 1, is refused with a sentence that says so. SFTP is spoken over the computer's own `ssh`, so the user's keys, agent,
 `~/.ssh/config` and `known_hosts` count; a server nobody here was on is asked about
 with its key's fingerprint. A password is given to `ssh` through a pipe, never as
 an argument, and only for the user and server that were named: one on the way there
@@ -1094,11 +1100,21 @@ a line of a file that was found, the file is read once more.
   a Find, but not on battery. It reads the newest first, takes at most half of one processor, and waits
   on battery and while programs have to wait for a processor
   (`/proc/pressure/cpu`). It ends when there is nothing to do.
-- **Files are strangers.** They are read in a process of its own (`yore-search
-  read`), which is ended when a file takes over 20 seconds, and which can talk to
-  no network. It has the user's rights otherwise: it is no sandbox.
-- **What is gone** is no longer found, but its words can stay in the database's
-  pages until something else is written there.
+- **Files are strangers.** `yore-search` opens each file, after it looked that it
+  may be read, and gives its name and its bytes to a process of its own
+  (`yore-search read`), which takes the words out. That one is shut in by
+  `yore-keep`, as Butler's models are: it can open no file of the user's, write
+  none, and call nobody, on this computer or another. It is ended when a file takes
+  over 20 seconds, or when it says more than a file may have words; what it writes
+  as an error is not kept, since it may be what is in a file. Only Yore's own
+  programs may look for words, or switch it on and off. On a kernel without Landlock it does not start: Look inside
+  files cannot be switched on there, and says why. Where it was on already, the list
+  stays, and Find and Settings say that new and changed files cannot be read.
+- **What is gone** is no longer found at once. Its words are erased from the disk
+  within a day of use on mains, since the whole list is written anew for that
+  (`PRAGMA secure_delete`, and FTS5's `merge`: FTS5's own `secure-delete` does
+  nothing for a list that keeps no text). Switched off, the whole list is deleted,
+  and switched on again it begins from nothing.
 
 ### Older versions of files
 
@@ -1868,7 +1884,7 @@ they saved with what was typed.
   a document that is PostScript, and one that comes through a pipe.
 - Bluetooth that was switched off is on again after a restart of the computer:
   that is BlueZ's `AutoEnable`.
-- File servers: SMB with encryption, Kerberos, a web folder whose certificate the
+- File servers: SMB encrypted as 3.0 had it, Kerberos, a web folder whose certificate the
   computer does not trust or that wants a digest password, and the times of files
   on web servers other than Nextcloud and ownCloud: there `cp -p` and `rsync -a`
   copy everything and end with an error about the times, and a `git clone` from

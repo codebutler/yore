@@ -13,5 +13,18 @@ Reflect.set(
   Symbol.for("yore.packaged.resources"),
   pathToFileURL(`${join(lib, "assets")}/`).href,
 );
-const { main } = await import("../../../shell/platforms/linux-search/daemon.ts");
-await main(xdgFolders(process.env, homedir()), join(lib, "../../bin/yore-search"));
+if (process.argv.includes("read")) {
+  // Shut in: it could not even ask where the user's folders are.
+  const { runReader } = await import("../../../shell/platforms/linux-search/reader.ts");
+  await runReader();
+} else {
+  const { main } = await import("../../../shell/platforms/linux-search/daemon.ts");
+  await main(xdgFolders(process.env, homedir()), [
+    join(lib, "yore-keep"),
+    // (PDFium; naming something to read is what shuts it in.)
+    "--read",
+    join(lib, "assets"),
+    join(lib, "../../bin/yore-search"),
+    "read",
+  ]);
+}

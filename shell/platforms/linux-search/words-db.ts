@@ -21,11 +21,17 @@ const { Database: Sqlite } = sqlite as unknown as {
 };
 
 /** Another one begins anew. */
-const VERSION = 1;
+const VERSION = 4;
+/** How long the words of what is gone may stay on the disk: to erase them the
+ *  whole list is written once more. */
+const ERASED_WITHIN_MS = 24 * 60 * 60 * 1000;
+/** How much of it is written in one step, in SQLite's pages. */
+const ERASED_AT_ONCE = 200;
 
 export interface KeptFile {
   readonly id: number;
   readonly modified: number;
+  readonly changed: number;
   readonly size: number;
 }
 
@@ -41,6 +47,12 @@ export interface WordsDb {
   /** The newest files under `folder` with all of `words`, each the beginning of
    *  one. */
   find(words: readonly string[], folder: string, most: number): string[];
+  /** Whether it is time to erase what `drop` and `put` left. (The list has no
+   *  file's text, so it cannot find a dropped file's words in itself: it only
+   *  marks them as gone, until the parts of the list are written anew.) */
+  hasToErase(): boolean;
+  /** Erases some of it. False when all is. */
+  erase(): boolean;
   /** Runs `work` as one change. */
   together(work: () => void): void;
   close(): void;
@@ -64,16 +76,23 @@ export function openWordsDb(path: string): WordsDb {
     try {
       made.run("PRAGMA journal_mode = WAL");
       made.run("PRAGMA synchronous = NORMAL");
+      // What is no longer used of the file is overwritten.
+      made.run("PRAGMA secure_delete = ON");
       const { user_version: version } = made.query("PRAGMA user_version").get() as {
         user_version: number;
       };
       if (version === VERSION) return made;
       if (version !== 0) throw new Error("another version");
       made.run(
-        "CREATE TABLE files (id INTEGER PRIMARY KEY, path TEXT NOT NULL UNIQUE, modified INTEGER NOT NULL, size INTEGER NOT NULL, has INTEGER NOT NULL) STRICT",
+        "CREATE TABLE files (id INTEGER PRIMARY KEY, path TEXT NOT NULL UNIQUE, modified INTEGER NOT NULL, changed INTEGER NOT NULL, size INTEGER NOT NULL, has INTEGER NOT NULL) STRICT",
       );
       made.run(
         "CREATE VIRTUAL TABLE words USING fts5(text, content='', contentless_delete=1, detail=none, tokenize='unicode61 remove_diacritics 2')",
+      );
+      made.run(
+        // (SQLite goes on with a merge that has begun, also after a new start. What
+        // is dropped meanwhile it may have passed.)
+        "CREATE TABLE erase (id INTEGER PRIMARY KEY CHECK (id = 1), since INTEGER NOT NULL, begun INTEGER NOT NULL DEFAULT 0, meanwhile INTEGER) STRICT",
       );
       made.run(`PRAGMA user_version = ${String(VERSION)}`);
       return made;
@@ -90,17 +109,33 @@ export function openWordsDb(path: string): WordsDb {
     deleteWords(path);
     db = open();
   }
+  const changes = () => (db.query("SELECT total_changes() AS n").get() as { n: number }).n;
   const drop = (each: string) => {
     const was = db.query("SELECT id FROM files WHERE path = ?").get(each) as { id: number } | null;
     if (!was) return;
     db.query("DELETE FROM words WHERE rowid = ?").run(was.id);
     db.query("DELETE FROM files WHERE id = ?").run(was.id);
+    db.query("UPDATE erase SET meanwhile = ? WHERE begun = 1 AND meanwhile IS NULL").run(
+      Date.now(),
+    );
+    db.query("INSERT OR IGNORE INTO erase (id, since) VALUES (1, ?)").run(Date.now());
+  };
+  const together = <T>(work: () => T): T => {
+    db.run("BEGIN");
+    try {
+      const done = work();
+      db.run("COMMIT");
+      return done;
+    } catch (error) {
+      db.run("ROLLBACK");
+      throw error;
+    }
   };
   return {
     files: () =>
       new Map(
         (
-          db.query("SELECT id, path, modified, size FROM files").all() as (KeptFile & {
+          db.query("SELECT id, path, modified, changed, size FROM files").all() as (KeptFile & {
             path: string;
           })[]
         ).map((each) => [each.path, each]),
@@ -112,11 +147,11 @@ export function openWordsDb(path: string): WordsDb {
         (sum, end) => sum + (statSync(path + end, { throwIfNoEntry: false })?.size ?? 0),
         0,
       ),
-    put(each, { modified, size }, words) {
+    put(each, { modified, changed, size }, words) {
       drop(each);
       const { lastInsertRowid: id } = db
-        .query("INSERT INTO files (path, modified, size, has) VALUES (?, ?, ?, ?)")
-        .run(each, modified, size, words === null ? 0 : 1);
+        .query("INSERT INTO files (path, modified, changed, size, has) VALUES (?, ?, ?, ?, ?)")
+        .run(each, modified, changed, size, words === null ? 0 : 1);
       if (words !== null)
         db.query("INSERT INTO words (rowid, text) VALUES (?, ?)").run(Number(id), words);
     },
@@ -138,16 +173,35 @@ export function openWordsDb(path: string): WordsDb {
           ) as { path: string }[]
       ).map((each) => each.path);
     },
-    together(work) {
-      db.run("BEGIN");
-      try {
-        work();
-        db.run("COMMIT");
-      } catch (error) {
-        db.run("ROLLBACK");
-        throw error;
-      }
+    hasToErase() {
+      const left = db.query("SELECT since FROM erase").get() as { since: number } | null;
+      // (Or the clock was put back.)
+      return left !== null && Math.abs(Date.now() - left.since) >= ERASED_WITHIN_MS;
     },
+    erase() {
+      // The first makes one of all parts, the next ones go on with that; one that
+      // changed next to nothing had nothing to do (SQLite's FTS5, "merge").
+      // (One change: a merge that has begun and is not known to have is worse than none.)
+      const isDone = together(() => {
+        const isUnderWay = db.query("SELECT 1 FROM erase WHERE begun = 1").get() !== null;
+        const before = changes();
+        db.query("INSERT INTO words (words, rank) VALUES ('merge', ?)").run(
+          isUnderWay ? ERASED_AT_ONCE : -ERASED_AT_ONCE,
+        );
+        if (changes() - before < 2) {
+          db.query("DELETE FROM erase WHERE meanwhile IS NULL").run();
+          db.query("UPDATE erase SET since = meanwhile, begun = 0, meanwhile = NULL").run();
+          return true;
+        }
+        if (!isUnderWay) db.query("UPDATE erase SET begun = 1").run();
+        return false;
+      });
+      if (!isDone) return true;
+      // The journal has the old pages, too.
+      db.query("PRAGMA wal_checkpoint(TRUNCATE)").get();
+      return false;
+    },
+    together,
     close: () => {
       db.close();
     },

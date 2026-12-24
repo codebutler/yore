@@ -71,7 +71,8 @@ export function createIndexer(options: IndexerOptions): Indexer {
       if (hasEnded()) return;
       const was = known.get(file.path);
       known.delete(file.path);
-      if (was?.modified !== file.modified || was.size !== file.size) toRead.push(file);
+      if (was?.modified !== file.modified || was.changed !== file.changed || was.size !== file.size)
+        toRead.push(file);
       if (++seen % 500 === 0) await pause(0);
     }
     if (hasEnded()) return;
@@ -114,13 +115,34 @@ export function createIndexer(options: IndexerOptions): Indexer {
     left = 0;
     tell(true);
   }
+  /** In steps, so that Find still answers in between. */
+  async function eraseNow(): Promise<void> {
+    if (hasEnded() || !db.hasToErase()) return;
+    for (let goesOn = true; goesOn; ) {
+      // (Nobody waits for it: the next look goes on with it.)
+      if (waits() === "battery") return;
+      await allowed();
+      if (hasEnded()) return;
+      const began = Date.now();
+      goesOn = db.erase();
+      await pause(Date.now() - began);
+      if (hasEnded()) return;
+    }
+  }
   return {
     state: () => ({ files, left, bytes: db.bytes(), waits: left ? why : "" }),
     look: () =>
-      (working ??= lookNow().finally(() => {
-        working = null;
-        left = 0;
-      })),
+      (working ??= lookNow()
+        .then(() =>
+          // (The files are read. The next look tries it again.)
+          eraseNow().catch((error: unknown) => {
+            console.error("[yore-search] what is gone is not erased:", String(error));
+          }),
+        )
+        .finally(() => {
+          working = null;
+          left = 0;
+        })),
     isWorking: () => working !== null,
     stop() {
       isOver = true;

@@ -135,7 +135,8 @@ export async function wordsOf(
   bytes: Uint8Array,
   pdf: (bytes: Uint8Array, most: number) => Promise<string | null>,
 ): Promise<string | null> {
-  const text = await textOf(name, bytes, pdf);
+  // (A PDF's may be a little over it: a page ends with a line's end.)
+  const text = (await textOf(name, bytes, pdf))?.slice(0, MOST_TEXT) ?? null;
   return text === null || holdsKey(text) ? null : text;
 }
 
@@ -153,10 +154,10 @@ async function textOf(
       text += `${unmarked(new TextDecoder().decode(part))}\n`;
       if (text.length > MOST_TEXT) break;
     }
-    return text.slice(0, MOST_TEXT).trim() ? text.slice(0, MOST_TEXT) : null;
+    return text.trim() ? text : null;
   }
   if (isSecret(name, bytes)) return null;
   const text = plainText(bytes);
   if (text === null) return null;
-  return (MARKED.has(kind) ? unmarked(text) : text).slice(0, MOST_TEXT);
+  return MARKED.has(kind) ? unmarked(text) : text;
 }

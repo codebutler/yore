@@ -56,6 +56,7 @@ test("Find says how many files it did not look into yet, and why", () => {
   expect(insideNote({ left: 2100, waits: "battery" })).toBe(
     "2,100 files still to read, when plugged in",
   );
+  expect(insideNote({ left: 0, waits: "stuck" })).toBe("New and changed files cannot be read now");
 });
 
 test("matches under the computer root are placed from the root", () => {

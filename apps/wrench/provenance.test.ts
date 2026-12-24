@@ -17,6 +17,7 @@ import {
   askToRun,
   changeByScript,
   changeFromElsewhere,
+  editByScript,
   noteSave,
   readRunText,
   readUnasked,
@@ -81,6 +82,41 @@ test("the user's Save makes the project theirs again, whatever was saved by itse
     answers.mockRestore();
     storage();
   }
+});
+
+test("a script's edit that changes nothing is not noted, and one that does is", () => {
+  const entry = { ...fresh(), agreed: true };
+  let text = "mine";
+  const edit = (change: () => string) => editByScript(entry, "Tidy", () => text, change);
+  const before = { ...entry };
+  expect(() =>
+    edit(() => {
+      throw new Error("There is no control type Spaceship.");
+    }),
+  ).toThrow("Spaceship");
+  expect(edit(() => "as it was")).toBe("as it was");
+  expect(entry).toEqual(before);
+  // What the edit sets going finds it changed already.
+  const seen = edit(() => {
+    text = "mine + script";
+    return String(entry.unasked);
+  });
+  expect(seen).toBe("true");
+  expect(entry).toMatchObject({ unasked: true, agreed: false, ownText: "mine", scripts: ["Tidy"] });
+  // One that fails halfway has changed it.
+  const half = fresh();
+  expect(() =>
+    editByScript(
+      half,
+      "Tidy",
+      () => text,
+      () => {
+        text = "half";
+        throw new Error("no more");
+      },
+    ),
+  ).toThrow("no more");
+  expect(half.unasked).toBe(true);
 });
 
 test("code put in while the running program is busy waits for the question", () => {

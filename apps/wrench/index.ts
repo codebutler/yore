@@ -32,8 +32,8 @@ import {
   readRunText,
   readUnasked,
   type RunText,
-  changeByScript,
   changeFromElsewhere,
+  editByScript,
   noteSave,
   takeCode,
   type Provenance,
@@ -2902,16 +2902,20 @@ export function create() {
       throw new YoreError(`Wrench could not open ${args.path}.`, "BAD_ARGS");
     return args.path;
   }
-  /** The front project, about to be changed by `script`: what the user typed
-   *  is saved as theirs first, and what follows is not until they save. */
-  function scriptedEntry(script: string): WrenchEntry {
+  /** `edit` on the front project, by `script`: what the user typed is saved as
+   *  theirs first, and what follows is not until they save. */
+  function scripted<T>(script: string, edit: (project: ProjectStore) => T): T {
     const entry = frontEntry();
     void flushSave(entry);
-    changeByScript(entry, script);
-    return entry;
+    return editByScript(
+      entry,
+      script,
+      () => entry.store.serialize(),
+      () => edit(entry.store),
+    );
   }
   function addControl(args: { type: string; name?: string; form?: string }, by = ""): string {
-    return verbs.addControl(scriptedEntry(by).store, args);
+    return scripted(by, (project) => verbs.addControl(project, args));
   }
   function setProperty(
     args: {
@@ -2922,10 +2926,12 @@ export function create() {
     },
     by = "",
   ): void {
-    verbs.setProperty(scriptedEntry(by).store, args);
+    scripted(by, (project) => {
+      verbs.setProperty(project, args);
+    });
   }
   function insertCode(args: { code: string; into?: string; line?: number }, by = ""): number {
-    return verbs.insertCode(scriptedEntry(by).store, args);
+    return scripted(by, (project) => verbs.insertCode(project, args));
   }
   async function startProject(): Promise<void> {
     const entry = frontEntry();

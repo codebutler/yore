@@ -8,7 +8,8 @@ export const SAVE_DEBOUNCE_MS = 600;
 export const UNDO_LIMIT = 24;
 
 // Default new-canvas dimensions (a fresh/blank image); a loaded file resizes
-// to its own intrinsic size, and a shared board normalizes to SHARE_W×SHARE_H.
+// to its own intrinsic size. A shared board is the picture's upper-left part,
+// at most SHARE_W×SHARE_H; the host's picture keeps its own size.
 export const DEFAULT_W = 480;
 export const DEFAULT_H = 320;
 export const SHARE_W = 800;

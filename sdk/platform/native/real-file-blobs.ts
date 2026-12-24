@@ -18,6 +18,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { YoreError } from "../../std/errors.ts";
 import { noteBlobFile } from "../blob-files.ts";
+import { checkJoinedBlobs } from "./joined-blobs.ts";
 import { bunOpenHeld } from "./real-file-holds.ts";
 import type { HeldDescriptor } from "./real-files.ts";
 
@@ -55,6 +56,7 @@ export function createFileBlobs(
     readonly openHeld?: (path: string) => Promise<HeldDescriptor | null>;
   } = {},
 ): FileBlobs {
+  checkJoinedBlobs();
   const idleMs = options.idleMs ?? IDLE_MS;
   const openHeld = options.openHeld ?? bunOpenHeld;
   const files = new Map<string, Held>();

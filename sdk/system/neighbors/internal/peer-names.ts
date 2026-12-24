@@ -89,6 +89,17 @@ export function isNamed(label: string, asked: string): boolean {
   return name === asked.toLowerCase() || name === safeComputerName(asked, "").toLowerCase();
 }
 
+/** The computer of `known` that the one shown as `label` could be taken for: it
+ *  has the same name and another key. Null where there is none, and for one that
+ *  is known itself. */
+export function takenFor(label: string, pubkey: string, known: readonly Peer[]): Peer | null {
+  if (known.some((each) => each.pubkey === pubkey)) return null;
+  const bare = (name: string, key: string) =>
+    (nameInLabel(name, key) ?? safeComputerName(name, key)).toLowerCase();
+  const name = bare(label, pubkey);
+  return known.find((each) => each.hostname && bare(each.hostname, each.pubkey) === name) ?? null;
+}
+
 const MAX_HELD = 2000;
 const MAX_HELD_BY_PEER = 8;
 const LONG_GONE_MS = 24 * 60 * 60_000;

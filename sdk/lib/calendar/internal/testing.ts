@@ -240,7 +240,7 @@ export function memoryCalendar(
       emit("calendar-update", id);
       return Promise.resolve();
     },
-    publishState: () => ({ fileSharing: false, sharedFolders: 0 }),
+    publishState: () => ({ fileSharing: false, sharedFolders: 0, publicFolder: "/Public" }),
     published: () => null,
     publish: () => Promise.resolve(UNAVAILABLE),
     stopPublishing: () => Promise.resolve(),

@@ -1,0 +1,45 @@
+# The engine of Yore's Pumpkin: PumpkinOS, which runs programs made for Palm OS.
+# It is no program one starts by hand.
+#
+#   scripts/native/linux/build-emulators.sh <folder> pumpkin
+pkgname=yore-pumpkin
+pkgver=2026.12
+pkgrel=1
+# The one vendor/pumpkin is built from.
+_commit=e48e0202b8b564121c706d0b942aa9e2ae1d7a7a
+pkgdesc="Runs programs of Palm OS"
+arch=(aarch64)
+url="https://github.com/migueletto/PumpkinOS"
+license=(GPL-3.0-only)
+depends=(glibc sdl2)
+makedepends=(git)
+options=(!debug)
+
+prepare() {
+  # EMULATOR_SOURCE: another copy of it.
+  [ -d pumpkin/.git ] || git init -q pumpkin
+  cd pumpkin
+  git fetch -q --depth 1 "${EMULATOR_SOURCE:-$url.git}" "$_commit"
+  git checkout -q --force --detach "$_commit"
+  # It starts as many compilers as there are files.
+  sed -i "s/--no-print-directory -j -C/--no-print-directory -j${JOBS:-$(nproc)} -C/" src/Makefile
+}
+
+build() {
+  # SDL 2: with SDL 3 it makes no sound. It takes a computer with an ARM
+  # processor for one of 32 bits.
+  make -C pumpkin/src TYPE=release BITS=64 OPENGL_FLAGS= OPENGL_LIBS= \
+    BASE_MODULES="pilrc prcbuild libpit lua libpumpkin libos BOOT Launcher Preferences Command compat" \
+    EXTRA_MODULES="liblsdl2 linux"
+}
+
+package() {
+  local to="$pkgdir/usr/lib/yore/pumpkin" each
+  install -Dm755 pumpkin/pumpkin "$to/pumpkin"
+  install -Dm755 -t "$to/bin" pumpkin/bin/*.so
+  for each in BOOT Launcher Preferences Command CompatDB; do
+    install -Dm644 -t "$to/vfs/app_install" "pumpkin/vfs/app_install/$each.prc"
+  done
+  echo "$pkgver-$pkgrel" >"$to/release"
+  install -Dm644 -t "$pkgdir/usr/share/licenses/$pkgname" pumpkin/LICENSE
+}

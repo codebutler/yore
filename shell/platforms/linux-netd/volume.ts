@@ -1,5 +1,6 @@
 // The neighbors' shared folders as files: a folder for each neighbor on
-// YoreNet, in it the folders they share. Reads ask the neighbor for the part
+// YoreNet, in it the folders they share, or a note that says why it cannot be
+// used. Reads ask the neighbor for the part
 // that is wanted, a little ahead of a program that reads on; a new file goes
 // to them whole, once it is written.
 import type { FuseEntry, FuseVolume } from "../../../sdk/platform/native/linux/fuse/server.ts";
@@ -16,6 +17,8 @@ import {
 export interface NeighborFiles extends NetFsProxyFacade {
   /** Null from a neighbor that can only give files whole. */
   readPart(pubkey: string, path: string, at: number, count: number): Promise<Uint8Array | null>;
+  /** Who is there and cannot be used, for a short reason and a longer one. */
+  unusable(): { hostname: string; pubkey: string; label: string; reason: string }[];
 }
 
 /** How much read-ahead is kept, and how far ahead of a reader it goes. */
@@ -43,14 +46,41 @@ function named<T>(items: Iterable<readonly [string, T]>, other: (item: T) => str
 
 const isFolder = (entry: NetFsProxyEntry) => entry.type === "folder";
 
+/** The neighbors that proved their key, each by its folder's name. */
+export const neighborFolders = (files: NetFsProxyFacade) =>
+  named(buildNeighborDirectoryMap(files), (peer) => peer.pubkey.slice(0, 8));
+
 export function neighborsVolume(files: NeighborFiles): FuseVolume {
   const parts = new Map<string, Promise<Uint8Array | null>>();
 
-  const neighbors = () =>
-    named(buildNeighborDirectoryMap(files), (peer) => peer.pubkey.slice(0, 8));
+  const neighbors = () => neighborFolders(files);
+  /** The folders of those that cannot be used, each with the one note in it. */
+  const notes = () => {
+    const taken = neighbors();
+    const out = new Map<string, { file: string; text: Uint8Array }>();
+    for (const { hostname, pubkey, label, reason } of files.unusable()) {
+      const name = fileName(hostname);
+      out.set(taken.has(name) || out.has(name) ? `${name} (${pubkey.slice(0, 8)})` : name, {
+        file: `${label}.txt`,
+        text: new TextEncoder().encode(`${reason}\n`),
+      });
+    }
+    return out;
+  };
+  /** None from one that is here and does not share: it says so as if it were
+   *  not here. */
+  const shared = async (pubkey: string) => {
+    try {
+      return await files.list(pubkey, "/");
+    } catch (error) {
+      const isHere = [...neighbors().values()].some((peer) => peer.pubkey === pubkey);
+      if (isHere && (error as { code?: unknown }).code === "EOFFLINE") return [];
+      throw error;
+    }
+  };
   const shares = async (pubkey: string) =>
     named(
-      (await files.list(pubkey, "/")).map((share) => [share.name, share] as const),
+      (await shared(pubkey)).map((share) => [share.name, share] as const),
       (share) => share.path.slice(1),
     );
 
@@ -112,7 +142,13 @@ export function neighborsVolume(files: NeighborFiles): FuseVolume {
 
     async stat(path) {
       if (path === "/") return { folder: true, size: 0, modifiedAt: 0 };
-      const [neighbor = "", share] = path.slice(1).split("/");
+      const [neighbor = "", share, ...rest] = path.slice(1).split("/");
+      const note = notes().get(neighbor);
+      if (note && share !== undefined)
+        return share === note.file && !rest.length
+          ? { folder: false, size: note.text.length, modifiedAt: 0 }
+          : null;
+      if (note) return { folder: true, size: 0, modifiedAt: 0 };
       if (share === undefined)
         return neighbors().has(neighbor) ? { folder: true, size: 0, modifiedAt: 0 } : null;
       try {
@@ -127,13 +163,15 @@ export function neighborsVolume(files: NeighborFiles): FuseVolume {
     async list(path) {
       if (path === "/") {
         await files.ensureNetwork?.();
-        return [...neighbors().keys()].map((name) => ({
+        return [...neighbors().keys(), ...notes().keys()].map((name) => ({
           name,
           folder: true,
           size: 0,
           modifiedAt: 0,
         }));
       }
+      const note = notes().get(path.slice(1));
+      if (note) return [{ name: note.file, folder: false, size: note.text.length, modifiedAt: 0 }];
       const { pubkey, remote } = await placeOf(path);
       if (remote === "/")
         return [...(await shares(pubkey))].map(([name, share]) => ({
@@ -147,6 +185,9 @@ export function neighborsVolume(files: NeighborFiles): FuseVolume {
     },
 
     async read(path, at, count) {
+      const [neighbor = "", file] = path.slice(1).split("/");
+      const note = notes().get(neighbor);
+      if (note && file === note.file) return note.text.subarray(at, at + count);
       const { place, entry } = await entryAt(path);
       if (!entry) throw new YoreError(path, "ENOENT");
       if (isFolder(entry)) throw new YoreError(path, "EISDIR");

@@ -8,10 +8,11 @@
 //     yoreSnap.get()       // → true
 //     yoreSnap.set(false)  // persists across reloads
 
+import { systemPreference } from "../../../platform/system-preferences.ts";
 import { setDevHook } from "../../../platform/dev-hooks.ts";
 import { readLocalStorage, writeLocalStorage } from "../../../platform/storage.ts";
 
-const KEY = "yore.desktop.snap";
+const KEY = systemPreference("yore.desktop.snap");
 
 let cached: boolean | null = null;
 

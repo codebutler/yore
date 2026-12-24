@@ -135,8 +135,13 @@ export interface KeptFiles {
   /** The operations, refusing what would reach what Yore keeps, and asking
    *  before a program reaches what is hidden. */
   readonly ops: RealFileOperations;
-  /** Whether all that is at and in `path` may be reached now, before a whole
-   *  folder is removed: rejects when it may not. */
+  /** The same for the file system's own looks about, which are nobody's: they
+   *  ask nothing, and tell no program what they found. */
+  readonly look: RealFileOperations;
+  /** Whether what is at `path` may be reached now: rejects when it may not. */
+  open(path: string): Promise<void>;
+  /** The same of all that is at and in `path`, before a whole folder is
+   *  removed. */
   whole(path: string): Promise<void>;
   /** The same before the folder at `path` leaves the computer with all that is
    *  in it, shared or synced: nothing of Yore's own goes, whoever asks. */
@@ -155,6 +160,7 @@ export interface KeptFiles {
  *  and where it is, and nothing of what is in it. */
 type Untouched =
   | "stat"
+  | "space"
   | "realPath"
   | "placeOf"
   | "pathOfInode"
@@ -304,81 +310,106 @@ export function keepYoreFiles(ops: RealFileOperations, given: Omit<KeptPlaces, "
     return kind === "kept" || (kind === "records" && program !== null);
   }
 
-  const open = <T>(path: string, run: (at: string) => Promise<T>) =>
-    using([{ path, as: "open" }], ([at = path]) => run(at));
-  /** `open`, giving what was read only if no link came to be there. */
-  const read = <T>(path: string, run: (at: string) => Promise<T>) =>
-    open(path, async (at) => {
-      const result = await run(at);
-      if ((await ops.placeOf(at)) !== at) throw notOpen(path);
-      return result;
-    });
-  const { attributes } = ops;
-  const judged: Judged = {
-    attributes: attributes && {
-      ...attributes,
-      set: (path, name, value) => open(path, (at) => attributes.set(at, name, value)),
-      remove: (path, name) => open(path, (at) => attributes.remove(at, name)),
-    },
-    list: (path) => read(path, (at) => ops.list(at)),
-    read: (path) => read(path, (at) => ops.read(at)),
-    readAt: (path, offset, length) => read(path, (at) => ops.readAt(at, offset, length)),
-    write: (path, bytes) => open(path, (at) => ops.write(at, bytes)),
-    append: (path, bytes) => open(path, (at) => ops.append(at, bytes)),
-    mkdir: (path, recursive) => open(path, (at) => ops.mkdir(at, recursive)),
-    move: (from, to, options) =>
-      using(
-        [
-          { path: from, as: "itself", alone: true },
-          { path: to, as: "new", alone: true },
-          // What has the new name is taken away.
-          ...(options?.overwrite ? [{ path: to, as: "itself" } as const] : []),
-        ],
-        ([source = from, target = to]) => ops.move(source, target, options),
-      ),
-    copy: (from, to) =>
-      using(
-        [
-          { path: from, as: "itself" },
-          { path: to, as: "new", alone: true },
-          // A link is copied as one: not one that leads to what is closed.
-          { path: from, as: "open" },
-        ],
-        ([source = from, target = to]) => ops.copy(source, target),
-      ),
-    remove: (path) => taking(path, (at) => ops.remove(at)),
-    link: ops.link
-      ? (path, target) =>
-          using(
-            [
-              { path, as: "new", alone: true },
-              // A program could put a link to the home folder in the place of
-              // another folder: what is closed there would be one name away.
-              { path: target, as: caller() === null ? "open" : "whole" },
-            ],
-            async ([at = path]) => {
-              await ops.link?.(at, target);
-            },
-          )
-      : undefined,
-    hold: ops.hold
-      ? async (path) => {
-          const program = caller();
-          if (await closed(path, program)) return null;
-          // It shows nothing of what is there, so nobody is asked.
-          return using(
-            [{ path, as: "open" }],
-            async ([at = path]) =>
-              (await closed(at, program)) ? null : ((await ops.hold?.(at)) ?? null),
-            null,
-          );
-        }
-      : undefined,
-    isWritable: async (path) => !(await closed(path, caller())) && ops.isWritable(path),
-  };
+  /** The operations, for the program each work is done for, or for nobody. */
+  function guarded(program: () => Program | null | undefined): RealFileOperations {
+    const open = <T>(path: string, run: (at: string) => Promise<T>) =>
+      using([{ path, as: "open" }], ([at = path]) => run(at), program());
+    /** `open`, giving what was read only if no link came to be there. */
+    const read = <T>(path: string, run: (at: string) => Promise<T>) =>
+      open(path, async (at) => {
+        const result = await run(at);
+        if ((await ops.placeOf(at)) !== at) throw notOpen(path);
+        return result;
+      });
+    const { attributes } = ops;
+    const judged: Judged = {
+      attributes: attributes && {
+        ...attributes,
+        set: (path, name, value) => open(path, (at) => attributes.set(at, name, value)),
+        remove: (path, name) => open(path, (at) => attributes.remove(at, name)),
+      },
+      list: (path) => read(path, (at) => ops.list(at)),
+      read: (path) => read(path, (at) => ops.read(at)),
+      readAt: (path, offset, length) => read(path, (at) => ops.readAt(at, offset, length)),
+      // The blob is read later, but the file is opened here, and stays open for it
+      // (real-file-blobs.ts): what takes its name by then is not what is read.
+      openBlob: ops.openBlob
+        ? (path, type) =>
+            read(path, async (at) => {
+              if (!ops.openBlob) throw new Error("The file operation is gone");
+              return ops.openBlob(at, type);
+            })
+        : undefined,
+      write: (path, bytes) => open(path, (at) => ops.write(at, bytes)),
+      append: (path, bytes) => open(path, (at) => ops.append(at, bytes)),
+      truncate: ops.truncate
+        ? (path, length) =>
+            open(path, async (at) => {
+              await ops.truncate?.(at, length);
+            })
+        : undefined,
+      mkdir: (path, recursive) => open(path, (at) => ops.mkdir(at, recursive)),
+      move: (from, to, options) =>
+        using(
+          [
+            { path: from, as: "itself", alone: true },
+            { path: to, as: "new", alone: true },
+            // What has the new name is taken away.
+            ...(options?.overwrite ? [{ path: to, as: "itself" } as const] : []),
+          ],
+          ([source = from, target = to]) => ops.move(source, target, options),
+          program(),
+        ),
+      copy: (from, to) =>
+        using(
+          [
+            { path: from, as: "itself" },
+            { path: to, as: "new", alone: true },
+            // A link is copied as one: not one that leads to what is closed.
+            { path: from, as: "open" },
+          ],
+          ([source = from, target = to]) => ops.copy(source, target),
+          program(),
+        ),
+      remove: (path) =>
+        using([{ path, as: "itself", alone: true }], ([at = path]) => ops.remove(at), program()),
+      link: ops.link
+        ? (path, target) =>
+            using(
+              [
+                { path, as: "new", alone: true },
+                // A program could put a link to the home folder in the place of
+                // another folder: what is closed there would be one name away.
+                { path: target, as: program() === null ? "open" : "whole" },
+              ],
+              async ([at = path]) => {
+                await ops.link?.(at, target);
+              },
+              program(),
+            )
+        : undefined,
+      hold: ops.hold
+        ? async (path) => {
+            const who = program();
+            if (await closed(path, who)) return null;
+            // It shows nothing of what is there, so nobody is asked.
+            return using(
+              [{ path, as: "open" }],
+              async ([at = path]) =>
+                (await closed(at, who)) ? null : ((await ops.hold?.(at)) ?? null),
+              null,
+            );
+          }
+        : undefined,
+      isWritable: async (path) => !(await closed(path, program())) && ops.isWritable(path),
+    };
+    return { ...ops, ...judged };
+  }
 
   return {
-    ops: { ...ops, ...judged },
+    ops: guarded(caller),
+    look: guarded(() => null),
+    open: (path) => check({ path, as: "open" }),
     whole: (path) => check({ path, as: "itself" }),
     // Not the link itself: what it leads to is what goes.
     give: (path) => check({ path, as: "whole" }, true),

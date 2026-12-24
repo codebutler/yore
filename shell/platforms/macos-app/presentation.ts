@@ -9,6 +9,7 @@ import type { SingleAppBinding } from "./runtime.ts";
 import { openLink } from "../../../sdk/platform/link-opener.ts";
 import { nativeClipboardHost } from "../../../sdk/platform/native/clipboard.ts";
 import type { NativeAudioOutput } from "../../../sdk/platform/native/audio/output.ts";
+import type { MadePictures } from "../../../sdk/platform/native/pixels/made-pictures.ts";
 import { runStandaloneApp, type AssetReader, type StandaloneAppSpec } from "./window.ts";
 import {
   createRealFileSystem,
@@ -80,10 +81,14 @@ export interface StandaloneRoot {
   readonly seeThroughPopups?: boolean;
   /** `StandaloneAppSpec.inputWakes`. */
   readonly inputWakes?: boolean;
+  /** `StandaloneAppSpec.print`. */
+  readonly print?: StandaloneAppSpec["print"];
+  /** `StandaloneAppSpec.pictures`. */
+  readonly pictures?: MadePictures;
   /** Where the named folders are, and the Trash's own operations. */
   readonly files?: Pick<
     RealFileSystemOptions,
-    "folders" | "trash" | "launcher" | "shortcut" | "neighbors"
+    "folders" | "trash" | "launcher" | "shortcut" | "neighbors" | "yoreFolders"
   >;
   /** Opens a web address (the OS's own opener when absent). */
   openWeb?(url: string): Promise<void>;
@@ -233,9 +238,12 @@ export async function presentPackage(
           : {}),
         keyboardPlatform: root.isApple ? "mac" : "other",
         sharesFiles: !root.isApple,
+        playsMedia: !root.isApple,
         ...(root.osFrameGestures === undefined ? {} : { osFrameGestures: root.osFrameGestures }),
         ...(root.seeThroughPopups ? { seeThroughPopups: true } : {}),
         ...(root.inputWakes === undefined ? {} : { inputWakes: root.inputWakes }),
+        ...(root.print ? { print: root.print } : {}),
+        ...(root.pictures ? { pictures: root.pictures } : {}),
         storage: storageHost(),
         ...(observe ? { observe } : {}),
         // A clicked link goes where the app's link opener sends it (its
@@ -244,7 +252,7 @@ export async function presentPackage(
         openLink: (url) => {
           openLink(url);
         },
-        async mount(environment, windowHost, preferences) {
+        async mount(environment, windowHost, preferences, text) {
           host = windowHost;
           const files = createRealFileSystem({
             ops: realFileOperations(),
@@ -254,6 +262,8 @@ export async function presentPackage(
           const suspendListeners = new Set<() => void>();
           const owner = await startPackagedSession(pkg, files, {
             environment,
+            kit: native.kit,
+            text,
             root: windowHost,
             platformName: name,
             platform: {
@@ -328,7 +338,7 @@ export async function presentPackage(
             openDebug("launch", waited ? `with ${String(waited)} to open` : "with nothing to open");
             if (waited) {
               await openRequests.idle();
-              if (owner.hasWindow()) return;
+              if (owner.hasWindow() || owner.isKept()) return;
               openDebug("nothing opened: the app opens by itself");
             }
             if (root.opensByItself?.() ?? true) await owner.openApp();

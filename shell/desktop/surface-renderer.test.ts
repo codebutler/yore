@@ -89,23 +89,24 @@ test("actual shared desktop renders, selects and repositions through retained in
     () => "/Home/Desktop",
   );
   try {
-    desktop.render([
-      {
-        id: "computer",
-        name: "Yore Computer",
-        glyph: "px-computer",
-        isAlias: false,
-        isBuiltin: true,
-        position: { x: 40, y: 40 },
-        onOpen: () => {
-          opened++;
-        },
-        onContextMenu: () => {},
-        onReposition: (p) => {
-          positions.push(p);
-        },
+    const computer = {
+      id: "computer",
+      name: "Yore Computer",
+      glyph: "px-computer",
+      isAlias: false,
+      isBuiltin: true,
+      position: { x: 40, y: 40 },
+      onOpen: () => {
+        opened++;
       },
-    ]);
+      onContextMenu: () => {},
+      onReposition: (p: unknown) => {
+        positions.push(p);
+      },
+    };
+    // A name wider than its icon goes on more lines, none cut at its sides.
+    const long = { id: "long", name: "ios-disk-usage-before.png", position: { x: 40, y: 200 } };
+    desktop.render([computer, { ...computer, ...long }]);
     desktop.root.flush();
     host.drawNow();
     const tree = host.renderer.tree(desktop.root.id);
@@ -125,6 +126,11 @@ test("actual shared desktop renders, selects and repositions through retained in
       'actual shared desktop renders, selects and repositions through retained input requires desktop.root.childNodes.find( (node) => node.state.paint.recipe === "desktop-icon", )',
     );
     expect(tile.measure()).toMatchObject({ left: 672, top: 40, width: 88 });
+    const [name, longName] = desktop.root.childNodes
+      .filter((node) => node.state.paint.recipe === "desktop-icon")
+      .map((node) => node.childNodes[1]?.measure());
+    expect(longName?.height).toBeGreaterThan(name?.height ?? Infinity);
+    expect(longName?.width).toBeLessThanOrEqual(80);
     pointer("down", 700, 60);
     pointer("up", 700, 60);
     expect(desktop.selectedId()).toBe("computer");

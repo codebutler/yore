@@ -2,6 +2,7 @@
 // Appends to the local audit log on success. Settings → YoreNet Delete calls
 // blossomDelete().
 
+import { systemPreference } from "../../../platform/system-preferences.ts";
 import { loadOrCreate, requireCurrent, signBytes } from "../../identity/internal/keys.ts";
 import { bytesToHex, hexToBytes } from "../../../std/hex.ts";
 import { recordUpload, markUploadDeleted, getUpload, type UploadAuditRow } from "./audit.ts";
@@ -10,12 +11,14 @@ import { isMockNostrEnabled } from "./mock.ts";
 import { localOriginUpload } from "./local-upload.ts";
 import { readLocalStorage, writeLocalStorage } from "../../../platform/storage.ts";
 
+const SERVERS_KEY = systemPreference("yore.nostr.blossomServers");
+
 const enc = new TextEncoder();
 
 /** The Blossom servers media is uploaded to, in the order tried. */
 export function blossomServers(): string[] {
   try {
-    const raw = readLocalStorage("yore.nostr.blossomServers");
+    const raw = readLocalStorage(SERVERS_KEY);
     if (raw) {
       const parsed: unknown = JSON.parse(raw);
       if (Array.isArray(parsed) && parsed.every((x) => typeof x === "string")) return parsed;
@@ -28,7 +31,7 @@ export function blossomServers(): string[] {
 
 /** Sets the Blossom servers, in the order to try them (the defaults when empty). */
 export function setBlossomServers(urls: string[]): void {
-  writeLocalStorage("yore.nostr.blossomServers", JSON.stringify(urls));
+  writeLocalStorage(SERVERS_KEY, JSON.stringify(urls));
 }
 
 async function sha256Hex(buf: ArrayBuffer): Promise<string> {

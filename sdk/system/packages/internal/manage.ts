@@ -21,6 +21,7 @@ import {
   stopServiceRuns,
   quitApp,
 } from "../../apps.ts";
+import { RemoteAppGone, remoteAppsHost } from "../../../platform/remote-apps.ts";
 import { moveToTrash, stat } from "../../files.ts";
 import { ejectBySourceId } from "../../files/internal/iso-mount.ts";
 import { discPath } from "./discs.ts";
@@ -33,17 +34,21 @@ export function ownerLabel(pkgId: string): string {
 
 // Poll `pred` until true or `ms` elapses (quitApp's teardown is deferred, so
 // "did the owner stop?" can't be read synchronously right after it resolves).
-async function waitFor(pred: () => boolean, ms: number): Promise<boolean> {
+async function waitFor(
+  pred: () => boolean | Promise<boolean>,
+  ms: number,
+  every = 50,
+): Promise<boolean> {
   const deadline = Date.now() + ms;
   while (Date.now() < deadline) {
-    if (pred()) return true;
-    await new Promise((r) => setTimeout(r, 50));
+    if (await pred()) return true;
+    await new Promise((r) => setTimeout(r, every));
   }
   return pred();
 }
 
 // Remove-while-running guard (#401): is the app that declares this package
-// currently running? Covers window/tray-kept apps (linux's resident kernel is
+// currently running in this process? Covers window/tray-kept apps (linux's resident kernel is
 // tray-kept) via the process roster, and window-less background services via
 // the service roster (linux registers its service under its app id).
 export function runningOwner(pkgId: string): string | null {
@@ -57,10 +62,57 @@ export function runningOwner(pkgId: string): string | null {
   return owner;
 }
 
+/** How long an app in a process of its own has to answer that it quits. It
+ *  may be asking the user to save. */
+const QUIT_ANSWER_MS = 60_000;
+
+/** Which of `pkgIds` have an app that runs in a process of its own (Linux).
+ *  Which of its packages it has open is not known here: any may be. */
+export async function runningElsewhere(pkgIds: readonly string[]): Promise<ReadonlySet<string>> {
+  const host = remoteAppsHost();
+  if (!host) return new Set();
+  const owned = pkgIds.flatMap((pkgId) => {
+    const owner = ownerOfPackage(pkgId);
+    return owner && host.place(owner) === "elsewhere" ? [{ pkgId, owner }] : [];
+  });
+  if (!owned.length) return new Set();
+  const running = await host.running([...new Set(owned.map(({ owner }) => owner))]);
+  return new Set(owned.filter(({ owner }) => running.has(owner)).map(({ pkgId }) => pkgId));
+}
+
+/** Asks the app in another process to quit, as its own Quit does; false when
+ *  it still runs: the user cancelled, or it does not answer. */
+async function stopElsewhere(pkgId: string, owner: string, answerWithin: number): Promise<boolean> {
+  const host = remoteAppsHost();
+  if (!host || !(await runningElsewhere([pkgId])).has(pkgId)) return true;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const answered = await Promise.race([
+    // In front, for what it may have to ask.
+    host.call(owner, { operation: "quit", args: [] }, true).then(
+      () => true,
+      (error: unknown) => {
+        if (error instanceof RemoteAppGone) return true;
+        throw error;
+      },
+    ),
+    new Promise<boolean>((resolve) => {
+      timer = setTimeout(() => {
+        resolve(false);
+      }, answerWithin);
+    }),
+  ]).finally(() => {
+    clearTimeout(timer);
+  });
+  return answered && waitFor(async () => !(await runningElsewhere([pkgId])).has(pkgId), 3000, 250);
+}
+
 /** What uses the package now; null when nothing does. */
-export function packageUse(pkgId: string): PackageUse | null {
-  const owner = runningOwner(pkgId);
-  return owner && { owner, title: ownerLabel(pkgId), runs: serviceRuns(owner, pkgId) };
+export async function packageUse(pkgId: string): Promise<PackageUse | null> {
+  const owner = ownerOfPackage(pkgId);
+  if (!owner) return null;
+  const title = ownerLabel(pkgId);
+  if ((await runningElsewhere([pkgId])).has(pkgId)) return { owner, title, runs: [] };
+  return runningOwner(pkgId) ? { owner, title, runs: serviceRuns(owner, pkgId) } : null;
 }
 
 /** Whether the user, told of `told`, knows all that `use` would shut down (two
@@ -80,7 +132,12 @@ function covers(told: PackageUse | null, use: PackageUse): boolean {
  *  nothing uses it anymore. False means it goes on running (its quit was vetoed
  *  by a close prompt, or the teardown timer hasn't fired), so removal must
  *  abort. */
-async function stopRunningOwner(pkgId: string): Promise<boolean> {
+export async function stopRunningOwner(
+  pkgId: string,
+  answerWithin = QUIT_ANSWER_MS,
+): Promise<boolean> {
+  const declared = ownerOfPackage(pkgId);
+  if (declared && !(await stopElsewhere(pkgId, declared, answerWithin))) return false;
   const owner = runningOwner(pkgId);
   if (!owner) return true;
   const stopping = stopServiceRuns(owner, pkgId);
@@ -156,13 +213,13 @@ export async function removeTold(
     ...(pkg.kind === "remote-image" ? { note: pkg.removalNote } : {}),
     use,
   });
-  const use = packageUse(pkg.pkgId);
+  const use = await packageUse(pkg.pkgId);
   if (!told) return ask(use);
   if (use) {
     if (!covers(told.use, use)) return ask(use);
     if (!(await stopRunningOwner(pkg.pkgId))) return false;
     // (It took a while: something else may have started.)
-    const now = packageUse(pkg.pkgId);
+    const now = await packageUse(pkg.pkgId);
     if (now) return ask(now);
   }
   await performUninstall(pkg, rec);

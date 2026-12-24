@@ -9,6 +9,8 @@ export interface XdgFolders {
   readonly config: string;
   /** `$XDG_CONFIG_DIRS`, most important first. */
   readonly configDirs: readonly string[];
+  /** `$XDG_CACHE_HOME` (`~/.cache`). */
+  readonly cache: string;
   /** `$XDG_DATA_HOME` (`~/.local/share`). */
   readonly data: string;
   /** `$XDG_DATA_DIRS`, most important first. */
@@ -67,6 +69,7 @@ export function xdgFolders(environment: Environment, home: string): XdgFolders {
     home,
     config,
     configDirs: configDirs.length ? configDirs : ["/etc/xdg"],
+    cache: absolute(environment["XDG_CACHE_HOME"]) ?? join(home, ".cache"),
     data: absolute(environment["XDG_DATA_HOME"]) ?? join(home, ".local/share"),
     dataDirs: dataDirs.length ? dataDirs : ["/usr/local/share", "/usr/share"],
     runtime: absolute(environment["XDG_RUNTIME_DIR"]),

@@ -20,6 +20,22 @@ test("tile patches preserve unchanged pixels and update edge tiles", () => {
   expect(encodeTiles(after, after)?.length).toBe(0);
 });
 
+test("where the changed parts are known, only the tiles they touch are compared", () => {
+  const before = frame(256, 128);
+  const after = frame(256, 128);
+  after.data[0] = 1;
+  after.data[128 * 4] = 2;
+  const part = (x: number) => ({ x, y: 0, width: 1, height: 1 });
+  const seen = (...parts: ReturnType<typeof part>[]) => {
+    const patch = encodeTiles(before, after, parts);
+    return patch?.length ? applyTiles(before, patch) : null;
+  };
+  const second = seen(part(128));
+  expect([second?.data[0], second?.data[128 * 4]]).toEqual([0, 2]);
+  expect(seen(part(0), part(128))?.data).toEqual(after.data);
+  expect(seen()).toBeNull();
+});
+
 test("tile decoder rejects truncation, duplicates, and trailing bytes", () => {
   const before = frame(256, 128);
   const after = frame(256, 128);

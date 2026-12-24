@@ -93,10 +93,11 @@ async function textSource(type: string, path: string, most: number): Promise<Thu
 /** A movie's bytes: a host that has them without reading the file gives them
  *  whatever their size. */
 async function movieSource(path: string): Promise<ThumbnailSource | null> {
+  if (!thumbnailEngine().movies) return null;
   const source = await openReadSource(path);
   if (source instanceof Blob) return { kind: "video", bytes: source };
   await source.close();
-  if (source.size > MAX_READ_MOVIE_BYTES) return null;
+  if (source.size > MAX_READ_MOVIE_BYTES && !source.blobReadsLater) return null;
   return { kind: "video", bytes: await readBlob(path) };
 }
 

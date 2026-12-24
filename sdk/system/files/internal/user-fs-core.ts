@@ -3,6 +3,7 @@ import {
   addParticipants,
   beginSession,
   captureLive,
+  clearVersions,
   endSession,
   labelVersion,
   pruneRecord,
@@ -10,7 +11,8 @@ import {
   resolveWriteSession,
   sweepSessions,
 } from "./version-ledger.ts";
-import type { WriteCtx, SessionInfo } from "./file-records.ts";
+import type { HistoryFile, WriteCtx, SessionInfo } from "./file-records.ts";
+import { usageOf } from "./history-usage.ts";
 import type { SessionRow } from "./versions-policy.ts";
 import { YoreError } from "../../../std/errors.ts";
 import { contentChanged } from "./versions-policy.ts";
@@ -488,6 +490,28 @@ export function createUserFs({
         const version = await tx.getVersion(vid);
         if (version?.recordId === id) await tx.deleteVersion(vid);
       });
+    },
+
+    clearVersionsById(id) {
+      return storage.write((tx) => clearVersions(tx.ledger, id));
+    },
+
+    async clearAllVersions() {
+      const { records } = usageOf(await storage.read((tx) => tx.versionSizes()));
+      const ids = records.map(({ recordId }) => recordId);
+      // One at a time: a save made meanwhile waits for one file's only.
+      for (const id of ids) await backend.clearVersionsById(id);
+      return ids;
+    },
+
+    async historyUsage() {
+      const { bytes, namedBytes, records } = usageOf(await storage.read((tx) => tx.versionSizes()));
+      const files: HistoryFile[] = [];
+      for (const { recordId, ...kept } of records) {
+        const path = await backend.pathFor(recordId);
+        if (path !== null) files.push({ id: recordId, path, state: "here", ...kept });
+      }
+      return { bytes, namedBytes, limit: null, files };
     },
 
     async restoreVersionById(id, vid, ctx) {

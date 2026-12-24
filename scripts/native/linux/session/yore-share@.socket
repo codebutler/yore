@@ -1,0 +1,17 @@
+# The folders user %i shares, for the computers on the network (SMB). Settings >
+# YoreNet > File Sharing enables it, with an administrator's leave.
+[Unit]
+Description=Shared folders of user %i for the network
+Documentation=https://yore.computer/
+# What a user shares is there while the user is.
+PartOf=user@%i.service
+After=user@%i.service
+
+[Socket]
+ListenStream=445
+FileDescriptorName=network
+# The machines' part listens beside it, on their own network.
+ReusePort=yes
+
+[Install]
+WantedBy=user@%i.service

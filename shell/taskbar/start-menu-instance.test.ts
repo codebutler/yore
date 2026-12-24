@@ -28,6 +28,7 @@ function fixture(overrides: Partial<StartMenuDependencies> = {}) {
     openEntry: () => {},
     lockScreen: () => {},
     showLogOffDialog: () => {},
+    canShutDown: () => false,
     openRunDialog: () => {},
     onMetaTap: () => () => {},
     onOpened: () => {},

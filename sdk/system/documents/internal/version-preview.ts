@@ -1,6 +1,7 @@
 // One version's preview — an image, a line diff against the current content,
 // or a note — shared by the History panel (./document-history.ts) and the
 // Version History dialog (shell/file-manager/version-history.ts).
+import { blobToDataUrl } from "../../../platform/blob.ts";
 import { readById, readVersionById } from "../../files.ts";
 import { collapseContext, diffLines } from "../../../std/diff.ts";
 import { Box } from "../../../gui/internal/widgets/box.ts";
@@ -36,9 +37,12 @@ export function documentVersionPair(
   }
 }
 
-function isImageBody(snapshot: { type?: string; body?: string } | null | undefined) {
-  if (snapshot?.type === "image") return true;
-  return typeof snapshot?.body === "string" && snapshot.body.startsWith("data:image/");
+/** The picture a version is, as a data URL: a painting has one for its body,
+ *  and a picture file its bytes. */
+async function pictureOf(snapshot: { type?: string; body?: unknown; blob?: unknown }) {
+  const { type, body, blob } = snapshot;
+  if (typeof body === "string" && (type === "image" || body.startsWith("data:image/"))) return body;
+  return blob instanceof Blob && blob.type.startsWith("image/") ? blobToDataUrl(blob) : null;
 }
 
 // A dim 13px note line — reproduces `.yore-vh-note` (fg(.6), 2px 0 4px pad).
@@ -102,7 +106,8 @@ export async function fillVersionPreview(panel: Box, entryId: string, vid: numbe
     panel.child(new Text().text("This version is gone."));
     return;
   }
-  if (isImageBody(snapshot)) {
+  const picture = await pictureOf(snapshot);
+  if (picture !== null) {
     const img = new Image()
       .lazy()
       .pixelated()
@@ -118,7 +123,7 @@ export async function fillVersionPreview(panel: Box, entryId: string, vid: numbe
     // set `display: block` to collapse the panel to the image's own height.
     img.block();
     img.alt("Version preview");
-    img.source(snapshot.body as string);
+    img.source(picture);
     panel.child(img);
     return;
   }

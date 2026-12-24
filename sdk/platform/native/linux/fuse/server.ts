@@ -3,6 +3,19 @@
 // a read, and each is answered by one write. What it holds is a `FuseVolume`:
 // folders and files read a stretch at a time, and new files written whole.
 import { YoreError } from "../../../../std/errors.ts";
+import {
+  answerBytes,
+  cString,
+  EMPTY,
+  errnoOf,
+  IN_HEADER,
+  isName,
+  MOST_WRITTEN,
+  O_ACCMODE,
+  OP,
+  ROOT,
+  type FuseServer,
+} from "./wire.ts";
 
 export interface FuseEntry {
   readonly folder: boolean;
@@ -25,65 +38,6 @@ export interface FuseVolume {
   readonly longest: number;
 }
 
-const ERRNO: Readonly<Record<string, number>> = {
-  EPERM: 1,
-  ENOENT: 2,
-  EIO: 5,
-  EACCES: 13,
-  EEXIST: 17,
-  ENOTDIR: 20,
-  EISDIR: 21,
-  EINVAL: 22,
-  EFBIG: 27,
-  ETOOBIG: 27,
-  EROFS: 30,
-  ENAMETOOLONG: 36,
-  ENOSYS: 38,
-  ENOTSUP: 95,
-  ENETUNREACH: 101,
-  ETIMEDOUT: 110,
-  EHOSTUNREACH: 113,
-  EOFFLINE: 113,
-};
-
-const OP = {
-  LOOKUP: 1,
-  FORGET: 2,
-  GETATTR: 3,
-  SETATTR: 4,
-  SYMLINK: 6,
-  MKNOD: 8,
-  MKDIR: 9,
-  UNLINK: 10,
-  RMDIR: 11,
-  RENAME: 12,
-  LINK: 13,
-  OPEN: 14,
-  READ: 15,
-  WRITE: 16,
-  STATFS: 17,
-  RELEASE: 18,
-  FSYNC: 20,
-  FLUSH: 25,
-  INIT: 26,
-  OPENDIR: 27,
-  READDIR: 28,
-  RELEASEDIR: 29,
-  FSYNCDIR: 30,
-  ACCESS: 34,
-  CREATE: 35,
-  INTERRUPT: 36,
-  DESTROY: 38,
-  BATCH_FORGET: 42,
-  RENAME2: 45,
-} as const;
-
-const IN_HEADER = 40;
-const OUT_HEADER = 16;
-const ROOT = 1n;
-/** The most one write carries; a request buffer holds that and its head. */
-const MOST_WRITTEN = 128 * 1024;
-export const REQUEST_BYTES = MOST_WRITTEN + 4096;
 /** How long the kernel may trust an answer, in seconds. */
 const TRUST = 1n;
 
@@ -107,35 +61,12 @@ interface Handle {
 }
 
 const utf8 = new TextEncoder();
-const text = new TextDecoder("utf-8", { fatal: true });
 
 /** How long a hidden new file waits to be given its real name. */
 const NAMED_WITHIN_MS = 10_000;
 /** Whether it is one a program saves to first, to give its name when it is
  *  whole (`.goutputstream-…`, `.yore-write-…`, rsync's). */
 const isPassing = (path: string): boolean => path.slice(path.lastIndexOf("/") + 1).startsWith(".");
-
-/** A name the kernel takes for an entry of a folder. */
-const isName = (name: string): boolean =>
-  name !== "" &&
-  name !== "." &&
-  name !== ".." &&
-  !name.includes("/") &&
-  !name.includes("\0") &&
-  utf8.encode(name).length <= 255;
-
-function cString(bytes: Uint8Array): string {
-  const end = bytes.indexOf(0);
-  return text.decode(end < 0 ? bytes : bytes.subarray(0, end));
-}
-
-export interface FuseServer {
-  /** Answers one request as it was read; resolves once it is answered. */
-  serve(request: Uint8Array): Promise<void>;
-  /** Saves what was closed and is not saved yet; what is not done after
-   *  `within` ms, or fails, goes to `unsent`. */
-  finish(within: number): Promise<void>;
-}
 
 export function createFuseServer(
   volume: FuseVolume,
@@ -343,9 +274,6 @@ export function createFuseServer(
     } else if (length < draft.length) draft.bytes.fill(0, length, draft.length);
     draft.length = length;
   }
-
-  const EMPTY = new Uint8Array(0);
-  const O_ACCMODE = 3;
 
   /** The answer to a request, or null for one that has none. */
   async function answer(
@@ -564,15 +492,9 @@ export function createFuseServer(
     }
   }
 
-  function reply(unique: bigint, error: number, body: Uint8Array): void {
-    const out = new Uint8Array(OUT_HEADER + body.length);
-    const view = new DataView(out.buffer);
-    view.setUint32(0, out.length, true);
-    view.setInt32(4, -error, true);
-    view.setBigUint64(8, unique, true);
-    out.set(body, OUT_HEADER);
-    options.reply(out);
-  }
+  const reply = (unique: bigint, error: number, body: Uint8Array) => {
+    options.reply(answerBytes(unique, error, body));
+  };
 
   return {
     async finish(within) {
@@ -601,10 +523,7 @@ export function createFuseServer(
           new DataView(body.buffer, body.byteOffset, body.byteLength),
         );
       } catch (error) {
-        const code = (error as { code?: unknown } | null)?.code;
-        const errno = typeof code === "string" ? ERRNO[code] : undefined;
-        if (errno === undefined) console.warn("[fuse]", error);
-        reply(unique, errno ?? 5, EMPTY);
+        reply(unique, errnoOf(error), EMPTY);
         return;
       }
       if (out) reply(unique, 0, out);

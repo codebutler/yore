@@ -12,7 +12,9 @@ import { Style } from "../sdk/gui/internal/style.ts";
 // The suggestion UI is loaded lazily on first open so arming the global F2
 // handler does not construct or evaluate the popup engine.
 
-import { pushHandler, isTextInput } from "../sdk/system/keyboard.ts";
+import { pushHandler } from "../sdk/system/keyboard.ts";
+import { onRunKey } from "./run-key.ts";
+import { matchPrograms, type FoundProgram } from "./run-match.ts";
 import type * as ToolkitModule from "../sdk/gui/toolkit.ts";
 import type { Listbox, Window } from "../sdk/gui/toolkit.ts";
 import type {
@@ -133,33 +135,21 @@ function closePopup() {
 // static at runtime. kind:'app' matches what launchApp toggles cleanly
 // (excludes wallpapers/savers/games-as-takeovers).
 function appCandidates() {
-  const out: { id: string; label: string; icon: GlyphIcon | null }[] = [];
+  const out: (FoundProgram & { icon: GlyphIcon | null })[] = [];
   for (const [id, entry] of Object.entries(APPS)) {
     if (entry.kind !== "app") continue;
     out.push({
       id,
       label: entry.label || id,
       icon: entry.icon ? glyphFromName(entry.icon) : null,
+      ...(entry.keywords ? { keywords: entry.keywords } : {}),
     });
   }
   return out;
 }
 
 function matchApps(q: string) {
-  const needle = q.toLowerCase();
-  if (!needle) return [];
-  const all = appCandidates();
-  const prefix = [];
-  const substr = [];
-  for (const a of all) {
-    const id = a.id.toLowerCase();
-    const label = a.label.toLowerCase();
-    if (id.startsWith(needle) || label.startsWith(needle)) prefix.push(a);
-    else if (id.includes(needle) || label.includes(needle)) substr.push(a);
-  }
-  prefix.sort((a, b) => a.label.localeCompare(b.label));
-  substr.sort((a, b) => a.label.localeCompare(b.label));
-  return [...prefix, ...substr].slice(0, MAX_SUGGESTIONS);
+  return matchPrograms(q, appCandidates()).slice(0, MAX_SUGGESTIONS);
 }
 
 async function matchPath(q: string) {
@@ -256,8 +246,18 @@ async function activate(state: RunState) {
   else state.showError(`Can’t find “${value}”.`);
 }
 
-export async function openRunDialog(initialValue = "") {
+let opening: Promise<void> | null = null;
+
+/** Opens Run, or comes back to it. Asked again while it opens, it is the same one. */
+export function openRunDialog(initialValue = ""): Promise<void> {
+  return (opening ??= openRun(initialValue).finally(() => {
+    opening = null;
+  }));
+}
+
+async function openRun(initialValue: string): Promise<void> {
   if (activeWin) {
+    activeWin.activate();
     activeInput?.focus();
     activeInput?.selectAll();
     return;
@@ -606,19 +606,7 @@ export async function openRunDialog(initialValue = "") {
 }
 
 export function initRunDialog() {
-  // The GLOBAL tier: a desktop shortcut yields to the focused widget, so a
-  // control that gives F2 a meaning of its own (PropertyGrid's "edit value")
-  // keeps it; F2 anywhere else still opens Run. Alt+F2 is everywhere, as on
-  // other Linux desktops: no field or program has a use for it.
-  return pushHandler(
-    "run-dialog-launcher",
-    (e) => {
-      if (e.key !== "F2") return false;
-      if (e.meta || e.ctrl || e.shift) return false;
-      if (!e.alt && isTextInput(e)) return false;
-      ownRunOperation(() => openRunDialog());
-      return true;
-    },
-    { tier: "global" },
-  );
+  return onRunKey(() => {
+    ownRunOperation(() => openRunDialog());
+  });
 }

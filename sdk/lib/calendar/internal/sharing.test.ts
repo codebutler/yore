@@ -7,9 +7,10 @@ import {
   bindFileSystem,
   type FileSystemHost,
 } from "../../../system/files/internal/files-binding.ts";
+import { bindShareKeeping } from "../../../system/sync/internal/keeping.ts";
 import { FOLDER_TAKEN } from "../../../system/sync/internal/placing.ts";
 import { setSyncWorkerTransport } from "../../../system/sync/internal/transport.ts";
-import { joinCalendarLink } from "./sharing.ts";
+import { joinCalendarLink, joinedText } from "./sharing.ts";
 
 test("a calendar that would lie in a shared folder says to stop sharing that first", async () => {
   let error = new YoreError("taken", FOLDER_TAKEN);
@@ -36,4 +37,15 @@ test("a calendar that would lie in a shared folder says to stop sharing that fir
   } finally {
     for (const release of releases) release();
   }
+});
+
+test("an added calendar says so when nothing keeps it in step", () => {
+  const release = bindShareKeeping({ keeps: false });
+  expect(joinedText("added")).toBe(
+    "Calendar added. Changes made by others do not arrive on this computer yet.",
+  );
+  release();
+  const kept = bindShareKeeping({ keeps: true });
+  expect(joinedText("added")).toBe("Calendar added.");
+  kept();
 });

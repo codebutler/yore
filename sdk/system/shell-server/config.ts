@@ -2,36 +2,19 @@
 // sensitive than net-web's default-on site serving. Persisted in
 // localStorage for a sync read (Task Manager / bootstrap).
 
-import { property as busProperty } from "../bus.ts";
-import { readLocalStorage, writeLocalStorage } from "../../platform/storage.ts";
+import { servingSwitch } from "../sharing/internal/serving-switch.ts";
 import { access } from "./internal/access.ts";
 import { shellServerWorkerTransport } from "./internal/transport.ts";
 
-const SERVING_KEY = "yore.shellServer.serving";
 export const TOPIC_SERVING_ENABLED = "yore.shellServer.enabled";
 
-function readServing() {
-  try {
-    return readLocalStorage(SERVING_KEY) === "1";
-  } catch {
-    return false;
-  }
-}
-
-export const servingEnabledProp = busProperty(TOPIC_SERVING_ENABLED, readServing());
+const serving = servingSwitch("yore.shellServer.serving", TOPIC_SERVING_ENABLED, () => false);
+export const servingEnabledProp = serving.state;
+export const setServingEnabled = serving.set;
+export const followServing = serving.follow;
 
 export function getServingEnabledSync() {
   return servingEnabledProp.get();
-}
-
-export function setServingEnabled(on: boolean) {
-  try {
-    writeLocalStorage(SERVING_KEY, on ? "1" : "0");
-  } catch {
-    /* private mode */
-  }
-  servingEnabledProp.set(on);
-  return on;
 }
 
 /** Default winsize for headless / telnet sessions before NAWS arrives. */

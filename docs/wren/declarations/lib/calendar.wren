@@ -170,7 +170,8 @@ class CalendarBook {
   publishState(id as String) as PublishState
 
   // Publishes calendar `id` to Neighbors, turning on File Sharing and sharing
-  // /Shared when needed, and returns "" or why it could not be.
+  // `publishState(id).publicFolder` when needed, and returns "" or why it
+  // could not be.
   publish(id as String, busyOnly as Bool, notes as Bool) as String
 
   // Stops publishing calendar `id` (its published file moves to the Trash).
@@ -185,8 +186,8 @@ class CalendarBook {
   // What a calendar share link (`calendar:join?…`) offers.
   offerLink(url as String) as CalendarOffer
 
-  // Joins the calendar a share link names, returning "added", "already-here"
-  // or "already-elsewhere".
+  // Joins the calendar a share link names, and returns what to tell the user
+  // of it ("" when it simply shows).
   joinLink(url as String) as String
 
   // What subscribing to the calendar file `path` (a `.ics` under /Neighbors)
@@ -516,6 +517,10 @@ class PublishState {
 
   // How many folders are shared.
   sharedFolders as Num
+
+  // The folder publishing shares when none is, as neighbors see it
+  // (`/Shared`, `/Public` on Linux).
+  publicFolder as String
 
   // Whether the calendar is shared with other desktops (publishing shows
   // their events too).

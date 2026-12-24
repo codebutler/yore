@@ -6,6 +6,7 @@
 // Who draws a window's frame is the protocol's state alone: a program that
 // says it draws its own (Yore's apps do, and GTK's) gets none from here, and
 // every other one gets Yore's.
+import type { ScreenHolder } from "../../../sdk/platform/screen-holders.ts";
 import { screenOf, screens } from "../../../sdk/platform/screens.ts";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import {
@@ -46,10 +47,11 @@ import type {
   ClientDecoration,
   WindowInputMargins,
 } from "../../../sdk/platform/renderer/window-frame-contract.ts";
-import type { WindowGroupPlace } from "../../../sdk/platform/window-group.ts";
+import type { CoveredSide, WindowGroupPlace } from "../../../sdk/platform/window-group.ts";
 import type { ClientSurfaces } from "../../../sdk/platform/native/linux/wayland/surfaces.ts";
 import { Z_LAYERS } from "../../../sdk/platform/z-bands.ts";
 import type { WindowResizeEdge } from "../../../sdk/platform/renderer/window-resize.ts";
+import { fitWindowToWorkArea } from "../../../sdk/system/windows/internal/window-placement.ts";
 import { FramePace } from "./pace.ts";
 import type { OpenWindow } from "./session-end.ts";
 import { resizeMeter, type ResizeMeter } from "./resize-meter.ts";
@@ -59,6 +61,18 @@ import { arrangeLayers, LAYER_Z, sizeOf, type Edge } from "./layers.ts";
  *  told it is the one, and how long the program's answer must before its
  *  window takes it. */
 const RESIZE_SETTLE_MS = 120;
+/** How long a program has to give what a closed window had to another. */
+const LEFT_OVER_MS = 1000;
+/** A window asked to close that is used, and still there after this long, was
+ *  kept ("Save?", Cancel). */
+const KEPT_MS = 2000;
+/** How long after the user closed a program's window its next one is still what
+ *  they wait for. */
+const NEXT_WINDOW_MS = 5000;
+
+type PointerButton = Parameters<WaylandServer["button"]>[0];
+/** A mouse may have more, which no program is told of. */
+const isButton = (button: number): button is PointerButton => button >= 0 && button <= 4;
 
 /** A key as its event tells it. */
 export interface KeyStroke {
@@ -68,6 +82,9 @@ export interface KeyStroke {
   readonly repeat: boolean;
   /** When, on the clock of every event. */
   readonly time: number;
+  /** What it types on the keyboard of a visitor, which may be another than the
+   *  one here; "" for a key that types nothing, and for one here. */
+  readonly sign?: string;
 }
 
 /** `YORE_RESIZE_DEBUG=1`: how each resize went, in the desktop's log. */
@@ -82,6 +99,7 @@ const ASKED_OF_A_WINDOW: ReadonlySet<WaylandServerEvent["type"]> = new Set([
   "maximize",
   "fullscreen",
   "minimize",
+  "zoned",
 ]);
 
 const NOT_OF_A_SHEET: ReadonlySet<WaylandServerEvent["type"]> = new Set([
@@ -90,6 +108,7 @@ const NOT_OF_A_SHEET: ReadonlySet<WaylandServerEvent["type"]> = new Set([
   "minimize",
   "move",
   "window-menu",
+  "zoned",
 ]);
 
 /** How tall the titlebar a Yore app draws is: the desktop's own. */
@@ -100,6 +119,10 @@ export interface ClientIdentity {
   readonly app: string;
   /** What the app is called, for a window that says no title. */
   readonly label: string;
+  /** What its windows are called, whatever they say themselves. */
+  readonly title?: string;
+  /** A glyph of its own, for a program that is not one of the installed. */
+  readonly icon?: string;
   /** No program here goes by what the window says it is. */
   readonly unknown?: true;
 }
@@ -112,8 +135,9 @@ export interface LinuxClientsOptions {
   display(): WaylandSize;
   /** The screen the taskbar is on. */
   screen(): WaylandRect;
-  /** What the taskbar, and what `reserve` keeps, leave of it. */
-  free(): WaylandRect;
+  /** What the taskbar, and what `reserve` keeps, leave of it, or of the
+   *  screen that `at` is on. */
+  free(at?: WaylandRect): WaylandRect;
   /** Whether the user is on the bare desktop: no window is active, and
    *  nothing is typed into. */
   bare(): boolean;
@@ -158,7 +182,16 @@ interface Toplevel extends WaylandReframeRecord<WaylandWindow> {
   appId: string;
   /** The desktop's id for the app it is of, once it has a window. */
   app?: string;
+  /** The window it said it belongs to; 0: to none. `ownerOf` is the one that
+   *  is there. */
   parent: number;
+  /** The window it was made to belong to. */
+  owner?: WaylandWindow | null;
+  /** It was asked to close: until when (`performance.now()`) its going is the
+   *  answer to that. */
+  closing?: number;
+  /** When it last came to the front (`performance.now()`). */
+  fronted?: number;
   /** Its parent waits for it. */
   modal: boolean;
   /** The window it is a sheet on; 0: it is a window of its own. */
@@ -194,6 +227,10 @@ interface Toplevel extends WaylandReframeRecord<WaylandWindow> {
   body?: WaylandSize | undefined;
   /** Its window is being resized, and follows what the program draws. */
   pace?: FramePace | undefined;
+  /** Where the desktop put this dialog, until the user moves or resizes it. */
+  put?: { left: number; top: number } | undefined;
+  /** Its program places it, and was told that it is here. */
+  zoned?: { x: number; y: number } | undefined;
   meter?: ResizeMeter | undefined;
   metering?: ReturnType<typeof setTimeout>;
   /** How much larger its window is than its picture, at rest. */
@@ -256,6 +293,8 @@ export function desktopChord(sample: Pick<WaylandKeySample, "modifiers" | "key">
   return meta || (ctrl && alt) || (alt && sample.key === "F2");
 }
 
+/** How much of a window its program places stays to be seen. */
+const ZONE_SEEN = 24;
 /** The parent of what a program shows at the pointer while it drags. */
 const DRAGGED = -1;
 const DRAG_OFFSET = 12;
@@ -275,6 +314,12 @@ export function pathsOf(list: string): string[] {
 /** How long a program brought forward may take to open its window. */
 const RAISE_MS = 10_000;
 
+/** A window its program named one of a group. */
+interface Grouped {
+  readonly place: WindowGroupPlace;
+  readonly covered: (side: CoveredSide) => void;
+}
+
 interface Place {
   readonly x: number;
   readonly y: number;
@@ -291,6 +336,11 @@ export interface LinuxClients {
   /** Runs `route`, which hands a release at a place to the desktop: what is
    *  dragged is let go there when no program is under it. */
   release(at: { readonly x: number; readonly y: number }, route: () => void): void;
+  /** What is dragged goes nowhere. */
+  letGo(): void;
+  /** Writes text no key makes where the program that has the keyboard takes
+   *  it; one that has not said that it has a text field gets none. */
+  write(text: string): void;
   /** The pointer is at a place, and what is dragged goes with it; a mouse
    *  went `by`, though a program may hold the pointer still. */
   moved(at: Place, by?: Place): void;
@@ -323,12 +373,18 @@ export interface LinuxClients {
    *  desktop's own picture, or over everything. */
   showAs(pid: number, layer: OwnLayer): () => void;
   /** The window of process `pid` titled `title` belongs to a group of that
-   *  program's; it may be still to come. */
-  group(pid: number, title: string, place: WindowGroupPlace): void;
+   *  program's; it may be still to come. `covered` hears which of its edges
+   *  another window draws. */
+  group(
+    pid: number,
+    title: string,
+    place: WindowGroupPlace,
+    covered: (side: CoveredSide) => void,
+  ): void;
   /** The display, or the room on it, changed. */
   displayChanged(): void;
-  /** Whether a window that shows asks for the screen to stay on. */
-  keepsAwake(): boolean;
+  /** The program of a window that shows and asks for the screen to stay on. */
+  keepsAwake(): ScreenHolder | null;
   /** Brings process `pid`'s last window forward, and one it opens soon. */
   raise(pid: number): void;
   dispose(): void;
@@ -341,7 +397,7 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
   const askers = new Map<string, number>();
   /** The windows that belong together, by process and title: one that was
    *  put away and comes back is told of once. */
-  const groups = new Map<number, Map<string, WindowGroupPlace>>();
+  const groups = new Map<number, Map<string, Grouped>>();
   const popups = new Map<number, Popup>();
   const layers = new Map<number, Layer>();
   /** Yore's own programs that show no window, by process. */
@@ -356,6 +412,15 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
   let disposed = false;
   let grab: Grab | null = null;
   let lastInput = 0;
+  /** Whose window the last key or press was for; 0: no program's. */
+  let inputOf: number | string = 0;
+  /** The program whose active window went as the user would have it, for as
+   *  long as they press nothing more: its next window is what they wait for. */
+  let awaited: {
+    readonly of: number | string;
+    readonly input: number;
+    readonly until: number;
+  } | null = null;
   /** The program that may bring its next window forward. */
   let granted: { readonly pid: number; readonly until: number } | null = null;
   let pressed = 0;
@@ -375,6 +440,11 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
    *  to, unless they took the pointer back since (0). What a program does
    *  never changes it, or one could keep the pointer from them. */
   let mayHold = 0;
+  /** Whose surface has the keyboard. */
+  let keyboardOf: number | null = null;
+  /** The held keys whose sign was written, and to whom: nobody was told of the
+   *  key. */
+  const signs = new Map<number, number | null>();
   /** The user's own press or key is being handled. */
   let byUser = false;
   let cursor: WaylandCursor = { name: "default" };
@@ -406,15 +476,22 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     readonly pointerId: number;
   } | null = null;
 
-  /** The press on a program's window that is not over: where, by which
-   *  pointer, and its button. */
+  /** The last press on a program's window while a button is down: where, and by
+   *  which pointer. */
   let held: {
     readonly id: number;
     readonly pointerId: number;
     readonly x: number;
     readonly y: number;
-    readonly button: number;
   } | null = null;
+  /** The buttons programs were told are down, and not yet that they are up. */
+  const down = new Set<PointerButton>();
+  /** Tells that all of them are up, but for the one `kept`. */
+  function letGo(kept?: PointerButton): void {
+    for (const button of down) if (button !== kept) server.button(button, true);
+    down.clear();
+    held = null;
+  }
 
   // --- input -----------------------------------------------------------------
   function follow(sample: WaylandPointerSample): boolean {
@@ -475,6 +552,31 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     }
   }
 
+  /** The program a window is of. All X11 windows are one process's: there it
+   *  is the app they say. */
+  const programOf = (top: Toplevel): number | string =>
+    top.pid !== 0 && top.pid === server.x11Speaker() ? (top.app ?? top.appId) : top.pid;
+
+  /** The active window goes. Its program's next one is waited for where that is
+   *  the user's doing (they closed it, or pressed in it last), and where they
+   *  did nothing since it came, as with a picture shown while a program
+   *  starts. */
+  function awaitNext(top: Toplevel) {
+    const of = programOf(top);
+    if (!of) return;
+    const now = performance.now();
+    if (now < (top.closing ?? 0) || inputOf === of || lastInput < (top.fronted ?? 0))
+      awaited = { of, input: lastInput, until: now + NEXT_WINDOW_MS };
+  }
+
+  /** Whether this new window is the one the user waits for. */
+  function isAwaited(top: Toplevel): boolean {
+    if (awaited?.of !== programOf(top)) return false;
+    const { input, until } = awaited;
+    awaited = null;
+    return input === lastInput && performance.now() < until;
+  }
+
   /** The window surface `id` is of; 0 for one outside any window. */
   function windowOf(id: number): number {
     const popup = popups.get(id);
@@ -522,20 +624,24 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
           pointerId: sample.pointerId,
           x: sample.clientX,
           y: sample.clientY,
-          button,
         };
         capturing = { view, pointerId: sample.pointerId };
         turnedTo(windowOf(id));
         focus?.();
         view.capturePointer(sample.pointerId);
+        if (isButton(button)) {
+          down.add(button);
+          server.button(button, false);
+        }
       } else if (sample.phase === "up" || sample.phase === "cancel") {
-        view.releasePointer(sample.pointerId);
-        // It heard so when the press became a move of its window.
-        if (!held) return;
+        // One it heard of already, when the press became a move of its window, is
+        // not among them.
+        if (sample.phase === "cancel") letGo();
+        else if (isButton(button) && down.delete(button)) server.button(button, true);
+        if (down.size) return;
         held = null;
-      } else return;
-      if (button >= 0 && button <= 4)
-        server.button(button as 0 | 1 | 2 | 3 | 4, sample.phase !== "down");
+        view.releasePointer(sample.pointerId);
+      }
     });
     view.onWheel?.((dx, dy, x, y) => {
       if (disposed) return;
@@ -654,6 +760,8 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
   /** Starts following what the program draws. */
   function pace(top: Toplevel, win: WaylandWindow, chrome = chromeOf(top, win)): FramePace {
     const picture = { width: top._bufW ?? 1, height: top._bufH ?? 1 };
+    // From here on it is where the user puts it.
+    top.put = undefined;
     top.pace?.dispose();
     clearTimeout(top.settle);
     const made = new FramePace(
@@ -718,8 +826,9 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
   /** Puts the windows that are here in the groups their programs named. */
   function joinGroups() {
     for (const top of toplevels.values()) {
-      const place = groups.get(top.pid)?.get(top.title.trim());
-      if (!top.win || top.grouped || !place) continue;
+      const named = groups.get(top.pid)?.get(top.title.trim());
+      if (!top.win || top.grouped || !named) continue;
+      const { place, covered } = named;
       top.grouped = true;
       const { app } = options.identify(top.appId, top.pid);
       // A group is one process's: no other program joins it by its name.
@@ -730,15 +839,77 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
       );
       top.group = taken ? `${own}/${String(top.pid)}` : own;
       host.setTaskButtonHidden(top.win, !place.lead);
-      host.joinGroup(top.win, { ...place, group: top.group });
+      host.joinGroup(top.win, { ...place, group: top.group }, covered);
     }
   }
 
-  /** A dialog goes where its window goes, and has no taskbar button. */
-  function belong(top: Toplevel) {
-    if (!top.win) return;
-    host.setOwner(top.win, toplevels.get(top.parent)?.win ?? null);
-    host.setTaskButtonHidden(top.win, top.parent !== 0);
+  /** The window `top` goes with: the nearest it belongs to that shows. None
+   *  where they belong to each other, which no window may be lost for. */
+  function ownerOf(top: Toplevel): Toplevel | null {
+    let owner: Toplevel | null = null;
+    const seen = new Set<Toplevel>();
+    for (let at = toplevels.get(top.parent); at && !seen.has(at); at = toplevels.get(at.parent)) {
+      if (at === top) return null;
+      seen.add(at);
+      if (at.win) owner ??= at;
+    }
+    return owner;
+  }
+
+  /** Dialogs and palettes go where their window goes, and have no taskbar
+   *  button. */
+  function belong() {
+    const changed = [...toplevels.values()].flatMap((top) => {
+      const owner = ownerOf(top)?.win ?? null;
+      return top.win && !top.sheetOn && owner !== (top.owner ?? null) ? [{ top, owner }] : [];
+    });
+    // Those that belong to none first: one may own what owned it.
+    changed.sort((a, b) => Number(a.owner !== null) - Number(b.owner !== null));
+    for (const { top, owner } of changed) {
+      if (!top.win) continue;
+      top.owner = owner;
+      host.setOwner(top.win, owner);
+      if (owner) continue;
+      const label = top.title.trim() || options.identify(top.appId, top.pid).label;
+      host.setTaskButtonHidden(top.win, hideFromTaskbar(label));
+    }
+  }
+
+  /** Those whose window went, of all that went lately: none of them is another
+   *  window for the rest. */
+  const leftOver = new Set<Toplevel>();
+  /** The windows that belonged to one the user closed are asked to close too:
+   *  those that are left over once their program has had time to give them to
+   *  another window, and has no other. Its program may say no. */
+  function closeLeftOver(orphans: readonly Toplevel[]) {
+    // An X11 window that cannot be asked is closed by ending its program, with
+    // all that is unsaved in it.
+    const left = orphans.filter((each) => each.pid !== server.x11Speaker());
+    if (!left.length) return;
+    for (const each of left) leftOver.add(each);
+    setTimeout(() => {
+      if (disposed) return;
+      for (const each of leftOver)
+        if (toplevels.get(each.id) !== each || each.parent) leftOver.delete(each);
+      const leadOf = (top: Toplevel): Toplevel => {
+        let lead = top;
+        for (let owner = ownerOf(lead); owner; owner = ownerOf(lead)) lead = owner;
+        return lead;
+      };
+      const others = [...toplevels.values()].filter((each) => !leftOver.has(leadOf(each)));
+      for (const each of left) {
+        if (!leftOver.has(each) || others.some((other) => other.pid === each.pid)) continue;
+        each.closing = Infinity;
+        server.close(each.id);
+      }
+    }, LEFT_OVER_MS);
+  }
+
+  /** The user goes on with a window: if it was asked to close, it soon either
+   *  is gone or was kept. */
+  function used(top: Toplevel) {
+    leftOver.delete(top);
+    if (top.closing !== undefined) top.closing = Math.min(top.closing, performance.now() + KEPT_MS);
   }
 
   /** What is over a window's own content: the last sheet on it, or it. */
@@ -747,6 +918,8 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     return top;
   }
 
+  const nameOf = (top: Toplevel) =>
+    options.identify(top.appId, top.pid).label || top.title || "A program";
   const isYores = (top: Toplevel) => top.appId.startsWith("computer.yore.");
 
   /** What a sheet hangs from, or null for a window of its own. A Yore app
@@ -773,7 +946,7 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
   /** The dialog a window waits for: it can do nothing until that is gone. */
   const waitsFor = (top: Toplevel) =>
     [...toplevels.values()]
-      .filter((each) => each.parent === top.id && each.modal && !each.sheetOn && each.win)
+      .filter((each) => ownerOf(each) === top && each.modal && !each.sheetOn && each.win)
       .at(-1);
 
   /** Shows a sheet again as a window of its own: the one it was on is gone. */
@@ -785,6 +958,7 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     top.stop();
     top.stop = () => {};
     top.win = null;
+    top.owner = null;
     top.surface = null;
     top.bound = false;
     top.mounting = false;
@@ -809,6 +983,12 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     });
   }
 
+  /** What a window is called. */
+  const titleOf = (top: Toplevel, identity: ClientIdentity): string =>
+    // A window of the program's beside its first (a question of its) says
+    // what it is.
+    (top.parent ? undefined : identity.title) ?? (top.title.trim() || identity.label);
+
   async function mount(top: Toplevel, content: MountContent) {
     if (top.mounting || top.win) return;
     top.mounting = true;
@@ -826,14 +1006,15 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     const sheet = sheetFor(top);
     const turn = {};
     top.turn = turn;
-    const title = top.title.trim();
+    const title = titleOf(top, identity);
     const mounted = await host.mountToplevel({
       app: identity.app,
       instanceKey: `wayland-${String(top.id)}`,
-      title: title || identity.label,
+      title,
+      ...(identity.icon ? { icon: identity.icon } : {}),
       clientDecorated: top.clientDecorated,
       // A dialog belongs to its parent's button.
-      hideFromTaskbar: hideFromTaskbar(title || identity.label) || top.parent !== 0,
+      hideFromTaskbar: hideFromTaskbar(title) || ownerOf(top) !== null,
       bodySize: { width: content.width, height: content.height },
       ...(sheet ? { sheet } : {}),
     });
@@ -850,31 +1031,35 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     top.surface = surface;
     win.setContentSizeLimits(top.limits);
     if (top.reach) win.setInputMargins(top.reach);
-    const parent = toplevels.get(top.parent)?.win;
-    if (parent && !sheet) belong(top);
-    for (const child of toplevels.values())
-      if (child.parent === top.id && !child.sheetOn) belong(child);
-    if (parent && !sheet) {
+    const parent = ownerOf(top)?.win;
+    belong();
+    // One too large for the screen, and with a frame of its own, is maximized.
+    const { maximized } = host.frameState(win);
+    if (parent && !sheet && !maximized && !zones(top)) {
       const over = parent.frame();
       const own = win.frame();
-      win.setFrame({
+      putDialog(top, win, {
         left: Math.round(over.left + (over.width - own.width) / 2),
-        top: Math.max(0, Math.round(over.top + (over.height - own.height) / 2)),
+        top: Math.round(over.top + (over.height - own.height) / 2),
       });
     }
     wirePointer(top.id, surface, () => {
+      used(top);
       surface.focus();
     });
     surface.onKey((sample) => {
       if (desktopChord(sample)) return false;
+      if (sample.kind === "down") used(top);
       heard = true;
       return true;
     });
     host.setCloseAction(win, () => {
+      top.closing = Infinity;
       server.close(top.id);
     });
     const active = (on: boolean) => {
       if (on) {
+        top.fronted = performance.now();
         if (byUser) turnedTo(top.id);
         // The keyboard is no use to it: the dialog has it.
         const dialog = waitsFor(top)?.win;
@@ -884,7 +1069,7 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
           });
         const over = front(top);
         (over.surface ?? surface).focus();
-        if (!keyed) server.activate(over.surface ? over.id : top.id);
+        if (!keyed) giveKeyboard(over.surface ? over.id : top.id);
         tellCovered();
         return;
       }
@@ -909,6 +1094,7 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     });
     win.onGeometrySettled(() => {
       fit(top);
+      sayZoned(top);
       placePopups(top.id);
     });
     win.onContentResize((width, height) => {
@@ -939,27 +1125,104 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     surfaces.drawn(top.id, size);
     fit(top);
     applySize(top, size);
+    if (maximized) tellSize(top, false, host.workingArea(win));
     // A window takes the keyboard from its own program's, never from
-    // another's.
+    // another's. Not where its owner is out of sight, as it is then too: that
+    // would bring both back, or go to their desktop, while the user types.
     // So does the first window of a program the user started, if they did
     // nothing since; one that comes up later on its own waits to be picked.
-    // (Those it opens with it are made after it.)
+    // (Those it opens with it are made after it.) And the next one of a program
+    // whose window the user just closed, a question they answered say.
+    const next = isAwaited(top);
     const first = [...toplevels.values()].every(
       (each) => each === top || each.pid !== top.pid || !each.win,
     );
     const age = first && !parent && !x11 ? (options.processAge?.(top.pid) ?? null) : null;
     if (
       (parent && host.frameState(parent).active) ||
-      [...toplevels.values()].some(
-        (each) => each.pid === top.pid && each.win && host.frameState(each.win).active,
-      ) ||
+      ((!parent || host.isPresented(parent)) &&
+        (next ||
+          [...toplevels.values()].some(
+            (each) => each.pid === top.pid && each.win && host.frameState(each.win).active,
+          ))) ||
       (granted?.pid === top.pid && performance.now() < granted.until) ||
       (age !== null && age < performance.now() - lastInput) ||
       (start && !parent && start.at > lastInput)
     )
       win.activate();
+    else if (parent && !host.isPresented(parent)) {
+      // It is out of sight with its window: that one's button says so.
+      let lead = top;
+      for (let owner = ownerOf(lead); owner; owner = ownerOf(lead)) lead = owner;
+      if (lead.win) host.setAttention(lead.win, true);
+    }
     for (const event of top.asked.splice(0)) handle(event);
     tellState(top);
+  }
+
+  /** Whether its program is about to say where it goes. */
+  const zones = (top: Toplevel) => top.asked.some((event) => event.type === "zoned");
+
+  /** Puts a window where its program wants it in the room windows have, or as
+   *  near to that as part of it can be seen and moved. */
+  function zone(top: Toplevel, wanted: { readonly x: number; readonly y: number }) {
+    const { win } = top;
+    if (!win) return;
+    const room = options.free();
+    const { width } = win.frame();
+    const within = (at: number, least: number, most: number) =>
+      Math.round(Math.max(least, Math.min(at, most)));
+    top.zoned = { x: Number.NaN, y: Number.NaN };
+    // Not from under the user's hand, nor out of the whole screen.
+    if (!resizing(top) && !top.pace && !top.fullscreen && !host.frameState(win).maximized) {
+      top.put = undefined;
+      win.setFrame({
+        left: room.left + within(wanted.x, ZONE_SEEN - width, room.width - ZONE_SEEN),
+        top: room.top + within(wanted.y, 0, room.height - ZONE_SEEN),
+      });
+    }
+    sayZoned(top);
+  }
+
+  /** Tells a program that places its windows where one is now. */
+  function sayZoned(top: Toplevel) {
+    const { win, zoned } = top;
+    if (!win || !zoned) return;
+    const room = options.free();
+    const frame = win.frame();
+    const x = Math.round(frame.left - room.left);
+    const y = Math.round(frame.top - room.top);
+    if (x === zoned.x && y === zoned.y) return;
+    top.zoned = { x, y };
+    const body = top.surface?.clientRect();
+    const own = !body || top.clientDecorated;
+    server.zoned(
+      top.id,
+      { x, y },
+      {
+        top: own ? 0 : Math.round(body.top - frame.top),
+        left: own ? 0 : Math.round(body.left - frame.left),
+        right: own ? 0 : Math.round(frame.left + frame.width - body.left - body.width),
+        bottom: own ? 0 : Math.round(frame.top + frame.height - body.top - body.height),
+      },
+    );
+  }
+
+  /** Puts a dialog at a place, or as near to it as lies on its screen. */
+  function putDialog(top: Toplevel, win: WaylandWindow, at: { left: number; top: number }) {
+    const { width, height } = win.frame();
+    const fit = fitWindowToWorkArea(
+      { ...at, width, height },
+      options.free({ ...at, width, height }),
+      {
+        minWidth: 0,
+        minHeight: 0,
+        resizable: false,
+        maximizable: false,
+      },
+    );
+    top.put = { ...at, ...(fit.kind === "move" ? fit.geometry : {}) };
+    win.setFrame(top.put);
   }
 
   function applySize(top: Toplevel, size: WaylandSize) {
@@ -969,6 +1232,10 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
       isMaximized: (win) => host.frameState(win).maximized,
       isResizing: () => resizing(top),
     });
+    // Many a dialog takes its real size only after its first picture.
+    const { win, put } = top;
+    const now = win?.frame();
+    if (win && put && now?.left === put.left && now.top === put.top) putDialog(top, win, put);
   }
 
   // --- outside any window ----------------------------------------------------
@@ -977,10 +1244,15 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     heard = false;
   };
 
+  function giveKeyboard(id: number | null) {
+    keyboardOf = id;
+    server.activate(id);
+  }
+
   /** The keyboard with no window active: the panel's that has it, else the
    *  wallpaper's, which hears what is pressed on the bare desktop. */
   function focusDesktop() {
-    if (!keyed) server.activate(wallpaper()?.id ?? null);
+    if (!keyed) giveKeyboard(wallpaper()?.id ?? null);
   }
 
   const wallpaper = () =>
@@ -991,13 +1263,13 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     if (keyed === id) return;
     keyed = id;
     if (id) {
-      server.activate(id);
+      giveKeyboard(id);
       return;
     }
     const active = [...toplevels.values()].find(
       (top) => top.win && host.frameState(top.win).active,
     );
-    if (active) server.activate(front(active).id);
+    if (active) giveKeyboard(front(active).id);
     else focusDesktop();
   }
 
@@ -1335,6 +1607,8 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
       case "drag-started":
         dragging ??= { files: event.files };
         droppedAt = null;
+        // `release` tells of the button that drags.
+        letGo(0);
         // It goes to whatever is under the pointer from here on.
         capturing?.view.releasePointer(capturing.pointerId);
         return;
@@ -1371,8 +1645,9 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     switch (event.type) {
       case "title": {
         top.title = event.title;
-        const title = event.title.trim();
-        if (title) top.win?.setTitle(title);
+        // Until it says one, its window keeps the name it was given.
+        if (event.title.trim())
+          top.win?.setTitle(titleOf(top, options.identify(top.appId, top.pid)));
         return;
       }
       case "app-id":
@@ -1380,7 +1655,7 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
         return;
       case "parent":
         top.parent = event.parent;
-        if (!top.sheetOn) belong(top);
+        belong();
         return;
       case "modal":
         // How it is shown is settled as it appears.
@@ -1405,6 +1680,9 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
         top.win?.setInputMargins(top.reach);
         return;
       }
+      case "zoned":
+        zone(top, event);
+        return;
       case "focus-requested":
         top.win?.activate();
         return;
@@ -1418,9 +1696,7 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
         if (event.type === "move") {
           host.beginDrag(top.win, held.pointerId, held.x, held.y);
           // The pointer is the desktop's now, its release too.
-          if (held.button >= 0 && held.button <= 4)
-            server.button(held.button as 0 | 1 | 2 | 3 | 4, true);
-          held = null;
+          letGo();
           return;
         }
         grab = {
@@ -1457,6 +1733,8 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
 
   function destroy(id: number) {
     inhibitors.delete(id);
+    // Nothing more is heard of what was pressed on it.
+    if (held?.id === id) letGo();
     const layer = layers.get(id);
     if (layer) {
       removeLayer(layer);
@@ -1481,15 +1759,15 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     top.destroying = true;
     clearTimeout(top.settle);
     top.stop();
-    // Its dialogs are their program's to close: they are its own window's now.
-    for (const child of toplevels.values())
-      if (child.parent === id) {
-        child.parent = toplevels.has(top.parent) ? top.parent : 0;
-        belong(child);
-      }
+    // What belonged to it is its own window's now.
+    const children = [...toplevels.values()].filter((each) => each.parent === id);
+    for (const child of children) child.parent = toplevels.has(top.parent) ? top.parent : 0;
+    belong();
+    if (top.closing !== undefined && performance.now() < top.closing) closeLeftOver(children);
     if (!top.win) return;
     const under = toplevels.get(top.sheetOn);
     const hadKeys = [top, under].some((each) => each?.win && host.frameState(each.win).active);
+    if (hadKeys) awaitNext(top);
     host.setCloseAction(top.win, null);
     host.close(top.win);
     // The window under it has the keyboard again.
@@ -1497,7 +1775,7 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     if (!host.frameState(under.win).active) under.win.activate();
     else {
       under.surface?.focus();
-      if (!keyed) server.activate(front(under).id);
+      if (!keyed) giveKeyboard(front(under).id);
     }
   }
 
@@ -1535,6 +1813,7 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     }
   }
 
+  server.zone(options.free());
   return {
     pump() {
       if (disposed) return;
@@ -1548,6 +1827,8 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
       lastInput = performance.now();
       pressed = 0;
       asUser(route);
+      const on = toplevels.get(windowOf(pressed));
+      inputOf = on ? programOf(on) : 0;
       if (keyed && pressed !== keyed && layers.get(keyed)?.asked?.keys !== "always") giveKeys(0);
       if (popups.size) server.dismissPopups(pressed);
     },
@@ -1565,6 +1846,11 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
       }
       server.button(0, true);
     },
+    letGo() {
+      if (!dragging || droppedAt) return;
+      server.leave();
+      server.button(0, true);
+    },
     moved(at, by) {
       pointer.x = at.x;
       pointer.y = at.y;
@@ -1580,6 +1866,9 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     freePointer,
     covers: (x, y) => programAt(x, y) !== 0,
     dragging: () => dragging !== null,
+    write(text) {
+      server.write(text);
+    },
     dragFiles(paths) {
       if (!paths.length || dragging) return false;
       dragging = { files: true, own: paths };
@@ -1589,21 +1878,37 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     flush() {
       server.flush();
     },
-    key({ evdev, down, repeat, time }, route) {
+    key({ evdev, down, repeat, time, sign = "" }, route) {
       const hand = (forward: boolean) => {
         if (evdev <= 0) return;
-        if (!repeat) server.key(evdev, down, forward, time);
-        else if (forward) server.repeat(evdev, time);
+        // It goes on and ends as it began, whatever opened or closed since:
+        // written, nobody was told that it is down.
+        if (!down) {
+          if (!signs.delete(evdev)) server.key(evdev, false, forward, time);
+          return;
+        }
+        if (repeat) {
+          if (!forward) return;
+          if (!signs.has(evdev)) server.repeat(evdev, time);
+          else if (sign && signs.get(evdev) === keyboardOf) server.writeKey(evdev, sign);
+          return;
+        }
+        signs.delete(evdev);
+        if (forward && sign && server.writeKey(evdev, sign)) signs.set(evdev, keyboardOf);
+        else server.key(evdev, true, forward, time);
       };
       if (down) lastInput = performance.now();
       unheard();
       if (keyed) {
+        if (down) inputOf = 0;
         if (down && !repeat) freePointer();
         hand(true);
         return;
       }
       const before = mayHold;
+      const to = [...toplevels.values()].find((top) => top.win && host.frameState(top.win).active);
       asUser(route);
+      if (down) inputOf = heard && to ? programOf(to) : 0;
       // On the bare desktop its picture hears them too.
       const its = options.bare() && wallpaper() !== undefined;
       hand(heard || its);
@@ -1620,9 +1925,9 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
               {
                 id: top.id,
                 pid: top.pid,
-                label: options.identify(top.appId, top.pid).label || top.title || "A program",
+                label: nameOf(top),
                 own: isYores(top),
-                child: top.parent !== 0,
+                child: ownerOf(top) !== null,
               },
             ]
           : [],
@@ -1645,21 +1950,25 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
         if (pictures.get(pid) === as) pictures.delete(pid);
       };
     },
-    group(pid, title, place) {
+    group(pid, title, place, covered) {
       for (const each of groups.keys())
         if (options.processAge?.(each) === null) groups.delete(each);
-      const own = groups.get(pid) ?? new Map<string, WindowGroupPlace>();
-      groups.set(pid, own.set(title.trim(), place));
+      const own = groups.get(pid) ?? new Map<string, Grouped>();
+      groups.set(pid, own.set(title.trim(), { place, covered }));
       joinGroups();
     },
     displayChanged() {
       if (layers.size) arrange();
+      server.zone(options.free());
     },
-    keepsAwake: () =>
-      [...inhibitors].some((id) => {
+    keepsAwake() {
+      for (const id of inhibitors) {
         const top = toplevels.get(id);
-        return top?.win ? host.isPresented(top.win) : layers.get(id)?.view != null;
-      }),
+        if (top?.win ? host.isPresented(top.win) : layers.get(id)?.view != null)
+          return { who: top ? nameOf(top) : "A program", why: "" };
+      }
+      return null;
+    },
     raise(pid) {
       if (pid <= 0) return;
       granted = { pid, until: performance.now() + RAISE_MS };

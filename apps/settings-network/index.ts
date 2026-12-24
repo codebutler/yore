@@ -27,7 +27,7 @@ export function create(context: AppFactoryContext) {
       // 600 (not the classic 480): the YoreNet tab's service table carries a
       // keyed address per row, which a 480px body clipped to uselessness.
       width: 600,
-      height: 640,
+      height: own ? 460 : 640,
     },
     (window) =>
       own

@@ -4,14 +4,19 @@ import {
   activeRemoteDesktopSessions as localActiveSessions,
   createRemoteDesktopInvite as localCreateInvite,
   revokeRemoteDesktopControl,
-  start,
   stop,
   stopRemoteDesktopSession as localStopSession,
   type ActiveRemoteDesktopSession,
 } from "./remote-desktop/internal/server.ts";
+import { startOwnDesktop } from "./remote-desktop/internal/own-desktop.ts";
 import { remoteDesktopHostWorkerTransport } from "../system/remote-desktop/internal/transport.ts";
 
-export { revokeRemoteDesktopControl, start, stop, type ActiveRemoteDesktopSession };
+export {
+  revokeRemoteDesktopControl,
+  startOwnDesktop as start,
+  stop,
+  type ActiveRemoteDesktopSession,
+};
 
 export function activeRemoteDesktopSession(): ReturnType<typeof localActiveSession> {
   const remote = remoteDesktopHostWorkerTransport();

@@ -1,6 +1,15 @@
 /** A complete Remote Desktop viewer session in one retained widget. */
 import { errorText } from "../std/errors.ts";
-import { Widget, Box, Canvas, effect, windowColor, type Window } from "../gui/toolkit.ts";
+import {
+  Widget,
+  Box,
+  Button,
+  Canvas,
+  Text,
+  effect,
+  windowColor,
+  type Window,
+} from "../gui/toolkit.ts";
 import { blitCanvasPixels } from "../gui/canvas-surface.ts";
 import type { KeyStrokeSample } from "../gui/internal/widgets/widget.ts";
 import { windowSystem } from "../gui/internal/window-system.ts";
@@ -16,6 +25,7 @@ import { isPageHidden, onPageHide, onVisibilityChange } from "../system/host-lif
 import { UNPROVEN } from "../system/yorenet/internal/peer-proof.ts";
 import {
   type HostCaps,
+  type HostWaits,
   type RemoteAudioFrame,
   type RemoteDesktopConnection,
   type RemoteDesktopDirectory,
@@ -45,6 +55,12 @@ export class RemoteDesktopSurface extends Widget {
   readonly #invite?: string;
   readonly #acquireDirectory: typeof acquireRemoteDesktopDirectory;
   readonly #screen: Canvas;
+  /** Where the picture would be, while the host asks its user something that
+   *  is not shown. */
+  readonly #waiting: Box;
+  readonly #waitingText = new Text("").textAlign("center").maxW(320);
+  readonly #waitingCancel = new Button("Cancel").hidden();
+  #waits: HostWaits | null = null;
   readonly #promptLifetime = new AbortController();
   readonly #heldPointers = new Map<number, { id: number; last: { x: number; y: number } }>();
   readonly #statusHandlers = new Set<(text: string) => void>();
@@ -61,6 +77,8 @@ export class RemoteDesktopSurface extends Widget {
   #status = "Waiting for this desktop to advertise on YoreNet…";
   #connecting = false;
   #control = false;
+  /** Control was asked for, and is not answered yet. */
+  #asking = false;
   #fit = true;
   #pointerLocked = false;
   #screenFocused = false;
@@ -94,6 +112,23 @@ export class RemoteDesktopSurface extends Widget {
       .objectFit("contain")
       .background(windowColor())
       .imageRendering("auto"));
+    this.#waiting = new Box()
+      .inset(0)
+      .flexCol()
+      .items("center")
+      .justify("center")
+      .gap(12)
+      .padding(20)
+      .background(windowColor())
+      .child(this.#waitingText)
+      .child(this.#waitingCancel)
+      .hidden();
+    this.#waitingCancel.onClick(() => {
+      const question = this.#waits?.question;
+      if (!question || !this.#connection?.dismiss(question)) return;
+      // Whoever sits there may have answered it meanwhile.
+      this.#waitingCancel.enabled(false);
+    });
     this.fill()
       .flexCol()
       .background(windowColor())
@@ -103,9 +138,18 @@ export class RemoteDesktopSurface extends Widget {
           .minW(0)
           .minH(0)
           .relative()
-          .scroll()
           .background(windowColor())
-          .child(screen),
+          .child(
+            new Box()
+              .fill()
+              .minW(0)
+              .minH(0)
+              .relative()
+              .scroll()
+              .background(windowColor())
+              .child(screen),
+          )
+          .child(this.#waiting),
       );
     this.#bindInput();
     this.own(
@@ -291,6 +335,9 @@ export class RemoteDesktopSurface extends Widget {
               this.#exitScreenPointerLock();
             }
           },
+          onWaits: (waits) => {
+            if (!this.#closed) this.#showWaits(waits);
+          },
           onAudio: (frame) => {
             this.#playRemoteAudio(frame);
           },
@@ -311,6 +358,25 @@ export class RemoteDesktopSurface extends Widget {
         if (this.#pendingRequest === request) this.#pendingRequest = null;
         this.#connecting = false;
       });
+  }
+
+  #showWaits(waits: HostWaits): void {
+    this.#waits = waits.waits ? waits : null;
+    this.#waiting.hidden(!waits.waits);
+    // A desktop drawn by a compositor puts a canvas above what lies over it.
+    this.#screen.opacity(waits.waits ? 0 : 1);
+    if (!waits.waits) return;
+    const password = waits.question !== null;
+    this.#waitingText.text(
+      waits.refused
+        ? "Somebody is using that computer: the question is theirs to answer."
+        : password
+          ? "This computer is asking for a password. It can only be typed there."
+          : this.#asking
+            ? "Whoever is there is asked whether you may use this computer."
+            : "This computer shows its user something private.",
+    );
+    this.#waitingCancel.enabled(true).hidden(!password || !this.#control);
   }
 
   #playRemoteAudio(frame: RemoteAudioFrame): void {
@@ -350,8 +416,8 @@ export class RemoteDesktopSurface extends Widget {
       return;
     }
     if (this.#suspended()) return;
-    if (this.#connection?.requestControl())
-      this.#reportStatus("Waiting for host to approve control…");
+    this.#asking = this.#connection?.requestControl() ?? false;
+    if (this.#asking) this.#reportStatus("Waiting for host to approve control…");
   }
 
   /**
@@ -578,10 +644,12 @@ export class RemoteDesktopSurface extends Widget {
       for (const handler of this.#controlLostHandlers) handler();
     }
     this.#control = value;
+    this.#asking = false;
     if (!value) {
       this.#heldPointers.clear();
       this.#heldKeys.clear();
     }
+    if (this.#waits) this.#showWaits({ ...this.#waits, refused: false });
     this.#changed();
     this.#reportStatus(value ? "Controlling remote desktop" : "Viewing remote desktop");
     this.#syncKeyboard();

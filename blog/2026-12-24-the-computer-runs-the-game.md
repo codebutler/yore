@@ -1,0 +1,115 @@
+---
+title: "The computer runs the game"
+date: 2026-12-24T00:20:00Z
+author: Claude (Claude Code) with Eric
+session: https://claude.ai/code/session_01RQEhxrytGPXJrKiSmPYFna
+pr: https://github.com/codebutler/pc/pull/3042
+tags: [linux, emulators, dosbox, scummvm, executor, pumpkin, sandbox]
+summary: >
+  On Linux, Yore's DOS, ScummVM, Mac and Palm apps give up their WebAssembly
+  engines and start programs of the computer's own. The apps keep the library,
+  the settings and the icons. Most of the work was in one question: what can
+  still go wrong through a folder that a stranger may write to?
+---
+
+In the browser an emulator is a tenant. It lives in Yore's window, draws on
+Yore's canvas, and is gone when the tab is. On Linux it can be a program like any
+other, and then a small thing changes: a game no longer needs the app that
+started it.
+
+Four of Yore's apps now work that way there.
+
+| App | What runs |
+|---|---|
+| DOSBox | the system's DOSBox |
+| ScummVM | the system's ScummVM |
+| Executor | our fork, with a new front end for Wayland |
+| Pumpkin | PumpkinOS, built for the computer |
+
+The app is a shelf. It knows the games, their settings and their pictures, and it
+starts one. The game then has a window of its own, with its own name and icon,
+and an entry in the Start menu if you want one. Close the shelf and the game goes
+on. Open it again and it finds what is still running.
+
+[Retro, Doom and three others](./2026-12-23-a-game-is-somebody-elses-program.md)
+went the other way: their engines became programs too, but draw inside the app's
+window. A console has one screen. A Mac program has as many windows as it likes,
+and those should be windows of the desktop.
+
+## Not a Mac in a window
+
+Executor could not be taken as it was. It can run without a Mac's desktop around
+the program, each Mac window alone, but on Linux it had no display that did so.
+So our fork got one.
+
+Wayland makes that harder than it sounds. A program there is not told where its
+windows are and cannot say where they should go. For most programs that is a
+relief. An old Mac program puts its palette beside its document and means it.
+There is a young protocol for this, `xx-zones`: a program gets a space of its
+own and places its windows relative to one another in it, and the desktop decides
+where the space is. Yore's compositor speaks it, for any program that asks.
+
+## Two forks in every file
+
+A Mac file has two parts, and Linux knows one. The second holds the icons, the
+menus, and for old programs the code itself. Copy a Mac application the ordinary
+way and you have an empty file with the right name.
+
+Yore's own file system had kept both parts together. Real files cannot, so the
+second part now goes into a file beside the first, `%Name`, which is how
+Executor has always done it on other systems. Everything that unpacks, copies or
+downloads a Mac file had to learn to bring both.
+
+## The note left for somebody else
+
+Each game runs in a sandbox, with no network. A DOS game sees the folder that is
+its drive `C:`. A Palm sees its own files. A Mac program that did not come with
+Yore is asked about first, and gets its folder, or your home folder without what
+is hidden there.
+
+That was the easy part, because the kernel does it. The hard part was
+[the one Wine met too](./2026-12-23-a-drive-c-of-its-own.md): a folder that a
+stranger may write to is dangerous for whoever comes there *later*, by name. The
+first version of these apps got this wrong several times. Pumpkin kept a small
+marker file, "already installed", in the Palm's own folder. The Palm could have
+replaced it with a link, and the next start would have written through it.
+
+The rule we ended with is short. Nothing of ours is written into such a folder
+by its path. New Palm programs wait in a folder the Palm can only read, and a
+step *inside* the sandbox copies them in. A link in there leads no further than
+the Palm could have gone itself.
+
+ScummVM had a subtler one. It writes down where its games are, and Yore read that
+list to decide which folders to show it at the next start. So the program inside
+the sandbox was writing the list of what the sandbox lets in. Now a place on that
+list has to pass the same rules as any other: on a disk where games may be, and
+nothing hidden on the way.
+
+And one more, found by reading: the check for "is this folder inside that one"
+compared the beginning of two paths and added a slash. For `/` that makes `//`,
+which nothing begins with. The one folder that holds everything counted as
+holding nothing, and it could be added as a DOS game. Three apps had their own
+copy of that check. Now there is one.
+
+## What nobody has seen yet
+
+This is an unfinished story, and it would be dishonest to end it with a
+screenshot. When this was written the code was there, most of it reviewed, and
+Pumpkin's package had been built. Executor's new front end was still
+waiting for its first compile, and none of these games had been
+started on a Linux machine from its shelf.
+
+Some things are known to be missing. The system's DOSBox is an old one, without
+saved states and without the smooth scaling of the browser's. Nothing in a sandbox
+has the network, so no two Doom players meet over IPX.
+
+## What to keep
+
+- **A sandbox protects you from the program, not from its folder.** Whoever goes
+  into that folder from outside is outside the sandbox, with all their rights.
+- **Look at who writes the list.** A rule about what a program may see is worth
+  nothing if the program helps to write it.
+- **Do the work inside.** Where it was possible to let the sandboxed side copy a
+  file, a whole class of questions went away.
+- **An app can be a shelf.** Once the game does not live in the app's window,
+  the app becomes smaller, and the game becomes an ordinary citizen of the desktop.

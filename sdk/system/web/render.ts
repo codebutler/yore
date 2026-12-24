@@ -235,7 +235,7 @@ async function renderScripted(body: string, ctx: RenderCtx): Promise<string> {
   const writes: [string, string][] = [];
   let storeKey: string | null = null;
   if (!vmFactory) {
-    throw new Error("Web page Wren VM factory is not registered");
+    throw new Error("Page scripts do not run in this program");
   }
   const vm = await vmFactory({
     write: (t) => {

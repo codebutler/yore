@@ -89,7 +89,9 @@ export interface StartMenuDependencies {
   glyphForEntry: (entry: FileEntry) => GlyphSpec | null;
   openEntry: (entry: OpenableEntry) => unknown;
   lockScreen: () => unknown;
-  showLogOffDialog: () => unknown;
+  showLogOffDialog: (first?: "logoff" | "shutdown") => unknown;
+  /** Whether the computer is this desktop's to turn off. */
+  canShutDown: () => boolean;
   openRunDialog: () => unknown;
   onMetaTap: (callback: () => void) => Dispose;
   onOpened: () => void;
@@ -128,6 +130,7 @@ export function createStartMenu(dependencies: StartMenuDependencies) {
     openEntry,
     lockScreen,
     showLogOffDialog,
+    canShutDown,
     openRunDialog,
     onMetaTap,
     onOpened,
@@ -951,6 +954,15 @@ export function createStartMenu(dependencies: StartMenuDependencies) {
       { separator: true },
       { label: "Lock", icon: "px-lock", activate: () => lockScreen() },
       { label: "Log Off…", icon: "px-logout", activate: () => showLogOffDialog() },
+      ...(canShutDown()
+        ? [
+            {
+              label: "Shut Down…",
+              icon: "px-power" as const,
+              activate: () => showLogOffDialog("shutdown"),
+            },
+          ]
+        : []),
     );
     const hostname = (await getIdentity()).hostname || "";
     if (token !== openToken) return;

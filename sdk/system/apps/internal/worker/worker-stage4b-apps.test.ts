@@ -533,6 +533,8 @@ test("apps/settings-sync exercises Folder Sync v2 worker proxies (devices, offli
       isOwner: true,
       role: "read-write",
       offlineRelay: false,
+      question: null,
+      problems: [],
     },
   ];
   const deviceList: SyncDevice[] = [
@@ -569,6 +571,8 @@ test("apps/settings-sync exercises Folder Sync v2 worker proxies (devices, offli
         isOwner: false,
         role: "read-only",
         offlineRelay: false,
+        question: null,
+        problems: [],
       };
       sharesList.push(added);
       const devShare = deviceList[0]?.shares[0];

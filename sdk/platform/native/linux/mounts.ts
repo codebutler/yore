@@ -31,13 +31,15 @@ const NO_VOLUMES = new Set([
   "fuse.gvfsd-fuse",
   "fuse.portal",
   "fuse.snapfuse",
+  // The neighbors' folders, which keep no trash.
+  "fuse.yore-neighbors",
 ]);
 
 /** The mounted folders of a `/proc/self/mounts`, each once. */
 export function volumesOf(mounts: string): string[] {
   const tops = mounts.split("\n").flatMap((line) => {
     const [, top, type] = line.split(" ");
-    if (!top || !type || NO_VOLUMES.has(type) || type.startsWith("fuse.yore")) return [];
+    if (!top || !type || NO_VOLUMES.has(type)) return [];
     // (A space, a tab, a line's end and a backslash are written in octal.)
     return [
       top.replace(/\\([0-7]{3})/g, (_, octal: string) => String.fromCharCode(parseInt(octal, 8))),

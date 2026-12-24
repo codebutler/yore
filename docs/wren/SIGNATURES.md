@@ -601,7 +601,7 @@ A word processor's page: styled text with headings, lists, links, colours and fl
 
 ## WebView (class is Widget, import "gui/content")
 
-A web page in a box: an address or an HTML document. Links and form submissions come back as events instead of navigating the desktop.
+A web page in a box: an address or an HTML document. Links and form submissions come back as events instead of navigating the desktop; a link nobody listens for opens as one in a text does.
 
 - `static new()` (Wren) — `new()`. An empty view.
 - `source` (Wren) — `source as String or Null`. Shows the page at an address (null: nothing).
@@ -1774,22 +1774,23 @@ A registered game or browser engine running in a box. Choose its identity with `
 - `empty=(_)` (Wren) — `empty=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))`. The note shown while it has no program ("" shows none).
 - `engine(_)` → `gui/engines.EngineSurface.engine` — `engine(value as String)`. The registered engine identity. It can change only until the first `load`.
 - `getEngine()` → `gui/engines.EngineSurface.getEngine` — `getEngine() as String`. Which engine runs.
-- `load(_)` → `gui/engines.EngineSurface.load` — `load(options as EngineSurfaceLoad)`. Loads an address: `doom://sp`, `classicube://game`, `tuxracer://game`, or a web or YoreNet page for Gecko. The first load starts the engine. DOOM runs once: a later load is ignored.
+- `load(_)` → `gui/engines.EngineSurface.load` — `load(options as EngineSurfaceLoad)`. Loads an address: `doom://sp`, `classicube://game`, `tuxracer://game`, or a web or YoreNet page for a browser engine. The first load starts the engine. DOOM runs once: a later load is ignored.
 - `empty(_)` → `gui/engines.EngineSurface.empty` — `empty(text as String)`. The note shown while it has no program ("" shows none).
 - `getEmpty()` → `gui/engines.EngineSurface.getEmpty` — `getEmpty() as String`. The note shown while it has no program.
 - `bindEmpty(_)` (Wren) — `bindEmpty(signal as Signal(of String) or Computed(of String) or (Fn() as String))`. Follows a signal of the note shown while it has no program (see `empty`).
 - `reload()` → `gui/engines.EngineSurface.reload` — `reload()`. Loads the current address again.
-- `back()` → `gui/engines.EngineSurface.back` — `back()`. Goes back a page (Gecko).
-- `forward()` → `gui/engines.EngineSurface.forward` — `forward()`. Goes forward a page (Gecko).
-- `evaluate(_)` → `gui/engines.EngineSurface.evaluate` — `evaluate(js as String) as String`. Evaluate JavaScript in the current page (Gecko).
+- `back()` → `gui/engines.EngineSurface.back` — `back()`. Goes back a page (a browser engine).
+- `forward()` → `gui/engines.EngineSurface.forward` — `forward()`. Goes forward a page (a browser engine).
+- `evaluate(_)` → `gui/engines.EngineSurface.evaluate` — `evaluate(js as String) as String`. Evaluate JavaScript in the current page (a browser engine).
 - `park()` → `gui/engines.EngineSurface.park` — `park()`. Hides the surface and pauses its drawing; the engine keeps its state.
 - `unpark()` → `gui/engines.EngineSurface.unpark` — `unpark()`. Shows a parked surface again.
 - `onStatus(_)` → `gui/engines.EngineSurface.onStatus` — `onStatus(fn as Fn(EngineSurfaceStatusEvent))`. The engine reports what it is doing ("Loading…", "Ready", "Idle", "Error: …").
 - `onBusy(_)` → `gui/engines.EngineSurface.onBusy` — `onBusy(fn as Fn(EngineSurfaceBusySample))`. The engine could not start: another engine is running. Today's engines each run in a worker of their own, so none reports it.
-- `onLocation(_)` → `gui/engines.EngineSurface.onLocation` — `onLocation(fn as Fn(EngineSurfaceLocationSample))`. The page's location changed (Gecko).
-- `onTitle(_)` → `gui/engines.EngineSurface.onTitle` — `onTitle(fn as Fn(EngineSurfaceTitleEvent))`. The page's title changed (Gecko).
-- `onNewWindow(_)` → `gui/engines.EngineSurface.onNewWindow` — `onNewWindow(fn as Fn(EngineSurfaceNewWindowEvent))`. The page asked for a new window with this address (Gecko).
-- `onConsole(_)` → `gui/engines.EngineSurface.onConsole` — `onConsole(fn as Fn(EngineSurfaceConsoleEvent))`. Page console messages and engine diagnostics (Gecko).
+- `onLocation(_)` → `gui/engines.EngineSurface.onLocation` — `onLocation(fn as Fn(EngineSurfaceLocationSample))`. The page's location changed (a browser engine).
+- `onTitle(_)` → `gui/engines.EngineSurface.onTitle` — `onTitle(fn as Fn(EngineSurfaceTitleEvent))`. The page's title changed (a browser engine).
+- `onNewWindow(_)` → `gui/engines.EngineSurface.onNewWindow` — `onNewWindow(fn as Fn(EngineSurfaceNewWindowEvent))`. The page asked for a new window with this address (a browser engine). `opened`, where it is not null, is the page the engine made for it already: another surface's `load` with it shows that page, which can talk to the one that opened it (a sign-in window).
+- `onPageClose(_)` → `gui/engines.EngineSurface.onPageClose` — `onPageClose(fn as Fn(EngineSurfacePageCloseEvent))`. The page closed itself, as a sign-in window does when it is done (a browser engine).
+- `onConsole(_)` → `gui/engines.EngineSurface.onConsole` — `onConsole(fn as Fn(EngineSurfaceConsoleEvent))`. Page console messages and engine diagnostics (a browser engine).
 
 ## TerminalSurface (class is Widget, import "gui/engines")
 
@@ -1908,9 +1909,9 @@ A key pressed or released in a terminal.
 
 ## EngineSurfaceLocation (value, import "gui/engines")
 
-Where an engine's page is: a YoreNet site (`yore`), a desktop file (`file`), the web (`http`) or something else (`unknown`).
+Where an engine's page is: a YoreNet site (`yore`), a desktop file (`file`), the web (`http`), something else, shown as it is (`other`: about:, blob:), or a place the engine cannot name yet (`unknown`).
 
-- `kind` — `kind as String`. What kind of place it is: "yore", "file", "http" or "unknown".
+- `kind` — `kind as String`. What kind of place it is: "yore", "file", "http", "other" or "unknown".
 - `url` — `url as String`. The address as the desktop writes it.
 - `hostname` — `hostname as String or Null`. A YoreNet site's name.
 - `path` — `path as String or Null`. The path within the site, or the desktop file's path.
@@ -1927,22 +1928,29 @@ What a EngineSurface's Status event carries.
 
 What a EngineSurface's Title event carries.
 
-- `title` — `title as String`. The page's title changed (Gecko).
+- `title` — `title as String`. The page's title changed (a browser engine).
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
 ## EngineSurfaceNewWindowEvent (value, import "gui/engines")
 
 What a EngineSurface's NewWindow event carries.
 
-- `url` — `url as String`. The page asked for a new window with this address (Gecko).
+- `url` — `url as String`. The page asked for a new window with this address (a browser engine). `opened`, where it is not null, is the page the engine made for it already: another surface's `load` with it shows that page, which can talk to the one that opened it (a sign-in window).
+- `opened` — `opened as Num or Null`. The page asked for a new window with this address (a browser engine). `opened`, where it is not null, is the page the engine made for it already: another surface's `load` with it shows that page, which can talk to the one that opened it (a sign-in window).
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## EngineSurfacePageCloseEvent (value, import "gui/engines")
+
+What a EngineSurface's PageClose event carries.
+
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
 ## EngineSurfaceConsoleEvent (value, import "gui/engines")
 
 What a EngineSurface's Console event carries.
 
-- `level` — `level as "log" or "error"`. Page console messages and engine diagnostics (Gecko).
-- `text` — `text as String`. Page console messages and engine diagnostics (Gecko).
+- `level` — `level as "log" or "error"`. Page console messages and engine diagnostics (a browser engine).
+- `text` — `text as String`. Page console messages and engine diagnostics (a browser engine).
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
 ## TerminalSurfaceDataEvent (value, import "gui/engines")
@@ -5232,7 +5240,7 @@ A one-line text field.
 - `getType()` → `gui/toolkit.Input.getType` — `getType() as "text" or "url" or "date" or "time" or "number" or "password" or Null`. The field's type, or null for a plain text field that was never given one.
 - `numericBounds(_)` → `gui/toolkit.Input.numericBounds` — `numericBounds(opts as NumericBounds)`. Sets the smallest and largest number the field takes, and its step.
 - `getNumericBounds()` → `gui/toolkit.Input.getNumericBounds` — `getNumericBounds() as NumericBounds or Null`. The smallest and largest number the field takes, and its step, or null where none were set.
-- `flat()` → `gui/toolkit.Input.flat` — `flat()`. The historical flat-input class lost its transparent resting face to the more-specific global input rule. Preserve what main actually paints: standard input chrome at rest, with the class's hover/focus refinements.
+- `flat()` → `gui/toolkit.Input.flat` — `flat()`. The field of dialogs: a text field's border and background, which it keeps while focused and under the pointer (its border is stronger then): in the window's own colour it would read as no field at all.
 
 ## Listbox (class is Widget, import "gui/toolkit")
 
@@ -7388,12 +7396,12 @@ The desktop's calendar: its calendars, their events, invitations and Find a Time
 - `stopSharing(_)` → `lib/calendar.CalendarBook.stopSharing` — `stopSharing(id as String)`. Stops sharing calendar `id` (it stays on this desktop).
 - `leave(_,_)` → `lib/calendar.CalendarBook.leave` — `leave(id as String, trash as Bool)`. Leaves calendar `id`, which someone else shares; `trash` moves its folder to the Trash, else it stays here.
 - `publishState(_)` → `lib/calendar.CalendarBook.publishState` — `publishState(id as String) as PublishState`. What publishing calendar `id` needs, and whether it holds other people's events.
-- `publish(_,_,_)` → `lib/calendar.CalendarBook.publish` — `publish(id as String, busyOnly as Bool, notes as Bool) as String`. Publishes calendar `id` to Neighbors, turning on File Sharing and sharing /Shared when needed, and returns "" or why it could not be.
+- `publish(_,_,_)` → `lib/calendar.CalendarBook.publish` — `publish(id as String, busyOnly as Bool, notes as Bool) as String`. Publishes calendar `id` to Neighbors, turning on File Sharing and sharing `publishState(id).publicFolder` when needed, and returns "" or why it could not be.
 - `stopPublishing(_)` → `lib/calendar.CalendarBook.stopPublishing` — `stopPublishing(id as String)`. Stops publishing calendar `id` (its published file moves to the Trash).
 - `unsubscribe(_)` → `lib/calendar.CalendarBook.unsubscribe` — `unsubscribe(id as String)`. Stops subscribing to calendar `id` (its copy moves to the Trash).
 - `refresh(_)` → `lib/calendar.CalendarBook.refresh` — `refresh(id as String)`. Reads subscribed calendar `id` again from its neighbor.
 - `offerLink(_)` → `lib/calendar.CalendarBook.offerLink` — `offerLink(url as String) as CalendarOffer`. What a calendar share link (`calendar:join?…`) offers.
-- `joinLink(_)` → `lib/calendar.CalendarBook.joinLink` — `joinLink(url as String) as String`. Joins the calendar a share link names, returning "added", "already-here" or "already-elsewhere".
+- `joinLink(_)` → `lib/calendar.CalendarBook.joinLink` — `joinLink(url as String) as String`. Joins the calendar a share link names, and returns what to tell the user of it ("" when it simply shows).
 - `offerFile(_)` → `lib/calendar.CalendarBook.offerFile` — `offerFile(path as String) as CalendarOffer`. What subscribing to the calendar file `path` (a `.ics` under /Neighbors) offers.
 - `subscribe(_)` → `lib/calendar.CalendarBook.subscribe` — `subscribe(path as String)`. Subscribes to the calendar file `path`: a read-only calendar that follows the neighbor's changes.
 - `availabilityOn(_,_)` → `lib/calendar.CalendarBook.availabilityOn` — `availabilityOn(day as Num, form as EventForm) as CalendarAvailability`. Find a Time's rows for `day`: the user and everyone `form` invites, with when each is busy (answers asked for with `ask`).
@@ -7551,6 +7559,7 @@ What publishing needs: file sharing on and a shared folder.
 
 - `fileSharing` — `fileSharing as Bool`. Whether File Sharing is on.
 - `sharedFolders` — `sharedFolders as Num`. How many folders are shared.
+- `publicFolder` — `publicFolder as String`. The folder publishing shares when none is, as neighbors see it (`/Shared`, `/Public` on Linux).
 - `shared` — `shared as Bool`. Whether the calendar is shared with other desktops (publishing shows their events too).
 
 ## CalendarOffer (value, import "lib/calendar")
@@ -8586,6 +8595,9 @@ What a Timer's Tick event carries.
 The desktop's look: its accent colour, window effects, snap-to-grid and desktop picture.
 
 - `static desktopPicture` → `system/appearance.Appearance.desktopPicture` — `desktopPicture as DesktopPicture or Null (read-only)`. The picture covering the desktop, or null when the desktop shows its blueprint grid.
+- `static setDesktopPicture(_)` → `system/appearance.Appearance.setDesktopPicture` — `setDesktopPicture(path as String)`. Covers the desktop with the picture file at `path`, fitted as `fit` (else as the last picture was).
+- `static setDesktopPicture(_,_)` → `system/appearance.Appearance.setDesktopPicture` — `setDesktopPicture(path as String, fit as "fill" or "fit" or "stretch")`. Covers the desktop with the picture file at `path`, fitted as `fit` (else as the last picture was).
+- `static setDarkDesktopPicture(_)` → `system/appearance.Appearance.setDarkDesktopPicture` — `setDarkDesktopPicture(path as String)`. Shows the picture file at `path` on the desktop while the desktop is in dark mode.
 - `static desktopPictures()` → `system/appearance.Appearance.desktopPictures` — `desktopPictures() as List(of DesktopPictureChoice)`. The pictures that ship with the desktop, in the Appearance panel's order.
 - `static accentSwatches()` → `system/appearance.Appearance.accentSwatches` — `accentSwatches() as List(of AccentSwatch)`. The accent colours the desktop offers, in the Appearance panel's order.
 - `static closeEffects()` → `system/appearance.Appearance.closeEffects` — `closeEffects() as List(of "fade" or "burn" or "dust" or "wipe")`. The close effects a window can play (`fade` is the plain close).
@@ -8609,9 +8621,6 @@ The desktop's look: its accent colour, window effects, snap-to-grid and desktop 
 - `static setSnapEnabled(_)` → `system/appearance.Appearance.setSnapEnabled` — `setSnapEnabled(on as Bool) as Bool`. Turns snapping windows to the grid on or off (remembered).
 - `static clearDarkDesktopPicture()` → `system/appearance.Appearance.clearDarkDesktopPicture` — `clearDarkDesktopPicture()`. Shows the same desktop picture in dark mode as in light mode.
 - `static clearDesktopPicture()` → `system/appearance.Appearance.clearDesktopPicture` — `clearDesktopPicture()`. Takes the picture off the desktop (in both modes), back to the blueprint grid.
-- `static setDarkDesktopPicture(_)` → `system/appearance.Appearance.setDarkDesktopPicture` — `setDarkDesktopPicture(path as String)`. Shows the picture file at `path` on the desktop while the desktop is in dark mode.
-- `static setDesktopPicture(_)` → `system/appearance.Appearance.setDesktopPicture` — `setDesktopPicture(path as String)`. Covers the desktop with the picture file at `path`, fitted as `fit` (else as the last picture was).
-- `static setDesktopPicture(_,_)` → `system/appearance.Appearance.setDesktopPicture` — `setDesktopPicture(path as String, fit as "fill" or "fit" or "stretch")`. Covers the desktop with the picture file at `path`, fitted as `fit` (else as the last picture was).
 - `static setDesktopPictureFit(_)` → `system/appearance.Appearance.setDesktopPictureFit` — `setDesktopPictureFit(fit as "fill" or "fit" or "stretch")`. Changes how the desktop picture fits the screen (nothing when there is none).
 - `static onDesktopPictureChange(_)` → `system/appearance.Appearance.onDesktopPictureChange` — `onDesktopPictureChange(fn as Fn(DesktopPictureChangeEvent))`. Fires each time desktopPicture changes, for as long as the program runs.
 
@@ -8885,7 +8894,7 @@ Reads and writes files on the desktop's filesystem, the same one Filer shows.
 - `static listVersions(_)` → `system/files.Files.listVersions` — `listVersions(path as String) as List(of FileVersion)`. The saved versions of the file at path, newest first.
 - `static readVersionById(_,_)` → `system/files.Files.readVersionById` — `readVersionById(id as String, vid as Num) as FileVersionRecord or Null`. One saved version of the file with id, with the record as it was; null if there is none.
 - `static restoreVersionById(_,_)` → `system/files.Files.restoreVersionById` — `restoreVersionById(id as String, vid as Num) as FileEntry`. Puts a saved version back as the file's contents; returns the file.
-- `static restoreVersionById(_,_,_)` → `system/files.Files.restoreVersionById` — `restoreVersionById(id as String, vid as Num, opts as WriteOptions) as FileEntry`. Puts a saved version back as the file's contents; returns the file.
+- `static restoreVersionById(_,_,_)` → `system/files.Files.restoreVersionById` — `restoreVersionById(id as String, vid as Num, opts as RestoreOptions) as FileEntry`. Puts a saved version back as the file's contents; returns the file.
 - `static deleteVersionById(_,_)` → `system/files.Files.deleteVersionById` — `deleteVersionById(id as String, vid as Num)`. Forgets one saved version of the file with id.
 - `static checkpointById(_)` → `system/files.Files.checkpointById` — `checkpointById(id as String) as FileVersion or Null`. Keeps the file with id as it is now as a version (see `checkpoint`); null for a file that keeps no history.
 - `static checkpointById(_,_)` → `system/files.Files.checkpointById` — `checkpointById(id as String, opts as CheckpointOptions) as FileVersion or Null`. Keeps the file with id as it is now as a version (see `checkpoint`); null for a file that keeps no history.
@@ -9913,6 +9922,8 @@ Folder sync: folders this desktop keeps in step with other desktops over YoreNet
 - `static invite(_,_)` → `system/sync.Sync.invite` — `invite(id as String, options as SyncInviteOptions) as String`. The invite that joins the share `id`: whoever holds it can join and read the folder. Pass `{ readOnly: true }` to mint a read-only invite link.
 - `static leaveShare(_)` → `system/sync.Sync.leaveShare` — `leaveShare(id as String)`. Stops syncing the share `id` here (the folder's files stay).
 - `static setSharePaused(_,_)` → `system/sync.Sync.setSharePaused` — `setSharePaused(id as String, paused as Bool)`. Pauses or resumes syncing the share `id` on this desktop.
+- `static answer(_,_,_)` → `system/sync.Sync.answer` — `answer(id as String, question as String, choice as String)`. Says to the share `id` what the user answered to its `question`: the ids of the two.
+- `static moveShare(_,_)` → `system/sync.Sync.moveShare` — `moveShare(id as String, folder as String)`. Goes on with the share `id` in `folder`, where its folder was moved to.
 - `static setShareOfflineRelay(_,_)` → `system/sync.Sync.setShareOfflineRelay` — `setShareOfflineRelay(id as String, enabled as Bool)`. Enables or disables encrypted Blossom offline blob relay for the share `id`.
 - `static devices()` → `system/sync.Sync.devices` — `devices() as List(of SyncDevice)`. Other online desktops discovered under the same Yore/Nostr account.
 - `static joinFromDevice(_,_)` → `system/sync.Sync.joinFromDevice` — `joinFromDevice(deviceId as String, roomId as String) as SyncShare`. Joins a folder offered by another desktop under the same Yore/Nostr account without pasting an invite link.
@@ -9931,6 +9942,8 @@ A folder this desktop syncs.
 - `isOwner` — `isOwner as Bool`. Whether this desktop started it.
 - `role` — `role as String`. Access role on this desktop: `"read-write"` or `"read-only"`.
 - `offlineRelay` — `offlineRelay as Bool`. Whether encrypted Blossom offline blob relay is enabled for this share.
+- `question` — `question as SyncQuestion or Null`. What it waits for, or null while it goes on by itself.
+- `problems` — `problems as List(of String)`. What is not in step, and why, a sentence each.
 
 ## SyncDevice (value, import "system/sync")
 
@@ -9942,6 +9955,15 @@ Another desktop discovered under the same Yore/Nostr account.
 - `shares` — `shares as List(of SyncDeviceShare)`. Folders synced on that device.
 - `unproven` — `unproven as String or Null`. Why nothing can be synced from it yet: it needs a newer Yore, or did not prove that it is yours.
 
+## SyncQuestion (value, import "system/sync")
+
+What a share waits for the user to say before it goes on.
+
+- `id` — `id as String`. Which question it is: an answer is one to this and no other.
+- `text` — `text as String`. What happened, and what did not happen because of it.
+- `answers` — `answers as List(of SyncAnswer)`. What can be said to it, the harmless answer first.
+- `folderMissing` — `folderMissing as Bool`. Whether the folder is not where it was: `moveShare` says where it is.
+
 ## SyncDeviceShare (value, import "system/sync")
 
 A folder offered by another desktop signed into the same Yore/Nostr account.
@@ -9950,6 +9972,13 @@ A folder offered by another desktop signed into the same Yore/Nostr account.
 - `name` — `name as String`. The folder's name on that device.
 - `role` — `role as String`. Role offered by that device (`"read-write"` or `"read-only"`).
 - `joined` — `joined as Bool`. Whether this desktop is already syncing that folder.
+
+## SyncAnswer (value, import "system/sync")
+
+One thing the user can say to a `SyncQuestion`.
+
+- `id` — `id as String`. What `answer` takes.
+- `label` — `label as String`. What a button for it says.
 
 ## Terminal (service, import "system/terminal")
 

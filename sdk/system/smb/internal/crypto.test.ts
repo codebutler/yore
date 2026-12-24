@@ -159,6 +159,10 @@ describe("SMB/NTLM crypto primitives", () => {
     zeroed.fill(0, 48, 64);
     expect(hex(await computeSmb2Signature(0x0210, key, zeroed))).toBe(hex(sig2));
     expect(hex(await computeSmb2Signature(0x0300, key, zeroed))).toBe(hex(sig3));
+    // What came through a Node socket is left as it is.
+    const received = Buffer.from(msg);
+    expect(hex(await computeSmb2Signature(0x0300, key, received))).toBe(hex(sig3));
+    expect(hex(received)).toBe(hex(msg));
 
     const derived = await sp800108Kdf(
       key,

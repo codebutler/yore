@@ -1,7 +1,13 @@
 // The real filesystem over Bun's `node:fs`: portable to any host Bun runs on.
 // Only resolving an inode to its path is per-host (macOS: `/.vol`), so the
 // root composing this passes it in.
-import { closeSync, fstatSync, openSync, watch as watchPath } from "node:fs";
+import {
+  closeSync,
+  fstatSync,
+  openSync,
+  read as readDescriptor,
+  watch as watchPath,
+} from "node:fs";
 import {
   access,
   appendFile,
@@ -16,7 +22,9 @@ import {
   rm,
   rmdir,
   stat,
+  statfs,
   symlink,
+  truncate,
   unlink,
   writeFile,
   constants,
@@ -59,6 +67,7 @@ function realStat(info: Stats): RealStat {
     device: info.dev,
     inode: info.ino,
     ...(BIRTH_TIMES && info.birthtimeMs > 0 ? { createdAt: info.birthtimeMs } : {}),
+    ...(info.isFile() && info.nlink > 1 ? { links: info.nlink } : {}),
   };
 }
 
@@ -162,7 +171,8 @@ export function openHeld(path: string): Promise<HeldDescriptor | null> {
 }
 
 export interface BunRealFileOptions {
-  /** How a folder is watched (`node:fs` `watch` when none: tests pass a fake). */
+  /** How a folder is watched (`node:fs` `watch` when none). The event "lost"
+   *  says that not everything could be told. */
   readonly watchPath?: (
     path: string,
     options: { recursive: boolean },
@@ -178,9 +188,23 @@ export interface BunRealFileOptions {
   readonly renameNew?: RenameNew | null;
   /** How a file is opened to hold it (`openHeld` when none). */
   readonly openHeld?: (path: string) => Promise<HeldDescriptor | null>;
+  /** Large files as Blobs that read them. A Bun host on Linux passes
+   *  `createFileBlobs()`'s (real-file-blobs.ts); without it they are read
+   *  whole. */
+  readonly openBlob?: RealFileOperations["openBlob"];
   /** `inodePath` finds only files this process holds (RealFileOperations'
    *  `pathNeedsHold`). */
   readonly inodePathNeedsHold?: boolean;
+}
+
+/** The bytes a volume still has for this user, from its `statfs`. */
+export function availableDiskBytes(stats: {
+  readonly bavail: bigint;
+  readonly bsize: bigint;
+}): number {
+  const bytes = stats.bavail * stats.bsize;
+  if (bytes < 0n) throw new Error("Invalid filesystem capacity");
+  return Number(bytes > BigInt(Number.MAX_SAFE_INTEGER) ? BigInt(Number.MAX_SAFE_INTEGER) : bytes);
 }
 
 /** Refuses what has no contents to read to the end: a device, a pipe or a
@@ -270,6 +294,23 @@ export function bunRealFileOperations(
         await file.close();
       }
     },
+    truncate: (path, length) => truncate(path, length),
+    async space(path) {
+      for (let at = path; ; at = dirname(at)) {
+        try {
+          const volume = await statfs(at, { bigint: true });
+          if (volume.blocks === 0n) return null;
+          return {
+            free: availableDiskBytes(volume),
+            total: Number(volume.blocks * volume.bsize),
+          };
+        } catch (error) {
+          // A folder to be made is on the volume of the one it is made in.
+          if (code(error) !== "ENOENT" || dirname(at) === at) throw error;
+        }
+      }
+    },
+    ...(options.openBlob ? { openBlob: options.openBlob } : {}),
     async realPath(path) {
       try {
         return await realpath(path);
@@ -374,10 +415,32 @@ export function bunRealFileOperations(
           if (closed) return null;
           try {
             const now = fstatSync(held.fd);
-            return { ...realStat(now), links: now.nlink };
+            return { ...realStat(now), links: now.nlink, changedAt: now.ctimeMs };
           } catch {
             return null;
           }
+        },
+        async read(at, count) {
+          const bytes = new Uint8Array(count);
+          let length = 0;
+          while (length < count && !closed) {
+            const read = await new Promise<number>((resolve, reject) => {
+              readDescriptor(
+                held.fd,
+                bytes,
+                length,
+                count - length,
+                at + length,
+                (error, bytesRead) => {
+                  if (error) reject(error);
+                  else resolve(bytesRead);
+                },
+              );
+            });
+            if (!read) break;
+            length += read;
+          }
+          return bytes.subarray(0, length);
         },
         close() {
           if (closed) return;
@@ -406,8 +469,10 @@ export function bunRealFileOperations(
     },
     watch(path, onChange, watchOptions) {
       const recursive = watchOptions?.recursive ?? true;
-      const watcher = watchFolder(path, { recursive }, (_event, name) => {
-        onChange(name ? join(path, name) : path);
+      const onLost = watchOptions?.onLost;
+      const watcher = watchFolder(path, { recursive }, (event, name) => {
+        if (event === "lost") onLost?.();
+        else onChange(name ? join(path, name) : path);
       });
       // A recursive watch can fail after it starts (EPERM on a protected
       // folder created inside it). An FSWatcher error with no listener would

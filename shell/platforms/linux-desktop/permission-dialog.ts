@@ -8,16 +8,23 @@ import {
   Input,
   Text,
 } from "../../../sdk/gui/toolkit.ts";
+import { keepOutOfDumps } from "../../../sdk/platform/native/linux/core-dumps.ts";
 import type {
   PermissionPrompt,
   PermissionRequest,
 } from "../../../sdk/platform/native/linux/polkit.ts";
 import { customDialog } from "../../../sdk/system/dialog.ts";
 
-export function permissionPrompt(request: PermissionRequest): PermissionPrompt {
+export function permissionPrompt(request: PermissionRequest): PermissionPrompt & {
+  /** Says no, as Cancel does. */
+  cancel(): void;
+} {
   const ended = new AbortController();
+  let cancelled = false;
+  let dismiss = () => {};
   return {
     async ask(question, secret, refused) {
+      if (cancelled) return null;
       const answer = new Input().type(secret ? "password" : "text").wFull();
       const body = new Box().flexCol().gap(8).w(340);
       body.child(new Text(request.message));
@@ -41,7 +48,14 @@ export function permissionPrompt(request: PermissionRequest): PermissionPrompt {
         initialFocus: answer,
         signal: ended.signal,
       });
-      return (await dialog.result()) ? answer.getValue() : null;
+      dismiss = () => {
+        dialog.dismiss();
+      };
+      return (await dialog.result().finally(keepOutOfDumps())) ? answer.getValue() : null;
+    },
+    cancel() {
+      cancelled = true;
+      dismiss();
     },
     close() {
       ended.abort();

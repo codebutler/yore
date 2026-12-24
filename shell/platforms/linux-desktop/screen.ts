@@ -1,7 +1,8 @@
 // The screen when nobody is at it: a saver plays once the desktop has been
 // idle, and one that has played for a minute locks the screen behind it. A
 // locked screen shows a saver too, over the password; the first touch takes
-// that away and is spent on it.
+// that away and is spent on it. Later the screen goes off (rest.ts); what
+// lights it again is spent on that.
 import type { NativeSkiaEvent } from "../../../sdk/platform/native/skia/objects.ts";
 import { screensaverActive } from "../../../sdk/system/screensaver/internal/active.ts";
 import {
@@ -11,9 +12,12 @@ import {
   limitSaverWait,
   previewSaver,
 } from "../../../sdk/system/screensaver/internal/policy.ts";
+import { POWER_KEY } from "../../../sdk/platform/native/linux/power-key.ts";
+import type { ScreenHolder } from "../../../sdk/platform/screen-holders.ts";
 import type { DesktopScreen } from "./desktop-service.ts";
 import type { ScreenLock } from "./lock.ts";
-import type { ObservedInput } from "./observed-input.ts";
+import type { ObservedInput } from "../observed-input.ts";
+import { createRest, type RestOptions } from "./rest.ts";
 import type { StayAwake } from "./stay-awake.ts";
 
 const LOCK_AFTER_MS = 60_000;
@@ -24,6 +28,10 @@ const NUDGE = 5;
 /** How often clients that wait for idleness are told of activity. */
 const TELL_MS = 500;
 const LOOK_MS = 1000;
+/** How long after it slept the power key may be the one that woke it. */
+const WOKEN_MS = 2000;
+/** The longest logind waits for the programs before it sleeps, and then some. */
+const FALLING_ASLEEP_MS = 30_000;
 /** The event of a finger: slot 4 is 1 as it comes down, 5 which it is. */
 const FINGER = 39;
 
@@ -34,8 +42,8 @@ export interface ScreenOptions {
   readonly clients: {
     activeNow(): void;
     keepAwake(on: boolean): void;
-    /** Whether one that shows asks for the screen to stay on. */
-    ask(): boolean;
+    /** One that shows and asks for the screen to stay on. */
+    ask(): ScreenHolder | null;
     /** Takes the pointer from a program that holds it. */
     freePointer(): void;
     /** A key they do not hear went down or up: what it turns on or off for
@@ -44,6 +52,10 @@ export interface ScreenOptions {
     /** What they hold, they let go of. */
     letGo(): void;
   };
+  /** The computer's screens and sleep, where they are this desktop's. */
+  readonly rest?: Omit<RestOptions, "isHeld" | "lock" | "now">;
+  /** The power key was pressed, over a locked screen or the desktop. */
+  readonly power?: (locked: boolean) => void;
   readonly now?: () => number;
 }
 
@@ -51,6 +63,12 @@ export interface Screen extends DesktopScreen, StayAwake {
   /** Takes an event of the window's, or leaves it to the desktop. */
   take(event: Pick<NativeSkiaEvent, "values" | "text">): boolean;
   lockChanged(locked: boolean): void;
+  /** Somebody is there, though the window heard no key or press of theirs. */
+  here(): void;
+  /** The computer is about to sleep. */
+  sleeping(): void;
+  /** The computer slept and is awake again: as if somebody touched it. */
+  awake(): void;
   dispose(): void;
 }
 
@@ -67,22 +85,38 @@ export function createScreen(options: ScreenOptions): Screen {
   let stale = false;
   /** Fingers that only took the saver away: theirs is nothing else. */
   const spentFingers = new Set<number>();
-  let holds = 0;
+  /** The key and the button that only lit the screen, until they go up. */
+  let spentKey = -1;
+  let spentButton = -1;
+  /** The key that took a saver away. */
+  let dismissed = -1;
+  /** Until when the power key only woke the computer. */
+  let wokenUntil = -Infinity;
+  const holds = new Set<ScreenHolder>();
+  const listeners = new Set<() => void>();
+  const tell = () => {
+    for (const listener of listeners) listener();
+  };
   let releaseSaver: (() => void) | null = null;
   let lockTimer: ReturnType<typeof setTimeout> | undefined;
 
-  const hold = () => {
-    holds++;
-    if (holds === 1) {
+  const here = () => {
+    clients.activeNow();
+    rest?.touched();
+    observed.touched();
+  };
+  const hold = (by: ScreenHolder) => {
+    const mine = { ...by };
+    holds.add(mine);
+    tell();
+    if (holds.size === 1) {
       releaseSaver = holdSaver();
       clients.keepAwake(true);
     }
-    let held = true;
     return () => {
-      if (!held) return;
-      held = false;
-      holds--;
-      if (holds) return;
+      if (!holds.delete(mine)) return;
+      tell();
+      if (holds.size) return;
       releaseSaver?.();
       releaseSaver = null;
       clients.keepAwake(false);
@@ -101,12 +135,23 @@ export function createScreen(options: ScreenOptions): Screen {
   let asked: (() => void) | null = null;
   const look = setInterval(() => {
     const wanted = clients.ask();
-    if (wanted && !asked) asked = hold();
+    if (wanted && !asked) asked = hold(wanted);
     else if (!wanted && asked) {
       asked();
       asked = null;
     }
+    rest?.look();
   }, LOOK_MS);
+  const rest = options.rest
+    ? createRest({
+        ...options.rest,
+        isHeld: () => holds.size > 0,
+        lock() {
+          if (getConfig().locks && !lock.locked()) lock.lock();
+        },
+        now,
+      })
+    : null;
 
   /** Whether the event is the user's doing. */
   const touches = (values: NativeSkiaEvent["values"]): boolean => {
@@ -128,6 +173,32 @@ export function createScreen(options: ScreenOptions): Screen {
       toldAt = now();
       clients.activeNow();
     }
+    // A key that is held says itself again: that is no more than it was.
+    if (kind === 6 && values[9] && (spentKey === values[13] || dismissed === values[13])) {
+      spent = true;
+      return true;
+    }
+    if (kind === 6) {
+      spent = false;
+      dismissed = screensaverActive.get() ? (values[13] ?? -1) : -1;
+    }
+    if (kind === 8 && spent) return true;
+    else if (kind === 7 && spentKey === values[13]) {
+      spentKey = -1;
+      return true;
+    } else if (kind === 4 && spentButton === values[4]) {
+      spentButton = -1;
+      return true;
+    }
+    // A saver under a dark screen goes too, below.
+    if (touched && rest?.touched() && !screensaverActive.get()) {
+      observed.touched();
+      spent = kind === 6;
+      if (kind === 6) spentKey = values[13] ?? -1;
+      else if (kind === 3) spentButton = values[4] ?? -1;
+      else if (kind === FINGER) spentFingers.add(values[5] ?? 0);
+      return true;
+    }
     if (kind === FINGER) {
       const id = values[5] ?? 0;
       if (values[4] === 1) {
@@ -139,12 +210,15 @@ export function createScreen(options: ScreenOptions): Screen {
         return true;
       }
     }
+    if ((kind === 6 || kind === 7) && values[13] === POWER_KEY && !screensaverActive.get()) {
+      observed.touched();
+      if (kind === 6 && !values[9] && now() >= wokenUntil) options.power?.(lock.locked());
+      return true;
+    }
     if (!lock.locked()) {
       observed.event(event);
       return lock.take(event);
     }
-    if (kind === 6) spent = false;
-    if (kind === 8 && spent) return true;
     if (touched) {
       const covered = screensaverActive.get();
       // What is done to a locked screen is nobody else's to hear, only that
@@ -161,6 +235,13 @@ export function createScreen(options: ScreenOptions): Screen {
 
   return {
     hold,
+    holders: () => [...holds],
+    onHolders(changed) {
+      listeners.add(changed);
+      return () => {
+        listeners.delete(changed);
+      };
+    },
     lock() {
       lock.lock();
     },
@@ -190,6 +271,15 @@ export function createScreen(options: ScreenOptions): Screen {
         clients.letGo();
       }
       limitSaverWait(locked ? LOCKED_WAIT_SEC : null);
+    },
+    here,
+    sleeping() {
+      // Whoever says "awake" may be gone by then, and the key with it.
+      wokenUntil = now() + FALLING_ASLEEP_MS;
+    },
+    awake() {
+      wokenUntil = now() + WOKEN_MS;
+      here();
     },
     dispose() {
       clearInterval(look);

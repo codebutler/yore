@@ -7,13 +7,18 @@ import type {
 } from "../../../sdk/platform/native/linux/dbus/connection.ts";
 import { number, properties, text } from "../../../sdk/platform/native/linux/dbus/objects.ts";
 import { Variant, type DBusValue } from "../../../sdk/platform/native/linux/dbus/wire.ts";
+import type { AskedToAllow } from "../../../sdk/system/dialog/internal/ask-to-allow.ts";
 import type { Capture } from "./capture.ts";
+import {
+  CANCELLED,
+  DONE,
+  FAILED,
+  NOTHING,
+  runRequest,
+  type PortalAnswer,
+} from "./portal-request.ts";
 
 const SESSION = "org.freedesktop.impl.portal.Session";
-const REQUEST = "org.freedesktop.impl.portal.Request";
-const DONE = 0;
-const CANCELLED = 1;
-const FAILED = 2;
 
 const SCREENS = 1;
 const WINDOWS = 2;
@@ -24,14 +29,7 @@ export interface CapturePortalOptions {
   readonly capture: Pick<Capture, "picture" | "color" | "share">;
   /** What the user knows program `app` as. */
   nameOf(app: string): string;
-  confirm(options: {
-    readonly title: string;
-    readonly message: string;
-    readonly okLabel: string;
-    readonly cancelLabel: string;
-    /** Takes the question away; it is then never answered. */
-    readonly signal: AbortSignal;
-  }): Promise<boolean>;
+  confirm(asked: AskedToAllow & { readonly signal: AbortSignal }): Promise<boolean>;
 }
 
 interface CastSession {
@@ -42,8 +40,6 @@ interface CastSession {
   started: boolean;
 }
 
-type Answer = readonly [number, ReadonlyMap<string, DBusValue>];
-const NOTHING: ReadonlyMap<string, DBusValue> = new Map();
 const uint = (value: number) => new Variant("u", value);
 
 export function capturePortal(
@@ -52,42 +48,10 @@ export function capturePortal(
 ): { readonly interfaces: readonly DBusInterface[]; dispose(): void } {
   const sessions = new Map<string, CastSession>();
 
-  /** Runs one request; its caller may close it meanwhile. */
-  const run = async (
+  const run = (
     handle: DBusValue | undefined,
-    work: (closed: AbortSignal) => Promise<Answer>,
-  ): Promise<readonly DBusValue[]> => {
-    const closed = new AbortController();
-    // What is taken away need not answer.
-    const withdrawn = new Promise<Answer>((resolve) => {
-      closed.signal.addEventListener("abort", () => {
-        resolve([CANCELLED, NOTHING]);
-      });
-    });
-    const stop = bus.serve(text(handle), [
-      {
-        name: REQUEST,
-        methods: {
-          Close: {
-            in: "",
-            out: "",
-            call() {
-              closed.abort();
-              return undefined;
-            },
-          },
-        },
-      },
-    ]);
-    try {
-      return [...(await Promise.race([work(closed.signal), withdrawn]))];
-    } catch (error) {
-      console.warn("[portal] the screen:", String(error));
-      return [FAILED, NOTHING];
-    } finally {
-      stop();
-    }
-  };
+    work: (closed: AbortSignal) => Promise<PortalAnswer>,
+  ) => runRequest(bus, handle, "the screen", work);
 
   function openSession(path: string): CastSession {
     const session: CastSession = {
@@ -241,9 +205,9 @@ export function capturePortal(
                 text(asked[name]).replaceAll(/_(.)/g, "$1") || otherwise;
               const yes = await options.confirm({
                 title: text(title),
-                message: [text(subtitle), text(body)].filter(Boolean).join("\n\n"),
-                okLabel: label("grant_label", "Allow"),
-                cancelLabel: label("deny_label", "Don't Allow"),
+                body: [text(subtitle), text(body)].filter(Boolean).join("\n\n"),
+                agree: label("grant_label", "Allow"),
+                refuse: label("deny_label", "Don't Allow"),
                 signal,
               });
               return [yes ? DONE : CANCELLED, NOTHING];

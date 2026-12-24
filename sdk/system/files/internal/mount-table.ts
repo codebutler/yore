@@ -6,6 +6,7 @@
 
 import { fileOperation } from "./files-binding.ts";
 import type {
+  HistoryUsage,
   SessionInfo,
   SessionParticipant,
   VersionListRow,
@@ -63,6 +64,8 @@ export type BackendFs = {
   /** Range reader for mounted files whose readBlob would materialize all bytes. */
   openReadSource?(sub: string): Promise<{
     readonly size: number;
+    /** `readBlob` of it does not read it either: its Blob does, when asked. */
+    readonly blobReadsLater?: boolean;
     read(offset: number, length: number): Promise<Uint8Array>;
     close(): Promise<void>;
   }>;
@@ -111,6 +114,10 @@ export type BackendFs = {
   readVersionById?(id: string, vid: number): Promise<VersionRow | null>;
   restoreVersionById?(id: string, vid: number, ctx?: WriteCtx): Promise<object | null>;
   deleteVersionById?(id: string, vid: number): Promise<void>;
+  clearVersionsById?(id: string): Promise<void>;
+  /** The ids of the files it had versions of. */
+  clearAllVersions?(): Promise<readonly string[]>;
+  historyUsage?(): Promise<HistoryUsage>;
   checkpointById?(id: string, label?: string | null): Promise<VersionListRow | null>;
   labelVersionById?(id: string, vid: number, label: string): Promise<VersionListRow>;
   beginSessionById?(

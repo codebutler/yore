@@ -5,16 +5,14 @@
 // YoreOS root for a Wrench package) binds the shared seams and the app's
 // files, which are built over the real file operations bound here.
 
+import { desktopEnvironment } from "../../../sdk/system/environment/internal/ui-environment.ts";
 import { bindSeam, SEAMS, type SeamName } from "../seams.ts";
 import { unavailable, type StandalonePlatform } from "../unavailable.ts";
 import { bindBootPresentation } from "../../../sdk/platform/boot-presentation.ts";
-import { bindImageScalingHost } from "../../../sdk/platform/blob.ts";
 import { bindDisplayHost } from "../../../sdk/platform/display.ts";
 import { createWorkContext } from "../../../sdk/platform/native/work-context.ts";
 import { bindFrameProfileSwitch } from "../../../sdk/platform/native/window-host/frame-profile.ts";
-import { bindMidiSynthFactory } from "../../../sdk/platform/midi-synth.ts";
 import { bindNetworkHost } from "../../../sdk/platform/network-host.ts";
-import { bindPixelEncodingHost } from "../../../sdk/platform/pixel-encoding.ts";
 import { bindFlushDebugSwitch } from "../../../sdk/platform/renderer/skia-flush-debug.ts";
 import { bindLayoutVerifySwitch } from "../../../sdk/platform/renderer/skia-layout-verify.ts";
 import {
@@ -34,6 +32,7 @@ import {
   type IdentityPersistence,
 } from "../../../sdk/system/identity/internal/identity-persistence.ts";
 import { bindCallingContext } from "../../../sdk/system/program/internal/calling.ts";
+import { bindShareKeeping } from "../../../sdk/system/sync/internal/keeping.ts";
 import { bindStoragePersistence, nativeStoragePersistence } from "../../../sdk/system/storage.ts";
 
 /** Binds the macOS app's seams; the returned function releases them. */
@@ -71,6 +70,10 @@ export function bindStandaloneAppPlatform(
       bindSeam("bindStoragePersistence", () => bindStoragePersistence(nativeStoragePersistence)),
     );
     releases.push(bindSeam("bindIdentityPersistence", () => bindIdentityPersistence(identity)));
+    // On Linux `yore-netd` follows them, whatever app runs.
+    releases.push(
+      bindSeam("bindShareKeeping", () => bindShareKeeping({ keeps: platform === "linux-app" })),
+    );
     releases.push(bindSeam("bindRealFileOperations", () => bindRealFileOperations(realFiles)));
     releases.push(bindSeam("bindCallingContext", () => bindCallingContext(createWorkContext())));
     // The output-damage kill switches, read per frame from the environment
@@ -118,22 +121,10 @@ export function bindStandaloneAppPlatform(
     releases.push(
       bindSeam("bindDisplayHost", () =>
         bindDisplayHost({
-          onWindowResize: () => missing("Display observation"),
-          controlBounds: () => missing("Display observation"),
+          onWindowResize: (changed) => desktopEnvironment().services.geometry.subscribe(changed),
+          // The controls asked for are the taskbar's, which an app has none of.
+          controlBounds: () => null,
         }),
-      ),
-    );
-    releases.push(
-      bindSeam("bindImageScalingHost", () =>
-        bindImageScalingHost({
-          scaleImage: () => missingLater("Image scaling"),
-          sampleImage: () => missingLater("Image sampling"),
-        }),
-      ),
-    );
-    releases.push(
-      bindSeam("bindMidiSynthFactory", () =>
-        bindMidiSynthFactory(() => missing("The MIDI synthesizer")),
       ),
     );
     if (!provides("bindNetworkHost"))
@@ -146,11 +137,6 @@ export function bindStandaloneAppPlatform(
           }),
         ),
       );
-    releases.push(
-      bindSeam("bindPixelEncodingHost", () =>
-        bindPixelEncodingHost({ encodePixels: () => missingLater("Image encoding") }),
-      ),
-    );
     if (!provides("bindServiceStorageHost"))
       releases.push(
         bindSeam("bindServiceStorageHost", () =>

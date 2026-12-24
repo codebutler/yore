@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { isRangePackagePath, serveLinuxPackage } from "./package-route.js";
+import { isRangePackagePath, packageBucket, serveLinuxPackage } from "./package-route.js";
 
 function fakeBucket(bytes = "0123456789") {
   const calls = [];
@@ -178,8 +178,16 @@ test("always fetches fresh metadata for latest.json", async () => {
 test("routes every remote-image package and nothing else", () => {
   expect(isRangePackagePath("/packages/linux-debian/1/debian.erofs")).toBe(true);
   expect(isRangePackagePath("/packages/champagne-root/latest.json")).toBe(true);
+  expect(isRangePackagePath("/packages/arch/aarch64/yore.db")).toBe(true);
   expect(isRangePackagePath("/packages/omnia/3.iso")).toBe(false);
   expect(isRangePackagePath("/packages/champagne-rooted/x")).toBe(false);
+});
+
+test("pacman's packages come from a bucket of their own, or from none", () => {
+  const env = { PACKAGES: "packages", PACMAN: "pacman" };
+  expect(packageBucket(env, "/packages/arch/aarch64/yore.db")).toBe("pacman");
+  expect(packageBucket(env, "/packages/champagne-root/latest.json")).toBe("packages");
+  expect(packageBucket({ PACKAGES: "packages" }, "/packages/arch/aarch64/yore.db")).toBeUndefined();
 });
 
 test("serves a champagne-root piece range as immutable", async () => {
@@ -190,6 +198,20 @@ test("serves a champagne-root piece range as immutable", async () => {
   expect(response.headers.get("Content-Range")).toBe("bytes 2-4/10");
   expect(response.headers.get("Cache-Control")).toBe("public, max-age=31536000, immutable");
   expect(await response.text()).toBe("234");
+});
+
+test("a pacman package is kept by caches, the repository's database by none", async () => {
+  const cached = async (key) =>
+    (await request(fakeBucket(), key, "GET", {})).headers.get("Cache-Control");
+  const forever = "public, max-age=31536000, immutable";
+  const name = "arch/aarch64/yore-desktop-0.1.0.r1.gabc-1-aarch64.pkg.tar.zst";
+  expect(await cached(name)).toBe(forever);
+  expect(await cached(`${name}.sig`)).toBe(forever);
+  for (const database of ["yore.db", "yore.db.sig", "yore.files", "yore.db.tar.gz"])
+    expect(await cached(`arch/aarch64/${database}`)).toBe("no-store");
+  const { headers, status } = await request(fakeBucket(), name, "GET", { Range: "bytes=4-" });
+  expect(status).toBe(206);
+  expect(headers.get("Content-Range")).toBe("bytes 4-9/10");
 });
 
 test("no answer for a package is a page of the site", async () => {

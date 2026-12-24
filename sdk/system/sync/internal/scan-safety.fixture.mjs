@@ -2,7 +2,9 @@ import { fixturePromise } from "../../../std/testing/promise.ts";
 // Exercise the real manifest walker and engine with an isolated VFS.
 import assert from "node:assert/strict";
 import { mock } from "bun:test";
+import { bindFileSystem } from "../../files/internal/files-binding.ts";
 
+/** @import { FileSystemHost } from "../../files/internal/files-binding.ts" */
 /** @import { ShareRecord } from "./store.ts" */
 /** @import { SyncEntry, SyncEntryType } from "./protocol.ts" */
 
@@ -170,8 +172,11 @@ await mock.module("../../neighbors/identity.ts", () => ({
   getIdentity: () => fixturePromise(() => ({ hostname: "pc" })),
 }));
 
-// Whether a folder may be shared is asked of the bound file system.
-(await import("../../testing/internal/folders.ts")).bindVfsFolders();
+// What asks for the files bound (a folder's lasting id, the room on its disk)
+// gets these.
+bindFileSystem(
+  /** @type {FileSystemHost} */ (/** @type {unknown} */ (await import("../../files.ts"))),
+);
 
 const { reloadShare, stopSession } = await import("./engine.ts");
 await reloadShare(share.id);

@@ -1,9 +1,12 @@
 import { required as requireFixture } from "../../std/testing/required.ts";
 import { expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import init from "../../../vendor/canvaskit/canvaskit.cjs";
 import { Box } from "../../gui/internal/widgets/box.ts";
+import { Table } from "../../gui/internal/widgets/table.ts";
 import { rgbColor } from "../../gui/internal/widgets/widget.ts";
+import { CORE_FONT_ASSETS } from "../font-assets.ts";
 import { themePalette } from "../theme-palette.ts";
 import { SkiaText } from "./skia-text.ts";
 import { SkiaWidgetRenderer } from "./skia-renderer.ts";
@@ -13,30 +16,31 @@ const kit = await init({
   locateFile: (name) =>
     fileURLToPath(new URL(`../../../vendor/canvaskit/${name}`, import.meta.url)),
 });
+const font = readFileSync(new URL(`../../../${CORE_FONT_ASSETS.ui[0].path}`, import.meta.url));
 const border = (rgb: readonly [number, number, number], width: number) => ({
   width,
   pattern: "solid" as const,
   color: colorPaint(rgbColor(...rgb)),
 });
 
-function render(children: readonly Box[], width = 100, height = 40) {
+function render(children: readonly Box[], width = 100, height = 40, scale = 1) {
   const root = new Box()
-    .w(width)
-    .h(height)
+    .w(width / scale)
+    .h(height / scale)
     .background(rgbColor(230, 230, 230))
     .children(children);
   const surface = requireFixture(
     kit.MakeSurface(width, height),
     "skia-corner-border.test.ts:27: expected kit.MakeSurface(width, height)",
   );
-  const text = new SkiaText(kit, {});
+  const text = new SkiaText(kit, { ui: new Uint8Array(font) });
   const renderer = new SkiaWidgetRenderer();
   const mounted = root.mount(renderer, {
     kit,
     surface,
     text,
     palette: themePalette("light"),
-    scale: 1,
+    scale,
     environment: {
       typography: { family: "ui", size: 14 },
       metrics: {
@@ -347,4 +351,94 @@ test("ellipsis clips composed child paint at the cell edge", () => {
   const pixel = render([cell], 100, 30);
   expect(pixel(20, 10)).toEqual([220, 20, 30, 255]);
   expect(pixel(50, 10)).toEqual([230, 230, 230, 255]);
+});
+
+for (const [scale, thick] of [
+  [1.25, 1],
+  [1.5, 1],
+  [1.75, 1],
+  [2, 2],
+  [2.5, 2],
+] as const)
+  test(`every side of a box is as thick as the others at ${String(scale * 100)} %`, () => {
+    const line = [200, 20, 30] as const,
+      gray = [230, 230, 230],
+      white = [255, 255, 255];
+    for (const [at, radius] of [0, 1, 2, 3, 5, 7].flatMap((at) => [
+      [at, 0],
+      [at, 3],
+    ]) as [number, number][]) {
+      const box = new Box()
+        .rounded(radius)
+        .absolute()
+        .left(at)
+        .top(at)
+        .w(20)
+        .h(13)
+        .background(rgbColor(255, 255, 255))
+        .border(rgbColor(...line), 1);
+      const pixel = render([box], 100, 60, scale);
+      const runs = (read: (step: number) => number[], length: number) => {
+        const found: [string, number][] = [];
+        for (let step = 0; step < length; step++) {
+          const rgb = String(read(step).slice(0, 3));
+          const last = found.at(-1);
+          if (last?.[0] === rgb) last[1]++;
+          else found.push([rgb, 1]);
+        }
+        // The page before and after the box, which begins at the edge once.
+        return found.filter(([rgb]) => rgb !== String(gray));
+      };
+      const middle = Math.round((at + 6) * scale);
+      for (const [across, size] of [
+        [runs((x) => pixel(x, middle), 90), 20],
+        [runs((y) => pixel(middle, y), 60), 13],
+      ] as const) {
+        expect(across.map(([rgb]) => rgb)).toEqual([String(line), String(white), String(line)]);
+        expect([across[0]?.[1], across[2]?.[1]]).toEqual([thick, thick]);
+        const whole = across.reduce((sum, [, run]) => sum + run, 0);
+        expect(Math.abs(whole - size * scale)).toBeLessThan(1);
+      }
+    }
+  });
+
+test("nothing shows between a filled line and the boxes beside it, at any scale", () => {
+  const white = rgbColor(255, 255, 255);
+  for (const scale of [1.1, 1.25, 1.5, 1.75])
+    for (let at = 0; at < 20; at++) {
+      const strip = (top: number, high: number, color: ReturnType<typeof rgbColor>) =>
+        new Box().absolute().left(0).top(top).w(20).h(high).background(color);
+      const height = Math.round(50 * scale);
+      const pixel = render(
+        [strip(0, 10 + at, white), strip(10 + at, 1, rgbColor(0, 0, 0)), strip(11 + at, 10, white)],
+        10,
+        height,
+        scale,
+      );
+      const end = Math.round((21 + at) * scale);
+      const column = Array.from({ length: end }, (_, y) => pixel(5, y)[0] ?? -1);
+      expect(column.filter((red) => red !== 0 && red !== 255)).toEqual([]);
+      expect(column).toContain(0);
+    }
+});
+
+test("nothing shows between a table's cells and the lines that part them", () => {
+  const [white, line] = [rgbColor(255, 255, 255), rgbColor(0, 0, 0)];
+  for (const scale of [1.1, 1.25, 1.5, 1.75])
+    for (let high = 10; high < 16; high++) {
+      const table = new Table()
+        .absolute()
+        .left(0)
+        .top(0)
+        .w(20)
+        .background(rgbColor(255, 0, 0));
+      for (let i = 0; i < 6; i++) {
+        const cell = table.body().row().cell("").w(20).h(high).padding(0).background(white);
+        cell.borderBottom(line);
+      }
+      const pixel = render([table], 10, Math.round(6 * (high + 2) * scale), scale);
+      const end = Math.floor(6 * high * scale);
+      const column = Array.from({ length: end }, (_, y) => pixel(5, y).slice(0, 3).join());
+      expect(new Set(column)).toEqual(new Set(["255,255,255", "0,0,0"]));
+    }
 });

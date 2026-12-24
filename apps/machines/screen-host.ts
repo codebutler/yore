@@ -27,6 +27,7 @@ interface VmBackend {
     diskOverlay?: unknown,
     nvram?: unknown,
     vmId?: string,
+    signal?: AbortSignal,
   ): Promise<VmHandle>;
 }
 
@@ -120,6 +121,7 @@ export async function bootGuestScreen(
   diskOverlay?: unknown,
   nvram?: unknown,
   vmId?: string,
+  signal?: AbortSignal,
 ): Promise<VmHandle> {
   return (backend as VmBackend).boot(
     host,
@@ -129,5 +131,6 @@ export async function bootGuestScreen(
     diskOverlay,
     nvram,
     vmId,
+    signal,
   );
 }

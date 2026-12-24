@@ -5,6 +5,7 @@
 // that draws Skia roots into a native window (the standalone app's window
 // renderer and the single-window loop), so a decoding fix lands once.
 
+import { pointerButtonBit, pointerButtonOfSdl } from "../pointer-buttons.ts";
 import type { NativeSkiaEvent } from "./skia/objects.ts";
 import { decodeNativeSdlWheelRecord } from "./native-input-decoder.ts";
 import { mapSdlShortcutKey, nativeShortcutModifiers } from "./native-sdl-shortcut-key.ts";
@@ -45,6 +46,9 @@ export interface NativeInputWindow<Tree> {
    *  on their first move: a host that cannot carry a frame's move to its OS
    *  window (the single-window loop) relies on that. */
   buttons?: number;
+  /** The mouse is held in place (`pointer-lock.ts`): its records say how far
+   *  it went. */
+  readonly relative?: boolean;
   /** Captures the OS pointer (throws when the OS refuses). */
   capture(value: boolean): void;
 }
@@ -120,8 +124,8 @@ export function dispatchNativeInput<Tree>(
   const v = event.values;
   const kind = v[0];
   if (kind === 2 || kind === 3 || kind === 4) {
-    const button = v[4] === 3 ? 2 : v[4] === 2 ? 1 : 0;
-    const mask = button === 2 ? 2 : button === 1 ? 4 : 1;
+    const button = pointerButtonOfSdl(eventValue(v, 4));
+    const mask = pointerButtonBit(button);
     if (window.buttons !== undefined) {
       if (kind === 3) window.buttons |= mask;
       else if (kind === 4) window.buttons &= ~mask;
@@ -150,6 +154,9 @@ export function dispatchNativeInput<Tree>(
       ...(window.buttons === undefined ? {} : { buttons: window.buttons }),
       modifiers: nativeShortcutModifiers(eventValue(v, 8)),
       streamCapture: capture,
+      ...(window.relative && kind === 2
+        ? { movementX: eventValue(v, 6), movementY: eventValue(v, 7) }
+        : {}),
     });
     if (kind === 4) {
       window.pointerOwner = undefined;

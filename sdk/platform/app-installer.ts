@@ -18,7 +18,8 @@ export interface MadeApp {
   readonly libraries: Readonly<Record<string, string>>;
   /** The project file it was made from. */
   readonly source: string;
-  /** What a script may ask of it: its manifest's `verbs` and `events`. */
+  /** What other programs are told of it: its manifest's `verbs`, `events` and
+   *  `fileActions`. */
   readonly dictionary?: Readonly<Record<string, unknown>>;
 }
 

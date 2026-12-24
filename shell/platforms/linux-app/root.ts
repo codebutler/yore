@@ -4,16 +4,9 @@
 // picker, and a compositor that moves, resizes and places the windows from
 // the frame's hit regions. Yore draws the frame itself, as on every platform.
 import { desktopLinkText } from "../../../sdk/platform/native/linux/desktop-entry.ts";
-import type { Window } from "../../../sdk/gui/toolkit.ts";
-import { on as busOn } from "../../../sdk/system/bus.ts";
-import {
-  listSemanticWindows,
-  TOPIC_WINDOWS_CHANGED,
-} from "../../../sdk/system/windows/internal/index.ts";
-import { windowGroupPlace } from "../../../sdk/system/windows/cluster.ts";
 import { linuxProcessHost } from "../../../sdk/platform/native/linux/processes.ts";
 import { linuxSocketHost } from "../../../sdk/platform/native/linux/sockets.ts";
-import { openLinuxVolume } from "../../../sdk/platform/native/linux/volume.ts";
+import { openLinuxSound } from "../../../sdk/platform/native/linux/sound.ts";
 import {
   connectDBus,
   sessionBusAddress,
@@ -22,7 +15,15 @@ import {
 } from "../../../sdk/platform/native/linux/dbus/connection.ts";
 import { openDrives } from "../../../sdk/platform/native/linux/drives.ts";
 import { bindDriveHost } from "../../../sdk/platform/drives.ts";
-import { announceDrives } from "../../../sdk/system/files/internal/drives.ts";
+import { bindFileServersHost } from "../../../sdk/platform/file-servers.ts";
+import { linuxFileServers } from "../../../sdk/platform/native/linux/file-servers-bus.ts";
+import { announceDrives, announceServers } from "../../../sdk/system/files/internal/drives.ts";
+import { bindGamepadHost } from "../../../sdk/platform/gamepads.ts";
+import { clearNativeGamepads, nativeGamepadHost } from "../../../sdk/platform/native/gamepads.ts";
+import { openBluez } from "../../../sdk/platform/native/linux/bluez.ts";
+import { openInputDevices } from "../../../sdk/platform/native/linux/input-devices.ts";
+import { bindBluetoothHost, type BluetoothHost } from "../../../sdk/platform/bluetooth.ts";
+import { bindInputDevicesHost } from "../../../sdk/platform/input-devices.ts";
 import { openNetworkManager } from "../../../sdk/platform/native/linux/network-manager.ts";
 import {
   bindSystemNetworkHost,
@@ -30,12 +31,13 @@ import {
 } from "../../../sdk/platform/system-network.ts";
 import { setNotifyWorkerTransport } from "../../../sdk/system/notify/internal/transport.ts";
 import { busNotices } from "./notices.ts";
+import { printFrom } from "./print.ts";
 import { showStatusIcons } from "./status-icons.ts";
 import { childEnvironment, linuxPtyHost } from "../../../sdk/platform/native/linux/pty.ts";
+import { privateFolder } from "../../../sdk/platform/native/private-folder.ts";
 import { mountedVolumes } from "../../../sdk/platform/native/linux/mounts.ts";
 import { createXdgTrash } from "../../../sdk/platform/native/linux/trash.ts";
 import type { XdgFolders } from "../../../sdk/platform/native/linux/xdg.ts";
-import { mkdirSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { userInfo } from "node:os";
 import { dirname, join } from "node:path";
@@ -43,8 +45,11 @@ import { createNativeServiceStorage } from "../../../scripts/native/profile-reco
 import { providePickerBrowseView } from "../../../sdk/system/dialog/internal/file-picker-browse.ts";
 import { yoreFilePanelHost } from "../../../sdk/system/dialog/internal/file-picker.ts";
 import { useComputerCalendar } from "../../../sdk/std/internal/calendar.ts";
+import { bindPrivateContentHost } from "../../../sdk/platform/private-content.ts";
+import { linuxPrivateContent } from "./private-content.ts";
 import { bindProcessHost } from "../../../sdk/platform/processes.ts";
 import { bindPtyHost } from "../../../sdk/platform/pty.ts";
+import { promiseFrom } from "../../../sdk/std/promise.ts";
 import { propertyAt } from "../../../sdk/std/record.ts";
 import {
   APPS,
@@ -64,35 +69,42 @@ import { bindAppInstallerHost } from "../../../sdk/platform/app-installer.ts";
 import { iconAsset } from "../../../sdk/platform/icon-assets.ts";
 import { linuxAppInstaller } from "../../../sdk/platform/native/linux/made-apps.ts";
 import { menuCategories } from "../../../sdk/platform/native/linux/desktop-entry.ts";
-import {
-  findExecutable,
-  launcherAt,
-  startLinuxPrograms,
-  type LinuxPrograms,
-} from "../linux-desktop/programs.ts";
+import { launcherAt, startLinuxPrograms, type LinuxPrograms } from "../linux-desktop/programs.ts";
+import { findExecutable } from "../../../sdk/platform/native/linux/scopes.ts";
 import { bindNetworkHost } from "../../../sdk/platform/network-host.ts";
+import { yoreNetAway } from "../../../sdk/platform/native/linux/yorenet-away.ts";
 import { linuxYoreNetService } from "../../../sdk/platform/native/linux/yorenet-bus.ts";
 import { bindYoreNetServiceHost } from "../../../sdk/platform/yorenet-service.ts";
 import { nativePeerConnectionClass } from "../../../sdk/platform/native/rtc/peer-connection.ts";
 import { bindServiceStorageHost } from "../../../sdk/platform/service-storage-host.ts";
+import { storageHost } from "../../../sdk/platform/storage-host.ts";
 import { bindPeerConnectionProvider } from "../../../sdk/platform/webrtc-host.ts";
 import { bindSocketHost } from "../../../sdk/platform/sockets.ts";
 import { bindScreenLockHost } from "../../../sdk/platform/screen-lock.ts";
-import { bindSystemVolumeHost } from "../../../sdk/platform/system-volume.ts";
+import { bindPrintingHost } from "../../../sdk/platform/printing.ts";
+import { openCups } from "../../../sdk/platform/native/linux/cups/cups.ts";
+import { bindSystemSoundHost } from "../../../sdk/platform/system-sound.ts";
 import { restoreAudioPreferences } from "../../../sdk/system/audio/internal/volume.ts";
 import { bindRemoteAppsHost } from "../../../sdk/platform/remote-apps.ts";
 import { linuxRemoteApps } from "../../../sdk/platform/native/linux/scripting-bus.ts";
+import { provideOpenWithChooser } from "../../../sdk/system/files/internal/open-with-chooser.ts";
 import {
   linuxClosedFolders,
   linuxNamedFolders,
   linuxYoreFolders,
   mountedNeighbors,
+  neighborsFolder,
 } from "./folders.ts";
 import { linuxNetwork } from "./network.ts";
+import { onRunKey } from "../../run-key.ts";
 import { answerScripts } from "./scripts.ts";
+import { groupWindows } from "./window-groups.ts";
 import { bindSeam } from "../seams.ts";
 import type { StandaloneRoot } from "../macos-app/presentation.ts";
 import type { PackagedAppRoot } from "../macos-app/run.ts";
+
+/** The user's services are kept after logging out for YoreNet alone. */
+const KEPT_FOR_AWAY = "yore.yorenet.kept-for-away";
 
 /** NetworkManager, asked by the first that reads the network: the Network
  *  panel, and no other app. */
@@ -128,9 +140,60 @@ function lazyNetwork(
       manager?.scan();
     },
     setWifi: async (on) => (await open()).setWifi(on),
-    join: async (network, password) => (await open()).join(network, password),
+    join: async (...asked) => (await open()).join(...asked),
     setConnected: async (device, connected) => (await open()).setConnected(device, connected),
     forget: async (network) => (await open()).forget(network),
+    dispose() {
+      listeners.clear();
+      manager?.dispose();
+    },
+  };
+}
+
+/** Bluetooth, asked of BlueZ by the first that reads it. */
+function lazyBluetooth(system: () => Promise<DBusConnection>): BluetoothHost & { dispose(): void } {
+  type Manager = ReturnType<typeof openBluez>;
+  const listeners = new Set<() => void>();
+  let opened: Promise<Manager> | null = null;
+  let manager: Manager | null = null;
+  const open = () =>
+    (opened ??= system().then((made) => {
+      manager = openBluez(made);
+      manager.subscribe(() => {
+        for (const listener of listeners) listener();
+      });
+      return manager;
+    }));
+  const unreachable = (error: unknown) => {
+    console.warn("[bluetooth] BlueZ cannot be reached:", String(error));
+  };
+  return {
+    read() {
+      open().catch(unreachable);
+      return manager?.read() ?? null;
+    },
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+    look() {
+      let stopped = false;
+      let stop = () => {
+        stopped = true;
+      };
+      open().then((made) => {
+        if (!stopped) stop = made.look();
+      }, unreachable);
+      return () => {
+        stop();
+      };
+    },
+    setOn: async (on) => (await open()).setOn(on),
+    connect: async (...asked) => (await open()).connect(...asked),
+    disconnect: async (device) => (await open()).disconnect(device),
+    forget: async (device) => (await open()).forget(device),
     dispose() {
       listeners.clear();
       manager?.dispose();
@@ -168,7 +231,17 @@ function otherPrograms(
     ),
   );
   const unbind = bindSeam("bindFileOpenersHost", () =>
-    bindFileOpenersHost({ openers: (file) => started?.openers(file) ?? [] }),
+    bindFileOpenersHost({
+      openers: (file) => started?.openers(file) ?? [],
+      kindOf: (file) => started?.kindOf(file) ?? null,
+      async runScript(path, files) {
+        if (!started) throw new Error("The programs are not known yet");
+        await started.runScript(path, files);
+      },
+    }),
+  );
+  const chooser = provideOpenWithChooser(() =>
+    import("../../file-manager/open-with-dialog.ts").then((module) => module.openWithDialog),
   );
   const uninstaller = bindSeam("bindAppInstallerHost", () =>
     bindAppInstallerHost(
@@ -208,6 +281,7 @@ function otherPrograms(
       const programs = startLinuxPrograms({
         dataFolders: [folders.data, ...folders.dataDirs],
         configFolders: [folders.config, ...folders.configDirs],
+        neighbors: neighborsFolder(folders),
         locale: process.env["LC_ALL"] ?? process.env["LANG"] ?? "",
         environment: () => childEnvironment(process.env),
         activationToken: () => bus().then(requestActivationToken, () => ""),
@@ -233,40 +307,10 @@ function otherPrograms(
   return () => {
     unregister();
     uninstaller();
+    chooser();
     unbind();
     others();
   };
-}
-
-/** Tells the desktop of the windows that belong together: a program here
- *  cannot place its own. */
-function groupWindows(bus: () => Promise<DBusConnection>): () => void {
-  const told = new WeakSet<Window>();
-  return busOn(TOPIC_WINDOWS_CHANGED, () => {
-    for (const win of listSemanticWindows()) {
-      if (told.has(win)) continue;
-      const place = windowGroupPlace(win);
-      if (!place) continue;
-      told.add(win);
-      const { name, group, lead, dockTo, side, align, fitHeight, fitWidth } = place;
-      bus()
-        .then((made) =>
-          askDesktop(made, "GroupWindow", "sssbsssbb", [
-            win.label(),
-            name,
-            group,
-            lead,
-            dockTo ?? "",
-            side,
-            align,
-            fitHeight,
-            fitWidth,
-          ]),
-        )
-        // On another desktop its windows lie where that puts them.
-        .catch(() => {});
-    }
-  });
 }
 
 /** What a Linux app has that no other standalone app does. */
@@ -281,19 +325,43 @@ export function bindLinuxAppSeams(options: {
   /** Told of the system's programs once they are read, and of null after. */
   readonly programs: (programs: LinuxPrograms | null) => void;
 }): () => void {
-  const volume = openLinuxVolume({ follow: false });
+  const sound = openLinuxSound({ follow: false });
   // Opened by the first that needs it: most apps never do.
   let systemBus: Promise<DBusConnection> | null = null;
   const system = () => (systemBus ??= connectDBus(systemBusAddress()));
   const network = lazyNetwork(system);
+  const bluetooth = lazyBluetooth(system);
+  const inputDevices = openInputDevices();
+  // It asks for nothing before something follows it.
+  const printing = openCups({ bus: system });
   const drives = openDrives({ bus: system, uid: userInfo().uid });
   // Opened by the first service that keeps a record, not by every app.
   let storage: ReturnType<typeof createNativeServiceStorage> | null = null;
   let peers: typeof RTCPeerConnection | null = null;
   const peerConnection = () => (peers ??= nativePeerConnectionClass(options.rtc));
   let session: Promise<DBusConnection> | null = null;
-  const sessionBus = () => (session ??= connectDBus(sessionBusAddress()));
-  const yoreNet = linuxYoreNetService(sessionBus);
+  // Outside a session it has no address: that is told to who asks, too.
+  const sessionBus = () => (session ??= promiseFrom(() => connectDBus(sessionBusAddress())));
+  const yoreNet = linuxYoreNetService(
+    sessionBus,
+    yoreNetAway({
+      session: sessionBus,
+      system,
+      uid: userInfo().uid,
+      kept: {
+        get: () => storageHost().local.get(KEPT_FOR_AWAY) === "1",
+        set(on) {
+          if (on) storageHost().local.set(KEPT_FOR_AWAY, "1");
+          else storageHost().local.delete(KEPT_FOR_AWAY);
+        },
+      },
+    }),
+  );
+  const servers = linuxFileServers({
+    bus: sessionBus,
+    systemBus: system,
+    config: options.folders.config,
+  });
   const releases = [
     useComputerCalendar(),
     setNotifyWorkerTransport(busNotices(sessionBus, options.app)),
@@ -315,9 +383,26 @@ export function bindLinuxAppSeams(options: {
     () => {
       drives.dispose();
     },
+    bindSeam("bindFileServersHost", () => bindFileServersHost(servers)),
+    announceServers(servers),
+    () => {
+      servers.dispose();
+    },
     bindSeam("bindSystemNetworkHost", () => bindSystemNetworkHost(network)),
     () => {
       network.dispose();
+    },
+    bindSeam("bindBluetoothHost", () => bindBluetoothHost(bluetooth)),
+    () => {
+      bluetooth.dispose();
+    },
+    bindSeam("bindPrintingHost", () => bindPrintingHost(printing)),
+    () => {
+      printing.dispose();
+    },
+    bindSeam("bindInputDevicesHost", () => bindInputDevicesHost(inputDevices)),
+    () => {
+      inputDevices.dispose();
     },
     bindSeam("bindYoreNetServiceHost", () => bindYoreNetServiceHost(yoreNet)),
     () => {
@@ -328,7 +413,7 @@ export function bindLinuxAppSeams(options: {
     bindSeam("bindServiceStorageHost", () =>
       bindServiceStorageHost({
         transaction(...args) {
-          mkdirSync(options.records, { recursive: true });
+          privateFolder(options.records);
           return (storage ??= createNativeServiceStorage(options.records)).transaction(...args);
         },
       }),
@@ -347,6 +432,9 @@ export function bindLinuxAppSeams(options: {
         },
       }),
     ),
+    bindSeam("bindPrivateContentHost", () =>
+      bindPrivateContentHost(linuxPrivateContent(sessionBus)),
+    ),
     bindSeam("bindPtyHost", () => bindPtyHost(linuxPtyHost)),
     bindSeam("bindDesktopEffectsHost", () =>
       bindDesktopEffectsHost(() =>
@@ -354,11 +442,13 @@ export function bindLinuxAppSeams(options: {
       ),
     ),
     bindSeam("bindSocketHost", () => bindSocketHost(linuxSocketHost)),
+    bindSeam("bindGamepadHost", () => bindGamepadHost(nativeGamepadHost)),
+    clearNativeGamepads,
     bindSeam("bindProcessHost", () => bindProcessHost(linuxProcessHost(process.getuid?.() ?? 0))),
-    bindSeam("bindSystemVolumeHost", () => bindSystemVolumeHost(volume)),
-    volume.subscribe(restoreAudioPreferences),
+    bindSeam("bindSystemSoundHost", () => bindSystemSoundHost(sound)),
+    sound.subscribe(restoreAudioPreferences),
     () => {
-      volume.dispose();
+      sound.dispose();
     },
   ];
   return () => {
@@ -366,10 +456,22 @@ export function bindLinuxAppSeams(options: {
   };
 }
 
+/** The Run key, where nothing in this program had a use for it. */
+async function askToRun(): Promise<void> {
+  try {
+    const bus = await connectDBus(sessionBusAddress());
+    await askDesktop(bus, "Run").finally(() => {
+      bus.close();
+    });
+  } catch {
+    // Another desktop has keys of its own.
+  }
+}
+
 export function linuxAppRoot(
   folders: XdgFolders,
   uid: number,
-  attach?: StandaloneRoot["attach"],
+  shared: Pick<StandaloneRoot, "attach" | "pictures"> = {},
   /** What other programs know it by, where that is not the app's id. */
   program?: string,
   /** Started only for a script to ask it something. */
@@ -407,7 +509,8 @@ export function linuxAppRoot(
       osFrameGestures: true,
       seeThroughPopups: true,
       inputWakes: true,
-      // The compositor does not say when a window is covered or minimized:
+      print: printFrom,
+      // A window the desktop shows nowhere is suspended (`isSuspended`), but
       // an app here never counts as hidden, so it stays in touch.
       visibility: { hidden: () => false, onChange: () => () => {} },
       filePanels: () => {
@@ -427,6 +530,7 @@ export function linuxAppRoot(
       files: {
         folders: linuxNamedFolders(folders),
         neighbors: () => mountedNeighbors(folders),
+        yoreFolders: [join(folders.data, "yore"), own.settings],
         trash,
         launcher: (path) =>
           launcherAt(
@@ -443,12 +547,19 @@ export function linuxAppRoot(
           };
         },
       },
-      ...(attach ? { attach } : {}),
+      ...shared,
       opensByItself: () => !told,
-      started: () => {
+      started: async () => {
         // A session that starts again is the user's: it opens as usual.
         told = false;
-        return running ? answerScripts(running) : () => {};
+        const unhear = onRunKey(() => {
+          void askToRun();
+        });
+        const unanswer = running ? await answerScripts(running) : null;
+        return () => {
+          unhear();
+          unanswer?.();
+        };
       },
     },
   };

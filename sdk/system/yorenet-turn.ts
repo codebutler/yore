@@ -1,8 +1,9 @@
 // Local YoreNet TURN preference. A user-supplied relay applies to new rooms;
 // existing WebRTC peer connections keep the ICE configuration they started with.
+import { systemPreference } from "../platform/system-preferences.ts";
 import { readLocalStorage, removeLocalStorage, writeLocalStorage } from "../platform/storage.ts";
 
-const KEY = "yore.yorenet.turnServer";
+const KEY = systemPreference("yore.yorenet.turnServer");
 
 export interface TurnServer {
   urls: string;

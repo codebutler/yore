@@ -3,16 +3,30 @@ import type {
   DBusConnection,
   DBusInterface,
 } from "../../../sdk/platform/native/linux/dbus/connection.ts";
+import { createNoticeLog } from "./notice-log.ts";
 import { serveDesktop, trackTokens } from "./desktop-service.ts";
 
 async function desktop(focused: number) {
   let served: readonly DBusInterface[] = [];
   const raised: number[] = [];
+  let runs = 0;
+  const said: unknown[] = [];
+  const forgotten: number[] = [];
+  const kept: string[] = [];
+  let gone = (_name: string) => {};
   const bus = {
     call: ({ body }: { body?: readonly unknown[] }) =>
       Promise.resolve([Number(String(body?.[0]).slice(3))]),
     serve: (_path: string, interfaces: readonly DBusInterface[]) => {
       served = interfaces;
+      return () => {};
+    },
+    emit: (_path: string, _interface: string, member: string, answer: { body: unknown }) =>
+      void said.push([member, answer.body]),
+    subscribe: (_match: unknown, heard: (signal: { body: unknown[] }) => void) => {
+      gone = (name) => {
+        heard({ body: [name, name, ""] });
+      };
       return () => {};
     },
     own: () => Promise.resolve(true),
@@ -28,14 +42,47 @@ async function desktop(focused: number) {
       focusedPid: () => focused,
       raise: (pid) => void raised.push(pid),
       programs: () => ["text", "firefox", "text"],
+      run: () => void runs++,
+      forgetCopied: (ms) => void forgotten.push(ms),
+      group(_pid, _title, _place, covered) {
+        covered("bottom");
+        covered(null);
+      },
     },
-    { lock: () => {}, playSaver: () => false },
+    {
+      lock: () => {},
+      playSaver: () => false,
+      holders: () => [{ who: "Films", why: "Playing" }],
+      onHolders: () => () => {},
+    },
+    {
+      notices: createNoticeLog(),
+      restart: () => {},
+      visits: {
+        claim: (secret) => secret === "said on the line",
+        trusts: (_bus, sender) => Promise.resolve(sender === ":1.5"),
+      },
+      keepPrivate() {
+        kept.push("kept");
+        return () => void kept.push("let go");
+      },
+    },
   );
-  const call = (member: string, pid: number, ...args: string[]) =>
+  const call = (member: string, pid: number, ...args: unknown[]) =>
     Promise.resolve(
       served[0]?.methods?.[member]?.call(args, { sender: `:1.${String(pid)}` } as never),
     );
-  return { call, raised };
+  return {
+    call,
+    kept,
+    gone: (name: string) => {
+      gone(name);
+    },
+    raised,
+    said,
+    forgotten,
+    runs: () => runs,
+  };
 }
 
 test("only the program the user is in may pass the focus on, and once", async () => {
@@ -49,6 +96,14 @@ test("only the program the user is in may pass the focus on, and once", async ()
   expect(it.raised).toEqual([9]);
 });
 
+test("only the program the user is in passes its Run key on", async () => {
+  const it = await desktop(7);
+  await it.call("Run", 8);
+  expect(it.runs()).toBe(0);
+  await it.call("Run", 7);
+  expect(it.runs()).toBe(1);
+});
+
 test("the desktop's own program is nobody's to speak for", async () => {
   const it = await desktop(0);
   expect(await it.call("ActivationToken", 0)).toEqual([""]);
@@ -57,4 +112,47 @@ test("the desktop's own program is nobody's to speak for", async () => {
 test("the programs with a window are each named once", async () => {
   const it = await desktop(0);
   expect(await it.call("Programs", 5)).toEqual([["text", "firefox"]]);
+});
+
+test("a program hears which edge of its grouped window another draws", async () => {
+  const it = await desktop(0);
+  await it.call("GroupWindow", 5, "List", "List", "amp", false, "Amp", "bottom", "start", false);
+  expect(it.said).toEqual([
+    ["EdgeCovered", [5, "List", "bottom"]],
+    ["EdgeCovered", [5, "List", ""]],
+  ]);
+});
+
+test("the Power panel learns who keeps the screen on", async () => {
+  const it = await desktop(7);
+  expect(await it.call("ScreenHolders", 8)).toEqual([[["Films", "Playing"]]]);
+});
+
+test("only the program the user is in has its copy forgotten, and not after hours", async () => {
+  const it = await desktop(7);
+  expect(await it.call("ForgetCopied", 8, 45)).toEqual([false]);
+  expect(await it.call("ForgetCopied", 7, 45)).toEqual([true]);
+  await it.call("ForgetCopied", 7, 86_400);
+  expect(it.forgotten).toEqual([45_000, 600_000]);
+});
+
+test("only YoreNet's own process may say it is the one at the visit's line", async () => {
+  const it = await desktop(7);
+  expect(await it.call("ClaimVisit", 5, "said on the line")).toEqual([true]);
+  expect(await it.call("ClaimVisit", 5, "made up")).toEqual([false]);
+  expect(await it.call("ClaimVisit", 7, "said on the line")).toEqual([false]);
+});
+
+test("a program keeps visitors from its secret until it says so, or is gone", async () => {
+  const it = await desktop(7);
+  await it.call("KeepPrivate", 7, true, false);
+  await it.call("KeepPrivate", 7, true, false);
+  it.gone(":1.8");
+  expect(it.kept).toEqual(["kept"]);
+  await it.call("KeepPrivate", 7, false, false);
+  await it.call("KeepPrivate", 7, false, false);
+  expect(it.kept).toEqual(["kept", "let go"]);
+  await it.call("KeepPrivate", 7, true, false);
+  it.gone(":1.7");
+  expect(it.kept).toEqual(["kept", "let go", "kept", "let go"]);
 });

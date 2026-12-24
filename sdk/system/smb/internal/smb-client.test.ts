@@ -400,8 +400,9 @@ describe("Unified SMB Client <-> Server loopback", () => {
             backend: {
               ...backend,
               closeHandle: async (handle, aborted) => {
-                await backend.closeHandle(handle, aborted);
+                const closed = await backend.closeHandle(handle, aborted);
                 if (full) throw new SmbStatusError(NTSTATUS.DISK_FULL, "full");
+                return closed;
               },
             },
             connId: `loop-full-${String(wanted)}`,

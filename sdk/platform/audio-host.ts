@@ -3,6 +3,8 @@ import type { AudioAnalysisReader } from "./audio-analysis.ts";
 /** Plain audio operations implemented by an output host; no Web Audio graph emulation. */
 export interface PcmOutput {
   play(sampleRate: number, channels: Float32Array<ArrayBuffer>[]): void;
+  /** How much of it is still to be heard; not every output can tell. */
+  queuedFrames?(): number;
   close(): void;
 }
 /** A complete finite mono clip, scheduled on the host's audio clock. */

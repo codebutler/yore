@@ -25,6 +25,8 @@ export const LOCAL_DEBOUNCE_MS = 300;
 /** A file that is not there is looked for again after this long, and only
  *  then taken for deleted. */
 export const DELETION_CONFIRM_MS = 10_000;
+/** How often it is looked whether a full disk has room again. */
+export const ROOM_CHECK_MS = 60_000;
 /** A share that stopped looks again by itself, first after this long. */
 export const STOPPED_RETRY_MS = 15_000;
 export const STOPPED_RETRY_MAX_MS = 5 * 60_000;

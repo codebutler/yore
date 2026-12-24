@@ -84,6 +84,7 @@ import {
   moveDocumentFile,
   moveToFreeName,
 } from "./documents/internal/document-move.ts";
+import { restoreOrAsk } from "./documents/internal/restore-version.ts";
 import { saveFailureNotice } from "./documents/internal/save-failure.ts";
 import { documentVersions } from "./documents/internal/version-availability.ts";
 import { documentsWorkerTransport } from "./documents/internal/transport.ts";
@@ -745,9 +746,13 @@ function installDocumentSession(win: DocWin) {
   const id = windowSystem(win).instanceKey();
   if (!id || documentSessions.has(win)) return;
   let gone = false;
+  const end = (session: FileSession | null) =>
+    session?.end().catch((e: unknown) => {
+      console.warn("[document] session did not end:", e);
+    });
   const opening = beginSessionById(String(id), { window: win }).then(
     (session) => {
-      if (gone) void session.end();
+      if (gone) void end(session);
       return gone ? null : session;
     },
     (e: unknown) => {
@@ -761,7 +766,7 @@ function installDocumentSession(win: DocWin) {
   documentSessions.set(win, opening);
   win.own(() => {
     gone = true;
-    void opening.then((session) => session?.end());
+    void opening.then(end);
   });
 }
 
@@ -877,7 +882,9 @@ async function doRevert(
 ) {
   try {
     await getWindowRevert(win)?.flush?.();
-    await documentVfs(documentCfg).restoreVersionById(inode, vid);
+    const vfs = documentVfs(documentCfg);
+    if (!(await restoreOrAsk((options) => vfs.restoreVersionById(inode, vid, options), win)))
+      return;
     getWindowHistory(win)?.record?.(restoreStepLabel(ts, name));
     await getWindowRevert(win)?.apply?.();
     // Reverted content is user-chosen content — an untouched draft that

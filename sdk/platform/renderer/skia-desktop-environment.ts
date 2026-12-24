@@ -82,6 +82,9 @@ export interface SkiaDesktopFrameReceipt {
    *  (`NO_DAMAGE` before the first). The surface always holds the complete
    *  frame; damage only says which part of it is new. */
   readonly damage: OutputDamage;
+  /** What it changed of itself: as `damage`, but not everything where a host
+   *  asked for a whole frame (`drawNow`). */
+  readonly changed: OutputDamage;
   current(): boolean;
 }
 
@@ -206,6 +209,7 @@ interface FrameRecord {
   complete: boolean;
   /** The latest frame's damage, which the receipt reads. */
   damage: OutputDamage;
+  changed: OutputDamage;
 }
 
 /** The profiler's damage note: how many rects and what fraction of the surface
@@ -323,11 +327,15 @@ export async function createSkiaDesktopEnvironment(
       released: false,
       complete: false,
       damage: NO_DAMAGE,
+      changed: NO_DAMAGE,
     };
     record.receipt = Object.freeze({
       frame: snapshot,
       get damage() {
         return record.damage;
+      },
+      get changed() {
+        return record.changed;
       },
       current: () => !isDisposed() && !record.released && activeFrame === record,
     });
@@ -945,18 +953,21 @@ export async function createSkiaDesktopEnvironment(
           // the whole surface after it, so flush that too.
           if (!isEmpty(cubeDamage)) target.surface.flush();
         });
-        const damage = presentAll
-          ? FULL_DAMAGE
-          : unionDamage(result.damage, cubeDamage, {
-              width: surface.width(),
-              height: surface.height(),
-            });
+        const changed = unionDamage(result.damage, cubeDamage, {
+          width: surface.width(),
+          height: surface.height(),
+        });
+        const damage = presentAll ? FULL_DAMAGE : changed;
         noteDamage(damage, surface, bufferAge);
-        if (frame && !acquired) frame.damage = damage;
+        if (frame && !acquired) {
+          frame.damage = damage;
+          frame.changed = changed;
+        }
         const receipt: SkiaDesktopFrameReceipt = acquired
           ? Object.freeze({
               frame: Object.freeze({ ...requireGeometry(geometry), surface: acquired.surface }),
               damage,
+              changed,
               current: () =>
                 !isDisposed() && acquiredFrame === acquired && presentationGeometry === geometry,
             })

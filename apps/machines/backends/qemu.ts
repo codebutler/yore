@@ -47,7 +47,8 @@ import { VsockMux } from "./vsock-mux.ts";
 import { createAsyncOperationQueue } from "../media-ops.ts";
 import { onGlobalKeys, type KeySample } from "../../../sdk/system/environment/host.ts";
 import type { Dispose } from "../../../sdk/system/lifecycle.ts";
-import { readSystemClipboard, writeSystemClipboardRaw } from "../../../sdk/system/clipboard.ts";
+import { readClipboardForGuest } from "../../../sdk/lib/emulator/clipboard.ts";
+import { writeSystemClipboardRaw } from "../../../sdk/system/clipboard.ts";
 import type {
   Backend,
   ImageAsset,
@@ -63,6 +64,7 @@ import {
   retireBackendWorker,
   runBackendCleanup,
   type BackendWorker,
+  unlessAborted,
 } from "./backend-lifetime.ts";
 
 const MB = 1024 * 1024;
@@ -218,7 +220,7 @@ export const qemuBackend: Backend = {
     // The derived x86 profiles' lazy (part-streamed) boot medium — the
     // manager pre-downloads it into the machines image store (#605); boot()
     // below hands the stored Blob to the worker, which serves guest disk
-    // reads via FileReaderSync instead of the sync network-fetch bridge.
+    // reads from it synchronously instead of the sync network-fetch bridge.
     const m = (profile.config as unknown as QemuConfig).media;
     if (!m?.lazy || !m.url || !m.size || !m.chunkSize) return [];
     // Display name = the guest's name, not the URL basename: the copy.sh part
@@ -241,7 +243,16 @@ export const qemuBackend: Backend = {
       },
     ];
   },
-  async boot(container: Box, profile, savedState, onProgress, diskOverlay): Promise<VmHandle> {
+  async boot(
+    container: Box,
+    profile,
+    savedState,
+    onProgress,
+    diskOverlay,
+    _nvram,
+    _vmId,
+    signal,
+  ): Promise<VmHandle> {
     const config = profile.config as unknown as QemuConfig;
 
     // Everything the guest needs is vendored (all three arches under
@@ -644,14 +655,20 @@ export const qemuBackend: Backend = {
       // Downloaded-image swap (#605): a lazy medium already in the machines
       // image store rides into the worker as a Blob (structured clone is a
       // reference to the disk-backed bytes, not a copy); the worker then serves
-      // guest disk reads synchronously via FileReaderSync — no network, no
+      // guest disk reads from it synchronously — no network, no
       // Atomics fetch bridge in the hot path. Not installed → the url streams
       // part-by-part exactly as before.
       let media = config.media ?? null;
+      // The worker has a copy; the file is there for it as long as this side
+      // has its own (readBlob), which the machine keeps until it goes.
+      const images: Blob[] = [];
       if (media?.lazy && media.url) {
         try {
           const blob = await getInstalledImage(media.url);
-          if (blob) media = { ...media, blob };
+          if (blob) {
+            media = { ...media, blob };
+            images.push(blob);
+          }
         } catch (e) {
           console.warn("[machines] image store read failed — streaming:", e);
         }
@@ -689,7 +706,7 @@ export const qemuBackend: Backend = {
         transfer,
       );
 
-      await booted;
+      await unlessAborted(signal, booted);
 
       async function requestMediaOp(
         type: "insert-cd" | "eject-cd",
@@ -714,7 +731,7 @@ export const qemuBackend: Backend = {
       if (netBridge) {
         try {
           const stream = createV86NetworkStream(netBridge.netShim);
-          if (!vnet.isEnabled()) await vnet.enable({ persist: false });
+          if (!vnet.isEnabled()) await unlessAborted(signal, vnet.enable({ persist: false }));
           netMac = nextMac();
           netPort = vnet.addPort(stream, { mac: netMac });
           // VM DNS label (plan L6): <label>.<host>-<key>.<zone> resolves to this
@@ -762,7 +779,7 @@ export const qemuBackend: Backend = {
       const syncClipboardToGuest = () => {
         if (!lifetime.isActive() || !config.clipboard) return;
         lifetime.own(
-          readSystemClipboard().then((text) => {
+          readClipboardForGuest().then((text) => {
             if (lifetime.isActive() && text && text !== lastClip) {
               lastClip = text;
               worker.postMessage({ type: "clip-in", text });
@@ -995,6 +1012,7 @@ export const qemuBackend: Backend = {
             }
           : {}),
         destroy() {
+          images.length = 0;
           return lifetime.close(teardown);
         },
       };

@@ -13,6 +13,8 @@ import {
   bundleBunModuleWorkers,
   packagedResourceRootLines,
   stageBundleAssets,
+  packageContents,
+  writeAppPackage,
 } from "./build-app.ts";
 import { moduleWorkerEntryName, packagedWorkers, readWorkerStarts } from "./module-workers.ts";
 import { repository } from "./build.ts";
@@ -222,6 +224,16 @@ test("Atlas carries its route worker and the map data it reads", () => {
   expect(programs).toContain("apps/atlas/route-worker.ts");
   expect(files).toContain("apps/atlas/us.json");
   expect(files).toContain("apps/atlas/world.json");
+}, 60_000);
+
+test("Archiver carries both readers' workers and their modules", async () => {
+  const out = join(folder, "archiver");
+  await mkdir(out);
+  const written = await writeAppPackage("archiver", join(out, "package.ts"));
+  const { programs, files } = (await packageContents(written)).packaged;
+  expect(programs).toContain("vendor/libarchive/worker-bundle.js");
+  expect(programs).toContain("sdk/platform/vendors/stuffit/worker.ts");
+  expect(files).toContain("vendor/libarchive/libarchive.wasm");
 }, 60_000);
 
 test("a program that opens archives carries both readers' workers and their modules", () => {

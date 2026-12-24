@@ -29,10 +29,12 @@ import {
 } from "../../../sdk/lib/emulator/basilisk.ts";
 import { acquireSlot, releaseSlot } from "../../../sdk/lib/emscripten.ts";
 import { createActivityEmitter } from "./device-activity.ts";
+import { readClipboardForGuest } from "../../../sdk/lib/emulator/clipboard.ts";
 import { bootDiskImage, packDiskOverlay } from "../../../sdk/lib/emulator/disk-overlay.ts";
 import { createNetBridge } from "./v86-net-bridge.ts";
 import { createV86NetworkStream } from "../../../vendor/tcpip/tcpip.mjs";
 import * as vnet from "../../../sdk/system/vnet.ts";
+import { machineHost, type MachineWire } from "../../../sdk/lib/emulator/machines.ts";
 import { registerVmName } from "../../../sdk/system/vnet/guests.ts";
 import {
   exists as vfsExists,
@@ -48,14 +50,11 @@ import {
   folder as namedFolder,
 } from "../../../sdk/system/files.ts";
 import { ensureAudio } from "../../../sdk/system/audio/device.ts";
-import {
-  getClipboardText as getPcClipboardText,
-  readSystemClipboard,
-} from "../../../sdk/system/clipboard.ts";
+import { getClipboardText as getPcClipboardText } from "../../../sdk/system/clipboard.ts";
 import type { Backend, MachineDevice, Profile, VmHandle } from "./backend-types.ts";
 import { ensureDisc } from "../../../sdk/system/packages.ts";
 import { readCatalogAsset } from "./catalog-asset.ts";
-import { createBackendLifetime, runBackendCleanup } from "./backend-lifetime.ts";
+import { createBackendLifetime, runBackendCleanup, unlessAborted } from "./backend-lifetime.ts";
 import {
   machineAppleTalkNodeHint,
   machineEthernetAddress,
@@ -247,6 +246,7 @@ export const basiliskiiBackend: Backend = {
     diskOverlay,
     nvram,
     vmId,
+    signal,
   ): Promise<VmHandle> {
     acquireSlot("basiliskii", "Basilisk II");
     const lifetime = createBackendLifetime();
@@ -254,11 +254,17 @@ export const basiliskiiBackend: Backend = {
     let engine: Awaited<ReturnType<typeof startBasiliskEngine>> | null = null;
     let netPort: { id: string; detach(): void } | null = null;
     let unregisterVmDns: (() => void) | null = null;
+    /** Its port in the computer's network of machines, where there is one. */
+    let wire: MachineWire | null = null;
     const cleanup = () =>
       runBackendCleanup([
         () => {
           unregisterVmDns?.();
           unregisterVmDns = null;
+        },
+        () => {
+          wire?.unplug();
+          wire = null;
         },
         () => {
           try {
@@ -294,7 +300,7 @@ export const basiliskiiBackend: Backend = {
       const screen = mountGuestScreen(container, canvas, { width: sw, height: sh });
       mountedScreen = screen;
 
-      const romBytes = await readCatalogAsset(config.rom);
+      const romBytes = await readCatalogAsset(config.rom, signal);
       let diskBytes: Uint8Array;
       let restoredBlocks: { indices: number[]; blockSize: number } | undefined;
       if (savedState && savedState.size > 0 && !(diskOverlay && diskOverlay.size > 0)) {
@@ -304,7 +310,7 @@ export const basiliskiiBackend: Backend = {
         // Base + the machine's own overlay, or the profile's first-boot layer
         // when it has none (disk-overlay.ts bootDiskImage). Either way the
         // next save must still carry those blocks: it replaces the overlay.
-        const root = await ensureDisc(config.diskPackage);
+        const root = await unlessAborted(signal, ensureDisc(config.diskPackage));
         const disk = await readBlob(`${root}/${config.disk}`);
         const stream = disk.stream().pipeThrough(new DecompressionStream("gzip"));
         const base = new Uint8Array(await new Response(stream).arrayBuffer());
@@ -312,7 +318,7 @@ export const basiliskiiBackend: Backend = {
           diskOverlay && diskOverlay.size > 0
             ? new Uint8Array(await diskOverlay.arrayBuffer())
             : null;
-        const layer = config.diskLayer ? await readCatalogAsset(config.diskLayer) : null;
+        const layer = config.diskLayer ? await readCatalogAsset(config.diskLayer, signal) : null;
         const boot = bootDiskImage(base, overlay, layer);
         diskBytes = boot.disk;
         if (boot.carry.length) restoredBlocks = { indices: boot.carry, blockSize: boot.blockSize };
@@ -322,7 +328,7 @@ export const basiliskiiBackend: Backend = {
       if (config.infiniteHd) {
         extraDisks.push({
           name: "/Infinite HD",
-          bytes: await readCatalogAsset(config.infiniteHd),
+          bytes: await readCatalogAsset(config.infiniteHd, signal),
         });
       }
 
@@ -378,7 +384,12 @@ export const basiliskiiBackend: Backend = {
           else activity.pulse("hdd", id ?? "root");
         },
         onNetSend: (frame) => {
-          if (lifetime.isActive()) netBridge.deliver(frame);
+          if (!lifetime.isActive()) return;
+          if (!wire) netBridge.deliver(frame);
+          else {
+            activity.pulse("network");
+            wire.send(frame);
+          }
         },
         onAudioActivity: () => {
           if (lifetime.isActive()) activity.pulse("audio");
@@ -386,17 +397,39 @@ export const basiliskiiBackend: Backend = {
       });
 
       let netMac: string | null = null;
-      try {
-        const stream = createV86NetworkStream(netBridge.netShim);
-        if (!vnet.isEnabled()) await vnet.enable({ persist: false });
-        netMac = etherMac;
-        netPort = vnet.addPort(stream, { mac: netMac });
-        // VM DNS label (plan L6): <label>.<host>-<key>.<zone> resolves to this
-        // guest's learned address; unregistered at destroy().
-        unregisterVmDns = registerVmName(profile.name, { portId: netPort.id });
-      } catch (e) {
-        console.warn("[machines] basiliskii vnet attach failed — guest will have no network:", e);
-      }
+      let netLabel: string | null = null;
+      // The computer's own machines have a network: this one is in it too, and
+      // Yore's is not used.
+      const host = machineHost();
+      if (host) {
+        try {
+          wire = await host.plug(machineId, etherMac, (frame) => {
+            if (!lifetime.isActive()) return;
+            activity.pulse("network");
+            engine?.receiveEthernet(frame);
+          });
+          // Closed meanwhile, nothing else would let go of it.
+          if (!lifetime.isActive()) {
+            wire.unplug();
+            wire = null;
+          }
+          netLabel = "a private network";
+        } catch (error) {
+          netLabel = `No network: ${error instanceof Error ? error.message : String(error)}`;
+          console.warn(`[machines] basiliskii: ${netLabel}`);
+        }
+      } else
+        try {
+          const stream = createV86NetworkStream(netBridge.netShim);
+          if (!vnet.isEnabled()) await unlessAborted(signal, vnet.enable({ persist: false }));
+          netMac = etherMac;
+          netPort = vnet.addPort(stream, { mac: netMac });
+          // VM DNS label (plan L6): <label>.<host>-<key>.<zone> resolves to this
+          // guest's learned address; unregistered at destroy().
+          unregisterVmDns = registerVmName(profile.name, { portId: netPort.id });
+        } catch (e) {
+          console.warn("[machines] basiliskii vnet attach failed — guest will have no network:", e);
+        }
 
       // Clipboard + audio unlock on canvas gesture.
       // Never call navigator.clipboard.readText() from the click path — in
@@ -414,7 +447,7 @@ export const basiliskiiBackend: Backend = {
       const refreshOsClipboard = () => {
         if (!lifetime.isActive()) return;
         lifetime.own(
-          readSystemClipboard().then((text) => {
+          readClipboardForGuest().then((text) => {
             pushClip(text || "");
           }),
         );
@@ -446,7 +479,8 @@ export const basiliskiiBackend: Backend = {
         { kind: "cdrom", id: "cdrom0", label: "CD-ROM" },
         { kind: "audio", label: "Mac sound (22 kHz s16)" },
       ];
-      if (netPort) devices.push({ kind: "network", label: "Ethernet (vnet)" });
+      if (netPort) netLabel = "Ethernet (vnet)";
+      if (netLabel) devices.push({ kind: "network", label: netLabel });
 
       return {
         display: screen,

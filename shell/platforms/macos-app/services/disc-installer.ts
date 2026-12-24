@@ -1,7 +1,7 @@
 // Installing disc packages for a program (`Program.disc`, sdk/system/program.ts)
 // through the same Setup, verification, storage and mount path ensureDisc
-// takes: a packaged app carries Setup as a companion when its manifest
-// declares packages (build-app.ts `companionApps`).
+// takes: a packaged app carries Setup as a companion when its code installs
+// packages (build-app.ts `companionApps`).
 import { bindSeam } from "../../seams.ts";
 import {
   bindProgramDiscInstaller,

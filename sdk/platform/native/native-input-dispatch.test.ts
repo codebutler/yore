@@ -62,12 +62,35 @@ function recording(hitPopup: (x: number, y: number) => boolean = () => false) {
     calls,
     keys,
     captures,
+    renderer,
+    keyboard,
     window,
     cancellations: () => cancellations,
     send: (event: ReturnType<typeof record>) =>
       dispatchNativeInput(renderer, keyboard, window, event),
   };
 }
+
+test("a mouse's other buttons keep their own numbers", () => {
+  const r = recording();
+  for (const button of [4, 5, 9]) {
+    r.send(record(3, { 2: 5, 3: 5, 4: button }));
+    r.send(record(4, { 2: 5, 3: 5, 4: button }));
+  }
+  expect(
+    r.calls.map(([, , sample]) => {
+      const { type, button, buttons } = sample as SkiaPointerSample;
+      return [type, button, buttons];
+    }),
+  ).toEqual([
+    ["down", 3, 8],
+    ["up", 3, 0],
+    ["down", 4, 16],
+    ["up", 4, 0],
+    ["down", 8, 0],
+    ["up", 8, 0],
+  ]);
+});
 
 test("motion, a press and its release: hit tree, capture, buttons and modifiers", () => {
   const r = recording((x) => x > 100);
@@ -277,4 +300,14 @@ test("single-root window routes pointer and wheel straight to root without redun
     ["pointer", "window"],
     ["wheel", "window"],
   ]);
+});
+
+test("a mouse held in place says how far it went; one that is not is where it is", () => {
+  const r = recording();
+  const motion = record(2, { 2: 20, 3: 30, 6: -4, 7: 9 });
+  r.send(motion);
+  r.send(record(3, { 2: 20, 3: 30, 4: 1, 6: 7 }));
+  expect(r.calls.some(([, , sample]) => Object.hasOwn(sample as object, "movementX"))).toBe(false);
+  dispatchNativeInput(r.renderer, r.keyboard, { ...r.window, relative: true }, motion);
+  expect(r.calls.at(-1)?.[2]).toMatchObject({ x: 20, y: 30, movementX: -4, movementY: 9 });
 });

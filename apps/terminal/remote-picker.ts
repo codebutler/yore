@@ -16,6 +16,7 @@
 // peer that finishes joining a second after the dialog opens appears in the
 // list without a re-open, and one that goes stale drops out of it.
 
+import { plainName } from "../../sdk/std/plain-name.ts";
 import { customDialog } from "../../sdk/system/dialog.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import { on as busOn } from "../../sdk/system/bus.ts";
@@ -100,8 +101,10 @@ export async function pickRemoteServer(parent: Window | null = null): Promise<st
   const items = computed<ListViewItem<string>[]>(() =>
     servers.get().map((s) => ({
       id: s.pubkey,
-      label: `${s.hostname} — ${s.pubkey.slice(0, 12)}…`,
-      ...(s.unproven ? { detail: s.unproven, muted: true } : {}),
+      // No name is long enough to push the key out.
+      label: plainName(s.hostname, 24),
+      detail: `${s.pubkey.slice(0, 12)}…${s.unproven ? ` · ${s.unproven}` : ""}`,
+      ...(s.unproven ? { muted: true } : {}),
     })),
   );
 

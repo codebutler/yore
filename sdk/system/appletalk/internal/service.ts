@@ -150,7 +150,7 @@ export interface ServiceDeps {
     attach(
       stream: { readable: ReadableStream<Uint8Array>; writable: WritableStream<Uint8Array> },
       mac: string,
-    ): { detach(): void };
+    ): { detach(): void } | Promise<{ detach(): void }>;
   } | null;
   sharing: {
     state(): SharingState;
@@ -550,7 +550,7 @@ export class AppleTalkService {
       await client.open(STATION_MAC_BYTES, engineLogLevel());
       const lan = this.#deps.lan;
       if (!lan) throw new Error("virtual network is not bound");
-      const port = lan.attach(
+      const port = await lan.attach(
         {
           readable,
           writable: new WritableStream<Uint8Array>({
@@ -614,6 +614,7 @@ export class AppleTalkService {
     try {
       const payload = VolumeHost.encodeServerStart(name, volumes, {
         hostsDesktop: !!this.#deps.desktopDb,
+        canMove: !!this.#deps.vfs.whole,
       });
       dbg(
         "request",

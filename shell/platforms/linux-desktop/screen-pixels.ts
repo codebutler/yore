@@ -332,10 +332,16 @@ export function createScreenPixels(host: {
       };
     },
     next(source, options, heard) {
-      const stop = host.onFrame((picture) => {
+      // It may be the only one to see it.
+      const unwatch = host.watch();
+      const unhear = host.onFrame((picture) => {
         stop();
         heard(take(picture, source, options));
       });
+      const stop = () => {
+        unhear();
+        unwatch();
+      };
       return stop;
     },
     follow(source, options, heard) {

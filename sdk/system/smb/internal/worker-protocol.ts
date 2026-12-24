@@ -20,6 +20,8 @@ export type PageToWorkerMsg =
   | { readonly type: "configure"; readonly config: SmbWorkerConfig }
   | { readonly type: "conn-open"; readonly connId: string; readonly directTcp: boolean }
   | { readonly type: "conn-data"; readonly connId: string; readonly data: Uint8Array }
+  /** So many bytes of the answers have gone out. */
+  | { readonly type: "conn-taken"; readonly connId: string; readonly bytes: number }
   | { readonly type: "conn-close"; readonly connId: string; readonly abortWrites: boolean }
   | {
       readonly type: "udp-137";

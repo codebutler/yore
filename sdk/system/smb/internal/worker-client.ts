@@ -10,6 +10,7 @@ import {
   handleBrowserDatagram,
   handleNbnsDatagram,
   SmbConnectionMux,
+  UntakenAnswers,
   type BrowserAnnouncementEvent,
   type SmbServerIdentity,
 } from "./server-dispatch.ts";
@@ -22,7 +23,9 @@ import type {
 
 /** What the engine has to say of one connection. */
 export interface SmbConnHandlers {
-  readonly send: (bytes: Uint8Array) => void;
+  /** Sends an answer, and hears when it has gone out: while too much has not, no
+   *  question is looked at. */
+  readonly send: (bytes: Uint8Array, taken: () => void) => void;
   /** So much waits to be answered that no more should be read, or it may be
    *  read again. */
   readonly onFull: (isFull: boolean) => void;
@@ -99,7 +102,7 @@ export function createDirectSmbEngine(backend: SmbServerBackend): SmbEngineClien
     virtualServers: [],
     browserServers: [],
   };
-  const conns = new Map<string, SmbConnectionMux>();
+  const conns = new Map<string, { mux: SmbConnectionMux; untaken: UntakenAnswers }>();
 
   const identity = (): SmbServerIdentity => ({
     serverName: cfg.serverName,
@@ -114,25 +117,33 @@ export function createDirectSmbEngine(backend: SmbServerBackend): SmbEngineClien
       cfg = next;
     },
     openConn(connId, directTcp, handlers) {
+      const untaken = new UntakenAnswers();
       const mux = new SmbConnectionMux({
         directTcp,
         backend,
         connId,
         serversForBrowser: () => cfg.browserServers,
-        send: handlers.send,
+        send(bytes) {
+          untaken.sent(bytes.length);
+          handlers.send(bytes, () => {
+            untaken.taken(bytes.length);
+          });
+        },
+        sent: () => untaken.room(),
         onFull: handlers.onFull,
         onFatal: handlers.onFatal,
       });
-      conns.set(connId, mux);
+      conns.set(connId, { mux, untaken });
     },
     pushConnData(connId, data) {
-      conns.get(connId)?.pushBytes(data);
+      conns.get(connId)?.mux.pushBytes(data);
     },
     closeConn(connId, abortWrites) {
-      const mux = conns.get(connId);
-      if (mux) {
+      const conn = conns.get(connId);
+      if (conn) {
         conns.delete(connId);
-        void mux.close(abortWrites);
+        conn.untaken.end();
+        void conn.mux.close(abortWrites);
       }
     },
     handleNbns(data) {
@@ -151,7 +162,8 @@ export function createDirectSmbEngine(backend: SmbServerBackend): SmbEngineClien
     async shutdown() {
       const all = [...conns.values()];
       conns.clear();
-      for (const mux of all) {
+      for (const { mux, untaken } of all) {
+        untaken.end();
         await mux.close(true).catch(() => {});
       }
     },
@@ -215,7 +227,9 @@ export async function spawnSmbWorkerEngine(
         readyReject = null;
         break;
       case "conn-send":
-        connHandlers.get(msg.connId)?.send(msg.data);
+        connHandlers.get(msg.connId)?.send(msg.data, () => {
+          post({ type: "conn-taken", connId: msg.connId, bytes: msg.data.length });
+        });
         break;
       case "conn-full":
         connHandlers.get(msg.connId)?.onFull(msg.isFull);

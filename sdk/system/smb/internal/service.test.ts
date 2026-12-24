@@ -133,9 +133,10 @@ function makeFakeLan(initial: SmbLanState) {
       onData: (cb) => {
         srvOnData = cb;
       },
-      write: (b) => {
+      write: (b, taken) => {
         queueMicrotask(() => {
           client.onData?.(b);
+          taken?.();
         });
       },
       onClose: (cb) => {

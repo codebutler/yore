@@ -63,7 +63,8 @@ export interface SmbSharingState {
 
 export interface SmbTcpConn {
   onData(cb: (bytes: Uint8Array) => void): void;
-  write(bytes: Uint8Array): void;
+  /** `taken` hears when all of it has gone out. */
+  write(bytes: Uint8Array, taken?: () => void): void;
   onClose(cb: () => void): void;
   /** Reads nothing more, so that the other side has to wait. */
   pause(): void;
@@ -435,8 +436,8 @@ export class SmbService {
     this.#emitClients();
 
     engine.openConn(connId, port === 445, {
-      send: (bytes) => {
-        conn.write(bytes);
+      send: (bytes, taken) => {
+        conn.write(bytes, taken);
       },
       onFull: (isFull) => {
         if (isFull) conn.pause();

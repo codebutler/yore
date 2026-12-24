@@ -550,8 +550,11 @@ export function createNativeWindowHost(
     try {
       render.release(record.win);
     } finally {
-      if (!disposed) unread.push(...app.events());
-      record.os.dispose();
+      try {
+        if (!disposed) unread.push(...app.events());
+      } finally {
+        record.os.dispose();
+      }
     }
   }
 

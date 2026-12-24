@@ -759,7 +759,7 @@ export class TextEditingSession {
       !!constraints.wholeLines &&
       input.type !== "replacement" &&
       !(input.type === "command" && input.action.type === "set-document");
-    const { selections, primarySelection } = this.#buffer;
+    const { document, selections, primarySelection } = this.#buffer;
     try {
       return this.#apply(request, readOnly, constraints);
     } catch (error) {
@@ -768,12 +768,14 @@ export class TextEditingSession {
       this.#label = null;
       this.#pendingSyntaxCommands = null;
       this.#buffer.select(selections, primarySelection);
-      const unchanged = this.#apply(
+      const read = this.#apply(
         { session: request.session, input: { type: "read" } },
         readOnly,
         constraints,
       );
-      return { ...unchanged, linesTooLong: true };
+      // Of several commands that waited, an earlier one may have made its edit.
+      const changed = read.document !== document;
+      return { ...read, changed, userEdit: changed, linesTooLong: true };
     }
   }
 

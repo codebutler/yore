@@ -138,9 +138,9 @@ test("the host tells the user of an edit refused for its long lines, where lines
     const editor = new CodeEditor();
     const mounted = environment.mount(editor);
     const text = "a".repeat(LONG_LINES_LIMIT_UNITS + 1);
-    const pasted = renderer.mounts[0].inputs.editing(editor.id, {
-      input: { type: "text", text, label: "Paste" },
-    });
+    const inputs = requiredFixtureValue(renderer.mounts[0], "the editor's mount").inputs;
+    const editing = requiredFixtureValue(inputs.editing, "the editor's input");
+    const pasted = editing(editor.id, { input: { type: "text", text, label: "Paste" } });
     const refused = longLines === "whole";
     expect(pasted.document.length).toBe(refused ? 0 : text.length);
     expect(editor.getValue().length).toBe(pasted.document.length);

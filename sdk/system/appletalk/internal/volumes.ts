@@ -1003,7 +1003,12 @@ export class VolumeHost {
         // (One that the user has changed is older too, whoever made it.)
         const isOlder =
           !this.#vfs.whole &&
-          !(volume.dropped.has(node.cnid) && (!write || (await this.#isMachines(node))));
+          !(
+            volume.dropped.has(node.cnid) &&
+            (!write ||
+              (await this.#isMachines(node)) ||
+              (!blob.size && this.#changes.isBegun(idOf(node))))
+          );
         const held = new HeldFile(blob.size > 0, isOlder);
         const fork: Fork = { volume, node, rsrc, write, blob: null, buffer: null, held };
         if (write) {
@@ -1586,7 +1591,8 @@ export class VolumeHost {
       ((checkedInvariant(info[8], "required info[8]") << 8) |
         checkedInvariant(info[9], "required info[9]")) &
       ~HAS_BEEN_INITED;
-    await this.#vfs.patchById(
+    const before = await this.#vfs.statById(idOf(node));
+    const now = await this.#vfs.patchById(
       idOf(node),
       {
         macType: code(0),
@@ -1595,6 +1601,8 @@ export class VolumeHost {
       } as FileRecord,
       await this.#sessionOpts(idOf(node), node.path),
     );
+    // (Its contents are as they were.)
+    if (before && this.#changes.isAsLeft(before)) this.#changes.left(now);
     volume.invalidate(node.parent);
     return `${node.path} ${code(0)}/${code(4)} flags 0x${flags.toString(16)}`;
   }

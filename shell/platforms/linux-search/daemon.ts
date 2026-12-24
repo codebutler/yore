@@ -1,9 +1,9 @@
 // `yore-search`: keeps the words of the user's files, so that Filer finds a
 // file by what is in it. Off until the user says yes. The files are read in
 // another process (reader.ts); this one keeps the list and answers.
-import { existsSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { cpus, loadavg } from "node:os";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import {
   connectDBus,
   sessionBusAddress,
@@ -48,6 +48,32 @@ const pressure = (): string | null => {
     return null;
   }
 };
+
+const isWithin = (path: string, folder: string) =>
+  path === folder || path.startsWith(folder === "/" ? "/" : `${folder}/`);
+
+/** The words are kept by paths below `home` without a link in them, but `folder`
+ *  may be reached by one (Home on the desktop is). `folder`: which of those are
+ *  in it; `named`: the path there of a file that was found. Null: none are. */
+export function askedFolder(
+  folder: string,
+  home: string,
+): { folder: string; named(path: string): string } | null {
+  let real: string;
+  let realHome: string;
+  try {
+    real = realpathSync(folder);
+    realHome = realpathSync(home);
+  } catch {
+    return null;
+  }
+  const isInHome = isWithin(real, realHome);
+  if (!isInHome && !isWithin(realHome, real)) return null;
+  return {
+    folder: isInHome ? join(home, relative(realHome, real)) : home,
+    named: (path) => join(folder, relative(real, join(realHome, relative(home, path)))),
+  };
+}
 
 export interface SearchOptions {
   readonly folders: XdgFolders;
@@ -180,8 +206,9 @@ export async function runSearch({ folders, reader: command, ended }: SearchOptio
       }),
       find: (typed, folder, most) =>
         counted(async () => {
-          if (!open) return [];
-          const paths = open.db.find(wordsIn(typed), folder, Math.min(most, MOST_HITS));
+          const asked = open && askedFolder(folder, home);
+          if (!open || !asked) return [];
+          const paths = open.db.find(wordsIn(typed), asked.folder, Math.min(most, MOST_HITS));
           look(false);
           const { reader } = open;
           const until = Date.now() + SHOWS_MS;
@@ -189,7 +216,10 @@ export async function runSearch({ folders, reader: command, ended }: SearchOptio
           for (const path of paths) {
             if (!existsSync(path)) continue;
             const text = Date.now() < until ? await shown(reader, path, until) : null;
-            hits.push({ path, around: text === null ? "" : wordsAround(text, typed) });
+            hits.push({
+              path: asked.named(path),
+              around: text === null ? "" : wordsAround(text, typed),
+            });
           }
           return hits;
         }),

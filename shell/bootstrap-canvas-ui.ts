@@ -9,6 +9,7 @@ import { installFrameClockDebug } from "../sdk/platform/browser-frame-clock-debu
 import { bootstrapCanvasDesktop } from "../sdk/platform/renderer/canvas-bootstrap.ts";
 import {
   skiaControlBounds,
+  skiaDesktopProbe,
   skiaKeyboardIngress,
 } from "../sdk/platform/renderer/skia-desktop-queries.ts";
 import { bindDisplayHost } from "../sdk/platform/display.ts";
@@ -21,12 +22,14 @@ import { browserHostPlatform } from "./browser-host-platform.ts";
 import { createRetainedBootPresentation } from "./boot-curtain.ts";
 import { BROWSER_HOST_RELEASES, runReleases } from "./browser-host-release.ts";
 import { bindDesktopCapture } from "../sdk/platform/desktop-capture.ts";
+import { bindDesktopProbe } from "../sdk/platform/desktop-probe.ts";
 import { bindDesktopImageDecoder } from "../sdk/platform/desktop-image.ts";
 import {
   bindDesktopRemoteInput,
   remoteDesktopPointerId,
 } from "../sdk/platform/desktop-remote-input.ts";
 import { revokeRemoteDesktopControl } from "../sdk/net/remote-desktop-host.ts";
+import { initDesignNotes } from "./design-notes/index.ts";
 
 export async function bootstrapCanvasUi() {
   installFrameClockDebug();
@@ -43,6 +46,7 @@ export async function bootstrapCanvasUi() {
     cleanups.push(bindDesktopCapture(desktop.capture));
     cleanups.push(bindDesktopImageDecoder(desktop.imageDecoder));
     const { host } = desktop;
+    cleanups.push(bindDesktopProbe({ at: (x, y, skip) => skiaDesktopProbe(host, x, y, skip) }));
     browserInputContext.background = (x, y) => desktop.backgroundAt(x, y);
     browserInputContext.key = (sample) => ({
       ...sample,
@@ -168,6 +172,7 @@ export async function bootstrapCanvasUi() {
         },
       }),
     );
+    cleanups.push(initDesignNotes());
     let disposal: Promise<void> | null = null;
     return {
       ...owner,

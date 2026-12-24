@@ -634,6 +634,20 @@ export const SEAMS = [
     unbound: QUIET,
   },
   {
+    // The Bun desktop does not bind it yet: the browser came first. How Linux
+    // would answer is written in the module.
+    seam: "bindDesktopProbe",
+    module: "sdk/platform/desktop-probe.ts",
+    owner: {
+      yoreos: "platform",
+      "macos-app": "unavailable",
+      "ios-app": "unavailable",
+      "linux-app": "unavailable",
+    },
+    adapters: [BROWSER_DOM_UI, BROWSER_SKIA_UI],
+    unbound: PROBED,
+  },
+  {
     seam: "bindDesktopRemoteInput",
     module: "sdk/platform/desktop-remote-input.ts",
     owner: {

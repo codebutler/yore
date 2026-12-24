@@ -653,6 +653,10 @@ export interface ControlState {
    *  gate — `scripts/check-no-native-color-input.mjs` covers the raw-text
    *  routes a type cannot see. */
   readonly inputType?: "text" | "url" | "date" | "time" | "number" | "password";
+  /** The field holds a secret, also while the user has it shown: a field that
+   *  was ever a password field. Nothing draws it differently; whoever keeps a
+   *  picture or a description of the screen leaves it out. */
+  readonly secret?: boolean;
   readonly checked?: boolean;
   readonly group?: string;
   readonly selected?: boolean;

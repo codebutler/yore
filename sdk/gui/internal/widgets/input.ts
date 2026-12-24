@@ -78,7 +78,11 @@ export class Input extends TextControl {
    * @wren-design
    */
   password(value = true): this {
-    return this.control({ inputType: value ? "password" : "text" });
+    // Shown again, it is still the same password.
+    return this.control({
+      inputType: value ? "password" : "text",
+      ...(value ? { secret: true } : {}),
+    });
   }
 
   /** Whether what is typed is hidden. */
@@ -114,6 +118,7 @@ export class Input extends TextControl {
     const current = this.state.control.placeholder;
     this.control({
       inputType: value,
+      ...(value === "password" ? { secret: true } : {}),
       ...(current === this.#typePlaceholder ? { placeholder } : {}),
     });
     this.#typePlaceholder = placeholder;

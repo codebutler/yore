@@ -2,8 +2,8 @@
 // program in it that is started.
 import { copyFile, readdir, realpath } from "node:fs/promises";
 import { basename, join, sep } from "node:path";
-import { ownFolder } from "../../../../sdk/system/emulated.ts";
-import { freshFolder } from "../shelf/folders.ts";
+import { programPlace } from "../../../../sdk/system/emulated.ts";
+import { copyFolder, freshFolder } from "../shelf/folders.ts";
 import { dosName } from "./configuration.ts";
 
 const PROGRAM = /\.(?:exe|com|bat)$/i;
@@ -70,14 +70,16 @@ export interface FoundProgram {
 /** The disk of the program `file`: the folder it is in, when that is the
  *  program's own and the user `agrees` to it; else a new one in `parent` with
  *  a copy of it. A program is never given a folder that holds other things of
- *  the user's. Null: the user did not agree. */
+ *  the user's, nor one on another computer: of its own there it gets a copy.
+ *  Null: the user did not agree. */
 export async function diskOf(
   file: string,
   parent: string,
   agrees: (folder: string) => Promise<boolean>,
 ): Promise<FoundProgram | null> {
-  const own = await ownFolder(file, parent);
+  const { folder: own, isShared } = await programPlace(file, parent);
   const name = basename(file);
+  if (own && isShared) return { folder: await copyFolder(own, parent), program: name };
   if (own) return (await agrees(own)) ? { folder: own, program: name } : null;
   const folder = await realpath(await freshFolder(parent, name.replace(/\.[^.]*$/, "")));
   await copyFile(file, join(folder, name));

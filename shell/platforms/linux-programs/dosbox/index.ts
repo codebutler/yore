@@ -8,11 +8,11 @@ import type { AppFactoryContext } from "../../../../sdk/system/apps.ts";
 import { openFileDialog, openFolderDialog } from "../../../../sdk/system/dialog.ts";
 import { confirmPermission } from "../../../../sdk/system/dialog/internal/open-dialog.ts";
 import { appDataFolder, folder as userFolder } from "../../../../sdk/system/files.ts";
-import { folderKind } from "../../../../sdk/system/files/internal/files-binding.ts";
+import { folderKind, isSharedPlace } from "../../../../sdk/system/files/internal/files-binding.ts";
 import { toolkitApp } from "../../../../sdk/system/windows/toolkit-app.ts";
 import type { Window } from "../../../../sdk/gui/toolkit.ts";
 import { startApart } from "../shelf/apart.ts";
-import { isFolder, unpack } from "../shelf/folders.ts";
+import { copyFolder, isFolder, unpack } from "../shelf/folders.ts";
 import { holdFolder } from "../shelf/held.ts";
 import { openShelf, type ShelfItem } from "../shelf/shelf.ts";
 import { buildShelfView, type ShelfView } from "../shelf/view.ts";
@@ -96,7 +96,9 @@ export function create(context: AppFactoryContext) {
       throw new Error(`${folder} holds other things too. Choose the folder of one game.`);
     const [program] = await programsIn(folder);
     if (!program) throw new Error(`No DOS program was found in ${folder}.`);
-    return add(basename(given), { folder, program });
+    // Others write to one that is on another computer.
+    const disk = isSharedPlace(folder) ? await copyFolder(folder, games()) : folder;
+    return add(basename(given), { folder: disk, program });
   };
 
   /** Adds the archive or the program `file`, once the user agreed to what the

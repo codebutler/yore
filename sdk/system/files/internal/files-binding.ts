@@ -20,6 +20,9 @@ export type FileSystemHost = AppVfs &
     readonly yoreFolders?: () => readonly string[];
     /** See `folderKind`. */
     readonly folderKind?: (path: string) => FolderKind | null;
+    /** Whether a real path is on another computer, as far as the mounts that are
+     *  listed (`listMounts`) do not say it. */
+    readonly isShared?: (path: string) => boolean;
     /** The space of the disk `path` is on. */
     readonly spaceAt?: (path: string) => Promise<RealSpace | null>;
     /** See `checkMayOpen`, `checkMayGive` and `userPicked`. */
@@ -57,6 +60,25 @@ export function yoreFolders(): readonly string[] {
 export function folderKind(path: string): FolderKind | null {
   return current?.folderKind?.(path) ?? null;
 }
+/** The kinds of mounts (`MountInfo.backend`) with other computers' files: the
+ *  neighbors' folders, all in one, and what a file server shares. */
+const others = (backend: string) =>
+  (current?.listMounts() ?? []).filter((mount) => mount.backend === backend);
+const isBelow = (path: string, top: string) => path === top || path.startsWith(`${top}/`);
+/** Whether `path`, as it is spelled, is on another computer: a neighbor's, or a
+ *  server's. */
+export function isSharedPlace(path: string): boolean {
+  const tops = [...others("neighbors"), ...others("server")];
+  return tops.some((mount) => isBelow(path, mount.path)) || (current?.isShared?.(path) ?? false);
+}
+/** Whether the folder is all of what another computer shares, or holds that: a
+ *  neighbor's share is at `<neighbor>/<share>`. */
+export const isShareTop = (path: string): boolean =>
+  others("server").some((mount) => mount.path === path) ||
+  others("neighbors").some(
+    (mount) =>
+      isBelow(path, mount.path) && path.slice(mount.path.length).split("/").length - 1 <= 2,
+  );
 /** What judges `path`. A host over the computer's own files has to have it:
  *  nothing passes there because it was forgotten. */
 function judgeOf(name: "mayOpen" | "mayGive", path: string) {

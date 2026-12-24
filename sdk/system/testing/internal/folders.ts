@@ -14,6 +14,8 @@ export function bindVfsFolders(more: Partial<FileSystemHost> = {}): () => void {
     appDataFolder: vfsAppDataFolder,
     appDataRoot: vfsAppDataRoot,
     invalidate() {},
+    isEjectable: () => false,
+    listMounts: () => [{ path: "/Neighbors", backend: "neighbors", writable: "partial" }],
     ...more,
   } as unknown as FileSystemHost;
   return bindFileSystem(host);

@@ -17,8 +17,15 @@ import {
   within,
   type DriveFiles,
 } from "./emulated/internal/folder.ts";
-import { appDataFolder, folder, list, type FolderName } from "./files.ts";
-import { folderKind, hasLinks, realPathOf, yoreFolders } from "./files/internal/files-binding.ts";
+import { appDataFolder, folder, isEjectable, list, listMounts, type FolderName } from "./files.ts";
+import {
+  folderKind,
+  hasLinks,
+  isSharedPlace,
+  isShareTop,
+  realPathOf,
+  yoreFolders,
+} from "./files/internal/files-binding.ts";
 import {
   emulatedKey,
   loadPermissions,
@@ -28,7 +35,7 @@ import {
 } from "./scripting/internal/permissions.ts";
 
 export type { EmulatedAccess } from "./scripting/internal/permissions.ts";
-export { takeFolder, TakenFolder } from "./emulated/internal/folder.ts";
+export { linksUp, takeFolder, TakenFolder } from "./emulated/internal/folder.ts";
 export type { DriveFiles, DriveRecord, TakenFile } from "./emulated/internal/folder.ts";
 
 /** A piece of a file: its bytes, or what else tells it from another. */
@@ -47,7 +54,7 @@ export interface EmulatedProgram {
   readonly name: string;
   /** Its file. */
   readonly path: string;
-  /** The folder it has to itself (`ownFolder`), or null. */
+  /** The folder it has to itself (`programPlace`), or null. */
   readonly folder: string | null;
   /** What it is: `codeDigest` of it and the code beside it. */
   readonly digest: string;
@@ -108,6 +115,7 @@ const SHARED: readonly FolderName[] = [
   "home",
   "documents",
   "desktop",
+  "downloads",
   "music",
   "movies",
   "pictures",
@@ -128,48 +136,74 @@ function sharedFolders(): string[] {
   });
 }
 
+/** What the user's folders are called where nobody named them. */
+const USUAL = ["Desktop", "Documents", "Downloads", "Movies", "Music", "Pictures", "Videos"];
+
+/** What `dir` is besides a folder with a program in it: the top of a disc, or
+ *  one that holds other things too. Null: neither, as far as can be told here. */
+function kindOf(dir: string): "disc" | "wide" | null {
+  const known = folderKind(dir);
+  if (known) return known;
+  if (isShareTop(dir)) return "wide";
+  const volume = isEjectable(dir) && listMounts().find((it) => it.path === dir);
+  return volume ? (volume.writable === "no" ? "disc" : "wide") : null;
+}
+
 const parentOf = (path: string) => path.slice(0, path.lastIndexOf("/"));
 
+/** Where a program lies. */
+export interface ProgramPlace {
+  /** The folder that is the program's own, by where it really is: the one to ask
+   *  about, to name and to give. Null: it lies among other files. */
+  readonly folder: string | null;
+  /** Other computers write there too: what was asked about may be another program
+   *  by the time it starts. So it is copied, with its folder, and never started
+   *  from there, and the copy is what is asked about. */
+  readonly isShared: boolean;
+}
+
 /**
- * The folder that is the program's own: the one it is in. Null when that
- * folder holds other things too: Home, Desktop, Downloads and the like, any
- * folder around one of them, a neighbor's share, or an app's data. Of those
- * only the folders inside `programs`, where the app keeps programs, count.
+ * Where the program at `path` lies. The folder it is in is its own, but for one
+ * that holds other things too: Home, Desktop, Downloads and the like, any folder
+ * around one of them, the top of a drive or of what another computer shares, a
+ * folder where everybody puts things, or an app's data. Of that only the folders
+ * inside `programs`, where the app keeps programs, count.
+ *
+ * A disc is one thing, that nobody adds to: a program at its top has all of it.
+ * A disk that can be written holds whatever its user put there.
  *
  * Links change nothing about that. The folder is judged as it is spelled and as
  * where it really is, each against those folders as they are spelled and where
- * they really are, and what comes back is where it really is: the folder to ask
- * about, to name and to give. Null too when that cannot be told, and for what
- * the computer says holds other things whatever its name: the top of a drive, a
- * folder where everybody puts things.
+ * they really are. One that cannot be told is nobody's, and may be shared.
  */
-export async function ownFolder(path: string, programs: string): Promise<string | null> {
+export async function programPlace(
+  path: string,
+  ...programs: readonly string[]
+): Promise<ProgramPlace> {
   const dir = parentOf(path);
   try {
     const [file, real] = await Promise.all([realPathOf(path), realPathOf(dir)]);
+    if (file === null || real === null) return { folder: null, isShared: true };
+    const isShared = [path, dir, file, real].some(isSharedPlace);
     // A program that is a link lies elsewhere than the folder with the link.
-    if (file === null || real === null || parentOf(file) !== real) return null;
+    if (parentOf(file) !== real) return { folder: null, isShared };
     const [shared, kept, hidden] = await Promise.all([
-      bothWays([...sharedFolders(), `${folder("home")}/Downloads`]),
-      bothWays([programs]),
+      bothWays([...sharedFolders(), ...USUAL.map((name) => `${folder("home")}/${name}`)]),
+      bothWays(programs),
       privateFolders(),
     ]);
-    const isOwn = (it: string) => {
-      const at = folded(it);
-      return (
-        parentOf(it) !== "" &&
-        !/^\/Neighbors\/[^/]+(?:\/[^/]+)?$/.test(it) &&
-        ![...shared, ...hidden.places].some((other) => within(other, at)) &&
-        !isIn(hidden, at, kept)
-      );
-    };
-    if (!isOwn(dir) || !isOwn(real)) return null;
+    const isOwn = (it: string) =>
+      parentOf(it) !== "" &&
+      ![...shared, ...hidden.places].some((other) => within(other, folded(it))) &&
+      !isIn(hidden, folded(it), kept);
+    const kind = kindOf(real);
+    if (kind === "disc") return { folder: real, isShared };
     // Only the app itself writes to those of its folders that are private.
-    const isKept = isIn(hidden, folded(real));
-    return isKept || folderKind(real) !== "wide" ? real : null;
+    const isWide = kind === "wide" && !isIn(hidden, folded(real));
+    return { folder: !isWide && isOwn(dir) && isOwn(real) ? real : null, isShared };
   } catch (error) {
-    console.warn("[emulated] a program's folder cannot be told:", error);
-    return null;
+    console.warn("[emulated] where a program lies cannot be told:", error);
+    return { folder: null, isShared: true };
   }
 }
 
@@ -305,7 +339,8 @@ export async function isPrivate(path: string): Promise<boolean> {
  */
 export function programView<F extends DriveFiles>(files: F, dir: string): F {
   const kept = isPrivateName(dir);
-  const leads = leadsBy(files.realPath?.bind(files) ?? realPathOf);
+  const realPath = files.realPath?.bind(files) ?? realPathOf;
+  const leads = leadsBy(realPath);
   let lastRead: { at: number; places: Promise<string[]> } | null = null;
   /** Fails when any of it cannot be told. Read again before anything is changed,
    *  and otherwise when what is known is a second old. A reading that failed is
@@ -354,6 +389,7 @@ export function programView<F extends DriveFiles>(files: F, dir: string): F {
   };
   return {
     ...files,
+    realPath,
     stat: async (path: string) => (above(path) || (await inside(path)) ? files.stat(path) : null),
     list: async (path: string, options?: { hidden?: boolean }) => {
       if (!above(path) && !(await inside(path))) throw notThere(path);

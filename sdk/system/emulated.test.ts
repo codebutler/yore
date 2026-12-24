@@ -5,9 +5,10 @@ import { afterAll, beforeAll, beforeEach, expect, mock, test } from "bun:test";
 import { mkdtempSync, openAsBlob, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { vfsFolder } from "./files/internal/vfs-folders.ts";
 import { bindVfsFolders } from "./testing/internal/folders.ts";
 import type { DriveFiles } from "./emulated.ts";
-import { folder, type FileEntry } from "./files.ts";
+import { folder, type FileEntry, type MountInfo } from "./files.ts";
 
 interface Asked {
   title: string;
@@ -36,15 +37,24 @@ const {
   emulatedAnswer,
   isPrivate,
   OwnClipboard,
-  ownFolder,
+  programPlace,
   programView,
   TakenFolder,
 } = await import("./emulated.ts");
 
-/** Folders the computer says hold other things. */
-const wide = new Set<string>();
+/** What the computer says of a folder. */
+const kinds = new Map<string, "disc" | "wide">();
 /** The computer's own disk: what is on it, and what is a link. */
 let computer: DriveFiles | null = null;
+const ownFolder = async (path: string, programs: string) =>
+  (await programPlace(path, programs)).folder;
+
+const volumes = {
+  "/Game CD": "no",
+  "/run/media/ann/CD": "no",
+  "/Stick": "yes",
+  "/run/media/ann/STICK": "yes",
+} as const;
 const saved = new Map<string, "always" | "never">();
 const releases: (() => void)[] = [];
 beforeAll(() => {
@@ -52,7 +62,18 @@ beforeAll(() => {
     // What a Linux computer has beside the apps' data.
     bindVfsFolders({
       yoreFolders: () => ["/Home/.config/yore"],
-      folderKind: (path) => (wide.has(path) ? "wide" : null),
+      // Downloads as the user's language calls it.
+      folder: (name) => (name === "downloads" ? "/Home/Descargas" : vfsFolder(name)),
+      folderKind: (path) => kinds.get(path) ?? null,
+      isShared: (path) => path.startsWith("/mnt/nas/"),
+      isEjectable: (path) => path in volumes,
+      listMounts: () =>
+        Object.entries({ "/Home": "yes", "/Apps": "no", ...volumes } as const)
+          .map(([path, writable]) => ({ path, backend: "test", writable }) as MountInfo)
+          .concat([
+            { path: "/Neighbors", backend: "neighbors", writable: "partial" },
+            { path: "/run/user/7/servers/nas", backend: "server", writable: "partial" },
+          ]),
       realPath: (path) => computer?.realPath?.(path) ?? Promise.resolve(path),
       list: async (path) => ((await computer?.list(path)) ?? []) as FileEntry[],
     }),
@@ -187,6 +208,8 @@ test("a folder that holds other things is nobody's own", async () => {
     "/Home/x.exe",
     "/Home/Desktop/x.exe",
     "/Home/Downloads/x.exe",
+    "/Home/Descargas/x.exe",
+    "/Home/Videos/x.exe",
     "/Home/Documents/x.exe",
     "/Home/Library/x.exe",
     "/Home/Library/notes/x.exe",
@@ -196,10 +219,21 @@ test("a folder that holds other things is nobody's own", async () => {
   ])
     expect([path, await ownFolder(path, programs)]).toEqual([path, null]);
   // The same folders in the spelling of a disk that ignores case.
-  for (const path of ["/Home/desktop/x.exe", "/home/DOWNLOADS/x.exe"])
+  for (const path of ["/Home/desktop/x.exe", "/home/DESCARGAS/x.exe"])
     expect([path, await ownFolder(path, programs)]).toEqual([path, null]);
-  for (const dir of ["/Home/Desktop/Game", "/Home/Downloads/Game/bin", `${programs}/Game`])
+  for (const dir of ["/Home/Desktop/Game", "/Home/Descargas/Game/bin", `${programs}/Game`])
     expect(await ownFolder(`${dir}/x.exe`, programs)).toBe(dir);
+});
+
+test("the top of a disc is the program's, that of a disk with other things is not", async () => {
+  const own = (path: string) => ownFolder(path, "/Home/Library/berrrywine/Programs");
+  expect(await own("/Game CD/setup.exe")).toBe("/Game CD");
+  expect(await own("/run/media/ann/CD/setup.exe")).toBe("/run/media/ann/CD");
+  expect(await own("/Stick/setup.exe")).toBeNull();
+  expect(await own("/run/media/ann/STICK/setup.exe")).toBeNull();
+  expect(await own("/run/media/ann/STICK/Game/setup.exe")).toBe("/run/media/ann/STICK/Game");
+  // Read-only too, and no disc.
+  expect(await own("/Apps/setup.exe")).toBeNull();
 });
 
 /** A disk with these files, and what was done to it. */
@@ -341,17 +375,40 @@ test("what a hidden file of the home folder is a link to is nobody's own", () =>
   ));
 
 test("what the computer says holds other things is nobody's own, whatever its name", async () => {
+  kinds.set("/run/media/ann/NEW", "wide").set("/run/media/ann/MAC", "disc");
   // Yore's own is private and so counts as wide; only the app puts programs there.
-  for (const path of ["/run/media/ann/STICK", `${PROGRAMS}/App`]) wide.add(path);
+  kinds.set(`${PROGRAMS}/App`, "wide");
   try {
-    await ownOn({ "/Home/stick": "/run/media/ann/STICK" }, PROGRAMS, {
-      "/run/media/ann/STICK": null,
+    await ownOn({ "/Home/stick": "/run/media/ann/NEW" }, PROGRAMS, {
+      "/run/media/ann/NEW": null,
       "/Home/stick": null,
-      "/Home/stick/Game": "/run/media/ann/STICK/Game",
+      "/Home/stick/Game": "/run/media/ann/NEW/Game",
+      "/run/media/ann/MAC": "/run/media/ann/MAC",
       [`${PROGRAMS}/App`]: `${PROGRAMS}/App`,
     });
   } finally {
-    wide.clear();
+    kinds.clear();
+  }
+});
+
+test("what lies on another computer is only ever copied from there", async () => {
+  computer = diskOf([], { "/Home/ann": "/Neighbors/ann/Shared", "/Home/lost": "" }).files;
+  const at = (dir: string) => programPlace(`${dir}/x.exe`, PROGRAMS);
+  try {
+    // Right in what a neighbor or a server shares it lies among other files.
+    for (const dir of ["/Neighbors/ann", "/Neighbors/ann/Shared", "/Home/ann"])
+      expect([dir, await at(dir)]).toEqual([dir, { folder: null, isShared: true }]);
+    expect(await at("/run/user/7/servers/nas")).toEqual({ folder: null, isShared: true });
+    // One with a folder to itself is copied with that.
+    for (const dir of ["/Neighbors/ann/Shared/Game", "/run/user/7/servers/nas/a/Game"])
+      expect(await at(dir)).toEqual({ folder: dir, isShared: true });
+    // The computer knows of others, mounted by whoever.
+    expect(await at("/mnt/nas/Game")).toEqual({ folder: "/mnt/nas/Game", isShared: true });
+    expect(await at("/Home/Game")).toEqual({ folder: "/Home/Game", isShared: false });
+    // One that cannot be told may be there.
+    expect(await at("/Home/lost")).toEqual({ folder: null, isShared: true });
+  } finally {
+    computer = null;
   }
 });
 

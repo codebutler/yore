@@ -45,7 +45,13 @@ test("a program among documents gets a folder of its own, whatever links lead th
   symlinkSync(join(disk, "Play"), join(home, "games"));
   for (const path of ["Papers/GAME.EXE", "Papers/letter.txt", "Papers/Keen/KEEN.EXE"])
     writeFileSync(join(disk, path), path);
+  // What another computer shares.
+  const nas = join(top, "nas");
+  mkdirSync(join(nas, "Duke/DATA"), { recursive: true });
+  for (const path of ["Duke/DUKE.EXE", "Duke/DATA/ONE.MAP"]) writeFileSync(join(nas, path), path);
+  symlinkSync(join(disk, "Papers"), join(nas, "Duke/papers"));
   const release = bindVfsFolders({
+    isShared: (path) => path.startsWith(`${nas}/`),
     folder: (name) => (name === "home" ? home : join(home, name)),
     appDataFolder: (id) => join(home, "Library", id),
     realPath: (path) => realpath(path).catch(() => null),
@@ -67,6 +73,12 @@ test("a program among documents gets a folder of its own, whatever links lead th
       folder: keen,
       program: "KEEN.EXE",
     });
+    expect(asked).toEqual([keen]);
+
+    const duke = await diskOf(join(nas, "Duke/DUKE.EXE"), join(home, "games"), agrees);
+    expect(duke).toEqual({ folder: join(disk, "Play/Duke"), program: "DUKE.EXE" });
+    expect(readdirSync(join(disk, "Play/Duke")).sort()).toEqual(["DATA", "DUKE.EXE"]);
+    expect(readdirSync(join(disk, "Play/Duke/DATA"))).toEqual(["ONE.MAP"]);
     expect(asked).toEqual([keen]);
   } finally {
     release();

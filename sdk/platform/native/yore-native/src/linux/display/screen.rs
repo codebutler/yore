@@ -542,8 +542,10 @@ impl Screen {
     }
 
     /// Turns the screen dark; the next frame lights it again. The hardware
-    /// still says so when it has the frame sent last.
+    /// still says so when it has the frame sent last. A pointer that moves
+    /// meanwhile waits for that frame.
     pub fn darken(&mut self) {
+        self.is_new = true;
         if let Err(error) = self.surface.clear() {
             eprintln!("[display] {}: {error}", self.monitor.name);
         }

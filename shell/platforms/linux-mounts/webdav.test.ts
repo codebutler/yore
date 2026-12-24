@@ -188,9 +188,14 @@ test("a server is asked for its certificate by its name, and by no name when it 
   const ask = async (host: string) => {
     hello = "";
     const address = () => Promise.resolve("127.0.0.1");
-    await expect(
-      webFolders({ secure: true, host, port, login: null, address }),
-    ).rejects.toBeInstanceOf(Error);
+    const failed: unknown = await webFolders({
+      secure: true,
+      host,
+      port,
+      login: null,
+      address,
+    }).catch((error: unknown) => error);
+    expect(failed).toBeInstanceOf(Error);
     return hello;
   };
   expect(await ask("nas.local")).toContain("nas.local");

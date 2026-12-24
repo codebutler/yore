@@ -20,6 +20,9 @@ export interface Leftover {
   /** The files: itself, or those in it. */
   readonly files: number;
   readonly bytes: number;
+  /** An app may have kept it for itself (`mayBeApps`), or something that was in
+   *  the same folder. Then it has no name here, and can only be deleted. */
+  readonly isApps?: true;
 }
 
 export type RecordHeader = Pick<UserRecord, "id" | "parentId" | "name" | "type" | "modifiedAt">;
@@ -51,11 +54,12 @@ function hasName({ name }: RecordHeader): boolean {
 /** What Sync names its records: they hold the keys of the synced folders. */
 const SYNC_RECORDS: ReadonlySet<string> = new Set(["share.json", "device.json"]);
 
-/** Whether a file may be of the profile of Surf's engine, with what the user is
- *  logged in to (sdk/lib/gecko/session.ts). There is no path to tell it by, and
- *  its names say nothing: the engine writes a file under another name first. So
- *  a large file that was written in parts can be taken for one too. */
-export const mayBeEngines = (record: UserRecord) =>
+/** Whether a file may be one that an app kept for itself: the disk of a virtual
+ *  machine, or a file of the profile of Surf's engine, with what the user is
+ *  logged in to (sdk/lib/gecko/session.ts). There is no path to tell them by,
+ *  and the engine's names say nothing: it writes a file under another name
+ *  first. So a large file that was written in parts can be taken for one too. */
+export const mayBeApps = (record: UserRecord) =>
   record.versioning === false && record.mime === "application/octet-stream";
 
 /** Says of an item that it was left over. In the Trash it is closed to programs

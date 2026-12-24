@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { Leftover } from "../../sdk/system/files/leftovers.ts";
-import { leftoverLine, leftoversLine, wentLine } from "./leftovers-panel.ts";
+import { appFilesLine, leftoverLine, leftoversLine, wentLine } from "./leftovers-panel.ts";
 
 const film: Leftover = {
   id: "1",
@@ -24,6 +24,10 @@ test("the line counts the files, those in folders too, and what they take", () =
   expect(leftoversLine([film, letters, empty])).toBe("1,214 files, 1.3 GB");
   expect(leftoversLine([film])).toBe("1 file, 1.2 GB");
   expect(leftoversLine([empty])).toBe("1 empty folder");
+});
+
+test("of an app's files only their number and size are said", () => {
+  expect(appFilesLine([{ ...film, name: "", isApps: true }])).toBe("App files: 1 file, 1.2 GB");
 });
 
 test("an item says its size and its date, and a folder what is in it", () => {

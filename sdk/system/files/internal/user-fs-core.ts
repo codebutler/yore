@@ -13,7 +13,7 @@ import {
 } from "./version-ledger.ts";
 import type { HistoryFile, WriteCtx, SessionInfo } from "./file-records.ts";
 import { usageOf } from "./history-usage.ts";
-import { LEFT_OVER, isLeftOver, leftoverGroups, mayBeEngines, type Leftover } from "./leftovers.ts";
+import { LEFT_OVER, isLeftOver, leftoverGroups, mayBeApps, type Leftover } from "./leftovers.ts";
 import type { SessionRow } from "./versions-policy.ts";
 import { YoreError } from "../../../std/errors.ts";
 import { contentChanged, payloadSize } from "./versions-policy.ts";
@@ -212,32 +212,35 @@ export function createUserFs({
       throw new YoreError(`EISDIR: ${existing.name || "/"} is a folder`, "EISDIR");
   }
 
-  /** The records' sizes, or null where one may be Yore's own. */
+  /** The records' sizes, and whether one may be an app's. */
   async function sizesOf(ids: readonly string[]) {
     const sizes = new Map<string, number>();
-    for (let at = 0; at < ids.length; at += SIZES_AT_ONCE) {
-      const areUsers = await storage.read(async (tx) => {
-        for (const id of ids.slice(at, at + SIZES_AT_ONCE)) {
-          const record = await tx.getRecord(id);
-          if (!record) continue;
-          if (mayBeEngines(record)) return false;
-          sizes.set(id, payloadSize(record));
-        }
-        return true;
-      });
-      if (!areUsers) return null;
-    }
-    return sizes;
+    let isApps = false;
+    for (let at = 0; at < ids.length; at += SIZES_AT_ONCE)
+      isApps =
+        (await storage.read(async (tx) => {
+          let found = false;
+          for (const id of ids.slice(at, at + SIZES_AT_ONCE)) {
+            const record = await tx.getRecord(id);
+            if (!record) continue;
+            found ||= mayBeApps(record);
+            sizes.set(id, payloadSize(record));
+          }
+          return found;
+        })) || isApps;
+    return { sizes, isApps };
   }
 
   /** Does `work` to each item of `ids` that is left over still, one at a time: a
    *  save made meanwhile waits for one only, and a file's bytes, which a browser
-   *  may store again when its record is written, are there twice for one only. */
+   *  may store again when its record is written, are there twice for one only.
+   *  What may be an app's is left alone unless `apps` says otherwise. */
   async function withLeftovers(
-    ids: readonly string[],
+    { ids, apps }: { readonly ids: readonly string[]; readonly apps: boolean },
     work: (tx: UserFsWriteTransaction, record: UserRecord) => Promise<void>,
   ) {
-    const found = new Set((await backend.leftovers())?.map(({ id }) => id));
+    const items = (await backend.leftovers())?.filter((item) => apps || !item.isApps);
+    const found = new Set(items?.map(({ id }) => id));
     for (const id of ids) {
       if (!found.has(id)) continue;
       await storage.write(async (tx) => {
@@ -590,23 +593,23 @@ export function createUserFs({
       if (storage.deletesTrees) return null;
       const left: Leftover[] = [];
       for (const group of leftoverGroups(await storage.read((tx) => tx.allRecordHeaders()))) {
-        const sizes = await sizesOf(group.flatMap(({ all }) => all));
-        if (!sizes) continue;
+        const { sizes, isApps } = await sizesOf(group.flatMap(({ all }) => all));
         for (const { top, files } of group)
           left.push({
             id: top.id,
-            name: top.name,
+            name: isApps ? "" : top.name,
             type: top.type,
             modifiedAt: top.modifiedAt,
             files: files.length,
             bytes: files.reduce((sum, id) => sum + (sizes.get(id) ?? 0), 0),
+            ...(isApps && { isApps }),
           });
       }
       return left.sort((a, b) => b.bytes - a.bytes);
     },
 
     adoptLeftovers(ids, subPath) {
-      return withLeftovers(ids, async (tx, record) => {
+      return withLeftovers({ ids, apps: false }, async (tx, record) => {
         const folder = await resolveSubPath(tx, subPath);
         if (folder?.type !== "folder") throw new Error("ENOENT: " + subPath);
         const [, stem = record.name, ending = ""] = /^(.+?)(\.[^.]+)?$/.exec(record.name) ?? [];
@@ -619,7 +622,7 @@ export function createUserFs({
     },
 
     deleteLeftovers(ids) {
-      return withLeftovers(ids, (tx, { id }) => deleteTree(tx, id));
+      return withLeftovers({ ids, apps: true }, (tx, { id }) => deleteTree(tx, id));
     },
 
     async restoreVersionById(id, vid, ctx) {

@@ -25,7 +25,8 @@ audio, threading and network imports.
     replace)` answers the error code. DOS's rename (INT 21h/56h) refuses a
     taken name too.
   - `RemoveDirectory` leaves a directory that is not empty
-    (`ERROR_DIR_NOT_EMPTY`, 145). Uninstallers count on that.
+    (`ERROR_DIR_NOT_EMPTY`, 145). Uninstallers count on that. Program Manager's
+    `DeleteGroup` deletes a group with its items, through the shell's delete.
   - Still not there: moving a directory with `MoveFile`, and the question
     `SHFileOperation` asks before it replaces a file.
 - **Before that (`d4ffea79` → `2256888b`, 2026-12-13):**

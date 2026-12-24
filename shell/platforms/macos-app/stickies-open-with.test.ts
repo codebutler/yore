@@ -268,7 +268,7 @@ function answering(answer: string | null) {
         asked.push(message);
         return Promise.resolve(true);
       },
-    } as Parameters<typeof setDialogWorkerTransport>[0]),
+    } as unknown as Parameters<typeof setDialogWorkerTransport>[0]),
   );
   return user;
 }

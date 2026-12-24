@@ -2942,7 +2942,9 @@ test("a folder that another program renames is the same one where the host canno
     const { id = "" } = (await files.stat(seenAt)) ?? {};
     renameSync(at("folder"), at("other"));
     const events = await told(seenAt, at("other"));
-    expect(events).toContainEqual(expect.objectContaining({ kind: "move", id, to: at("other") }));
+    expect(events).toContainEqual(
+      expect.objectContaining({ kind: "move", id, to: at("other") }) as object,
+    );
     expect(events.filter(({ kind }) => kind === "remove")).toEqual([]);
     expect(await files.pathFor(id)).toBe(at("other"));
     // In another folder nobody finds it, until somebody comes by it there.

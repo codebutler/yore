@@ -67,7 +67,7 @@ export function readVolumes(objects: ManagedObjects, uid: number): Volume[] {
       object,
       holder: loop || drive === NONE || !drive ? table : drive,
       device,
-      medium: `${text(block["IdUUID"])} ${String(block["Size"] ?? "")}`,
+      medium: `${text(block["IdUUID"])} ${String(number(block["Size"]))}`,
       label:
         text(block["IdLabel"]) ||
         folders[0]?.slice(folders[0].lastIndexOf("/") + 1) ||

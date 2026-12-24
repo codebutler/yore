@@ -92,7 +92,9 @@ async function older(folder: string, letter: StoredEnvelope): Promise<string> {
   return id;
 }
 const letters = async () =>
-  (await files.list(files.appDataFolder("mail"))).map(({ name }) => name).sort();
+  (await files.list(files.appDataFolder("mail")))
+    .map(({ name }) => name)
+    .sort((a, b) => (a < b ? -1 : 1));
 
 test("a letter between apps says in its file who, when and what kind, and is whole in memory", async () => {
   const { id } = await store.writeMessage("Inbox", INVITATION);
@@ -100,7 +102,7 @@ test("a letter between apps says in its file who, when and what kind, and is who
   expect(file).not.toContain(PASSWORD);
   expect(file).not.toContain(String(INVITATION.sig));
   const { body: _body, sig: _sig, proof: _proof, ...outside } = INVITATION;
-  expect(JSON.parse(file)).toEqual({ ...outside, sealed: expect.any(String) });
+  expect(JSON.parse(file)).toEqual({ ...outside, sealed: expect.any(String) as unknown });
   expect(await store.readEnvelope(id)).toEqual({ ...INVITATION, sealed: "" });
 
   await store.markRead(id, 9);

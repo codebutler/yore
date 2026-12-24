@@ -128,7 +128,7 @@ export function unpackMacArchive(file: string, { disk, coming }: MacDisk): Promi
         [
           // Closed with the sandbox, and here.
           {
-            from: openSync(`/proc/self/fd/${String(archive.fd)}`, "r"),
+            from: () => openSync(`/proc/self/fd/${String(archive.fd)}`, "r"),
             to: `/in/${basename(file)}`,
           },
           { from: out, to: "/out", writable: true },

@@ -77,7 +77,8 @@ async function askOne(asks: Asked, folder: string): Promise<void> {
 
 function ask(folder: string, which: keyof Holder): Promise<void> {
   asked = asked.then(async () => {
-    for (const holder of [...holders]) {
+    const now = [...holders];
+    for (const holder of now) {
       const asks = holder[which];
       if (!asks) continue;
       await askOne(asks, folder).catch((error: unknown) => {

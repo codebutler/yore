@@ -52,7 +52,7 @@ async function makeKeys(identity: Uint8Array, label: string): Promise<Keys> {
 
 function keysOf(identity: Uint8Array, label: string): Promise<Keys> {
   let its = made.get(identity);
-  if (!its) made.set(identity, (its = new Map()));
+  if (!its) made.set(identity, (its = new Map<string, Promise<Keys>>()));
   let keys = its.get(label);
   if (!keys) its.set(label, (keys = makeKeys(identity, label)));
   return keys;

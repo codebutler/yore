@@ -46,7 +46,9 @@ export async function openLaunch(
         }
         if (!app.settled()) await app.quit();
       };
-      void end().catch(app.failed);
+      void end().catch((error: unknown) => {
+        app.failed(error);
+      });
       return;
     }
   }

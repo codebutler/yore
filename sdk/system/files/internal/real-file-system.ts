@@ -2503,7 +2503,7 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
 
   /** The refusal of new content for a file that is not as its writer knew it. */
   async function contestedSince(
-    { base, window }: WriteOptions,
+    { base, window: writer }: WriteOptions,
     path: string,
     id: string,
   ): Promise<YoreError | null> {
@@ -2517,7 +2517,7 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     if (signatureOf(now) === (moved?.was === known ? moved.now : known)) return null;
     // What the user did in another window is no other program's change: to a
     // window, for which it is kept. A program goes over nothing it has not seen.
-    if (window && (await history()?.isOwn(id, now, base.modifiedAt))) return null;
+    if (writer && (await history()?.isOwn(id, now, base.modifiedAt))) return null;
     return changed;
   }
 
@@ -3413,8 +3413,7 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
   ): Sight {
     // A time in whole seconds may be FAT's, and two saves in one of its steps look
     // alike. (Any other is as good as a number of its own.)
-    const isRough =
-      item?.kind === "file" && !item.link && Number.isInteger((item.modifiedAt ?? 0) / 1000);
+    const isRough = item?.kind === "file" && !item.link && Number.isInteger(item.modifiedAt / 1000);
     /** Runs `change` for what was seen. */
     const forSeen = <T>(change: (seen: Seen) => Promise<T>, other = path): Promise<T> =>
       inOrder(order, [path, other], async () => {

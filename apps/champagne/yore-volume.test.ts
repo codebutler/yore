@@ -272,6 +272,22 @@ describe("the Yore volume", () => {
     expect([...(await volume.read("/Home/Documents/b.txt", 0, 9))]).toEqual([0xff, 0xfe, 0x41]);
   });
 
+  test("a rename holds when the file cannot be made text, and a large file stays bytes", async () => {
+    const { volume, resolve, failNextPatch } = await setup();
+    await volume.create("/Home/Documents/a.sb", 0o644);
+    await volume.write("/Home/Documents/a.sb", 0, enc("Bye\n"));
+    failNextPatch("/Home/Documents/a.txt");
+    await volume.rename("/Home/Documents/a.sb", "/Home/Documents/a.txt");
+    expect(resolve("/Home/Documents/a.txt")?.type).toBe("file");
+    expect(dec(await volume.read("/Home/Documents/a.txt", 0, 9))).toBe("Bye\n");
+
+    await volume.create("/Home/Documents/b.part", 0o644);
+    await volume.write("/Home/Documents/b.part", 0, new Uint8Array(4 * 1024 * 1024 + 1).fill(0x41));
+    await volume.rename("/Home/Documents/b.part", "/Home/Documents/b.csv");
+    expect(resolve("/Home/Documents/b.csv")?.type).toBe("file");
+    expect(resolve("/Home/Documents/b.csv")?.body).toBeUndefined();
+  });
+
   test("a safe save (copy, attributes, times, rename over) keeps the document's ids", async () => {
     const { volume, resolve } = await setup();
     const before = await volume.stat("/Home/Documents/note.txt");

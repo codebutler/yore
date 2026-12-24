@@ -143,6 +143,8 @@ const NS_PER_MS = 1_000_000n;
 // A new file with one of these names starts as text, as Yore's editors make
 // them, so a Yore editor's save of it (`body`) replaces its bytes.
 const TEXT_NAME = /\.(txt|text|md|markdown|rtf|html?|xml|csv|tsv|json|log|ya?ml|ini|conf)$/i;
+// A larger file that gets such a name stays bytes: text is held in memory whole.
+const TEXT_MAX = 4 * 1024 * 1024;
 
 const str = (v: unknown): string | null => (typeof v === "string" ? v : null);
 const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
@@ -629,18 +631,27 @@ export function createYoreVolume(
             await files.patchById(id, { hidden: dotted(path) });
         };
         // A new file that gets a text file's name is text from then on, as one made
-        // under that name is: many programs save by writing another file first.
-        const nameIt = async () => {
+        // under that name is: many programs save by writing another file first. Only a
+        // record that holds its bytes itself has a kind to change; on a real disk the
+        // name says it.
+        const asText = async (): Promise<boolean> => {
+          if (!TEXT_NAME.test(to) || TEXT_NAME.test(from)) return false;
           const e = await files.stat(to);
           const id = str(e?.id);
-          const isNews = TEXT_NAME.test(to) && !TEXT_NAME.test(from);
-          const text =
-            e && id && isNews && !isDir(e) && !textBacked(e)
-              ? utf8(new Uint8Array(await (await files.readBlob(to)).arrayBuffer()))
-              : null;
-          if (id && text !== null)
-            await files.patchById(id, { type: "txt", body: text, hidden: dotted(to) });
-          else await reHide(to);
+          if (!e || !id || !(e.blob instanceof Blob || Array.isArray(e.blobs))) return false;
+          if ((await sizeOf(e, to)) > TEXT_MAX) return false;
+          const text = utf8(new Uint8Array(await (await files.readBlob(to)).arrayBuffer()));
+          if (text === null) return false;
+          await files.patchById(id, { type: "txt", body: text, hidden: dotted(to) });
+          return true;
+        };
+        // The file has its new name by now, so what fails here is not the rename.
+        const nameIt = async () => {
+          const done = await asText().catch((error: unknown) => {
+            console.warn(`[champagne] ${to} stays bytes:`, error);
+            return false;
+          });
+          if (!done) await reHide(to);
         };
         if (dst && srcId !== null && str(dst.id) === srcId) {
           await files.move(from, to); // the same file, its name in another case or form

@@ -19,6 +19,9 @@
 //   once whether it may open them, for reading as for writing. A file the user
 //   picks in a dialog is not asked about.
 //
+// What the user threw away is to a program what it was before, where the Trash
+// says where that was (Linux; not the Mac).
+//
 // A path is judged by the real place it leads to, not by how it is spelled.
 // Listing the folder they are in may still show that they are there.
 //
@@ -58,6 +61,15 @@ export interface KeptPlaces {
   readonly open?: readonly string[];
   /** The services' records in the app data. */
   readonly records?: readonly string[];
+  /** The Trash folder. */
+  readonly trash?: string;
+}
+
+/** What `keepYoreFiles` is given: the places as the host names them. */
+interface Given extends Omit<KeptPlaces, "home"> {
+  /** Where the item at this real path in the Trash folder was; null when that
+   *  is not known. */
+  readonly cameFrom?: (trashed: string) => Promise<string | null>;
 }
 
 type PlaceKind = "kept" | "records" | "hidden";
@@ -180,7 +192,7 @@ const dirname = (path: string) => path.slice(0, path.lastIndexOf("/")) || "/";
 const inFolder = (folder: string, path: string) =>
   `${folder === "/" ? "" : folder}${path.slice(path.lastIndexOf("/"))}`;
 
-export function keepYoreFiles(ops: RealFileOperations, given: Omit<KeptPlaces, "home">): KeptFiles {
+export function keepYoreFiles(ops: RealFileOperations, given: Given): KeptFiles {
   /** Where the folders really are: they may be links, or be made later. Looked
    *  up anew after a while, and after an item got another name through here;
    *  not for each of a folder's files. */
@@ -193,15 +205,16 @@ export function keepYoreFiles(ops: RealFileOperations, given: Omit<KeptPlaces, "
   const look = async (): Promise<KeptPlaces> => {
     const real = (folders: readonly string[] = []) =>
       Promise.all(folders.map((folder) => ops.placeOf(folder)));
-    const [home, appDataRoot, yore, asked, open, records] = await Promise.all([
+    const [home, appDataRoot, yore, asked, open, records, [trash]] = await Promise.all([
       ops.placeOf(ops.homeDirectory()),
       ops.placeOf(given.appDataRoot),
       real(given.yore),
       real(given.asked),
       real(given.open),
       real(given.records),
+      real(given.trash === undefined ? [] : [given.trash]),
     ]);
-    return { home, appDataRoot, yore, asked, open, records };
+    return { home, appDataRoot, yore, asked, open, records, trash };
   };
   const chosen = new WeakMap<Program, Set<string>>();
 
@@ -210,6 +223,32 @@ export function keepYoreFiles(ops: RealFileOperations, given: Omit<KeptPlaces, "
     const leads = await ops.placeOf(path, as === "itself");
     // By the name that is given (`placeOf` gives the one that is stored).
     return as === "new" ? [inFolder(await ops.placeOf(dirname(path)), path), leads] : [leads];
+  }
+
+  /** What `place`, `whole` with all that is in it, was before the user threw it
+   *  away; null when it is not in the Trash, or that is not known. */
+  async function wasBefore(
+    all: KeptPlaces,
+    place: string,
+    whole: boolean,
+  ): Promise<PlaceKind | null> {
+    const { trash } = all;
+    if (trash === undefined || !given.cameFrom || !holds(trash, place)) return null;
+    if (place === trash) {
+      if (!whole) return null;
+      let most: PlaceKind | null = null;
+      for (const { name } of await ops.list(trash)) {
+        const kind = await wasBefore(all, `${trash}/${name}`, true);
+        if (kind !== null && kind !== "hidden") return kind;
+        most ??= kind;
+      }
+      return most;
+    }
+    const [item = "", ...inside] = place.slice(trash.length + 1).split("/");
+    const from = await given.cameFrom(`${trash}/${item}`);
+    if (from === null) return null;
+    const at = [from, ...inside].join("/");
+    return placeKind(all, at) ?? (whole ? placeHolds(all, at) : null);
   }
 
   /** Refuses the places of `use` that are closed to `program`, and asks about
@@ -223,9 +262,12 @@ export function keepYoreFiles(ops: RealFileOperations, given: Omit<KeptPlaces, "
     const all = await places();
     for (const place of found) {
       // A hidden folder may have Yore's own in it: the more closed counts.
+      const whole = as === "itself" || as === "whole";
       const kinds = [
         placeKind(all, place),
-        as === "itself" || as === "whole" ? placeHolds(all, place) : null,
+        whole ? placeHolds(all, place) : null,
+        // The desktop may take out, or delete, whatever is there.
+        program === null ? null : await wasBefore(all, place, whole),
       ];
       if (kinds.includes("kept") || (kinds.includes("records") && (give || program !== null)))
         throw notOpen(path);

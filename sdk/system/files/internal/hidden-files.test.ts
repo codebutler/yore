@@ -3,6 +3,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, expect, mock, test } from "
 import { mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { createXdgTrash } from "../../../platform/native/linux/trash.ts";
 import { createWorkContext } from "../../../platform/native/work-context.ts";
 import { bunRealFileOperations } from "../../../platform/native/real-files.ts";
 import { bindCallingContext, callingProgram, forProgram } from "../../program/internal/calling.ts";
@@ -195,6 +196,52 @@ test("a file the user picked is not asked about, and only that one", async () =>
   expect(
     await rejection(forProgram(script(), () => files.readText(join(home, ".bashrc")))),
   ).toMatchObject(denied);
+});
+
+test("an address that somebody else was given is asked about too", async () => {
+  const bashrc = join(home, ".bashrc");
+  const address = await files.readURL(bashrc);
+  expect(await rejection(forProgram(script(), () => files.readURL(bashrc)))).toMatchObject(denied);
+  expect(asked).toHaveLength(1);
+  answer = true;
+  expect(await forProgram(script(), () => files.readURL(bashrc))).toBe(address);
+});
+
+test("what was thrown away is asked about by where it was", async () => {
+  const thrown = join(home, ".local/share/Trash");
+  const trash = createXdgTrash({ home: thrown, uid: process.getuid?.() ?? 0 });
+  const all = join(thrown, "files");
+  releaseFiles();
+  files = createRealFileSystem({
+    ops: { ...bunRealFileOperations(() => Promise.resolve(null)), homeDirectory: () => home },
+    appDataRoot: join(home, ".local/share/yore/apps"),
+    closed: { yore: [join(home, ".config/yore")] },
+    folders: { trash: all },
+    trash,
+  });
+  releaseFiles = bindFileSystem(files);
+  const documents = join(home, "Documents");
+  const letter = await trash.trash(join(documents, "letter.txt"));
+  // Before there is a hidden one, all of it may be copied.
+  await forProgram(script(), () => files.copy(all, join(documents, "all")));
+  const ssh = await trash.trash(join(home, ".ssh"));
+  const program = script();
+  for (const go of [
+    () => files.readText(join(ssh, "id")),
+    () => files.list(ssh),
+    () => files.copy(ssh, join(documents, "ssh")),
+    () => files.copy(all, join(documents, "again")),
+  ])
+    expect(await rejection(forProgram(program, go))).toMatchObject(denied);
+  expect(asked).toHaveLength(4);
+  asked.length = 0;
+  expect(await forProgram(program, () => files.readText(letter))).toBe("a letter");
+  expect((await forProgram(program, () => files.list(all))).map(({ name }) => name)).toContain(
+    ".ssh",
+  );
+  // The desktop deletes it like any other.
+  await files.remove(ssh);
+  expect(asked).toEqual([]);
 });
 
 test("a picked folder counts with what is in it", async () => {

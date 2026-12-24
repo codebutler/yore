@@ -71,10 +71,10 @@ export interface Found {
 
 function readWayBack(value: unknown): WayBack | null {
   if (typeof value !== "object" || value === null) return null;
-  const { version, from, size } = value as Readonly<Record<string, unknown>>;
+  const { version, from, older, size } = value as Readonly<Record<string, unknown>>;
   if (typeof version !== "string" || typeof size !== "number") return null;
   return from === "here" || from === "repository" || from === "nowhere"
-    ? { version, from, size }
+    ? { version, from, older: typeof older === "string" ? older : null, size }
     : null;
 }
 
@@ -297,7 +297,7 @@ export function linuxUpdates(options: {
     const version = installed;
     if (!version || !waiting.some(({ name }) => name === YORE_PACKAGE)) return null;
     if (hasPackage(version, [KEPT_FOLDER, ...(await caches)]))
-      return { version, from: "here", size: 0 };
+      return { version, from: "here", older: null, size: 0 };
     // (Of a package in its cache pacman would name that file.)
     const own = ["--dbpath", folder, "--logfile", "/dev/null", "--cachedir", folder];
     const { out } = await run("pacman", [
@@ -312,7 +312,10 @@ export function linuxUpdates(options: {
     const address = offered && earlierAddress(version, offered);
     try {
       const served = address ? await servedPackage(address) : null;
-      return { version, from: served ? "repository" : "nowhere", size: served?.size ?? 0 };
+      if (served) return { version, from: "repository", older: null, size: served.size };
+      // As it is once the update has replaced this one, which is not kept.
+      const older = previousPackage(version, KEPT_FOLDER, undefined, version);
+      return { version, from: "nowhere", older: older?.version ?? null, size: 0 };
     } catch (error) {
       console.warn("[updates] whether Yore can be had again is not known:", String(error));
       return found?.wayBack?.version === version ? found.wayBack : null;

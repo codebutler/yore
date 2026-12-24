@@ -24,6 +24,7 @@ import {
   earlierAddress,
   installedVersion,
   KEPT_FOLDER,
+  keepAfterUpdate,
   keepOnly,
   keepPackage,
   newerVersion,
@@ -335,8 +336,9 @@ export async function runUpdatesDaemon(options: {
           const has = address !== null && (await keepAgain(missing, address));
           if (stopped) return { ...ended, status: 130 };
           // The update may be one that matters: it goes on without.
+          const older = previousPackage(missing, kept);
           if (!has)
-            said += `There is no package of Yore ${missing} to go back to: it is not in pacman's cache, and could not be downloaded again.\n\n`;
+            said += `There is no package of Yore ${missing} to go back to: it is not in pacman's cache, and could not be downloaded again.${older ? ` Go Back leads to Yore ${older.version}.` : ""}\n\n`;
         }
         // The version the user went back from does not come again: a newer one does.
         ended = await pacman(
@@ -351,8 +353,7 @@ export async function runUpdatesDaemon(options: {
       if (past) setPassedOver(null, kept);
       // For the next time, before pacman's cache is emptied.
       keepPackage(after, caches, kept);
-      const previous = before && previousPackage(after, kept) ? before : null;
-      if (previous) keepOnly([previous, after], kept);
+      keepAfterUpdate(before, after, kept);
     }
     return ended;
   };

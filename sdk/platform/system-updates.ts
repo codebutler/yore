@@ -18,6 +18,9 @@ export interface WayBack {
   /** It is on this computer, is downloaded once more before the update, or is
    *  nowhere to be had. */
   readonly from: "here" | "repository" | "nowhere";
+  /** Where it is nowhere: an older one that is still here, and is gone back to
+   *  instead. */
+  readonly older: string | null;
   /** What is downloaded for it, in bytes; 0 for nothing, or not known. */
   readonly size: number;
 }

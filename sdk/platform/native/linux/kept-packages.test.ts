@@ -6,6 +6,7 @@ import {
   earlierAddress,
   hasPackage,
   installedVersion,
+  keepAfterUpdate,
   keepOnly,
   keepPackage,
   offeredPackage,
@@ -87,6 +88,28 @@ test("a download that broke off is not kept, nor in the way of what is", () => {
   keepPackage("1-1", [cache], kept);
   keepOnly(["1-1"], kept);
   expect(readdirSync(kept)).toEqual([file("1-1")]);
+});
+
+test("a version that is not kept leaves the newest one before it to go back to", () => {
+  for (const version of ["1-1", "3-1", "2-1"]) {
+    writeFileSync(join(cache, file(version)), version);
+    keepPackage(version, [cache], kept);
+  }
+  setReplaced("1-1", kept);
+  // 4-1 was installed from a file, and 5-1 takes its place.
+  const offered = previousPackage("4-1", kept, newer, "4-1")?.version;
+  expect(offered).toBe("3-1");
+  setReplaced("4-1", kept);
+  keepAfterUpdate("4-1", "5-1", kept, newer);
+  expect(previousPackage("5-1", kept, newer)?.version).toBe("3-1");
+  // The next update has a better one, and tidies up.
+  for (const version of ["5-1", "6-1"]) {
+    writeFileSync(join(cache, file(version)), version);
+    keepPackage(version, [cache], kept);
+  }
+  setReplaced("5-1", kept);
+  keepAfterUpdate("5-1", "6-1", kept, newer);
+  expect(readdirSync(kept).sort()).toEqual(["replaced", file("5-1"), file("6-1")]);
 });
 
 test("a package with no signature is kept without one", () => {

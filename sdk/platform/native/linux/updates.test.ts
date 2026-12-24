@@ -104,7 +104,8 @@ test("a count that was overtaken does not write over what is newer", () => {
 test("what there is to go back to is kept with what was found", () => {
   const found = (wayBack: unknown) =>
     readFound(JSON.stringify({ checked: 5, error: "", waiting: [], wayBack }))?.wayBack;
-  const wayBack = { version: "1-1", from: "repository", size: 9 };
-  expect(found(wayBack)).toEqual({ version: "1-1", from: "repository", size: 9 });
+  const wayBack = { version: "2-1", from: "nowhere", older: "1-1", size: 0 };
+  expect(found(wayBack)).toEqual({ version: "2-1", from: "nowhere", older: "1-1", size: 0 });
+  expect(found({ ...wayBack, older: 7 })?.older).toBeNull();
   expect(found({ ...wayBack, from: "elsewhere" })).toBeNull();
 });

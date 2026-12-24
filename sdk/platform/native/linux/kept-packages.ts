@@ -83,20 +83,22 @@ export function passedOver(
   return null;
 }
 
-/** The kept package that can be gone back to, when `installed` is there now. */
+/** The kept package that can be gone back to, when `installed` is there now: the
+ *  one the last update replaced, or the newest where that is not kept. */
 export function previousPackage(
   installed: string | null,
   folder = KEPT_FOLDER,
-  newer?: (a: string, b: string) => boolean,
+  newer: (a: string, b: string) => boolean = newerVersion,
+  replaced = versionIn(join(folder, REPLACED)),
 ): { readonly version: string; readonly file: string } | null {
   const past = passedOver(installed, folder, newer);
-  const replaced = versionIn(join(folder, REPLACED));
   let other: { version: string; file: string } | null = null;
   for (const name of names(folder)) {
     const version = packageVersion(name);
     if (!version || version === installed || version === past) continue;
-    other = { version, file: join(folder, name) };
-    if (version === replaced) break;
+    const found = { version, file: join(folder, name) };
+    if (version === replaced) return found;
+    if (!other || newer(version, other.version)) other = found;
   }
   return other;
 }
@@ -159,6 +161,18 @@ export function keepPackage(version: string, caches: readonly string[], folder =
       return true;
     }
   return false;
+}
+
+/** What an update from `before` to `after` leaves: the two, or everything where
+ *  there is no `before` to go back to, but maybe one from before it. */
+export function keepAfterUpdate(
+  before: string | null,
+  after: string,
+  folder = KEPT_FOLDER,
+  newer?: (a: string, b: string) => boolean,
+): void {
+  if (before && previousPackage(after, folder, newer)?.version === before)
+    keepOnly([before, after], folder);
 }
 
 /** Drops every kept package but those of `versions`. */

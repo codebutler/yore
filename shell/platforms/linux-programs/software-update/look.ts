@@ -86,7 +86,10 @@ function runLook(run: UpdateRun, previous: string | null): UpdateLook {
 
 /** What the update leaves to go back to, where that is not simply here. */
 export function wayBackText(wayBack: WayBack | null): string {
-  if (wayBack?.from === "nowhere") return "There is nothing to go back to after this update.";
+  if (wayBack?.from === "nowhere")
+    return wayBack.older
+      ? `Yore ${wayBack.version} cannot be had again: after this update, Go Back leads to Yore ${wayBack.older}.`
+      : "There is nothing to go back to after this update.";
   if (wayBack?.from !== "repository") return "";
   const size = wayBack.size ? ` (${byteSize(wayBack.size)})` : "";
   return `Yore ${wayBack.version} is downloaded once more first${size}, to go back to.`;

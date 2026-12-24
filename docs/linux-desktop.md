@@ -1446,8 +1446,8 @@ A Yore that was installed from a file is not in pacman's cache. The repository
 takes no package away, so the earlier one is looked for beside the newest. If it is there with
 its signature, the update has pacman download it first and keeps it, and the
 window says so with its size. If not, the window says before the update that there will
-be nothing to go back to. If the download fails, the update goes on without it, and its
-end says that no earlier version is kept.
+be nothing to go back to, or which older one, still kept here, Go Back will lead to. If the download fails, the update goes on without it.
+Where no earlier version is kept at all, its end says so.
 
 A Yore that does not start has no window to go back from. After three faults in a
 row `yore-session` asks on the text screen whether to go back, has the same service

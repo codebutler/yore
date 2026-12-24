@@ -1,5 +1,9 @@
 import { expect, test } from "bun:test";
-import type { SystemUpdatesState, UpdateRun } from "../../../../sdk/platform/system-updates.ts";
+import type {
+  SystemUpdatesState,
+  UpdateRun,
+  WayBack,
+} from "../../../../sdk/platform/system-updates.ts";
 import { ago, explained, notShown, progressOf, updateLook } from "./look.ts";
 
 const NOW = 1_000_000_000;
@@ -45,12 +49,16 @@ test("what waits, and when it was looked for", () => {
 });
 
 test("the offer says when there will be nothing to go back to", () => {
-  const offer = (from: "here" | "repository" | "nowhere", size = 0) =>
-    updateLook(state({ waiting: [one], wayBack: { version: "2-1", from, size } }), false, NOW)
-      .detail;
+  const offer = (from: WayBack["from"], size = 0, older: string | null = null) => {
+    const wayBack = { version: "2-1", from, older, size };
+    return updateLook(state({ waiting: [one], wayBack }), false, NOW).detail;
+  };
   expect(offer("here")).toBe("Checked 3 hours ago");
   expect(offer("nowhere")).toBe(
     "Checked 3 hours ago. There is nothing to go back to after this update.",
+  );
+  expect(offer("nowhere", 0, "1-1")).toBe(
+    "Checked 3 hours ago. Yore 2-1 cannot be had again: after this update, Go Back leads to Yore 1-1.",
   );
   expect(offer("repository")).toBe(
     "Checked 3 hours ago. Yore 2-1 is downloaded once more first, to go back to.",

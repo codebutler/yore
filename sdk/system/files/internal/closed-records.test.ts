@@ -18,6 +18,7 @@ import {
 } from "../../program/internal/calling.ts";
 import { makeProgram, type Program } from "../../program/internal/program.ts";
 import * as files from "../../files.ts";
+import { clearAllHistory, clearFileHistory, restoreGoneFile } from "../history.ts";
 import { open as openArchive } from "../../../lib/archive.ts";
 import { recordingEnvironment } from "../../../gui/test-environment.ts";
 import { widgetKernel } from "../../../gui/internal/widget-kernel-access.ts";
@@ -96,6 +97,9 @@ test("a stranger's program opens no record, however it names it", async () => {
     removeById: () => files.removeById(folderId),
     versions: () => files.listVersions(RECORD),
     versionsById: () => files.listVersionsById(id),
+    clearVersions: () => clearFileHistory(id),
+    "clear every version": clearAllHistory,
+    "a file that is gone, into it": () => restoreGoneFile(letter.id, `${FOLDER}/share2.json`),
     checkpoint: () => files.checkpoint(RECORD, { label: "mine" }),
     session: () => files.beginSession(RECORD),
     alias: () => files.mkAlias("/Home/Documents/way", RECORD),

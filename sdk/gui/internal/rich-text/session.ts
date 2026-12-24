@@ -34,6 +34,7 @@ import {
 import { reachesSelection } from "./change.ts";
 import {
   changeRichDocument,
+  continueRichDocumentStep,
   createRichDocument,
   createRichDocumentFromTree,
   joinRichDocumentSteps,
@@ -52,6 +53,7 @@ import {
   type RichDocumentState,
 } from "./document.ts";
 
+import type { RichTextHistoryStep } from "../../../platform/renderer/rich-text-contract.ts";
 import type {
   RichEditingInput,
   RichEditingRequest,
@@ -81,8 +83,12 @@ export class RichEditingSession {
   /** The number of the tree that is held. It counts on from one of this
    * session's own, so that a number from another session is none of its. */
   #at = Math.floor(Math.random() * 2 ** 40);
-  /** When the letter before was typed, while nothing else was done since. */
+  /** When the letter before was typed, while nothing else was done here since.
+   * What others change in between is not done here. */
   #typedAt: number | null = null;
+  /** The step the last edit is in, kept when others' changes start the history
+   * again. */
+  #step: RichTextHistoryStep | null = null;
 
   constructor(
     source: string,
@@ -107,6 +113,7 @@ export class RichEditingSession {
       at: this.#at,
       document: this.#document,
       typingFont: this.#typingFont,
+      step: this.#step,
       presentation: this.#composition?.document.current ?? this.#document.current,
       state: Object.freeze({ ...this.#protocol.semantic }),
     });
@@ -206,10 +213,12 @@ export class RichEditingSession {
         typingFont = Object.freeze({});
         break;
       case "receive-document":
+        typedAt = this.#typedAt;
         // What others changed leaves what is typed next in the format chosen.
         next = receiveRichDocument(before, command.source, this.#options);
         break;
       case "receive-tree":
+        typedAt = this.#typedAt;
         next = receiveRichTreeDocument(
           before,
           command.root,
@@ -218,6 +227,7 @@ export class RichEditingSession {
         );
         break;
       case "receive-change": {
+        typedAt = this.#typedAt;
         if (command.at !== this.#at) throw new Error("Rich change is made in another tree");
         if (composition && reachesSelection(before.current, command.edits, this.#options.offsets))
           throw new Error("Rich change reaches the text that is being composed");
@@ -607,8 +617,17 @@ export class RichEditingSession {
       typedAt = this.now();
       // Whatever came between the two letters has cleared the time.
       if (this.#typedAt !== null && typedAt - this.#typedAt <= TYPING_GROUP_MS)
-        next = joinRichDocumentSteps(next);
+        next =
+          !before.undo.length && this.#step
+            ? continueRichDocumentStep(next, this.#step)
+            : joinRichDocumentSteps(next);
     }
+    const last = next.undo.at(-1);
+    const step = last
+      ? Object.freeze({ id: last.id, label: last.label })
+      : ["load-document", "load-tree", "undo"].includes(command.type)
+        ? null
+        : this.#step;
     if (next !== before || composition !== this.#composition || typingFont !== this.#typingFont) {
       const presentation = composition?.document.current ?? next.current;
       const observed = acceptEditingObservation(this.#protocol, {
@@ -630,6 +649,7 @@ export class RichEditingSession {
       this.#typingFont = typingFont;
       this.#composition = composition;
       this.#protocol = observed.state;
+      this.#step = step;
     }
     this.#typedAt = typedAt;
     return Object.freeze({

@@ -40,6 +40,15 @@ test("a snapshot names its tree by number, with a selection that is in it", () =
     }).toThrow();
 });
 
+test("a snapshot has the step of its last edit, or none", () => {
+  for (const step of [null, { id: 3, label: "Typing" }])
+    assertRichWorkerSnapshot({ ...snapshot, step });
+  for (const step of [undefined, 3, { id: "3", label: "Typing" }, { id: 3 }])
+    expect(() => {
+      assertRichWorkerSnapshot({ ...snapshot, step });
+    }).toThrow("history");
+});
+
 test("malformed typing state, full history, and document selections cannot pass as snapshots", () => {
   for (const typingFont of [
     null,

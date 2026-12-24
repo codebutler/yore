@@ -976,6 +976,53 @@ test("letters typed in one go are one undo step", () => {
   expect(owner.input({ type: "redo" }).document.current.html).toBe("<p>ahello!b</p>");
 });
 
+test("letters typed in one go stay in their step when others change the text meanwhile", () => {
+  let now = 0;
+  const owner = new RichEditingSession("<p>ab</p><p>cd</p>", options, () => now);
+  const type = (text: string, pause = 100) => {
+    now += pause;
+    return owner.input({ type: "insert-text", text });
+  };
+  const others = (text: string) => {
+    now += 100;
+    const edit = { type: "text", path: [1, 0], from: 0, to: 0, text } as const;
+    return apply(owner, { type: "receive-change", at: owner.snapshot().at, edits: [edit] });
+  };
+  expect(owner.snapshot().step).toBeNull();
+  apply(owner, { type: "select", selection: { anchor: 1, focus: 1 } });
+  const { step } = type("x");
+  expect(step).toEqual({ id: expect.any(Number), label: "Typing" });
+  // The history starts again, and the step is still known.
+  const changed = others("1");
+  expect(changed.document.undo).toEqual([]);
+  expect(changed.step).toEqual(step);
+  expect(type("y").step).toEqual(step);
+  expect(type("z").step).toEqual(step);
+  others("2");
+  others("3");
+  expect(type("w").step).toEqual(step);
+  expect(owner.snapshot().document.undo).toHaveLength(1);
+  // Undo goes back to where the history starts, with what the others wrote.
+  expect(owner.input({ type: "undo" }).document.current.html).toBe("<p>axyzb</p><p>321cd</p>");
+
+  // A whole page from others is no other case; a pause and another place are.
+  const next = type("k").step;
+  expect(next?.id).not.toBe(step?.id);
+  apply(owner, {
+    type: "receive-document",
+    source: owner.snapshot().document.current.html.replace("321", ""),
+  });
+  expect(type("l").step).toEqual(next);
+  others("4");
+  const later = type("m", 600).step;
+  expect(later?.id).not.toBe(next?.id);
+  others("5");
+  apply(owner, { type: "select", selection: { anchor: 0, focus: 0 } });
+  expect(type("n").step?.id).not.toBe(later?.id);
+  // Another document has none.
+  expect(apply(owner, { type: "load-document", source: "<p>new</p>" }).step).toBeNull();
+});
+
 test("a composition inside a text marks its own letters, and leaves one text", () => {
   const owner = new RichEditingSession("<p>ab</p>", options);
   apply(owner, { type: "select", selection: { anchor: 1, focus: 1 } });

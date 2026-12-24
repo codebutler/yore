@@ -7,6 +7,7 @@ import type { ThemeColor } from "./types.ts";
 import type {
   RichTextChange,
   RichTextHistory,
+  RichTextHistoryStep,
   RichTextTreeNode,
   RichTextTreePoint,
   RichTextTreeSelection,
@@ -237,6 +238,8 @@ export interface RichWorkerSnapshot {
   readonly current: RichDocumentSnapshot;
   readonly presentation: RichDocumentSnapshot;
   readonly history: RichTextHistory;
+  /** The step the last edit is in, also when `history` was started again. */
+  readonly step: RichTextHistoryStep | null;
   readonly undo: readonly string[];
   readonly redo: readonly string[];
 }

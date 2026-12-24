@@ -292,6 +292,10 @@ export interface RichTextDocumentSnapshot {
 export interface RichTextState extends RichTextDocumentSnapshot {
   readonly at: number;
   readonly selection: RichTextTreeSelection;
+  /** The step of the undo history the last edit here is in, absent when none
+   * was made. Letters typed in one go stay in one step also when others change
+   * the document between two of them, which starts the history again. */
+  readonly step?: RichTextHistoryStep;
 }
 
 /** A document others changed, as HTML or as its tree. */

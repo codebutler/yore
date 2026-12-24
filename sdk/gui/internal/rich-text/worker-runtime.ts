@@ -113,6 +113,7 @@ export function serveRichEditing(
             undo: value.document.undo.map(({ id, label }) => ({ id, label })),
             redo: [...value.document.redo].reverse().map(({ id, label }) => ({ id, label })),
           },
+          step: value.step,
           undo: value.document.undo.map((entry) => entry.label),
           redo: value.document.redo.map((entry) => entry.label),
         },

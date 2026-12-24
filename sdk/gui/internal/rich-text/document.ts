@@ -10,6 +10,7 @@ export type { RichDocumentSnapshot } from "../../../platform/renderer/rich-editi
 import type {
   RichTextChange,
   RichTextEdit,
+  RichTextHistoryStep,
   RichTextTreeSelection,
   RichTextTreePoint,
 } from "../../../platform/renderer/rich-text-contract.ts";
@@ -314,6 +315,21 @@ export function joinRichDocumentSteps(state: RichDocumentState): RichDocumentSta
       ...state.undo.slice(0, -2),
       Object.freeze({ ...first, after: last.after }),
     ]),
+  });
+}
+
+/** The last step goes on with `step`, which the history had before it was started
+ * again: it has that one's number and name, and Undo goes back to where the
+ * history starts. */
+export function continueRichDocumentStep(
+  state: RichDocumentState,
+  { id, label }: RichTextHistoryStep,
+): RichDocumentState {
+  const last = state.undo.at(-1);
+  if (!last) return state;
+  return Object.freeze({
+    ...state,
+    undo: Object.freeze([...state.undo.slice(0, -1), Object.freeze({ ...last, id, label })]),
   });
 }
 

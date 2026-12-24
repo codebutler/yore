@@ -97,14 +97,13 @@ function labels(value: unknown): value is readonly string[] {
     Array.from(value).every((label) => typeof label === "string")
   );
 }
+function historyStep(value: unknown): boolean {
+  return workerRecord(value) && integer(value.id) && typeof value.label === "string";
+}
 function history(value: unknown): boolean {
   if (!workerRecord(value)) return false;
   return [value.undo, value.redo].every(
-    (steps) =>
-      isUnknownArray(steps) &&
-      Array.from(steps).every(
-        (step) => workerRecord(step) && integer(step.id) && typeof step.label === "string",
-      ),
+    (steps) => isUnknownArray(steps) && Array.from(steps).every(historyStep),
   );
 }
 const colorTokens = new Set([
@@ -236,6 +235,11 @@ export function assertRichWorkerSnapshot(value: unknown): asserts value is RichW
     !treeSelection(value.currentSelection, value.current.root)
   )
     throw new Error("Invalid rich worker selection");
-  if (!labels(value.undo) || !labels(value.redo) || !history(value.history))
+  if (
+    !labels(value.undo) ||
+    !labels(value.redo) ||
+    !history(value.history) ||
+    !(value.step === null || historyStep(value.step))
+  )
     throw new Error("Invalid rich worker history");
 }

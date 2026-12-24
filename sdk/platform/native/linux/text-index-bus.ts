@@ -11,6 +11,7 @@ import type { DBusConnection } from "./dbus/connection.ts";
 import { list, number, readProperties, text } from "./dbus/objects.ts";
 import { Variant, type DBusValue } from "./dbus/wire.ts";
 import { followFile } from "./kept-file.ts";
+import { isYoreProgram } from "./scripting-bus.ts";
 
 export const SEARCH_BUS_NAME = "computer.yore.Search";
 const PATH = "/computer/yore/Search";
@@ -40,6 +41,11 @@ export async function serveTextIndex(
     const { isOn, files, left, bytes, waits } = service.state();
     return [isOn, files ?? 0, left, BigInt(bytes), waits];
   };
+  // The words of files that a program may not open itself (one in a sandbox) are
+  // not for it, nor is the switch. (Look is the timer's.)
+  const trusted = async ({ sender }: { readonly sender?: string }) => {
+    if (!(await isYoreProgram(bus, sender))) throw new Error("This program may not ask that");
+  };
   const stop = bus.serve(PATH, [
     {
       name: SEARCH_BUS_NAME,
@@ -47,16 +53,17 @@ export async function serveTextIndex(
         Find: {
           in: "ssu",
           out: "a(ss)",
-          call: async ([words, folder, most]) => [
-            (await service.find(text(words), text(folder), number(most))).map(
-              ({ path, around }) => [path, around],
-            ),
-          ],
+          call: async ([words, folder, most], from) => {
+            await trusted(from);
+            const hits = await service.find(text(words), text(folder), number(most));
+            return [hits.map(({ path, around }) => [path, around])];
+          },
         },
         Switch: {
           in: "b",
           out: "",
-          call: async ([on]) => {
+          call: async ([on], from) => {
+            await trusted(from);
             await service.switchOn(on === true);
             return undefined;
           },

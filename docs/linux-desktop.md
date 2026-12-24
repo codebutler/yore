@@ -1033,7 +1033,9 @@ a line of a file that was found, the file is read once more.
   (`yore-search read`), which takes the words out. That one is shut in by
   `yore-keep`, as Butler's models are: it can open no file of the user's, write
   none, and call nobody, on this computer or another. It is ended when a file takes
-  over 20 seconds. On a kernel without Landlock it does not start: Look inside
+  over 20 seconds, or when it says more than a file may have words; what it writes
+  as an error is not kept, since it may be what is in a file. Only Yore's own
+  programs may look for words, or switch it on and off. On a kernel without Landlock it does not start: Look inside
   files cannot be switched on there, and says why. Where it was on already, the list
   stays, and Find and Settings say that new and changed files cannot be read.
 - **What is gone** is no longer found at once. Its words are erased from the disk

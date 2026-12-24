@@ -7,13 +7,12 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { closeSync, createReadStream, readSync } from "node:fs";
 import { basename } from "node:path";
-import { createInterface } from "node:readline";
 import type { Writable } from "node:stream";
 import { engineWasmHost } from "../../../sdk/platform/engine-wasm.ts";
 import { documentWords } from "../../../sdk/platform/pdfium/document-words.ts";
 import { loadPdfium, type Pdfium } from "../../../sdk/platform/pdfium/wasm.ts";
 import { openToRead, type OpenFile } from "./open-file.ts";
-import { wordsOf } from "./words-of.ts";
+import { MOST_TEXT, wordsOf } from "./words-of.ts";
 
 /** No file takes longer; one that does has no words. */
 const LONGEST_MS = 20_000;
@@ -25,6 +24,10 @@ const FILES = 3;
 /** The most of one piece of what it is given: its length before it, and an empty
  *  one ends a file. */
 const PIECE = 256 * 1024;
+/** No answer is longer: JSON writes a character in six bytes at most. */
+const MOST_ANSWER = MOST_TEXT * 6 + 100;
+/** What an answer ends with. (JSON has none in it.) */
+const NEW_LINE = 10;
 
 async function* pieces(input: AsyncIterable<Uint8Array>): AsyncGenerator<Buffer> {
   let held = Buffer.alloc(0);
@@ -39,12 +42,7 @@ async function* pieces(input: AsyncIterable<Uint8Array>): AsyncGenerator<Buffer>
   }
 }
 
-/** A line of its own. (To `node:readline` these two end one as well, and JSON
- *  leaves them as they are.) */
-const lineOf = (said: readonly [number, string | null]): string =>
-  `${JSON.stringify(said).replace(/[\u2028\u2029]/g, (each) =>
-    each === "\u2028" ? "\\u2028" : "\\u2029",
-  )}\n`;
+const lineOf = (said: readonly [number, string | null]): string => `${JSON.stringify(said)}\n`;
 
 /** The other side of `createReader`. */
 export async function runReader(): Promise<void> {
@@ -68,9 +66,8 @@ export async function runReader(): Promise<void> {
     let words: string | null = null;
     try {
       words = await wordsOf(name, Buffer.concat(parts), pdf);
-    } catch (error) {
-      console.warn(`[yore-search] ${name}:`, String(error));
-      // PDFium may be in any state now.
+    } catch {
+      // (Nobody hears why.) PDFium may be in any state now.
       pdfium = null;
     }
     process.stdout.write(lineOf([number, words]));
@@ -97,7 +94,8 @@ function answerTo(number: number, line: string): string | null | undefined {
   }
   if (!Array.isArray(said) || said[0] !== number) return undefined;
   const words: unknown = said[1];
-  return typeof words === "string" || words === null ? words : undefined;
+  if (words === null) return null;
+  return typeof words === "string" && words.length <= MOST_TEXT ? words : undefined;
 }
 
 /** One process that reads. */
@@ -117,11 +115,12 @@ function startReader([program = "", ...args]: readonly string[]): Process {
     cwd: "/",
     // Neither where the session's bus is, nor any password a program was given.
     env: {},
-    stdio: ["pipe", "pipe", "inherit", "pipe"],
+    stdio: ["pipe", "pipe", "pipe", "pipe"],
   });
   // (None when there is no such program.)
   const files = child.stdio[FILES] as Writable | null | undefined;
   let waits: { number: number; answer(words: string | null | undefined): void } | null = null;
+  let hasBegun = false;
   let isOver = false;
   let isLate = false;
   let count = 0;
@@ -167,13 +166,33 @@ function startReader([program = "", ...args]: readonly string[]): Process {
   child.once("close", end);
   child.stdin?.on("error", () => {});
   files?.on("error", () => {});
-  if (child.stdout)
-    createInterface({ input: child.stdout }).on("line", (line) => {
+  // Why it does not start is worth a line. Later it may say what is in a file.
+  child.stderr?.on("data", (said: Buffer) => {
+    if (!hasBegun) process.stderr.write(said);
+  });
+  let heard: Buffer[] = [];
+  let length = 0;
+  child.stdout?.on("data", (said: Buffer) => {
+    for (let from = 0; from < said.length && !isOver; ) {
+      const until = said.indexOf(NEW_LINE, from);
+      const part = said.subarray(from, until < 0 ? said.length : until);
+      heard.push(part);
+      length += part.length;
+      if (length > MOST_ANSWER) end();
+      if (until < 0) return;
+      from = until + 1;
+      const line = Buffer.concat(heard).toString();
+      heard = [];
+      length = 0;
       const words = waits ? answerTo(waits.number, line) : undefined;
       // Whatever it says after a wrong one is no answer either.
       if (words === undefined) end();
-      else waits?.answer(words);
-    });
+      else {
+        hasBegun = true;
+        waits?.answer(words);
+      }
+    }
+  });
   return {
     began: answer(0).then((said) => (said !== undefined ? "yes" : isLate ? "late" : "no")),
     async ask(path, { file, most }) {

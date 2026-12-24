@@ -13,10 +13,11 @@ import {
   createMemoryRealFileRecords,
   type RealFileRecords,
 } from "../../../system/files/internal/real-file-records.ts";
+import * as keys from "../../../system/identity/internal/keys.ts";
 import * as mail from "../../../system/mail.ts";
 import { calendarRoot, eventFromText, serializeEvent } from "./calendars.ts";
 import { respondToInvite } from "./invites.ts";
-import { createEvent, getEvent, reloadEvents, updateEvent } from "./store.ts";
+import { createEvent, getEvent, reloadEvents, sealOlderRooms, updateEvent } from "./store.ts";
 
 let root = "";
 let mine: FileSystemHost;
@@ -122,6 +123,68 @@ test("an event the other program removed is not written back", async () => {
   expect(String(error)).toContain("removed or replaced");
   expect(await other.files.exists(other.path)).toBe(false);
   expect(getEvent(id)).toBeNull();
+});
+
+/** Whose desktop this is: its key is all these bytes. */
+function identity(byte: number) {
+  const loading = spyOn(keys, "loadOrCreate").mockResolvedValue({
+    nostrPrivKey: new Uint8Array(32).fill(byte),
+  } as never);
+  cleanups.push(() => {
+    loading.mockRestore();
+  });
+}
+const PASSWORD = "0123456789abcdef".repeat(2);
+const ROOM = { kind: "buzz-room" as const, room: "cal-party", password: PASSWORD };
+
+test("an event's file has its room's password sealed, and a change leaves it so", async () => {
+  identity(1);
+  await createEvent({ id: "party", title: "Party", dtStart: HOUR, dtEnd: 2 * HOUR, meeting: ROOM });
+  const other = await theOther();
+  const { meeting } = await other.read();
+  expect(await other.files.readText(other.path)).not.toContain(PASSWORD);
+  expect(meeting).toMatchObject({ kind: "buzz-room", room: "cal-party" });
+  expect(meeting).toHaveProperty("sealed");
+  expect(meeting).not.toHaveProperty("password");
+
+  await reloadEvents();
+  expect(getEvent("party")?.meeting).toEqual(ROOM);
+  await updateEvent("party", { title: "Party, moved" });
+  expect(await other.read()).toMatchObject({ title: "Party, moved", meeting });
+  expect(getEvent("party")?.meeting).toEqual(ROOM);
+});
+
+test("a file that says its room's password is sealed, and is otherwise as it was", async () => {
+  identity(1);
+  await createEvent({ id: "party", title: "Party", dtStart: HOUR, dtEnd: 2 * HOUR });
+  const other = await theOther();
+  await other.write({ meeting: ROOM, updatedAt: 5 });
+  const before = await other.read();
+  await reloadEvents();
+  expect(getEvent("party")?.meeting).toEqual(ROOM);
+  await sealOlderRooms();
+  const after = await other.read();
+  expect(JSON.stringify(after)).not.toContain(PASSWORD);
+  expect({ ...after, meeting: null }).toEqual({ ...before, meeting: null });
+  // Another desktop of the same user makes the same file of it.
+  const sealed = await other.files.readText(other.path);
+  await other.write({ meeting: ROOM });
+  await sealOlderRooms();
+  expect(await other.files.readText(other.path)).toBe(sealed);
+  await reloadEvents();
+  expect(getEvent("party")?.meeting).toEqual(ROOM);
+});
+
+test("another identity has no password from the file, and leaves the seal in it", async () => {
+  identity(1);
+  await createEvent({ id: "party", title: "Party", dtStart: HOUR, dtEnd: 2 * HOUR, meeting: ROOM });
+  const other = await theOther();
+  const { meeting } = await other.read();
+  identity(2);
+  await reloadEvents();
+  expect(getEvent("party")?.meeting).toMatchObject({ room: "cal-party", password: "" });
+  await updateEvent("party", { privateNote: "bring cake" });
+  expect(await other.read()).toMatchObject({ privateNote: "bring cake", meeting });
 });
 
 const ORGANIZER = "ab".repeat(32);

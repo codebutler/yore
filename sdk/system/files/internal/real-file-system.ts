@@ -1702,7 +1702,7 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
         !context?.source && typeof creator === "string" && creator
           ? { ...context, source: creator }
           : context,
-      versioned: versioning !== false,
+      versioned: versioning !== false && !context?.rewords,
     };
   }
 

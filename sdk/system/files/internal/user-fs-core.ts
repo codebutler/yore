@@ -175,6 +175,34 @@ export function createUserFs({
     const { tab: _owner, ...info } = row;
     return { ...info, participants: row.participants.map((p) => ({ ...p })) };
   };
+
+  /** Deletes a record and all below it, each with its versions and sessions. */
+  async function deleteTree(tx: UserFsWriteTransaction, id: string) {
+    const seen = new Set([USER_FS_ROOT_ID]);
+    const waiting = [id];
+    for (let at = waiting.pop(); at !== undefined; at = waiting.pop()) {
+      if (seen.has(at)) continue;
+      seen.add(at);
+      if (!storage.deletesTrees)
+        for (const child of await tx.listChildren(at)) waiting.push(child.id);
+      await tx.purgeVersions(at);
+      await tx.deleteRecord(at);
+    }
+  }
+
+  /** Deletes what `record` is to replace. Not a folder that it is itself in: it
+   *  would go with it. */
+  async function replaceItem(tx: UserFsWriteTransaction, clash: UserRecord, record: UserRecord) {
+    const seen = new Set<string>();
+    for (let at = record.parentId; at && !seen.has(at); ) {
+      if (at === clash.id)
+        throw new YoreError(`EINVAL: ${record.name} is in the folder it would replace`, "EINVAL");
+      seen.add(at);
+      at = (await tx.getRecord(at))?.parentId ?? null;
+    }
+    await deleteTree(tx, clash.id);
+  }
+
   const backend: UserFsBackend = {
     name: "userFS",
     rootId: USER_FS_ROOT_ID,
@@ -341,9 +369,7 @@ export function createUserFs({
     remove(subPath) {
       return storage.write(async (tx) => {
         const record = await resolveSubPath(tx, subPath);
-        if (!record) return;
-        await tx.purgeVersions(record.id);
-        await tx.deleteRecord(record.id);
+        if (record) await deleteTree(tx, record.id);
       });
     },
 
@@ -361,8 +387,7 @@ export function createUserFs({
         const clash = await tx.getChild(destinationParent.id, destinationName);
         if (clash && clash.id !== record.id) {
           if (!overwrite) throw new YoreError(`EEXIST: ${dstSubPath} already exists`, "EEXIST");
-          await tx.purgeVersions(clash.id);
-          await tx.deleteRecord(clash.id);
+          await replaceItem(tx, clash, record);
         }
         const updated: UserRecord = {
           ...record,
@@ -392,6 +417,8 @@ export function createUserFs({
       return storage.write(async (tx) => {
         const existing = await tx.getRecord(id);
         if (!existing) throw new Error("ENOENT: id " + id);
+        if (ctx?.rewords && ctx.rewords.modifiedAt !== existing.modifiedAt)
+          throw new YoreError(`ECHANGED: id ${id} is not as it was read`, "ECHANGED");
         const next: UserRecord = {
           ...prepared,
           id: existing.id,
@@ -399,7 +426,7 @@ export function createUserFs({
           name: existing.name,
           modifiedAt: now(),
         } as UserRecord;
-        await accountWrite(tx, existing, next, ctx);
+        if (!ctx?.rewords) await accountWrite(tx, existing, next, ctx);
         await tx.putRecord(next);
         const result = await withPath(tx, next);
         if (!result) throw new Error("ENOENT: id " + id);
@@ -428,10 +455,7 @@ export function createUserFs({
     },
 
     removeById(id) {
-      return storage.write(async (tx) => {
-        await tx.purgeVersions(id);
-        await tx.deleteRecord(id);
-      });
+      return storage.write((tx) => deleteTree(tx, id));
     },
 
     pathFor(id) {
@@ -454,8 +478,7 @@ export function createUserFs({
         const clash = await tx.getChild(nextParentId, nextName);
         if (clash && clash.id !== id) {
           if (!overwrite) throw new YoreError(`EEXIST: ${nextName} already exists`, "EEXIST");
-          await tx.purgeVersions(clash.id);
-          await tx.deleteRecord(clash.id);
+          await replaceItem(tx, clash, record);
         }
         const updated: UserRecord = {
           ...record,

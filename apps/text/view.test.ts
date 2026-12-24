@@ -106,7 +106,8 @@ test("Text retains its editor, sandboxed preview, status, and collaboration chro
   view.handle.setPreviewNotice(null);
   view.handle.setPreviewVisible(true);
   const preview = descendants(view.handle.root).find((node) => node.kind === "web-view");
-  expect(preview?.state.content.webSandbox).toEqual({});
+  // No scripts; its links are heard, so none is followed in the preview.
+  expect(preview?.state.content.webSandbox).toEqual({ sameOrigin: true });
   view.handle.setPreviewVisible(true);
   view.handle.setPreviewToggleVisible(true);
   view.handle.setStatus({ line: 2, col: 3, words: 1, chars: 5 });

@@ -33,6 +33,7 @@ import { createSqliteVersionStore } from "./backends/sqlite-versions.ts";
 import { createRealFileVersions, leastFree } from "./real-file-history.ts";
 import { createSqliteRealFileRecords } from "./real-file-records.ts";
 import { createRealFileSystem } from "./real-file-system.ts";
+import { rewordById } from "./reword.ts";
 import { clearAllHistory, clearFileHistory, historyUsage, restoreGoneFile } from "../history.ts";
 import { bindFileSystem, type FileSystemHost } from "./files-binding.ts";
 import {
@@ -293,6 +294,26 @@ test("a version put back is a save, and can be undone", async () => {
   expect(await readFile(path, "utf8")).toBe("old");
   expect(await idOf(path)).toBe(id);
   expect(await kept(path)).toEqual(["new", "old"]);
+});
+
+test("a file that is only put in another form keeps no version of the old one", async () => {
+  const path = join(docs, "a.txt");
+  await writeFile(path, "plain");
+  const file = await fs.stat(path);
+  const id = await idOf(path);
+  const read = { modifiedAt: Number(file?.modifiedAt), size: file?.size };
+  await rewordById(id, { type: "note", body: "sealed" }, read);
+  expect(await readFile(path, "utf8")).toBe("sealed");
+  expect(await idOf(path)).toBe(id);
+  await fs.writeText(path, "changed");
+  expect(await kept(path)).not.toContain("plain");
+  // Not over what the writer has not read.
+  const refused = await rewordById(id, { type: "note", body: "old" }, read).then(
+    () => null,
+    (error: unknown) => (error as { code?: unknown }).code,
+  );
+  expect(refused).toBe("ECHANGED");
+  expect(await readFile(path, "utf8")).toBe("changed");
 });
 
 test("a named version stays when the others go", async () => {

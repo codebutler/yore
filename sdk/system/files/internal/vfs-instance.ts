@@ -18,6 +18,7 @@ import { withVfsIcon } from "./icons.ts";
 import type { FileRecord, WriteRecord } from "./entries.ts";
 import { partsByteLength } from "./open-write.ts";
 import { toVfsIcon } from "./icons.ts";
+import { rewordContext } from "./reword.ts";
 import { vfsWatch, type WatchOptions } from "./file-watch.ts";
 // VFS facade + mount table. One mount table here; one dispatcher;
 // every op flows through this module.
@@ -1916,6 +1917,7 @@ export function createVfsInstance(options: VfsInstanceOptions) {
       session: opts.session ?? null,
       ...(table ? { sessionFor: (id: string) => table.get(id) } : {}),
       ...(source ? { source } : {}),
+      ...rewordContext(opts),
     };
   }
   async function notifyHistory(id: string) {

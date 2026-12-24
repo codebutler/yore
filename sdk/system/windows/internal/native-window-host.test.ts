@@ -2078,6 +2078,35 @@ test("text input follows the keyboard into a popup menu and back", async () => {
   }
 });
 
+test("a window's field takes text again once a popup with a field of its own closes", async () => {
+  // The Command Palette gives the focus back at once and fades away after it:
+  // its own field then loses the focus, and must not turn off the text input
+  // the window's field has again.
+  const s = standalone();
+  try {
+    const field = new Input();
+    const { win, os } = await placedAt(s, "Alpha", 600, 300, { body: field });
+    s.native.focus(os);
+    field.focus();
+    await s.settle();
+    win.openCommandPalette();
+    await s.settle();
+    const [palette] = popups(s, "menu");
+    if (!palette) throw new Error("no palette window");
+    expect([os.textInputActive, palette.textInputActive]).toEqual([false, true]);
+    s.native.push(palette, 6, { 6: 27, 7: 41, 8: 0, 9: 0, 13: 0, 14: 0 });
+    s.native.push(palette, 7, { 6: 27, 7: 41, 8: 0, 9: 0, 13: 0, 14: 0 });
+    await s.settle(300);
+    expect(palette.disposed).toBe(true);
+    expect(os.textInputActive).toBe(true);
+    s.native.push(os, 8, {}, "b");
+    await s.settle();
+    expect(field.getValue()).toBe("b");
+  } finally {
+    s.dispose();
+  }
+});
+
 test("suggestions for a field take the pointer and leave it the keyboard", async () => {
   const s = standalone();
   try {

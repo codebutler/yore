@@ -21,7 +21,7 @@
 //       unobserve(),       // detach observers
 //     }),
 //   });
-//   collab.startHost(entry, hooks) -> invite link
+//   collab.startHost(entry, hooks) -> invite link, or null when it was stopped meanwhile
 //   collab.startPeer(entry, { roomId, secret, hostPubkey }, hooks)
 //   collab.pushLocal(entry)   // call from the app's scheduleSave
 //   collab.stopSharing(entry); collab.stopActive();
@@ -226,7 +226,7 @@ export function createYoreLink<TEntry extends object>({
       if (seeding === pendingSeed) seeding = null;
       finishSeed();
     }
-    await beginSession(
+    const isJoined = await beginSession(
       entry,
       { roomId, password: secret, role: "host" },
       ydoc,
@@ -234,6 +234,7 @@ export function createYoreLink<TEntry extends object>({
       binding,
       hooks,
     );
+    if (!isJoined) return null;
     const link = buildJoinUrl({ scheme, secret, hostPubkey: id.signingPubkey });
     if (typeof hooks.onStart === "function") {
       try {
@@ -350,7 +351,7 @@ export function createYoreLink<TEntry extends object>({
   ) {
     sharedEntry = entry;
     binding.observe?.();
-    session = {
+    const current: YoreLinkSession = {
       ydoc,
       awareness,
       binding,
@@ -360,6 +361,7 @@ export function createYoreLink<TEntry extends object>({
       leaving: false,
       hooks,
     };
+    session = current;
     let isTold = false;
     awareness.on("change", () => {
       if (isTold) return;
@@ -367,7 +369,7 @@ export function createYoreLink<TEntry extends object>({
         if (id !== awareness.clientID && state[FAULT] === true) isTold = true;
       if (isTold) hooks.onFaultElsewhere?.();
     });
-    session.transport = await joinSession({
+    const transport = await joinSession({
       roomId: conn.roomId,
       appId,
       password: conn.password,
@@ -378,21 +380,26 @@ export function createYoreLink<TEntry extends object>({
       awareness,
       hooks: {
         onStatusChange: (s: YoreLinkStatus) => {
-          if (!session) return;
+          if (current.leaving) return;
           // Forward the whole status (participants, hostDocName, …); only
           // the role is ours to pin.
-          session.status = { ...s, role: conn.role };
-          hooks.onStatus?.(session.status);
+          current.status = { ...s, role: conn.role };
+          hooks.onStatus?.(current.status);
         },
         onTeardown: () => {
-          if (!session || session.leaving) return;
-          if (sharedEntry) {
-            // Returning this chain would make transport teardown await itself.
-            endSharing(sharedEntry, "left").catch(reportTeardown);
-          }
+          if (current.leaving) return;
+          // Returning this chain would make transport teardown await itself.
+          endSharing(entry, "left").catch(reportTeardown);
         },
       },
     });
+    // Sharing was stopped while the room was being joined: nobody else has it.
+    if (current.leaving) {
+      await transport.leave();
+      return false;
+    }
+    current.transport = transport;
+    return true;
   }
 
   function leaveSession(): Promise<void> {

@@ -17,7 +17,7 @@
 // live in tsconfig.nodom.json.
 
 import { YoreError } from "../../../sdk/std/errors.ts";
-import { alertDialog } from "../../../sdk/system/dialog.ts";
+import { alertDialog, type DialogParent } from "../../../sdk/system/dialog.ts";
 import * as vfs from "../../../sdk/system/files.ts";
 import { checkMayStart, mayStart, programDigest } from "../../../sdk/system/scripting.ts";
 import { loadScript } from "./runtime.ts";
@@ -124,20 +124,22 @@ export async function listScripts() {
 }
 
 /** Switch a script on or off. Kept across reloads. Switching on one that was
- *  not written here asks the user first; it stays waiting unless they agree. */
-export async function setEnabled(name: string, enabled: boolean) {
+ *  not written here asks the user first, in `parent`; it stays waiting unless
+ *  they agree. */
+export async function setEnabled(name: string, enabled: boolean, parent: DialogParent = null) {
   const file = (await scriptFiles()).find((f) => f.name === name);
   if (!file) return;
   const off = getDisabledSet();
   if (enabled) {
     if ((await stateOf(file.source, file.digest)) !== "on") {
       try {
-        await checkMayStart({ kind: "script", name, path: file.path, text: file.source });
+        await checkMayStart({ kind: "script", name, path: file.path, text: file.source, parent });
       } catch (error) {
         // Their own answer just now needs no message; an earlier Never does.
         if (!(error instanceof YoreError && error.code === "CANCELLED"))
           await alertDialog(error instanceof Error ? error.message : String(error), {
             title: "Run Script",
+            parent,
           });
         return;
       }

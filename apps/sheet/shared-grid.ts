@@ -14,7 +14,7 @@
 
 import type { ModelPart, UnitMap } from "../../sdk/net/yorelink/collab.ts";
 import { isRecord } from "../../sdk/std/record.ts";
-import { formulaPieces, type RefShift } from "./formula.ts";
+import { formulaPieces, type FormulaRef, type RefShift } from "./formula.ts";
 import {
   cellRef,
   colLetter,
@@ -27,8 +27,15 @@ import {
 /** More rows than any sheet has. What a guest says of others is not read. */
 const MOST = 100_000;
 
-/** The first row's number is 1. An inserted row is `n3-x7…`, the third. */
-const numberOf = (id: string): number => Number(/^(?:n(?=\d+-))?(\d+)/.exec(id)?.[1] ?? 0);
+/** The number in an id: the first row's is 1, and an inserted row is
+ *  `n3-1f0c…`, the third. 0 when it is no id. Ids come from other people, so
+ *  this is the only way from one to a number. */
+function numberOf(id: string): number {
+  const number = Number(
+    /^(?:n([1-9]\d{0,5})-[\da-f]{8}|([1-9]\d{0,5}))$/.exec(id)?.slice(1).join(""),
+  );
+  return number <= MOST ? number : 0;
+}
 const isInserted = (id: string): boolean => id.startsWith("n");
 
 /** All rows, or all columns, in order. Places count from 1, without the lines
@@ -67,8 +74,9 @@ export class Lines {
   place(id: string): number | null {
     const place = this.#places.get(id);
     if (place !== undefined) return place;
-    if (this.#indexes.has(id) || isInserted(id) || numberOf(id) <= this.#last) return null;
-    return this.#shown.length + numberOf(id) - this.#last;
+    const number = numberOf(id);
+    if (this.#indexes.has(id) || isInserted(id) || number <= this.#last) return null;
+    return this.#shown.length + number - this.#last;
   }
 
   /** The place, or that of the next one that is shown in this direction. */
@@ -104,7 +112,7 @@ export class Lines {
     const newest = Math.max(0, ...all.map(numberOf));
     const made = Array.from(
       { length: count },
-      (_, index) => `n${newest + index + 1}-${crypto.randomUUID().slice(0, 8)}`,
+      (_, index) => `n${Math.min(MOST, newest + index + 1)}-${crypto.randomUUID().slice(0, 8)}`,
     );
     // The row that is there now, or the first behind it that was not inserted.
     const next = this.at(at);
@@ -152,20 +160,29 @@ export interface PlacedSheet {
   images: unknown[];
 }
 
+function writeRef(
+  { colMark, rowMark, isLower }: Pick<FormulaRef, "colMark" | "rowMark" | "isLower">,
+  col: number,
+  row: number,
+): string {
+  const letters = colLetter(col);
+  return `${colMark}${isLower ? letters.toLowerCase() : letters}${rowMark}${row}`;
+}
+
 function sharedFormula(source: string, { rows, cols }: Grid): SharedFormula {
   return formulaPieces(source).map((piece) => {
     if (typeof piece === "string") return piece;
     const { colMark, col, rowMark, row, isLower } = piece;
     const [column, line] = [cols.at(col), rows.at(row)];
+    // Far outside of every sheet it is text.
+    if (!numberOf(column) || !numberOf(line)) return writeRef(piece, col, row);
     return isLower ? [colMark, column, rowMark, line, 1] : [colMark, column, rowMark, line];
   });
 }
 
 function placedFormula(formula: SharedFormula, { rows, cols }: Grid): string {
-  const write = ([colMark, , rowMark, , isLower]: SharedRef, col: number, row: number) => {
-    const letters = colLetter(col);
-    return `${colMark}${isLower ? letters.toLowerCase() : letters}${rowMark}${row}`;
-  };
+  const write = ([colMark, , rowMark, , isLower]: SharedRef, col: number, row: number) =>
+    writeRef({ colMark, rowMark, isLower: Boolean(isLower) }, col, row);
   let text = "";
   for (let index = 0; index < formula.length; index++) {
     const piece = formula[index] ?? "";
@@ -218,11 +235,10 @@ function linesOfParts(kind: "rows" | "cols", parts: readonly ModelPart[]): Lines
   for (const { path, fields } of parts) {
     const [of, what, before, id] = path;
     if (of !== kind) continue;
-    if (what === "gone")
-      for (const line of Object.keys(fields)) if (numberOf(line) <= MOST) gone.add(line);
-    const gap = Number(before);
-    if (what !== "new" || !id || !isInserted(id) || !Number.isInteger(gap)) continue;
-    if (gap > 0 && gap <= MOST) inserted.set(gap, [...(inserted.get(gap) ?? []), id]);
+    if (what === "gone") for (const line of Object.keys(fields)) if (numberOf(line)) gone.add(line);
+    if (what !== "new" || !before || isInserted(before) || !id || !isInserted(id)) continue;
+    const gap = numberOf(before);
+    if (gap && numberOf(id)) inserted.set(gap, [...(inserted.get(gap) ?? []), id]);
   }
   return new Lines(inserted, gone);
 }
@@ -241,12 +257,13 @@ export function toShared(
   const cells: UnitMap = {};
   for (const [ref, cell] of Object.entries(sheet.cells)) {
     const at = parseRef(ref);
+    const [row, col] = at ? [grid.rows.at(at.row), grid.cols.at(at.col)] : ["", ""];
     // A file made by hand can have anything there.
-    if (!at || cellRef(at.col, at.row) !== ref) {
+    if (!at || !numberOf(row) || !numberOf(col) || cellRef(at.col, at.row) !== ref) {
       cells[ref] = cell;
       continue;
     }
-    const key = `${grid.rows.at(at.row)}/${grid.cols.at(at.col)}`;
+    const key = `${row}/${col}`;
     if (!isRecord(cell) || typeof cell.f !== "string") {
       cells[key] = cell;
       continue;

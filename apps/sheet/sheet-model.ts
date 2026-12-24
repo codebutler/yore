@@ -57,7 +57,8 @@ export const UNDO_MAX = 50;
 // ── A1 addressing ──────────────────────────────────────────────────────────
 export function colLetter(idx: number): string {
   let s = "";
-  let n = idx;
+  // Infinity, from a reference with hundreds of digits, has no letters.
+  let n = Number.isFinite(idx) ? idx : 0;
   while (n > 0) {
     const r = (n - 1) % 26;
     s = String.fromCharCode(65 + r) + s;

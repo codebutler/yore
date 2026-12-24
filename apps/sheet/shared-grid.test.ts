@@ -93,13 +93,74 @@ test("what a guest says of rows that no sheet has is not read", () => {
   const { grid, sheet } = fromShared(
     [
       { path: ["rows", "gone"], fields: { "99999999999": true } },
-      { path: ["rows", "new", "1e9", "n1-a"], fields: {} },
+      { path: ["rows", "new", "1e9", "n1-0000000a"], fields: {} },
       { path: ["rows", "new", "2", "7"], fields: {} },
-      { path: ["cols", "new", "x", "n1-a"], fields: {} },
+      { path: ["cols", "new", "x", "n1-0000000a"], fields: {} },
     ],
     { "1/1": { f: [["", "1"]] } },
     [null, { id: "one" }, { id: "two", anchor: { col: 1, row: 1 }, w: 1, h: 1 }],
   );
   expect([grid.rows.at(1), grid.rows.at(2), grid.cols.at(1)]).toEqual(["1", "2", "1"]);
   expect(sheet.images).toEqual([]);
+});
+
+test("an id with a number that no sheet has is no id, wherever it stands", () => {
+  const good = { "1/1": { v: "here" } };
+  for (const id of [
+    "9".repeat(400),
+    "100001",
+    `n${"9".repeat(400)}-0000000a`,
+    "n100001-0000000a",
+    "01",
+    "1x",
+  ]) {
+    const { grid, sheet } = fromShared(
+      [
+        { path: ["cols"], fields: { [id]: 40, "2": 50 } },
+        { path: ["rows"], fields: { [id]: 40 } },
+        { path: ["rows", "gone"], fields: { [id]: true } },
+        { path: ["cols", "gone"], fields: { [id]: true } },
+        { path: ["rows", "new", id, "n1-0000000a"], fields: {} },
+        { path: ["rows", "new", "1", id], fields: {} },
+      ],
+      {
+        ...good,
+        [`${id}/1`]: { v: "row" },
+        [`1/${id}`]: { v: "column" },
+        "2/1": { f: ["=", ["", id, "", "1"], "+", ["", "1", "", id]] },
+        "3/1": { f: ["=SUM(", ["", "1", "", "1"], ":", ["", id, "", id], ")"] },
+      },
+      [{ id: "one", anchor: { col: id, row: id }, w: 1, h: 1 }],
+    );
+    expect([grid.rows.at(1), grid.cols.at(1)]).toEqual(["1", "1"]);
+    expect([grid.rows.place(id), grid.rows.near(id, 1), grid.rows.range("1", id)]).toEqual([
+      null,
+      null,
+      null,
+    ]);
+    expect(sheet).toEqual({
+      cells: { A1: { v: "here" }, A2: { f: "=#REF!+#REF!" }, A3: { f: "=SUM(#REF!)" } },
+      cols: { B: 50 },
+      rows: {},
+      images: [],
+    });
+  }
+});
+
+test("a cell and a reference far outside of every sheet stay as they are", () => {
+  const cells = {
+    A1: { f: "=ZZZ1+zzz99999" },
+    A100001: { v: "far" },
+    [`${"Z".repeat(400)}1`]: { v: "farther" },
+    [`A${"9".repeat(400)}`]: { v: "farthest" },
+  };
+  const shared = toShared({ cells, cols: {}, rows: {}, images: [] }, newGrid());
+  expect(fromShared(shared.lines, shared.cells, []).sheet.cells).toEqual(cells);
+});
+
+test("a row can still be inserted when somebody used up the numbers", () => {
+  const taken = "n100000-0000000a";
+  const lines = insert(new Lines(new Map([[1, [taken]]])), 1);
+  const { grid } = fromShared([{ path: ["rows", "new", "1", lines.at(1)], fields: {} }], {}, []);
+  expect(grid.rows.place(lines.at(1))).toBe(1);
 });

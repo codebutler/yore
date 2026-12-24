@@ -21,6 +21,7 @@ test("colLetter maps 1-based indices to spreadsheet columns", () => {
   expect(colLetter(27)).toBe("AA");
   expect(colLetter(52)).toBe("AZ");
   expect(colLetter(702)).toBe("ZZ");
+  expect([Infinity, -Infinity, NaN].map(colLetter)).toEqual(["", "", ""]);
 });
 
 test("letterCol is the inverse of colLetter", () => {

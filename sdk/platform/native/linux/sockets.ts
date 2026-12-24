@@ -10,43 +10,107 @@ import { isInternetAddress } from "../internet-address.ts";
 const LOOPBACK = "127.0.0.1";
 const CONNECT_TIMEOUT_MS = 20_000;
 
-/** A connection as a program holds it. It reads only once someone listens,
- *  so nothing that comes with the connection is lost. */
-function tcp(socket: Socket): HostSocket {
-  let ended = false;
-  const held: HostSocket = {
-    onData: null,
-    onClose: null,
-    send(bytes) {
-      if (!ended) socket.write(bytes);
+/** How long the other end of a closed connection may take nothing of what it was
+ *  sent: long enough for somebody who pauses a player, as in LAST_WRITES_MS
+ *  (sdk/system/vnet/internal/last-writes.ts). */
+const LAST_WRITES_MS = 10 * 60_000;
+/** Written at a time, so that a long answer is seen to move. */
+const WRITE_BYTES = 64 * 1024;
+/** How long the other end has to hang up once it was sent everything. The
+ *  computer goes on delivering what it holds after that. */
+const HANG_UP_MS = 2000;
+
+/** A socket as a program holds it, which may listen later than things come. */
+function held(ways: Pick<HostSocket, "send" | "close">) {
+  let onData: HostSocket["onData"] = null;
+  let onClose: HostSocket["onClose"] = null;
+  const early: Uint8Array[] = [];
+  let ended: { error: boolean } | null = null;
+  const socket: HostSocket = {
+    ...ways,
+    get onData() {
+      return onData;
     },
-    close() {
-      if (ended) return;
-      ended = true;
-      // What was sent still goes out; what comes back is not read.
-      socket.end();
-      socket.resume();
-      setTimeout(() => {
-        socket.destroy();
-      }, 2000).unref();
+    set onData(handler) {
+      onData = handler;
+      if (handler) for (const bytes of early.splice(0)) handler(bytes);
+    },
+    get onClose() {
+      return onClose;
+    },
+    set onClose(handler) {
+      onClose = handler;
+      if (ended) handler?.(ended.error);
     },
   };
-  // After the program has the connection and gave its listeners.
-  queueMicrotask(() => {
-    socket.on("data", (bytes) => {
-      if (!ended) held.onData?.(new Uint8Array(Buffer.from(bytes)));
+  return {
+    socket,
+    data(bytes: Uint8Array) {
+      if (onData) onData(bytes);
+      else early.push(bytes);
+    },
+    end(error: boolean) {
+      ended = { error };
+      onClose?.(error);
+    },
+  };
+}
+
+function tcp(socket: Socket): HostSocket {
+  /** The program is done with it, or was told that it is over. */
+  let closed = false;
+  let limit: ReturnType<typeof setTimeout> | undefined;
+  const destroyIn = (ms: number) => {
+    clearTimeout(limit);
+    limit = setTimeout(() => {
+      socket.destroy();
+    }, ms);
+    limit.unref();
+  };
+  // What was sent still goes out; what comes back is read and dropped, or the
+  // other end may never get to its own end.
+  const leave = () => {
+    if (closed) return;
+    closed = true;
+    destroyIn(LAST_WRITES_MS);
+    socket.end(() => {
+      if (!socket.destroyed) destroyIn(HANG_UP_MS);
     });
+  };
+  const program = held({
+    send(bytes) {
+      if (closed) return;
+      for (let at = 0; at < bytes.length; at += WRITE_BYTES)
+        socket.write(bytes.subarray(at, at + WRITE_BYTES), (error) => {
+          if (closed && !error) destroyIn(LAST_WRITES_MS);
+        });
+    },
+    close: leave,
   });
+  const over = (error: boolean) => {
+    if (closed) return;
+    try {
+      program.end(error);
+    } finally {
+      leave();
+    }
+  };
   let failed = false;
+  socket.on("data", (bytes) => {
+    if (!closed) program.data(new Uint8Array(Buffer.from(bytes)));
+  });
+  // The other end is done sending, and may still read what it was sent.
+  socket.on("end", () => {
+    over(false);
+  });
   socket.on("error", () => {
     failed = true;
   });
   socket.on("close", () => {
-    if (ended) return;
-    ended = true;
-    held.onClose?.(failed);
+    over(failed);
+    clearTimeout(limit);
   });
-  return held;
+  return program.socket;
 }
 
 /** The addresses of `host`, once `mayReachLocal` has agreed to them. Who
@@ -96,28 +160,29 @@ function connectUdp(host: string, port: number): Promise<HostSocket> {
   return new Promise((resolve, reject) => {
     const socket = createSocket(isIPv6(host) ? "udp6" : "udp4");
     let ended = false;
-    const held: HostSocket = {
-      onData: null,
-      onClose: null,
+    const close = () => {
+      if (ended) return;
+      ended = true;
+      socket.close();
+    };
+    const program = held({
       send(bytes) {
         if (!ended) socket.send(bytes);
       },
-      close() {
-        if (ended) return;
-        ended = true;
-        socket.close();
-      },
-    };
+      close,
+    });
     socket.once("error", reject);
     socket.connect(port, host, () => {
       socket.removeAllListeners("error");
       socket.on("error", () => {
         if (ended) return;
-        held.close();
-        held.onClose?.(true);
+        close();
+        program.end(true);
       });
-      socket.on("message", (bytes) => held.onData?.(new Uint8Array(bytes)));
-      resolve(held);
+      socket.on("message", (bytes) => {
+        program.data(new Uint8Array(bytes));
+      });
+      resolve(program.socket);
     });
   });
 }

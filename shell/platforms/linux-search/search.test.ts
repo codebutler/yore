@@ -15,7 +15,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { crc32, deflateRawSync } from "node:zlib";
 import { wordsAround } from "./around.ts";
-import { isBusy } from "./daemon.ts";
+import { askedFolder, isBusy } from "./daemon.ts";
 import { createIndexer } from "./indexer.ts";
 import { openToRead } from "./open-file.ts";
 import { createReader } from "./reader.ts";
@@ -146,6 +146,32 @@ test("files are found by the beginnings of their words, the newest first, where 
   db = openWordsDb(path);
   expect(db.count()).toBe(0);
   db.close();
+});
+
+test("a folder that a link leads to is asked for as the one it is", async () => {
+  const top = temporary();
+  const home = join(top, "home");
+  mkdirSync(join(home, "Desktop"), { recursive: true });
+  mkdirSync(join(home, "Documents"));
+  mkdirSync(join(top, "elsewhere"));
+  symlinkSync(home, join(home, "Desktop/Home"));
+  const file = join(home, "Documents/a.txt");
+  const ask = async (folder: string) => {
+    const asked = await askedFolder(folder, home);
+    return asked && [asked.folder, asked.named(file)];
+  };
+  expect(await ask(join(home, "Desktop/Home"))).toEqual([
+    home,
+    join(home, "Desktop/Home/Documents/a.txt"),
+  ]);
+  expect(await ask(join(home, "Desktop/Home/Documents"))).toEqual([
+    join(home, "Documents"),
+    join(home, "Desktop/Home/Documents/a.txt"),
+  ]);
+  expect(await ask(home)).toEqual([home, file]);
+  expect(await ask(top)).toEqual([home, file]);
+  expect(await ask(join(top, "elsewhere"))).toBeNull();
+  expect(await ask(join(top, "gone"))).toBeNull();
 });
 
 test("only what the user keeps is walked through", async () => {

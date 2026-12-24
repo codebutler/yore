@@ -12,12 +12,17 @@
 //    - A file created by a guest during this server run is tracked by VFS id
 //      in `#dropped` so multi-step Explorer copies (create -> set info -> write
 //      chunks -> set mtime -> close, or delete-on-close on cancel) succeed cleanly.
-//    - An older file that a machine made may be saved to again while the user has
-//      not changed it (neighbors/internal/made-by-machine.ts), once its old
-//      contents are kept. It can't be deleted or renamed.
+//    - A file that a machine made may be saved to again, renamed and deleted while
+//      the user has not changed it (neighbors/internal/made-by-machine.ts).
+//    - Where the user lets machines change a folder, a guest changes, moves and
+//      deletes what is in it and makes folders (neighbors/internal/machine-changes.ts,
+//      also for what is deleted).
+//    - An older file is written over once its old contents are kept, or not at all.
 // 3. Bounded resources:
 //    - MAX_FILE_BYTES (64 MiB), MAX_BUFFERED_BYTES (128 MiB), MAX_OPEN_HANDLES (64).
-//    - Serialized VFS queue with CALL_TIMEOUT_MS (20 s).
+//    - The calls to one shared folder come one after the other; those to folders on
+//      other disks do not wait for them (neighbors/internal/folder-queues.ts, also
+//      for what happens when a disk hangs).
 // 4. Files stored whole, and soon:
 //    - Writes buffer in memory and are stored via writeById(): when the guest
 //      closes or flushes the file, and soon after it wrote while the file stays
@@ -25,16 +30,30 @@
 //    - What a guest had written when it disconnects or the server stops is
 //      stored first; a file it was still writing stays, and the user is told.
 
-import type { FileEntry, FileRecord } from "../../files.ts";
+import type { FileEntry } from "../../files.ts";
 import { mimeForName } from "../../files/internal/mime.ts";
 import { BesideFile } from "../../neighbors/internal/beside-file.ts";
 import {
   besideName,
   HeldFile,
   HeldWrites,
+  isUnsaved,
   type HeldNotice,
   type StoreTimes,
 } from "../../neighbors/internal/held-writes.ts";
+import {
+  FolderQueues,
+  FolderSilent,
+  type FolderTimes,
+  type Turn,
+} from "../../neighbors/internal/folder-queues.ts";
+import {
+  dataSize,
+  MachineChanges,
+  withBytes,
+  type MachineRecord,
+  type ChangeableFolders,
+} from "../../neighbors/internal/machine-changes.ts";
 import {
   isMarked,
   machineMark,
@@ -52,7 +71,7 @@ import {
 } from "./names.ts";
 
 /** File write payload accepted by ShareVfs (compatible with sdk/system/files.ts). */
-export type ShareWriteRecord = FileRecord & { readonly blob?: Blob };
+export type ShareWriteRecord = MachineRecord;
 
 /** The slice of sdk/system/files.ts used by ShareHost (injectable for headless tests). */
 export interface ShareVfs {
@@ -72,6 +91,9 @@ export interface ShareVfs {
   /** Keeps what the record has now where the user can get it back; false when
    *  that can't be done. Absent: it can't. */
   keepOld?(id: string): Promise<boolean>;
+  /** The folders the user lets machines change, and the Trash for what a guest
+   *  deletes. Without it every folder is a drop box. */
+  readonly changes?: ChangeableFolders;
   freeBytes?(): Promise<number | null>;
   quotaShortfall?(bytes: number): Promise<string | null>;
 }
@@ -87,7 +109,6 @@ export interface ShareSpec {
 export const MAX_FILE_BYTES = 64 * 1024 * 1024;
 export const MAX_BUFFERED_BYTES = 128 * 1024 * 1024;
 export const MAX_OPEN_HANDLES = 64;
-export const CALL_TIMEOUT_MS = 20_000;
 const SMB_MADE = "smb";
 
 /** [MS-SMB2] Section 2.2.13 CreateDisposition values. */
@@ -207,8 +228,9 @@ interface OpenHandle {
   readonly isDir: boolean;
   /** VFS path at open time (re-validated by vfsId on every use). */
   vfsPath: string;
-  /** VFS record id (null only for share root if stat returns no id). */
-  readonly vfsId: string | null;
+  /** VFS record id (null only for share root if stat returns no id). Another one once
+   *  the file was renamed to one that it is a save of. */
+  vfsId: string | null;
   readonly write: boolean;
   /** Cached read blob for read handles. */
   blob: Blob | null;
@@ -271,6 +293,15 @@ function indexFor(idOrPath: string): bigint {
   return h === 0n ? 1n : h;
 }
 
+interface OpenParams {
+  readonly ownerSession: string;
+  readonly shareName: string;
+  readonly relativePath: string;
+  readonly desiredAccess: number;
+  readonly createDisposition: number;
+  readonly createOptions: number;
+}
+
 export interface ShareHostOptions {
   readonly vfs: ShareVfs;
   readonly shares: readonly ShareSpec[];
@@ -286,6 +317,8 @@ export interface ShareHostOptions {
   readonly makeRoom?: () => Promise<void>;
   /** Tests only: shorter times than STORE_TIMES. */
   readonly storeTimes?: Partial<StoreTimes>;
+  /** Tests only: shorter times than FOLDER_TIMES. */
+  readonly folderTimes?: Partial<FolderTimes>;
 }
 
 export class ShareHost {
@@ -299,16 +332,21 @@ export class ShareHost {
   readonly #makeRoom?: () => Promise<void>;
 
   readonly #handles = new Map<number, OpenHandle>();
+  /** Those that are being closed: what they hold may not be stored yet. */
+  readonly #ending = new Set<OpenHandle>();
   /** VFS record ids created by guests during this server run (drop-box ownership). */
   readonly #dropped = new Set<string>();
   /** What this run has stored in the user's files. */
   readonly #machines = new MachineFiles();
+  readonly #queues: FolderQueues;
+  /** By a share's path: the folders with one queue have one of these. */
+  readonly #changes = new Map<string, MachineChanges>();
+  /** Those whose files are being renamed. */
+  readonly #renaming = new Set<OpenHandle>();
   readonly #held: HeldWrites<OpenHandle>;
   #nextHandleId = 1;
   #bufferedBytes = 0;
   #stopping = false;
-  #closed = false;
-  #queue: Promise<void> = Promise.resolve();
 
   constructor(opts: ShareHostOptions) {
     this.#vfs = opts.vfs;
@@ -319,9 +357,33 @@ export class ShareHost {
     this.#warn = opts.warn;
     this.#makeRoom = opts.makeRoom;
     for (const s of opts.shares) this.#shares.set(s.name.toLowerCase(), s);
+    this.#queues = new FolderQueues(
+      opts.shares.map(({ path }) => path),
+      {
+        times: opts.folderTimes,
+        onStuck: (folders, isStuck) =>
+          this.#warn?.(`${folders.join(", ")} ${isStuck ? "does not answer" : "answers again"}`),
+      },
+    );
+    for (const folders of this.#queues.together) {
+      const changes = new MachineChanges(
+        {
+          write: (path, record) => this.#vfs.write(path, record),
+          removeById: (id) => this.#vfs.removeById(id),
+          renameById: (id, to) => this.#vfs.renameById(id, to),
+          isMachines: (entry, path) => this.#isMachines(entry, path),
+          isOpen: (id) => this.#isOpen(id),
+        },
+        this.#vfs.changes,
+        this.#machines,
+      );
+      for (const folder of folders) this.#changes.set(folder, changes);
+    }
     this.#held = new HeldWrites<OpenHandle>(
       {
-        later: (_open, work) => this.#later(work),
+        later: async (h, work) => {
+          await this.#queues.later(h.share.path, work);
+        },
         store: (h) => this.#store(h),
         storeBeside: (h) => this.#storeBeside(h),
         removeBeside: (h) => this.#removeBeside(h),
@@ -379,34 +441,41 @@ export class ShareHost {
     return this.#shares.get(name.toLowerCase()) ?? null;
   }
 
-  /** Serialize every VFS operation with a bounded timeout so caps never race. */
-  #run<T>(label: string, fn: () => Promise<T>): Promise<T> {
-    const task = this.#queue.then(async () => {
-      if (this.#closed) throw new SmbStatusError(NTSTATUS.NETWORK_NAME_DELETED, "server closed");
-      let timer: ReturnType<typeof setTimeout> | undefined;
-      try {
-        return await Promise.race([
-          fn(),
-          new Promise<never>((_, reject) => {
-            timer = setTimeout(() => {
-              reject(new SmbStatusError(NTSTATUS.CANCELLED, `${label} timed out`));
-            }, CALL_TIMEOUT_MS);
-          }),
-        ]);
-      } catch (err) {
-        if (err instanceof SmbStatusError) throw err;
-        const status = mapVfsError(err);
-        this.#warn?.(`${label} failed: ${err instanceof Error ? err.message : String(err)}`);
-        throw new SmbStatusError(status, err instanceof Error ? err.message : String(err));
-      } finally {
-        if (timer !== undefined) clearTimeout(timer);
-      }
-    });
-    this.#queue = task.then(
-      () => {},
-      () => {},
+  /** Does a guest's call when it is the turn of its share (folder-queues.ts). */
+  async #run<T>(share: ShareSpec, label: string, fn: (turn: Turn) => Promise<T>): Promise<T> {
+    try {
+      return await this.#queues.run(share.path, fn);
+    } catch (err) {
+      if (err instanceof SmbStatusError) throw err;
+      if (err instanceof FolderSilent && this.#stopping)
+        throw new SmbStatusError(NTSTATUS.NETWORK_NAME_DELETED, "server closed");
+      this.#warn?.(`${label} failed: ${err instanceof Error ? err.message : String(err)}`);
+      const status = err instanceof FolderSilent ? NTSTATUS.CANCELLED : mapVfsError(err);
+      throw new SmbStatusError(status, err instanceof Error ? err.message : String(err));
+    }
+  }
+
+  /** The same for what a guest has open. */
+  async #runOn<T>(
+    what: string,
+    handleId: number,
+    fn: (h: OpenHandle, turn: Turn) => Promise<T>,
+  ): Promise<T> {
+    // (Asked again when its turn comes: it may be closed by then.)
+    const opened = () => {
+      const h = this.#handles.get(handleId);
+      if (!h) throw new SmbStatusError(NTSTATUS.INVALID_HANDLE, "invalid handle");
+      return h;
+    };
+    return this.#run(opened().share, `${what}(${String(handleId)})`, async (turn) =>
+      fn(opened(), turn),
     );
-    return task;
+  }
+
+  #changesIn(share: ShareSpec): MachineChanges {
+    const changes = this.#changes.get(share.path);
+    if (!changes) throw new SmbStatusError(NTSTATUS.BAD_NETWORK_NAME, `${share.path} is no share`);
+    return changes;
   }
 
   /** Check that `vfsPath` is inside `share.path` and the share is still live. */
@@ -499,7 +568,35 @@ export class ShareHost {
 
   async #isUsers(h: OpenHandle): Promise<boolean> {
     const { entry, vfsPath } = await this.#validateHandle(h, true);
-    return !(await this.#isMachines(entry, vfsPath));
+    return (
+      !this.#changesIn(h.share).mayChange(vfsPath) && !(await this.#isMachines(entry, vfsPath))
+    );
+  }
+
+  #isOpen(id: string): boolean {
+    return [...this.#handles.values()].some((h) => h.vfsId === id && !this.#renaming.has(h));
+  }
+
+  /** Fails where a guest may not delete, move or rename an item. (Where nothing that
+   *  is deleted can come back, it may only a file of this run.) */
+  async #mustBeTheirs(share: ShareSpec, entry: FileEntry, vfsPath: string): Promise<void> {
+    if (share.readOnly)
+      throw new SmbStatusError(NTSTATUS.MEDIA_WRITE_PROTECTED, "share is read-only");
+    const isDir = entry.type === "folder";
+    const changes = this.#changesIn(share);
+    if (changes.mayChange(vfsPath)) {
+      if (!isDir || !changes.holdsShare(vfsPath)) return;
+      throw new SmbStatusError(
+        NTSTATUS.ACCESS_DENIED,
+        `${vfsPath} is a shared folder, or has one in it`,
+      );
+    }
+    const mayBe = !isDir && (changes.isKept || this.#dropped.has(entry.id ?? ""));
+    if (!mayBe || !(await this.#isMachines(entry, vfsPath)))
+      throw new SmbStatusError(
+        NTSTATUS.ACCESS_DENIED,
+        "drop box: existing items cannot be deleted or renamed",
+      );
   }
 
   async #rsrc(vfsPath: string): Promise<Blob | null> {
@@ -508,18 +605,20 @@ export class ShareHost {
 
   async #keepOld(entry: FileEntry, vfsPath: string, isOlder: boolean): Promise<boolean> {
     const rsrc = isOlder ? await this.#rsrc(vfsPath) : null;
-    if (isOlder && !staysInHistory((entry.size ?? 0) + (rsrc?.size ?? 0))) return false;
+    if (isOlder && !staysInHistory(dataSize(entry) + (rsrc?.size ?? 0))) return false;
     return (await this.#vfs.keepOld?.(entry.id ?? "")) ?? false;
   }
 
   #statOf(share: ShareSpec, entry: FileEntry, bufferedSize?: number): SmbFileStat {
     const isDir = entry.type === "folder";
-    const size = isDir ? 0 : (bufferedSize ?? entry.size ?? 0);
+    const size = isDir ? 0 : (bufferedSize ?? dataSize(entry));
     const modifiedMs = typeof entry.modifiedAt === "number" ? entry.modifiedAt : Date.now();
     const createdMs = typeof entry.createdAt === "number" ? entry.createdAt : modifiedMs;
     const isDropped = !!entry.id && this.#dropped.has(entry.id);
     // (Whether a marked file is still as a machine left it is asked at its open.)
-    const readOnly = share.readOnly || (!isDir && !isDropped && !isMarked(entry));
+    const mayChange =
+      isDropped || isMarked(entry) || this.#changesIn(share).mayChange(entry.path ?? "");
+    const readOnly = share.readOnly || (!isDir && !mayChange);
     const attributes =
       (isDir ? FILE_ATTR.DIRECTORY : (readOnly ? FILE_ATTR.READONLY : 0) | FILE_ATTR.ARCHIVE) |
       (entry.name?.startsWith(".") ? FILE_ATTR.HIDDEN : 0);
@@ -536,215 +635,146 @@ export class ShareHost {
   }
 
   /** Open or create a file/directory inside a share (SMB2 CREATE / SMB1 NT_CREATE_ANDX). */
-  async open(params: {
-    readonly ownerSession: string;
-    readonly shareName: string;
-    readonly relativePath: string;
-    readonly desiredAccess: number;
-    readonly createDisposition: number;
-    readonly createOptions: number;
-  }): Promise<OpenHandleResult> {
+  async open(params: OpenParams): Promise<OpenHandleResult> {
     // (Before its turn comes: closing files has to have one too.)
     if (this.#handles.size >= MAX_OPEN_HANDLES) await this.#makeRoom?.();
-    return await this.#run(`open(${params.shareName}:${params.relativePath})`, async () => {
-      if (this.#stopping) {
-        throw new SmbStatusError(NTSTATUS.NETWORK_NAME_DELETED, "server stopping");
-      }
-      const share = this.findShare(params.shareName);
-      if (!share || !this.#isShared(share.path)) {
-        throw new SmbStatusError(NTSTATUS.BAD_NETWORK_NAME, `unknown share ${params.shareName}`);
-      }
-      if (this.#handles.size >= MAX_OPEN_HANDLES) {
-        throw new SmbStatusError(NTSTATUS.SHARING_VIOLATION, "too many open handles");
-      }
-
-      const parsed = parseSmbRelativePath(params.relativePath);
-      if (!parsed.ok) throw new SmbStatusError(parsed.status, parsed.reason);
-      // Reject Alternate Data Streams cleanly (FILE_NAMED_STREAMS=0).
-      if (parsed.stream !== null) {
-        throw new SmbStatusError(
-          NTSTATUS.OBJECT_NAME_NOT_FOUND,
-          `ADS not supported: ${parsed.stream}`,
-        );
-      }
-
-      const wantDir = (params.createOptions & CREATE_OPT.DIRECTORY_FILE) !== 0;
-      const wantFile = (params.createOptions & CREATE_OPT.NON_DIRECTORY_FILE) !== 0;
-      const deleteOnClose = (params.createOptions & CREATE_OPT.DELETE_ON_CLOSE) !== 0;
-      const disp = params.createDisposition;
-      const writeIntent = isWriteIntent(params.desiredAccess, disp);
-
-      const existing = await this.#resolvePath(share, parsed.segments);
-
-      if (existing) {
-        const isDir = existing.entry.type === "folder";
-        if (wantDir && !isDir) {
-          throw new SmbStatusError(NTSTATUS.NOT_A_DIRECTORY, "not a directory");
+    const share = this.findShare(params.shareName);
+    if (!share)
+      throw new SmbStatusError(NTSTATUS.BAD_NETWORK_NAME, `unknown share ${params.shareName}`);
+    return await this.#run(
+      share,
+      `open(${params.shareName}:${params.relativePath})`,
+      async (turn) => {
+        const opened = await this.#open(share, params);
+        // Nobody will ever close it: the guest was told that it failed.
+        const h = turn.isGivenUp ? this.#handles.get(opened.handleId) : undefined;
+        if (h) {
+          this.#handles.delete(h.id);
+          h.deleteOnClose = false;
+          await this.#finalizeHandle(h, true);
         }
-        if (wantFile && isDir) {
-          throw new SmbStatusError(NTSTATUS.FILE_IS_A_DIRECTORY, "is a directory");
-        }
-        if (disp === CREATE_DISP.CREATE) {
-          throw new SmbStatusError(NTSTATUS.OBJECT_NAME_COLLISION, "already exists");
-        }
+        return opened;
+      },
+    );
+  }
 
-        const isDropped =
-          (writeIntent || deleteOnClose) &&
-          (await this.#isDropped(existing.entry, existing.vfsPath));
+  async #open(share: ShareSpec, params: OpenParams): Promise<OpenHandleResult> {
+    const changes = this.#changesIn(share);
+    if (this.#stopping) {
+      throw new SmbStatusError(NTSTATUS.NETWORK_NAME_DELETED, "server stopping");
+    }
+    if (!this.#isShared(share.path)) {
+      throw new SmbStatusError(NTSTATUS.BAD_NETWORK_NAME, `unknown share ${params.shareName}`);
+    }
+    if (this.#handles.size >= MAX_OPEN_HANDLES) {
+      throw new SmbStatusError(NTSTATUS.SHARING_VIOLATION, "too many open handles");
+    }
+
+    const parsed = parseSmbRelativePath(params.relativePath);
+    if (!parsed.ok) throw new SmbStatusError(parsed.status, parsed.reason);
+    // Reject Alternate Data Streams cleanly (FILE_NAMED_STREAMS=0).
+    if (parsed.stream !== null) {
+      throw new SmbStatusError(
+        NTSTATUS.OBJECT_NAME_NOT_FOUND,
+        `ADS not supported: ${parsed.stream}`,
+      );
+    }
+
+    const wantDir = (params.createOptions & CREATE_OPT.DIRECTORY_FILE) !== 0;
+    const wantFile = (params.createOptions & CREATE_OPT.NON_DIRECTORY_FILE) !== 0;
+    const deleteOnClose = (params.createOptions & CREATE_OPT.DELETE_ON_CLOSE) !== 0;
+    const disp = params.createDisposition;
+    const writeIntent = isWriteIntent(params.desiredAccess, disp);
+
+    const existing = await this.#resolvePath(share, parsed.segments);
+
+    if (existing) {
+      const isDir = existing.entry.type === "folder";
+      if (wantDir && !isDir) {
+        throw new SmbStatusError(NTSTATUS.NOT_A_DIRECTORY, "not a directory");
+      }
+      if (wantFile && isDir) {
+        throw new SmbStatusError(NTSTATUS.FILE_IS_A_DIRECTORY, "is a directory");
+      }
+      if (disp === CREATE_DISP.CREATE) {
+        throw new SmbStatusError(NTSTATUS.OBJECT_NAME_COLLISION, "already exists");
+      }
+
+      const isDropped =
+        (writeIntent || deleteOnClose) && (await this.#isDropped(existing.entry, existing.vfsPath));
+      if (deleteOnClose) {
+        await this.#mustBeTheirs(share, existing.entry, existing.vfsPath);
+        if (isDir) await changes.mustBeEmpty(existing.vfsPath);
+      }
+      const openForWrite = !isDir && writeIntent;
+      if (openForWrite) {
+        if (share.readOnly) {
+          throw new SmbStatusError(NTSTATUS.MEDIA_WRITE_PROTECTED, "share is read-only");
+        }
         const mayWrite =
           isDropped ||
-          (!isDir &&
-            !share.readOnly &&
-            writeIntent &&
-            !deleteOnClose &&
-            (await this.#isMachines(existing.entry, existing.vfsPath)));
-        if (!isDir && (writeIntent || deleteOnClose)) {
-          if (share.readOnly) {
-            throw new SmbStatusError(NTSTATUS.MEDIA_WRITE_PROTECTED, "share is read-only");
-          }
-          if (!mayWrite) {
-            throw new SmbStatusError(
-              NTSTATUS.ACCESS_DENIED,
-              "drop box: existing files cannot be modified or deleted",
-            );
-          }
+          changes.mayChange(existing.vfsPath) ||
+          (await this.#isMachines(existing.entry, existing.vfsPath));
+        if (!mayWrite) {
+          throw new SmbStatusError(
+            NTSTATUS.ACCESS_DENIED,
+            "drop box: existing files cannot be modified",
+          );
         }
-        if (isDir && deleteOnClose) {
-          throw new SmbStatusError(NTSTATUS.ACCESS_DENIED, "directories cannot be deleted");
-        }
+      }
 
-        const openForWrite = !isDir && mayWrite && writeIntent;
-        const held = new HeldFile((existing.entry.size ?? 0) > 0, !isDropped);
-        let buffer: Uint8Array | null = null;
-        let isEmptied = false;
-        let createAction: number = CREATE_ACTION.OPENED;
-        if (openForWrite) {
-          if (
-            disp === CREATE_DISP.OVERWRITE ||
-            disp === CREATE_DISP.OVERWRITE_IF ||
-            disp === CREATE_DISP.SUPERSEDE
-          ) {
-            if (held.isOlder) {
-              if (held.hasOld && !(await this.#keepOld(existing.entry, existing.vfsPath, true)))
-                throw new SmbStatusError(
-                  NTSTATUS.ACCESS_DENIED,
-                  `${existing.vfsPath}: its old contents can't be kept`,
-                );
-              held.old = await this.#vfs.readBlob(existing.vfsPath);
-            }
-            buffer = new Uint8Array(0);
-            isEmptied = true;
-            createAction =
-              disp === CREATE_DISP.SUPERSEDE ? CREATE_ACTION.SUPERSEDED : CREATE_ACTION.OVERWRITTEN;
-          } else {
-            const blob = await this.#vfs.readBlob(existing.vfsPath);
-            if (
-              blob.size > MAX_FILE_BYTES ||
-              this.#bufferedBytes + blob.size > MAX_BUFFERED_BYTES
-            ) {
-              throw new SmbStatusError(NTSTATUS.DISK_FULL, "buffer cap exceeded");
-            }
+      const old = openForWrite ? await this.#vfs.readBlob(existing.vfsPath) : null;
+      const isNew = isDropped || (!old?.size && changes.isBegun(existing.entry.id ?? ""));
+      const held = new HeldFile((old?.size ?? 0) > 0, !isNew);
+      let buffer: Uint8Array | null = null;
+      let isEmptied = false;
+      let createAction: number = CREATE_ACTION.OPENED;
+      if (openForWrite) {
+        if (
+          disp === CREATE_DISP.OVERWRITE ||
+          disp === CREATE_DISP.OVERWRITE_IF ||
+          disp === CREATE_DISP.SUPERSEDE
+        ) {
+          if (held.isOlder) {
+            if (held.hasOld && !(await this.#keepOld(existing.entry, existing.vfsPath, true)))
+              throw new SmbStatusError(
+                NTSTATUS.ACCESS_DENIED,
+                `${existing.vfsPath}: its old contents can't be kept`,
+              );
+            held.old = old;
+          }
+          buffer = new Uint8Array(0);
+          isEmptied = true;
+          createAction =
+            disp === CREATE_DISP.SUPERSEDE ? CREATE_ACTION.SUPERSEDED : CREATE_ACTION.OVERWRITTEN;
+        } else {
+          const blob = old ?? new Blob([]);
+          if (blob.size > MAX_FILE_BYTES || this.#bufferedBytes + blob.size > MAX_BUFFERED_BYTES) {
+            throw new SmbStatusError(NTSTATUS.DISK_FULL, "buffer cap exceeded");
+          }
+          // (Before it is read: other shares take from the same.)
+          this.#bufferedBytes += blob.size;
+          try {
             buffer = new Uint8Array(await blob.arrayBuffer());
-            this.#bufferedBytes += buffer.length;
+          } catch (error) {
+            this.#bufferedBytes -= blob.size;
+            throw error;
           }
         }
-
-        const handleId = this.#nextHandleId++;
-        const handle: OpenHandle = {
-          id: handleId,
-          ownerSession: params.ownerSession,
-          share,
-          isDir,
-          vfsPath: existing.vfsPath,
-          vfsId: existing.entry.id ?? null,
-          write: openForWrite,
-          blob: null,
-          buffer,
-          held,
-          beside: null,
-          session: null,
-          pendingMtimeMs: null,
-          deleteOnClose: deleteOnClose && isDropped,
-          dirEntries: null,
-          dirCursor: 0,
-          dirPattern: "*",
-        };
-        this.#handles.set(handleId, handle);
-        if (isEmptied) this.#held.resized(handle, existing.entry.size ?? 0, 0);
-        this.#log?.(
-          `open existing ${existing.vfsPath} handle=${String(handleId)} write=${String(openForWrite)}`,
-        );
-        return {
-          handleId,
-          createAction,
-          stat: this.#statOf(share, existing.entry, buffer ? buffer.length : undefined),
-        };
       }
-
-      // Target does not exist.
-      if (disp === CREATE_DISP.OPEN || disp === CREATE_DISP.OVERWRITE) {
-        // Distinguish missing parent folder vs missing leaf.
-        if (parsed.segments.length > 1) {
-          const parent = await this.#resolvePath(share, parsed.segments.slice(0, -1));
-          if (!parent) {
-            throw new SmbStatusError(NTSTATUS.OBJECT_PATH_NOT_FOUND, "parent folder not found");
-          }
-        }
-        throw new SmbStatusError(NTSTATUS.OBJECT_NAME_NOT_FOUND, "not found");
-      }
-
-      // Creation requested (CREATE / OPEN_IF / OVERWRITE_IF / SUPERSEDE).
-      if (share.readOnly) {
-        throw new SmbStatusError(NTSTATUS.MEDIA_WRITE_PROTECTED, "share is read-only");
-      }
-      if (wantDir) {
-        throw new SmbStatusError(NTSTATUS.ACCESS_DENIED, "drop box: subfolders cannot be created");
-      }
-      // Drop-box rule: new files ONLY directly inside the share root (1 segment deep).
-      if (parsed.segments.length !== 1) {
-        throw new SmbStatusError(
-          NTSTATUS.ACCESS_DENIED,
-          "drop box: new files may only be placed directly inside the shared folder",
-        );
-      }
-      const leaf = parsed.segments[0] ?? "";
-      if (!isValidGuestCreateName(leaf)) {
-        throw new SmbStatusError(NTSTATUS.ACCESS_DENIED, `invalid guest filename ${leaf}`);
-      }
-      const targetPath = `${share.path}/${leaf}`;
-      // Fresh VFS check that no case-variant already exists.
-      const siblings = await this.#vfs.list(share.path);
-      if (siblings.some((c) => !!c.name && sameSmbName(c.name, leaf))) {
-        throw new SmbStatusError(NTSTATUS.OBJECT_NAME_COLLISION, "file already exists");
-      }
-
-      const empty = new Blob([], { type: mimeForName(leaf) });
-      const created = await this.#vfs.write(targetPath, {
-        type: "file",
-        blob: empty,
-        size: 0,
-        mime: mimeForName(leaf),
-        origName: leaf,
-        creator: SMB_MADE,
-      });
-      if (!created.id) {
-        throw new SmbStatusError(NTSTATUS.ACCESS_DENIED, "created record has no id");
-      }
-      this.#dropped.add(created.id);
-      this.#machines.stored(created);
 
       const handleId = this.#nextHandleId++;
       const handle: OpenHandle = {
         id: handleId,
         ownerSession: params.ownerSession,
         share,
-        isDir: false,
-        vfsPath: created.path ?? targetPath,
-        vfsId: created.id,
-        write: true,
+        isDir,
+        vfsPath: existing.vfsPath,
+        vfsId: existing.entry.id ?? null,
+        write: openForWrite,
         blob: null,
-        buffer: new Uint8Array(0),
-        held: new HeldFile(false),
+        buffer,
+        held,
         beside: null,
         session: null,
         pendingMtimeMs: null,
@@ -754,20 +784,106 @@ export class ShareHost {
         dirPattern: "*",
       };
       this.#handles.set(handleId, handle);
-      this.#log?.(`create ${String(created.path)} handle=${String(handleId)}`);
+      if (isEmptied) this.#held.resized(handle, old?.size ?? 0, 0);
+      this.#log?.(
+        `open existing ${existing.vfsPath} handle=${String(handleId)} write=${String(openForWrite)}`,
+      );
       return {
         handleId,
-        createAction: CREATE_ACTION.CREATED,
-        stat: this.#statOf(share, created, 0),
+        createAction,
+        stat: this.#statOf(share, existing.entry, buffer ? buffer.length : undefined),
       };
-    });
+    }
+
+    // Target does not exist.
+    if (disp === CREATE_DISP.OPEN || disp === CREATE_DISP.OVERWRITE) {
+      // Distinguish missing parent folder vs missing leaf.
+      if (parsed.segments.length > 1) {
+        const parent = await this.#resolvePath(share, parsed.segments.slice(0, -1));
+        if (!parent) {
+          throw new SmbStatusError(NTSTATUS.OBJECT_PATH_NOT_FOUND, "parent folder not found");
+        }
+      }
+      throw new SmbStatusError(NTSTATUS.OBJECT_NAME_NOT_FOUND, "not found");
+    }
+
+    // Creation requested (CREATE / OPEN_IF / OVERWRITE_IF / SUPERSEDE).
+    if (share.readOnly) {
+      throw new SmbStatusError(NTSTATUS.MEDIA_WRITE_PROTECTED, "share is read-only");
+    }
+    const parent = await this.#resolvePath(share, parsed.segments.slice(0, -1));
+    const mayChange = parent !== null && changes.mayChange(parent.vfsPath);
+    if (wantDir && !mayChange) {
+      throw new SmbStatusError(NTSTATUS.ACCESS_DENIED, "drop box: subfolders cannot be created");
+    }
+    // Drop-box rule: new files ONLY directly inside the share root (1 segment deep).
+    if (parsed.segments.length !== 1 && !mayChange) {
+      throw new SmbStatusError(
+        NTSTATUS.ACCESS_DENIED,
+        "drop box: new files may only be placed directly inside the shared folder",
+      );
+    }
+    const leaf = parsed.segments[0] ?? "";
+    if (!isValidGuestCreateName(leaf)) {
+      throw new SmbStatusError(NTSTATUS.ACCESS_DENIED, `invalid guest filename ${leaf}`);
+    }
+    if (parent?.entry.type !== "folder") {
+      throw new SmbStatusError(NTSTATUS.OBJECT_PATH_NOT_FOUND, "parent folder not found");
+    }
+    const targetPath = `${parent.vfsPath}/${leaf}`;
+    // Fresh VFS check that no case-variant already exists.
+    const siblings = await this.#vfs.list(parent.vfsPath);
+    if (siblings.some((c) => !!c.name && sameSmbName(c.name, leaf))) {
+      throw new SmbStatusError(NTSTATUS.OBJECT_NAME_COLLISION, "file already exists");
+    }
+
+    const created = wantDir
+      ? await changes.makeFolder(targetPath)
+      : await changes.create(targetPath, {
+          type: "file",
+          blob: new Blob([], { type: mimeForName(leaf) }),
+          size: 0,
+          mime: mimeForName(leaf),
+          origName: leaf,
+          creator: SMB_MADE,
+        });
+    if (!created.id) {
+      throw new SmbStatusError(NTSTATUS.ACCESS_DENIED, "created record has no id");
+    }
+    if (!wantDir) this.#dropped.add(created.id);
+
+    const handleId = this.#nextHandleId++;
+    const handle: OpenHandle = {
+      id: handleId,
+      ownerSession: params.ownerSession,
+      share,
+      isDir: wantDir,
+      vfsPath: created.path ?? targetPath,
+      vfsId: created.id,
+      write: !wantDir,
+      blob: null,
+      buffer: wantDir ? null : new Uint8Array(0),
+      held: new HeldFile(false),
+      beside: null,
+      session: null,
+      pendingMtimeMs: null,
+      deleteOnClose,
+      dirEntries: null,
+      dirCursor: 0,
+      dirPattern: "*",
+    };
+    this.#handles.set(handleId, handle);
+    this.#log?.(`create ${String(created.path)} handle=${String(handleId)}`);
+    return {
+      handleId,
+      createAction: CREATE_ACTION.CREATED,
+      stat: this.#statOf(share, created, 0),
+    };
   }
 
   /** Read bytes from an open file handle at `offset` (up to `length`). */
   read(handleId: number, offset: number, length: number): Promise<Uint8Array> {
-    return this.#run(`read(${String(handleId)})`, async () => {
-      const h = this.#handles.get(handleId);
-      if (!h) throw new SmbStatusError(NTSTATUS.INVALID_HANDLE, "invalid handle");
+    return this.#runOn("read", handleId, async (h) => {
       if (h.isDir) throw new SmbStatusError(NTSTATUS.FILE_IS_A_DIRECTORY, "cannot read directory");
       if (
         !Number.isSafeInteger(offset) ||
@@ -791,9 +907,7 @@ export class ShareHost {
 
   /** Buffer a write at `offset` for an open drop-box write handle. */
   write(handleId: number, offset: number, data: Uint8Array): Promise<number> {
-    return this.#run(`write(${String(handleId)})`, async () => {
-      const h = this.#handles.get(handleId);
-      if (!h) throw new SmbStatusError(NTSTATUS.INVALID_HANDLE, "invalid handle");
+    return this.#runOn("write", handleId, async (h, turn) => {
       if (!h.write || !h.buffer || !h.vfsId) {
         throw new SmbStatusError(NTSTATUS.ACCESS_DENIED, "handle not writable");
       }
@@ -807,13 +921,15 @@ export class ShareHost {
       }
       await this.#held.mayTake(h, offset, Math.max(end, h.buffer.length));
       if (end > h.buffer.length) {
+        const shortfall = await this.#vfs.quotaShortfall?.(end);
+        if (shortfall) throw new SmbStatusError(NTSTATUS.DISK_FULL, shortfall);
+      }
+      // (The guest was told that this one failed.)
+      if (turn.isGivenUp) return 0;
+      if (end > h.buffer.length) {
         const grow = end - h.buffer.length;
         if (this.#bufferedBytes + grow > MAX_BUFFERED_BYTES) {
           throw new SmbStatusError(NTSTATUS.DISK_FULL, "buffered write cap exceeded");
-        }
-        if (this.#vfs.quotaShortfall) {
-          const shortfall = await this.#vfs.quotaShortfall(end);
-          if (shortfall) throw new SmbStatusError(NTSTATUS.DISK_FULL, shortfall);
         }
         const next = new Uint8Array(end);
         next.set(h.buffer, 0);
@@ -828,9 +944,7 @@ export class ShareHost {
 
   /** Set EOF / truncation on an open write handle (SET_INFO FileEndOfFileInformation). */
   setEndOfFile(handleId: number, newSize: number): Promise<void> {
-    return this.#run(`setEof(${String(handleId)})`, async () => {
-      const h = this.#handles.get(handleId);
-      if (!h) throw new SmbStatusError(NTSTATUS.INVALID_HANDLE, "invalid handle");
+    return this.#runOn("setEof", handleId, async (h, turn) => {
       if (!h.write || !h.buffer || !h.vfsId) {
         throw new SmbStatusError(NTSTATUS.ACCESS_DENIED, "handle not writable");
       }
@@ -842,6 +956,7 @@ export class ShareHost {
       }
       await this.#validateHandle(h);
       await this.#held.mayTake(h, Math.min(newSize, h.buffer.length), newSize);
+      if (turn.isGivenUp) return;
       const was = h.buffer.length;
       const delta = newSize - was;
       if (delta > 0 && this.#bufferedBytes + delta > MAX_BUFFERED_BYTES) {
@@ -855,32 +970,26 @@ export class ShareHost {
     });
   }
 
-  /** Mark an open guest-created handle for deletion on close (FileDispositionInformation). */
+  /** Mark what a handle has open for deletion on close (FileDispositionInformation). */
   setDeleteOnClose(handleId: number, del: boolean): Promise<void> {
-    return this.#run(`setDelete(${String(handleId)})`, async () => {
-      const h = this.#handles.get(handleId);
-      if (!h) throw new SmbStatusError(NTSTATUS.INVALID_HANDLE, "invalid handle");
-      if (h.isDir || !h.vfsId || !this.#dropped.has(h.vfsId)) {
-        throw new SmbStatusError(
-          NTSTATUS.ACCESS_DENIED,
-          "drop box: existing items cannot be deleted",
-        );
-      }
-      if (await this.#isUsers(h))
-        throw new SmbStatusError(NTSTATUS.ACCESS_DENIED, "the user has changed the file");
-      h.deleteOnClose = del;
+    return this.#runOn("setDelete", handleId, async (h, turn) => {
+      const { entry, vfsPath } = await this.#validateHandle(h);
+      await this.#mustBeTheirs(h.share, entry, vfsPath);
+      if (del && h.isDir) await this.#changesIn(h.share).mustBeEmpty(vfsPath);
+      // (The guest was told that it failed.)
+      if (!turn.isGivenUp) h.deleteOnClose = del;
     });
   }
 
   /** Set pending mtime on a write handle (or harmlessly acknowledge on a share root). */
   setBasicInfo(handleId: number, mtimeMs: number | null): Promise<void> {
-    return this.#run(`setBasic(${String(handleId)})`, async () => {
-      const h = this.#handles.get(handleId);
-      if (!h) throw new SmbStatusError(NTSTATUS.INVALID_HANDLE, "invalid handle");
-      await this.#validateHandle(h);
+    return this.#runOn("setBasic", handleId, async (h) => {
+      const { vfsPath } = await this.#validateHandle(h);
       // Acknowledge folder housekeeping silently so Windows Explorer doesn't abort copies.
       if (h.isDir) return;
-      if (!h.vfsId || !(h.write || this.#dropped.has(h.vfsId))) {
+      const mayChange =
+        this.#dropped.has(h.vfsId ?? "") || this.#changesIn(h.share).mayChange(vfsPath);
+      if (!h.vfsId || !(h.write || mayChange)) {
         throw new SmbStatusError(NTSTATUS.ACCESS_DENIED, "existing file metadata is read-only");
       }
       if (mtimeMs !== null) {
@@ -890,47 +999,79 @@ export class ShareHost {
     });
   }
 
-  /** Rename a guest-created drop-box file within the share root. */
+  /** Rename an item in its folder, or move it to another one of the share. */
   rename(handleId: number, newRelativePath: string, replaceIfExists: boolean): Promise<void> {
-    return this.#run(`rename(${String(handleId)})`, async () => {
-      const h = this.#handles.get(handleId);
-      if (!h) throw new SmbStatusError(NTSTATUS.INVALID_HANDLE, "invalid handle");
-      if (h.isDir || !h.vfsId || !this.#dropped.has(h.vfsId)) {
-        throw new SmbStatusError(NTSTATUS.ACCESS_DENIED, "drop box: cannot rename existing item");
-      }
-      await this.#validateHandle(h);
-      if (await this.#isUsers(h))
-        throw new SmbStatusError(NTSTATUS.ACCESS_DENIED, "the user has changed the file");
+    return this.#runOn("rename", handleId, async (h) => {
+      const { entry, vfsPath } = await this.#validateHandle(h);
+      await this.#mustBeTheirs(h.share, entry, vfsPath);
       const parsed = parseSmbRelativePath(newRelativePath);
-      if (!parsed.ok || parsed.stream !== null || parsed.segments.length !== 1) {
-        throw new SmbStatusError(NTSTATUS.ACCESS_DENIED, "drop box: invalid rename target");
+      if (!parsed.ok || parsed.stream !== null || parsed.segments.length === 0) {
+        throw new SmbStatusError(NTSTATUS.ACCESS_DENIED, "invalid rename target");
       }
-      const newName = parsed.segments[0] ?? "";
+      // A file in a drop box stays in its folder.
+      const dir = await this.#resolvePath(h.share, parsed.segments.slice(0, -1));
+      const isHere = dir?.vfsPath === vfsPath.slice(0, vfsPath.lastIndexOf("/"));
+      const changes = this.#changesIn(h.share);
+      const mayMove = changes.mayChange(vfsPath) && (!dir || changes.mayChange(dir.vfsPath));
+      if (!isHere && !mayMove)
+        throw new SmbStatusError(NTSTATUS.ACCESS_DENIED, "drop box: invalid rename target");
+      if (dir?.entry.type !== "folder")
+        throw new SmbStatusError(NTSTATUS.OBJECT_PATH_NOT_FOUND, "parent folder not found");
+      if (h.isDir && `${dir.vfsPath}/`.startsWith(`${vfsPath}/`))
+        throw new SmbStatusError(NTSTATUS.ACCESS_DENIED, "a folder cannot go into itself");
+      const newName = parsed.segments.at(-1) ?? "";
       if (!isValidGuestCreateName(newName)) {
         throw new SmbStatusError(NTSTATUS.ACCESS_DENIED, "invalid rename target name");
       }
-      const siblings = await this.#vfs.list(h.share.path);
-      const collision = siblings.find(
-        (c) => c.id !== h.vfsId && !!c.name && sameSmbName(c.name, newName),
-      );
-      if (collision) {
-        const path = collision.path ?? `${h.share.path}/${newName}`;
-        if (!replaceIfExists || !collision.id || !(await this.#isDropped(collision, path))) {
+      const siblings = await this.#vfs.list(dir.vfsPath);
+      const over =
+        siblings.find((c) => c.id !== h.vfsId && !!c.name && sameSmbName(c.name, newName)) ?? null;
+      const to = `${dir.vfsPath}/${over?.name ?? newName}`;
+      if (to === vfsPath) return;
+      if (over) {
+        const mayReplace =
+          replaceIfExists &&
+          !h.isDir &&
+          over.type !== "folder" &&
+          (await this.#mustBeTheirs(h.share, over, to).then(
+            () => true,
+            () => false,
+          ));
+        if (!mayReplace)
           throw new SmbStatusError(NTSTATUS.OBJECT_NAME_COLLISION, "target already exists");
-        }
-        await this.#vfs.removeById(collision.id);
-        this.#dropped.delete(collision.id);
+        if (this.#isOpen(over.id ?? ""))
+          throw new SmbStatusError(NTSTATUS.ACCESS_DENIED, "target is open");
       }
-      const renamed = await this.#vfs.renameById(h.vfsId, { name: newName });
-      h.vfsPath = renamed.path ?? `${h.share.path}/${newName}`;
+      // (What it holds has to be in the file: that one may become another.)
+      if (h.held.dirty && !h.held.isOlder) {
+        const refused = await this.#held.storeOpen(h);
+        if (refused) throw refused;
+      }
+      const now = await this.#move(h, vfsPath, to, over);
+      h.vfsPath = now.path ?? to;
+      if (now.id === h.vfsId) return;
+      // It was the end of a save: the old file has the new one's contents.
+      await h.session?.end().catch(() => {});
+      h.session = null;
+      h.vfsId = now.id ?? null;
+      if (now.id) this.#dropped.add(now.id);
     });
+  }
+
+  async #move(h: OpenHandle, from: string, to: string, over: FileEntry | null): Promise<FileEntry> {
+    // (Anew: its bytes may have been stored just now.)
+    const { entry } = await this.#validateHandle(h);
+    this.#renaming.add(h);
+    try {
+      return await this.#changesIn(h.share).move(from, to, entry, over);
+    } finally {
+      this.#renaming.delete(h);
+    }
   }
 
   /** Stat an open handle. */
   statHandle(handleId: number): Promise<SmbFileStat> {
-    return this.#run(`stat(${String(handleId)})`, async () => {
-      const h = this.#handles.get(handleId);
-      if (!h) throw new SmbStatusError(NTSTATUS.INVALID_HANDLE, "invalid handle");
+    return this.#runOn("stat", handleId, async (h) => {
       const { entry } = await this.#validateHandle(h);
       return this.#statOf(h.share, entry, h.buffer ? h.buffer.length : undefined);
     });
@@ -946,9 +1087,7 @@ export class ShareHost {
       readonly maxEntries?: number;
     } = {},
   ): Promise<readonly SmbFileStat[]> {
-    return this.#run(`queryDir(${String(handleId)})`, async () => {
-      const h = this.#handles.get(handleId);
-      if (!h) throw new SmbStatusError(NTSTATUS.INVALID_HANDLE, "invalid handle");
+    return this.#runOn("queryDir", handleId, async (h) => {
       if (!h.isDir) throw new SmbStatusError(NTSTATUS.NOT_A_DIRECTORY, "not a directory");
       const { entry: dirEntry, vfsPath } = await this.#validateHandle(h);
       if (h.dirEntries === null || opts.restart) {
@@ -989,12 +1128,13 @@ export class ShareHost {
   }
 
   /** Query filesystem free/total space for a share. */
-  fsSpace(shareName: string): Promise<{ readonly totalBytes: number; readonly freeBytes: number }> {
-    return this.#run(`fsSpace(${shareName})`, async () => {
-      const share = this.findShare(shareName);
-      if (!share || !this.#isShared(share.path)) {
-        throw new SmbStatusError(NTSTATUS.BAD_NETWORK_NAME, "unknown share");
-      }
+  async fsSpace(
+    shareName: string,
+  ): Promise<{ readonly totalBytes: number; readonly freeBytes: number }> {
+    const share = this.findShare(shareName);
+    if (!share || !this.#isShared(share.path))
+      throw new SmbStatusError(NTSTATUS.BAD_NETWORK_NAME, "unknown share");
+    return this.#run(share, `fsSpace(${shareName})`, async () => {
       const free = (await this.#vfs.freeBytes?.()) ?? MAX_FILE_BYTES * 8;
       const clampedFree = Math.max(0, Math.min(free, 16 * 1024 * 1024 * 1024));
       return { totalBytes: Math.max(clampedFree, 1024 * 1024 * 1024), freeBytes: clampedFree };
@@ -1003,45 +1143,73 @@ export class ShareHost {
 
   /** Store what was written to an open handle so far (FLUSH). */
   flush(handleId: number): Promise<void> {
-    return this.#run(`flush(${String(handleId)})`, async () => {
-      const h = this.#handles.get(handleId);
-      if (!h) throw new SmbStatusError(NTSTATUS.INVALID_HANDLE, "invalid handle");
+    return this.#runOn("flush", handleId, async (h) => {
       const refused = await this.#held.storeOpen(h);
       if (refused) throw refused;
     });
   }
 
-  /** Store what every guest has written so far; resolves when that is done. */
-  stored(): Promise<void> {
-    return this.#later(async () => {
-      for (const h of this.#handles.values()) if (h.held.dirty) await this.#held.storeOpen(h);
+  /** Store what every guest has written so far; resolves when that is done. A disk
+   *  that hangs is not waited for: the user is told what it has not taken. */
+  async stored(): Promise<void> {
+    const silent = await this.#queues.each(async (holds, turn) => {
+      for (const h of this.#handles.values()) {
+        if (!h.held.dirty || !holds(h.share.path)) continue;
+        await this.#held.storeOpen(h);
+        turn.going();
+      }
     });
+    this.#tellSilent(
+      [...this.#handles.values(), ...this.#ending].filter((h) => silent.includes(h.share.path)),
+    );
+  }
+
+  /** Tells the user what of these files is not stored, for their disk hangs. */
+  #tellSilent(open: readonly OpenHandle[]): void {
+    for (const h of open) {
+      if (!isUnsaved(h.held)) continue;
+      h.held.refused = new FolderSilent(h.share.path);
+      this.#held.notStored(h, h.held.refused);
+    }
   }
 
   /** Close a handle: store what it still holds, or delete the file if that was
    *  asked for. `abort`: it is the connection that ended, not the guest that
    *  closed the file. */
-  closeHandle(handleId: number, abort = false): Promise<SmbFileStat | null> {
-    return this.#run(`close(${String(handleId)})`, async () => {
-      const h = this.#handles.get(handleId);
-      if (!h) throw new SmbStatusError(NTSTATUS.INVALID_HANDLE, "invalid handle");
-      this.#handles.delete(handleId);
-      return await this.#finalizeHandle(h, abort);
-    });
+  async closeHandle(handleId: number, abort = false): Promise<SmbFileStat | null> {
+    const h = this.#handles.get(handleId);
+    let hasBegun = false;
+    try {
+      return await this.#runOn("close", handleId, (h) => {
+        hasBegun = true;
+        this.#handles.delete(handleId);
+        return this.#finalizeHandle(h, abort);
+      });
+    } catch (error) {
+      // The guest has let go of it: it is closed when the disk answers.
+      if (h && !hasBegun)
+        void this.#queues.later(h.share.path, async () => {
+          if (this.#handles.delete(handleId)) await this.#finalizeHandle(h, abort).catch(() => {});
+        });
+      throw error;
+    }
   }
 
+  /** Lets go of a handle that is not among the open ones any more. */
   async #finalizeHandle(h: OpenHandle, abort: boolean): Promise<SmbFileStat | null> {
+    this.#ending.add(h);
     try {
       if (!h.vfsId) return null;
       if (h.deleteOnClose) {
         h.held.dirty = h.held.writing = h.held.emptied = h.held.isBeside = false;
         await this.#held.end(h, false);
         await this.#removeBeside(h);
-        if (!this.#dropped.has(h.vfsId)) return null;
         try {
-          if (await this.#isUsers(h))
-            throw new SmbStatusError(NTSTATUS.ACCESS_DENIED, "the user has changed the file");
-          await this.#vfs.removeById(h.vfsId);
+          const { entry, vfsPath } = await this.#validateHandle(h, true);
+          await this.#mustBeTheirs(h.share, entry, vfsPath);
+          const changes = this.#changesIn(h.share);
+          if (h.isDir) await changes.removeFolder(vfsPath, entry);
+          else await changes.remove(vfsPath, entry);
           this.#dropped.delete(h.vfsId);
         } catch (error) {
           // Gone already, or taken out of the folder. After anything else it is
@@ -1061,6 +1229,7 @@ export class ShareHost {
       return entry ? this.#statOf(h.share, entry) : null;
     } finally {
       this.#bufferedBytes = Math.max(0, this.#bufferedBytes - (h.buffer?.length ?? 0));
+      this.#ending.delete(h);
       h.buffer = null;
       h.blob = null;
       h.dirEntries = null;
@@ -1117,42 +1286,45 @@ export class ShareHost {
    *  VFS has now. */
   async #commit(h: OpenHandle, id: string, name: string, path: string): Promise<FileEntry | null> {
     if (!h.buffer) return null;
-    const blob = new Blob([h.buffer.slice()], { type: mimeForName(name) });
-    const shortfall = await this.#vfs.quotaShortfall?.(blob.size);
+    const bytes = h.buffer.slice();
+    const shortfall = await this.#vfs.quotaShortfall?.(bytes.length);
     if (shortfall) throw new SmbStatusError(NTSTATUS.DISK_FULL, shortfall);
     // One session until the handle closes: a burst of writes is one version.
     if (id === h.vfsId) h.session ??= await this.#vfs.beginSession(path);
-    // (The file beside it gets no mark: it is the user's once the guest is done.)
+    // (The file beside it gets no mark: it is the user's once the guest is done. Nor
+    // does one of the user's that guests may change.)
     const before = id === h.vfsId ? await this.#vfs.statById(id) : null;
-    const has = id === h.vfsId ? await this.#machines.with(before, id, "data", h.buffer) : null;
+    const changes = this.#changesIn(h.share);
+    const isUsers =
+      before !== null && changes.mayChange(path) && !(await this.#isMachines(before, path));
+    if (
+      isUsers &&
+      dataSize(before) > 0 &&
+      !changes.isAsLeft(before) &&
+      !(await this.#keepOld(before, path, true))
+    )
+      throw new SmbStatusError(NTSTATUS.ACCESS_DENIED, `${path}: its old contents can't be kept`);
+    const has =
+      id === h.vfsId && !isUsers ? await this.#machines.with(before, id, "data", h.buffer) : null;
     const written = await this.#vfs.writeById(
       id,
       {
-        type: "file",
-        blob,
-        size: blob.size,
-        mime: mimeForName(name),
+        ...withBytes(before, bytes, mimeForName(name)),
         origName: name,
-        creator: SMB_MADE,
+        creator: isUsers ? (before.creator ?? SMB_MADE) : SMB_MADE,
         ...(h.pendingMtimeMs !== null ? { modifiedAt: h.pendingMtimeMs } : {}),
         ...ofMac(before),
         ...(has ? machineMark(id, has) : {}),
-      },
+      } as ShareWriteRecord,
       id === h.vfsId && h.session ? { session: h.session.id } : undefined,
     );
-    if (typeof written.size === "number" && written.size !== blob.size) {
+    if (typeof written.size === "number" && written.size !== bytes.length) {
       throw new SmbStatusError(NTSTATUS.DISK_FULL, "committed size mismatch");
     }
     if (has) this.#machines.stored(written, has);
-    this.#log?.(`commit ${path} ${String(blob.size)} bytes`);
+    else if (isUsers) changes.left(written);
+    this.#log?.(`commit ${path} ${String(bytes.length)} bytes`);
     return written;
-  }
-
-  /** Runs `work` after the calls that came before it. */
-  #later(work: () => Promise<void>): Promise<void> {
-    const run = this.#queue.then(work);
-    this.#queue = run.catch(() => {});
-    return run;
   }
 
   /** Store and release every handle a disconnected TCP/SMB session left open. */
@@ -1162,32 +1334,42 @@ export class ShareHost {
     );
   }
 
+  /** (What is on a disk that hangs is closed when the disk answers.) */
   async #closeCutOff(which: () => OpenHandle[]): Promise<void> {
-    await this.#later(async () => {
+    let isLate = false;
+    await this.#queues.each(async (holds, turn) => {
       for (const h of which()) {
+        if (!holds(h.share.path)) continue;
         this.#handles.delete(h.id);
         await this.#finalizeHandle(h, true).catch(() => {});
+        turn.going();
       }
-      this.#held.tellCutShort();
+      if (isLate) this.#held.tellCutShort();
     });
+    isLate = true;
+    this.#held.tellCutShort();
   }
 
   /**
    * Ordered stop: refuse new opens, wait for any in-flight commit, then store
-   * what the guests had written to the files they left open.
+   * what the guests had written to the files they left open. A disk that hangs
+   * holds up only its own files; the user is told which were not stored.
    */
   async close(): Promise<void> {
     this.#stopping = true;
     this.#held.stop();
-    await this.#later(async () => {
-      const open = [...this.#handles.values()];
-      this.#handles.clear();
-      for (const h of open) {
+    await this.#queues.end(async (holds, turn) => {
+      for (const h of this.#handles.values()) {
+        if (turn.isGivenUp) return;
+        if (!holds(h.share.path)) continue;
+        this.#handles.delete(h.id);
         await this.#finalizeHandle(h, true).catch(() => {});
+        turn.going();
       }
-      this.#held.tellCutShort();
-      this.#closed = true;
-      this.#bufferedBytes = 0;
     });
+    // (What is left is on disks that did not answer.)
+    this.#tellSilent([...this.#ending, ...this.#handles.values()]);
+    this.#handles.clear();
+    this.#held.tellCutShort();
   }
 }

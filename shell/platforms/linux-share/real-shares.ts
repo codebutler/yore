@@ -3,6 +3,10 @@
 //
 // A folder is looked at only, or changed too, as its owner says. Whatever a
 // symbolic link leads to was not given: a link is neither shown nor followed.
+//
+// Whatever reaches for a disk is a call of the folder it is for (folder-calls.ts):
+// a disk that does not answer keeps few of the process's threads, and the others
+// go on.
 import { constants, type Stats } from "node:fs";
 import {
   lstat,
@@ -19,6 +23,13 @@ import { dirname } from "node:path";
 import type { RenameNew } from "../../../sdk/platform/native/real-file-move.ts";
 import { areTwoEntries } from "../../../sdk/platform/native/two-entries.ts";
 import { volumeKind } from "../../../sdk/platform/native/volume-kind.ts";
+import {
+  AT_ONCE,
+  FolderCalls,
+  type CallKind,
+  type CallTurn,
+} from "../../../sdk/system/neighbors/internal/folder-calls.ts";
+import type { FolderTimes } from "../../../sdk/system/neighbors/internal/folder-queues.ts";
 import {
   matchSmbPattern,
   parseSmbRelativePath,
@@ -58,6 +69,8 @@ export interface RealSharesOptions {
   readonly hidden: boolean;
   /** Renames only where nothing has the name; null where the system cannot. */
   readonly renameNew: RenameNew | null;
+  /** How long a disk may not answer; tests say less. */
+  readonly times?: Partial<FolderTimes>;
 }
 
 const MOST_OPEN = 4096;
@@ -74,6 +87,11 @@ const DELETES = ACCESS_MASK.DELETE | GENERIC_ALL;
 const [READ, WRITE, DELETE] = [1, 2, 4];
 const EVERYTHING = READ | WRITE | DELETE;
 const { O_RDONLY, O_RDWR, O_CREAT, O_EXCL, O_DIRECTORY } = constants;
+
+const LOOKS: CallKind = {};
+const CHANGES: CallKind = { changes: true };
+/** It puts what was written on the disk. */
+const STORES: CallKind = { changes: true, isLong: true };
 
 interface Open {
   readonly session: string;
@@ -108,6 +126,8 @@ const STATUS: Readonly<Record<string, number>> = {
   EINVAL: NTSTATUS.INVALID_PARAMETER,
   EMFILE: NTSTATUS.TOO_MANY_OPENED_FILES,
   ENFILE: NTSTATUS.TOO_MANY_OPENED_FILES,
+  // (As the machines' server says it.)
+  ETIMEDOUT: NTSTATUS.CANCELLED,
 };
 
 /** Runs `work`; what the system refuses is told as Windows says it. */
@@ -129,6 +149,12 @@ const say = (name: string) => (name === "." || name === ".." ? name : toldName(n
 export function realShares(options: RealSharesOptions): SmbServerBackend {
   const opens = new Map<number, Open>();
   let last = 0;
+  const calls = new FolderCalls({
+    times: options.times,
+    onStuck: (folder, isStuck) => {
+      console.warn(`[yore-share] ${folder} ${isStuck ? "does not answer" : "answers again"}`);
+    },
+  });
 
   const shareOf = (name: string) =>
     options.shares().find((share) => sameSmbName(share.name, name)) ?? null;
@@ -149,6 +175,36 @@ export function realShares(options: RealSharesOptions): SmbServerBackend {
       throw refuse(NTSTATUS.MEDIA_WRITE_PROTECTED, "shared to look at only");
     return open;
   }
+
+  /** Does a call on what is open. It is asked for again when its turn comes: it
+   *  may be closed by then, or not shared any more. */
+  const onOpen = <T>(
+    id: number,
+    kind: CallKind,
+    work: (open: Open, turn: CallTurn) => Promise<T>,
+  ): Promise<T> =>
+    told(async () =>
+      calls.run(opened(id).share.path, kind, async (turn) => work(opened(id), turn)),
+    );
+  /** Does a call on the shared folder `name`. */
+  const onShare = <T>(
+    name: string,
+    kind: CallKind,
+    work: (share: RealShare, turn: CallTurn) => Promise<T>,
+  ): Promise<T> =>
+    told(async () => {
+      const given = () => {
+        const share = shareOf(name);
+        if (!share) throw refuse(NTSTATUS.BAD_NETWORK_NAME, "no such folder is shared");
+        return share;
+      };
+      const { path } = given();
+      return calls.run(path, kind, async (turn) => {
+        const share = given();
+        if (share.path !== path) throw refuse(NTSTATUS.BAD_NETWORK_NAME, "it is another by now");
+        return work(share, turn);
+      });
+    });
 
   /** Where a path said by somebody else leads; `info` is null when nothing is
    *  there, but the folder it would be in. */
@@ -198,8 +254,12 @@ export function realShares(options: RealSharesOptions): SmbServerBackend {
   const leadsOut = () => refuse(NTSTATUS.ACCESS_DENIED, "it leads out of the folder");
   const at = <T>(share: RealShare, path: string, work: (path: string) => Promise<T>): Promise<T> =>
     within(share.path, path, leadsOut, work);
-  const reach = (share: RealShare, path: string, flags: number): Promise<FileHandle> =>
-    openWithin(share.path, path, flags, leadsOut);
+  const reach = (
+    share: RealShare,
+    path: string,
+    flags: number,
+    before?: () => void,
+  ): Promise<FileHandle> => openWithin(share.path, path, flags, leadsOut, before);
   const infoOf = (path: string): Promise<Stats> => lstat(path);
 
   /** What is in an open folder, if it is still the one that was opened. */
@@ -251,7 +311,15 @@ export function realShares(options: RealSharesOptions): SmbServerBackend {
       open.file ? await open.file.stat() : await at(open.share, open.path, infoOf),
     );
 
-  async function close(open: Open): Promise<SmbFileStat | null> {
+  /** Lets go of what is not among the open ones any more, however late the disk
+   *  answers. (A disk may store what was written only now.) */
+  const close = (open: Open): Promise<SmbFileStat | null> => {
+    const changes = open.removed || (open.does & WRITE) !== 0;
+    return calls.run(open.share.path, { changes, stays: true, isLong: changes }, () =>
+      closeNow(open),
+    );
+  };
+  async function closeNow(open: Open): Promise<SmbFileStat | null> {
     try {
       if (!open.removed) return await statOf(open).catch(() => null);
       if (!mayChange(open.share))
@@ -310,102 +378,116 @@ export function realShares(options: RealSharesOptions): SmbServerBackend {
       createOptions,
       shareAccess: lets = EVERYTHING,
     }) =>
-      told(async (): Promise<OpenHandleResult> => {
-        const share = shareOf(shareName);
-        if (!share) throw refuse(NTSTATUS.BAD_NETWORK_NAME, "no such folder is shared");
-        const { path, info, isRoot } = await find(share, relativePath);
-        const asFolder = (createOptions & CREATE_OPT.DIRECTORY_FILE) !== 0;
-        const asFile = (createOptions & CREATE_OPT.NON_DIRECTORY_FILE) !== 0;
-        const removes = (createOptions & CREATE_OPT.DELETE_ON_CLOSE) !== 0;
-        const empties =
-          how === CREATE_DISP.OVERWRITE ||
-          how === CREATE_DISP.OVERWRITE_IF ||
-          how === CREATE_DISP.SUPERSEDE;
-        const most = (wanted & MAXIMUM_ALLOWED) !== 0;
-        let does =
-          (wanted & READS || most ? READ : 0) |
-          (wanted & WRITES || empties || (most && share.change) ? WRITE : 0) |
-          (wanted & DELETES || removes || (most && share.change) ? DELETE : 0);
-        const isNew = !info;
-        if (isNew && (how === CREATE_DISP.OPEN || how === CREATE_DISP.OVERWRITE))
-          throw refuse(NTSTATUS.OBJECT_NAME_NOT_FOUND, "nothing is there");
-        if ((isNew || does & (WRITE | DELETE)) && !share.change)
-          throw refuse(NTSTATUS.ACCESS_DENIED, "shared to look at only");
-        if (!isNew && how === CREATE_DISP.CREATE)
-          throw refuse(NTSTATUS.OBJECT_NAME_COLLISION, "it is there already");
-        if (isRoot && removes) throw refuse(NTSTATUS.ACCESS_DENIED, "the shared folder itself");
+      onShare(
+        shareName,
+        how === CREATE_DISP.OPEN ? LOOKS : CHANGES,
+        async (share, turn): Promise<OpenHandleResult> => {
+          const { path, info, isRoot } = await find(share, relativePath);
+          const asFolder = (createOptions & CREATE_OPT.DIRECTORY_FILE) !== 0;
+          const asFile = (createOptions & CREATE_OPT.NON_DIRECTORY_FILE) !== 0;
+          const removes = (createOptions & CREATE_OPT.DELETE_ON_CLOSE) !== 0;
+          const empties =
+            how === CREATE_DISP.OVERWRITE ||
+            how === CREATE_DISP.OVERWRITE_IF ||
+            how === CREATE_DISP.SUPERSEDE;
+          const most = (wanted & MAXIMUM_ALLOWED) !== 0;
+          let does =
+            (wanted & READS || most ? READ : 0) |
+            (wanted & WRITES || empties || (most && share.change) ? WRITE : 0) |
+            (wanted & DELETES || removes || (most && share.change) ? DELETE : 0);
+          const isNew = !info;
+          if (isNew && (how === CREATE_DISP.OPEN || how === CREATE_DISP.OVERWRITE))
+            throw refuse(NTSTATUS.OBJECT_NAME_NOT_FOUND, "nothing is there");
+          if ((isNew || does & (WRITE | DELETE)) && !share.change)
+            throw refuse(NTSTATUS.ACCESS_DENIED, "shared to look at only");
+          if (!isNew && how === CREATE_DISP.CREATE)
+            throw refuse(NTSTATUS.OBJECT_NAME_COLLISION, "it is there already");
+          if (isRoot && removes) throw refuse(NTSTATUS.ACCESS_DENIED, "the shared folder itself");
 
-        const isFolder = info ? info.isDirectory() : asFolder;
-        if (isFolder && asFile) throw refuse(NTSTATUS.FILE_IS_A_DIRECTORY, "it is a folder");
-        if (!isFolder && asFolder) throw refuse(NTSTATUS.NOT_A_DIRECTORY, "it is no folder");
-        if (isFolder) {
-          if (isNew) await at(share, path, (by) => mkdir(by));
-          else if (empties) throw refuse(NTSTATUS.OBJECT_NAME_COLLISION, "it is a folder");
-          const now = info ?? (await at(share, path, infoOf));
-          const handleId = register(keyOf(now), {
-            session,
-            share,
-            path,
-            isFolder,
-            does,
-            lets,
-            file: null,
-          });
-          if (removes) (opens.get(handleId) as Open).removed = true;
-          return {
-            handleId,
-            createAction: isNew ? CREATE_ACTION.CREATED : CREATE_ACTION.OPENED,
-            stat: describe(share, nameOf(path), now),
-          };
-        }
+          const isFolder = info ? info.isDirectory() : asFolder;
+          if (isFolder && asFile) throw refuse(NTSTATUS.FILE_IS_A_DIRECTORY, "it is a folder");
+          if (!isFolder && asFolder) throw refuse(NTSTATUS.NOT_A_DIRECTORY, "it is no folder");
+          turn.next();
+          if (isFolder) {
+            if (isNew)
+              await at(share, path, (by) => {
+                turn.next();
+                return mkdir(by);
+              });
+            else if (empties) throw refuse(NTSTATUS.OBJECT_NAME_COLLISION, "it is a folder");
+            const now = info ?? (await at(share, path, infoOf));
+            turn.next();
+            const handleId = register(keyOf(now), {
+              session,
+              share,
+              path,
+              isFolder,
+              does,
+              lets,
+              file: null,
+            });
+            if (removes) (opens.get(handleId) as Open).removed = true;
+            return {
+              handleId,
+              createAction: isNew ? CREATE_ACTION.CREATED : CREATE_ACTION.OPENED,
+              stat: describe(share, nameOf(path), now),
+            };
+          }
 
-        let file: FileHandle | null = null;
-        if (isNew) file = await reach(share, path, O_RDWR | O_CREAT | O_EXCL);
-        else if (does & WRITE)
-          file = await reach(share, path, O_RDWR).catch((error: unknown) => {
-            if (!most || wanted & WRITES || empties || code(error) !== "EACCES") throw error;
-            does &= ~WRITE;
-            return reach(share, path, O_RDONLY);
-          });
-        else if (does & READ) file = await reach(share, path, O_RDONLY);
-        try {
-          const found = file ? await file.stat() : (info as Stats);
-          if (info && keyOf(found) !== keyOf(info))
-            throw refuse(NTSTATUS.SHARING_VIOLATION, "it was replaced meanwhile");
-          const handleId = register(keyOf(found), {
-            session,
-            share,
-            path,
-            isFolder,
-            does,
-            lets,
-            file,
-          });
-          const open = opens.get(handleId) as Open;
-          if (removes) open.removed = true;
-          if (!isNew && empties) await file?.truncate(0);
-          return {
-            handleId,
-            createAction: isNew
-              ? CREATE_ACTION.CREATED
-              : !empties
-                ? CREATE_ACTION.OPENED
-                : how === CREATE_DISP.SUPERSEDE
-                  ? CREATE_ACTION.SUPERSEDED
-                  : CREATE_ACTION.OVERWRITTEN,
-            stat: await statOf(open),
-          };
-        } catch (error) {
-          const failed = Array.from(opens).find(([, open]) => file && open.file === file);
-          if (failed) opens.delete(failed[0]);
-          await file?.close();
-          throw error;
-        }
-      }),
+          let file: FileHandle | null = null;
+          if (isNew)
+            file = await reach(share, path, O_RDWR | O_CREAT | O_EXCL, () => {
+              turn.next();
+            });
+          else if (does & WRITE)
+            file = await reach(share, path, O_RDWR).catch((error: unknown) => {
+              if (!most || wanted & WRITES || empties || code(error) !== "EACCES") throw error;
+              does &= ~WRITE;
+              return reach(share, path, O_RDONLY);
+            });
+          else if (does & READ) file = await reach(share, path, O_RDONLY);
+          try {
+            const found = file ? await file.stat() : (info as Stats);
+            turn.next();
+            if (info && keyOf(found) !== keyOf(info))
+              throw refuse(NTSTATUS.SHARING_VIOLATION, "it was replaced meanwhile");
+            const handleId = register(keyOf(found), {
+              session,
+              share,
+              path,
+              isFolder,
+              does,
+              lets,
+              file,
+            });
+            const open = opens.get(handleId) as Open;
+            if (removes) open.removed = true;
+            if (!isNew && empties) await file?.truncate(0);
+            const stat = await statOf(open);
+            // Nobody would close it.
+            turn.next();
+            return {
+              handleId,
+              createAction: isNew
+                ? CREATE_ACTION.CREATED
+                : !empties
+                  ? CREATE_ACTION.OPENED
+                  : how === CREATE_DISP.SUPERSEDE
+                    ? CREATE_ACTION.SUPERSEDED
+                    : CREATE_ACTION.OVERWRITTEN,
+              stat,
+            };
+          } catch (error) {
+            const failed = Array.from(opens).find(([, open]) => file && open.file === file);
+            if (failed) opens.delete(failed[0]);
+            await file?.close();
+            throw error;
+          }
+        },
+      ),
 
     read: (id, offset, length) =>
-      told(async () => {
-        const open = opened(id);
+      onOpen(id, LOOKS, async (open) => {
         if (open.isFolder) throw refuse(NTSTATUS.FILE_IS_A_DIRECTORY, "it is a folder");
         if (!open.file || !(open.does & READ))
           throw refuse(NTSTATUS.ACCESS_DENIED, "not opened to read");
@@ -417,7 +499,7 @@ export function realShares(options: RealSharesOptions): SmbServerBackend {
         return bytes.subarray(0, bytesRead);
       }),
     write: (id, offset, bytes) =>
-      told(async () => {
+      onOpen(id, CHANGES, async (_, turn) => {
         const open = changing(id);
         if (!open.file || !(open.does & WRITE))
           throw refuse(NTSTATUS.ACCESS_DENIED, "not opened to write");
@@ -425,28 +507,32 @@ export function realShares(options: RealSharesOptions): SmbServerBackend {
           throw refuse(NTSTATUS.INVALID_PARAMETER, "no such place");
         free(open, offset, bytes.length, true);
         for (let at = 0; at < bytes.length; ) {
+          turn.next();
           const { bytesWritten } = await open.file.write(bytes, at, bytes.length - at, offset + at);
           at += bytesWritten;
         }
         return bytes.length;
       }),
     setEndOfFile: (id, size) =>
-      told(async () => {
+      onOpen(id, CHANGES, async () => {
         const open = changing(id);
         if (!open.file || !(open.does & WRITE))
           throw refuse(NTSTATUS.ACCESS_DENIED, "not opened to write");
         await open.file.truncate(size);
       }),
     setMtime: (id, time) =>
-      told(async () => {
+      onOpen(id, CHANGES, async (_, turn) => {
         const open = changing(id);
         const when = time / 1000;
         if (open.file) await open.file.utimes(when, when);
-        else await at(open.share, open.path, (path) => lutimes(path, when, when));
+        else
+          await at(open.share, open.path, (path) => {
+            turn.next();
+            return lutimes(path, when, when);
+          });
       }),
     flush: (id) =>
-      told(async () => {
-        const open = opened(id);
+      onOpen(id, STORES, async (open) => {
         if (open.does & WRITE) await open.file?.sync();
       }),
 
@@ -479,17 +565,18 @@ export function realShares(options: RealSharesOptions): SmbServerBackend {
       }),
 
     setDeleteOnClose: (id, removed) =>
-      told(async () => {
+      onOpen(id, CHANGES, async (_, turn) => {
         const open = changing(id);
         if (!(open.does & DELETE)) throw refuse(NTSTATUS.ACCESS_DENIED, "not opened to delete");
         if (open.path === open.share.path)
           throw refuse(NTSTATUS.ACCESS_DENIED, "the shared folder itself");
         if (removed && open.isFolder && (await inside(open, (path) => readdir(path))).length)
           throw refuse(NTSTATUS.DIRECTORY_NOT_EMPTY, "something is in it");
+        turn.next();
         open.removed = removed;
       }),
     rename: (id, to, replaces) =>
-      told(async () => {
+      onOpen(id, CHANGES, async (_, turn) => {
         const open = changing(id);
         if (!(open.does & DELETE)) throw refuse(NTSTATUS.ACCESS_DENIED, "not opened to rename");
         const from = open.path;
@@ -522,6 +609,7 @@ export function realShares(options: RealSharesOptions): SmbServerBackend {
           if (keyOf(await lstat(old)) !== open.key)
             throw refuse(NTSTATUS.SHARING_VIOLATION, "it was replaced meanwhile");
           await at(open.share, path, async (by) => {
+            turn.next();
             if (target.info && !isItself) {
               await rename(old, by);
               return;
@@ -540,40 +628,52 @@ export function realShares(options: RealSharesOptions): SmbServerBackend {
         }
       }),
 
-    statHandle: (id) => told(() => statOf(opened(id))),
+    statHandle: (id) => onOpen(id, LOOKS, statOf),
     queryDirectory: (id, pattern, { restart = false, single = false, maxEntries } = {}) =>
-      told(async () => {
-        const open = opened(id);
+      onOpen(id, LOOKS, async (open, turn) => {
         if (!open.isFolder) throw refuse(NTSTATUS.NOT_A_DIRECTORY, "it is no folder");
-        if (!open.left || restart) {
+        let left = restart ? null : open.left;
+        if (!left) {
           const names = (await inside(open, (path) => readdir(path))).filter(isShown);
-          open.left = [".", "..", ...names].filter((name) => matchSmbPattern(say(name), pattern));
+          left = [".", "..", ...names].filter((name) => matchSmbPattern(say(name), pattern));
         }
+        const atOnce = 1 + turn.more(AT_ONCE - 1);
         const entries: SmbFileStat[] = [];
         const most = single ? 1 : Math.min(maxEntries ?? ENTRIES, ENTRIES);
-        while (open.left.length && !entries.length) {
-          const names = open.left.splice(0, most);
-          const infos = await inside(open, (path, own) =>
-            Promise.all(
-              names.map(async (name) =>
-                name === "." || name === ".."
-                  ? own
-                  : await lstat(`${path}/${name}`).catch(() => null),
-              ),
-            ),
-          );
+        while (left.length && !entries.length) {
+          const names = left.slice(0, most);
+          left = left.slice(most);
+          const infos = await inside(open, async (path, own) => {
+            const found: (Stats | null)[] = [];
+            while (found.length < names.length) {
+              turn.next();
+              found.push(
+                ...(await Promise.all(
+                  names
+                    .slice(found.length, found.length + atOnce)
+                    .map(async (name) =>
+                      name === "." || name === ".."
+                        ? own
+                        : await lstat(`${path}/${name}`).catch(() => null),
+                    ),
+                )),
+              );
+            }
+            return found;
+          });
           infos.forEach((info, i) => {
             // (The folder above the shared one is nobody's business.)
             if (info && (info.isDirectory() || info.isFile()))
               entries.push(describe(open.share, names[i] ?? "", info));
           });
         }
+        // (What nobody was told is told the next time.)
+        turn.next();
+        open.left = left;
         return entries;
       }),
     fsSpace: (_server, name) =>
-      told(async () => {
-        const share = shareOf(name);
-        if (!share) throw refuse(NTSTATUS.BAD_NETWORK_NAME, "no such folder is shared");
+      onShare(name, LOOKS, async (share) => {
         const { bsize, blocks, bavail } = await statfs(share.path);
         return { totalBytes: blocks * bsize, freeBytes: bavail * bsize };
       }),
@@ -586,11 +686,10 @@ export function realShares(options: RealSharesOptions): SmbServerBackend {
         return close(open);
       }),
     async closeSession(session) {
-      for (const [id, open] of opens) {
-        if (open.session !== session) continue;
-        opens.delete(id);
-        await close(open).catch(() => {});
-      }
+      // All at once: one on a disk that does not answer keeps no other open.
+      const its = Array.from(opens).filter(([, open]) => open.session === session);
+      for (const [id] of its) opens.delete(id);
+      await Promise.all(its.map(([, open]) => close(open).catch(() => null)));
     },
   };
 }

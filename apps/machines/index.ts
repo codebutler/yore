@@ -1349,9 +1349,13 @@ export function createMachines(context: AppFactoryContext) {
             }),
           );
         }
+        // (Those whose windows are closed already.)
+        saves.push(...finalizing.values());
         running.clear();
         using.clear();
-        return Promise.all(saves).then(() => {});
+        return Promise.all(saves)
+          .then(() => {})
+          .finally(() => machineHost()?.quitting?.());
       },
     },
   );

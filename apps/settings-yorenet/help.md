@@ -152,15 +152,19 @@ shared folder), and stops when either goes away.
 
 A Mac connects as a **Guest**. It can open and copy everything in the shared
 folders, and it can drop new files directly into a shared folder, the same as
-YoreNet neighbors. It can save again to a file that a Mac or a Windows guest
-made, but it cannot rename or delete what is already there, change your own
-files, or make folders. Files keep their Mac type, creator and resource fork, so a
+YoreNet neighbors. It can change, rename and delete a file that a Mac or a
+Windows guest made, but not your own files, and it cannot make folders. Files keep their Mac type, creator and resource fork, so a
 file copied in from a Mac and back again is unchanged.
 
 - **What a Mac may do:** read everything in a shared folder (and its
   subfolders), and add new files at the top of a shared folder, up to 64 MB
-  per file. A file it is still copying in
-  stays its own to finish, rename or delete until the server stops.
+  per file.
+- **Others may change it:** with this box ticked beside a folder in the list,
+  Macs and Windows guests may also change, move and delete your own files in it,
+  and make folders. A shared folder inside it goes by its own box. YoreNet
+  neighbors still only add files. What a Mac or a guest deletes is in the
+  Trash, and what it saves over is in the file's Version History. A file too
+  large for that can't be saved over.
 - **Saving again:** a Mac may save to a file that a Mac or a Windows guest made,
   also after a restart. The version before is in the file's Version History.
   Once you change such a file yourself, or restore a version of it, it is yours
@@ -215,7 +219,7 @@ The same shared folders are also offered over **SMB** (SMB 2.0.2–3.1.1 on TCP
 Browser announcements on UDP 138) so Windows (95/98/ME/NT4/2000/XP/10/11),
 Linux (`mount -t cifs`), and macOS virtual machines in Machines can browse this
 computer by name (`\\<computer-name>`) or IP (`\\10.0.2.1`) and connect as
-**Guest** with the same drop-box rule.
+**Guest** with the same rules as a Mac: also for **Others may change it**.
 
 - **YoreNet neighbors in Network Neighborhood:** while YoreNet is online, peers
   sharing folders also appear as read-only SMB servers (`\\<peer>\<share>`) on

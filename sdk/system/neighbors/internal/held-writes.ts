@@ -88,6 +88,11 @@ export class HeldFile {
   ) {}
 }
 
+/** Whether what is held for a file is lost if nothing more is stored, and the
+ *  user has not heard of it. */
+export const isUnsaved = ({ dirty, isBeside, refused }: HeldFile): boolean =>
+  (dirty || isBeside) && !refused;
+
 /** An error with a code that the servers know from the filesystem's. */
 const refusal = (code: "EACCES" | "ENOSPC", text: string): Error =>
   Object.assign(new Error(`${code}: ${text}`), { code });
@@ -434,7 +439,7 @@ export class HeldWrites<Open extends { readonly held: HeldFile }> {
 const reason = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 const MOST_LETTERS = 40;
-const quoted = (name: string) =>
+export const quoted = (name: string): string =>
   `“${name.length > MOST_LETTERS ? `${name.slice(0, MOST_LETTERS)}…` : name}”`;
 
 /** The free name for the file beside `name`: "Letter (incomplete).txt". */

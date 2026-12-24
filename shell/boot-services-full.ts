@@ -296,6 +296,10 @@ function createWorkerDesktopServices(): DesktopBootService {
             const { setSharingEnabled } = await import("../sdk/system/neighbors/identity.ts");
             return setSharingEnabled(enabled as boolean);
           },
+          "neighbors.setMachinesMayChange": async (path, on) => {
+            const { setMachinesMayChange } = await import("../sdk/system/neighbors/identity.ts");
+            return setMachinesMayChange(path as string, on as boolean);
+          },
           "neighbors.mountVolume": async (path, opts) => {
             const { mountVolume } = await import("../sdk/system/neighbors.ts");
             return mountVolume(

@@ -10,12 +10,11 @@
 // - once the user has changed the file: from then on it is the user's. Restoring
 //   a version is such a change, and takes the mark off (user-fs-core.ts).
 //
-// It says who may change the contents, no more: what was there before this run
-// of a server can't be deleted, renamed or moved from a machine.
+// It says what a machine may do in a folder where it may only add files
+// (machine-changes.ts has the others): save to such a file, rename and delete it.
 //
 // A server also remembers what it stored itself (`MachineFiles`): not every
-// filesystem keeps the mark. The rule is the same for a file made in this run,
-// and one that the user has changed can't be deleted or renamed either.
+// filesystem keeps the mark. The rule is the same for a file made in this run.
 import type { FileEntry } from "../../files.ts";
 import { DEFAULT_BYTE_BUDGET, MADE_BY_MACHINE } from "../../files/internal/versions-policy.ts";
 import { sha256Hex } from "../../packages/internal/verify.ts";
@@ -62,6 +61,11 @@ export class MachineFiles {
   /** A machine has made this file, which is empty; or it has these contents now. */
   stored(entry: FileEntry, has: MachineContents = NOTHING): void {
     if (entry.id) this.#last.set(entry.id, { has, size: entry.size, modifiedAt: entry.modifiedAt });
+  }
+
+  /** What a machine had in the file when it was last stored in this run. */
+  lastOf(id: string): MachineContents | undefined {
+    return this.#last.get(id)?.has;
   }
 
   /** What a file has once `bytes` are its contents, or its resource fork;

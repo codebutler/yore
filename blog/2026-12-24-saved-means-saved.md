@@ -124,6 +124,36 @@ last bytes were dropped at the close. They go into a file beside it now, and the
 close fails. And a restored version used to bring the machine's mark back with
 it, so the Mac could write over what the user had just restored.
 
+## One disk that says nothing
+
+All shared folders stood in one queue. That kept two saves from getting in each
+other's way, and it meant that a network disk whose server had gone held up the
+saves to every other disk. Behind a limit of 20 seconds, but one call after the
+other.
+
+A queue for each folder was the easy part. The hard part is the call that was
+given up. A write that hangs in the kernel can't be called back: the machine hears
+that its save failed, saves again, and minutes later the disk wakes up and takes
+both, in whatever order. So a folder goes on only when the old call has really
+ended. Until then its machines get errors, which is unpleasant and true.
+
+The limit had a fault of its own, and review found it: at the end of the server a
+large file on a slow stick got the same 20 seconds as a dead disk, and everything
+behind it was dropped. Storing has a minute now, counted anew after each file. And
+whoever was waiting for a close on the dead disk when the server stopped is told
+that the file was not saved.
+
+The server for other computers keeps nothing in memory, so it needed no queue. It
+had another shortage: each hanging call keeps one of 64 threads, and one folder
+could have all of them. Now a folder has eight.
+
+A minute for a slow disk is right for the file and wrong for whoever has just quit
+Machines: the windows are gone, the program is still there, and nothing says why.
+So after five seconds a small window names the file, with one button: Quit Without
+Saving. The app closed itself with its last window, before anybody could have been
+told anything, so it now stays from the first old Mac until the last file is
+stored. Escape doesn't press that button, because it would lose the file.
+
 ## What stays open
 
 - A long copy is stored whole every ten seconds, up to 64 MB each time.

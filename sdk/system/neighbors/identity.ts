@@ -52,6 +52,9 @@ export const sharingEnabledProp = busProperty(TOPIC_SHARING_ENABLED, true);
 /** The folders that are to be shared and are not: their disk has not said yet
  *  whether they may be (a server that is gone, say). */
 export const silentPathsProp = busProperty<string[]>("yore.netfs.silent-paths", []);
+/** Those of the shared folders in which the machines on the Yore LAN may change
+ *  and delete what is there. In the others they only add files. */
+export const changeablePathsProp = busProperty<string[]>("yore.netfs.changeable-paths", []);
 /** The folders that were shared and are not any more because they are hidden
  *  ones, until the user is told (`tellOfStoppedShares`). */
 const stoppedPathsProp = busProperty<string[]>("yore.netfs.stopped-paths", []);
@@ -64,6 +67,8 @@ export interface NetFsIdentity {
   hostname: string;
   sharedPaths: string[];
   sharingEnabled: boolean;
+  /** Of `sharedPaths`, those in which machines may change files. None: absent. */
+  changeablePaths?: string[];
   /** Hidden folders that were on the list, which the user is still to be told. */
   stopped?: string[];
   createdTs?: number;
@@ -103,6 +108,7 @@ function syncIdentityLifetime(): void {
   cached = null;
   sharedPathsProp.set([DEFAULT_SHARED]);
   silentPathsProp.set([]);
+  changeablePathsProp.set([]);
   stoppedPathsProp.set([]);
   sharingEnabledProp.set(!hasRealFiles());
   hostnameProp.set("");
@@ -125,6 +131,11 @@ function adopt(rec: NetFsIdentity, stored: NetFsIdentity): void {
     if (now.join("\0") !== listed.get().join("\0")) listed.set([...now]);
   };
   const paths = stored.sharedPaths.filter((path) => given.get(path));
+  // (Before the folders: one that is new is never taken for changeable first.)
+  say(
+    changeablePathsProp,
+    paths.filter((path) => stored.changeablePaths?.includes(path)),
+  );
   say(sharedPathsProp, paths);
   say(
     silentPathsProp,
@@ -354,6 +365,26 @@ export async function removeSharedPath(path: string): Promise<void> {
   const rec = cached ?? (await getIdentity());
   await change(rec, (now) => {
     now.sharedPaths = now.sharedPaths.filter((each) => each !== path);
+    setChangeable(now, path, false);
+  });
+}
+
+function setChangeable(now: NetFsIdentity, path: string, on: boolean): void {
+  const others = (now.changeablePaths ?? []).filter((each) => each !== path);
+  if (on) now.changeablePaths = [...others, path];
+  else if (others.length) now.changeablePaths = others;
+  else delete now.changeablePaths;
+}
+
+/** Says whether the machines on the Yore LAN may change and delete what is in the
+ *  shared folder `path`. Only Settings asks this: no program lets others in. */
+export async function setMachinesMayChange(path: string, on: boolean): Promise<void> {
+  const remote = neighborsWorkerTransport();
+  if (remote) return remote.setMachinesMayChange(path, on);
+  syncIdentityLifetime();
+  const rec = cached ?? (await getIdentity());
+  await change(rec, (now) => {
+    setChangeable(now, path, on && now.sharedPaths.includes(path));
   });
 }
 
@@ -406,6 +437,9 @@ const notRefused = (paths: readonly unknown[]): string[] =>
  *  the user has to hear of: others were let in there. */
 function dropRefused(rec: NetFsIdentity, paths: readonly string[]): void {
   rec.sharedPaths = notRefused(paths);
+  // Shared again later, machines may change nothing in it until the user says so.
+  for (const path of rec.changeablePaths ?? [])
+    if (!rec.sharedPaths.includes(path)) setChangeable(rec, path, false);
   const hidden = paths.filter(
     (path) => typeof path === "string" && (isHiddenIn(path, { folder }) || leadToHidden.has(path)),
   );

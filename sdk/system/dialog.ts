@@ -462,6 +462,9 @@ export interface ProgressDialogOptions {
   opensInactive?: boolean;
   /** The cancel button's label (default "Cancel"). */
   cancelLabel?: string;
+  /** For a cancel that loses something: only its button does it. Escape does
+   *  not, and the window has no close box. */
+  onlyButton?: boolean;
   /** The owner's lifetime: when it aborts the window closes without calling
    *  onCancel (the work it tracked went with its owner). */
   signal?: AbortSignal;
@@ -512,7 +515,15 @@ export interface PromptOptions {
  * @wren-callback onCancel once
  */
 export function progressDialog(
-  { title, message = "", oneLine, opensInactive, cancelLabel, signal }: ProgressDialogOptions = {},
+  {
+    title,
+    message = "",
+    oneLine,
+    opensInactive,
+    cancelLabel,
+    onlyButton = false,
+    signal,
+  }: ProgressDialogOptions = {},
   onCancel?: () => void,
 ): ProgressDialog {
   let settled = false;
@@ -567,7 +578,9 @@ export function progressDialog(
       if (mobile) {
         btnsBox.padT(12).padX(16).padBSafeArea(12).gap(10);
       }
-      const cancelBtn = new Button(cancelLabel || "Cancel").cancelButton(true).dialog({ mobile });
+      const cancelBtn = new Button(cancelLabel || "Cancel")
+        .cancelButton(!onlyButton)
+        .dialog({ mobile });
       cancelBtn.onClick(() => {
         doCancel();
       });
@@ -584,6 +597,7 @@ export function progressDialog(
           noResize: true,
           noTaskButton: true,
           ...(opensInactive ? { opensInactive } : {}),
+          ...(onlyButton ? { noClose: true } : {}),
           mobile,
         },
       })
@@ -591,7 +605,7 @@ export function progressDialog(
         .child(bodyBox)
         .child(btnsBox)
         .onCloseRequest(() => {
-          doCancel();
+          if (!onlyButton) doCancel();
         });
       win = w;
       return w.show(null, signal, undefined, undefined, desktopEnvironment());

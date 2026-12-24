@@ -944,3 +944,118 @@ describe("a document that stays open on the Mac", () => {
     expect(await t.stored()).toBe("newer");
   });
 });
+
+describe("a disk that hangs", () => {
+  /** Two shared folders; `hang` stops all writing into the first one's disk. */
+  async function two(callTimeoutMs = 60) {
+    const vfs = memoryVfs({ "/Home/Usb/old.txt": "u", "/Home/Public/old.txt": "p" });
+    const write = vfs.writeById.bind(vfs);
+    let disk: Promise<void> | null = null;
+    let answer = () => {};
+    vfs.writeById = async (id, record, options) => {
+      if ((await vfs.pathFor(id))?.startsWith("/Home/Usb/")) await disk;
+      return write(id, record, options);
+    };
+    const notices: string[] = [];
+    const server = () =>
+      new VolumeHost({
+        vfs,
+        volumes: volumeSpecs(["/Usb", "/Public"], () => true, "/Home"),
+        callTimeoutMs,
+        warn: () => {},
+        tell: ({ title, text }) => notices.push(`${title}: ${text}`),
+        storeTimes: { quietMs: 10_000, latestMs: 10_000, retryMs: 10_000 },
+      });
+    const host = server();
+    let id = 1;
+    const call = async (op: number, fill: (w: RecordWriter) => RecordWriter) =>
+      decodeRecord(
+        await host.handle({ id: id++, op, status: 0, payload: fill(new RecordWriter()).done() }),
+      );
+    /** Makes a file on a volume and writes to it; answers its fork. */
+    const letter = async (volume: number) => {
+      await call(OP.volumeCreateFile, (w) => w.u16(volume).u32(2).str("Letter"));
+      const opened = await call(OP.forkOpen, (w) =>
+        w.u16(volume).u32(2).str("Letter").u8(0).u16(3),
+      );
+      const fork = new RecordReader(opened.payload).u32();
+      await call(OP.forkWrite, (w) => w.u32(fork).u64(0).bytes(new TextEncoder().encode("Dear")));
+      return fork;
+    };
+    const forks = [await letter(1), await letter(2)] as const;
+    const has = async (path: string) => new TextDecoder().decode(await vfs.bytes(path));
+    return {
+      host,
+      server,
+      notices,
+      forks,
+      has,
+      close: async (fork: number) => (await call(OP.forkClose, (w) => w.u32(fork))).status,
+      hang: () => {
+        ({ promise: disk, resolve: answer } = Promise.withResolvers<void>());
+      },
+      answer: () => {
+        answer();
+      },
+    };
+  }
+
+  test("a save on it fails in time, and one on another disk is stored", async () => {
+    const t = await two();
+    t.hang();
+    const [usb, home] = t.forks;
+    const closing = t.close(usb);
+    expect(await t.close(home)).toBe(0);
+    expect(await t.has("/Home/Public/Letter")).toBe("Dear");
+    expect(await closing).toBe(AFP.miscErr);
+    t.answer();
+    await t.host.stored();
+    expect(await t.has("/Home/Usb/Letter")).toBe("Dear");
+    expect(t.host.openForks).toBe(0);
+  });
+
+  test("the stop stores what the others hold, and tells of what it does not", async () => {
+    const t = await two();
+    t.hang();
+    await t.host.close();
+    expect(await t.has("/Home/Public/Letter")).toBe("Dear");
+    expect(await t.has("/Home/Usb/Letter")).toBe("");
+    expect(t.notices.filter((text) => text.startsWith("Not Saved"))).toEqual([
+      "Not Saved: “Letter” was not saved. Save it again on the machine.",
+    ]);
+    t.answer();
+    await t.server().stored();
+  });
+
+  test("who does not wait has the end of a stop at once, and hears what is lost", async () => {
+    const t = await two(60_000);
+    t.hang();
+    const closed = t.host.close();
+    while ((await t.has("/Home/Public/Letter")) !== "Dear")
+      await new Promise((next) => setTimeout(next, 1));
+    expect(t.host.saving).toBe("“Letter”");
+    // One that asks meanwhile whether all is stored tells of nothing too early.
+    const stored = t.host.stored();
+    expect(t.notices).toEqual([]);
+    t.host.giveUp();
+    await Promise.all([closed, stored]);
+    expect(t.host.saving).toBeNull();
+    expect(t.notices.filter((text) => text.startsWith("Not Saved"))).toEqual([
+      "Not Saved: “Letter” was not saved. Save it again on the machine.",
+    ]);
+    t.answer();
+    await t.server().stored();
+  });
+
+  test("the stop tells of one that is being closed when it comes", async () => {
+    const t = await two();
+    t.hang();
+    expect(await t.close(t.forks[0])).toBe(AFP.miscErr);
+    await t.host.close();
+    expect(t.notices.filter((text) => text.startsWith("Not Saved"))).toEqual([
+      "Not Saved: “Letter” was not saved. Save it again on the machine.",
+    ]);
+    t.answer();
+    await t.server().stored();
+  });
+});

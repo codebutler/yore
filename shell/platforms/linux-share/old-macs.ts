@@ -18,6 +18,7 @@ import {
 import { NOTHING_SHARED, readDescription, type SharedFolder } from "./description.ts";
 import { putBackKept } from "./kept-files.ts";
 import { macFiles } from "./mac-files.ts";
+import { waitInSight, type QuitWait, type QuitWaitTimes } from "./quit-wait.ts";
 import { realFolder } from "./within.ts";
 
 export interface OldMacsOptions {
@@ -25,15 +26,26 @@ export interface OldMacsOptions {
   readonly file: string;
   readonly renameNew: RenameNew | null;
   readonly trash: XdgTrash;
-  notify(text: string): void;
+  notify(text: string, title?: string): void;
+  /** The app that runs the Macs. */
+  readonly app: {
+    /** Keeps it running without a window, until the answer is called. */
+    stay(): () => void;
+    hasWindow(): boolean;
+    /** Opens the window that says what is still being stored. */
+    readonly show: QuitWait["show"];
+  };
   /** Tests bring their own. */
   readonly spawn?: ServiceDeps["spawn"];
   readonly waitMs?: number;
+  readonly quitTimes?: Partial<QuitWaitTimes>;
 }
 
 /** How long the server waits for what an earlier run left to be settled. It is
  *  longer than a folder is looked through (kept-files.ts). */
 const WAIT_MS = 30_000;
+/** How long the end waits when no window can say why: the app was made to end. */
+const UNSEEN_MS = 5000;
 
 /** `host`, with the shared folders in the Chooser of each Mac plugged in. */
 export function withOldMacs(
@@ -66,6 +78,36 @@ export function withOldMacs(
     said = readDescription(options.file);
     folders = said.machines ? said.folders.map(realFolder).filter((each) => each !== null) : [];
     wasOn ||= folders.length > 0;
+  };
+
+  /** Lets the app go. It stays from the first Mac on until all is stored that the
+   *  Macs wrote, or the end of its last window would be its own. */
+  let leave: (() => void) | null = null;
+  let isQuitting = false;
+  let storing: Promise<void> = Promise.resolve();
+  /** After the last Mac. (The station stops by itself then.) */
+  const store = async (service: AppleTalkService): Promise<void> => {
+    const waited = waitInSight(
+      {
+        done: service.settled(),
+        saving: () => service.saving,
+        giveUp: () => {
+          service.giveUp();
+        },
+        // (Another Mac may have been started meanwhile.)
+        isAwaited: () => isQuitting || (!plugged.size && !options.app.hasWindow()),
+        show: options.app.show,
+      },
+      options.quitTimes,
+    );
+    // (Without its window the app still ends once all is stored.)
+    await waited.catch(async (error: unknown) => {
+      console.error("[old-macs]", error);
+      await service.settled();
+    });
+    if (plugged.size) return;
+    leave?.();
+    leave = null;
   };
 
   let ended = false;
@@ -124,8 +166,8 @@ export function withOldMacs(
       }),
       spawn: options.spawn ?? createStationClient,
       setStatus: () => {},
-      notify: (text) => {
-        options.notify(text);
+      notify: (text, title) => {
+        options.notify(text, title);
       },
       // The network goes with the last machine.
       stationLingerMs: 0,
@@ -157,6 +199,7 @@ export function withOldMacs(
       async plug(id, address, heard) {
         const wire = await host.plug(id, address, heard);
         plugged.add(id);
+        leave ??= options.app.stay();
         start();
         tell();
         return {
@@ -165,18 +208,31 @@ export function withOldMacs(
           },
           unplug() {
             wire.unplug();
-            if (plugged.delete(id)) tell();
+            if (!plugged.delete(id)) return;
+            tell();
+            if (!plugged.size && running) storing = store(running.service);
           },
         };
       },
       async stored() {
         await running?.service.stored();
       },
+      async quitting() {
+        isQuitting = true;
+        // (A Mac that could not be turned off has nothing more to say.)
+        if (!plugged.size) await storing;
+      },
     },
     async end() {
       ended = true;
-      running?.unwatch();
-      await running?.service.dispose();
+      if (!running) return;
+      const { service, unwatch } = running;
+      unwatch();
+      const limit = setTimeout(() => {
+        service.giveUp();
+      }, options.quitTimes?.quietMs ?? UNSEEN_MS);
+      await service.dispose();
+      clearTimeout(limit);
     },
   };
 }

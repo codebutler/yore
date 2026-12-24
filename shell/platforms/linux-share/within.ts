@@ -15,16 +15,61 @@ export const folderOf = (path: string) => path.slice(0, path.lastIndexOf("/"));
 /** Which file it is, whatever its name. */
 export const keyOf = (info: Stats) => `${String(info.dev)}:${String(info.ino)}`;
 
-/** Where a shared folder really is; null when it is gone, or is in a hidden
- *  folder: the link it was shared by may lead there since. */
+/** Whether a folder that is really at `path` may be shared: not the whole disk,
+ *  nor a hidden folder. The link it was shared by may lead there since. */
+const mayBeShared = (path: string, home: string) => path !== "/" && !isHiddenBelow(path, home);
+
+/** Where a shared folder really is; null when it is gone, or may not be shared. */
 export function realFolder<T extends { readonly path: string }>(folder: T): T | null {
   try {
     const path = realpathSync(folder.path);
-    return path === "/" || isHiddenBelow(path, realpathSync(homedir()))
-      ? null
-      : { ...folder, path };
+    return mayBeShared(path, realpathSync(homedir())) ? { ...folder, path } : null;
   } catch {
     return null;
+  }
+}
+
+/** Where shared folders really are, found out without waiting for a disk. One
+ *  that may not be shared is as if it were gone. */
+export class RealFolders {
+  readonly #known = new Map<string, string>();
+  /** The paths that are being looked up, and whether to look again after that. */
+  readonly #asked = new Map<string, boolean>();
+
+  /** `changed` hears when a folder is found, or is gone. */
+  constructor(private readonly changed: () => void) {}
+
+  /** Those of `folders` that are known, with the path of where they are. */
+  of<T extends { readonly path: string }>(folders: readonly T[]): T[] {
+    return folders.flatMap((folder) => {
+      const path = this.#known.get(folder.path);
+      return path === undefined ? [] : [{ ...folder, path }];
+    });
+  }
+
+  /** Looks up `paths`, and forgets all others. Resolves when all have answered. */
+  async look(paths: readonly string[]): Promise<void> {
+    for (const path of this.#known.keys()) if (!paths.includes(path)) this.#known.delete(path);
+    await Promise.all(paths.map((path) => this.#look(path)));
+  }
+
+  /** (A disk that does not answer keeps one thread, however often it is asked for.) */
+  async #look(path: string): Promise<void> {
+    const isAsked = this.#asked.has(path);
+    this.#asked.set(path, isAsked);
+    if (isAsked) return;
+    let real: string | null = null;
+    do {
+      this.#asked.set(path, false);
+      real = await Promise.all([realpath(path), realpath(homedir())]).then(
+        ([there, home]) => (mayBeShared(there, home) ? there : null),
+        () => null,
+      );
+    } while (this.#asked.get(path));
+    this.#asked.delete(path);
+    if (real === null) this.#known.delete(path);
+    else this.#known.set(path, real);
+    this.changed();
   }
 }
 
@@ -55,11 +100,16 @@ export async function within<T>(
   }
 }
 
-/** Opens what is at `path`, itself no link either. */
+/** Opens what is at `path`, itself no link either; `before` is asked just before
+ *  that, when the folder it is in is open. */
 export const openWithin = (
   root: string,
   path: string,
   flags: number,
   refuse: () => Error,
+  before: () => void = () => {},
 ): Promise<FileHandle> =>
-  within(root, path, refuse, (by) => open(by, flags | O_NOFOLLOW | O_NONBLOCK, 0o666));
+  within(root, path, refuse, (by) => {
+    before();
+    return open(by, flags | O_NOFOLLOW | O_NONBLOCK, 0o666);
+  });

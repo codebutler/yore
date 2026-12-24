@@ -11,7 +11,9 @@ import {
   getSharedPathsSync,
   getSharingEnabledSync,
   removeSharedPath,
+  setMachinesMayChange,
   setSharingEnabled,
+  changeablePathsProp,
   silentPathsProp,
   tellOfStoppedShares,
   type NetFsIdentity,
@@ -197,11 +199,14 @@ test("a shared link that leads to a hidden folder later is not shared any more, 
     stop = tellOfStoppedShares((path) => told.push(path), 5);
     for (const times of [1, 2]) {
       expect(getSharedPathsSync()).toContain("/link");
+      expect(changeablePathsProp.get()).toEqual([]);
+      await setMachinesMayChange("/link", true);
       leads = "/Home/.ssh";
       await until(() => told.length >= times && !store.neighbor()?.stopped);
       expect(told).toEqual(Array.from({ length: times }, () => "/link"));
       expect(getSharedPathsSync()).toEqual(["/Shared"]);
       expect(store.neighbor()?.sharedPaths).toEqual(["/Shared"]);
+      expect(store.neighbor()?.changeablePaths).toBeUndefined();
       leads = "/Home/Music";
       expect(await addSharedPath("/link")).toBe("added");
     }
@@ -351,6 +356,28 @@ test("sharing is turned off, and a folder unshared, though a shared disk never a
   } finally {
     release();
     disk.release();
+  }
+});
+
+test("machines may change a shared folder only while it is shared and ticked", async () => {
+  const store = records();
+  store.store(shares(["/Shared", "/Music"]));
+  const release = bindIdentityPersistence(store.persistence);
+  try {
+    await neighborIdentity();
+    expect(changeablePathsProp.get()).toEqual([]);
+    await setMachinesMayChange("/Music", true);
+    await setMachinesMayChange("/Pictures", true); // not shared
+    expect(changeablePathsProp.get()).toEqual(["/Music"]);
+    expect(store.neighbor()?.changeablePaths).toEqual(["/Music"]);
+    // Shared again later, it is as at first.
+    await removeSharedPath("/Music");
+    expect(changeablePathsProp.get()).toEqual([]);
+    await addSharedPath("/Music");
+    expect(changeablePathsProp.get()).toEqual([]);
+    expect(store.neighbor()?.changeablePaths).toBeUndefined();
+  } finally {
+    release();
   }
 });
 

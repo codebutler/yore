@@ -1728,7 +1728,13 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
       // The host's Trash goes by where the item is and what it is called there.
       const named = join(dirname(was), await uniqueName(dirname(was), basename(was)));
       await move(path, named);
-      path = named;
+      try {
+        return await moveToTrash(named);
+      } catch (error) {
+        // Not in the Trash: it is where it was.
+        if (await ops.stat(named)) await move(named, path);
+        throw error;
+      }
     }
     const info = await ops.stat(path);
     if (!info) throw notFound(path);

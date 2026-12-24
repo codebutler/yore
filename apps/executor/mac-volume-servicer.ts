@@ -103,7 +103,7 @@ export interface MacVolumeServicerOptions {
    * `serviceOnce()` yourself — tests do this to run without waitAsync. */
   autoDrain?: boolean;
   /** Told when the storage is full, and asked before anything is given up. */
-  storage?: Pick<MacStorage, "onFailed" | "onUnsaved">;
+  storage?: Pick<MacStorage, "onFailed" | "onUnsaved" | "onPutBack" | "aside">;
 }
 
 export function createMacVolumeServicer(

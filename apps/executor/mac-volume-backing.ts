@@ -28,7 +28,8 @@
 // write has failed, whichever, nothing the Mac deletes or replaces is gone: it
 // goes to the Trash as the file it was, and when it can't, it stays. A type or a
 // fork that could not be stored is held and tried again, and at the end the user
-// is asked before it is given up.
+// is asked before it is given up. A file that is left under the engine's own name
+// goes back to its own (moved-aside.ts).
 //
 // Dependency-injected (the `vfs` API is passed, not imported) so it loads clean
 // headless and is bun-testable over a fake VFS — the same leaf-module discipline
@@ -38,6 +39,7 @@ import { normPath } from "../../sdk/system/kernel/wasi.ts";
 import { vfsSyncBacking, type VfsSyncBacking, type VfsBackingApi } from "../../sdk/lib/wasm-fs.ts";
 import { VfsError } from "../../sdk/system/kernel/wasi.ts";
 import { encodeFInfo, decodeFInfo } from "../../sdk/system/files/mac.ts";
+import { MovedAside, type PutBack } from "./moved-aside.ts";
 
 /** Debounce before a guest-written sidecar folds into the owning record — long
  * enough to coalesce a chunked fork write into one `vfs.patch` (one version),
@@ -46,9 +48,6 @@ const FOLD_DEBOUNCE_MS = 300;
 
 /** Before one that could not be stored is tried again. */
 const FOLD_RETRY_MS = 5000;
-
-/** What the engine calls a file while it makes its new form, in the same folder. */
-const ENGINE_NAME = /^[0-9a-f]{4}(-[0-9a-f]{4}){3}$/;
 
 /** A VFS record as this backing reads it: the loose entry `vfs.stat`/`vfs.list`
  * return, narrowed to the Mac fields the sidecars are built from. */
@@ -77,7 +76,7 @@ export interface MacVfsApi extends VfsBackingApi {
 
 /** What is known of the storage, for all volumes of one Mac. */
 export interface MacStorage {
-  /** A write failed since the Mac was started. */
+  /** A write, or a read of what may be copied, failed since the Mac was started. */
   hasFailed?: boolean;
   /** One failed for want of room. */
   isFull?: boolean;
@@ -89,6 +88,13 @@ export interface MacStorage {
   /** The Mac is off, and the types or forks of these files are still not stored.
    *  True: try again. */
   onUnsaved?(names: readonly string[], isFull: boolean): Promise<boolean>;
+  /** Files the engine left under names of its own are back. */
+  onPutBack?(files: readonly PutBack[]): void;
+  /** The files it has moved aside. */
+  aside?: MovedAside;
+  /** Stores what waits, one for each volume: a file may be copied from one to the
+   *  other and then deleted. */
+  flushes?: Set<() => Promise<void>>;
 }
 
 /** IndexedDB says it by its name, the other stores by a code. */
@@ -168,13 +174,17 @@ export function macVolumeBacking(
   rootDir = "/mac",
   storage: MacStorage = {},
 ): MacVolumeBacking {
+  const aside = (storage.aside ??= new MovedAside());
+  const flushes = (storage.flushes ??= new Set());
+  const tell = (): void => {
+    storage.isTold = true;
+    storage.onFailed?.(storage.isFull === true);
+  };
   const failed = (error: unknown): void => {
     storage.hasFailed = true;
     const isNews = isNoRoom(error) && !storage.isFull;
     if (isNews) storage.isFull = true;
-    if (storage.isTold && !isNews) return;
-    storage.isTold = true;
-    storage.onFailed?.(storage.isFull === true);
+    if (!storage.isTold || isNews) tell();
   };
   /** A folder or a new name is also refused for other reasons, every day. */
   const ifNoRoom = (error: unknown): never => {
@@ -210,8 +220,6 @@ export function macVolumeBacking(
   const foldKey = (ownerRel: string, kind: SidecarKind): string => kind + ":" + ownerRel;
 
   const relative = (path: string): string => normPath(path).replace(/^\//, "");
-  // Where the files are from that the engine has given a name of its own.
-  const origins = new Map<string, string>();
 
   const record = (ownerRel: string): Promise<MacRecord | null> =>
     vfs.stat(abs(ownerRel)).catch(() => null);
@@ -273,7 +281,7 @@ export function macVolumeBacking(
     }
   }
 
-  /** Stores the types and forks that wait, now. What can't be stored still waits. */
+  /** Stores the types and forks that wait here, now. What can't be stored still waits. */
   async function flush(): Promise<void> {
     for (const { timer, fold: now } of timers.values()) {
       clearTimeout(timer);
@@ -281,6 +289,9 @@ export function macVolumeBacking(
     }
     await Promise.all(folding);
   }
+  flushes.add(flush);
+  /** The same for all volumes. */
+  const flushAll = () => Promise.all([...flushes].map((each) => each()));
 
   /** Takes out what waits for the files at `rel` and under it. */
   function takeWaiting(rel: string): [SidecarKind, string, Uint8Array][] {
@@ -307,8 +318,9 @@ export function macVolumeBacking(
   async function throwAway(path: string): Promise<void> {
     const at = abs(path);
     if (!vfs.throwAway) throw new VfsError("EIO", path);
+    if (!storage.isTold) tell(); // the user finds it there, and is to know why
     try {
-      await vfs.throwAway(at, abs(origins.get(relative(path)) ?? path));
+      await vfs.throwAway(at, aside.origin(at));
     } catch (error) {
       console.warn("[executor] not deleted, since it can't go to the Trash:", path, error);
       failed(error); // the program may stop at this, and the user is to know why
@@ -328,7 +340,7 @@ export function macVolumeBacking(
 
   async function removePlain(path: string): Promise<void> {
     // What is still to be stored may be what does not fit.
-    await flush();
+    await flushAll();
     const rel = relative(path);
     const waiting = takeWaiting(rel);
     try {
@@ -338,11 +350,11 @@ export function macVolumeBacking(
       putWaiting(rel, waiting);
       throw error;
     }
-    origins.delete(rel);
+    aside.forget(abs(path));
   }
 
   async function movePlain(src: string, dst: string): Promise<void> {
-    await flush();
+    await flushAll();
     const [from, to] = [relative(src), relative(dst)];
     if (from !== to && storage.hasFailed) {
       const [moving, there] = [await fileAt(src), await fileAt(dst)];
@@ -351,26 +363,53 @@ export function macVolumeBacking(
       if (moving && there && !isItself) await throwAway(dst);
     }
     const waiting = takeWaiting(from);
+    aside.before(abs(src), abs(dst), (await record(from))?.id);
     try {
       await inner.move(src, dst);
     } catch (error) {
       putWaiting(from, waiting);
+      if (await record(from)) aside.forget(abs(dst)); // it never went there
       throw error;
     }
     if (from !== to) takeWaiting(to); // of the file that was there
     putWaiting(to, waiting);
-    const origin = origins.get(from) ?? from;
-    origins.delete(from);
-    if (ENGINE_NAME.test(to.slice(to.lastIndexOf("/") + 1))) origins.set(to, origin);
-    else origins.delete(to);
+    if (from !== to) aside.forget(abs(src));
   }
 
-  /** A file that can't be read can't be written either. */
-  const written = async <T>(done: Promise<T>): Promise<T> => {
+  /** A fork or a type that goes from one file to another. */
+  async function moveSidecar(kind: SidecarKind, from: string, to: string): Promise<void> {
+    if (from === to) return;
+    const bytes = await sidecarBytes(from, kind);
+    // The engine renames the file and then each of its helper files, but the
+    // record has taken them along.
+    if (!bytes?.length) {
+      if ((await sidecarBytes(to, kind))?.length) return;
+      throw new VfsError("ENOENT", from);
+    }
+    const owner = await record(to);
+    if (!owner || owner.type === "folder") throw new VfsError("ENOENT", to);
+    // Stored there before it goes here.
+    const key = foldKey(to, kind);
+    pending.set(key, bytes);
+    scheduleFold(to, kind);
+    await flush();
+    if (pending.get(key) === bytes) {
+      pending.delete(key);
+      clearTimeout(timers.get(key)?.timer);
+      timers.delete(key);
+      throw new VfsError("EIO", to);
+    }
+    pending.set(foldKey(from, kind), new Uint8Array(0));
+    scheduleFold(from, kind);
+  }
+
+  /** What the engine can't read it copies as whatever was in its memory, and does
+   *  not hear of it either. */
+  const whole = async <T>(done: Promise<T>): Promise<T> => {
     try {
       return await done;
     } catch (error) {
-      storage.hasFailed = true;
+      if (!(error instanceof VfsError && error.code === "ENOENT")) storage.hasFailed = true;
       throw error;
     }
   };
@@ -393,6 +432,11 @@ export function macVolumeBacking(
     return bytes.length;
   }
 
+  async function putBack(): Promise<void> {
+    const back = await aside.putBack(vfs, root);
+    if (back.length) storage.onPutBack?.(back);
+  }
+
   return {
     async stat(path) {
       const s = parse(path);
@@ -404,6 +448,7 @@ export function macVolumeBacking(
     },
 
     async list(path) {
+      aside.next(abs(path));
       const s = parse(path);
       if (s.kind === "file") return []; // a sidecar file is not a directory
       if (s.kind === "dir") {
@@ -427,8 +472,9 @@ export function macVolumeBacking(
       // The transport always passes a finite argLen; a caller (a test) may omit
       // it — treat that as read-to-end, matching SyncVfsClient.read's default.
       const len = length === undefined ? Infinity : length;
+      aside.next(abs(path));
       const s = parse(path);
-      if (s.kind === "plain") return inner.read(path, offset, len);
+      if (s.kind === "plain") return whole(inner.read(path, offset, len));
       if (s.kind !== "file") return new Uint8Array(0);
       const all = (await sidecarBytes(s.ownerRel, s.scKind)) ?? new Uint8Array(0);
       const start = Math.max(0, offset | 0);
@@ -438,15 +484,17 @@ export function macVolumeBacking(
     },
 
     async write(path, offset, bytes) {
+      aside.next(abs(path));
       const s = parse(path);
-      if (s.kind === "plain") return written(inner.write(path, offset, bytes));
+      if (s.kind === "plain") return whole(inner.write(path, offset, bytes));
       if (s.kind !== "file") return bytes.length; // write to a helper dir: swallow
       return writeSidecar(s.ownerRel, s.scKind, offset, bytes);
     },
 
     async truncate(path, size) {
+      aside.next(abs(path));
       const s = parse(path);
-      if (s.kind === "plain") return written(inner.truncate(path, size));
+      if (s.kind === "plain") return whole(inner.truncate(path, size));
       if (s.kind !== "file") return;
       const key = foldKey(s.ownerRel, s.scKind);
       const cur =
@@ -459,6 +507,7 @@ export function macVolumeBacking(
     },
 
     async mkdir(path) {
+      aside.next(abs(path));
       const s = parse(path);
       if (s.kind === "plain") return inner.mkdir(path);
       // The guest creating a .rsrc/.finf helper dir (or a nonsensical file-as-
@@ -466,9 +515,11 @@ export function macVolumeBacking(
     },
 
     async remove(path) {
+      aside.next(abs(path));
       const s = parse(path);
       if (s.kind === "plain") return removePlain(path);
-      if (s.kind === "file") {
+      // One that went with its file is gone, whatever has the name next.
+      if (s.kind === "file" && (await sidecarBytes(s.ownerRel, s.scKind))) {
         // Deleting a sidecar clears the corresponding field on the owner.
         pending.set(foldKey(s.ownerRel, s.scKind), new Uint8Array(0));
         scheduleFold(s.ownerRel, s.scKind);
@@ -477,21 +528,14 @@ export function macVolumeBacking(
     },
 
     async move(src, dst) {
+      aside.next(abs(src));
       const a = parse(src);
       const b = parse(dst);
       if (a.kind === "plain" && b.kind === "plain") return movePlain(src, dst);
-      // A rename touching a sidecar: fold the source clear and, if the
-      // destination is a sidecar, write its current bytes there. Degenerate in
-      // practice (the guest renames records, not their forks) — best-effort.
-      if (a.kind === "file") {
-        pending.set(foldKey(a.ownerRel, a.scKind), new Uint8Array(0));
-        scheduleFold(a.ownerRel, a.scKind);
-      }
-      if (b.kind === "file") {
-        const bytes = a.kind === "file" ? await sidecarBytes(a.ownerRel, a.scKind) : null;
-        pending.set(foldKey(b.ownerRel, b.scKind), bytes ?? new Uint8Array(0));
-        scheduleFold(b.ownerRel, b.scKind);
-      }
+      if (a.kind === "file" && b.kind === "file" && a.scKind === b.scKind)
+        return moveSidecar(a.scKind, a.ownerRel, b.ownerRel);
+      if (a.kind === "dir" && b.kind === "dir") return; // virtual, both
+      throw new VfsError("EXDEV", dst); // a file and a fork are not kept in one place
     },
 
     invalidatePath(absPath) {
@@ -501,7 +545,7 @@ export function macVolumeBacking(
     async settle() {
       for (;;) {
         await flush();
-        if (!pending.size) return;
+        if (!pending.size) return putBack();
         const files = new Set([...pending.keys()].map((key) => key.slice(key.indexOf(":") + 1)));
         const names = [...files].map((file) => file.slice(file.lastIndexOf("/") + 1));
         if (await storage.onUnsaved?.(names, storage.isFull === true)) continue;
@@ -509,7 +553,7 @@ export function macVolumeBacking(
         for (const { timer } of timers.values()) clearTimeout(timer);
         timers.clear();
         pending.clear();
-        return;
+        return putBack();
       }
     },
 

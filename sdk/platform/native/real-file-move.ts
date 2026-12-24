@@ -930,6 +930,8 @@ export async function moveRealItem(
   } catch (error) {
     if (codeOf(error) !== "EXDEV" || !options.acrossVolumes) throw error;
     steps.made("nothing");
+    // (Whoever stopped it meanwhile was not let go of.)
+    steps.goOn();
     return moveAcross(from, to, options.overwrite === true, tools, isMeant, steps);
   }
   return none;

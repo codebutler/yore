@@ -3,7 +3,7 @@ import { mkdtempSync, realpathSync } from "node:fs";
 import { chmod, mkdir, readdir, readFile, rm, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { filledFolder } from "./folders.ts";
+import { filledFolder, singleFolder } from "./folders.ts";
 import { madeWhole, unfinishedName } from "./unfinished.ts";
 
 /** No process has a number as high. */
@@ -62,6 +62,11 @@ test("a folder that came read-only gets its name too", () =>
     const folder = await filledFolder(top, "GAME", (made) => chmod(made, 0o555));
     await writeFile(join(folder, "SAVE"), "1");
     expect(await readdir(folder)).toEqual(["SAVE"]);
+    // The same of one that holds a single one.
+    await mkdir(join(top, "OTHER/INNER"), { recursive: true });
+    await chmod(join(top, "OTHER/INNER"), 0o555);
+    await singleFolder(join(top, "OTHER"));
+    expect(await readdir(join(top, "OTHER"))).toEqual([]);
   }));
 
 test("two that are made at once get a name each, and one that fails leaves nothing", () =>

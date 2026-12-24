@@ -50,12 +50,14 @@ export const filledFolder = (
     return realpath(await giveName(folder, parent, called));
   });
 
+/** An archive may have made `folder` read-only: such a one cannot be moved, and
+ *  no game could be saved in it. */
+const makeWritable = async (folder: string) => chmod(folder, (await stat(folder)).mode | 0o700);
+
 /** Moves the whole `folder` into `parent` by the first name for `called` that
  *  nothing has there. */
 async function giveName(folder: string, parent: string, called: string): Promise<string> {
-  // An archive may have made it read-only: such a one cannot be moved, and no
-  // game could be saved in it.
-  await chmod(folder, (await stat(folder)).mode | 0o700);
+  await makeWritable(folder);
   for (let n = 1; ; n++) {
     const path = join(parent, numbered(called, n));
     if (await isThere(path)) continue;
@@ -141,6 +143,7 @@ export async function singleFolder(folder: string): Promise<void> {
   if (!only?.isDirectory() || rest.length) return;
   const inner = join(folder, only.name);
   const aside = `${folder}.unpacked`;
+  await makeWritable(inner);
   await rename(inner, aside);
   await rm(folder, { recursive: true });
   await rename(aside, folder);

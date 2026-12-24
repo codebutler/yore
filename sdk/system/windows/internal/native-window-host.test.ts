@@ -32,6 +32,7 @@ import { bindTestStorage } from "../../../platform/storage-test-fixture.ts";
 import {
   Box,
   Button,
+  Canvas,
   Input,
   Menu,
   Overlay,
@@ -39,7 +40,7 @@ import {
   Text,
   type Window,
 } from "../../../gui/toolkit.ts";
-import { openContextMenu } from "../../../gui/menu.ts";
+import { closeAllMenus, openContextMenu } from "../../../gui/menu.ts";
 import { displayScale } from "../../../gui/internal/display-scale.ts";
 import { openListbox } from "../../../gui/internal/widgets/listbox.ts";
 import { openPopover } from "../../../gui/internal/widgets/popover.ts";
@@ -54,7 +55,8 @@ import { createMountedWindowHost } from "./mounted-window-host.ts";
 import { bindAppRuntime } from "../../apps.ts";
 import type { AppRuntime } from "../../apps/internal/app-runtime.ts";
 import { bindWindowMounts } from "../mount.ts";
-import { minimizeWindow, snapWindow, toggleMaximize } from "../../windows.ts";
+import { hideSingleWindow, minimizeWindow, snapWindow, toggleMaximize } from "../../windows.ts";
+import { floatDockPanel } from "../toolkit-app.ts";
 import { alertDialog, promptDialog } from "../../dialog.ts";
 import { setWindowCloseAction } from "./window-policy-state.ts";
 import { createDesktopWindowMounts } from "./browser-window-mounts.ts";
@@ -1276,6 +1278,27 @@ test("a resize: content that follows its size hears the new size before the fram
   }
 });
 
+test("a window the desktop shows nowhere is suspended until it is drawn again", async () => {
+  const s = standalone();
+  try {
+    const win = await s.mount("Alpha");
+    await s.settle();
+    const [os] = s.native.windows;
+    if (!os) throw new Error("no OS window");
+    expect(win.isSuspended()).toBe(false);
+    s.native.push(os, 41);
+    await s.settle();
+    // What it is stays the desktop's: nothing is asked of the OS window.
+    expect([win.isSuspended(), windowSystem(win).frameState().minimized]).toEqual([true, false]);
+    expect(os.ops).not.toContain("minimize");
+    s.native.push(os, 40);
+    await s.settle();
+    expect(win.isSuspended()).toBe(false);
+  } finally {
+    s.dispose();
+  }
+});
+
 test("minimize: the window keeps its last frame while the OS shrinks it into the Dock", async () => {
   const s = standalone();
   try {
@@ -1659,6 +1682,132 @@ test("a dialog the host makes the key window takes typed text", async () => {
     s.native.push(osPrompt, 7, { 6: 13, 7: 40, 8: 0, 9: 0, 13: 0, 14: 0 });
     for (let i = 0; i < 6; i++) await s.settle(100);
     expect(await answer).toBe("Ada");
+  } finally {
+    s.dispose();
+  }
+});
+
+test("a canvas holds the mouse in place and reads its travel, until the window or the user lets it go", async () => {
+  const s = standalone();
+  try {
+    const { win, os } = await placedAt(s, "Guest", 100, 100, { width: 400, height: 300 });
+    const screen = new Canvas(200, 100).width(200).height(100);
+    win.child(screen);
+    const locks: boolean[] = [];
+    const moves: Array<readonly number[]> = [];
+    screen.onPointerLockChange((locked) => {
+      locks.push(locked);
+    });
+    screen.onPointer((p) => {
+      if (p.phase === "move") moves.push([p.clientX, p.clientY, p.movementX, p.movementY]);
+    });
+    await s.settle();
+    const at = screen.measure();
+    const x = at.left + 50;
+    const y = at.top + 40;
+    const move = (dx: number, dy: number) => {
+      s.native.push(os, 2, { 2: x + dx, 3: y + dy, 6: dx, 7: dy, 8: 0 });
+    };
+    move(0, 0);
+    await s.settle();
+    screen.requestPointerLock();
+    await s.settle();
+    expect(locks).toEqual([true]);
+    expect(os.ops.filter((op) => op.startsWith("relative"))).toEqual(["relative true"]);
+    moves.length = 0;
+    // Further than the window is wide: still the canvas's.
+    move(900, -700);
+    move(900, 3);
+    await s.settle();
+    expect(moves).toEqual([
+      [x, y, 900, -700],
+      [x, y, 900, 3],
+    ]);
+
+    // Escape is the way out, and not the guest's key.
+    const escape = { 6: 27, 7: 41, 8: 0, 9: 0, 13: 0, 14: 0 };
+    let keys = 0;
+    win.onKey(() => {
+      keys++;
+      return false;
+    });
+    s.native.push(os, 6, escape);
+    await s.settle();
+    expect(locks).toEqual([true, false]);
+    expect(keys).toBe(0);
+    s.native.push(os, 6, escape);
+    await s.settle();
+    expect(keys).toBe(1);
+
+    // The keyboard goes to another window.
+    screen.requestPointerLock();
+    await s.settle();
+    s.native.push(os, 10);
+    await s.settle();
+    expect(locks).toEqual([true, false, true, false]);
+
+    screen.requestPointerLock();
+    await s.settle();
+    void win.close();
+    await s.settle();
+    expect(os.ops.filter((op) => op.startsWith("relative")).at(-1)).toBe("relative false");
+  } finally {
+    s.dispose();
+  }
+});
+
+test("a held mouse is let go when a menu opens over it, and when its window is minimized or hidden", async () => {
+  const s = standalone();
+  try {
+    const { win, os } = await placedAt(s, "Guest", 100, 100, { width: 400, height: 300 });
+    const screen = new Canvas(200, 100).width(200).height(100);
+    win.child(screen);
+    const locks: boolean[] = [];
+    screen.onPointerLockChange((locked) => {
+      locks.push(locked);
+    });
+    const take = async () => {
+      locks.length = 0;
+      screen.requestPointerLock();
+      await s.settle();
+      expect(locks).toEqual([true]);
+    };
+    const relative = () => os.ops.filter((op) => op.startsWith("relative")).at(-1);
+    await s.settle();
+
+    // Its window system need not say that the menu took the keyboard.
+    await take();
+    s.native.push(os, 2, { 2: 100, 3: 60, 8: 0 });
+    openContextMenu(100, 60, new Menu("Context").add(new Menu("First")), s.environment);
+    await s.settle();
+    expect(popups(s, "menu")).toHaveLength(1);
+    expect(locks).toEqual([true, false]);
+    expect(relative()).toBe("relative false");
+    closeAllMenus(s.environment);
+    await s.settle();
+
+    await take();
+    minimizeWindow(win);
+    await s.settle(600);
+    expect(locks).toEqual([true, false]);
+    // Let go before the window goes, not after.
+    expect(os.ops.lastIndexOf("relative false")).toBeLessThan(os.ops.lastIndexOf("minimize"));
+    s.native.push(os, 31);
+    await s.settle(600);
+
+    // The OS minimizes it.
+    await take();
+    s.native.push(os, 29);
+    await s.settle(600);
+    expect(locks).toEqual([true, false]);
+    s.native.push(os, 31);
+    await s.settle(600);
+
+    await take();
+    hideSingleWindow(win);
+    await s.settle(600);
+    expect(locks).toEqual([true, false]);
+    expect(relative()).toBe("relative false");
   } finally {
     s.dispose();
   }
@@ -2428,6 +2577,43 @@ test("an owned tool window (a dock float) is a utility window parented to its ow
   }
 });
 
+test("a floating panel keeps its place when the desktop puts its owner out of sight", async () => {
+  const s = standalone();
+  try {
+    const { win: owner, os: osOwner } = await placedAt(s, "Burst", 100, 100);
+    const opening = floatDockPanel.open({
+      owner,
+      panel: "tools",
+      title: "Tools",
+      rect: { x: 400, y: 120, width: 200, height: 200 },
+      onClose: () => {},
+    });
+    await s.settle();
+    const float = await opening;
+    await s.settle(600);
+    const osFloat = s.native.windows.find((each) => each.title === "Tools");
+    if (!osFloat) throw new Error("no float window");
+    const [before, asked] = [osFloat.ops.length, osOwner.ops.length];
+    s.native.push(osOwner, 41);
+    await s.settle(600);
+    expect(owner.isSuspended()).toBe(true);
+    s.native.push(osOwner, 40);
+    await s.settle(600);
+    const none = (ops: readonly string[]) =>
+      ops.filter((op) => ["hide", "show", "minimize", "restore", "focus"].includes(op));
+    expect(none(osFloat.ops.slice(before))).toEqual([]);
+    expect(none(osOwner.ops.slice(asked))).toEqual([]);
+
+    // Minimized by the app itself, it takes the panel along.
+    minimizeWindow(owner);
+    await s.settle(600);
+    expect(windowSystem(float).frameState().visible).toBe(false);
+    floatDockPanel.close(float);
+  } finally {
+    s.dispose();
+  }
+});
+
 // ── Children of a window that goes ──
 
 test("a tool window outlives its owner's OS window instead of breaking the pump", async () => {
@@ -3001,12 +3187,21 @@ test("a window prints with its own OS window's print panel, and a popup with its
     const { win: b, os: osB } = await placedAt(s, "Beta", 500, 300);
     void a;
     const document = new Uint8Array([37, 80, 68, 70]);
+    const layOut = () =>
+      Promise.resolve({
+        count: 1,
+        width: 612,
+        height: 792,
+        picture: () => ({ width: 1, height: 1, data: new Uint8ClampedArray(4) }),
+        pdf: () => Promise.resolve(document),
+        release: () => {},
+      });
     const printOf = (win: Window) => {
       const print = s.render.renderer.tree(windowSystem(win).frameId()).target.printDocument;
       if (!print) throw new Error("the window's target cannot print");
       return print;
     };
-    await printOf(b)(Promise.resolve(document), { title: "Report", orientation: "landscape" });
+    await printOf(b)(layOut, { title: "Report", orientation: "landscape" });
     expect(osB.prints).toEqual([{ pdf: document, title: "Report", landscape: true }]);
     expect(osA.prints).toEqual([]);
 
@@ -3022,7 +3217,7 @@ test("a window prints with its own OS window's print panel, and a popup with its
     const print = s.render.renderer.tree(content._root?.node?.id ?? content.id).target
       .printDocument;
     if (!print) throw new Error("the popover's target cannot print");
-    await print(Promise.resolve(document), { title: "From the popover" });
+    await print(layOut, { title: "From the popover" });
     expect(osB.prints.map((each) => each.title)).toEqual(["Report", "From the popover"]);
     expect(osA.prints).toEqual([]);
     expect(popups(s, "menu")[0]?.prints).toEqual([]);

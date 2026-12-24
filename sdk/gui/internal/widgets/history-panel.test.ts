@@ -80,6 +80,8 @@ function setup() {
   const selectedSession = signal<string | null>(null);
   const canRestore = signal(true);
   const versionsUnavailable = signal(false);
+  const versionsNotice = signal<string | null>(null);
+  const earlierOffer = signal<string | null>(null);
   const log: string[] = [];
   const panel = new HistoryPanel({
     timeline,
@@ -88,6 +90,9 @@ function setup() {
     selectedSession,
     canRestore,
     versionsUnavailable,
+    versionsNotice,
+    earlierOffer,
+    onTakeOver: () => log.push("take-over"),
     onJump: (n) => {
       log.push(`jump:${String(n)}`);
       timeline.set({ ...timeline.get(), position: n });
@@ -138,6 +143,8 @@ function setup() {
     selectedSession,
     canRestore,
     versionsUnavailable,
+    versionsNotice,
+    earlierOffer,
     log,
     panel,
     renderer,
@@ -323,7 +330,7 @@ test("a reset names where the history now starts; a limit reports drops; empty S
 test("a file that keeps no versions says so and offers no Name This Version…", () => {
   const { panel, saved, versionsUnavailable, text, button } = setup();
   saved.set({ named: [], sessions: [], older: [] });
-  const unavailable = text("Version history isn't available for this file");
+  const unavailable = text("No versions are kept here.");
   const footer = requiredFixtureValue(
     all(panel).find((n) => n.childNodes.includes(button("Name This Version…"))),
     "history-panel.test.ts: the Name This Version… footer",
@@ -334,4 +341,25 @@ test("a file that keeps no versions says so and offers no Name This Version…",
   expect(widgetKernel(unavailable).state.layout.hidden).toBe(false);
   expect(widgetKernel(text("No saved versions yet")).state.layout.hidden).toBe(true);
   expect(widgetKernel(footer).state.layout.hidden).toBe(true);
+});
+
+test("an earlier file's versions are offered while there are some", () => {
+  const { earlierOffer, log, renderer, button, text } = setup();
+  const offer = "An earlier file of this name has 2 versions.";
+  earlierOffer.set(offer);
+  expect(text(offer)).toBeDefined();
+  renderer.emit(press(button("Take Over").id));
+  expect(log).toEqual(["take-over"]);
+});
+
+test("what is true of all saved versions is said above them", () => {
+  const { panel, versionsNotice, text } = setup();
+  expect(all(panel).some((n) => widgetKernel(n).state.content.text?.startsWith("Older"))).toBe(
+    false,
+  );
+  versionsNotice.set("Older versions were let go.");
+  const notice = text("Older versions were let go.");
+  expect(widgetKernel(notice).state.layout.hidden).toBe(false);
+  versionsNotice.set(null);
+  expect(widgetKernel(notice).state.layout.hidden).toBe(true);
 });

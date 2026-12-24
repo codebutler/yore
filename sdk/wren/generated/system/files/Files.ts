@@ -547,12 +547,13 @@ export const Files = defineService("Files", {
         opts: t.optional(
           t.record(
             {
+              anyway: t.optional(t.bool),
               session: t.optional(t.string),
               base: t.optional(
                 t.record({ modifiedAt: t.optional(t.num), size: t.optional(t.num) }, "FileBase"),
               ),
             },
-            "WriteOptions",
+            "RestoreOptions",
           ),
         ),
       },

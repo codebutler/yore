@@ -19,6 +19,8 @@ const SECRET = "x-kde-passwordManagerHint";
  *  waits for it, and while it does not. */
 const WAIT_MS = 300;
 const PATIENT_MS = 5000;
+/** How much later than word of it a copied secret may come. */
+const COMES_MS = 1000;
 const PASTED_BYTES = 256 * 1024 * 1024;
 
 export interface LinuxClipboard {
@@ -28,6 +30,10 @@ export interface LinuxClipboard {
   writeText(text: string): boolean;
   /** A program copied something, or (null) left with what it had copied. */
   copied(types: readonly string[] | null): void;
+  /** The secret a program has just copied, one with a password manager's hint,
+   *  is gone after `ms` unless something else was copied by then. Nothing else
+   *  is ever taken for it. */
+  forget(ms: number): void;
 }
 
 export function createLinuxClipboard(
@@ -35,6 +41,13 @@ export function createLinuxClipboard(
 ): LinuxClipboard {
   let kept: ReadonlyMap<string, Uint8Array> = new Map();
   let turn = 0;
+  /** The copied secret: the turn it was copied in (null: not heard of yet), and
+   *  until when word of it may still come. */
+  let secret: {
+    turn: number | null;
+    until: number;
+    gone: ReturnType<typeof setTimeout>;
+  } | null = null;
 
   /** Reads `mime` to its end; each step waits for more, or says when to give
    *  up. */
@@ -145,6 +158,7 @@ export function createLinuxClipboard(
         };
       },
       writeData: (data) => Promise.resolve(write(data)),
+      holdsSecret: () => Promise.resolve(has(SECRET)),
     },
     readText() {
       const type = textType();
@@ -158,7 +172,14 @@ export function createLinuxClipboard(
         return;
       }
       kept = new Map();
-      if (types.includes(SECRET)) return;
+      if (types.includes(SECRET)) {
+        if (secret && performance.now() < secret.until) {
+          // This is the one it was told of.
+          secret.until = 0;
+          secret.turn = mine;
+        }
+        return;
+      }
       void (async () => {
         const found = new Map<string, Uint8Array>();
         let room = KEPT_BYTES;
@@ -173,6 +194,22 @@ export function createLinuxClipboard(
         }
         kept = found;
       })();
+    },
+    forget(ms) {
+      clearTimeout(secret?.gone);
+      const mine = {
+        turn: has(SECRET) ? turn : null,
+        until: performance.now() + COMES_MS,
+        gone: setTimeout(gone, ms),
+      };
+      secret = mine;
+      function gone() {
+        if (secret !== mine) return;
+        secret = null;
+        if (mine.turn !== turn) return;
+        turn++;
+        server().copy(new Map());
+      }
     },
   };
 }

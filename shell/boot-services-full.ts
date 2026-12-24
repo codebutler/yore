@@ -5,7 +5,6 @@ import { initInternetToast } from "./internet-toast.ts";
 import { initAppleTalkTrigger } from "./appletalk-trigger.ts";
 import { initSmbTrigger } from "./smb-trigger.ts";
 import { installAwareness } from "./awareness.ts";
-import { readLocalStorage } from "../sdk/platform/storage.ts";
 import { audioNow, ensureAudio, readFrequencyData, readWaveData } from "../sdk/platform/audio.ts";
 import {
   onRemoteDesktopControlChange,
@@ -14,6 +13,7 @@ import {
 } from "../sdk/platform/desktop-remote-input.ts";
 import type * as VirtualNetwork from "../sdk/system/vnet.ts";
 import type { VnetConfig } from "../sdk/system/vnet/config.ts";
+import { loadEnabledPref } from "../sdk/system/vnet/internal/enabled-pref.ts";
 import type { WanPrefs } from "../sdk/system/vnet/wan/config.ts";
 import type * as YoreNet from "../sdk/system/yorenet.ts";
 import type * as RemoteDesktopHost from "../sdk/net/remote-desktop-host.ts";
@@ -187,6 +187,14 @@ function createWorkerDesktopServices(): DesktopBootService {
           "sync.setSharePaused": async (id, paused) => {
             const { setSharePaused } = await import("../sdk/system/sync.ts");
             return setSharePaused(id as string, paused as boolean);
+          },
+          "sync.answer": async (id, question, choice) => {
+            const { answer } = await import("../sdk/system/sync.ts");
+            return answer(id as string, question as string, choice as string);
+          },
+          "sync.moveShare": async (id, folder) => {
+            const { moveShare } = await import("../sdk/system/sync.ts");
+            return moveShare(id as string, folder as string);
           },
           "sync.setShareOfflineRelay": async (id, enabled) => {
             const { setShareOfflineRelay } = await import("../sdk/system/sync.ts");
@@ -811,7 +819,7 @@ function createNetworkBootService(): DesktopBootService {
       own(initInternetToast());
       own(initAppleTalkTrigger());
       own(initSmbTrigger());
-      if (readLocalStorage("yore.vnet.enabled") !== "0") {
+      if (loadEnabledPref()) {
         networkRestore = import("../sdk/system/vnet.ts")
           .then((vnet) => {
             virtualNetwork = vnet;

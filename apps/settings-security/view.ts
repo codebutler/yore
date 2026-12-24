@@ -1,5 +1,6 @@
-// Security settings view, on the sdk/gui toolkit (DOM-free). Hosts two tabs:
+// Security settings view, on the sdk/gui toolkit (DOM-free). Hosts three tabs:
 //   - Permissions: script-control and "Programs Acting as You" decisions (#66)
+//   - File History: what the older versions of files take, and clearing them
 //   - Profile Transfer: unified atomic browser profile export and native
 //     reauthorization of imported browser folder grants (#2706)
 
@@ -27,22 +28,26 @@ import {
   type PermValue,
   type ProgramDecision,
 } from "./store.ts";
+import { buildFileHistoryTab } from "./history-tab.ts";
 import { buildProfileTransferTab } from "./profile-tab.ts";
 
 // Registry entries are inferred-typed .js modules keyed by dynamic ids —
 // widen once at the boundary.
 const APP_META = APPS as Record<string, { label?: string; icon?: string } | undefined>;
+type SecurityTab = "permissions" | "history" | "profile";
+
 export interface SecurityView {
   refresh(): Promise<void>;
-  selectTab(tab: "permissions" | "profile"): void;
+  selectTab(tab: SecurityTab): void;
   dispose(): void;
 }
 
 function securityView(cx: ViewCx): { root: Window } & Omit<SecurityView, "dispose"> {
   const perms = signal<AppDecision[]>([]);
   const programs = signal<ProgramDecision[]>([]);
-  const activeTab = signal<"permissions" | "profile">("permissions");
-  const profileTab = buildProfileTransferTab();
+  const activeTab = signal<SecurityTab>("permissions");
+  const profileTab = buildProfileTransferTab(cx.window);
+  const historyTab = buildFileHistoryTab(cx.window);
 
   // ── shared recipes (the Sharing redesign's header/panel language) ──
   function iconTile(name: string, size: number, iconSize: number): Box {
@@ -70,11 +75,15 @@ function securityView(cx: ViewCx): { root: Window } & Omit<SecurityView, "dispos
 
   // ── data ──
   async function refresh(): Promise<void> {
-    const [decisions] = await Promise.allSettled([loadDecisions(), profileTab.refresh()]);
-    if (decisions.status === "fulfilled") {
-      perms.set(decisions.value.apps);
-      programs.set(decisions.value.programs);
-    }
+    // Each is shown as soon as it is there.
+    await Promise.allSettled([
+      loadDecisions().then((decisions) => {
+        perms.set(decisions.apps);
+        programs.set(decisions.programs);
+      }),
+      profileTab.refresh(),
+      historyTab.refresh(),
+    ]);
   }
 
   async function setPermission(key: string, value: string): Promise<void> {
@@ -243,6 +252,7 @@ function securityView(cx: ViewCx): { root: Window } & Omit<SecurityView, "dispos
   const tabs = new TabbedPane(
     [
       { value: "permissions", label: "Permissions" },
+      { value: "history", label: "File History" },
       { value: "profile", label: "Profile Transfer" },
     ],
     { variant: "connected" },
@@ -251,12 +261,14 @@ function securityView(cx: ViewCx): { root: Window } & Omit<SecurityView, "dispos
     .minH(0)
     .bindValue(activeTab)
     .onChange((value) => {
-      if (value === "permissions" || value === "profile") activeTab.set(value);
+      if (value === "permissions" || value === "history" || value === "profile")
+        activeTab.set(value);
     })
     .pane("permissions", permissionsBody)
+    .pane("history", historyTab.widget)
     .pane("profile", profileTab.widget);
 
-  function selectTab(tab: "permissions" | "profile"): void {
+  function selectTab(tab: SecurityTab): void {
     activeTab.set(tab);
   }
 

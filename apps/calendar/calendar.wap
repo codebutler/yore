@@ -2909,9 +2909,8 @@ windows:
           }
           if (!Dialog.confirm("Add the shared calendar “%(offer.name)”? Everyone with its share link can see and change its events. The link is the calendar's key.", {"title": "Add shared calendar", "okLabel": "Add to Calendar", "defaultButton": "cancel"})) return
           attempt_ {
-            var result = Cal.book.joinLink(url)
-            if (result == "already-elsewhere") Dialog.alert("This calendar is already synced outside Calendar. Move its folder into Calendar to see it.", {"title": "Already joined"})
-            if (result == "already-here") Dialog.alert("This calendar is already joined.", {"title": "Already joined"})
+            var note = Cal.book.joinLink(url)
+            if (note != "") Dialog.alert(note, {"title": "Add shared calendar"})
           }
           this.show()
           this.activate()
@@ -5580,12 +5579,12 @@ modules:
       class PublishView {
         static sharingNote(state as PublishState or Null) as String {
           if (state == null || (state.fileSharing && state.sharedFolders > 0)) return ""
-          return state.sharedFolders > 0 ? "File Sharing is off. Continue to turn it on." : "No folder is shared. Continue to turn on File Sharing and share /Shared."
+          return state.sharedFolders > 0 ? "File Sharing is off. Continue to turn it on." : "No folder is shared. Continue to turn on File Sharing and share %(state.publicFolder)."
         }
 
         static okLabel(state as PublishState or Null) as String {
           if (state == null || (state.fileSharing && state.sharedFolders > 0)) return "Publish"
-          return state.fileSharing ? "Share /Shared & Publish" : "Turn On File Sharing & Publish"
+          return state.fileSharing ? "Share %(state.publicFolder) & Publish" : "Turn On File Sharing & Publish"
         }
       }
 
@@ -5613,7 +5612,7 @@ resources:
       - Right-click a calendar in the Calendars list, including My Calendar, and choose
         **Publish to Neighbors…**. Calendar writes an `.ics` snapshot into the
         `Calendars` subfolder of a shared folder. If File Sharing is off, the dialog
-        asks before turning it on and sharing `/Shared`.
+        asks before turning it on and sharing your folder for neighbors.
       - **Every neighbor on YoreNet who can see this desktop under `/Neighbors` can
         read the file.** There is no per-person list. The default includes titles,
         times and places. Notes are off by default; you can opt in. **Busy times
@@ -5777,6 +5776,12 @@ tests:
         it.should("show the calendar first on a phone, the Calendars panel a step away") {
           var form = TestRun.open("CalendarWindow")
           Expect.value(form["dock"].phonePane).toEqual("center")
+        }
+        it.should("name the folder that publishing shares") {
+          TestRun.open("CalendarWindow")
+          var state = Cal.book.publishState("events")
+          Expect.value(state.publicFolder).toEqual("/Public")
+          Expect.value(PublishView.sharingNote(state)).toEqual("No folder is shared. Continue to turn on File Sharing and share /Public.")
         }
         it.should("count today's events in the status bar") {
           var form = TestRun.open("CalendarWindow")

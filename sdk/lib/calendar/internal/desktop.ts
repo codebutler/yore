@@ -1,6 +1,6 @@
 // The desktop's calendar engine: the event store under /Home/Library/calendar,
 // invitations over YorePost, free/busy over YoreNet, shared calendars over
-// sync, published calendars in /Shared, subscriptions to neighbors'
+// sync, published calendars in a shared folder, subscriptions to neighbors'
 // published files, and the reminders. One engine for every program that
 // opens the calendar; it starts with the first and stops with the last.
 //
@@ -29,6 +29,7 @@ import { buddies } from "../../../system/presence.ts";
 import { Buzz } from "../../../system/scripting/clients.ts";
 import { fileSharing, sharedFolders } from "../../../system/sharing.ts";
 import { createShare, invite, leaveShare, shares, type SyncShare } from "../../../system/sync.ts";
+import { sharesAreKept } from "../../../system/sync/internal/keeping.ts";
 import { subscribeSyncStatus } from "../../../system/sync/watch.ts";
 import { propertyAt } from "../../../std/record.ts";
 import { buildShareLink, SHARE_KIND, type SharePayload } from "./calendar-share.ts";
@@ -49,13 +50,14 @@ import {
 import { meetingPhase } from "./meeting.ts";
 import {
   publicationIsShared,
+  publicFolder,
   publishCalendar,
   published,
   republishAll,
   stopPublishing,
 } from "./publishing.ts";
 import { createCalendarReminders } from "./reminders.ts";
-import { joinCalendarLink, offerShareLink } from "./sharing.ts";
+import { joinCalendarLink, joinedText, offerShareLink } from "./sharing.ts";
 import {
   createCalendar,
   createEvent,
@@ -416,6 +418,7 @@ function createDesktopCore(): { core: CalendarCore; start: () => Promise<void> }
     publishState: () => ({
       fileSharing: fileSharing.get(),
       sharedFolders: sharedFolders.get().length,
+      publicFolder: publicFolder(),
     }),
     published(id) {
       const setting = propertyAt(published(), id);
@@ -438,7 +441,11 @@ function createDesktopCore(): { core: CalendarCore; start: () => Promise<void> }
       await refreshSubscription(id);
     },
     offerLink: (url) => offerShareLink(url),
-    joinLink: (url) => joinCalendarLink(url),
+    async joinLink(url) {
+      const result = await joinCalendarLink(url);
+      // One that is added and followed shows itself.
+      return result === "added" && sharesAreKept() ? "" : joinedText(result);
+    },
     async offerFile(path) {
       const match = /^\/Neighbors\/([^/]+)\/.+\.ics$/i.exec(path);
       const from = match?.[1] ?? "";

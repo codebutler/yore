@@ -1,8 +1,10 @@
 //! What no client may do to the desktop, and what a client's menu may not do
 //! to the user: each said by a client over the wire (`wire.rs`).
 
+mod apart;
 mod keys;
 mod wire;
+mod zones;
 
 use std::fs::File;
 use std::io::Write;
@@ -152,6 +154,25 @@ fn what_a_text_field_says_that_nobody_knows_is_left_out() {
     assert!(wire.is_answered(&mut server));
     assert_eq!(wire.refused(), None);
     method.talk(&mut server);
+    // Text no key makes is written there: commit_string, then done.
+    let before = program.wire.count(field, 5);
+    assert!(server.state.write_text("é"));
+    program.wire.talk(&mut server);
+    assert_eq!(program.wire.count(field, 3), 1);
+    assert_eq!(program.wire.count(field, 5), before + 1);
+    // Whatever somebody sends, the program's connection goes on.
+    assert!(!server.state.write_text("\0\u{1b}"));
+    assert!(server.state.write_text(&"a\0\u{20ac}".repeat(50_000)));
+    assert!(program.wire.is_answered(&mut server));
+    assert_eq!(program.wire.refused(), None);
+    assert_eq!(program.wire.count(field, 3), 6);
+    assert_eq!(program.wire.count(field, 5), before + 6);
+    // Another keyboard's letter is written where the key here types another,
+    // and not where it is the same: evdev 16 is Q.
+    assert!(!server.state.write_key(16, "q"));
+    assert!(server.state.write_key(16, "a"));
+    assert!(program.wire.is_answered(&mut server));
+    assert_eq!(program.wire.count(field, 3), 7);
     // The rest of it reached the input method.
     assert_eq!(
         (method.count(instance, 0), method.count(instance, 2)),
@@ -556,6 +577,65 @@ fn caps_lock_pressed_unheard_is_on_in_the_next_key_that_is_heard() {
         })
         .collect();
     assert_eq!(heard, [(MODIFIERS, 2), (KEY, 0), (KEY, 0)]);
+}
+
+#[test]
+fn another_layout_reaches_a_running_program() {
+    const KEYMAP: u16 = 0;
+    const KEY: u16 = 3;
+    const MODIFIERS: u16 = 4;
+    const REPEAT: u16 = 5;
+    const CAPS_LOCK: u32 = 58;
+    let mut server = server();
+    let mut program = Program::connect(&mut server);
+    // One that repeats keys itself, and one that leaves it to the desktop.
+    let [keyboard, left] = [9, 10].map(|version| {
+        let seat = program.wire.bind_at("wl_seat", version);
+        let keyboard = program.wire.id();
+        program.wire.say(seat, 1, &[Object(keyboard)]);
+        keyboard
+    });
+    let (_, _, window) = program.window(&mut server);
+    server.state.activate(Some(window));
+    type_key(&mut server, CAPS_LOCK, true, true);
+    type_key(&mut server, CAPS_LOCK, false, true);
+    program.wire.talk(&mut server);
+    program.wire.heard.clear();
+    let setup = Setup {
+        layout: "us,de".into(),
+        active: 1,
+        delay: 250,
+        rate: 40,
+        ..Default::default()
+    };
+    server.state.set_keyboard(&setup).unwrap();
+    type_key(&mut server, 30, true, true);
+    program.wire.talk(&mut server);
+    let heard = program.wire.heard.iter();
+    let heard: Vec<_> = heard.filter(|heard| heard.object == keyboard).collect();
+    let before_key = heard.iter().position(|heard| heard.opcode == KEY).unwrap();
+    let last = |opcode| {
+        let said = heard[..before_key]
+            .iter()
+            .rfind(|heard| heard.opcode == opcode);
+        *said.unwrap()
+    };
+    assert_eq!(last(KEYMAP).number(0), 1);
+    let pace = last(REPEAT);
+    assert_eq!((pace.number(0), pace.number(1)), (40, 250));
+    let mut told = program.wire.heard.iter();
+    let told = told.rfind(|heard| (heard.object, heard.opcode) == (left, REPEAT));
+    assert_eq!(told.unwrap().number(0), 0);
+    // Caps Lock is on, and the second layout in use.
+    let modifiers = last(MODIFIERS);
+    assert_eq!((modifiers.number(3), modifiers.number(4)), (2, 1));
+    assert_eq!(server.state.keyboard_layout(Some(0)), 0);
+    assert_eq!(server.state.keyboard_layout(Some(2)), 0);
+    let none = Setup {
+        layout: "no-such".into(),
+        ..Default::default()
+    };
+    assert!(server.state.set_keyboard(&none).is_err());
 }
 
 fn set_keymap(server: &mut Server, wire: &mut Wire, keyboard: u32) {

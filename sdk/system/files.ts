@@ -438,6 +438,13 @@ export interface WriteOptions {
   base?: FileBase;
 }
 
+/** How `Files.restoreVersionById` puts a version back. */
+export interface RestoreOptions extends WriteOptions {
+  /** True to put it back even where what the file holds now cannot be kept as
+   *  a version first. Without it such a restore fails with `ENOTKEPT`. */
+  anyway?: boolean;
+}
+
 /** What tells one state of a file from another. */
 export interface FileBase {
   /** When the file was last changed. */
@@ -876,7 +883,7 @@ export async function readVersionById(id: string, vid: number): Promise<VersionR
 export async function restoreVersionById(
   id: string,
   vid: number,
-  opts?: WriteOptions,
+  opts?: RestoreOptions,
 ): Promise<FileEntry> {
   return fileOperation("restoreVersionById")(id, vid, opts);
 }

@@ -1,43 +1,28 @@
 /**
- * Lazy PDF export helpers for document apps.
- *
- * When a host `PdfExportHost` is bound (including inside an app worker),
- * `pdfFromText` and `pdfFromSheet` route through that host so workers never
- * import the DOM/html2canvas vendor bundle.
+ * PDF export for document apps: a text, a sheet or pictures as a file, made
+ * by the host (`sdk/platform/pdf-export.ts`): jsPDF in the browser, the Skia
+ * renderer's own pages on a native desktop.
  */
 
 import {
-  hasPdfExportHost,
   pdfFromImageSources as hostPdfFromImageSources,
   pdfFromSheet as hostPdfFromSheet,
   pdfFromText as hostPdfFromText,
+  type PdfImageSource,
 } from "../platform/pdf-export.ts";
+import type { PrintableSheet } from "../platform/printable-sheet.ts";
 
-export async function pdfFromText(
-  text: unknown,
-  opts: Record<string, unknown> = {},
-): Promise<Blob> {
-  if (hasPdfExportHost()) {
-    // oxlint-disable-next-line typescript/no-base-to-string -- Preserve public text-export coercion.
-    return hostPdfFromText(String(text ?? ""));
-  }
-  const mod = await import("../platform/vendors/pdf-export.ts");
-  return mod.pdfFromText(text, opts);
+/** `text` in a fixed-width face, wrapped to letter pages. */
+export function pdfFromText(text: string): Promise<Blob> {
+  return hostPdfFromText(text);
 }
 
-export async function pdfFromSheet(
-  sheet: unknown,
-  opts: { readonly background?: string } = {},
-): Promise<Blob> {
-  if (hasPdfExportHost()) return hostPdfFromSheet(sheet, opts);
-  const mod = await import("../platform/vendors/pdf-export.ts");
-  return mod.pdfFromSheet(sheet as Parameters<typeof mod.pdfFromSheet>[0], opts);
+/** `sheet`'s cells with their column letters and row numbers. */
+export function pdfFromSheet(sheet: PrintableSheet): Promise<Blob> {
+  return hostPdfFromSheet(sheet);
 }
 
-export async function pdfFromImageSources(
-  sources: Array<{ img: string; width: number; height: number }>,
-): Promise<Blob> {
-  if (hasPdfExportHost()) return hostPdfFromImageSources(sources);
-  const mod = await import("../platform/vendors/pdf-export.ts");
-  return mod.pdfFromImageSources(sources);
+/** Each picture (a `data:` address) on a page of its own. */
+export function pdfFromImageSources(sources: readonly PdfImageSource[]): Promise<Blob> {
+  return hostPdfFromImageSources(sources);
 }

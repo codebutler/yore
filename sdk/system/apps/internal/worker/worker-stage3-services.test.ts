@@ -18,6 +18,7 @@ import { bindTestStorage } from "../../../../platform/storage-test-fixture.ts";
 import { bindPageHost } from "../../../../platform/lifecycle.ts";
 import { bindClipboardHost } from "../../../../platform/clipboard.ts";
 import { bindStoragePersistence } from "../../../storage.ts";
+import type { SyncShare } from "../../../sync.ts";
 import {
   bindSpeechAudio,
   type SpeechAudio,
@@ -755,16 +756,7 @@ test("settings-sync proxies sync.*, promptDialog, openFolderDialog, clipboard, a
     saveFile: () => fixturePromise(() => null),
   });
 
-  const sharesList: Array<{
-    id: string;
-    name: string;
-    localRoot: string;
-    paused: boolean;
-    lastSyncAt: number | null;
-    isOwner: boolean;
-    role: string;
-    offlineRelay: boolean;
-  }> = [];
+  const sharesList: Array<{ -readonly [K in keyof SyncShare]: SyncShare[K] }> = [];
   const created: unknown[] = [];
   const joinedLinks: string[] = [];
   const relayToggles: Array<{ id: string; enabled: boolean }> = [];
@@ -787,6 +779,8 @@ test("settings-sync proxies sync.*, promptDialog, openFolderDialog, clipboard, a
           isOwner: true,
           role: "read-write",
           offlineRelay: false,
+          question: null,
+          problems: [],
         };
         sharesList.push(entry);
         return entry;
@@ -811,6 +805,8 @@ test("settings-sync proxies sync.*, promptDialog, openFolderDialog, clipboard, a
           isOwner: false,
           role: "read-write",
           offlineRelay: false,
+          question: null,
+          problems: [],
         };
         sharesList.push(entry);
         return entry;
@@ -851,6 +847,8 @@ test("settings-sync proxies sync.*, promptDialog, openFolderDialog, clipboard, a
           isOwner: true,
           role: "read-write",
           offlineRelay: false,
+          question: null,
+          problems: [],
         };
         sharesList.push(entry);
         return entry;

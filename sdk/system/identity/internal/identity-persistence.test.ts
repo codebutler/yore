@@ -1,11 +1,17 @@
+import { YoreError } from "../../../std/errors.ts";
 import { fixturePromise } from "../../../std/testing/promise.ts";
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { bindIdentityPersistence, type IdentityPersistence } from "./identity-persistence.ts";
 import { getIdentity, type IdentityRecord } from "./identity-storage.ts";
 import { current, generateKeypair, loadOrCreate, saveIdentityFields } from "./keys.ts";
 import {
+  addSharedPath,
   getIdentity as neighborIdentity,
   getIdentitySync,
+  getSharedPathsSync,
+  getSharingEnabledSync,
+  removeSharedPath,
+  setSharingEnabled,
   setSharedPaths,
   type NetFsIdentity,
 } from "../../neighbors/identity.ts";
@@ -89,6 +95,158 @@ test("a stored share list loads in the one form neighbors are served, without wh
     expect(store.neighbor()?.sharedPaths).toEqual(["/Shared", "/Pictures"]);
     // Whoever writes the list, an app worker's call included.
     expect(await setSharedPaths(["Library", "/Home", "/", "/Music"])).toEqual(["/Music"]);
+  } finally {
+    release();
+  }
+});
+
+test("a folder that really is Yore's own leaves the shared list, whoever put it there", async () => {
+  releaseFolders();
+  const answers: Record<string, Error> = {
+    "/Home/link": new YoreError("EACCES: Yore's own, and not open to programs", "EACCES"),
+    "/Home/away": new Error("EIO"),
+  };
+  const releaseFiles = bindVfsFolders({
+    mayGive(path) {
+      const error = answers[path];
+      return error ? Promise.reject(error) : Promise.resolve();
+    },
+  });
+  const store = records();
+  store.store({
+    pubkey: "",
+    hostname: "Porch",
+    sharedPaths: ["/link", "/away", "/Shared"],
+    sharingEnabled: true,
+  });
+  const release = bindIdentityPersistence(store.persistence);
+  try {
+    // One whose disk does not answer stays on it.
+    expect((await neighborIdentity()).sharedPaths).toEqual(["/away", "/Shared"]);
+    expect(await setSharedPaths(["/link", "/Music"])).toEqual(["/Music"]);
+  } finally {
+    release();
+    releaseFiles();
+    releaseFolders = bindVfsFolders();
+  }
+});
+
+/** Files where the disk of /slow says only when it is let whether it may be shared. */
+function slowDisk() {
+  releaseFolders();
+  let answer = () => {};
+  const answered = new Promise<void>((done) => {
+    answer = done;
+  });
+  const release = bindVfsFolders({
+    mayGive: (path) => (path === "/Home/slow" ? answered : Promise.resolve()),
+  });
+  return {
+    answer,
+    release() {
+      release();
+      releaseFolders = bindVfsFolders();
+    },
+  };
+}
+const shares = (sharedPaths: string[], sharingEnabled = true): NetFsIdentity => ({
+  pubkey: "",
+  hostname: "Porch",
+  sharedPaths,
+  sharingEnabled,
+});
+
+test("a folder that is unshared while its disk is asked stays unshared", async () => {
+  const disk = slowDisk();
+  const store = records();
+  store.store(shares(["/Shared", "/Music"]));
+  const release = bindIdentityPersistence(store.persistence);
+  try {
+    await neighborIdentity();
+    const adding = addSharedPath("/slow");
+    // Neither waits for the slow one.
+    await removeSharedPath("/slow");
+    await removeSharedPath("/Music");
+    expect(store.neighbor()?.sharedPaths).toEqual(["/Shared"]);
+    disk.answer();
+    await adding;
+    expect(store.neighbor()?.sharedPaths).toEqual(["/Shared"]);
+    expect(getSharedPathsSync()).toEqual(["/Shared"]);
+    // Shared again after that, it is.
+    await addSharedPath("/slow");
+    expect(store.neighbor()?.sharedPaths).toEqual(["/Shared", "/slow"]);
+  } finally {
+    release();
+    disk.release();
+  }
+});
+
+test("of two changes another process made, the older is not adopted last", async () => {
+  const disk = slowDisk();
+  const store = records();
+  store.store(shares(["/Shared", "/Music"]));
+  let changed = () => {};
+  store.persistence.onIdentityChange = (listener) => {
+    changed = listener;
+    return () => {};
+  };
+  const settled = () => new Promise((done) => setTimeout(done, 0));
+  const release = bindIdentityPersistence(store.persistence);
+  try {
+    await neighborIdentity();
+    store.store(shares(["/Shared", "/slow"]));
+    changed();
+    await settled();
+    // What it does not share any more is gone, though the new one's disk is silent.
+    expect(getSharedPathsSync()).toEqual(["/Shared"]);
+    store.store(shares(["/Shared"], false));
+    changed();
+    await settled();
+    disk.answer();
+    await settled();
+    expect(getSharedPathsSync()).toEqual(["/Shared"]);
+    expect(getSharingEnabledSync()).toBe(false);
+  } finally {
+    release();
+    disk.release();
+  }
+});
+
+test("sharing is turned off, and a folder unshared, though a shared disk never answers", async () => {
+  const disk = slowDisk();
+  const store = records();
+  store.store(shares(["/slow", "/Music"]));
+  const release = bindIdentityPersistence(store.persistence);
+  try {
+    // The first thing this process does with it.
+    await setSharingEnabled(false);
+    // (Its load wrote the computer's key into it.)
+    expect(store.neighbor()).toMatchObject({
+      sharedPaths: ["/slow", "/Music"],
+      sharingEnabled: false,
+    });
+    // Nobody knows whether it may be shared, so it is not.
+    expect(getSharedPathsSync()).toEqual(["/Music"]);
+    await removeSharedPath("/Music");
+    expect(store.neighbor()?.sharedPaths).toEqual(["/slow"]);
+    disk.answer();
+    await new Promise((done) => setTimeout(done, 0));
+    expect(getSharedPathsSync()).toEqual(["/slow"]);
+  } finally {
+    release();
+    disk.release();
+  }
+});
+
+test("a change keeps what another process stored since", async () => {
+  const store = records();
+  store.store(shares(["/Shared", "/Music"]));
+  const release = bindIdentityPersistence(store.persistence);
+  try {
+    await neighborIdentity();
+    store.store(shares(["/Shared"], false));
+    await addSharedPath("/Pictures");
+    expect(store.neighbor()).toMatchObject(shares(["/Shared", "/Pictures"], false));
   } finally {
     release();
   }

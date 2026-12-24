@@ -53,9 +53,10 @@ use smithay::wayland::xdg_activation::{
     XdgActivationHandler, XdgActivationState, XdgActivationToken, XdgActivationTokenData,
 };
 
+use super::apart;
 use super::contained::Contained;
 use super::focus::Focus;
-use super::{Client, Kind, Role, State, root_of, surfaces};
+use super::{Client, Kept, Kind, Role, State, root_of, surfaces};
 
 /// How many popups may be open from one another: more than any menu has, and
 /// as many as the desktop can place in one go.
@@ -153,6 +154,7 @@ impl State {
         self.publish_app_id(id, toplevel);
         self.publish_parent(id, toplevel);
         self.publish_modal(id, toplevel.wl_surface());
+        self.publish_zone(id, toplevel.wl_surface());
         if let Some(own_frame) = self.shown.get(&id).and_then(|shown| shown.own_frame) {
             self.emit(Kind::Decoration, id, &[f64::from(u8::from(own_frame))], &[]);
         }
@@ -240,7 +242,9 @@ impl State {
     }
 
     fn publish_app_id(&mut self, id: u32, toplevel: &ToplevelSurface) {
-        if let Some(app) = Self::toplevel_text(toplevel, |data| data.app_id.clone()) {
+        if let Some(app) = apart::known_as(toplevel.wl_surface()) {
+            self.emit(Kind::AppId, id, &[], app.as_bytes());
+        } else if let Some(app) = Self::toplevel_text(toplevel, |data| data.app_id.clone()) {
             self.emit(Kind::AppId, id, &[], app.as_bytes());
         }
     }
@@ -377,6 +381,7 @@ impl CompositorHandler for State {
             self.send_frames_soon(root);
             return;
         };
+        self.commit_zone(&root);
         match self.shown.get(&id).map(|shown| shown.role.clone()) {
             Some(Role::Toplevel(toplevel)) if !toplevel.is_initial_configure_sent() => {
                 toplevel.send_configure();
@@ -562,6 +567,7 @@ impl XdgShellHandler for State {
     }
 
     fn toplevel_destroyed(&mut self, surface: ToplevelSurface) {
+        self.end_zone_item(surface.wl_surface());
         if let Some(id) = self.id_of(surface.wl_surface()) {
             self.unshow(id);
         }
@@ -618,7 +624,7 @@ impl SeatHandler for State {
     }
 
     fn focus_changed(&mut self, seat: &Seat<Self>, focused: Option<&Focus>) {
-        let client = focused.and_then(|focus| self.display.get_client(focus.0.id()).ok());
+        let client = self.told_of_copies(focused.map(|focus| &focus.0));
         set_data_device_focus(&self.display, seat, client.clone());
         set_primary_focus(&self.display, seat, client);
     }
@@ -681,11 +687,15 @@ impl FractionalScaleHandler for State {
 }
 
 impl SecurityContextHandler for State {
-    /// A sandbox (Flatpak) made a socket for its program.
-    fn context_created(&mut self, source: SecurityContextListenerSource, _of: SecurityContext) {
+    /// A sandbox (Flatpak, or Yore's own) made a socket for its program.
+    fn context_created(&mut self, source: SecurityContextListenerSource, of: SecurityContext) {
+        let kept = match of.sandbox_engine.as_deref() {
+            Some(apart::ENGINE) => Kept::Apart(of.app_id.unwrap_or_default().into()),
+            _ => Kept::Sandboxed,
+        };
         let source = Contained::new(source, "a sandbox's socket", false);
-        let listening = self.handle.insert_source(source, |stream, (), state| {
-            if let Err(error) = state.admit(stream, true) {
+        let listening = self.handle.insert_source(source, move |stream, (), state| {
+            if let Err(error) = state.admit(stream, kept.clone()) {
                 eprintln!("[wayland] a sandboxed client could not connect: {error}");
             }
         });
@@ -727,8 +737,6 @@ smithay::delegate_kde_decoration!(State);
 smithay::delegate_tablet_manager!(State);
 smithay::delegate_cursor_shape!(State);
 smithay::delegate_output!(State);
-smithay::delegate_data_device!(State);
-smithay::delegate_primary_selection!(State);
 smithay::delegate_data_control!(State);
 smithay::delegate_ext_data_control!(State);
 smithay::delegate_xdg_activation!(State);

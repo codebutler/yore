@@ -1187,7 +1187,8 @@ class RichTextEditor is Widget {
 }
 
 // A web page in a box: an address or an HTML document. Links and form
-// submissions come back as events instead of navigating the desktop.
+// submissions come back as events instead of navigating the desktop; a link
+// nobody listens for opens as one in a text does.
 class WebView is Widget {
   // An empty view.
   construct new()

@@ -1,5 +1,6 @@
 import { uniqueName } from "../../../system/files.ts";
 import { joinShare } from "../../../system/sync.ts";
+import { sharesAreKept } from "../../../system/sync/internal/keeping.ts";
 import { isFolderTaken } from "../../../system/sync/internal/placing.ts";
 import { traceCalendar } from "./debug.ts";
 import { calendarRoot } from "./calendars.ts";
@@ -36,9 +37,13 @@ export async function joinCalendarLink(raw: string): Promise<JoinCalendarResult>
   return location;
 }
 
-/** Where an already-joined calendar lives, for the "already joined" message. */
-export function alreadyJoinedMessage(result: JoinCalendarResult, localRoot: string): string {
-  return result === "already-elsewhere"
-    ? `This calendar is already synced into ${localRoot}. Move that folder into Calendar to see it.`
-    : `This calendar is already joined in ${localRoot}.`;
+/** What to say of a calendar whose link was joined. Whether it goes on
+ *  following the others is the platform's to say. */
+export function joinedText(result: JoinCalendarResult): string {
+  if (result === "already-elsewhere")
+    return "Already synced outside Calendar. Move its folder into Calendar to see it.";
+  const done = result === "added" ? "Calendar added." : "Calendar already joined.";
+  return sharesAreKept()
+    ? done
+    : `${done} Changes made by others do not arrive on this computer yet.`;
 }

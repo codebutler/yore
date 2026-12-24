@@ -41,15 +41,19 @@ import { setWindowCloseAction } from "./window-policy-state.ts";
 import { publishWindowAnchor } from "./minimize-anchors.ts";
 import {
   closeWindow,
+  hideWindowGroup,
+  minimizeAllWindows,
   minimizeWindow,
   restoreWindow,
+  setWindowCollapsed,
   setWindowDirty,
   showWindowGroup,
 } from "../../windows.ts";
 import { progressDialog } from "../../dialog.ts";
 import { on } from "../../bus.ts";
 import { TOPIC_WINDOW_OPENED, TOPIC_WINDOWS_CHANGED } from "./window-system-events.ts";
-import { isOnCurrentWorkspace, moveWindowToDesktop } from "../../desktops.ts";
+import { isOnCurrentWorkspace, moveWindowToDesktop, windowDesktop } from "../../desktops.ts";
+import { familyActive, follow, goesWith, hiddenWithOwner } from "./owned-windows.ts";
 
 const kit = await init({
   locateFile: (name) =>
@@ -266,6 +270,19 @@ test("native window policy: unsaved mark, close actions, minimize, workspaces an
 
     showWindowGroup(a);
     await d.settle(600);
+
+    // Hidden as a group and wanted again: it is shown, and has the keyboard.
+    hideWindowGroup(a);
+    await d.settle(600);
+    expect(windowSystem(a).frameState()).toMatchObject({ closed: true, active: false });
+    restoreWindow(a);
+    await d.settle(600);
+    expect(windowSystem(a).frameState()).toMatchObject({
+      closed: false,
+      visible: true,
+      active: true,
+    });
+    expect(d.system.activeWindow()).toBe(a);
   } finally {
     d.dispose();
   }
@@ -373,6 +390,146 @@ test("only a tool window (a dock panel's float) has a tool owner", async () => {
     expect(d.system.toolOwnerOf(owned)).toBeNull();
     expect(d.system.toolOwnerOf(float)).toBe(parent);
     expect(d.system.toolOwnerOf(parent)).toBeNull();
+  } finally {
+    d.dispose();
+  }
+});
+
+/** A window, two that belong to it, one that belongs to the second of those,
+ *  and one of its own. */
+async function family(d: Awaited<ReturnType<typeof desktop>>) {
+  const main = await d.mount("Main");
+  const palette = await d.mount("Palette");
+  const dialog = await d.mount("Dialog");
+  const question = await d.mount("Question");
+  const other = await d.mount("Other");
+  await d.settle(600);
+  const belong = (win: Window, owner: Window | null) => {
+    win.owner(owner);
+    follow(win, owner);
+  };
+  belong(palette, main);
+  belong(dialog, main);
+  belong(question, dialog);
+  return { main, palette, dialog, question, other, belong, owned: [palette, dialog, question] };
+}
+const stateOf = (win: Window) => windowSystem(win).frameState();
+const inSight = (win: Window) => {
+  const { visible, minimized, offDesktop } = stateOf(win);
+  return visible && !minimized && !offDesktop;
+};
+
+test("what belongs to a window is minimized and rolled up with it, and back in its place", async () => {
+  const d = await desktop();
+  try {
+    const { main, owned, dialog, question, other } = await family(d);
+    dialog.setGeometry({ left: 333, top: 111 });
+    const places = owned.map((win) => win.frame());
+    expect(owned.map((win) => stateOf(win).taskButtonHidden)).toEqual([true, true, true]);
+    expect(stateOf(main).taskButtonHidden).toBe(false);
+
+    question.activate();
+    await d.settle();
+    expect(familyActive(main, d.system.windows())).toBe(true);
+    expect(familyActive(other, d.system.windows())).toBe(false);
+    minimizeWindow(main);
+    await d.settle(600);
+    expect(owned.map(inSight)).toEqual([false, false, false]);
+    expect(owned.map((win) => stateOf(win).minimized)).toEqual([false, false, false]);
+    // The keys go to a window that is there.
+    expect(d.system.activeWindow()).toBe(other);
+    restoreWindow(main);
+    await d.settle(600);
+    expect(owned.map(inSight)).toEqual([true, true, true]);
+
+    question.activate();
+    setWindowCollapsed(main, true);
+    await d.settle(600);
+    expect(owned.map(inSight)).toEqual([false, false, false]);
+    expect(d.system.activeWindow()).toBe(main);
+    setWindowCollapsed(main, false);
+    await d.settle(600);
+    expect(owned.map(inSight)).toEqual([true, true, true]);
+    expect(owned.map((win) => win.frame())).toEqual(places);
+  } finally {
+    d.dispose();
+  }
+});
+
+test("what belongs to a window is on its desktop, and raised with it", async () => {
+  const d = await desktop();
+  try {
+    const { main, palette, dialog, question, owned, other } = await family(d);
+    moveWindowToDesktop(question, 2);
+    expect([main, ...owned].map(windowDesktop)).toEqual([2, 2, 2, 2]);
+    expect([main, ...owned].map((win) => stateOf(win).offDesktop)).toEqual([
+      true,
+      true,
+      true,
+      true,
+    ]);
+    expect(windowDesktop(other)).toBe(0);
+    moveWindowToDesktop(main, 0);
+    expect(owned.map(inSight)).toEqual([true, true, true]);
+
+    const order = () =>
+      [main, ...owned, other]
+        .sort(
+          (a, b) =>
+            (windowSystem(a).authoredGeometry().zIndex ?? 0) -
+            (windowSystem(b).authoredGeometry().zIndex ?? 0),
+        )
+        .map((win) => win.name());
+    other.activate();
+    main.activate();
+    expect(order()).toEqual(["Other", "Main", "Palette", "Dialog", "Question"]);
+    // One of several: the others stay above their window too.
+    other.activate();
+    palette.activate();
+    expect(order()).toEqual(["Other", "Main", "Dialog", "Question", "Palette"]);
+    other.activate();
+    dialog.activate();
+    expect(order()).toEqual(["Other", "Main", "Palette", "Dialog", "Question"]);
+  } finally {
+    d.dispose();
+  }
+});
+
+test("a window that belonged to another is never lost", async () => {
+  const d = await desktop();
+  try {
+    const { main, palette, dialog, question, owned, other, belong } = await family(d);
+    // Minimized by itself it has a button; brought back, its window is too.
+    minimizeWindow(palette);
+    await d.settle(600);
+    expect(stateOf(palette).taskButtonHidden).toBe(false);
+    minimizeAllWindows();
+    await d.settle(600);
+    expect([main, other, dialog].map((win) => stateOf(win).minimized)).toEqual([true, true, false]);
+    restoreWindow(palette);
+    await d.settle(600);
+    expect([main, ...owned].map(inSight)).toEqual([true, true, true, true]);
+    expect(stateOf(palette).taskButtonHidden).toBe(true);
+
+    // Shown while its window is away, it waits with it.
+    minimizeWindow(main);
+    await d.settle(600);
+    windowSystem(palette).applyFrameState({ visible: true });
+    expect(hiddenWithOwner(palette)).toBe(true);
+    expect(inSight(palette)).toBe(false);
+    // Its own window again, it shows.
+    belong(palette, null);
+    expect(inSight(palette)).toBe(true);
+    expect(stateOf(palette).minimized).toBe(false);
+    // In a circle it stays that.
+    belong(main, question);
+    expect(goesWith(main)).toBeNull();
+    // Its window gone while it is out of sight.
+    expect(inSight(dialog)).toBe(false);
+    belong(dialog, null);
+    expect(await closeWindow(main)).toBe(true);
+    await d.settle(300);
+    expect([dialog, question].map(inSight)).toEqual([true, true]);
   } finally {
     d.dispose();
   }

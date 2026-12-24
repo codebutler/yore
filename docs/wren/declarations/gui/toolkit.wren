@@ -4941,9 +4941,9 @@ class Input is TextControl {
   // where none were set.
   getNumericBounds() as NumericBounds or Null
 
-  // The historical flat-input class lost its transparent resting face to the
-  // more-specific global input rule. Preserve what main actually paints:
-  // standard input chrome at rest, with the class's hover/focus refinements.
+  // The field of dialogs: a text field's border and background, which it
+  // keeps while focused and under the pointer (its border is stronger then):
+  // in the window's own colour it would read as no field at all.
   flat() as Input
 }
 

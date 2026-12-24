@@ -48,13 +48,15 @@ export function bridgeSession(
     }
   });
   session.onData((bytes) => {
-    if (closed) return;
+    if (closed) return undefined;
     try {
-      surface.write(bytes);
+      return surface.write(bytes);
     } catch {
       finish();
+      return undefined;
     }
   });
+  session.onExit?.(finish);
   surface.onClose(() => {
     finish();
   });

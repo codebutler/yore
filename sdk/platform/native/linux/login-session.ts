@@ -1,12 +1,22 @@
 // This login, as logind keeps it: asked to lock (`loginctl lock-session`, a
-// laptop's lid), and told before the computer sleeps, which waits until the
-// screen is locked.
+// laptop's lid), told before the computer sleeps, which waits until the screen
+// is locked, and which programs keep it from being taken for idle.
+import { idleHolders, type Blocker } from "./computer-power.ts";
 import { spawn, type ChildProcess } from "node:child_process";
 import type { DBusConnection } from "./dbus/connection.ts";
 import { text } from "./dbus/objects.ts";
 
 const LOGIN = "org.freedesktop.login1";
 const MANAGER = "/org/freedesktop/login1";
+
+/** Calls `awake` each time the computer has slept. */
+export const onAwake = (bus: DBusConnection, awake: () => void): (() => void) =>
+  bus.subscribe(
+    { sender: LOGIN, path: MANAGER, interface: `${LOGIN}.Manager`, member: "PrepareForSleep" },
+    ({ body }) => {
+      if (body?.[0] === false) awake();
+    },
+  );
 
 export interface LoginSession {
   /** Tells logind whether the screen is locked. */
@@ -47,6 +57,13 @@ export async function followLoginSession(
     readonly unlock: () => void;
     /** Locks before the computer sleeps; it does once this resolves. */
     readonly sleeping: () => Promise<void>;
+    /** It has slept, and is awake again. */
+    readonly awake: () => void;
+    /** The user this login is of. */
+    readonly uid: number;
+    /** The programs of this user, or the system's own, that hold idleness off
+     *  (`systemd-inhibit --what=idle`), at each change. */
+    readonly idleHeld: (by: readonly Blocker[]) => void;
   },
 ): Promise<LoginSession> {
   const path = await sessionPath(bus, options.id);
@@ -85,11 +102,40 @@ export async function followLoginSession(
       { sender: LOGIN, path: MANAGER, interface: `${LOGIN}.Manager`, member: "PrepareForSleep" },
       ({ body }) => {
         if (body?.[0] === true) options.sleeping().then(release, release);
-        else hold();
+        else {
+          hold();
+          options.awake();
+        }
       },
     ),
   ];
   hold();
+  let told = "[]";
+  let reading = 0;
+  const lookIdle = () => {
+    const mine = ++reading;
+    const say = (by: readonly Blocker[]) => {
+      const now = JSON.stringify(by);
+      if (disposed || mine !== reading || now === told) return;
+      told = now;
+      options.idleHeld(by);
+    };
+    idleHolders(bus, options.uid).then(say, () => {
+      say([]);
+    });
+  };
+  bus.onLost(() => {
+    reading++;
+    if (!disposed && told !== "[]") options.idleHeld([]);
+    told = "[]";
+  });
+  stops.push(
+    bus.subscribe(
+      { sender: LOGIN, path: MANAGER, interface: "org.freedesktop.DBus.Properties" },
+      lookIdle,
+    ),
+  );
+  lookIdle();
   return {
     setLocked(locked) {
       if (!path) return;

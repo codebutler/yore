@@ -111,7 +111,8 @@ import {
 import { setPackagesWorkerTransport } from "../../../packages/internal/transport.ts";
 import { CancelError } from "../../../packages/cancel.ts";
 import { setSyncWorkerTransport } from "../../../sync/internal/transport.ts";
-import { getSyncStatus } from "../../../sync/internal/status.ts";
+import { statusProp } from "../../../sync/internal/status.ts";
+import { propertyAt } from "../../../../std/record.ts";
 import { setTrayWorkerTransport } from "../../../tray/internal/transport.ts";
 import type { TrayClickSample, TrayContextSample } from "../../../tray/internal/model.ts";
 import { setIdentityWorkerTransport } from "../../../identity/internal/transport.ts";
@@ -259,6 +260,7 @@ export function installWorkerServiceProxies(options: {
       readImage: () => call<Uint8Array | null>("clipboard", "readImage", []),
       writeImage: (png) => call<boolean>("clipboard", "writeImage", [png]),
       readData: () => call<ClipboardData | null>("clipboard", "readData", []),
+      holdsSecret: () => call<boolean>("clipboard", "holdsSecret", []),
       writeData: (data) => call<boolean>("clipboard", "writeData", [data]),
     }),
   );
@@ -272,7 +274,7 @@ export function installWorkerServiceProxies(options: {
   cleanups.push(
     bindPdfExportHost({
       text: (text) => call<Blob>("pdfExport", "text", [text]),
-      sheet: (sheet, opts) => call<Blob>("pdfExport", "sheet", [sheet, opts ?? {}]),
+      sheet: (sheet) => call<Blob>("pdfExport", "sheet", [sheet]),
       imageSources: (sources) => call<Blob>("pdfExport", "imageSources", [[...sources]]),
     }),
   );
@@ -742,6 +744,8 @@ export function installWorkerServiceProxies(options: {
         call<string>("sync", "invite", opts?.readOnly ? [id, { readOnly: true }] : [id]),
       leaveShare: (id) => callVoid("sync", "leaveShare", [id]),
       setSharePaused: (id, paused) => callVoid("sync", "setSharePaused", [id, paused]),
+      answer: (id, question, answer) => callVoid("sync", "answer", [id, question, answer]),
+      moveShare: (id, folder) => callVoid("sync", "moveShare", [id, folder]),
       setShareOfflineRelay: (id, enabled) =>
         callVoid("sync", "setShareOfflineRelay", [id, enabled]),
       devices: () => call<SyncDevice[]>("sync", "devices", []),
@@ -751,7 +755,7 @@ export function installWorkerServiceProxies(options: {
           roomId,
           opts?.localRoot ? { localRoot: opts.localRoot } : {},
         ]),
-      pathState: (path) => getSyncStatus(path),
+      pathState: (path) => propertyAt(statusProp.get().pathStates, path) ?? "idle",
     }),
   );
 

@@ -23,7 +23,9 @@ import { startPackagedSession } from "../../../../shell/platforms/macos-app/sess
 import type { AppPackage } from "./package.ts";
 import { launchEntryPath, writeAppPackage } from "./build-app.ts";
 import { repository } from "./build.ts";
+import type { SingleAppBinding } from "../../../../shell/platforms/macos-app/runtime.ts";
 import { appBindings } from "./service-bindings.ts";
+import type { SkiaApi } from "../../../../sdk/platform/renderer/skia-api.ts";
 
 /** Where an inode is, found by walking the test's folder (macOS's `/.vol`
  *  is not portable). */
@@ -124,6 +126,8 @@ for (const id of ["glyphs"]) {
       const opened: string[] = [];
       const session = await startPackagedSession(appPackage, files, {
         environment,
+        // Nothing here reads a picture.
+        kit: {} as SkiaApi,
         platform: {
           ...testHostPlatform().platform,
           openHttp(url) {
@@ -133,8 +137,12 @@ for (const id of ["glyphs"]) {
         },
         onSuspend: () => () => {},
         preferences: createAppearancePreferences(storage, { dark: false, reducedMotion: false }),
-        // What the build gives it.
-        bindings: await appBindings(id),
+        // What the build gives it, with its native library.
+        bindings: (await appBindings(id)).map(
+          (bind): SingleAppBinding =>
+            (host) =>
+              bind({ ...host, ffiLibrary: "/no/such/libyore-skia.dylib" }),
+        ),
         clipboard: {
           readText: () => Promise.resolve(null),
           writeText: () => Promise.resolve(false),

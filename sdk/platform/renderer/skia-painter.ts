@@ -4,6 +4,7 @@ import type { TextCaretStyle } from "./text-caret.ts";
 import { animationSample, pulseBackground } from "./animation-frames.ts";
 import { frameControlMark } from "./frame-chrome-style.ts";
 import { edgeStrokeRects } from "./edge-strokes.ts";
+import { bordersOnGrid, deviceGrid, type DeviceGrid } from "./device-grid.ts";
 import { titledFrameEdges } from "./titled-frame.ts";
 import type { SkiaTerminal } from "./skia-terminal.ts";
 import type { SkiaEditorSurface } from "./skia-editor.ts";
@@ -776,7 +777,21 @@ export class SkiaPainter {
     return [box.rect.left, box.rect.top, box.rect.right, box.rect.bottom, ...box.radii];
   }
 
-  #fillBox(canvas: Canvas, rect: Rect, style: PaintState, paint: Paint): void {
+  /** The screen's pixels under `canvas`, or null where every pixel is a whole
+   *  number of them, or the canvas is turned or drawn at a size of its own. */
+  #grid(canvas: Canvas): DeviceGrid | null {
+    const scale = this.rasterScale();
+    if (Number.isInteger(scale)) return null;
+    const [across = 1, skewX = 0, x = 0, skewY = 0, down = 1, y = 0] =
+      canvas.getTotalMatrix?.() ?? [];
+    if (skewX !== 0 || skewY !== 0 || across !== down) return null;
+    if (Math.abs(across - scale) < 1e-4) return deviceGrid(scale, x, y);
+    // A display list is recorded before it is scaled.
+    return across === 1 ? deviceGrid(scale, x * scale, y * scale) : null;
+  }
+
+  #fillBox(canvas: Canvas, asked: Rect, style: PaintState, paint: Paint): void {
+    const rect = this.#grid(canvas)?.rect(asked) ?? asked;
     // Most widget backgrounds are square. Avoid allocating/normalizing eight
     // corner radii just to discover that drawRect was sufficient.
     if (style.radius === undefined || style.radius === 0) {
@@ -790,14 +805,17 @@ export class SkiaPainter {
 
   #border(
     canvas: Canvas,
-    rect: Rect,
-    border: BorderState,
+    asked: Rect,
+    line: BorderState,
     inherited: RgbColor,
     radius?: PaintState["radius"],
   ): void {
     // Skia interprets stroke width zero as a device hairline; CSS omits it.
-    if (border.width <= 0) return;
-    const box = roundedBox(rect, { radius }, "border");
+    if (line.width <= 0) return;
+    const box = roundedBox(asked, { radius }, "border");
+    const grid = this.#grid(canvas);
+    const rect = grid?.rect(asked) ?? asked;
+    const border = grid ? { ...line, width: grid.line(line.width) } : line;
     if (border.pattern !== "solid" && !box.radii.some((value) => value > 0)) {
       this.#dashedRect(canvas, rect, border, inherited);
       return;
@@ -871,6 +889,11 @@ export class SkiaPainter {
   #gridLines(canvas: Canvas, rect: Rect, style: PaintState, foreground: RgbColor): void {
     const lines = style.gridLines;
     if (!lines) throw new Error("Grid line style is missing");
+    const grid = this.#grid(canvas);
+    const line = (left: number, top: number, right: number, bottom: number) => {
+      const box = { left, top, right, bottom, width: right - left, height: bottom - top };
+      canvas.drawRect(this.#rect(grid?.stroke(box) ?? box), paint);
+    };
     if (!(lines.spacing > 0)) throw new Error("grid lines need a positive spacing");
     const origin = paddingBoxRect(rect, style);
     const paint = new this.kit.Paint();
@@ -880,15 +903,9 @@ export class SkiaPainter {
       const first = (start: number, from: number) =>
         from - Math.floor((from - start) / lines.spacing) * lines.spacing;
       for (let x = first(rect.left, origin.left); x < rect.right; x += lines.spacing)
-        canvas.drawRect(
-          this.kit.LTRBRect(x, rect.top, Math.min(x + 1, rect.right), rect.bottom),
-          paint,
-        );
+        line(x, rect.top, Math.min(x + 1, rect.right), rect.bottom);
       for (let y = first(rect.top, origin.top); y < rect.bottom; y += lines.spacing)
-        canvas.drawRect(
-          this.kit.LTRBRect(rect.left, y, rect.right, Math.min(y + 1, rect.bottom)),
-          paint,
-        );
+        line(rect.left, y, rect.right, Math.min(y + 1, rect.bottom));
     } finally {
       paint.delete();
     }
@@ -920,6 +937,7 @@ export class SkiaPainter {
     const box = paddingBoxRect(rect, style);
     const origin = box.top + lines.offset - scrollTop;
     const paint = new this.kit.Paint();
+    const grid = this.#grid(canvas);
     canvas.save();
     try {
       canvas.clipRect(this.#rect(rect), this.kit.ClipOp.Intersect, false);
@@ -927,23 +945,28 @@ export class SkiaPainter {
       paint.setColor(this.#color(lines.color, foreground));
       let y = origin + pitch - 1 - Math.ceil((origin + pitch - 1 - rect.top) / pitch) * pitch;
       for (; y < rect.bottom; y += pitch)
-        if (y + 1 > rect.top)
-          canvas.drawRect(this.kit.LTRBRect(rect.left, y, rect.right, y + 1), paint);
+        if (y + 1 > rect.top) {
+          const line = { ...rect, top: y, bottom: y + 1, height: 1 };
+          canvas.drawRect(this.#rect(grid?.stroke(line) ?? line), paint);
+        }
     } finally {
       canvas.restore();
       paint.delete();
     }
   }
 
-  #borders(canvas: Canvas, rect: Rect, style: PaintState, inherited: RgbColor): void {
+  #borders(canvas: Canvas, asked: Rect, given: PaintState, inherited: RgbColor): void {
     if (
-      !style.border &&
-      !style.borderTop &&
-      !style.borderRight &&
-      !style.borderBottom &&
-      !style.borderLeft
+      !given.border &&
+      !given.borderTop &&
+      !given.borderRight &&
+      !given.borderBottom &&
+      !given.borderLeft
     )
       return;
+    const grid = this.#grid(canvas);
+    const rect = grid?.rect(asked) ?? asked;
+    const style = grid ? bordersOnGrid(given, grid) : given;
     const overrides = [style.borderTop, style.borderRight, style.borderBottom, style.borderLeft];
     const visible = (border: BorderState | undefined): border is BorderState =>
       border !== undefined &&
@@ -1595,14 +1618,15 @@ export class SkiaPainter {
             const paint = getPaint();
             const frame = style.titledFrame;
             const title = layout.get(frame.title).rect;
+            const grid = this.#grid(canvas);
             paint.setAntiAlias(false);
             paint.setColor(this.#color(frame.border.color, foreground));
             for (const edge of titledFrameEdges(
-              rect,
+              grid?.rect(rect) ?? rect,
               title.width && title.height ? title : null,
-              frame.border.width,
+              grid?.line(frame.border.width) ?? frame.border.width,
             ))
-              canvas.drawRect(this.#rect(edge), paint);
+              canvas.drawRect(this.#rect(grid?.stroke(edge) ?? edge), paint);
           }
           if (indeterminateProgress) {
             const paint = getPaint();
@@ -1721,8 +1745,21 @@ export class SkiaPainter {
                     : Math.min(scaleX, scaleY, fit === "scale-down" ? 1 : Infinity);
               scaleX = scaleY = scale;
             }
-            const left = content.left + (content.width - width * scaleX) / 2;
-            const top = content.top + (content.height - height * scaleY) / 2;
+            // A canvas drawn at the size of its box on the screen is shown pixel
+            // for pixel, beginning at the nearest one. Rounded apart, the two may
+            // differ by a pixel: its last line is shown, up to where the boxes
+            // around it end.
+            const grid = node.kind === "canvas" && fit === "fill" ? this.#grid(canvas) : null;
+            const pixel = 1 / this.rasterScale();
+            const exact =
+              grid &&
+              Math.abs(content.width - width * pixel) < pixel &&
+              Math.abs(content.height - height * pixel) < pixel
+                ? grid.rect(content)
+                : null;
+            if (exact) scaleX = scaleY = pixel;
+            const left = exact?.left ?? content.left + (content.width - width * scaleX) / 2;
+            const top = exact?.top ?? content.top + (content.height - height * scaleY) / 2;
             const destRight = left + width * scaleX;
             const destBottom = top + height * scaleY;
             const filter = rasterGlyph?.blueprint
@@ -1760,10 +1797,11 @@ export class SkiaPainter {
             const bias = nearest ? NEAREST_SAMPLE_BIAS : 0;
             const needsClip =
               shadow !== null ||
-              left < content.left ||
-              top < content.top ||
-              destRight > content.right ||
-              destBottom > content.bottom;
+              (exact === null &&
+                (left < content.left ||
+                  top < content.top ||
+                  destRight > content.right ||
+                  destBottom > content.bottom));
             if (needsClip) canvas.save();
             try {
               if (needsClip) canvas.clipRect(this.#rect(content), this.kit.ClipOp.Intersect, false);
@@ -2379,10 +2417,11 @@ export class SkiaPainter {
           }
           if (style.edgeStrokes) {
             const paint = getPaint();
+            const grid = this.#grid(canvas);
             paint.setAntiAlias(false);
             for (const edge of edgeStrokeRects(rect, style.edgeStrokes)) {
               paint.setColor(this.#color(edge.stroke.color, foreground));
-              canvas.drawRect(this.#rect(edge.rect), paint);
+              canvas.drawRect(this.#rect(grid?.rect(edge.rect) ?? edge.rect), paint);
             }
           }
           if (

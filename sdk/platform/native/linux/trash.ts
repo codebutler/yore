@@ -10,8 +10,10 @@ import { renameToNew } from "../real-file-move.ts";
 import { bunRenameNew } from "../real-file-rename.ts";
 
 export interface XdgTrash {
-  /** Moves the item to the Trash; resolves with where it went. */
-  trash(path: string): Promise<string>;
+  /** Moves the item to the Trash; resolves with where it went. With `from`,
+   *  the real path of the place it is recorded to be from, `path` is used as it
+   *  is: a name through an open folder stays in that folder. */
+  trash(path: string, from?: string): Promise<string>;
   /** Moves a trashed item back, by way of `moving`: a record is a file, and
    *  anybody may have written where it says the item was. Resolves with where
    *  it is. */
@@ -170,9 +172,11 @@ export function createXdgTrash(options: XdgTrashOptions): XdgTrash {
     return [...new Map(found.flatMap((one) => (one ? [[one.key, one] as const] : []))).values()];
   }
 
-  async function trashFor(path: string): Promise<{ root: string; top: string | null }> {
+  async function trashFor(
+    path: string,
+    parent: string,
+  ): Promise<{ root: string; top: string | null }> {
     await makeTrash(options.home);
-    const parent = dirname(path);
     if ((await device(path)) === (await device(await realpath(options.home))))
       return { root: options.home, top: null };
     const top = await volumeTop(parent);
@@ -183,18 +187,19 @@ export function createXdgTrash(options: XdgTrashOptions): XdgTrash {
   }
 
   return {
-    async trash(given) {
+    async trash(given, from) {
       // The folder's real path, so a restore finds it; the item itself may
       // be a link, which is trashed rather than followed.
-      const path = join(await realpath(dirname(given)), basename(given));
-      const { root, top } = await trashFor(path);
-      const name = basename(path);
+      const place = from ?? join(await realpath(dirname(given)), basename(given));
+      const path = from === undefined ? place : given;
+      const { root, top } = await trashFor(path, dirname(place));
+      const name = basename(place);
       const dot = name.lastIndexOf(".");
       const stem = dot > 0 ? name.slice(0, dot) : name;
       const extension = dot > 0 ? name.slice(dot) : "";
       const record =
         "[Trash Info]\n" +
-        `Path=${encodePath(top === null ? path : relative(top, path))}\n` +
+        `Path=${encodePath(top === null ? place : relative(top, place))}\n` +
         `DeletionDate=${deletionDate(now())}\n`;
       for (let n = 1; ; n++) {
         const as = n === 1 ? name : `${stem} ${String(n)}${extension}`;

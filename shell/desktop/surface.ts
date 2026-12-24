@@ -372,6 +372,7 @@ export function desktopIconSurface(
       }).inheritForeground();
       const label = new IconGridLabel(model.name)
         .maxW(88)
+        .wordBreak("break-word")
         .textAlign("center")
         .textShadow(shadow(lightInk), 1, 1, lightInk ? 1 : 0.6);
       const tile = new Box("desktop-icon")
@@ -461,7 +462,8 @@ export function desktopIconSurface(
       if (model.folderDropPath || model.onDrop) {
         widgetKernel(tile).fileDropTarget({
           accepts: (paths) =>
-            paths.length > 0 && !(model.folderDropPath && paths.includes(model.id)),
+            // Not itself, moved by less than its own width.
+            paths.length > 0 && !paths.includes(model.id),
           dropEffect: model.onDrop ? "copy" : "move",
           onOver: () => {
             hideDropSlots();

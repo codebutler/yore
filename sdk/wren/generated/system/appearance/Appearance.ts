@@ -26,6 +26,22 @@ export const Appearance = defineService("Appearance", {
     ),
   },
   methods: {
+    setDesktopPicture: method(
+      { path: t.string, fit: t.optional(t.enum(["fill", "fit", "stretch"])) },
+      t.void,
+      "Covers the desktop with the picture file at `path`, fitted as `fit` (else as the last picture was).",
+      {
+        docs: "A dark-mode picture already set stays. The desktop reads the file, so a\nprogram that may not open it itself cannot set it either.",
+      },
+    ),
+    setDarkDesktopPicture: method(
+      { path: t.string },
+      t.void,
+      "Shows the picture file at `path` on the desktop while the desktop is in dark mode.",
+      {
+        docs: "With no picture set yet, it becomes the picture for both modes. The desktop\nreads the file, so a program that may not open it itself cannot set it either.",
+      },
+    ),
     desktopPictures: method(
       {},
       t.list(t.value(DesktopPictureChoice)),
@@ -140,18 +156,6 @@ export const Appearance = defineService("Appearance", {
       {},
       t.void,
       "Takes the picture off the desktop (in both modes), back to the blueprint grid.",
-    ),
-    setDarkDesktopPicture: method(
-      { path: t.string },
-      t.void,
-      "Shows the picture file at `path` on the desktop while the desktop is in dark mode.",
-      { docs: "With no picture set yet, it becomes the picture for both modes." },
-    ),
-    setDesktopPicture: method(
-      { path: t.string, fit: t.optional(t.enum(["fill", "fit", "stretch"])) },
-      t.void,
-      "Covers the desktop with the picture file at `path`, fitted as `fit` (else as the last picture was).",
-      { docs: "A dark-mode picture already set stays." },
     ),
     setDesktopPictureFit: method(
       { fit: t.enum(["fill", "fit", "stretch"]) },

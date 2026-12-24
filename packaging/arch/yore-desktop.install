@@ -1,0 +1,30 @@
+# What somebody has to know before they need it.
+post_install() {
+  cat <<'TEXT'
+If logging in or unlocking the screen fails after an update of oo7:
+  Press Ctrl+Alt+F3, log in there, and take the two lines with pam_oo7.so out
+  of /etc/pam.d/yore-login (the login screen) or /etc/pam.d/yore (the lock).
+TEXT
+}
+
+# greetd does not start when the PAM service it is told of is gone, and then
+# there is no login on the screen. Who wrote Yore's into its configuration gets
+# greetd's own back.
+greetds_own_login() {
+  ours='^\([[:space:]]*service[[:space:]]*=[[:space:]]*\)["'"'"']yore-login["'"'"']'
+  # greetd reads the first of the two that is there.
+  for conf in greetd.conf config.toml; do
+    conf=${YORE_GREETD_CONFIG:-/etc/greetd}/$conf
+    grep -qs "$ours" "$conf" || continue
+    sed -i.before-yore-went "s/$ours/\\1\"greetd\"/" "$conf" || continue
+    echo "$conf named yore-login, which goes with Yore: it names greetd now."
+  done
+}
+
+# Before the package goes, so does what it had put elsewhere: the login screen is
+# greetd's own again, and the computer starts as before.
+pre_remove() {
+  yore-login-screen off || true
+  yore-start-up off || true
+  greetds_own_login || true
+}

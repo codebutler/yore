@@ -7,7 +7,9 @@
 export interface HostSocket {
   send(bytes: Uint8Array): void;
   close(): void;
+  /** What came before this was set is handed over then. */
   onData: ((bytes: Uint8Array) => void) | null;
+  /** The other side closed. */
   onClose: ((error: boolean) => void) | null;
 }
 

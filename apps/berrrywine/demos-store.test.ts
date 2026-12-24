@@ -203,9 +203,7 @@ describe("the desktop's extra files", () => {
 });
 
 describe("a program of the catalog", () => {
-  // SHA-256 of "abc" and of nothing.
-  const abc = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
-  const bytes = (text: string) => new TextEncoder().encode(text);
+  const [abc, x] = ["a".repeat(64), "b".repeat(64)];
 
   test("is one in its own folder, with all code there as it came", async () => {
     const release = bindVfsFolders();
@@ -213,10 +211,10 @@ describe("a program of the catalog", () => {
       const [demo, other] = [WINE_DEMOS[0], WINE_DEMOS[1]];
       if (!demo || !other) throw new Error("no catalog");
       const known = { [demo.id]: [abc], [other.id]: ["0".repeat(64)] };
-      expect(await isCatalogProgram(demoDir(demo), [bytes("abc")], known)).toBe(true);
-      expect(await isCatalogProgram(demoDir(demo), [bytes("abc"), bytes("x")], known)).toBe(false);
-      expect(await isCatalogProgram(demoDir(other), [bytes("abc")], known)).toBe(false);
-      expect(await isCatalogProgram("/Home/Desktop", [bytes("abc")], known)).toBe(false);
+      expect(await isCatalogProgram(demoDir(demo), [abc], known)).toBe(true);
+      expect(await isCatalogProgram(demoDir(demo), [abc, x], known)).toBe(false);
+      expect(await isCatalogProgram(demoDir(other), [abc], known)).toBe(false);
+      expect(await isCatalogProgram("/Home/Desktop", [abc], known)).toBe(false);
       expect(isCatalogFolder(demoDir(demo))).toBe(true);
       expect(isCatalogFolder(`${demoDir(demo)}/Sub`)).toBe(true);
       expect(isCatalogFolder(`${demoDir(demo)} 2`)).toBe(false);

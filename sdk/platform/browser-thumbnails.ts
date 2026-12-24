@@ -197,6 +197,7 @@ async function movieFrame(
 }
 
 export const browserThumbnails: ThumbnailEngine = {
+  movies: true,
   async render(source: ThumbnailSource, size: number, { untrusted = false } = {}) {
     if (!(size > 0)) throw new Error("A thumbnail needs a positive size");
     const line = untrusted ? lines.untrusted : lines.own;

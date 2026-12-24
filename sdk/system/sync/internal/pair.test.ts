@@ -3,6 +3,7 @@
 import { afterEach, expect, test } from "bun:test";
 import { writeFileSync } from "node:fs";
 import {
+  lstat,
   mkdir,
   mkdtemp,
   readdir,
@@ -11,6 +12,7 @@ import {
   rename,
   rm,
   stat,
+  symlink,
   truncate,
   writeFile,
 } from "node:fs/promises";
@@ -1153,6 +1155,52 @@ test(
 );
 
 test(
+  "nothing behind a link in the folder is written, read or deleted",
+  async () => {
+    const pair = await together(letter);
+    const { a, b } = pair;
+    const outside = join(b.home, "Outside");
+    await mkdir(outside);
+    await writeFile(join(outside, "secret.txt"), "mine");
+    await symlink(outside, join(b.root, "linked"));
+    await symlink(join(outside, "secret.txt"), join(b.root, "note.txt"));
+    await b.ask("changed", { paths: ["linked", "note.txt", "linked/secret.txt"] });
+    await pair.rest();
+    const untouched = async () => {
+      expect(await readdir(outside)).toEqual(["secret.txt"]);
+      expect(await readFile(join(outside, "secret.txt"), "utf8")).toBe("mine");
+      expect((await lstat(join(b.root, "linked"))).isSymbolicLink()).toBe(true);
+      expect((await lstat(join(b.root, "note.txt"))).isSymbolicLink()).toBe(true);
+      expect([...saidOf(b, "linked"), ...saidOf(b, "note.txt")]).toEqual([]);
+    };
+    await untouched();
+    for (const path of ["linked/secret.txt", "linked/new.txt", "note.txt"])
+      await a.write(path, "theirs");
+    await pair.rest();
+    await untouched();
+    expect((await b.status()).shares[0]?.problems).toContainEqual({
+      path: "note.txt",
+      why: "link",
+    });
+    // Asked for by name, and by what is in it.
+    const { roomId } = await b.share();
+    const hash = new Bun.CryptoHasher("sha256").update("mine").digest("hex");
+    for (const path of ["linked/secret.txt", "note.txt"])
+      await b.ask("wire", {
+        kind: "need",
+        payload: { v: 2, shareId: roomId, reqId: path, path, hash },
+      });
+    await pair.rest();
+    await untouched();
+    await a.remove("linked");
+    await a.remove("note.txt");
+    await pair.rest();
+    await untouched();
+  },
+  LIMIT,
+);
+
+test(
   "the user's list is not replaced under another spelling of its name",
   async () => {
     const pair = await together({ ...letter, ".syncignore": "Private/\n" }, { folds: true });
@@ -1171,6 +1219,28 @@ test(
     ]);
     expect((await b.files())[".syncignore"]).toBe("Private/\n");
     expect(saidOf(b, "Private")).toEqual([]);
+  },
+  LIMIT,
+);
+
+test(
+  "nothing comes that would fill the disk, and it comes once there is room",
+  async () => {
+    const pair = await together(letter);
+    const { a, b } = pair;
+    await b.ask("space", { left: 1024 ** 3 });
+    await a.write("Letter.txt", "Dear all, hello");
+    await a.write("film.txt", "a film");
+    await a.remove("Letter.txt");
+    await pair.rest();
+    // A deletion needs no room.
+    expect(await b.files()).toEqual({});
+    expect((await b.status()).shares[0]?.problems).toEqual([{ path: "film.txt", why: "full" }]);
+    await b.ask("space", {});
+    while ((await b.status()).shares[0]?.problems?.length) await Bun.sleep(20);
+    await pair.rest();
+    expect(await b.files()).toEqual({ "film.txt": "a film" });
+    expect((await b.status()).shares[0]?.problems).toEqual([]);
   },
   LIMIT,
 );

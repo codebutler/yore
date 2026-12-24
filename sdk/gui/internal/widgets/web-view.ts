@@ -57,7 +57,8 @@ export interface WebViewDocumentOptions {
 
 /**
  * A web page in a box: an address or an HTML document. Links and form
- * submissions come back as events instead of navigating the desktop.
+ * submissions come back as events instead of navigating the desktop; a link
+ * nobody listens for opens as one in a text does.
  *
  * @example
  * ```wren
@@ -87,12 +88,16 @@ export class WebView extends Widget {
   #revision = 0;
   #overlay: EmptyState | null = null;
   readonly #navigation = new Set<(navigation: WebViewNavigation) => void>();
+  readonly #links = new Listeners<(href: string) => void>();
   readonly #loads = new Listeners<() => void>();
   readonly #messages = new Set<(message: WebViewMessage) => void>();
 
   /** An empty view. */
   constructor() {
     super("web-view");
+    this.#onNavigation((navigation) => {
+      if (navigation.type === "link") this.#follow(navigation.href);
+    });
     this.afterMount(() => {
       if (this.rendererShowsWebContent()) return;
       this.#engineMode = true;
@@ -400,9 +405,16 @@ export class WebView extends Widget {
   }
 
   override onLink(handler: (href: string) => void): this {
-    return this.#onNavigation((navigation) => {
-      if (navigation.type === "link") handler(navigation.href);
-    });
+    this.#links.add(handler);
+    return this;
+  }
+
+  /** A link in the page was pressed. One that is not a whole address means
+   *  nothing outside the page. */
+  #follow(href: string): void {
+    const handlers = this.#links.values();
+    for (const handler of handlers) handler(href);
+    if (!handlers.length && URL.canParse(href)) this.environment?.services.links.open(href);
   }
 
   /**

@@ -1,6 +1,6 @@
 // What the Linux desktop is told about a packaged app: its `.desktop` file
 // and the content types of the documents only Yore apps open.
-import type { AppManifest } from "../../../sdk/system/apps.ts";
+import type { AppCreateSpec, AppManifest } from "../../../sdk/system/apps.ts";
 import {
   desktopEntryText,
   menuCategories,
@@ -17,8 +17,10 @@ export type LinuxManifest = PlistManifest &
     readonly icon: string;
     /** Where the project of a Wrench app is, once installed. */
     readonly project?: string;
-    /** Where what a script may ask of it is written, once installed. */
+    /** Where its {@link appDeclarations} are, once installed. */
     readonly dictionary?: string;
+    /** `AppManifest.linux.insteadOf`. */
+    readonly insteadOf?: Readonly<Record<string, readonly string[]>>;
   };
 
 /** The reverse-DNS name of app `id`: its `.desktop` file's, its icon's, its
@@ -55,6 +57,47 @@ const own = (extension: string) => `application/x-yore-${extension.replace(/[^a-
  *  Yore's own, defined by {@link mimePackage}. */
 export function extensionType(extension: string, system: SystemTypes): string {
   return system.get(extension) ?? own(extension);
+}
+
+/** The name a new document gets when the app gives it none a file can say its
+ *  type by: Yore's own files carry theirs in their records. */
+function newFileName(spec: AppCreateSpec): string {
+  const name = spec.defaultName ?? spec.label;
+  if (spec.type === "folder" || /\.[a-z0-9]+$/i.test(name)) return name;
+  const extension = { note: "txt", image: "png" }[spec.type ?? ""] ?? spec.type;
+  return extension ? `${name}.${extension}` : name;
+}
+
+/** What the programs of the desktop are told of an app beyond its `.desktop`
+ *  file (shell/platforms/linux-desktop/declared.ts): what a script may ask of
+ *  it, the documents it makes and what it does with a file. Null when it says
+ *  nothing. */
+export function appDeclarations(
+  manifest: Pick<AppManifest, "verbs" | "events" | "scriptClass" | "creates" | "fileActions">,
+): Record<string, unknown> | null {
+  const { verbs, events, scriptClass, creates, fileActions } = manifest;
+  const said = {
+    ...(verbs ? { verbs } : {}),
+    ...(events ? { events } : {}),
+    ...(scriptClass && (verbs || events) ? { scriptClass } : {}),
+    ...(creates?.length
+      ? {
+          creates: creates.map((spec) => {
+            // Which app opens it, the system says.
+            const { creator: _, ...record } = spec.defaultRecord ?? { type: spec.type };
+            return {
+              label: spec.label,
+              type: spec.type,
+              defaultName: newFileName(spec),
+              // One it makes in its own way it has to be asked for.
+              ...(spec.create ? { byApp: true } : { defaultRecord: record }),
+            };
+          }),
+        }
+      : {}),
+    ...(fileActions?.length ? { fileActions } : {}),
+  };
+  return Object.keys(said).length ? said : null;
 }
 
 type Opens = LinuxManifest["secondaryOpens"];
@@ -94,7 +137,7 @@ export function alsoOpenedTypes(manifest: LinuxManifest, system: SystemTypes): s
  *  session of Yore's, as long as the user has said nothing; the system would
  *  take the first by name. As on the desktop (file-opener.ts), a content type
  *  outranks an extension, and both a record kind; of two apps, the one listed
- *  first has it. */
+ *  first has it. A program that an app stands in for is offered no more. */
 export function defaultApps(manifests: readonly LinuxManifest[], system: SystemTypes): string {
   const apps = new Map<string, string>();
   const named: readonly ((manifest: LinuxManifest) => readonly string[])[] = [
@@ -106,8 +149,25 @@ export function defaultApps(manifests: readonly LinuxManifest[], system: SystemT
     for (const manifest of manifests)
       for (const type of types(manifest))
         if (!apps.has(type)) apps.set(type, applicationName(manifest.id));
-  const lines = [...apps].sort(([a], [b]) => (a < b ? -1 : 1));
-  return `[Default Applications]\n${lines.map(([type, name]) => `${type}=${name}.desktop\n`).join("")}`;
+  const hidden = new Map<string, string[]>();
+  for (const { insteadOf } of manifests)
+    for (const [name, types] of Object.entries(insteadOf ?? {}))
+      for (const type of types) hidden.set(type, [...(hidden.get(type) ?? []), name]);
+  const group = (title: string, entries: Iterable<readonly [string, string]>) =>
+    `[${title}]\n${[...entries]
+      .sort(([a], [b]) => (a < b ? -1 : 1))
+      .map(([type, names]) => `${type}=${names}\n`)
+      .join("")}`;
+  return (
+    group(
+      "Default Applications",
+      [...apps].map(([type, name]) => [type, `${name}.desktop`]),
+    ) +
+    group(
+      "Removed Associations",
+      [...hidden].map(([type, names]) => [type, names.map((name) => `${name}.desktop;`).join("")]),
+    )
+  );
 }
 
 /** The `.desktop` file of a wallpaper or a screen saver, which is

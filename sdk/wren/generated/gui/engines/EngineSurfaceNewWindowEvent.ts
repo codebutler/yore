@@ -12,10 +12,13 @@ export const EngineSurfaceNewWindowEvent = defineValue("EngineSurfaceNewWindowEv
   typeParams: [{ name: "T", bound: "EngineSurface" }],
   fields: {
     url: t.string,
+    opened: t.optional(t.num),
     source: t.typeParam("T", t.optional(t.handle(classRef("EngineSurface")))),
   },
   fieldDocs: {
-    url: "The page asked for a new window with this address (Gecko).",
+    url: "The page asked for a new window with this address (a browser engine). `opened`, where it is not null, is the page the engine made for it already: another surface's `load` with it shows that page, which can talk to the one that opened it (a sign-in window).",
+    opened:
+      "The page asked for a new window with this address (a browser engine). `opened`, where it is not null, is the page the engine made for it already: another surface's `load` with it shows that page, which can talk to the one that opened it (a sign-in window).",
     source: "The object the event happened to: the one whose handler or block it is.",
   },
 });

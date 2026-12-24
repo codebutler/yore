@@ -47,13 +47,14 @@ const taken = (path: string) => new YoreError(`EEXIST: ${path} already exists`, 
 
 let sequence = 0;
 /** A name of our own for what is not whole yet. It carries nothing of the
- *  real one, which may already be as long as a name can be. */
-export function temporaryIn(folder: string): string {
+ *  real one, which may already be as long as a name can be. `owner` begins what
+ *  one program finds its own by. */
+export function temporaryIn(folder: string, owner = ""): string {
   sequence += 1;
   const mark = Math.random().toString(36).slice(2, 8);
   return join(
     folder,
-    `${REAL_WRITE_TEMP_PREFIX}${String(process.pid)}-${String(sequence)}-${mark}`,
+    `${REAL_WRITE_TEMP_PREFIX}${owner}${String(process.pid)}-${String(sequence)}-${mark}`,
   );
 }
 
@@ -254,47 +255,81 @@ async function writeOver(file: FileHandle, bytes: Uint8Array): Promise<void> {
   await handleOnDisk(file);
 }
 
+/** Keeps `old`, what the file at `path` holds, in a new folder beside it, under
+ *  the file's own name. It has that name only once all of it is on the disk: what
+ *  is found there after a power cut is whole. */
+async function keepBeside(
+  path: string,
+  was: Stats,
+  old: Uint8Array,
+  owner: string,
+): Promise<string> {
+  const kept = temporaryIn(dirname(path), owner);
+  await mkdir(kept, 0o700);
+  try {
+    const part = join(kept, basename(kept));
+    const copy = await open(part, "wx", 0o600);
+    try {
+      await writeAll(copy, old, 0);
+      // As the file was, for it may have to take its place. Not every volume
+      // has such things.
+      await copy.chmod(modeOfCopy(was, await copy.stat())).catch(() => undefined);
+      await copy.utimes(was.atime, was.mtime).catch(() => undefined);
+      await handleOnDisk(copy);
+    } finally {
+      await copy.close();
+    }
+    await rename(part, join(kept, basename(path)));
+    await folderOnDisk(kept);
+    await folderOnDisk(dirname(path));
+    return kept;
+  } catch (error) {
+    await rm(kept, { recursive: true, force: true }).catch(() => undefined);
+    throw error;
+  }
+}
+
 /** Gives the file at `path`, which `was` is of, new bytes and leaves it the
  *  same file (one with several names is one file under all of them). What it
  *  held is kept beside it until the new bytes are on the disk, and put back
- *  when they cannot be. */
-export async function rewriteInPlace(path: string, was: Stats, bytes: Uint8Array): Promise<void> {
+ *  when they cannot be. `owner`: see `temporaryIn`. */
+export async function rewriteInPlace(
+  path: string,
+  was: Stats,
+  bytes: Uint8Array,
+  owner = "",
+): Promise<void> {
   const file = await openAsSeen(path, was, constants.O_RDWR);
   try {
     const old = new Uint8Array(await file.readFile());
-    const kept = temporaryIn(dirname(path));
-    let beside = true;
-    try {
-      const copy = await open(kept, "wx", 0o600);
+    let kept: string | null = null;
+    // (An empty file has nothing to lose.)
+    if (old.length)
       try {
-        await writeAll(copy, old, 0);
-        await handleOnDisk(copy);
-      } finally {
-        await copy.close();
+        kept = await keepBeside(path, was, old, owner);
+      } catch (error) {
+        // A file may be the user's to write in a folder that is not.
+        if (!["EACCES", "EPERM", "EROFS"].includes(String(codeOf(error)))) throw error;
       }
-      await folderOnDisk(dirname(path));
-    } catch (error) {
-      await rm(kept, { force: true }).catch(() => undefined);
-      // A file may be the user's to write in a folder that is not.
-      if (!["EACCES", "EPERM", "EROFS"].includes(String(codeOf(error)))) throw error;
-      beside = false;
-    }
+    const letGo = async () => {
+      if (kept !== null) await rm(kept, { recursive: true, force: true });
+    };
     try {
       await writeOver(file, bytes);
     } catch (error) {
       try {
         await writeOver(file, old);
       } catch {
-        if (!beside) throw error;
+        if (kept === null) throw error;
         throw new YoreError(
           `${path} could not be written (${messageOf(error)}); what it held is in ${kept}`,
           "EIO",
         );
       }
-      await rm(kept, { force: true });
+      await letGo();
       throw error;
     }
-    await rm(kept, { force: true });
+    await letGo();
   } finally {
     await file.close();
   }
@@ -374,6 +409,14 @@ async function copyItem(
       if (options.whole) await dress(was, path, at);
       const copy = await open(at, "r");
       try {
+        // Another computer's folder may say only when a file is closed that it
+        // did not take it, and the runtime does not pass that on.
+        const least = Math.min(was.size, (await lstat(path)).size);
+        // The original of a move is removed then: one that could be read only in
+        // part would be lost, so what it says of itself counts.
+        const isShort = (await copy.stat()).size < least;
+        if (isShort && (options.whole || !(await hasAll(copy, path, was))))
+          throw new YoreError(`EIO: not all of ${path} arrived at ${to}`, "EIO");
         if (options.whole) await handleOnDisk(copy);
         await openUp(copy, was, options.whole);
       } finally {
@@ -386,6 +429,26 @@ async function copyItem(
 
   await copy(from, root, to);
   return copied;
+}
+
+/** Whether `copy` has as many bytes as the file at `path`, by reading both: a
+ *  file of the system says 4096 and has three, and some servers say no length. */
+async function hasAll(copy: FileHandle, path: string, was: Stats): Promise<boolean> {
+  const original = await openAsSeen(path, was);
+  try {
+    return (await bytesIn(copy)) >= (await bytesIn(original));
+  } finally {
+    await original.close();
+  }
+}
+
+async function bytesIn(file: FileHandle): Promise<number> {
+  const part = new Uint8Array(1 << 20);
+  for (let length = 0; ; ) {
+    const { bytesRead } = await file.read(part, 0, part.length, length);
+    if (!bytesRead) return length;
+    length += bytesRead;
+  }
 }
 
 /** Gives a copy the permissions of the original, and its dates when it was

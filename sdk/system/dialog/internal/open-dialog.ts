@@ -98,9 +98,16 @@ export function openDialog({
   const primaryControl = {
     setEnabled(_enabled: boolean) {},
     accept() {},
+    /** Gives OK the keyboard: Enter presses it, and Escape too where there is
+     *  no Cancel. */
+    takeKeys() {},
   };
   let dismiss = () => {};
   let mountedWin: Window | null = null;
+  let tellShown = (_win: Window) => {};
+  const shown = new Promise<Window>((resolve) => {
+    tellShown = resolve;
+  });
 
   const promise = new Promise((resolve, reject) => {
     // The owner is already gone: nothing opens and nothing answers.
@@ -208,6 +215,12 @@ export function openDialog({
         okBtnRef = okBtn;
         okBtn.enabled(primaryOn && !primaryWaits);
 
+        primaryControl.takeKeys = () => {
+          if (hasCancel) okBtn.defaultButton(true);
+          else okBtn.cancelButton(true);
+          okBtn.focus();
+        };
+
         const cancelBtn = hasCancel
           ? new Button(cancelLabel || "Cancel")
               .cancelButton(true)
@@ -280,6 +293,12 @@ export function openDialog({
           .child(bodyBox)
           .child(btnsBox);
         if (initialFocus) dialogWin.initialFocus(initialFocus as Widget);
+        // A question that opened by itself, and whose OK agrees to nothing:
+        // that is what the keys press, once the user goes to it.
+        else if (floating && agree.length && !primaryWaits && !hasCancel) {
+          okBtn.cancelButton(true);
+          dialogWin.initialFocus(okBtn);
+        }
         win = dialogWin;
         mountedWin = dialogWin;
         if (agree.length) {
@@ -308,6 +327,7 @@ export function openDialog({
           if (owner && !dialogWin.isClosed() && dialogWin.lifecycle === "mounted") {
             dialogWin.owner(owner);
           }
+          tellShown(dialogWin);
           return;
         }
 
@@ -335,17 +355,30 @@ export function openDialog({
     dismiss();
   };
   dialogPromise.dialogWindow = () => mountedWin;
-  return dialogPromise;
+  return Object.assign(dialogPromise, { shown });
 }
 
 let makeCustomDialog: (opened: ReturnType<typeof openDialog>) => CustomDialog;
 let windowOfDialog: (dialog: CustomDialog) => Window | null;
+let shownDialog: (dialog: CustomDialog) => Promise<Window>;
+let takeDialogKeys: (dialog: CustomDialog) => void;
 
 /** A custom dialog's own window once it is mounted (null before, or for a
  *  dialog that never opened): the parent for a sheet opened from inside it.
  *  System-internal; not part of the Dialog service. */
 export function customDialogWindow(dialog: CustomDialog): Window | null {
   return windowOfDialog(dialog);
+}
+
+/** Brings a floating question (`modal: false`) to the user once it is up, and
+ *  the keyboard to it: by itself it comes in front and hears no key, for the
+ *  user may be typing. For one the user's own request led to. */
+export function bringDialogForward(dialog: CustomDialog): void {
+  void shownDialog(dialog).then((win) => {
+    if (win.lifecycle !== "mounted") return;
+    win.activate();
+    takeDialogKeys(dialog);
+  });
 }
 
 /** A dialog around a widget tree: its title, body, buttons and owner. */
@@ -403,6 +436,10 @@ export class CustomDialog {
   static {
     makeCustomDialog = (opened) => new CustomDialog(opened);
     windowOfDialog = (dialog) => dialog.#opened.dialogWindow();
+    shownDialog = (dialog) => dialog.#opened.shown;
+    takeDialogKeys = (dialog) => {
+      dialog.#opened.primary.takeKeys();
+    };
   }
   readonly #opened: ReturnType<typeof openDialog>;
 

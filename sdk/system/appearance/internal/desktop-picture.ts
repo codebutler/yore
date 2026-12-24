@@ -5,6 +5,7 @@
 // blueprint grid. The shell's background (shell/desktop/blueprint.ts)
 // draws it and follows the bus property below.
 
+import { systemPreference } from "../../../platform/system-preferences.ts";
 import { property } from "../../bus.ts";
 import {
   readLocalStorage,
@@ -34,7 +35,7 @@ function samePicture(a: DesktopPicture | null, b: DesktopPicture | null): boolea
   return a?.path === b?.path && a?.dark === b?.dark && a?.fit === b?.fit;
 }
 
-export const DESKTOP_PICTURE_KEY = "yore.desktop.picture";
+export const DESKTOP_PICTURE_KEY = systemPreference("yore.desktop.picture");
 export const DESKTOP_PICTURE_FITS: readonly DesktopPictureFit[] = ["fill", "fit", "stretch"];
 
 /** A stored or requested fit as a fit; anything unknown is "fill". */
@@ -80,11 +81,8 @@ function store(picture: DesktopPicture | null): void {
   desktopPictureProp.set(picture);
 }
 
-/**
- * Covers the desktop with the picture file at `path`, fitted as `fit` (else as the last picture was).
- *
- * A dark-mode picture already set stays.
- */
+/** Covers the desktop with the picture file at `path`, fitted as `fit` (else as
+ *  the last picture was); a dark-mode picture already set stays. */
 export function setDesktopPicture(path: string, fit?: DesktopPictureFit): void {
   if (!path) {
     store(null);
@@ -95,11 +93,8 @@ export function setDesktopPicture(path: string, fit?: DesktopPictureFit): void {
   store(current?.dark ? { ...picture, dark: current.dark } : picture);
 }
 
-/**
- * Shows the picture file at `path` on the desktop while the desktop is in dark mode.
- *
- * With no picture set yet, it becomes the picture for both modes.
- */
+/** Shows the picture file at `path` while the desktop is in dark mode. With no
+ *  picture set yet, it becomes the picture for both modes. */
 export function setDarkDesktopPicture(path: string): void {
   const current = desktopPictureProp.get();
   if (!current) {

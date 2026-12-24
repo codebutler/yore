@@ -43,6 +43,34 @@ export type VersionRow = {
 
 // What listVersionsById returns per version (metadata only — the
 // snapshot stays in IDB until readVersionById fetches it).
+/** The older versions kept of one file. */
+export interface HistoryFile {
+  readonly id: string;
+  /** Where the file is, or was when it was last seen. */
+  readonly path: string;
+  /** Whether it is there: "gone" was deleted, or moved by another program to
+   *  where it is not found; "away" is on a disk that is not connected. */
+  readonly state: "here" | "gone" | "away";
+  readonly versions: number;
+  /** How many of them have a name. */
+  readonly named: number;
+  /** What they take. (What two files share is counted with both.) */
+  readonly bytes: number;
+}
+
+/** What the older versions of all files take. */
+export interface HistoryUsage {
+  /** The ones with no name. */
+  readonly bytes: number;
+  /** The most those may take together, or null where each file has a limit of
+   *  its own only. */
+  readonly limit: number | null;
+  /** The ones with a name, which are kept beside that. */
+  readonly namedBytes: number;
+  /** The files, those whose versions take most first. */
+  readonly files: readonly HistoryFile[];
+}
+
 /**
  * One saved version of a file: its number, when it was saved, and its size.
  *

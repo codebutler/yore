@@ -1,12 +1,18 @@
 import { afterEach, beforeEach, expect, jest, test } from "bun:test";
 import type { NativeSkiaEvent } from "../../../sdk/platform/native/skia/objects.ts";
 import { screensaverActive } from "../../../sdk/system/screensaver/internal/active.ts";
-import { createScreen, type Screen } from "./screen.ts";
+import { bindInputObservers, onIdleResetActivity } from "../../../sdk/platform/input.ts";
+import { observeInput } from "../observed-input.ts";
+import { createRemoteInput } from "./remote-input.ts";
+import { createScreen, type Screen, type ScreenOptions } from "./screen.ts";
+import { createVisitorGate } from "./visitor-gate.ts";
 
 let screen: Screen;
 let locked: boolean;
-let asked: boolean;
+let asked: { who: string; why: string } | null;
 let calls: string[];
+let options: ScreenOptions;
+let dark: boolean;
 
 const event = (kind: number, dx = 0) => {
   const values = new Float64Array(20);
@@ -18,9 +24,19 @@ const event = (kind: number, dx = 0) => {
 beforeEach(() => {
   jest.useFakeTimers();
   locked = false;
-  asked = false;
+  asked = null;
   calls = [];
-  screen = createScreen({
+  dark = false;
+  options = {
+    rest: {
+      darken(on) {
+        dark = on;
+        calls.push(on ? "dark" : "lit");
+      },
+      isLit: () => !dark,
+      isOnBattery: () => false,
+      doze: () => {},
+    },
     lock: {
       locked: () => locked,
       lock() {
@@ -44,8 +60,10 @@ beforeEach(() => {
       letGo: () => calls.push("keys let go"),
       keyTaken: (evdev, down) => calls.push(`${String(evdev)} ${down ? "down" : "up"}, unheard`),
     },
-    now: () => 0,
-  });
+    power: (over) => calls.push(over ? "power, locked" : "power"),
+    now: () => Date.now(),
+  };
+  screen = createScreen(options);
 });
 afterEach(() => {
   screensaverActive.set(false);
@@ -132,16 +150,20 @@ test("a table that is knocked does not wake it", () => {
   expect(calls).toContain("touched");
 });
 
-test("a program that shows a film keeps the screen on while it asks", () => {
-  asked = true;
+test("a program that shows a movie keeps the screen on while it asks", () => {
+  asked = { who: "Films", why: "" };
   jest.advanceTimersByTime(1000);
-  const release = screen.hold();
-  asked = false;
+  const changes: number[] = [];
+  screen.onHolders(() => changes.push(screen.holders().length));
+  const release = screen.hold({ who: "Player", why: "Playing" });
+  expect(screen.holders().map(({ who }) => who)).toEqual(["Films", "Player"]);
+  asked = null;
   jest.advanceTimersByTime(1000);
   expect(calls).toEqual(["stay on"]);
   release();
   release();
   expect(calls).toEqual(["stay on", "may go off"]);
+  expect(changes).toEqual([2, 1, 0]);
 });
 
 const finger = (phase: number, id = 0) => {
@@ -160,6 +182,46 @@ test("a finger is the user's doing, and the one that takes a saver away does not
   expect(screen.take(finger(2, 3))).toBe(true);
   expect(screen.take(finger(3, 3))).toBe(true);
   expect(screen.take(finger(1, 3))).toBe(false);
+});
+
+test("whoever uses the desktop from afar keeps the saver away, as whoever sits here does", () => {
+  const observed = observeInput({ background: () => true, inText: () => false });
+  const unbind = bindInputObservers(observed.observers);
+  let resets = 0;
+  const unwatch = onIdleResetActivity(() => void resets++);
+  const mine = createScreen({ ...options, observed });
+  const remote = createRemoteInput({
+    gate: createVisitorGate({ away: () => locked }),
+    area: () => ({ left: 0, top: 0, width: 800, height: 600 }),
+    wake() {},
+    ended() {},
+  });
+  const acts = () => {
+    calls = [];
+    resets = 0;
+    for (const each of remote.events()) if (each) mine.take(each);
+    return [resets > 0, calls.includes("active")];
+  };
+  const modifiers = { shift: false, alt: false, ctrl: false, meta: false };
+  const move = (x: number) => {
+    remote.input.pointer({ type: "move", x, y: 9, buttons: 0, pointerId: 1, modifiers });
+  };
+  try {
+    remote.start();
+    // A mouse that only moves is someone too.
+    move(10);
+    move(80);
+    expect(acts()).toEqual([true, true]);
+    expect(acts()).toEqual([false, false]);
+    remote.stop();
+    move(300);
+    expect(acts()).toEqual([false, false]);
+  } finally {
+    remote.dispose();
+    mine.dispose();
+    unwatch();
+    unbind();
+  }
 });
 
 test("a held key types only where it was pressed: on the locked screen, or off it", () => {
@@ -206,4 +268,98 @@ test("a held key types only where it was pressed: on the locked screen, or off i
   calls = [];
   typed(32, 1);
   expect(calls).toEqual([]);
+});
+
+test("the key that lights a dark screen types nothing, and the next one does", () => {
+  jest.advanceTimersByTime(600_000);
+  expect(calls).toEqual(["dark"]);
+  const key = (kind: number) => {
+    const made = event(kind);
+    made.values[13] = 30;
+    return made;
+  };
+  expect([6, 8, 7].map((kind) => screen.take(key(kind)))).toEqual([true, true, true]);
+  expect(calls).toContain("lit");
+  expect(calls.filter((call) => call.startsWith("heard"))).toEqual([]);
+  expect([6, 8, 7].map((kind) => screen.take(key(kind)))).toEqual([false, false, false]);
+});
+
+test("held, it says itself again, and none of it is anybody's", () => {
+  const key = (kind: number, repeat: number) => {
+    const made = event(kind);
+    made.values[13] = 111;
+    made.values[9] = repeat;
+    return made;
+  };
+  const held = () =>
+    [key(6, 0), key(8, 0), key(6, 1), key(8, 0), key(6, 1)].map((each) => screen.take(each));
+  jest.advanceTimersByTime(600_000);
+  expect(held()).toEqual([true, true, true, true, true]);
+  screen.take(key(7, 0));
+  // Over a locked screen's saver, nothing of it is typed into the password.
+  locked = true;
+  screensaverActive.set(true);
+  screen.take(key(6, 0));
+  screensaverActive.set(false);
+  calls.length = 0;
+  screen.take(key(6, 1));
+  screen.take(key(8, 0));
+  expect(calls).toEqual([]);
+  screen.take(key(7, 0));
+  screen.take(key(6, 0));
+  expect(calls).toContain("password 6");
+});
+
+test("the power key is the desktop's: no program hears it, and one that woke it does no more", () => {
+  const key = (kind: number, repeat = 0) => {
+    const made = event(kind);
+    made.values[13] = 116;
+    made.values[9] = repeat;
+    return screen.take(made);
+  };
+  const said = () => calls.filter((call) => call.startsWith("power"));
+  expect([key(6), key(6, 1), key(7)]).toEqual([true, true, true]);
+  expect(said()).toEqual(["power"]);
+  locked = true;
+  key(6);
+  key(7);
+  expect(said()).toEqual(["power", "power, locked"]);
+  screen.sleeping();
+  key(6);
+  screen.awake();
+  key(6);
+  expect(said()).toHaveLength(2);
+  jest.advanceTimersByTime(2000);
+  key(6);
+  expect(said()).toHaveLength(3);
+  // It never slept, and nobody said so.
+  screen.sleeping();
+  jest.advanceTimersByTime(30_000);
+  key(6);
+  expect(said()).toHaveLength(4);
+  // Under a dark screen it only lights it.
+  jest.advanceTimersByTime(600_000);
+  key(6);
+  expect(said()).toHaveLength(4);
+});
+
+test("so with a press, and with a locked screen's password", () => {
+  jest.advanceTimersByTime(600_000);
+  expect(screen.take(event(3))).toBe(true);
+  expect(screen.take(event(4))).toBe(true);
+  expect(screen.take(event(3))).toBe(false);
+  jest.advanceTimersByTime(660_000);
+  expect(calls).toContain("lock");
+  screen.take(event(6));
+  screen.take(event(8));
+  expect(calls.filter((call) => call.startsWith("password"))).toEqual([]);
+  screen.take(event(6));
+  screen.take(event(8));
+  expect(calls).toContain("password 8");
+});
+
+test("a movie keeps the screen lit", () => {
+  asked = { who: "Films", why: "" };
+  jest.advanceTimersByTime(3_000_000);
+  expect(calls).not.toContain("dark");
 });

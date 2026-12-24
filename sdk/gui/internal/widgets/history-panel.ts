@@ -96,9 +96,18 @@ export interface HistoryPanelOptions {
   readonly onNameVersion?: (id: number) => void;
   /** Name the document as it is now (keep it as a named version). */
   readonly onNameCurrent?: () => void;
+  /** Delete every saved version of the file. */
+  readonly onClear?: () => void;
   /** The file keeps no saved versions (its filesystem has none): Saved says
    *  so and Name This Version… is not offered. */
   readonly versionsUnavailable?: ReadSignal<boolean>;
+  /** What to say of the saved versions as a whole (older ones were let go,
+   *  new ones are not kept), or null. */
+  readonly versionsNotice?: ReadSignal<string | null>;
+  /** That an earlier file of the name has versions, which this one may take
+   *  over; or null. */
+  readonly earlierOffer?: ReadSignal<string | null>;
+  readonly onTakeOver?: () => void;
 }
 
 /** The label of the state a history starts from. */
@@ -261,9 +270,41 @@ export class HistoryPanel extends Widget {
     const noSaved = note("No saved versions yet.").bindVisible(
       computed(() => savedRows.get().length === 0 && !unavailable.get()),
     );
-    const noVersions = note("Version history isn't available for this file").bindVisible(
+    const noVersions = note("No versions are kept here.").bindVisible(
       computed(() => unavailable.get()),
     );
+    const versionsNotice = opts.versionsNotice ?? signal(null);
+    const noticed = new Notice()
+      .padX(8)
+      .padY(4)
+      .mL(6)
+      .mR(6)
+      .size(13)
+      .bindText(computed(() => versionsNotice.get() ?? ""))
+      .bindVisible(computed(() => versionsNotice.get() !== null));
+    const earlierOffer = opts.earlierOffer ?? signal(null);
+    const offered = new Box()
+      .flexRow()
+      .items("center")
+      .gap(6)
+      .padX(10)
+      .padY(4)
+      .child(
+        new Text()
+          .size(13)
+          .grow()
+          .minW(0)
+          .foreground(foregroundColor(0.75))
+          .bindText(computed(() => earlierOffer.get() ?? "")),
+      )
+      .child(
+        new Button("Take Over")
+          .minW(0)
+          .flexNone()
+          .tooltip("Make them older versions of this file")
+          .onClick(() => opts.onTakeOver?.()),
+      )
+      .bindVisible(computed(() => earlierOffer.get() !== null));
     savedList.bindVisible(computed(() => savedRows.get().length > 0));
 
     const off = new Notice()
@@ -286,6 +327,13 @@ export class HistoryPanel extends Widget {
       )
       .bindVisible(computed(() => timeline.get().dropped > 0));
 
+    const clear = new Button()
+      .look("icon")
+      .icon("trash", "Clear History…")
+      .flexNone()
+      .bindVisible(computed(() => !!opts.onClear && savedRows.get().length > 0))
+      .onClick(() => opts.onClear?.());
+
     const lists = new Box()
       .flexCol()
       .grow()
@@ -298,7 +346,15 @@ export class HistoryPanel extends Widget {
         stepList,
         cleared,
         dropped,
-        new Text("Saved").style("section").padX(10).padT(8),
+        new Box()
+          .flexRow()
+          .items("center")
+          .padL(10)
+          .padR(6)
+          .padT(4)
+          .children([new Text("Saved").style("section").grow(), clear]),
+        noticed,
+        offered,
         savedList,
         noSaved,
         noVersions,

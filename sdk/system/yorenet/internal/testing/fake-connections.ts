@@ -1,7 +1,10 @@
 // Stand-ins for the connections under a room, for tests without WebRTC: only
 // what a proof reads of one, the two descriptions with their certificates.
 
-import { watchedPeerConnection } from "../../../../platform/connection-prints.ts";
+import {
+  type PeerConnectionClass,
+  watchedPeerConnection,
+} from "../../../../platform/connection-prints.ts";
 import type { PeerProof } from "../peer-proof.ts";
 import { bytesToHex } from "../../../../std/hex.ts";
 
@@ -20,7 +23,7 @@ class FakeConnection {
 }
 
 const Watched = watchedPeerConnection(
-  FakeConnection as unknown as Parameters<typeof watchedPeerConnection>[0],
+  FakeConnection as unknown as PeerConnectionClass,
 ) as unknown as new () => FakeConnection;
 
 export type FakePeerConnection = FakeConnection;

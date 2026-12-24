@@ -57,7 +57,7 @@ import {
   PROTOCOL_VERSION,
   EVT_DEBOUNCE_MS,
 } from "./protocol.ts";
-import { getActions, getRoster, onPeerLeave, provenKey, whenSettled } from "./lobby.ts";
+import { findByPeerId, getActions, onPeerLeave, provenKey, whenSettled } from "./lobby.ts";
 import { noteSharingRequest } from "../../sharing/internal/activity.ts";
 import {
   getSharedPaths,
@@ -87,6 +87,10 @@ interface ReqPayload {
 const BY_WHOM: ReadonlySet<unknown> = new Set([KIND_WRITE, KIND_PUT, KIND_THUMBNAIL]);
 
 let started = false;
+/** False where the others may only know this computer: no file is shared then,
+ *  whatever is set. */
+let offering = true;
+const shares = async () => offering && (await getSharingEnabled());
 const thumbnails = new ThumbnailHost();
 const reads = new RequestLines();
 const strangers = new StrangerRoom({
@@ -164,15 +168,16 @@ export function restoreArrivals(): Promise<void> {
 function watchShared() {
   for (const watch of folderWatches) watch.cancel();
   folderWatches =
-    started && sharingEnabledProp.get()
+    started && offering && sharingEnabledProp.get()
       ? sharedPathsProp.get().map((path) => vfsWatch(home() + path, handleLocalChange))
       : [];
 }
 
-export function start() {
+export function start(options: { files: boolean } = { files: true }) {
   if (started) return;
   const actions = getActions();
   if (!actions) return;
+  offering = options.files;
   actions.recvReq(handleRequest);
   unsubLeave = onPeerLeave((peerId) => {
     watches.purgePeer(peerId);
@@ -241,7 +246,7 @@ async function handleRequest(input: unknown, peerId: string | typeof SELF) {
     // change meanwhile. What was asked by somebody who has left is not done:
     // nothing would clear up after it.
     if (peerId !== SELF && BY_WHOM.has(payload.kind) && !(await whenSettled(peerId))) return;
-    if (!(await getSharingEnabled())) {
+    if (!(await shares())) {
       // Service disabled — every request is denied. We still respond so
       // the peer's UI sees a definitive error instead of timing out.
       {
@@ -250,7 +255,7 @@ async function handleRequest(input: unknown, peerId: string | typeof SELF) {
       }
     }
     if (typeof peerId === "string" && payload.kind !== KIND_UNWATCH) {
-      const known = getRoster().find((peer) => peer.peerId === peerId);
+      const known = findByPeerId(peerId);
       noteSharingRequest("files", peerId, known?.hostname ?? "", known?.pubkey ?? "");
     }
     const remotePath = normalizeRemote(payload.path);
@@ -331,7 +336,7 @@ async function doPut(
   // Asked again for every piece: what is shared can change in between, and who
   // is known.
   const may = async () => {
-    const refused = (await getSharingEnabled())
+    const refused = (await shares())
       ? await refusedThere(remotePath, await getSharedPaths())
       : "EOFFLINE";
     if (refused) throw new YoreError(refused, refused);
@@ -350,7 +355,7 @@ async function doPut(
 async function readableFile(
   remotePath: string,
 ): Promise<{ ok: true; file: HostFile } | { ok: false; error: string }> {
-  if (!(await getSharingEnabled())) return { ok: false, error: "EOFFLINE" };
+  if (!(await shares())) return { ok: false, error: "EOFFLINE" };
   const seen = await doStat(remotePath, await getSharedPaths());
   if (!seen.ok) return seen;
   const file = (await vfsStat(home() + remotePath)) as HostFile | null;
@@ -364,11 +369,11 @@ async function whileShared(
   remotePath: string,
   work: (shared: SharedPaths) => Promise<HostResp | null>,
 ): Promise<HostResp> {
-  if (!(await getSharingEnabled())) return { ok: false, error: "EOFFLINE" };
+  if (!(await shares())) return { ok: false, error: "EOFFLINE" };
   // It looks itself whether the file is shared before it reads it.
   const answer = await work(await getSharedPaths());
   if (!answer?.ok) return answer ?? { ok: false, error: "EINVAL" };
-  if (!(await getSharingEnabled())) return { ok: false, error: "EOFFLINE" };
+  if (!(await shares())) return { ok: false, error: "EOFFLINE" };
   return (await isShared(remotePath, await getSharedPaths()))
     ? answer
     : { ok: false, error: "ENOENT" };
@@ -393,7 +398,7 @@ async function handleLocalChange(event: {
   from?: string;
   to?: string;
 }) {
-  if (!started || !(await getSharingEnabled())) return;
+  if (!started || !(await shares())) return;
   const shared = await getSharedPaths();
   const paths = event.kind === "move" ? [event.from, event.to] : [event.path];
   const root = home();

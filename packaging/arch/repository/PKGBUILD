@@ -1,0 +1,58 @@
+# Yore's own package repository, as pacman knows it: the key its packages are
+# signed with, and its entry in /etc/pacman.conf (yore-repository.install).
+#
+#   YORE_PACMAN_PUBLIC_KEY=<file> makepkg
+#
+# The key is the owner's public one (docs/linux-desktop.md, "Updates"). There
+# is none here, and without one there is no package: an entry for a repository
+# nobody signs would stop pacman from updating anything at all.
+#
+# A new key or address needs a higher pkgrel.
+pkgname=yore-repository
+pkgver=1
+pkgrel=1
+pkgdesc="Updates of the Yore desktop, through pacman"
+# The only one there is a repository for: on another its entry would stop pacman.
+arch=(aarch64)
+url="https://yore.computer/"
+license=(custom)
+depends=(pacman)
+install=yore-repository.install
+
+_key="${YORE_PACMAN_PUBLIC_KEY:-$startdir/yore.asc}"
+
+package() {
+  [ -s "$_key" ] || { echo "There is no public key at $_key" >&2; return 1; }
+  local home status=0
+  home="$(mktemp -d)"
+  _keyring || status=1
+  # GnuPG leaves programs running for a keyring.
+  gpgconf --homedir "$home" --kill all
+  rm -rf "$home"
+  return "$status"
+}
+
+_keyring() {
+  local keys="$pkgdir/usr/share/pacman/keyrings" list fingerprints signers
+  gpg --homedir "$home" --batch --quiet --import "$_key" || return 1
+  # A folder with the private one in it is no place to make a package from.
+  if [ -n "$(gpg --homedir "$home" --batch --list-secret-keys 2>/dev/null)" ]; then
+    echo "$_key holds a private key" >&2
+    return 1
+  fi
+  list="$(gpg --homedir "$home" --batch --list-keys --with-colons)" || return 1
+  # A second one that can sign is there from the start, or a computer that has
+  # the repository could not learn of the one that takes the first one's place.
+  signers="$(awk -F: '/^sub:/ && $12 ~ /s/ && $2 !~ /[re]/' <<< "$list" | wc -l)"
+  if [ "$signers" -lt 2 ]; then
+    echo "$_key has $signers subkeys that can sign, and needs two" >&2
+    return 1
+  fi
+  # The primary keys only: those that sign may be others later.
+  fingerprints="$(awk -F: '/^pub/ { primary = 1 } /^fpr/ && primary { print $10; primary = 0 }' <<< "$list")"
+  [ -n "$fingerprints" ] || return 1
+  install -d "$keys"
+  gpg --homedir "$home" --batch --export > "$keys/yore.gpg" || return 1
+  printf '%s:4:\n' $fingerprints > "$keys/yore-trusted"
+  : > "$keys/yore-revoked"
+}

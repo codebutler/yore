@@ -1,0 +1,154 @@
+import { afterEach, expect, test } from "bun:test";
+import { memoryWidgetState } from "../../../sdk/gui/internal/host-services.ts";
+import { recordingWindowEnvironment } from "../../../sdk/gui/test-environment.ts";
+import { Text, type Widget, type Window } from "../../../sdk/gui/toolkit.ts";
+import { computed, signal } from "../../../sdk/std/signal.ts";
+import { bindAppRuntime } from "../../../sdk/system/apps.ts";
+import type { AppRuntime } from "../../../sdk/system/apps/internal/app-runtime.ts";
+import { installDesktopEnvironment } from "../../../sdk/system/environment/internal/ui-environment.ts";
+import { createDesktopWindowMounts } from "../../../sdk/system/windows/internal/browser-window-mounts.ts";
+import { bindDesktopWindowSystem } from "../../../sdk/system/windows/internal/desktop-window-binding.ts";
+import { DesktopWindowSystem } from "../../../sdk/system/windows/internal/desktop-window-system.ts";
+import { createMountedWindowHost } from "../../../sdk/system/windows/internal/mounted-window-host.ts";
+import { environmentRootHost } from "../../../sdk/system/windows/internal/semantic-window-mounts.ts";
+import { bindWindowMounts } from "../../../sdk/system/windows/mount.ts";
+import { askAboutStrangers, strangerRow } from "./stranger-view.ts";
+import type { Stranger, Strangers } from "./strangers.ts";
+
+const releases: Array<() => void> = [];
+afterEach(() => {
+  for (const release of releases.splice(0).reverse()) release();
+});
+
+const KEYS: Stranger = {
+  address: "38:18:4C:AA:BB:CC",
+  name: "Field Keys",
+  isKeyboard: true,
+  code: "482913",
+  typed: 0,
+  wrong: false,
+};
+const said = (at: Widget): string =>
+  (at.isVisible() ? [at instanceof Text ? at.getText() : "", ...at.childNodes.map(said)] : [])
+    .filter(Boolean)
+    .join("\n");
+
+const PAD: Stranger = { ...KEYS, address: "AA:00:00:00:00:01", name: "Pad", code: "100007" };
+
+test("the login shows a line for each keyboard, its number and how far it is typed", () => {
+  const strangers = signal<readonly Stranger[]>([]);
+  const row = strangerRow(strangers);
+  expect(said(row)).toBe("");
+  strangers.set([KEYS]);
+  expect(said(row)).toContain("A new Bluetooth keyboard is not used yet.");
+  expect(said(row)).toContain("Field Keys\n482913");
+  strangers.set([PAD, { ...KEYS, typed: 2 }]);
+  expect(said(row)).toContain("Pad\n100007\nField Keys\n482913\n••");
+  expect(said(row)).not.toContain("more");
+  strangers.set([PAD, { ...KEYS, code: "000001", wrong: true }]);
+  expect(said(row)).toContain("Field Keys\n000001\nWrong.");
+  strangers.set([{ ...PAD, code: null, wrong: true }, KEYS]);
+  expect(said(row)).toContain("Pad\nToo many wrong. Wait five minutes\nField Keys\n482913");
+  strangers.set([...Array.from({ length: 4 }, () => PAD), KEYS]);
+  expect(said(row)).toContain("and 2 more");
+  row.dispose();
+});
+
+test("the desktop asks, Enter is no, and one let in meanwhile is not asked about", async () => {
+  const host = recordingWindowEnvironment(1024, 720, {
+    host: { windows: createMountedWindowHost(), widgetState: memoryWidgetState() },
+  });
+  const system = new DesktopWindowSystem(host.scheduler, {
+    windowsChanged() {},
+    windowOpened() {},
+    windowClosing() {},
+    windowClosed() {},
+  });
+  const mounts = createDesktopWindowMounts({
+    environment: host.environment,
+    windowSystem: system,
+    geometry: { load: () => null, save() {} },
+    root: environmentRootHost(host.environment),
+  });
+  const windows: Window[] = [];
+  releases.push(
+    installDesktopEnvironment(host.environment),
+    bindDesktopWindowSystem(system),
+    bindAppRuntime({ APPS: {}, captureProcessScope: () => null } as unknown as AppRuntime),
+    bindWindowMounts({
+      ...mounts,
+      async mountExistingWindow(existing, manifest, scope) {
+        const win = await mounts.mountExistingWindow(existing, manifest, scope);
+        windows.push(win);
+        return win;
+      },
+    }),
+  );
+  const asked = signal<readonly Stranger[]>([]);
+  const answers: string[] = [];
+  const strangers: Strangers = {
+    asked,
+    typing: computed(() => asked.get().filter((each) => each.isKeyboard)),
+    start() {},
+    take: () => false,
+    use(address) {
+      answers.push(`use ${address}`);
+      asked.set(asked.get().filter((each) => each.address !== address));
+    },
+    leave(address) {
+      answers.push(`leave ${address}`);
+      asked.set(asked.get().filter((each) => each.address !== address));
+    },
+    forgetGuests() {},
+    dispose() {},
+  };
+  releases.push(askAboutStrangers(strangers, 5));
+  const until = async (so: () => boolean) => {
+    while (!so()) await Bun.sleep(1);
+  };
+  const question = async (): Promise<Window> => {
+    for (;;) {
+      const win = windows[0];
+      if (win?.isVisible()) {
+        windows.length = 0;
+        return win;
+      }
+      await Bun.sleep(1);
+    }
+  };
+  /** What came without need, a while after it would have. */
+  const shown = async () => {
+    await Bun.sleep(40);
+    return windows.splice(0);
+  };
+
+  // Paired in the Chooser: on the list before anybody is asked.
+  asked.set([KEYS]);
+  asked.set([]);
+  expect(await shown()).toEqual([]);
+
+  asked.set([KEYS]);
+  const first = await question();
+  // Typing its number does not ask again.
+  asked.set([{ ...KEYS, typed: 3 }]);
+  expect(await shown()).toEqual([]);
+  expect(said(first)).toContain("•••");
+  // The button that has the keys, for Enter and for Escape.
+  expect(first.pressWindowAction("cancel")).toBe(true);
+  await until(() => answers.length > 0);
+  expect(answers).toEqual([`leave ${KEYS.address}`]);
+
+  // Each has a question of its own, and one does not take another's away.
+  asked.set([KEYS]);
+  const keys = await question();
+  asked.set([{ ...PAD, isKeyboard: false }, KEYS]);
+  const mouse = await question();
+  expect(said(keys)).toContain("482913");
+  // It covers the keyboard's question, for which there may be no other keyboard;
+  // a mouse has no number itself.
+  expect(said(mouse)).toContain("Field Keys\n482913");
+  expect(said(mouse)).not.toContain("100007");
+  asked.set([KEYS]);
+  await until(() => !mouse.isVisible());
+  expect([keys.isVisible(), mouse.isVisible()]).toEqual([true, false]);
+});

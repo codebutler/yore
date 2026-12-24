@@ -2,7 +2,7 @@ import type { UiEnvironment } from "../../sdk/gui/environment.ts";
 import { desktopEnvironment } from "../../sdk/system/environment/internal/ui-environment.ts";
 // Volume control tray icon. Registered at boot alongside the clock so
 // the tray strip has a permanent system entry. Click → small vertical
-// slider flyout above the icon; right-click → Mute / Unmute. State
+// slider flyout above the icon; right-click → a menu. State
 // lives in sdk/system/audio.ts (already persisted to localStorage).
 //
 // The slider is a custom widget instead of <input type="range"> so it
@@ -18,6 +18,10 @@ import {
 import type { TrayClickSample } from "../../sdk/system/tray.ts";
 import { getMasterVolume, setMasterVolume, isMuted, setMuted } from "../../sdk/system/audio.ts";
 import { audioProp } from "../../sdk/system/audio/internal/volume.ts";
+import { systemSoundHost } from "../../sdk/platform/system-sound.ts";
+import { openApp } from "../../sdk/system/apps.ts";
+import { plainName } from "../../sdk/std/plain-name.ts";
+import { notify } from "../../sdk/system/notify.ts";
 
 import { getEdge } from "./edge.ts";
 import { isMobile } from "../../sdk/system/environment/internal/mobile.ts";
@@ -132,6 +136,7 @@ function makeSlider(touch: boolean) {
   let dragging = false;
   hitArea.onPointer((e) => {
     if (e.phase === "down") {
+      if (e.button !== 0) return;
       hitArea.capturePointer(e.pointerId);
       dragging = true;
       setFromY(e.clientY);
@@ -306,6 +311,35 @@ function closeFlyout(opts: { instant?: boolean } = {}) {
   }, 140);
 }
 
+/** Mute and, where the computer's own sound is Yore's to set (Linux), what it
+ *  plays through and the way to the rest. */
+function volumeMenu(): Menu {
+  const menu = new Menu().add(
+    new Menu(isMuted() ? "Unmute" : "Mute").onClick(() => {
+      setMuted(!isMuted());
+    }),
+  );
+  const sound = systemSoundHost();
+  if (!sound) return menu;
+  const outputs = sound.devices()?.outputs ?? [];
+  menu.add(new Menu().separator());
+  if (outputs.length > 1) {
+    for (const { id, label, chosen } of outputs)
+      menu.add(
+        new Menu(plainName(label))
+          .indicator("radio")
+          .checked(chosen)
+          .onClick(() => {
+            sound.chooseOutput(id).catch((error: unknown) => {
+              notify(error instanceof Error ? error.message : String(error), { title: "Sound" });
+            });
+          }),
+      );
+    menu.add(new Menu().separator());
+  }
+  return menu.add(new Menu("Sound Settings…").onClick(() => void openApp("settings-sound")));
+}
+
 export function initVolume(): Dispose {
   addTray({
     id: "volume",
@@ -319,22 +353,14 @@ export function initVolume(): Dispose {
   onTrayContextMenu("volume", (e) => {
     const environment = desktopEnvironment();
     closeFlyout();
-    environment.retirement.own(
-      openContextMenu(
-        e.x,
-        e.y,
-        new Menu().add(
-          new Menu(isMuted() ? "Unmute" : "Mute").onClick(() => {
-            setMuted(!isMuted());
-          }),
-        ),
-        environment,
-      ),
-    );
+    environment.retirement.own(openContextMenu(e.x, e.y, volumeMenu(), environment));
   });
+  // The outputs are known while something hears them.
+  const offDevices = systemSoundHost()?.subscribeDevices(() => {});
   const offAudio = audioProp.on(refreshIcon);
   return () => {
     offAudio();
+    offDevices?.();
     closeFlyout({ instant: true });
   };
 }

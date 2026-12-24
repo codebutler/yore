@@ -737,6 +737,8 @@ export function createAppRuntime({
           });
         };
       },
+      /** Whether `keepAlive` keeps it running now. */
+      isKept: () => (processes.get(id)?.keepAlives.size ?? 0) > 0,
     };
   }
 

@@ -196,6 +196,7 @@ export function archivePathsFromGraph(input, targets) {
 /** @param {string} cache
  * @param {unknown} input */
 export function verifyArtifacts(cache, input) {
+  const rebuild = `rebuild it with: bun scripts/native/build-skia-dependencies.mjs --cache "${cache}" --build (compiles what changed: about 10 minutes for new build arguments, an hour for a new source)`;
   const header = z.record(z.string(), z.unknown()).parse(input);
   if (header.schema !== 2 || header.kind !== "native-skia")
     throw new Error("Unsupported native build manifest");
@@ -205,9 +206,9 @@ export function verifyArtifacts(cache, input) {
     evidence.patchSha256 !== patchSetSha256() ||
     evidence.argsSha256 !== manifest.argsSha256
   )
-    throw new Error("Native source, patch or build arguments changed");
+    throw new Error(`Native source, patch or build arguments changed; ${rebuild}`);
   if (evidence.sourceManifestSha256 !== sha256(readFileSync(manifestPath)))
-    throw new Error("Native build manifest changed; rebuild required");
+    throw new Error(`Native build manifest changed; ${rebuild}`);
   for (const file of evidence.artifacts) {
     if (!/^skia\/out\/NativeMetal\/[^/]+\.a$/.test(file.path))
       throw new Error(`Unexpected native artifact path: ${file.path}`);

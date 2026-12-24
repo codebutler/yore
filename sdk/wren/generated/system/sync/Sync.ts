@@ -51,6 +51,20 @@ export const Sync = defineService("Sync", {
       t.void,
       "Pauses or resumes syncing the share `id` on this desktop.",
     ),
+    answer: method(
+      { id: t.string, question: t.string, choice: t.string },
+      t.void,
+      "Says to the share `id` what the user answered to its `question`: the ids of the two.",
+      {
+        docs: "An answer to a question that is not asked any more does nothing. A program\nis asked once whether it may pair this desktop's folders with others.",
+      },
+    ),
+    moveShare: method(
+      { id: t.string, folder: t.string },
+      t.void,
+      "Goes on with the share `id` in `folder`, where its folder was moved to.",
+      { docs: "A program is asked once whether it may pair this desktop's folders with others." },
+    ),
     setShareOfflineRelay: method(
       { id: t.string, enabled: t.bool },
       t.void,

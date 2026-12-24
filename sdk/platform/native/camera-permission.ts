@@ -30,6 +30,7 @@ export async function waitForCameraPermission(
   nativeFailure: () => string,
   timeoutMs = CAMERA_PERMISSION_TIMEOUT_MS,
   clock: PermissionClock = realClock,
+  unanswered = "NotAllowedError: macOS did not deliver a camera permission answer; check the responsible app's camera entitlement",
 ): Promise<void> {
   if (!Number.isFinite(timeoutMs) || timeoutMs <= 0)
     throw new RangeError("Camera permission timeout must be positive");
@@ -44,10 +45,7 @@ export async function waitForCameraPermission(
       );
     if (state === -2) throw named(nativeFailure());
     if (state !== 0) throw new Error(`Unexpected camera permission state: ${String(state)}`);
-    if (clock.now() - started >= timeoutMs)
-      throw named(
-        "NotAllowedError: macOS did not deliver a camera permission answer; check the responsible app's camera entitlement",
-      );
+    if (clock.now() - started >= timeoutMs) throw named(unanswered);
     await clock.wait(POLL_MS);
   }
 }

@@ -2,8 +2,10 @@ import { fixturePromise } from "../../../std/testing/promise.ts";
 // Isolated engine harness: Bun module mocks must not leak into other test files.
 import assert from "node:assert/strict";
 import { mock } from "bun:test";
+import { bindFileSystem } from "../../files/internal/files-binding.ts";
 import { CHUNK_SIZE, PROTOCOL_VERSION, TOMBSTONE_TTL_MS } from "./protocol.ts";
 
+/** @import { FileSystemHost } from "../../files/internal/files-binding.ts" */
 /** @import { ShareRecord } from "./store.ts" */
 /** @import { SyncEntry, NeedPayload } from "./protocol.ts" */
 /** @import { ShareRoomHooks, ShareRoom } from "./lobby.ts" */
@@ -283,8 +285,11 @@ await mock.module("../../neighbors/identity.ts", () => ({
   getIdentity: () => fixturePromise(() => ({ hostname: "pc" })),
 }));
 
-// Whether a folder may be shared is asked of the bound file system.
-(await import("../../testing/internal/folders.ts")).bindVfsFolders();
+// What asks for the files bound (a folder's lasting id, the room on its disk)
+// gets these.
+bindFileSystem(
+  /** @type {FileSystemHost} */ (/** @type {unknown} */ (await import("../../files.ts"))),
+);
 
 const { reloadShare, startAllSessions, stopAllSessions, stopSession, syncTimes } =
   await import("./engine.ts");

@@ -90,6 +90,7 @@ export function windowSystemDouble(overrides: Partial<WindowSystem>): WindowSyst
     frameState: overrides.frameState ?? missing("frameState"),
     frameStateRevision: overrides.frameStateRevision ?? missing("frameStateRevision"),
     applyFrameState: overrides.applyFrameState ?? missing("applyFrameState"),
+    outOfSight: overrides.outOfSight ?? missing("outOfSight"),
     deferReveal: overrides.deferReveal ?? missing("deferReveal"),
     captureFrameTransition: overrides.captureFrameTransition ?? missing("captureFrameTransition"),
     reveal: overrides.reveal ?? missing("reveal"),

@@ -2,11 +2,18 @@
 // lock screen. Not setuid: PAM's own `unix_chkpwd` is what may read the
 // password, and only for the user who asks.
 //
+// `yore-pam-helper check` is for a question by the way, from a window of the
+// user's own: a wrong answer there is no failed login, and a right one unlocks
+// nothing (/etc/pam.d/yore-check).
+//
 // It speaks as polkit's agent helper does, a line at a time: each question
 // goes out as `PAM_PROMPT_ECHO_OFF <text>` and is answered by a line on
-// standard input; it ends with `SUCCESS` or `FAILURE`.
+// standard input; it ends with `SUCCESS` or `FAILURE`. Once it has said that
+// the password was right it opens a session and closes it, for the modules
+// that hand the password on (the keyring's). What they do changes nothing.
 #include <pwd.h>
 #include <security/pam_appl.h>
+#include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -23,10 +30,12 @@ static void say(const char *kind, const char *text) {
   fflush(stdout);
 }
 
+static bool answered;
+
 static int converse(int count, const struct pam_message **asked, struct pam_response **answers,
                     void *data) {
   (void)data;
-  if (count <= 0 || count > PAM_MAX_NUM_MSG) return PAM_CONV_ERR;
+  if (answered || count <= 0 || count > PAM_MAX_NUM_MSG) return PAM_CONV_ERR;
   struct pam_response *given = calloc((size_t)count, sizeof *given);
   if (!given) return PAM_BUF_ERR;
   for (int i = 0; i < count; i++) {
@@ -62,8 +71,8 @@ failed:
 }
 
 int main(int argc, char **argv) {
-  (void)argv;
-  if (argc != 1) return 2;
+  bool check = argc == 2 && !strcmp(argv[1], "check");
+  if (argc != 1 && !check) return 2;
   // The password is in this memory for a moment.
   setrlimit(RLIMIT_CORE, &(struct rlimit){0, 0});
   prctl(PR_SET_DUMPABLE, 0);
@@ -73,7 +82,7 @@ int main(int argc, char **argv) {
   if (!user) return 2;
   struct pam_conv conversation = {converse, NULL};
   pam_handle_t *pam = NULL;
-  int result = pam_start("yore", user->pw_name, &conversation, &pam);
+  int result = pam_start(check ? "yore-check" : "yore", user->pw_name, &conversation, &pam);
   if (result == PAM_SUCCESS) result = pam_authenticate(pam, 0);
   if (result == PAM_SUCCESS) {
     // An account that is over or shut out stays out. An expired password still
@@ -81,8 +90,12 @@ int main(int argc, char **argv) {
     int account = pam_acct_mgmt(pam, 0);
     if (account == PAM_ACCT_EXPIRED || account == PAM_PERM_DENIED) result = account;
   }
-  if (result == PAM_SUCCESS) pam_setcred(pam, PAM_REFRESH_CRED);
-  if (pam) pam_end(pam, result);
+  if (result == PAM_SUCCESS && !check) pam_setcred(pam, PAM_REFRESH_CRED);
+  answered = true;
   puts(result == PAM_SUCCESS ? "SUCCESS" : "FAILURE");
+  fflush(stdout);
+  if (result == PAM_SUCCESS && !check && pam_open_session(pam, PAM_SILENT) == PAM_SUCCESS)
+    pam_close_session(pam, PAM_SILENT);
+  if (pam) pam_end(pam, result);
   return result == PAM_SUCCESS ? 0 : 1;
 }

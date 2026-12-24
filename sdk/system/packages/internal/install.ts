@@ -10,7 +10,10 @@ import { readLocalStorage } from "../../../platform/storage.ts";
 import type * as VfsModule from "../../files.ts";
 import type { PackageEntry } from "./registry.ts";
 
+import { downloadToPart, type DiscPartFiles } from "./disc-part.ts";
+import type { PieceSource } from "./verify.ts";
 import type { AdoptDisc, StageDisc, VerifiedStage } from "./staged-disc.ts";
+import { hasRealFiles } from "../../../platform/real-files.ts";
 import { persisted } from "../../storage.ts";
 import { CancelError } from "../cancel.ts";
 import { discPath, discsDir } from "./discs.ts";
@@ -207,16 +210,23 @@ export interface InstallerUI {
   close?(): void;
 }
 
+interface PartFiles extends DiscPartFiles {
+  patch: (path: string, record: Omit<DiscWriteRecord, "blob">) => Promise<unknown>;
+}
+
 export interface InstallDeps {
   stat: (p: string) => Promise<DiscRecord | null>;
   mkdirp: (p: string) => Promise<void>;
   write: (p: string, rec: DiscWriteRecord) => Promise<DiscRecord>;
   mountIso: (rec: DiscRecord, opts: { base: string }) => Promise<string>;
-  verify: (blob: Blob, sha: string) => Promise<boolean>;
+  verify: (content: Blob | PieceSource, sha: string) => Promise<boolean>;
   ui: InstallerUI;
   fetchImpl?: typeof fetch;
   stageDisc?: StageDisc;
   adoptDisc?: AdoptDisc;
+  /** Where the files are the computer's own: the download goes straight to
+   *  the disk (disc-part.ts), and `patch` then records what it is. */
+  partFiles?: PartFiles;
   unmountExisting?: (id: string) => unknown;
 }
 
@@ -279,23 +289,24 @@ async function runInstall(
         throw new Error("The installed disc changed. Reopen Setup to update it.");
       return null;
     };
+    const recordOf = (size: number): Omit<DiscWriteRecord, "blob"> => ({
+      type: "file",
+      mime: "application/x-iso9660-image",
+      size,
+      kind: "disc",
+      origName: entry.isoName,
+      icon: "px-cd",
+      pkgVersion: entry.version,
+      sha256,
+      versioning: false,
+    });
     const publish = async (blob: Blob, stage?: VerifiedStage) => {
       await mkdirp(discsDir());
       signal.throwIfAborted();
       // The VFS transaction is the commit boundary. Until it succeeds an
       // update retains the prior file, metadata and session mount.
       beginPublishing?.();
-      const record: Omit<DiscWriteRecord, "blob"> = {
-        type: "file",
-        mime: "application/x-iso9660-image",
-        size: blob.size,
-        kind: "disc",
-        origName: entry.isoName,
-        icon: "px-cd",
-        pkgVersion: entry.version,
-        sha256,
-        versioning: false,
-      };
+      const record = recordOf(blob.size);
       if (stage && deps.adoptDisc && (!existing || existing.sha256)) {
         try {
           const adopted = await deps.adoptDisc(isoPath, {
@@ -328,6 +339,34 @@ async function runInstall(
         publish,
         installed,
       );
+    }
+    const { partFiles } = deps;
+    if (!rec && partFiles) {
+      await mkdirp(discsDir());
+      const part = await downloadToPart(partFiles, {
+        url,
+        path: isoPath,
+        folder: discsDir(),
+        bytes,
+        fetchImpl,
+        signal,
+        progress,
+        now: Date.now(),
+      });
+      try {
+        trace(`downloaded ${MB(part.content.size)}`);
+        ui.beginInstalling?.();
+        if (!(await verify(part.content, sha256))) throw new Error("Checksum mismatch");
+        trace("verified");
+        signal.throwIfAborted();
+        beginPublishing?.();
+        await part.keep();
+      } finally {
+        await part.discard();
+      }
+      await partFiles.patch(isoPath, recordOf(part.content.size));
+      rec = await deps.stat(isoPath);
+      if (!rec) throw new Error("The disc was removed while it was installed");
     }
     if (!rec) {
       const blob = await downloadStream(fetchImpl, url, { signal, onProgress: progress });
@@ -661,6 +700,7 @@ export function ensurePackage(pkgId: string): Promise<string | undefined> {
 async function wireDeps(owner: InstallerOwner) {
   const { verifyBlob } = await import("./verify.ts");
   const vfs = await import("../../files.ts");
+  const { openReadSource } = await import("../../files/internal/open-read-source.ts");
   const { mountIso, ejectBySourceId } = await import("../../files/internal/iso-mount.ts");
   const { loadAppModule } = await import("../../apps.ts");
   const installer = await loadAppModule("installer");
@@ -669,6 +709,9 @@ async function wireDeps(owner: InstallerOwner) {
   const deps: InstallDeps = {
     stageDisc: store?.stageDisc,
     adoptDisc: store?.adoptDisc,
+    ...(hasRealFiles()
+      ? { partFiles: { ...vfs, openReadSource, patch: vfs.patch as PartFiles["patch"] } }
+      : {}),
     // The vfs module's stat/write return the optional-field FileEntry;
     // installed-disc records satisfy DiscRecord's required fields.
     stat: vfs.stat as InstallDeps["stat"],
@@ -782,43 +825,26 @@ export function ensureApp(appId: string): Promise<Record<string, string>> {
   return work.finally(() => inflightApps.delete(appId));
 }
 
-/** @type {Map<string, Promise<Blob>>} */
-const inflightBlob: Map<string, Promise<Blob>> = new Map();
+const inflightFile = new Map<string, Promise<string>>();
 
 /**
- * Like {@link ensureDisc}, but for a package an app consumes DIRECTLY rather than
- * mounting as a /Discs volume: it runs the same Setup-wizard flow (fetch → verify
- * → persist in the discs folder, with the version/update check + offline
- * re-use), then returns the installed file as a **Blob**. The disc is never
- * mounted — an identity "mount" (overriding wireDeps' mountIso) hands back the
- * persisted path, which we read.
- *
- * Returns the disk-backed Blob, NOT one contiguous ArrayBuffer: a package can be
- * several GB, and `blob.arrayBuffer()` over ~2 GB throws "RangeError: Array
- * buffer allocation failed" (it exceeds the engine's max ArrayBuffer length) —
- * the same wall #396 eliminated for the mount path (#398). The caller reads
- * slice-by-slice via `Blob.slice(...).arrayBuffer()`, mirroring how the iso-fs
- * backend serves bytes lazily, so the whole file is never held in memory at once.
- *
- * Used by the Linux app for its base-system squashfs: the guest kernel mounts the
- * raw image off a virtio-blk device, so pc only needs the bytes, not a VFS mount.
- * Concurrent calls for the same pkgId share one in-flight promise.
- * @param {string} pkgId
- * @returns {Promise<Blob>}
+ * Like {@link ensureDisc}, but for a package an app reads as it is rather than
+ * mounts: the same Setup-wizard flow (fetch, verify, keep in the discs folder,
+ * check for a newer one), then the path of the image there. Read it in slices
+ * (`readBlob`): it can be several GB. Concurrent calls share one.
  */
-export function ensurePackageBlob(pkgId: string): Promise<Blob> {
-  if (inflightBlob.has(pkgId)) return inflightBlob.get(pkgId) as Promise<Blob>;
+export function ensurePackageFile(pkgId: string): Promise<string> {
+  const running = inflightFile.get(pkgId);
+  if (running) return running;
   const work = (async () => {
     const { resolvePackageEntry } = await import("./channel.ts");
-    const vfs = await import("../../files.ts");
     const { deps } = await wireDeps(await installerOwner(pkgId));
     const entry = await resolvePackageEntry(pkgId, { stat: deps.stat });
     const path = discPath(String(entry.isoName));
-    // Identity "mount": no /Discs volume — return the persisted path so
-    // installCore resolves; we then read the bytes for the guest's virtio-blk.
+    // Identity "mount": no /Discs volume, only the path of what was kept.
     await installCore(entry, { ...deps, mountIso: () => promiseFrom(() => path) });
-    return await vfs.readBlob(path);
+    return path;
   })();
-  inflightBlob.set(pkgId, work);
-  return work.finally(() => inflightBlob.delete(pkgId));
+  inflightFile.set(pkgId, work);
+  return work.finally(() => inflightFile.delete(pkgId));
 }

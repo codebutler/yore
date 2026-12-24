@@ -8,7 +8,7 @@ import type { LinuxPrograms } from "./programs.ts";
 
 const FOLDERS: readonly (readonly [category: string, label: string, icon: GlyphIcon])[] = [
   ["accessories", "Accessories", "px-toolcase"],
-  ["development", "Development", "px-braces"],
+  ["development", "Development", "px-code"],
   ["game", "Games", "px-gamepad"],
   ["internet", "Internet", "px-cloud"],
   ["legacy", "Legacy", "px-save"],

@@ -8,6 +8,8 @@ use std::time::Duration;
 
 use crate::linux::keys::{REPEAT_DELAY, REPEAT_RATE};
 
+use super::strangers::News;
+
 /// The clock of every `time` is CLOCK_MONOTONIC, in milliseconds: the
 /// kernel's own stamp.
 #[derive(Clone, Debug, PartialEq)]
@@ -31,8 +33,8 @@ pub enum What {
         x: f64,
         y: f64,
     },
-    /// The pointer is at this part of the first screen, from 0 to 1 (a tablet,
-    /// a virtual machine's pointer).
+    /// The pointer is at this part of the screen that is touched, from 0 to 1 (a
+    /// tablet, a virtual machine's pointer).
     At {
         x: f64,
         y: f64,
@@ -56,9 +58,17 @@ pub enum What {
         slot: u32,
         finger: Finger,
     },
+    /// About a device of Bluetooth that nobody has said yes to; the digit it
+    /// typed.
+    Stranger {
+        news: News,
+        digit: u32,
+    },
+    /// All that is held is let go: a device that was heard is not any more.
+    LetGo,
 }
 
-/// A finger, where on the first screen it is from 0 to 1.
+/// A finger, where on the screen that is touched it is from 0 to 1.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Finger {
     Down(f64, f64),
@@ -153,19 +163,46 @@ impl Waiting {
 }
 
 /// The key that repeats: the last one pressed, until it or the next is up.
-#[derive(Default)]
 pub struct Repeating {
-    /// Which, and when it is due.
-    next: Option<(u32, f64)>,
+    next: Option<Next>,
+    /// The wait and what is between repeats, in milliseconds; none, and no key
+    /// repeats.
+    pace: Option<(f64, f64)>,
 }
 
-const EVERY: f64 = 1000.0 / REPEAT_RATE as f64;
+#[derive(Clone, Copy)]
+struct Next {
+    key: u32,
+    due: f64,
+    every: f64,
+}
+
+impl Default for Repeating {
+    fn default() -> Self {
+        let mut made = Self {
+            next: None,
+            pace: None,
+        };
+        made.pace(REPEAT_DELAY.cast_unsigned(), REPEAT_RATE.cast_unsigned());
+        made
+    }
+}
 
 impl Repeating {
+    /// Repeats `rate` times a second after `delay` milliseconds; for a rate of
+    /// 0 never. For the next key: the one now held goes on as it is.
+    pub fn pace(&mut self, delay: u32, rate: u32) {
+        self.pace = (rate > 0).then(|| (f64::from(delay), 1000.0 / f64::from(rate)));
+    }
+
     pub fn moved(&mut self, key: u32, down: bool, time: f64) {
         if down {
-            self.next = Some((key, time + f64::from(REPEAT_DELAY)));
-        } else if self.next.is_some_and(|(repeating, _)| repeating == key) {
+            self.next = self.pace.map(|(delay, every)| Next {
+                key,
+                due: time + delay,
+                every,
+            });
+        } else if self.next.is_some_and(|next| next.key == key) {
             self.next = None;
         }
     }
@@ -177,16 +214,18 @@ impl Repeating {
     /// How long until a key is due; none is held without one.
     pub fn wait(&self, now: f64) -> Option<Duration> {
         self.next
-            .map(|(_, due)| Duration::from_secs_f64((due - now).max(0.0) / 1000.0))
+            .map(|next| Duration::from_secs_f64((next.due - now).max(0.0) / 1000.0))
     }
 
     /// The key to be repeated now. However late this is asked it is once: what
     /// was missed is not made up for.
     pub fn due(&mut self, now: f64) -> Option<u32> {
-        let (key, due) = self.next.filter(|(_, due)| *due <= now)?;
-        let next = due + EVERY;
-        self.next = Some((key, if next < now { now + EVERY } else { next }));
-        Some(key)
+        let held = self.next.as_mut().filter(|held| held.due <= now)?;
+        held.due += held.every;
+        if held.due < now {
+            held.due = now + held.every;
+        }
+        Some(held.key)
     }
 }
 
@@ -212,6 +251,24 @@ mod tests {
         repeating.moved(31, false, 1440.0);
         assert_eq!(repeating.due(1467.0), Some(30));
         repeating.moved(30, false, 1470.0);
+        assert_eq!(repeating.due(9000.0), None);
+    }
+
+    #[test]
+    fn a_key_repeats_as_fast_as_it_is_told() {
+        let mut repeating = Repeating::default();
+        repeating.moved(30, true, 0.0);
+        repeating.pace(0, 1000);
+        // The one that is held goes on as it was.
+        assert_eq!(repeating.due(399.0), None);
+        assert_eq!(repeating.due(400.0), Some(30));
+        assert_eq!(repeating.due(402.0), None);
+        repeating.moved(31, true, 500.0);
+        assert_eq!(repeating.due(500.0), Some(31));
+        assert_eq!(repeating.due(501.0), Some(31));
+        repeating.pace(250, 0);
+        repeating.moved(30, true, 600.0);
+        assert_eq!(repeating.wait(600.0), None);
         assert_eq!(repeating.due(9000.0), None);
     }
 

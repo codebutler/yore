@@ -1,7 +1,8 @@
+import { fileURLToPath } from "node:url";
 // Each platform root, booted with fakes, binds exactly what the registry's
 // `owner` column says it does.
 
-import { expect, test } from "bun:test";
+import { expect, test, spyOn } from "bun:test";
 import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -29,12 +30,9 @@ import { realFileOperations } from "../../sdk/platform/real-files.ts";
 import { applicationVfs } from "../../sdk/system/files/internal/vfs-instance.ts";
 import { bindFilePanelHost } from "../../sdk/platform/file-panels.ts";
 import { yoreFilePanelHost } from "../../sdk/system/dialog/internal/file-picker.ts";
+import { onWindowResize } from "../../sdk/platform/display.ts";
 import { mountBootCurtain } from "../../sdk/platform/boot-presentation.ts";
-import { scaleImage, sampleImage } from "../../sdk/platform/blob.ts";
-import { controlBounds, onWindowResize } from "../../sdk/platform/display.ts";
-import { createMidiSynthBackend } from "../../sdk/platform/midi-synth.ts";
 import { networkHost } from "../../sdk/platform/network-host.ts";
-import { encodePixels } from "../../sdk/platform/pixel-encoding.ts";
 import { serviceStorageHost } from "../../sdk/platform/service-storage-host.ts";
 import { createAudioOutput, type AudioDriver } from "../../sdk/platform/native/audio/output.ts";
 import { webDocumentHost } from "../../sdk/platform/web-document-host.ts";
@@ -49,9 +47,13 @@ import { repository } from "../../scripts/native/scriptc/standalone/build.ts";
 import type { AppPackage } from "../../scripts/native/scriptc/standalone/package.ts";
 import {
   loadBindings,
+  packageRows,
   SERVICE_BINDINGS,
 } from "../../scripts/native/scriptc/standalone/service-bindings.ts";
 import { inspectImportGraph } from "../../scripts/renderer/import-graph.mjs";
+import init from "../../vendor/canvaskit/canvaskit.cjs";
+import { measureImage } from "../../sdk/platform/canvas.ts";
+import { pngDataUrlFromRgba } from "../../sdk/platform/pixels-png.ts";
 
 const ROOT = resolve(import.meta.dir, "../..");
 
@@ -152,6 +154,24 @@ function silentAudioDriver(): AudioDriver {
   };
 }
 
+/** Runs what follows in the login session `session` says, or in none; gives what
+ *  puts the test's own back. */
+function inSession(session: { readonly runtime?: string } = {}): () => void {
+  const names = ["XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS"] as const;
+  const before = names.map((name) => process.env[name]);
+  const set = (name: string, value: string | undefined) => {
+    if (value === undefined) Reflect.deleteProperty(process.env, name);
+    else process.env[name] = value;
+  };
+  set("XDG_RUNTIME_DIR", session.runtime);
+  set("DBUS_SESSION_BUS_ADDRESS", undefined);
+  return () => {
+    names.forEach((name, i) => {
+      set(name, before[i]);
+    });
+  };
+}
+
 /** Binds a standalone root as its launcher does (iOS reads its screen from
  *  the window; these fakes give it a phone's). */
 function bindStandaloneRoot(
@@ -200,6 +220,7 @@ for (const { platform, name } of STANDALONE_ROOTS)
     const { appPackage } = (await import(pathToFileURL(path).href)) as { appPackage: AppPackage };
     const home = join(profile, "home");
     await mkdir(join(home, "Documents"), { recursive: true });
+    await mkdir(join(profile, "run"));
     const ops = {
       ...bunRealFileOperations(() => Promise.resolve(null)),
       homeDirectory: () => home,
@@ -221,6 +242,8 @@ for (const { platform, name } of STANDALONE_ROOTS)
     // A sound output over no device: what the sound bindings play through.
     const output = createAudioOutput(silentAudioDriver());
     const shared = openSharedYoreStore(join(profile, "shared"), bunSqliteFileHost);
+    // Folders are shared for whoever is logged in.
+    const leaveSession = inSession({ runtime: join(profile, "run") });
     const release = bindStandaloneRoot(platform, storage, ops, shared.identity);
     try {
       const files = createRealFileSystem({
@@ -228,11 +251,16 @@ for (const { platform, name } of STANDALONE_ROOTS)
         appDataRoot: join(profile, "support"),
         closed: { yore: [] },
       });
+      const kit = await init({
+        locateFile: (name) =>
+          fileURLToPath(new URL(`../../vendor/canvaskit/${name}`, import.meta.url)),
+      });
       // Every optional binding: a seam the macOS app binds only for an app
       // that reaches it is bound here, as the `owner` column says it can be.
       const session = await startPackagedSession(appPackage, files, {
         platformName: platform,
         environment,
+        kit,
         platform: testHostPlatform({ isApple: true }).platform,
         onSuspend: () => () => {},
         // The iOS presentation reports its window's input (presentIosPackage).
@@ -241,7 +269,11 @@ for (const { platform, name } of STANDALONE_ROOTS)
         // As the Bun build gives them: with its native library.
         bindings: (
           await loadBindings(
-            SERVICE_BINDINGS.filter((row) => platform === "linux-app" || !row.linuxOnly),
+            packageRows(SERVICE_BINDINGS, {
+              kind: "manifest",
+              bun: true,
+              linux: platform === "linux-app",
+            }),
           )
         ).map(
           (bind): SingleAppBinding =>
@@ -256,10 +288,20 @@ for (const { platform, name } of STANDALONE_ROOTS)
         },
         audio: () => output,
       });
+      // A picture placed in a document is as large as it is.
+      const picture = pngDataUrlFromRgba(3, 2, new Uint8ClampedArray(24));
+      expect(await measureImage(picture)).toEqual({ width: 3, height: 2 });
+      // A program hears of the display through its app's own environment.
+      const heard = spyOn(environment.services.geometry, "subscribe");
+      const listener = () => {};
+      onWindowResize(listener)();
+      expect(heard).toHaveBeenCalledWith(listener);
+      heard.mockRestore();
       await session.dispose();
     } finally {
       recording.stop();
       release();
+      leaveSession();
       output.dispose();
       shared.dispose();
       clearInterval(timer);
@@ -274,17 +316,7 @@ for (const { platform, name } of STANDALONE_ROOTS)
 // Each seam the standalone apps stub, reached the way a program reaches it.
 const STUBBED: Partial<Record<SeamName, ReadonlyArray<() => unknown>>> = {
   bindBootPresentation: [() => mountBootCurtain()],
-  bindDisplayHost: [() => controlBounds("x"), () => onWindowResize(() => {})],
-  bindImageScalingHost: [
-    () => scaleImage(new Blob(), { maxDim: 1 }),
-    () => sampleImage(new Blob(), 1),
-  ],
-  bindMidiSynthFactory: [() => createMidiSynthBackend("font.sf2")],
   bindNetworkHost: [() => networkHost().read()],
-  bindPixelEncodingHost: [
-    () =>
-      encodePixels({ width: 1, height: 1, data: new Uint8ClampedArray(4) }, { type: "image/png" }),
-  ],
   bindServiceStorageHost: [
     () => serviceStorageHost().transaction("web", [], "readonly", () => Promise.resolve(null)),
   ],
@@ -309,6 +341,8 @@ for (const { platform, name, message } of STANDALONE_ROOTS)
     const profile = await mkdtemp(join(tmpdir(), "yore-seams-stubs-"));
     const storage = createNativeStorage(profile);
     const shared = openSharedYoreStore(join(profile, "shared"), bunSqliteFileHost);
+    // A Linux app starts where there is no session and no bus of one, too.
+    const leaveSession = inSession();
     const release = bindStandaloneRoot(
       platform,
       storage,
@@ -325,6 +359,7 @@ for (const { platform, name, message } of STANDALONE_ROOTS)
       }
     } finally {
       release();
+      leaveSession();
       shared.dispose();
       storage.dispose();
       await rm(profile, { recursive: true, force: true });

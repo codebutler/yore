@@ -2,7 +2,7 @@ import { fixturePromise } from "../std/testing/promise.ts";
 import { expect, test } from "bun:test";
 import { Command } from "../gui/commands.ts";
 import { recordingEnvironment } from "../gui/test-environment.ts";
-import { Window } from "../gui/toolkit.ts";
+import { Canvas, type Widget, Window } from "../gui/toolkit.ts";
 import { RecordingRenderer, type WidgetId } from "../gui/widget-kernel.ts";
 import { bindLifecycleHost } from "../platform/lifecycle.ts";
 import { bindTestStorage } from "../platform/storage-test-fixture.ts";
@@ -175,6 +175,15 @@ test("pointer-locked viewer forwards relative movementX/movementY and releases l
     const canvasId = root ? findCanvas(root as never) : null;
     expect(canvasId).not.toBeNull();
     if (canvasId === null) throw new Error("expected canvas");
+
+    // A picture does not cover the notice that says why none comes.
+    const canvas = (node: Widget): Canvas[] =>
+      node instanceof Canvas ? [node] : node.childNodes.flatMap(canvas);
+    const seen = () => canvas(surface).map((each) => each.getOpacity());
+    extensions?.onWaits?.({ waits: true, question: 1, refused: false });
+    expect(seen()).toEqual([0]);
+    extensions?.onWaits?.({ waits: false, question: null, refused: false });
+    expect(seen()).toEqual([1]);
 
     // Host requests pointer lock -> viewer Canvas requests pointer lock -> viewer reports locked.
     extensions?.onPointerLockRequest?.(true);

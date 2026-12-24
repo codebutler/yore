@@ -11,11 +11,20 @@ import {
   stat,
   symlink,
 } from "node:fs/promises";
-import { mkdirSync, renameSync, statSync, unlinkSync, utimesSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  renameSync,
+  statSync,
+  truncateSync,
+  unlinkSync,
+  utimesSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { createRealFileSystem } from "./real-file-system.ts";
 import { bunRealFileOperations } from "../../../platform/native/real-files.ts";
+import { createFileBlobs } from "../../../platform/native/real-file-blobs.ts";
 import { bunRealFileAttributes } from "../../../platform/native/real-file-attributes.ts";
 import type { RealFileOperations, RealStat } from "../../../platform/real-files.ts";
 import {
@@ -96,6 +105,11 @@ test("named folders are the Mac's; Yore-only ones are unsupported", async () => 
   expect(fs.appDataFolder("text")).toBe(`${appData}/text`);
   expect(fs.appDataRoot()).toBe(appData);
   expect((await failure(() => fs.appDataFolder("../x")))?.code).toBe("EINVAL");
+});
+
+test("all of it is operations: an app's own copy of it is made of nothing else", () => {
+  const others = Object.entries(fs).filter(([, member]) => typeof member !== "function");
+  expect(others).toEqual([]);
 });
 
 test("text written is UTF-8 on disk and reads back", async () => {
@@ -461,6 +475,14 @@ test("openWrite appends to the file", async () => {
   expect([...(await readFile(path))]).toEqual([1, 2, 3, 4]);
 });
 
+test("openWrite says when a folder did not take what was written", async () => {
+  // A server that is full: closing the file fails, and nobody is told.
+  const ops = { ...testOps(root, home), append: () => Promise.resolve() };
+  const files = createRealFileSystem({ ops, appDataRoot: appData, closed: { yore: [] } });
+  const writer = await files.openWrite(`${home}/Documents/log.bin`);
+  expect((await failure(() => writer.write(new Uint8Array([1, 2]))))?.code).toBe("EIO");
+});
+
 test("mutations made through the backend notify its watchers", async () => {
   const docs = `${home}/Documents`;
   const events: { path: string; kind?: string; id?: string; to?: string }[] = [];
@@ -480,7 +502,7 @@ test("mutations made through the backend notify its watchers", async () => {
   expect(events.some((e) => e.path.endsWith("c.txt"))).toBe(false);
 });
 
-test("history, sessions, mounts and the Trash are not this backend's", async () => {
+test("history and sessions are the host's to keep; mounts and the Trash are not this backend's", async () => {
   const path = `${home}/Documents/a.txt`;
   const id = (await fs.writeText(path, "a")).id ?? "";
   for (const call of [
@@ -2176,4 +2198,108 @@ test("deleting or copying a folder never goes through the links in it", async ()
   // The document its link led to is still known by its id.
   expect(await fs.pathFor(id)).toBe(join(docs, "keep.txt"));
   expect(await readdir(docs)).toEqual(["keep.txt"]);
+});
+
+test("a large file is opened as a Blob where the host can, a small one is read", async () => {
+  const opened: string[] = [];
+  const base = testOps(root, root);
+  const ops: RealFileOperations = {
+    ...base,
+    async stat(path) {
+      const info = await base.stat(path);
+      return info && path.endsWith("large.iso") ? { ...info, size: 64 * 1024 * 1024 } : info;
+    },
+    openBlob(path, type) {
+      opened.push(path);
+      return Promise.resolve(new Blob(["opened"], { type }));
+    },
+  };
+  const files = createRealFileSystem({
+    closed: { yore: [] },
+    ops,
+    appDataRoot: join(root, "support"),
+  });
+  writeFileSync(join(root, "small.iso"), "read");
+  writeFileSync(join(root, "large.iso"), "read");
+  expect(await (await files.readBlob(join(root, "small.iso"))).text()).toBe("read");
+  expect(await (await files.readBlob(join(root, "large.iso"))).text()).toBe("opened");
+  expect(opened).toEqual([join(root, "large.iso")]);
+});
+
+test("a download is refused only when it does not fit, or nobody can say", async () => {
+  const space = (free?: () => Promise<number>) => {
+    const ops = testOps(root, root);
+    Reflect.deleteProperty(ops, "space");
+    const all = async () => ({ free: (await free?.()) ?? 0, total: 100 * 1024 ** 3 });
+    return createRealFileSystem({
+      closed: { yore: [] },
+      ops: free ? { ...ops, space: all } : ops,
+      appDataRoot: join(root, "support"),
+    });
+  };
+  const GB = 1024 ** 3;
+  const free = space(() => Promise.resolve(2 * GB));
+  expect(await free.storageQuotaShortfall(GB)).toBe(null);
+  expect(await free.storageQuotaShortfall(2 * GB)).toContain(
+    "need 2.0 GB but only 1.8 GB is available",
+  );
+  expect(await space().storageQuotaShortfall(0)).toBe(null);
+  expect(await space().storageQuotaShortfall(1)).toContain("unknown on this host");
+  const failing = space(() => Promise.reject(new Error("gone")));
+  const logged = spyOn(console, "error").mockImplementation(() => {});
+  expect(await failing.storageQuotaShortfall(1)).toContain("check failed");
+  logged.mockRestore();
+});
+
+test.skipIf(process.platform !== "linux")(
+  "a large file's address reads it for as long as it is given out",
+  async () => {
+    const blobs = createFileBlobs({ idleMs: 100 });
+    const files = createRealFileSystem({
+      closed: { yore: [] },
+      ops: { ...testOps(root, home), openBlob: blobs.open },
+      appDataRoot: appData,
+    });
+    const path = join(home, "long.wav");
+    await files.writeText(path, "RIFF");
+    truncateSync(path, 65 * 1024 * 1024);
+    const heard = async () => {
+      const response = await fetch(await files.readURL(path));
+      return (await response.arrayBuffer()).byteLength;
+    };
+    expect(await heard()).toBe(65 * 1024 * 1024);
+    await Bun.sleep(1000);
+    expect(await heard()).toBe(65 * 1024 * 1024);
+    // With the file its address goes, and what it held.
+    await files.remove(path);
+    for (const end = Date.now() + 5000; blobs.held() && Date.now() < end; ) await Bun.sleep(50);
+    expect(blobs.held()).toBe(0);
+  },
+  20_000,
+);
+
+test("a folder is known again after a restart, at home by its inode and birth alone", async () => {
+  const path = join(home, "Documents");
+  /** The file system after a start that gave the disks other numbers; the
+   *  folder is on one of its own where `apart`. */
+  const files = (device: number, apart = false) => {
+    const ops = testOps(root, home);
+    const stat: RealFileOperations["stat"] = async (at) => {
+      const found = await ops.stat(at);
+      return found && { ...found, device: apart && at === path ? device + 1 : device };
+    };
+    return createRealFileSystem({
+      closed: { yore: [] },
+      ops: { ...ops, stat },
+      appDataRoot: appData,
+    });
+  };
+  const known = await files(7).lastingId(path);
+  expect(await files(9).lastingId(path)).toBe(known);
+  // Another disk may be a copy, with the same numbers in it.
+  expect(await files(7, true).lastingId(path)).not.toBe(known);
+  await rm(path, { recursive: true });
+  expect(await files(7).lastingId(path)).toBeNull();
+  await mkdir(path);
+  expect(await files(7).lastingId(path)).not.toBe(known);
 });

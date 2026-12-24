@@ -47,6 +47,7 @@ import {
   encodeFsFullSizeInfo,
   encodeFsSizeInfo,
   encodeFsVolumeInfo,
+  type SmbLock,
   type SmbServerBackend,
 } from "./smb2.ts";
 
@@ -306,6 +307,15 @@ function ntStatusToDosError(status: number): number {
       return mk(0x01, 6); // ERRDOS / ERRbadfid
     case NTSTATUS.NO_MORE_FILES:
       return mk(0x01, 18); // ERRDOS / ERRnomorefiles
+    case NTSTATUS.SHARING_VIOLATION:
+      return mk(0x01, 32); // ERRDOS / ERRbadshare
+    case NTSTATUS.LOCK_NOT_GRANTED:
+    case NTSTATUS.FILE_LOCK_CONFLICT:
+      return mk(0x01, 33); // ERRDOS / ERRlock
+    case NTSTATUS.DIRECTORY_NOT_EMPTY:
+      return mk(0x01, 145); // ERRDOS / ERROR_DIR_NOT_EMPTY
+    case NTSTATUS.RANGE_NOT_LOCKED:
+      return mk(0x01, 158); // ERRDOS / ERROR_NOT_LOCKED
     case NTSTATUS.OBJECT_NAME_COLLISION:
       return mk(0x01, 80); // ERRDOS / ERRfilexists
     case NTSTATUS.BAD_NETWORK_NAME:
@@ -1010,7 +1020,7 @@ export class Smb1ServerConnection {
           relativePath: oldName.text,
           desiredAccess: ACCESS_MASK.DELETE,
           createDisposition: CREATE_DISP.OPEN,
-          createOptions: CREATE_OPT.NON_DIRECTORY_FILE,
+          createOptions: 0,
         });
         try {
           await this.#backend.rename(opened.handleId, newName.text, false);
@@ -1021,14 +1031,37 @@ export class Smb1ServerConnection {
       }
 
       case SMB1_CMD.CREATE_DIRECTORY:
-      case SMB1_CMD.DELETE_DIRECTORY:
-        // Drop-box policy: subfolders cannot be created or deleted by guests.
-        throw new SmbStatusError(NTSTATUS.ACCESS_DENIED, "drop box disallows directory mutation");
-
-      case SMB1_CMD.FLUSH:
+      case SMB1_CMD.DELETE_DIRECTORY: {
+        // (Whether a guest may is the share's to say: a drop box refuses both.)
+        const makes = hdr.command === SMB1_CMD.CREATE_DIRECTORY;
+        const tree = this.#requireDiskTree(hdr.tid);
+        const opened = await this.#backend.open({
+          ownerSession: this.#sessionKey(hdr.uid),
+          serverName: tree.serverName,
+          shareName: tree.shareName,
+          relativePath: readSmbString(data, 1, opts.unicode, dataOff).text,
+          desiredAccess: makes ? ACCESS_MASK.FILE_READ_ATTRIBUTES : ACCESS_MASK.DELETE,
+          createDisposition: makes ? CREATE_DISP.CREATE : CREATE_DISP.OPEN,
+          createOptions: CREATE_OPT.DIRECTORY_FILE,
+        });
+        try {
+          if (!makes) await this.#backend.setDeleteOnClose(opened.handleId, true);
+        } finally {
+          await this.#backend.closeHandle(opened.handleId, false);
+        }
         return { status: NTSTATUS.SUCCESS, words: new Uint8Array(0), data: new Uint8Array(0) };
+      }
+
+      case SMB1_CMD.FLUSH: {
+        const fid =
+          words.length < 2 ? 0 : new DataView(words.buffer, words.byteOffset).getUint16(0, true);
+        const open = this.#opens.get(fid)?.hostHandleId ?? null;
+        if (open !== null) await this.#backend.flush?.(open);
+        return { status: NTSTATUS.SUCCESS, words: new Uint8Array(0), data: new Uint8Array(0) };
+      }
 
       case SMB1_CMD.LOCKING_ANDX:
+        await this.#lock(words, data);
         return {
           status: NTSTATUS.SUCCESS,
           words: Uint8Array.from([SMB1_CMD.NO_ANDX_COMMAND, 0, 0, 0]),
@@ -1044,6 +1077,36 @@ export class Smb1ServerConnection {
           `unsupported SMB1 cmd 0x${hdr.command.toString(16)}`,
         );
     }
+  }
+
+  /** [MS-CIFS] §2.2.4.32 SMB_COM_LOCKING_ANDX: first what is let go of, then
+   *  what is locked. Nobody waits for a lock here. */
+  async #lock(words: Uint8Array, data: Uint8Array): Promise<void> {
+    if (!this.#backend.lock || words.length < 16) return;
+    const head = new DataView(words.buffer, words.byteOffset, words.byteLength);
+    const open = this.#opens.get(head.getUint16(4, true));
+    if (!open || open.hostHandleId === null) return;
+    const type = u8(words, 6);
+    const isLarge = (type & 0x10) !== 0;
+    const size = isLarge ? 20 : 10;
+    const unlocks = head.getUint16(12, true);
+    const count = unlocks + head.getUint16(14, true);
+    if (count * size > data.length)
+      throw new SmbStatusError(NTSTATUS.INVALID_PARAMETER, "short locking_andx");
+    const dv = new DataView(data.buffer, data.byteOffset, data.byteLength);
+    const number = (at: number) =>
+      isLarge
+        ? dv.getUint32(at, true) * 2 ** 32 + dv.getUint32(at + 4, true)
+        : dv.getUint32(at, true);
+    const parts = Array.from({ length: count }, (_, i): SmbLock => {
+      const at = i * size + (isLarge ? 4 : 2);
+      return {
+        from: number(at),
+        length: number(at + (isLarge ? 8 : 4)),
+        kind: i < unlocks ? "unlock" : type & 1 ? "shared" : "exclusive",
+      };
+    });
+    if (parts.length) await this.#backend.lock(open.hostHandleId, parts);
   }
 
   #sessionKey(uid: number): string {
@@ -1737,10 +1800,15 @@ export class Smb1ServerConnection {
       createDisposition: CREATE_DISP.OPEN,
       createOptions: CREATE_OPT.DIRECTORY_FILE,
     });
-    const allEntries = await this.#backend.queryDirectory(opened.handleId, leafPat, {
-      restart: true,
-      maxEntries: 4096,
-    });
+    const allEntries: SmbFileStat[] = [];
+    for (let restart = true; ; restart = false) {
+      const some = await this.#backend.queryDirectory(opened.handleId, leafPat, {
+        restart,
+        maxEntries: 4096,
+      });
+      if (!some.length) break;
+      allEntries.push(...some);
+    }
 
     if (allEntries.length === 0) {
       await this.#backend.closeHandle(opened.handleId, false);

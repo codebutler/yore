@@ -98,15 +98,20 @@ export function serveAudioGraph(loadTask: AudioTaskLoader): void {
       // Modules share a worklet realm; hide Node compatibility globals from the
       // existing Emscripten browser/worklet loader without modifying its bytes.
       Object.defineProperties(workletGlobal, Object.getOwnPropertyDescriptors(bindings));
-      Object.assign(workletGlobal, {
-        AudioWorkletGlobalScope: workletGlobal,
-        globalThis: workletGlobal,
-        self: workletGlobal,
-        process: undefined,
-        require: undefined,
-        module: undefined,
-        exports: undefined,
-      });
+      // Defined, never assigned: an assigned `self` goes through the setter
+      // the worker's own global has for it, and becomes the whole worker's.
+      Object.defineProperties(
+        workletGlobal,
+        Object.getOwnPropertyDescriptors({
+          AudioWorkletGlobalScope: workletGlobal,
+          globalThis: workletGlobal,
+          self: workletGlobal,
+          process: undefined,
+          require: undefined,
+          module: undefined,
+          exports: undefined,
+        }),
+      );
       // This is the owned worklet realm evaluator for the pinned DSP bundles.
       // oxlint-disable-next-line typescript/no-implied-eval
       const evaluate = new Function(

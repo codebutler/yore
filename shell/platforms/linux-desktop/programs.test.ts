@@ -22,9 +22,9 @@ import {
   programCategory,
   programId,
   readDesktopEntries,
-  scopeName,
   startLinuxPrograms,
 } from "./programs.ts";
+import { scopeName } from "../../../sdk/platform/native/linux/scopes.ts";
 
 const folders: string[] = [];
 afterEach(() => {
@@ -306,6 +306,39 @@ test("a program that is not installed says so", async () => {
   programs.dispose();
   expect(message).toContain("“Ghost” is not installed");
 });
+
+test("the first program of a kind of its own is found, though its folder came with it", async () => {
+  const data = folder();
+  const later = join(data, "flatpak/exports/share");
+  const came = Promise.withResolvers<string>();
+  const programs = startLinuxPrograms({
+    dataFolders: [data, later],
+    environment: () => ({}),
+    activationToken: () => "",
+    register: (id) => {
+      came.resolve(id);
+    },
+    unregister() {},
+  });
+  // A watch on macOS hears nothing of its first moment, which is long on a busy
+  // computer: something comes to every folder now and then.
+  let turn = 0;
+  const stir = setInterval(() => {
+    turn += 1;
+    for (const each of [data, join(data, "flatpak"), join(data, "flatpak/exports"), later])
+      if (existsSync(each)) writeFileSync(join(each, `stirred-${String(turn)}`), "");
+  }, 100);
+  try {
+    // One folder after the other, as an installer makes them.
+    mkdirSync(join(data, "flatpak"));
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+    write(later, "org.example.Hello.desktop", entryText({ Name: "Hello", Exec: "hello" }));
+    expect(await came.promise).toBe("org.example.Hello");
+  } finally {
+    clearInterval(stir);
+    programs.dispose();
+  }
+}, 10_000);
 
 test("a launcher stands for an installed program, and a stranger's for nothing", () => {
   const data = folder();

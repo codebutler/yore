@@ -48,7 +48,7 @@ gpu(
     try {
       await j.openPage("/Home/Documents/Printed.page", PAGE_PRINT_FIXTURE);
       if (shots) {
-        const document = j.command({ type: "export-pdf", page: { margin: "normal" } });
+        const document = j.command({ type: "export-pdf" });
         if (document?.type !== "bytes-task") throw new Error("No print document");
         await Bun.write(join(shots, "page-print-document.pdf"), await document.value);
       }

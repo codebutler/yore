@@ -28,10 +28,16 @@ const code = ["apps", "sdk", "shell"]
   }));
 
 /** Each match of `pattern` in the sources, as "file: first group". */
-const found = (pattern: RegExp) =>
-  code
+const found = (pattern: RegExp, among = code) =>
+  among
     .flatMap(({ file, text }) => [...text.matchAll(pattern)].map((m) => `${file}: ${m[1] ?? ""}`))
     .sort();
+
+/** The two gates and who takes something from them: `allowed` and `places` are
+ *  words of others, too. */
+const atGates = code.filter(
+  ({ file, text }) => file.endsWith("/may-start.ts") || text.includes('/may-start.ts"'),
+);
 
 test("each engine is started in one place", () => {
   expect(found(/new URL\(\s*"([^"]*(?:executor-worker|guest-worker)[^"]*)"/g)).toEqual([
@@ -39,7 +45,7 @@ test("each engine is started in one place", () => {
     "apps/executor/executor-window.ts: ./executor-worker.ts",
   ]);
   expect(found(/(?<!function )\b(createExecutorDriver|createWineWorkerDriver)\(/g)).toEqual([
-    "apps/berrrywine/index.ts: createWineWorkerDriver",
+    "apps/berrrywine/engine.ts: createWineWorkerDriver",
     "apps/executor/index.ts: createExecutorDriver",
     "apps/executor/index.ts: createExecutorDriver",
   ]);
@@ -57,6 +63,32 @@ test("the question is asked by the two gates", () => {
   ]);
 });
 
+test("on Linux too a Windows program is started with what the gate says", () => {
+  const linux = "shell/platforms/linux-programs/berrrywine";
+  expect(found(/(?<!function )\b(allowed)\(/g, atGates)).toEqual([
+    "apps/berrrywine/may-start.ts: allowed",
+    `${linux}/index.ts: allowed`,
+  ]);
+  expect(found(/(?<!function )\b(openPlaces)\(/g)).toEqual([`${linux}/index.ts: openPlaces`]);
+  // The help viewer, which gets nothing of the user's; a file; the catalog's.
+  expect(found(/\bplaces\.(start)\(/g, atGates)).toEqual(
+    Array.from({ length: 3 }, () => `${linux}/index.ts: start`),
+  );
+});
+
+test("on Linux too a Mac program is started with what the gate says", () => {
+  const linux = "shell/platforms/linux-programs/executor";
+  expect(found(/(?<!function )\b(createMacGate|macCommand)\(/g)).toEqual([
+    "apps/executor/index.ts: createMacGate",
+    `${linux}/index.ts: createMacGate`,
+    `${linux}/index.ts: macCommand`,
+  ]);
+  expect(found(/\bgate\.(\w+)\(/g).filter((it) => it.startsWith(linux))).toEqual([
+    `${linux}/index.ts: browser`,
+    `${linux}/index.ts: mayStart`,
+  ]);
+});
+
 test("only the gates give a program the user’s files", () => {
   // access: "files", access = "files", or started("files", …
   expect(
@@ -67,7 +99,8 @@ test("only the gates give a program the user’s files", () => {
 
 test("every drive is made of the one view", () => {
   // What each drive serves from: in the Executor app the mounts say it.
-  const made = found(/\b(?:vfsSyncBacking|macVolumeBacking)\((\w+(?:\.\w+)?)/g);
+  // A backing that wraps what it was given ({ ...vfs, … }) still serves from it.
+  const made = found(/\b(?:vfsSyncBacking|macVolumeBacking)\(\s*(?:\{\s*\.\.\.)?(\w+(?:\.\w+)?)/g);
   expect(made.filter((it) => /^apps\/(berrrywine|executor)\//.test(it))).toEqual([
     "apps/berrrywine/wine-worker-shell.ts: programView",
     "apps/berrrywine/wine-worker-shell.ts: programView",

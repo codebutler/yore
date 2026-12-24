@@ -25,6 +25,7 @@
 // no stored choice, the old Cyber FX preference makes the default wipe. Kept DOM-light
 // so it imports clean under `bun test`.
 
+import { systemPreference } from "../../../platform/system-preferences.ts";
 import { setDevHook } from "../../../platform/dev-hooks.ts";
 import { readLocalStorage, writeLocalStorage } from "../../../platform/storage.ts";
 import type { WindowCloseEffect } from "../../../platform/renderer/window-effects-contract.ts";
@@ -37,7 +38,6 @@ export type FxName = "wobbly" | "genie" | "uiSounds";
 export type CloseEffect = WindowCloseEffect;
 export type OpenEffect = "fade" | "interlace";
 
-const KEY_PREFIX = "yore.fx.";
 const NAMES: FxName[] = ["wobbly", "genie", "uiSounds"];
 const DEFAULTS: Record<FxName, boolean> = {
   wobbly: false,
@@ -45,11 +45,17 @@ const DEFAULTS: Record<FxName, boolean> = {
   uiSounds: false,
 };
 
-const CLOSE_KEY = "yore.fx.close";
-const OPEN_KEY = "yore.fx.open";
-const LEGACY_CYBER_KEY = "yore.fx.cyber";
+const KEYS: Record<FxName, string> = {
+  wobbly: systemPreference("yore.fx.wobbly"),
+  genie: systemPreference("yore.fx.genie"),
+  uiSounds: systemPreference("yore.fx.uiSounds"),
+};
+const CLOSE_KEY = systemPreference("yore.fx.close");
+const OPEN_KEY = systemPreference("yore.fx.open");
+const LEGACY_CYBER_KEY = systemPreference("yore.fx.cyber");
+const LEGACY_SOUNDS_KEY = systemPreference("yore.fx.cyberSounds");
 /** Pre-choice boolean; `"0"` meant the user turned the fire off. */
-const LEGACY_BURN_KEY = "yore.fx.burn";
+const LEGACY_BURN_KEY = systemPreference("yore.fx.burn");
 export const CLOSE_EFFECTS: readonly CloseEffect[] = ["fade", "burn", "dust", "wipe"];
 const DEFAULT_CLOSE: CloseEffect = "fade";
 
@@ -60,11 +66,11 @@ const DEFAULT_CLOSE: CloseEffect = "fade";
  * frame.
  */
 export function fxEnabled(name: FxName): boolean {
-  const raw = readLocalStorage(KEY_PREFIX + name);
+  const raw = readLocalStorage(KEYS[name]);
   if (raw === "1") return true;
   if (raw === "0") return false;
   if (name === "uiSounds") {
-    const oldSounds = readLocalStorage("yore.fx.cyberSounds");
+    const oldSounds = readLocalStorage(LEGACY_SOUNDS_KEY);
     if (oldSounds === "0") return false;
   }
   if (name === "uiSounds") {
@@ -78,7 +84,7 @@ export function fxEnabled(name: FxName): boolean {
 export function setFxEnabled(name: FxName, on: boolean): boolean {
   // oxlint-disable-next-line typescript/no-unnecessary-type-conversion -- scripting callers preserve JavaScript truthiness coercion at runtime.
   const v = !!on;
-  writeLocalStorage(KEY_PREFIX + name, v ? "1" : "0");
+  writeLocalStorage(KEYS[name], v ? "1" : "0");
   emit(TOPIC_FX_CHANGED, { name, on: v });
   return v;
 }

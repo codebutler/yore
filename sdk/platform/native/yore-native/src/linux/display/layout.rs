@@ -4,6 +4,8 @@ use std::collections::HashMap;
 
 use serde::{Deserialize, Serialize};
 
+use super::turn::Turn;
+
 /// What the user chose for one screen, by its connector's name; what is left
 /// out is the desktop's choice.
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize)]
@@ -17,8 +19,12 @@ pub struct Choice {
     pub x: Option<i32>,
     pub y: Option<i32>,
     pub scale: Option<f64>,
+    /// How far the picture is turned on the screen, clockwise, in degrees.
+    pub rotation: Option<u32>,
     /// Variable refresh rate.
     pub vrr: Option<bool>,
+    /// The first of the screens: the taskbar is on it.
+    pub main: Option<bool>,
 }
 
 pub type Choices = HashMap<String, Choice>;
@@ -31,6 +37,18 @@ pub struct Place {
     pub width: i32,
     pub height: i32,
     pub scale: f64,
+    /// How its picture is turned on it: the rest is of the upright one.
+    pub turn: Turn,
+}
+
+/// A screen to lay out.
+#[derive(Clone, Copy)]
+pub struct Panel {
+    pub pixels: (u32, u32),
+    pub scale: f64,
+    pub turn: Turn,
+    /// Where the user put it.
+    pub at: Option<(i32, i32)>,
 }
 
 pub const MIN_SCALE: f64 = 0.5;
@@ -68,16 +86,20 @@ const ROOM: f64 = 600.0;
 
 /// Lays the screens out: each where the user put it, any other to the right of
 /// the rest, and the whole starting at 0, 0.
-pub fn arrange(screens: &[((u32, u32), f64, Option<(i32, i32)>)]) -> Vec<Place> {
+pub fn arrange(screens: &[Panel]) -> Vec<Place> {
     // All of the screen is the desktop's: what is over its edge is not shown.
     let size = |pixels: u32, scale: f64| (f64::from(pixels) / scale - 1e-6).ceil() as i32;
     let mut places: Vec<Option<Place>> = vec![None; screens.len()];
     let mut right = 0;
     for chosen in [true, false] {
-        for (index, &(pixels, scale, at)) in screens.iter().enumerate() {
+        for (index, &panel) in screens.iter().enumerate() {
+            let Panel {
+                scale, turn, at, ..
+            } = panel;
             if at.is_some() != chosen {
                 continue;
             }
+            let pixels = turn.size(panel.pixels);
             let (x, y) = at.unwrap_or((right, 0));
             let place = Place {
                 x,
@@ -85,6 +107,7 @@ pub fn arrange(screens: &[((u32, u32), f64, Option<(i32, i32)>)]) -> Vec<Place> 
                 width: size(pixels.0, scale),
                 height: size(pixels.1, scale),
                 scale,
+                turn,
             };
             right = right.max(place.x + place.width);
             places[index] = Some(place);
@@ -136,12 +159,32 @@ pub fn clamp(places: &[Place], x: f64, y: f64) -> (f64, f64) {
 mod tests {
     use super::*;
 
+    fn panel(pixels: (u32, u32), scale: f64, at: Option<(i32, i32)>) -> Panel {
+        Panel {
+            pixels,
+            scale,
+            turn: Turn::default(),
+            at,
+        }
+    }
+
+    #[test]
+    fn a_turned_screen_is_as_wide_as_it_was_high() {
+        let turned = Panel {
+            turn: Turn::mounted("Right Side Up"),
+            ..panel((720, 1280), 1.25, None)
+        };
+        let places = arrange(&[turned, panel((800, 600), 1.0, None)]);
+        assert_eq!((places[0].width, places[0].height), (1024, 576));
+        assert_eq!(places[1].x, 1024);
+    }
+
     #[test]
     fn screens_nobody_placed_line_up_to_the_right() {
         let places = arrange(&[
-            ((1920, 1080), 1.0, None),
-            ((3840, 2160), 2.0, None),
-            ((1280, 720), 1.0, Some((-1280, 100))),
+            panel((1920, 1080), 1.0, None),
+            panel((3840, 2160), 2.0, None),
+            panel((1280, 720), 1.0, Some((-1280, 100))),
         ]);
         let at: Vec<_> = places.iter().map(|p| (p.x, p.y, p.width)).collect();
         // The chosen place is left of the others, so everything moves over.
@@ -151,7 +194,7 @@ mod tests {
 
     #[test]
     fn a_lone_screen_keeps_its_own_scale() {
-        let places = arrange(&[((1000, 500), 0.5, None)]);
+        let places = arrange(&[panel((1000, 500), 0.5, None)]);
         assert_eq!(extent(&places), (2000, 1000, 0.5));
         assert_eq!(extent(&[]), (0, 0, 1.0));
     }
@@ -166,7 +209,7 @@ mod tests {
                 (1920, 1080),
                 (2560, 1600),
             ] {
-                let place = &arrange(&[(screen, scale, None)])[0];
+                let place = &arrange(&[panel(screen, scale, None)])[0];
                 for (logical, pixels) in [(place.width, screen.0), (place.height, screen.1)] {
                     let over = f64::from(logical) * scale - f64::from(pixels);
                     assert!(
@@ -180,7 +223,7 @@ mod tests {
 
     #[test]
     fn the_pointer_stays_on_the_screens() {
-        let places = arrange(&[((100, 100), 1.0, None), ((100, 50), 1.0, None)]);
+        let places = arrange(&[panel((100, 100), 1.0, None), panel((100, 50), 1.0, None)]);
         assert_eq!(clamp(&places, 150.0, 20.0), (150.0, 20.0));
         // Below the short second screen: its bottom edge is nearest.
         assert_eq!(clamp(&places, 190.0, 80.0), (190.0, 49.99));

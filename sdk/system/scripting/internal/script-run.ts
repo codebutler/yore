@@ -25,6 +25,7 @@
 import { YoreError } from "../../../std/errors.ts";
 import { quotedName } from "../../../std/shown-name.ts";
 import { readLocalStorage, writeLocalStorage } from "../../../platform/storage.ts";
+import { systemPreference } from "../../../platform/system-preferences.ts";
 import {
   askPermission,
   createPermissionGate,
@@ -69,7 +70,7 @@ function whyAsked({ changedBy = [] }: FileProgram): string {
 
 /** The digests of what was written here, by who wrote it (a file's id, a made
  *  app), the oldest first. */
-const WRITTEN_KEY = "yore.scripts.written";
+const WRITTEN_KEY = systemPreference("yore.scripts.written");
 /** Kept for a file in a digest's place: it held a text that is not the user's. */
 const THEIRS = "theirs";
 /** Past this many the oldest are forgotten, and asked about again. */

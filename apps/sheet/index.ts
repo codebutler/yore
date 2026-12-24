@@ -162,7 +162,7 @@ export function create() {
         if (!entry?.driver) return null;
         if (format === "csv") return toCsv(entry.state);
         const { pdfFromSheet } = await import("../../sdk/lib/pdf.ts");
-        return pdfFromSheet(entry.state, { background: "#ffffff" });
+        return pdfFromSheet(entry.state);
       },
     },
   };

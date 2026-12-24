@@ -327,7 +327,7 @@ export const CalendarBook = defineClass("CalendarBook", {
     publish: method(
       { id: t.string, busyOnly: t.bool, notes: t.bool },
       t.string,
-      'Publishes calendar `id` to Neighbors, turning on File Sharing and sharing /Shared when needed, and returns "" or why it could not be.',
+      'Publishes calendar `id` to Neighbors, turning on File Sharing and sharing `publishState(id).publicFolder` when needed, and returns "" or why it could not be.',
       {
         docs: "`busyOnly` publishes only when the user is busy; `notes` includes the\nevents' notes.",
       },
@@ -355,7 +355,7 @@ export const CalendarBook = defineClass("CalendarBook", {
     joinLink: method(
       { url: t.string },
       t.string,
-      'Joins the calendar a share link names, returning "added", "already-here" or "already-elsewhere".',
+      'Joins the calendar a share link names, and returns what to tell the user of it ("" when it simply shows).',
     ),
     offerFile: method(
       { path: t.string },

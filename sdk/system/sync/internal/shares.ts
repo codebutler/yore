@@ -185,6 +185,25 @@ export async function setSharePaused(shareId: string, paused: boolean): Promise<
   });
 }
 
+/** Goes on with a share in `localRoot`, where its folder was moved. */
+export async function moveShare(shareId: string, folder: string): Promise<void> {
+  await inTurn(async () => {
+    const localRoot = syncRoot(folder);
+    const all = await listShares();
+    if (!all.some((share) => share.id === shareId)) return;
+    requireOwnRoot(
+      localRoot,
+      all.filter((share) => share.id !== shareId),
+    );
+    await checkMayGive(localRoot);
+    // What it noted last is stored as it ends.
+    await engine.stopSession(shareId);
+    const rec = await loadShare(shareId);
+    if (rec) await saveShare({ ...rec, localRoot });
+  });
+  await engine.reloadShare(shareId);
+}
+
 export async function setShareOfflineRelay(shareId: string, enabled: boolean): Promise<void> {
   const rec = await loadShare(shareId);
   if (!rec) return;

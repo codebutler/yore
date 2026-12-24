@@ -1912,6 +1912,8 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     };
     const changed = async () => {
       const info = await ops.stat(path);
+      // (Another computer's folder may take a part and say so to nobody.)
+      if ((info?.size ?? 0) < size) throw new YoreError(`EIO: not all of ${path} was taken`, "EIO");
       if (!info) return;
       const id = writerId ?? idFor(info, path);
       writerId = id;
@@ -1937,11 +1939,10 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
         guard();
         if (length < 0 || length > size) throw new RangeError("truncate size out of range");
         await inOrder(order, [path], async () => {
-          if (ops.truncate) {
-            await ops.truncate(path, length);
-            await changed();
-          } else await writeBytes(path, (await ops.read(path)).slice(0, length), UNVERSIONED);
+          if (ops.truncate) await ops.truncate(path, length);
+          else await writeBytes(path, (await ops.read(path)).slice(0, length), UNVERSIONED);
           size = length;
+          if (ops.truncate) await changed();
         });
       },
       // Each write is already on disk: there is nothing buffered to flush.

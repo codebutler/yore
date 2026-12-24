@@ -6,15 +6,7 @@
 // it ends when there is none.
 import { spawnSync } from "node:child_process";
 import { lookup } from "node:dns/promises";
-import {
-  existsSync,
-  mkdirSync,
-  readdirSync,
-  renameSync,
-  rmSync,
-  watch,
-  type FSWatcher,
-} from "node:fs";
+import { existsSync, mkdirSync, readdirSync, renameSync, watch, type FSWatcher } from "node:fs";
 import { isIP, type Socket } from "node:net";
 import { basename, join } from "node:path";
 import { addressOfName } from "../../../sdk/platform/native/linux/avahi.ts";
@@ -52,13 +44,16 @@ import { keyringPasswords } from "./passwords.ts";
 import { createServers, type Login, type Protocol, type RemoteFolder } from "./servers.ts";
 import { openSftpFolder, sftpFolders, type SftpServer } from "./sftp.ts";
 import { openSmbShare, smbShares, type ConnectTcp } from "./smb.ts";
-import { copyInto, type KeepUnsent } from "./staged.ts";
+import { copyInto, keepLeft, leftIn, type KeepUnsent } from "./staged.ts";
 import { connectTcp } from "./tcp.ts";
 import { openWebFolder, webFolders, type WebServer } from "./webdav.ts";
 
 /** How long it stays with nothing to do: whoever asked for a server's folders
  *  opens one next. */
 const IDLE_MS = 60_000;
+
+/** How long a login takes at most to have a desktop that shows notices. */
+const DESKTOP_MS = 120_000;
 
 /** An address's own computer; one of numbers stands in brackets there. */
 const hostOf = (host: string) => host.replace(/^\[(.*)\]$/, "$1");
@@ -191,6 +186,25 @@ function pluggedDevices(library: string, scratch: string, unsent: KeepUnsent, go
   };
 }
 
+/** Resolves once `name` is somebody's on the bus. */
+async function whenOnBus(bus: DBusConnection, name: string, within: number): Promise<void> {
+  const [service, path] = ["org.freedesktop.DBus", "/org/freedesktop/DBus"];
+  const until = Date.now() + within;
+  for (;;) {
+    const [is] = await bus.call({
+      destination: service,
+      path,
+      interface: service,
+      member: "NameHasOwner",
+      signature: "s",
+      body: [name],
+    });
+    if (is === true) return;
+    if (Date.now() > until) throw new Error(`${name} is not there`);
+    await new Promise((next) => setTimeout(next, 1000));
+  }
+}
+
 /** Runs until `ended` aborts, or nothing is left to do. */
 export async function runMounts(options: {
   readonly folders: XdgFolders;
@@ -205,8 +219,6 @@ export async function runMounts(options: {
   if (!folder) throw new Error("XDG_RUNTIME_DIR is not set: there is no session");
   mkdirSync(folder, { recursive: true, mode: 0o700 });
   const scratch = join(folders.cache, "yore/sending");
-  // What one that was killed left behind.
-  rmSync(scratch, { recursive: true, force: true });
   mkdirSync(scratch, { recursive: true, mode: 0o700 });
   for (const name of readdirSync(folder))
     spawnSync("fusermount3", ["-u", "-z", "-q", "--", join(folder, name)], { stdio: "ignore" });
@@ -228,13 +240,24 @@ export async function runMounts(options: {
   let systemBus: Promise<DBusConnection> | null = null;
   const find = findName(() => (systemBus ??= connectDBus(systemBusAddress())));
   const notices = busNotices(() => Promise.resolve(bus), { id: "filer", name: "File servers" });
+  /** A hidden name would hide it from the user, too. */
+  const keep = (path: string, name: string) =>
+    copyInto(folders.user.downloads, basename(path).replace(/^\.+/, "") || "File", name);
   const unsent: KeepUnsent = async (path, name, error) => {
     console.warn("[yore-mounts] a file was not taken:", path, String(error));
-    const kept = await copyInto(folders.user.downloads, basename(path), name);
-    notices.show(`It is kept as ${kept}.`, {
-      title: `“${basename(path)}” could not be put where it was to go`,
-      timeout: 0,
-    });
+    // Nobody would see the notice. The next start keeps it, and says so.
+    if (ended.aborted) throw new Error("the session is over");
+    const title = `“${basename(path)}” could not be put where it was to go`;
+    try {
+      notices.show(`It is kept as ${await keep(path, name)}.`, { title, timeout: 0 });
+    } catch (why) {
+      const said = why instanceof Error ? why.message : String(why);
+      notices.show(
+        `Nor could it be put into Downloads (${said}). It is kept as ${name}, and Yore tries again when it starts the next time.`,
+        { title, timeout: 0 },
+      );
+      throw why;
+    }
   };
   const devices = pluggedDevices(options.usb, scratch, unsent, () => {
     void servers.lookForDevices().catch(() => {});
@@ -292,6 +315,23 @@ export async function runMounts(options: {
       forget: (id) => counted(servers.forget(id)),
     });
     if (!served) throw new Error("Another yore-mounts runs in this session");
+    // What one that was killed left behind. (Nobody has connected yet, so none of
+    // it is ours.)
+    const left = leftIn(scratch);
+    if (left.length)
+      void counted(
+        whenOnBus(bus, "org.freedesktop.Notifications", DESKTOP_MS).then(() =>
+          keepLeft(scratch, left, async (path, name) => {
+            const kept = await keep(path, name);
+            notices.show(
+              `Yore or the computer stopped before it was. What there was of it is kept as ${kept}.`,
+              { title: `“${basename(path)}” was not sent to its server`, timeout: 0 },
+            );
+          }),
+        ),
+      ).catch((error: unknown) => {
+        console.warn("[yore-mounts] unsent files wait in", scratch, String(error));
+      });
     rest();
     if (ended.aborted) over();
     ended.addEventListener("abort", over);

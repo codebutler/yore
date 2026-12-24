@@ -86,6 +86,10 @@ interface Held {
   under: Promise<string> | null;
 }
 
+/** How long the files that programs had open in a folder that goes have to be
+ *  sent. (One that is not is kept: see staged.ts.) */
+const FINISH_MS = 15_000;
+
 /** A name for a folder here, whatever the server's is. */
 const folderName = (label: string) =>
   plainName(label.replaceAll("/", " ").replace(/^[.\s]+/, "") || "Server").replace(/^[.\s]+/, "") ||
@@ -129,13 +133,15 @@ export function createServers(options: ServersOptions): FileServersService & {
     await each.mount?.unmount(force);
     if (held.get(id) === each) held.delete(id);
     options.changed();
-    void each.remote?.close().catch(() => {});
     if (each.path)
       try {
         rmdirSync(each.path);
       } catch {
         // It is empty, or was never made.
       }
+    // What was open in it is closed only now that nobody can write to it.
+    await each.mount?.finish(FINISH_MS);
+    void each.remote?.close().catch(() => {});
   };
 
   /** Makes it a folder here. */

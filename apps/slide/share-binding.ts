@@ -20,6 +20,8 @@
 
 import {
   cloneJson,
+  fieldsApart,
+  fieldsTogether,
   NO_PARTS,
   pushUnits,
   readUnits,
@@ -72,30 +74,12 @@ const copiesOf = (values: readonly unknown[]): ShareUnit[] =>
 const unitsIn = (value: unknown): (ShareUnit & Record<string, unknown>)[] =>
   Array.isArray(value) ? value.filter(isUnit) : [];
 
-/** The fields that only mean something together, and what they are shared as. */
-const TOGETHER: Readonly<Record<string, readonly string[]>> = {
-  "@place": ["x", "y", "w", "h"],
-  "@text": ["content", "rich"],
-};
+/** The fields of an object that only mean something together. */
+const TOGETHER = { place: ["x", "y", "w", "h"], text: ["content", "rich"] };
 
 function objectPart(path: readonly string[], object: ShareUnit): ModelPart {
-  const { id, ...rest } = object as ShareUnit & Record<string, unknown>;
-  const fields: Record<string, unknown> = {};
-  for (const [field, value] of Object.entries(rest)) {
-    const group = Object.keys(TOGETHER).find((name) => TOGETHER[name]?.includes(field));
-    if (group === undefined) fields[field] = value;
-    else fields[group] = { ...(fields[group] as object | undefined), [field]: value };
-  }
-  return { path: [...path, id], fields };
-}
-
-function objectOfPart(id: string, { kind, ...fields }: ModelPart["fields"]): ShareUnit {
-  const object: Record<string, unknown> & ShareUnit = { id, kind };
-  for (const [field, value] of Object.entries(fields)) {
-    if (field in TOGETHER) Object.assign(object, value);
-    else object[field] = value;
-  }
-  return object;
+  const { id, ...fields } = object as ShareUnit & Record<string, unknown>;
+  return { path: [...path, id], fields: fieldsTogether(fields, TOGETHER) };
 }
 
 /** A card or a background, and then its objects from back to front. */
@@ -133,7 +117,7 @@ function deckOf(parts: readonly ModelPart[]): Deck {
     if ((kind !== "backgrounds" && kind !== "cards") || layer === undefined || id === undefined)
       continue;
     // (An object without its card was added while another deleted the card.)
-    layers[kind].get(layer)?.objects.push(objectOfPart(id, fields));
+    layers[kind].get(layer)?.objects.push({ id, ...fieldsApart(fields) });
   }
   return { size, backgrounds: [...layers.backgrounds.values()], cards: [...layers.cards.values()] };
 }

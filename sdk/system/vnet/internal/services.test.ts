@@ -128,10 +128,13 @@ describe("vnet services registry", () => {
     await attachAll(stack, held);
     await connect();
     first.unregister();
-    // Nobody listens: the connection ends, and is nobody's later.
-    const ended = await (await connect()).readable.getReader().read();
-    expect(ended.done).toBe(true);
+    await new Promise((r) => setTimeout(r, 0));
+    // Nobody listens any more.
+    expect(await connect().catch((error: unknown) => error)).toMatchObject({
+      code: "ECONNREFUSED",
+    });
     const second = listen("second");
+    await new Promise((r) => setTimeout(r, 0));
     await connect();
     await connect();
     expect(served).toEqual(["first", "second", "second"]);
@@ -148,6 +151,48 @@ describe("vnet services registry", () => {
     expect(served).toHaveLength(5);
     second.unregister();
     detachAll();
+  });
+
+  test("a port given up and taken again in one go is served by the new one", async () => {
+    const stack = await createStack();
+    await attachAll(stack, held);
+    const served: string[] = [];
+    const listen = (label: string) =>
+      registerService({
+        port: 7805,
+        service: "program",
+        label,
+        onConnection: () => served.push(label),
+      });
+    const hear = (label: string) =>
+      registerUdpService({
+        port: 7805,
+        service: "program",
+        label,
+        onDatagram: () => void served.push(`${label} datagram`),
+      });
+    listen("first").unregister();
+    hear("first").unregister();
+    const second = [listen("second"), hear("second")];
+    await new Promise((r) => setTimeout(r, 20));
+    expect(
+      listServices()
+        .filter((s) => s.port === 7805)
+        .map((s) => s.listening),
+    ).toEqual([true, true]);
+
+    await connectAs(stack, "program", 7805);
+    const client = await stack.udp.open();
+    noteUdpOpener(client.local.port, "program");
+    await client.writable
+      .getWriter()
+      .write({ host: "127.0.0.1", port: 7805, data: enc.encode("hello") });
+    await new Promise((r) => setTimeout(r, 50));
+    expect(served.sort()).toEqual(["second", "second datagram"]);
+
+    for (const service of second) service.unregister();
+    detachAll();
+    await client.close();
   });
 
   test("setServiceHandler rebinds without a second listen", async () => {
@@ -337,6 +382,7 @@ function scriptedStack() {
       tcp: {
         listen: () =>
           Promise.resolve({
+            close: () => Promise.resolve(),
             async *[Symbol.asyncIterator]() {
               const reader = accepted.readable.getReader();
               for (;;) {
@@ -725,6 +771,31 @@ describe("connSurface", () => {
     await settle();
     expect(gone).toEqual(["abc", "de"]);
     surf.close();
+  });
+
+  test("closing while it is paused sends what is left and reads to the end", async () => {
+    let source: ReadableStreamDefaultController<Uint8Array> | undefined;
+    const readable = new ReadableStream<Uint8Array>({
+      start(c) {
+        source = c;
+      },
+    });
+    const wrote: string[] = [];
+    const writable = new WritableStream<Uint8Array>({
+      write: (b) => void wrote.push(new TextDecoder().decode(b)),
+      close: () => void wrote.push("end"),
+    });
+    const settle = () => new Promise((r) => setTimeout(r, 10));
+    const surf = connSurface({ readable, writable });
+    surf.pause();
+    surf.write(enc.encode("last"));
+    surf.close();
+    await settle();
+    expect(wrote).toEqual(["last", "end"]);
+    source?.enqueue(enc.encode("late"));
+    await settle();
+    // It was read: the stream has room again.
+    expect(source?.desiredSize).toBe(1);
   });
 
   test("reads nothing while it is paused, and goes on where it was", async () => {

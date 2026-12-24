@@ -65,7 +65,13 @@ export function buildProfileImportPanel(
     const more = names.length > 30 ? `\nand ${String(names.length - 30)} others` : "";
     return confirmDialog(
       `Add this profile’s buddies? Buddies can see when you are free.\n\n${shown}${more}`,
-      { title: "Add Buddies", okLabel: "Add", cancelLabel: "Don’t Add", parent: window },
+      {
+        title: "Add Buddies",
+        okLabel: "Add",
+        cancelLabel: "Don’t Add",
+        defaultButton: "cancel",
+        parent: window,
+      },
     );
   }
 

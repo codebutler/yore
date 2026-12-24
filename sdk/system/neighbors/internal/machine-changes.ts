@@ -55,9 +55,12 @@ export function mayChangeIn(
   return inmost !== null && changeable.includes(inmost);
 }
 
+/** A record as a server writes it: its contents may come with it. */
+export type MachineRecord = FileRecord & { readonly blob?: Blob };
+
 /** A server's own view of the files, and what it knows of them. */
 export interface MachineServer {
-  write(path: string, record: FileRecord): Promise<FileEntry>;
+  write(path: string, record: MachineRecord): Promise<FileEntry>;
   removeById(id: string): Promise<unknown>;
   renameById(id: string, to: { name: string }): Promise<FileEntry>;
   /** Whether the file is as a machine left it. */
@@ -129,7 +132,8 @@ export class MachineChanges {
   left(entry: FileEntry): void {
     if (!entry.id) return;
     this.#left.set(entry.id, entry.modifiedAt);
-    this.#begun.delete(entry.id);
+    // (A Mac may write the resource fork first.)
+    if (dataSize(entry) > 0) this.#begun.delete(entry.id);
   }
 
   /** Whether a machine has made this file of the user's anew and not written to it
@@ -145,7 +149,7 @@ export class MachineChanges {
   }
 
   /** Makes a file for a machine at `path`, where none is. */
-  async create(path: string, record: FileRecord): Promise<FileEntry> {
+  async create(path: string, record: MachineRecord): Promise<FileEntry> {
     const entry = this.#kept
       ? ((await this.#do((kept) => kept.write(path, record))) as FileEntry)
       : await this.#server.write(path, record);
@@ -211,7 +215,10 @@ export class MachineChanges {
   async #fill(path: string, record: object): Promise<unknown> {
     const files = this.#folders?.files;
     const entry = (await files?.stat(path)) as FileEntry | null;
-    return files?.write(path, entry ? await asKindOf(entry, record as FileEntry) : record);
+    return files?.write(
+      path,
+      entry ? await asKindOf(entry, record as FileEntry, nameOf(path)) : record,
+    );
   }
 
   async #do<T>(work: (kept: KeptFiles) => Promise<T>): Promise<T> {
@@ -261,9 +268,14 @@ const isInBody = (entry: FileEntry | null): boolean =>
 
 const isKindOfBytes = (entry: FileEntry | null) => KINDS.includes(entry?.type ?? "");
 
-/** `record`, which is to be written over `entry`, as `withBytes` has it. */
-async function asKindOf(entry: FileEntry, record: FileEntry): Promise<object> {
-  const own = typeof entry.creator === "string" ? { creator: entry.creator } : {};
+/** `record`, which is to be written over `entry`, the file `name`, as `withBytes`
+ *  has it. */
+async function asKindOf(entry: FileEntry, record: FileEntry, name: string): Promise<object> {
+  const own: Record<string, unknown> = {};
+  if (typeof entry.creator === "string") own.creator = entry.creator;
+  // (The machine's file may have had another name, a temporary one.)
+  if (typeof entry.origName === "string") own.origName = entry.origName;
+  else if (record.origName !== undefined) own.origName = name;
   if (!isInBody(entry) && !isKindOfBytes(entry)) return { ...record, ...own };
   const { type: _type, size: _size, blob, body, mime, ...rest } = record;
   const bytes =
@@ -286,7 +298,8 @@ export function withBytes(
   if (isInBody(entry)) {
     try {
       const body = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
-      if (!body.startsWith("data:")) return { ...stays, type: entry?.type, body };
+      const its = typeof entry?.mime === "string" ? { mime: entry.mime } : {};
+      if (!body.startsWith("data:")) return { ...stays, type: entry?.type, body, ...its };
     } catch {
       // Not text as a record has it: a file from now on.
     }

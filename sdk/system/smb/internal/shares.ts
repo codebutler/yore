@@ -30,7 +30,7 @@
 //    - What a guest had written when it disconnects or the server stops is
 //      stored first; a file it was still writing stays, and the user is told.
 
-import type { FileEntry, FileRecord } from "../../files.ts";
+import type { FileEntry } from "../../files.ts";
 import { mimeForName } from "../../files/internal/mime.ts";
 import { BesideFile } from "../../neighbors/internal/beside-file.ts";
 import {
@@ -51,6 +51,7 @@ import {
   dataSize,
   MachineChanges,
   withBytes,
+  type MachineRecord,
   type ChangeableFolders,
 } from "../../neighbors/internal/machine-changes.ts";
 import {
@@ -69,7 +70,7 @@ import {
 } from "./names.ts";
 
 /** File write payload accepted by ShareVfs (compatible with sdk/system/files.ts). */
-export type ShareWriteRecord = FileRecord & { readonly blob?: Blob };
+export type ShareWriteRecord = MachineRecord;
 
 /** The slice of sdk/system/files.ts used by ShareHost (injectable for headless tests). */
 export interface ShareVfs {
@@ -720,7 +721,8 @@ export class ShareHost {
       }
 
       const old = openForWrite ? await this.#vfs.readBlob(existing.vfsPath) : null;
-      const held = new HeldFile((old?.size ?? 0) > 0, !isDropped);
+      const isNew = isDropped || (!old?.size && changes.isBegun(existing.entry.id ?? ""));
+      const held = new HeldFile((old?.size ?? 0) > 0, !isNew);
       let buffer: Uint8Array | null = null;
       let isEmptied = false;
       let createAction: number = CREATE_ACTION.OPENED;
@@ -841,7 +843,7 @@ export class ShareHost {
           mime: mimeForName(leaf),
           origName: leaf,
           creator: SMB_MADE,
-        } as ShareWriteRecord);
+        });
     if (!created.id) {
       throw new SmbStatusError(NTSTATUS.ACCESS_DENIED, "created record has no id");
     }

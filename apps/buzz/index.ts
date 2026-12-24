@@ -473,7 +473,8 @@ export function create() {
     onRemoveBuddy: (pubkey: string) => store.removeBuddy(pubkey),
     onBlock: (pubkey: string, name: string) => store.blockBuddy(pubkey, name),
     onAddToAddressBook: (pubkey: string, name: string) => addToAddressBook(pubkey, name),
-    onScriptsMenu: (bounds: { left: number; bottom: number }) => void openScriptsMenu(bounds),
+    onScriptsMenu: (bounds: { left: number; bottom: number }) =>
+      void openScriptsMenu(bounds, buddyWin),
     onSetStatus: (v: string) => setMyStatus(v),
     onAwayPicked: () => openAwayDialog(),
     onMeetingSharingMenu: (point: { x: number; y: number }) => {

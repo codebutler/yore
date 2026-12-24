@@ -2,8 +2,12 @@
 // either side ends. One may be of two interfaces: a program that uses the
 // desktop and sees it too has one session for both.
 import type { DBusConnection } from "../../../sdk/platform/native/linux/dbus/connection.ts";
+import { text } from "../../../sdk/platform/native/linux/dbus/objects.ts";
 
+const BUS = "org.freedesktop.DBus";
 const SESSION = "org.freedesktop.impl.portal.Session";
+/** The portal itself, which speaks for the programs. */
+export const FRONTEND = "org.freedesktop.portal.Desktop";
 
 export interface PortalSession {
   readonly path: string;
@@ -25,6 +29,15 @@ export function createPortalSessions(bus: DBusConnection): PortalSessions {
   const sessions = new Map<string, PortalSession>();
   /** What ends each, without a word to its program. */
   const ends = new Set<() => void>();
+  // Without the portal nobody would end them any more.
+  const unfollow = bus.subscribe(
+    { sender: BUS, interface: BUS, member: "NameOwnerChanged" },
+    ({ body = [] }) => {
+      const [name, before] = body.map(text);
+      if (name === FRONTEND && before)
+        for (const session of Array.from(sessions.values())) session.close();
+    },
+  );
   return {
     open(path, app) {
       if (sessions.has(path)) return null;
@@ -68,6 +81,7 @@ export function createPortalSessions(bus: DBusConnection): PortalSessions {
     },
     get: (path) => sessions.get(path),
     dispose() {
+      unfollow();
       for (const end of Array.from(ends)) end();
     },
   };

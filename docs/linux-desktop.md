@@ -1077,7 +1077,9 @@ another computer.
 Always Allow is offered only to a program that asks for it and that the portal
 knows by a name. What makes it so is a secret the portal keeps for that program:
 another that says the same name is asked about. Settings ▸ Security lists it and
-takes it back. For more than was allowed then, the user is asked again.
+takes it back for the next time; the icon ends the one that lasts. For more than
+was allowed then, the user is asked again, and each time for a window: only a
+whole screen has a name that stays.
 
 Keys go by the layout in use. What a program types by its sign goes to the key
 that has it, with Shift or AltGr, and is written where no key has it. What this

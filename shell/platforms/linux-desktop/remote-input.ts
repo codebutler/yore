@@ -86,11 +86,18 @@ export interface RemoteInput {
   dispose(): void;
 }
 
+/** A number in an event or a place; what is none ends the visit, before it is
+ *  the pointer's. */
+function sound(value: number): number {
+  if (!Number.isFinite(value)) throw new RangeError("a visitor's input is no number");
+  return value;
+}
+
 /** A key pressed has the sign it types as its text. */
 function event(kind: number, slots: Readonly<Record<number, number>> = {}, text = "") {
   const values = new Float64Array(SLOTS);
   values[0] = kind;
-  for (const [slot, value] of Object.entries(slots)) values[Number(slot)] = value;
+  for (const [slot, value] of Object.entries(slots)) values[Number(slot)] = sound(value);
   return { values, text };
 }
 
@@ -154,7 +161,7 @@ export function createRemoteInput(options: {
     const { left, top, width, height } = area;
     const told = toldSize(area);
     const within = (at: number, size: number, is: number) =>
-      Math.min(Math.max((at * size) / is, 0), size - 1);
+      sound(Math.min(Math.max((at * size) / is, 0), size - 1));
     return { x: left + within(x, width, told.width), y: top + within(y, height, told.height) };
   };
 

@@ -33,7 +33,7 @@ import {
   runRequest,
   type PortalAnswer,
 } from "./portal-request.ts";
-import type { PortalSession, PortalSessions } from "./portal-session.ts";
+import { FRONTEND, type PortalSession, type PortalSessions } from "./portal-session.ts";
 import { areaOf, createProgramInput } from "./program-input.ts";
 import { createRemoteInput, type VisitorInput } from "./remote-input.ts";
 import { chordOf } from "./shortcut-chords.ts";
@@ -42,8 +42,6 @@ import type { VisitorGate } from "./visitor-gate.ts";
 import { WHAT_THEY_CAN } from "./visitors.ts";
 
 const PORTAL = "org.freedesktop.impl.portal.RemoteDesktop";
-/** Who the backend works for; nobody else has a say here. */
-const FRONTEND = "org.freedesktop.portal.Desktop";
 const [KEYBOARD, POINTER, TOUCH] = [1, 2, 4];
 const DEVICES = KEYBOARD | POINTER | TOUCH;
 /** `persist_mode`: until the user takes it back. */
@@ -57,12 +55,30 @@ const ENOUGH = "ctrl+alt+home";
 const ICON = "program-control";
 const [MOTION, KEY_DOWN, KEY_UP, TEXT] = [2, 6, 7, 8];
 
+/** No program means to go farther at once, in pixels, or to turn a wheel more. */
+const [FARTHEST, MOST_CLICKS] = [100_000, 100];
+
+const within = (value: number, most: number) => Math.min(Math.max(value, -most), most);
+
+/** What a program gives with a call of this signature, one letter for each: a
+ *  double may be no number at all on the bus, or beyond any desktop, and would
+ *  be the pointer's place. Null when it is none. */
+function measured(signature: string, args: readonly DBusValue[]): readonly DBusValue[] | null {
+  const given = args.map((value, at) =>
+    signature[at] === "d" && typeof value === "number" && !Number.isNaN(value)
+      ? within(value, FARTHEST)
+      : value,
+  );
+  return given.some(Number.isNaN) ? null : given;
+}
+
 /** What the user allowed for good, as the program brings it back. */
 interface Remembered {
   /** A secret that only the portal and the program's own settings have. */
   readonly secret: string;
   readonly devices: number;
-  /** What of the screen it saw; "" for nothing. */
+  /** The screen it saw, by its name; "" for none. Never a window: those are
+   *  numbered anew each time the desktop starts. */
   readonly seen: string;
 }
 
@@ -92,11 +108,15 @@ export interface ProgramControl {
 
 const uint = (value: number) => new Variant("u", value);
 
+/** What of the screen may be remembered: a whole one. */
+const lastingId = (id: string) => (id.startsWith("screen:") ? id : "");
+
 function remembered(value: DBusValue | undefined): Remembered | null {
   const [maker, form, held] = list(value);
   if (maker !== MAKER || form !== FORM || !(held instanceof Variant)) return null;
   const [secret, devices, seen] = list(held.value);
-  return text(secret) ? { secret: text(secret), devices: number(devices), seen: text(seen) } : null;
+  if (!text(secret)) return null;
+  return { secret: text(secret), devices: number(devices), seen: lastingId(text(seen)) };
 }
 
 const wordsFor = (devices: number): string =>
@@ -190,9 +210,14 @@ export function createProgramControl(options: {
   }
 
   /** The user's answer; null when nobody could be asked. */
-  async function ask(session: Session, name: string, sees: boolean, signal: AbortSignal) {
-    // Whoever sees the desktop from elsewhere does not see this, nor answer it.
-    const letGo = gate.keepPrivate();
+  async function ask(session: Session, name: string, sees: boolean, over: AbortSignal) {
+    const away = new AbortController();
+    const signal = AbortSignal.any([over, away.signal]);
+    // Whoever sees the desktop from elsewhere does not see this, nor answer it;
+    // they may take it away, when nobody is here to answer.
+    const letGo = gate.keepPrivate(() => {
+      away.abort();
+    });
     const lasts = canLast(session);
     const { answer, gone } = options.ask(
       {
@@ -203,7 +228,11 @@ export function createProgramControl(options: {
           ...(sees ? ["What it may see of the screen is asked next."] : []),
           "It ends when the screen locks or the screen saver starts, with Ctrl+Alt+Home, or from its icon in the tray.",
           ...(lasts
-            ? ["Always Allow lets it in from now on without asking, also when nobody is here."]
+            ? [
+                `Always Allow lets it in from now on without asking, also when nobody is here.${
+                  sees ? " If it sees a window and not a whole screen, it asks each time." : ""
+                }`,
+              ]
             : []),
         ].join("\n\n"),
         lasting: { always: lasts, block: false },
@@ -242,19 +271,23 @@ export function createProgramControl(options: {
     const shown = sees
       ? await cast.start(opened, { name, closed, ...(known ? { again: before.seen } : {}) })
       : null;
-    // It may have been locked since.
-    if ((sees && !shown) || signal.aborted || gate.visiting() === "no") {
+    // It may have been locked meanwhile, or have ended.
+    const over = () => {
+      if ((!sees || shown) && !signal.aborted && gate.visiting() !== "no") return false;
       shown?.share.stop();
-      return null;
-    }
-    if (shown) session.streams.set(shown.share.node, shown.share);
+      return true;
+    };
+    if (over()) return null;
     let lasting: Remembered | null = null;
     if (answer === "always") {
-      const secret = known ? before.secret : randomBytes(32).toString("hex");
+      const secret = before && saved ? before.secret : randomBytes(32).toString("hex");
       if (!known) await options.saved.allow(digestOf(secret), name);
+      if (over()) return null;
       const devices = known ? before.devices : session.devices;
-      lasting = { secret, devices, seen: shown?.share.id ?? (known ? before.seen : "") };
+      const seen = shown ? lastingId(shown.share.id) : known ? before.seen : "";
+      lasting = { secret, devices, seen };
     }
+    if (shown) session.streams.set(shown.share.node, shown.share);
     if (known) options.notify(`${name} uses your ${wordsFor(session.devices)} now.`);
     begin(session, name);
     return { streams: shown?.streams ?? null, lasting };
@@ -278,6 +311,7 @@ export function createProgramControl(options: {
       if (kind === TEXT) return typed;
       if (kind === KEY_UP && ending && evdev === ending) {
         ending = 0;
+        typed = false;
         options.keyTaken(evdev, false, time);
         return true;
       }
@@ -311,8 +345,11 @@ export function createProgramControl(options: {
           const session = of(args[0], sender);
           if (!session || session !== current || !(session.devices & devices))
             throw refused("This session does not use the desktop");
+          const given = measured(signature, args.slice(2));
+          if (!given)
+            throw new DBusError("org.freedesktop.DBus.Error.InvalidArgs", "That is no number");
           // While it waits nothing it does counts, nor is remembered as held.
-          if (gate.visiting() === "yes") act(session, args.slice(2));
+          if (gate.visiting() === "yes") act(session, given);
           return undefined;
         },
       });
@@ -325,10 +362,10 @@ export function createProgramControl(options: {
       ) => {
         const rect = session.streams.get(number(stream))?.place();
         if (!rect) return null;
-        const within = (at: number, size: number) => Math.min(Math.max(at, 0), size - 1);
+        const inside = (at: number, size: number) => Math.min(Math.max(at, 0), size - 1);
         return {
-          x: rect.left + within(number(x), rect.width),
-          y: rect.top + within(number(y), rect.height),
+          x: rect.left + inside(number(x), rect.width),
+          y: rect.top + inside(number(y), rect.height),
         };
       };
       const touched = (session: Session, [stream, slot, x, y]: readonly DBusValue[]) => {
@@ -425,7 +462,7 @@ export function createProgramControl(options: {
               if (number(dx) || number(dy)) input.scroll(number(dx), number(dy));
             }),
             NotifyPointerAxisDiscrete: does("ui", POINTER, (_, [axis, steps]) => {
-              const clicks = number(steps);
+              const clicks = within(number(steps), MOST_CLICKS);
               if (number(axis) === 0) input.wheel(0, clicks);
               else input.wheel(clicks, 0);
             }),

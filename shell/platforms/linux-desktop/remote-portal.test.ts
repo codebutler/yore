@@ -24,12 +24,14 @@ let portal: DBusConnection;
 let stranger: DBusConnection;
 let asked: Shown[];
 let answer: VisitAnswer;
+let answers: () => Promise<VisitAnswer>;
 let saved: Map<string, "always" | "never">;
 let tray: string[];
 let told: string[];
 let closed: string[];
 let sees: boolean;
 let sharedAgain: (string | undefined)[];
+let shownId: string;
 let dispose: () => void;
 
 const share: Share = {
@@ -44,19 +46,22 @@ const cast: PortalCast = {
   wants: () => sees,
   start(_session, { again }) {
     sharedAgain.push(again);
-    return Promise.resolve({ share, streams: new Variant("a(ua{sv})", [[7, new Map()]]) });
+    const shown = { ...share, id: shownId };
+    return Promise.resolve({ share: shown, streams: new Variant("a(ua{sv})", [[7, new Map()]]) });
   },
 };
 
 beforeEach(async () => {
   away = visited = sees = false;
   answer = "once";
+  answers = () => Promise.resolve(answer);
   asked = [];
   saved = new Map();
   tray = [];
   told = [];
   closed = [];
   sharedAgain = [];
+  shownId = "screen:A";
   gate = createVisitorGate({ away: () => away });
   const all = createMemoryBus();
   const desktop = all.connect();
@@ -92,7 +97,7 @@ beforeEach(async () => {
     visited: () => visited,
     ask(question) {
       asked.push(question);
-      return { answer: Promise.resolve(answer), gone: Promise.resolve() };
+      return { answer: answers(), gone: Promise.resolve() };
     },
     saved: {
       get: (digest) => Promise.resolve(saved.get(digest) ?? null),
@@ -279,6 +284,82 @@ test("places are those of the stream they are in", async () => {
   await does("NotifyPointerMotionAbsolute", "udd", 8, 20, 30);
   await does("NotifyTouchDown", "uudd", 7, 0, 999, 10);
   expect(heard()).toEqual(["to 820,30", "finger 1199,10"]);
+});
+
+test("what is no number stops at the door, and a huge one is no farther than an edge", async () => {
+  sees = true;
+  await begin("helper", "/s");
+  for (const none of [Number.NaN, -Number.NaN]) {
+    await expect(does("NotifyPointerMotion", "dd", none, 0)).rejects.toThrow("no number");
+    await expect(does("NotifyPointerAxis", "dd", 0, none)).rejects.toThrow("no number");
+    await expect(does("NotifyPointerMotionAbsolute", "udd", 7, none, 1)).rejects.toThrow();
+    await expect(does("NotifyTouchDown", "uudd", 7, 0, 1, none)).rejects.toThrow();
+  }
+  expect(heard()).toEqual([]);
+  expect(tray).toEqual(["program-control"]);
+  await does("NotifyPointerMotion", "dd", 1e308, 0);
+  await does("NotifyPointerMotion", "dd", 1e308, 0);
+  await does("NotifyPointerMotion", "dd", Number.NEGATIVE_INFINITY, 0);
+  await does("NotifyPointerMotionAbsolute", "udd", 7, Number.POSITIVE_INFINITY, 1);
+  await does("NotifyPointerAxis", "dd", 0, Number.POSITIVE_INFINITY);
+  await does("NotifyPointerAxisDiscrete", "ui", 0, 2 ** 31 - 1);
+  await does("NotifyTouchDown", "uudd", 7, 0, 1e308, Number.NEGATIVE_INFINITY);
+  expect(heard()).toEqual([
+    "to 1199,100",
+    "to 0,100",
+    "to 1199,1",
+    "wheel 0,-6250",
+    "wheel 0,-100",
+    "finger 1199,0",
+  ]);
+});
+
+test("a window is asked about again: another may have its number now", async () => {
+  sees = true;
+  answer = "always";
+  shownId = "window:7";
+  const lasting = { persist_mode: new Variant("u", 2) };
+  const { results } = await begin("helper", "/s", lasting);
+  const [maker, form, held] = results["restore_data"] as [string, number, Variant];
+  const [secret, devices, seen] = held.value as [string, number, string];
+  expect(seen).toBe("");
+  const close = (path: string) =>
+    portal.call({
+      destination: "yore",
+      path,
+      interface: "org.freedesktop.impl.portal.Session",
+      member: "Close",
+    });
+  await close("/s");
+  // As it was given, and as if a number had been kept.
+  for (const [at, was] of ["", "window:7"].entries()) {
+    const data = new Variant("(suv)", [maker, form, new Variant("(sus)", [secret, devices, was])]);
+    const path = `/again${String(at)}`;
+    await begin("helper", path, { ...lasting, restore_data: data });
+    expect(asked).toHaveLength(at + 2);
+    await close(path);
+  }
+  expect(held.signature).toBe("(sus)");
+  expect(sharedAgain).toEqual([undefined, undefined, undefined]);
+  // It is one program still, and one line in Settings.
+  expect(saved.size).toBe(1);
+});
+
+test("without the portal nobody uses the desktop", async () => {
+  await begin("helper", "/s");
+  portal.disown("org.freedesktop.portal.Desktop");
+  await Promise.resolve();
+  expect(tray.at(-1)).toBe("no program-control");
+});
+
+test("a question nobody answers can be taken away from afar", async () => {
+  const waiting = new Promise<VisitAnswer>(() => {});
+  answers = () => waiting;
+  const begun = begin("helper", "/s");
+  while (gate.waitsFor() === null) await Bun.sleep(0);
+  expect(gate.cancel(gate.waitsFor() ?? 0)).toBe(true);
+  expect((await begun).status).toBe(1);
+  expect(tray).toEqual([]);
 });
 
 test("Always is offered to one that asks for it, and holds for what was allowed", async () => {

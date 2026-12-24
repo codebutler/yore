@@ -889,7 +889,8 @@ pub extern "C" fn ys_display_place_pointer(x: f64, y: f64) -> c_int {
         required(|display| {
             let state = &mut display.state;
             let places = state.places();
-            if !places.is_empty() {
+            // The next move of a mouse goes on from here: from nowhere, for good.
+            if !places.is_empty() && x.is_finite() && y.is_finite() {
                 state.input.go(&places, (x, y));
                 state.point();
             }

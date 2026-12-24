@@ -55,6 +55,7 @@ import {
   openAsSeen,
   replaceMeant,
   rewriteInPlace,
+  type RewriteOptions,
   temporaryFor,
   type Exchange,
   type MoveTools,
@@ -618,7 +619,9 @@ describe("whoever else can change the folder", () => {
     await handle.close();
     const cut = spyOn(handles, "truncate").mockRejectedValue(new Error("the disk is gone"));
     try {
-      const saved = rewriteInPlace(at("a"), was, new TextEncoder().encode("new"), done, "mine-");
+      const saved = rewriteInPlace(at("a"), was, new TextEncoder().encode("new"), done, {
+        owner: "mine-",
+      });
       expect(await saved.then(() => "saved", String)).toContain("what it held is in");
     } finally {
       cut.mockRestore();
@@ -629,7 +632,7 @@ describe("whoever else can change the folder", () => {
     expect((await stat(at(kept, "a"))).mode & 0o777).toBe(0o640);
     // One that goes well leaves nothing.
     await rm(at(kept), { recursive: true });
-    await rewriteInPlace(at("a"), was, new TextEncoder().encode("new"), done, "mine-");
+    await rewriteInPlace(at("a"), was, new TextEncoder().encode("new"), done, { owner: "mine-" });
     expect(await names()).toEqual(["a"]);
     expect(await text(at("a"))).toBe("new");
   });
@@ -637,8 +640,8 @@ describe("whoever else can change the folder", () => {
   test("who reads the file gets what it held before a byte is written", async () => {
     await writeFile(at("a"), "old");
     const was = await lstat(at("a"));
-    const write = (keepOld: Parameters<typeof rewriteInPlace>[6]) =>
-      rewriteInPlace(at("a"), was, new TextEncoder().encode("new"), done, "", undefined, keepOld);
+    const write = (keepOld: RewriteOptions["keepOld"]) =>
+      rewriteInPlace(at("a"), was, new TextEncoder().encode("new"), done, { keepOld });
     const refused = write(() => Promise.reject(new Error("no room")));
     expect(await refused.then(() => "saved", String)).toContain("no room");
     expect(await names()).toEqual(["a"]);
@@ -649,6 +652,33 @@ describe("whoever else can change the folder", () => {
     });
     expect(heard).toEqual(["old", "old", "old"]);
     expect(await text(at("a"))).toBe("new");
+    expect(await names()).toEqual(["a"]);
+  });
+
+  test("a save while it is asked what the file holds is not written over", async () => {
+    await writeFile(at("a"), "old");
+    const was = await lstat(at("a"));
+    const heard: string[] = [];
+    const write = (isOld: RewriteOptions["isOld"], keepOld?: RewriteOptions["keepOld"]) =>
+      code(
+        rewriteInPlace(at("a"), was, new TextEncoder().encode("new"), done, {
+          isMeant: ({ size }) => size === was.size,
+          isOld: async (content) => {
+            heard.push(await content.text());
+            return (await isOld?.(content)) ?? true;
+          },
+          keepOld,
+        }),
+      );
+    // One that shows in the file itself, and one of the same size, before it is asked.
+    const longer = async () => writeFile(at("a"), "longer").then(() => true);
+    expect(await write(longer)).toBe("EBUSY");
+    expect(await text(at("a"))).toBe("longer");
+    await writeFile(at("a"), "old");
+    const isOld = async (content: Blob) => (await content.text()) === "old";
+    expect(await write(isOld, () => writeFile(at("a"), "own"))).toBe("EBUSY");
+    expect(await text(at("a"))).toBe("own");
+    expect(heard).toEqual(["old", "own"]);
     expect(await names()).toEqual(["a"]);
   });
 
@@ -687,20 +717,15 @@ describe("whoever else can change the folder", () => {
     const warned = spyOn(console, "warn").mockImplementation(() => {});
     let own = "";
     try {
-      await rewriteInPlace(
-        at("a"),
-        await lstat(at("a")),
-        new TextEncoder().encode("new"),
-        done,
-        "",
-        () => {
+      await rewriteInPlace(at("a"), await lstat(at("a")), new TextEncoder().encode("new"), done, {
+        isMeant: () => {
           own = readdirSync(root).find((each) => each.startsWith(".yore-write-")) ?? "";
           renameSync(at(own), at("aside"));
           mkdirSync(at(own));
           writeFileSync(at(own, "a"), "another's");
           return true;
         },
-      );
+      });
     } finally {
       warned.mockRestore();
     }

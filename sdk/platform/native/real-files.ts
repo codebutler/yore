@@ -678,10 +678,7 @@ export function bunRealFileOperations(
           before,
           await bytesOf(content),
           (file) => written(file, target, holds),
-          undefined,
-          meant &&
-            (async (now, old) => meant(now) && (await (isOld?.(new Blob([old.slice()])) ?? true))),
-          blobs?.keepOld,
+          { isMeant: meant, isOld, keepOld: blobs?.keepOld },
         );
         return closed(target, made, content);
       }

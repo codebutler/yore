@@ -498,7 +498,8 @@ export class RichEditingController {
         await this.#present(snapshot, seq, fromOthers);
         return snapshot;
       } catch (error) {
-        const back = !refresh && !this.#isAborted() && (await this.#goBack(snapshot, seq));
+        const back =
+          !refresh && !this.#isAborted() && (await this.#goBack(snapshot, seq, fromOthers));
         if (!back) {
           if (!this.#isAborted()) {
             this.#failed = true;
@@ -560,7 +561,7 @@ export class RichEditingController {
   /** The host could not present `refused`: give the worker back the document
    * it still shows, with its selection, and present that. Its undo history
    * starts again there, as after any document that is replaced whole. */
-  async #goBack(refused: RichWorkerSnapshot, seq: number): Promise<boolean> {
+  async #goBack(refused: RichWorkerSnapshot, seq: number, fromOthers: boolean): Promise<boolean> {
     const shown = this.#current;
     if (!shown) return false;
     let at = refused;
@@ -579,7 +580,7 @@ export class RichEditingController {
       const { anchor, focus } = shown.state.selection;
       await step({ type: "select", selection: { anchor, focus } });
       if (this.#isAborted()) return false;
-      await this.#present(at, seq);
+      await this.#present(at, seq, fromOthers);
       this.trace?.("controller:went-back", { seq, revision: at.state.revision });
       return true;
     } catch (error) {

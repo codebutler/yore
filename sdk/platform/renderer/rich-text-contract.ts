@@ -21,8 +21,13 @@ export interface RichTextHistoryOwner {
   /** The steps there are now. */
   history(): RichTextHistory;
   /** Undoes or redoes one step, in the document as it is by then, and resolves
-   * once that is shown. With no such step it resolves at once. */
-  act(action: "undo" | "redo"): Promise<void>;
+   * once that is shown. With no such step it resolves at once. It has to settle:
+   * the next Undo waits for it.
+   *
+   * `step` is the one the last edit was in when this was asked for, none if
+   * there was no edit yet. What is typed while this is under way is in the
+   * document by then too, in a step with a higher id, and is not what was meant. */
+  act(action: "undo" | "redo", step?: RichTextHistoryStep): Promise<void>;
   /** Calls `handler` after each change of what `history` answers. */
   onChange(handler: () => void): void;
 }

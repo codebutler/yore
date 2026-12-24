@@ -606,10 +606,12 @@ test("a history owner does Undo and Redo in turn, and the editor's own history i
     const errors: string[] = [];
     editor.onError((error) => errors.push(error.message));
     const undo = [{ id: 7, label: "Typing" }];
+    const asked: (number | undefined)[] = [];
     editor.historyOwner({
       history: () => ({ undo, redo: [] }),
-      act: (action) => {
+      act: (action, step) => {
         did.push(action);
+        asked.push(step?.id);
         return new Promise((resolve) => waiting.push(resolve));
       },
       onChange: (handler) => handlers.push(handler),
@@ -619,7 +621,13 @@ test("a history owner does Undo and Redo in turn, and the editor's own history i
 
     // What was typed before is in the document when the owner hears of it.
     void port.input({ type: "insert-text", text: "X" });
-    expect((await port.input({ type: "undo" })).current.html).toBe("Xabc");
+    const pressed = port.input({ type: "undo" });
+    // What is typed after it is in the document too, in another step.
+    const typed = port.input({ type: "insert-text", text: "Y" });
+    const { step, current } = await pressed;
+    expect(current.html).toBe("Xabc");
+    expect((await typed).step?.id).toBeGreaterThan(step?.id ?? Infinity);
+    expect(asked).toEqual([step?.id]);
     await port.format("redo");
     await fixturePromise(() => {});
     expect(did).toEqual(["undo"]);
@@ -627,8 +635,9 @@ test("a history owner does Undo and Redo in turn, and the editor's own history i
     await fixturePromise(() => {});
     await fixturePromise(() => {});
     expect(did).toEqual(["undo", "redo"]);
+    expect(asked[1]).toBe((await typed).step?.id);
     waiting[1]?.();
-    expect((await port.flush()).current.html).toBe("Xabc");
+    expect((await port.flush()).current.html).toBe("XYabc");
 
     // As the editor's own: not while a word is composed, nor when read only.
     const refusal = async () => String(await port.input({ type: "undo" }).catch((e: unknown) => e));
@@ -652,7 +661,7 @@ test("a history owner does Undo and Redo in turn, and the editor's own history i
 
     // Given back, the editor undoes its own step.
     editor.historyOwner(null);
-    expect((await port.input({ type: "undo" })).current.html).toBe("abc");
+    expect((await port.input({ type: "undo" })).current.html).toBe("Xabc");
     expect(did).toHaveLength(2);
   } finally {
     environment.dispose();

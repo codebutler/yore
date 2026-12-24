@@ -143,6 +143,7 @@ export class RichEditingSession {
       case "preedit":
       case "commit-composition":
       case "cancel-composition":
+      case "end-step":
       case "undo":
       case "redo":
         return this.apply(
@@ -601,6 +602,9 @@ export class RichEditingSession {
           { ...command, baseRevision: before.revision },
           this.#options,
         );
+        break;
+      case "end-step":
+        // Whatever leaves the time of the last letter unset ends its step.
         break;
       case "undo":
         typingFont = Object.freeze({});

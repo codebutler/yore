@@ -329,9 +329,9 @@ test("a history owner answers for the steps, and Undo ends when it is done", asy
   const did: string[] = [];
   editor.historyOwner({
     history: () => ({ undo: [{ id: 1, label: "Bold" }], redo: [] }),
-    act: async (action) => {
+    act: async (action, step) => {
       await Promise.resolve();
-      did.push(action);
+      did.push(`${action} ${String(step?.id)}`);
     },
     onChange: () => {},
   });
@@ -345,9 +345,10 @@ test("a history owner answers for the steps, and Undo ends when it is done", asy
   });
   const action = editor.historyAction("undo");
   // The host hands it on before it answers.
-  renderer.mounts[0]?.events({ type: "rich-text-history", id: editor.id, action: "undo" });
+  const step = { id: 1, label: "Bold" };
+  renderer.mounts[0]?.events({ type: "rich-text-history", id: editor.id, action: "undo", step });
   expect(await action).toBe("<p>shared</p>");
-  expect(did).toEqual(["undo"]);
+  expect(did).toEqual(["undo 1"]);
   expect(renderer.commands).toContainEqual({
     type: "rich-text",
     id: editor.id,

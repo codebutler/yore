@@ -135,6 +135,9 @@ export type RichEditingCommand =
       readonly text: string;
     }
   | ({ readonly type: "mark" } & Omit<MarkCommand, "baseRevision">)
+  /** The next letter begins a step of its own. The answer names the step the
+   * last edit before this is in. */
+  | { readonly type: "end-step" }
   | { readonly type: "undo" | "redo" };
 
 /** Immediate host intentions, interpreted at the caret left by preceding input.
@@ -164,6 +167,7 @@ export type RichEditingInput = Extract<
       | "preedit"
       | "commit-composition"
       | "cancel-composition"
+      | "end-step"
       | "undo"
       | "redo";
   }

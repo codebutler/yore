@@ -9,6 +9,7 @@ import type {
   RichTextDocumentSnapshot,
   RichTextHistory,
   RichTextHistoryOwner,
+  RichTextHistoryStep,
   RichTextInputSample,
   RichTextReceipt,
   RichTextState,
@@ -432,12 +433,14 @@ export class RichTextEditor extends Widget {
    * a script's blocks run on the program's own thread and answer too late.
    */
   historyOwner(owner: RichTextHistoryOwner | null): this {
+    // Another one does not wait for what this one was asked.
+    if (owner !== this.#historyOwner) this.#historyActs = Promise.resolve();
     this.#historyOwner = owner;
     if (owner) {
       if (!this.#hearsHistory) {
         this.#hearsHistory = true;
         this.onRichTextHistoryEvent((event) => {
-          this.#historyActs = this.#act(event.action, this.#historyActs);
+          this.#historyActs = this.#act(event.action, event.step, this.#historyActs);
         });
       }
       owner.onChange(() => {
@@ -450,12 +453,16 @@ export class RichTextEditor extends Widget {
   }
 
   /** Has the owner of now do `action` after what it was asked before. */
-  async #act(action: "undo" | "redo", before: Promise<void>): Promise<void> {
+  async #act(
+    action: "undo" | "redo",
+    step: RichTextHistoryStep | undefined,
+    before: Promise<void>,
+  ): Promise<void> {
     const owner = this.#historyOwner;
     await before;
     if (!owner || this.#historyOwner !== owner) return;
     try {
-      await owner.act(action);
+      await owner.act(action, step);
       if (this.lifecycle === "mounted") this.#write({ type: "reveal-caret" });
     } catch (error) {
       for (const handler of this.#errorHandlers) handler(richTextFailure(error));

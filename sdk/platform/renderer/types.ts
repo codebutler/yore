@@ -48,6 +48,7 @@ import type {
   RichTextAction,
   RichTextContextMenuSample,
   RichTextEmbedClick,
+  RichTextHistoryStep,
   RichTextInputSample,
   RichTextPasteSample,
   RichTextPasteVerdict,
@@ -1384,6 +1385,8 @@ export type WidgetEvent =
       readonly type: "rich-text-history";
       readonly id: WidgetId;
       readonly action: "undo" | "redo";
+      /** The step the last edit before it is in. */
+      readonly step?: RichTextHistoryStep;
     }
   | {
       readonly type: "code-editor-change";

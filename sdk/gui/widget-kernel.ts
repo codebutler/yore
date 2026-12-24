@@ -6732,15 +6732,18 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
     const isForProgram = (command: string): command is "undo" | "redo" =>
       (command === "undo" || command === "redo") &&
       widgetKernel(node).state.control.undoExecutor === "program";
-    /** Reports it once what was typed before it is in the document, and refuses
-     * it where the editor's own session would. */
-    const handToProgram = async (action: "undo" | "redo") => {
-      const shown = await controller.flush();
-      if (!canEdit()) throw new Error("Rich editing document is read only");
-      if (shown.state.composing)
-        throw new Error("Rich composition must finish before another editing command");
-      this.#dispatch({ type: "rich-text-history", id, action });
-      return shown;
+    /** Reports it, in its place between what is typed before and after it. The
+     * session refuses it where it would refuse its own. */
+    const handToProgram = async (action: "undo" | "redo", readOnly: boolean) => {
+      const at = await controller.input({ type: "end-step" }, readOnly);
+      assertActive();
+      this.#dispatch({
+        type: "rich-text-history",
+        id,
+        action,
+        ...(at.step ? { step: at.step } : {}),
+      });
+      return at;
     };
     this.#richEditors.set(id, { generation, controller });
     return Object.freeze({
@@ -6777,7 +6780,7 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
         assertActive();
         const readOnly = widgetKernel(node).state.control.readOnly ?? false;
         trace?.("host:input", { id, generation, command: command.type, readOnly });
-        if (isForProgram(command.type)) return handToProgram(command.type);
+        if (isForProgram(command.type)) return handToProgram(command.type, readOnly);
         return controller.input(command, readOnly);
       },
       apply: async (request) => {
@@ -6786,12 +6789,9 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
       },
       format: async (command, value) => {
         assertActive();
-        if (isForProgram(command)) return handToProgram(command);
-        return controller.format(
-          command,
-          value,
-          widgetKernel(node).state.control.readOnly ?? false,
-        );
+        const readOnly = widgetKernel(node).state.control.readOnly ?? false;
+        if (isForProgram(command)) return handToProgram(command, readOnly);
+        return controller.format(command, value, readOnly);
       },
       copyInput: async (write) => {
         assertActive();

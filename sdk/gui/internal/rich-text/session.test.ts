@@ -1019,6 +1019,14 @@ test("letters typed in one go stay in their step when others change the text mea
   others("5");
   apply(owner, { type: "select", selection: { anchor: 0, focus: 0 } });
   expect(type("n").step?.id).not.toBe(later?.id);
+  // An Undo that is done elsewhere ends the step, and names it.
+  const last = type("p").step;
+  const ended = owner.input({ type: "end-step" });
+  expect(ended.step).toEqual(last);
+  expect(ended.documentChanged).toBe(false);
+  expect(ended.state.revision).toBe(owner.snapshot().state.revision);
+  expect(type("q").step?.id).toBeGreaterThan(last?.id ?? Infinity);
+  expect(() => owner.input({ type: "end-step" }, true)).toThrow("read only");
   // Another document has none.
   expect(apply(owner, { type: "load-document", source: "<p>new</p>" }).step).toBeNull();
 });

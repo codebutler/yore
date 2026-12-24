@@ -190,17 +190,21 @@ export function createUserFs({
     }
   }
 
-  /** Deletes what `record` is to replace. Not a folder that it is itself in: it
-   *  would go with it. */
-  async function replaceItem(tx: UserFsWriteTransaction, clash: UserRecord, record: UserRecord) {
-    const seen = new Set<string>();
-    for (let at = record.parentId; at && !seen.has(at); ) {
-      if (at === clash.id)
-        throw new YoreError(`EINVAL: ${record.name} is in the folder it would replace`, "EINVAL");
-      seen.add(at);
-      at = (await tx.getRecord(at))?.parentId ?? null;
-    }
+  /** Deletes what an item is to replace: as on a disk, no folder that holds
+   *  something (hidden files too, or the item itself). */
+  async function replaceItem(tx: UserFsWriteTransaction, clash: UserRecord) {
+    // A file as well: an older Yore's write over a folder left one with all
+    // that the folder held below it.
+    if ((await tx.listChildren(clash.id)).length)
+      throw new YoreError(`ENOTEMPTY: ${clash.name} holds other items`, "ENOTEMPTY");
     await deleteTree(tx, clash.id);
+  }
+
+  /** As on a disk, a folder does not become a file: what it holds would be at
+   *  no path. */
+  function staysFolder(existing: UserRecord | null, next: UserRecord) {
+    if (existing?.type === "folder" && next.type !== "folder")
+      throw new YoreError(`EISDIR: ${existing.name || "/"} is a folder`, "EISDIR");
   }
 
   const backend: UserFsBackend = {
@@ -327,6 +331,7 @@ export function createUserFs({
             name: "",
             modifiedAt: now(),
           } as UserRecord;
+          staysFolder(existing, next);
           await accountWrite(tx, existing, next, ctx);
           return { ...(await tx.putRecord(next)), path: "/" };
         }
@@ -346,6 +351,7 @@ export function createUserFs({
           name,
           modifiedAt: now(),
         } as UserRecord;
+        staysFolder(existing, next);
         await accountWrite(tx, existing, next, ctx, subPath);
         return { ...(await tx.putRecord(next)), path: subPath };
       });
@@ -387,7 +393,7 @@ export function createUserFs({
         const clash = await tx.getChild(destinationParent.id, destinationName);
         if (clash && clash.id !== record.id) {
           if (!overwrite) throw new YoreError(`EEXIST: ${dstSubPath} already exists`, "EEXIST");
-          await replaceItem(tx, clash, record);
+          await replaceItem(tx, clash);
         }
         const updated: UserRecord = {
           ...record,
@@ -426,6 +432,7 @@ export function createUserFs({
           name: existing.name,
           modifiedAt: now(),
         } as UserRecord;
+        staysFolder(existing, next);
         if (!ctx?.rewords) await accountWrite(tx, existing, next, ctx);
         await tx.putRecord(next);
         const result = await withPath(tx, next);
@@ -446,6 +453,7 @@ export function createUserFs({
           name: existing.name,
           modifiedAt: now(),
         };
+        staysFolder(existing, next);
         await accountWrite(tx, existing, next, ctx);
         await tx.putRecord(next);
         const result = await withPath(tx, next);
@@ -478,7 +486,7 @@ export function createUserFs({
         const clash = await tx.getChild(nextParentId, nextName);
         if (clash && clash.id !== id) {
           if (!overwrite) throw new YoreError(`EEXIST: ${nextName} already exists`, "EEXIST");
-          await replaceItem(tx, clash, record);
+          await replaceItem(tx, clash);
         }
         const updated: UserRecord = {
           ...record,

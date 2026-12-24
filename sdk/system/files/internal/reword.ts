@@ -15,7 +15,10 @@ export interface Reworded {
   readonly size?: number | undefined;
 }
 
-/** A symbol, so that no program's options can hold it: they come as JSON. */
+/** A symbol, so that no program's options can hold it: they come as JSON. It
+ *  does not cross a worker's messages either: there the write would be an
+ *  ordinary one, which keeps a version. So it is only for code that runs where
+ *  the files are bound, as the calendar's does. */
 const REWORDS = Symbol("rewords");
 
 interface RewordOptions extends WriteOptions {

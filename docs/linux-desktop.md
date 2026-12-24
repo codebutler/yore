@@ -1712,7 +1712,9 @@ they saved with what was typed.
   that is BlueZ's `AutoEnable`.
 - File servers: SMB with encryption, Kerberos, a web folder whose certificate the
   computer does not trust or that wants a digest password, and the times of files
-  on web servers other than Nextcloud and ownCloud.
+  on web servers other than Nextcloud and ownCloud: there `cp -p` and `rsync -a`
+  copy everything and end with an error about the times, and a `git clone` from
+  one folder of it to another ends before its end (`--no-local` does not).
 - The login screen offers no X11 session.
 - Touch, pens and touchpad swipes for other programs. A tablet's pen moves the pointer
   to the edge of the screen and no further while a program holds the pointer;

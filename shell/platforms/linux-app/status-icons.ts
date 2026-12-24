@@ -9,7 +9,12 @@ import {
 } from "../../../sdk/platform/native/linux/dbus/connection.ts";
 import { Variant, type DBusValue } from "../../../sdk/platform/native/linux/dbus/wire.ts";
 import type { MenuItem } from "../../../sdk/gui/internal/menu-engine.ts";
-import { menuRows } from "../../../sdk/gui/internal/menu-tree.ts";
+import {
+  menuHasOpenHandler,
+  menuOpening,
+  menuRows,
+  watchMenu,
+} from "../../../sdk/gui/internal/menu-tree.ts";
 import { Menu } from "../../../sdk/gui/toolkit.ts";
 import { effect, untrack } from "../../../sdk/std/signal.ts";
 import {
@@ -24,41 +29,68 @@ const MENU = "com.canonical.dbusmenu";
 const MENU_PATH = "/Menu";
 const WATCHER = "org.kde.StatusNotifierWatcher";
 
-/** A menu as a dbusmenu layout, and what its rows do. The rows are numbered
- *  as they are read, so a layout and its actions belong together. */
-export function layoutOf(menu: Menu): {
-  readonly layout: readonly DBusValue[];
+/** A menu as a dbusmenu layout, and what its rows are. */
+export interface MenuLayout {
+  /** The layout of the menu (0), and of each row in it, by its number. */
+  readonly nodes: ReadonlyMap<number, readonly DBusValue[]>;
+  /** What a row does, by its number. */
   readonly run: ReadonlyMap<number, () => void>;
-} {
-  const run = new Map<number, () => void>();
+  /** The menu (0) and its submenus, by their row's number. */
+  readonly menus: ReadonlyMap<number, Menu>;
+}
+
+/** Reads a menu's layouts, one after the other. A row that is still there
+ *  keeps its number, and no other row is ever given it: a tray that shows an
+ *  older layout for a moment cannot pick the wrong one. */
+export function menuLayouts(): (menu: Menu) => MenuLayout {
   let last = 0;
-  const node = (id: number, values: ReadonlyMap<string, Variant>, rows: readonly MenuItem[]) =>
-    [
-      id,
-      values,
-      rows.map((row) => new Variant("(ia{sv}av)", entry(row))),
-    ] satisfies readonly DBusValue[];
-  const entry = (row: MenuItem): readonly DBusValue[] => {
-    const id = ++last;
-    const values = new Map<string, Variant>();
-    if (row.separator) return node(id, values.set("type", new Variant("s", "separator")), []);
-    const label = (row.header ?? row.label ?? "").replaceAll("_", "__");
-    values.set("label", new Variant("s", label));
-    if (row.disabled || row.header !== undefined) values.set("enabled", new Variant("b", false));
-    if (row.indicator || row.current) {
-      const kind = row.indicator === "radio" ? "radio" : "checkmark";
-      values.set("toggle-type", new Variant("s", kind));
-      values.set("toggle-state", new Variant("i", row.current ? 1 : 0));
-    }
-    if (row.items instanceof Menu) {
-      values.set("children-display", new Variant("s", "submenu"));
-      return node(id, values, menuRows(row.items));
-    }
-    const action = row.action ?? row.run;
-    if (action) run.set(id, () => void action());
-    return node(id, values, []);
+  let numbers: ReadonlyMap<string, number> = new Map();
+  return (root) => {
+    const nodes = new Map<number, readonly DBusValue[]>();
+    const run = new Map<number, () => void>();
+    const menus = new Map([[0, root]]);
+    const given = new Map<string, number>();
+    const node = (id: number, values: ReadonlyMap<string, Variant>, menu?: Menu) => {
+      const seen = new Map<string, number>();
+      const rows = (menu ? menuRows(menu) : []).map((row) => {
+        const name = row.separator ? "" : (row.header ?? row.label ?? "");
+        const nth = seen.get(name) ?? 0;
+        seen.set(name, nth + 1);
+        const place = JSON.stringify([id, name, nth]);
+        const mine = numbers.get(place) ?? ++last;
+        given.set(place, mine);
+        return new Variant("(ia{sv}av)", entry(mine, row));
+      });
+      const made: readonly DBusValue[] = [id, values, rows];
+      nodes.set(id, made);
+      return made;
+    };
+    const entry = (id: number, row: MenuItem): readonly DBusValue[] => {
+      const values = new Map<string, Variant>();
+      if (row.separator) return node(id, values.set("type", new Variant("s", "separator")));
+      const label = (row.header ?? row.label ?? "").replaceAll("_", "__");
+      values.set("label", new Variant("s", label));
+      if (row.disabled || row.header !== undefined) values.set("enabled", new Variant("b", false));
+      // Yore's tray draws them as in a menu of its own; another passes over them.
+      if (row.header !== undefined) values.set("x-yore-header", new Variant("b", true));
+      if (row.iconName) values.set("x-yore-icon", new Variant("s", row.iconName));
+      if (row.indicator || row.current) {
+        const kind = row.indicator === "radio" ? "radio" : "checkmark";
+        values.set("toggle-type", new Variant("s", kind));
+        values.set("toggle-state", new Variant("i", row.current ? 1 : 0));
+      }
+      if (row.items instanceof Menu) {
+        menus.set(id, row.items);
+        return node(id, values.set("children-display", new Variant("s", "submenu")), row.items);
+      }
+      const action = row.action ?? row.run;
+      if (action) run.set(id, () => void action());
+      return node(id, values);
+    };
+    node(0, new Map(), root);
+    numbers = given;
+    return { nodes, run, menus };
   };
-  return { layout: node(0, new Map(), menuRows(menu)), run };
 }
 
 /** Where the tray says the pointer was, as a click on the icon. */
@@ -88,13 +120,37 @@ async function showIcon(
   title: string,
 ): Promise<DBusConnection> {
   const bus = await opened;
-  let actions: ReadonlyMap<number, () => void> = new Map();
   let revision = 1;
   const state = () => untrack(() => icon.spec.get());
   const menu = () => state().menu ?? null;
   const press = ([x, y]: readonly DBusValue[]) => {
     untrack(() => icon.handlers.get()).click?.(sample(Number(x), Number(y)));
     return undefined;
+  };
+  const readLayout = menuLayouts();
+  const none = new Menu();
+  let shown = untrack(() => readLayout(menu() ?? none));
+  let watching: readonly (() => void)[] = [];
+  let changes: "quiet" | "said" | "heard" = "heard";
+  const layoutUpdated = () => {
+    revision += 1;
+    bus.emit(MENU_PATH, MENU, "LayoutUpdated", { signature: "ui", body: [revision, 0] });
+  };
+  /** One word for all that a turn changes. */
+  const changed = () => {
+    if (changes !== "heard") return;
+    changes = "said";
+    queueMicrotask(() => {
+      changes = "heard";
+      layoutUpdated();
+    });
+  };
+  /** Reads the menu as it is now, and follows it and its submenus from here. */
+  const readMenu = () => {
+    shown = untrack(() => readLayout(menu() ?? none));
+    for (const stop of watching) stop();
+    watching = [...shown.menus.values()].map((each) => watchMenu(each, changed));
+    return shown;
   };
   const pixmap = (): DBusValue => {
     const { pixels } = state();
@@ -152,19 +208,37 @@ async function showIcon(
       GetLayout: {
         in: "iias",
         out: "u(ia{sv}av)",
-        call() {
-          const read = layoutOf(menu() ?? new Menu());
-          actions = read.run;
-          return [revision, read.layout];
+        call([row]) {
+          const { nodes } = readMenu();
+          return [revision, nodes.get(Number(row)) ?? nodes.get(0) ?? []];
         },
       },
       GetGroupProperties: { in: "aias", out: "a(ia{sv})", call: () => [[]] },
-      AboutToShow: { in: "i", out: "b", call: () => [false] },
+      // What fills itself as it opens does so now, and is read anew for it.
+      AboutToShow: {
+        in: "i",
+        out: "b",
+        call([row]) {
+          const opened = shown.menus.get(Number(row));
+          if (!opened || !menuHasOpenHandler(opened)) return [false];
+          const before = changes;
+          changes = "quiet";
+          try {
+            untrack(() => {
+              menuOpening(opened);
+            });
+          } finally {
+            changes = before;
+          }
+          readMenu();
+          return [true];
+        },
+      },
       Event: {
         in: "isvu",
         out: "",
         call([row, kind]) {
-          if (kind === "clicked") actions.get(Number(row))?.();
+          if (kind === "clicked") shown.run.get(Number(row))?.();
           return undefined;
         },
       },
@@ -205,19 +279,24 @@ async function showIcon(
   const stop = effect(() => {
     const spec = icon.spec.get();
     icon.handlers.get();
-    revision += 1;
+    readMenu();
     for (const signal of ["NewTitle", "NewIcon", "NewToolTip"]) bus.emit(ITEM_PATH, ITEM, signal);
     bus.emit(ITEM_PATH, ITEM, "NewStatus", {
       signature: "s",
       body: [spec.attention ? "NeedsAttention" : "Active"],
     });
-    bus.emit(MENU_PATH, MENU, "LayoutUpdated", { signature: "ui", body: [revision, 0] });
+    layoutUpdated();
   });
-  bus.onLost(stop);
+  const end = () => {
+    stop();
+    for (const unwatch of watching) unwatch();
+    watching = [];
+  };
+  bus.onLost(end);
   return {
     ...bus,
     close() {
-      stop();
+      end();
       bus.close();
     },
   };

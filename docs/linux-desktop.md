@@ -882,6 +882,16 @@ and the crash screen's report to the main one. What dims or covers the desktop
 still does so on all of them. A wallpaper and a saver are one window over all
 monitors, and draw across the edges between them.
 
+What an app shows over the whole screen (Slide's Present, a film's Full Screen,
+Amp's picture, a web page's own full screen) is a layer in its window
+(`sdk/gui/internal/full-screen.ts`). The window asks the desktop to cover its
+monitor for as long as such a layer is up (`reconcileFullScreen` in
+`native-window-host.ts`). Under the layer the window's own frame keeps its place
+and size, so nothing of the app is laid out anew and what is saved of the window
+stays right. Menus and panels that were open before are hidden meanwhile. Escape is
+the desktop's side of it: a web page cannot keep it, and a page that fills the
+screen says for five seconds whose it is.
+
 A menu's window takes the keyboard while it is open. One that belongs to the
 field being typed in (completions, suggestions, a hint: `keyboard: "opener"`)
 takes only the pointer, and the field keeps the keys.

@@ -46,6 +46,7 @@ import type {
   WindowPresentationRequest,
 } from "./window-presentation-contract.ts";
 import { dismissOverlay } from "../../../gui/internal/widgets/overlay.ts";
+import { isFullScreen } from "../../../gui/internal/full-screen.ts";
 import { Surface, foregroundColor } from "../../../gui/toolkit.ts";
 import { inputRoutingScopeFor } from "../../../gui/internal/input-routing-scope.ts";
 import { nextPointerPress } from "../../../platform/renderer/pointer-press.ts";
@@ -203,6 +204,11 @@ interface WindowRecord {
   modal: { readonly display: NativeScreenRect; asked: { left: number; top: number } } | null;
   /** Its sheets: while one is open it only drags (`setParent` modal). */
   readonly sheets: Set<WindowRecord>;
+  /** What fills the whole screen over it (`isFullScreen`). */
+  readonly fills: Set<WidgetNode>;
+  /** Whether it covers its screen for them; `leaving` until the OS has given it
+   *  a size of its own again. Its frame, under them, keeps its place and size. */
+  fullScreen: "no" | "yes" | "leaving";
   /** The OS gave its keyboard to one of its popups (a menu opening): the
    *  focus gained when the popup gives it back is not news. */
   lentToPopup: boolean;
@@ -230,8 +236,10 @@ interface PopupRecord {
   os: NativeSkiaWindow | null;
   /** Where its window is, in `base`'s coordinates. */
   bounds: NativePopupBounds | null;
+  /** What fills the screen since it opened, and so lies over it. */
+  behind: WidgetNode | null;
   /** Its window is hidden while a question about permission that did not open it
-   *  is asked. */
+   *  is asked, or something fills the screen over it. */
   under: boolean;
   disposed: boolean;
 }
@@ -697,8 +705,20 @@ export function createNativeWindowHost(
   ): UiMount {
     const kind = popupKind(widget);
     const base = opener();
-    if (!kind || !base)
-      return render.mountOverlay(widget, environment, mountOptions, overlayOver ?? keyWindow());
+    if (!kind || !base) {
+      const over = overlayOver ?? keyWindow();
+      const fills = isFullScreen(widget);
+      const mounted = render.mountOverlay(widget, environment, mountOptions, over, fills);
+      const record = fills && over && records.get(over);
+      if (record) {
+        record.fills.add(widget);
+        for (const popup of popups.values()) if (popup.base === record) popup.behind = widget;
+        widget.own(() => {
+          record.fills.delete(widget);
+        });
+      }
+      return mounted;
+    }
     const popup: PopupRecord = {
       root: widget,
       kind,
@@ -706,6 +726,7 @@ export function createNativeWindowHost(
       base,
       os: null,
       bounds: null,
+      behind: null,
       under: false,
       disposed: false,
     };
@@ -981,6 +1002,8 @@ export function createNativeWindowHost(
             : undefined,
         ),
         sheets: new Set(),
+        fills: new Set(),
+        fullScreen: "no",
         lentToPopup: false,
         pressing: false,
         disposed: false,
@@ -1104,7 +1127,7 @@ export function createNativeWindowHost(
         if (record.minimized) {
           record.minimized = false;
           if (windowSystem(win).frameState().minimized) policy.restore(win);
-        } else if (record.maximized) {
+        } else if (record.maximized && record.fullScreen !== "yes") {
           record.maximized = false;
           if (windowSystem(win).frameState().maximized)
             windowSystem(win).applyFrameState({ maximized: false });
@@ -1152,9 +1175,15 @@ export function createNativeWindowHost(
       record.scale = scale;
       for (const listener of desktopListeners) listener();
     }
-    record.screen = { ...record.screen, width: Math.round(width), height: Math.round(height) };
+    const before = record.screen;
+    record.screen = { ...before, width: Math.round(width), height: Math.round(height) };
     arrived(record);
     render.resized(record.win, status);
+    if (record.fullScreen === "yes") return;
+    if (record.fullScreen === "leaving") {
+      if (sameRect(before, record.screen)) return;
+      record.fullScreen = "no";
+    }
     if (width > 0 && height > 0 && windowSystem(record.win).frameMounted()) {
       const frame = record.win.frame();
       if (
@@ -1181,10 +1210,12 @@ export function createNativeWindowHost(
       win.label(),
       blocked,
       state.maximized,
+      record.fullScreen === "yes",
     ].join("|");
     if (from === record.regionsFrom) return;
     record.regionsFrom = from;
-    const regions = frameHitRegions(win).map((region) =>
+    const own = record.fullScreen === "yes" ? [] : frameHitRegions(win);
+    const regions = own.map((region) =>
       blocked && region.kind !== "drag" ? { ...region, kind: "normal" as const } : region,
     );
     const key = JSON.stringify(regions);
@@ -1192,6 +1223,27 @@ export function createNativeWindowHost(
       record.regions = key;
       os.setHitRegions(regions);
     }
+  }
+
+  /** Where the desktop sizes the windows, one covers its screen while something
+   *  fills it, and is as before after that. */
+  function reconcileFullScreen(record: WindowRecord) {
+    if (!osFrameGestures) return;
+    const { win, os, screen } = record;
+    const wanted = record.fills.size > 0;
+    if (wanted !== (record.fullScreen === "yes")) {
+      trace(win, wanted ? "ask full screen" : "ask no full screen");
+      record.fullScreen = wanted ? "yes" : "leaving";
+      os.fullScreen(wanted);
+    }
+    // One that never got larger, or is as large as its screen, gets no new size.
+    const { width, height } = win.frame();
+    if (
+      record.fullScreen === "leaving" &&
+      Math.ceil(width) === screen.width &&
+      Math.ceil(height) === screen.height
+    )
+      record.fullScreen = "no";
   }
 
   /** Carries the frame's state to its OS window. */
@@ -1259,7 +1311,8 @@ export function createNativeWindowHost(
         if (unzoomed && !record.pending) record.pending = { x: unzoomed.x, y: unzoomed.y };
       }
     }
-    if (!state.minimized && !state.maximized) {
+    reconcileFullScreen(record);
+    if (!state.minimized && !state.maximized && record.fullScreen === "no") {
       const frame = win.frame();
       const place = record.pending ?? record.screen;
       record.pending = null;
@@ -1434,11 +1487,12 @@ export function createNativeWindowHost(
       const isAsked = popups.size > 0 && isAsking();
       for (const popup of popups.values()) {
         if (popup.disposed) continue;
-        reconcilePopup(popup, isAsked && !isInAsked(popup.root));
+        const { behind, base } = popup;
+        const isBehind = behind !== null && base.fills.has(behind);
+        reconcilePopup(popup, isBehind || (isAsked && !isInAsked(popup.root)));
         if (!popup.os) continue;
         // A popup shows on its window's screen: once per vsync of it, like
         // the window (frame-due.ts), by the window's tick and its own commit.
-        const base = popup.base;
         if (!base.disposed && base.frameRate === "running" && base.linked) {
           now ??= app.mediaNow();
           const tick = base.os.frameTick();

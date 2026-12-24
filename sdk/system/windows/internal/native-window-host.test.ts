@@ -38,6 +38,7 @@ import {
   Menu,
   Overlay,
   rgbColor,
+  Surface,
   Text,
   type Window,
 } from "../../../gui/toolkit.ts";
@@ -1591,6 +1592,61 @@ test("maximize and Tile when the OS resizes: Yore's zoom is the OS window's, and
     expect(windowSystem(a).frameState().maximized).toBe(false);
     expect(Math.abs(a.frame().width - USABLE.width / 2)).toBeLessThanOrEqual(2);
     expect(Math.abs(osA.rect.x - USABLE.width / 2)).toBeLessThanOrEqual(2);
+  } finally {
+    s.dispose();
+  }
+});
+
+test("what fills the screen takes the whole of it, and the window is as before after", async () => {
+  const s = standalone({ osFrameGestures: true });
+  try {
+    const { win: a, os: osA } = await placedAt(s, "Alpha", 600, 300);
+    const frame = a.frame();
+    const before = { ...osA.rect };
+    const menu = openPopover(
+      {
+        anchor: { left: 20, right: 60, top: 40, bottom: 50 },
+        content: new Text("Open"),
+        band: "menu",
+      },
+      s.environment,
+    );
+    await s.settle();
+    const [popup] = popups(s, "menu");
+    if (!popup) throw new Error("no popover window");
+    const asked = () => osA.ops.filter((op) => op.endsWith("full screen"));
+
+    const sizes: number[] = [];
+    const show = new Surface({ layer: "presentation" }).fixed();
+    show.onResize(({ width }) => {
+      sizes.push(width);
+    });
+    show.open(s.environment);
+    await s.settle();
+    expect(asked()).toEqual(["full screen"]);
+    osA.osResize(1920, 1080);
+    await s.settle();
+    expect(sizes.at(-1)).toBe(1920);
+    expect(popup.onScreen).toBe(false);
+    // Nothing of the frame under it takes a press.
+    expect(osA.regions).toEqual([]);
+    // The window keeps its size, and so what is saved of it.
+    expect(a.frame()).toEqual(frame);
+
+    show.close();
+    await s.settle();
+    expect(asked()).toEqual(["full screen", "no full screen"]);
+    osA.osResize(before.width, before.height);
+    await s.settle();
+    expect(a.frame()).toEqual(frame);
+    expect(osA.rect).toMatchObject({ width: before.width, height: before.height });
+    expect(osA.regions).toEqual(frameHitRegions(a));
+    expect(popup.onScreen).toBe(true);
+    menu.close();
+    // It is resized again as ever.
+    osA.osResize(400, 300);
+    await s.settle();
+    expect(a.frame()).toMatchObject({ width: 400, height: 300 });
   } finally {
     s.dispose();
   }

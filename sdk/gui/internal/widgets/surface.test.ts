@@ -5,6 +5,9 @@ import { RecordingRenderer } from "../../widget-kernel.ts";
 import { Box } from "./box.ts";
 import { Overlay } from "./overlay.ts";
 import { Surface } from "./surface.ts";
+import { recordingEnvironment } from "../../test-environment.ts";
+import { fullScreens } from "../full-screen.ts";
+import { primaryScreen } from "../../../platform/screens.ts";
 
 class DeferredRenderer extends RecordingRenderer {
   readonly ready: Promise<void>;
@@ -131,4 +134,15 @@ test("a presentation surface sits in the presentation band, over windows, taskba
   expect(Z_LAYERS.taskbar).toBeGreaterThan(Z_LAYERS.alwaysOnTop);
   // An ordinary surface leaves its band to the caller.
   expect(widgetKernel(new Surface()).snapshot().state.layout.zIndex).toBeUndefined();
+});
+
+test("a presentation says which screen it fills, for as long as it is up", () => {
+  const host = recordingEnvironment();
+  const show = new Surface({ layer: "presentation" });
+  expect(fullScreens.get()).toEqual([]);
+  show.open(host.environment);
+  expect(fullScreens.get()).toEqual([primaryScreen()]);
+  show.close();
+  expect(fullScreens.get()).toEqual([]);
+  host.environment.dispose();
 });

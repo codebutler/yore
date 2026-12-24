@@ -156,12 +156,14 @@ export interface NativeWindowRenderer {
     panel?: PanelPopup,
   ): UiMount;
   /** Mounts a root that is not an app window over `over`'s window, drawn
-   *  in its surface (a modal's backdrop, the dock's drag guides). */
+   *  in its surface (a modal's backdrop, the dock's drag guides). `fills`: its
+   *  room is that window, however large it gets, and not the desktop. */
   mountOverlay(
     widget: WidgetNode,
     environment: UiEnvironment,
     options: WidgetMountOptions | undefined,
     over: Window | null,
+    fills?: boolean,
   ): UiMount;
   /** Where popup root `root` lies, laid out, in its base window's
    *  coordinates; null when it has no size (yet). */
@@ -307,10 +309,11 @@ interface WindowView {
   /** Where the pointer was last, in it. */
   pointerAt: { readonly x: number; readonly y: number };
   readonly target: SkiaTarget;
-  readonly layoutEnvironment: {
-    metrics: ReturnType<typeof metrics>;
-    typography: typeof WINDOW_TYPOGRAPHY;
-  };
+  readonly layoutEnvironment: LayoutEnvironment;
+  /** A target like `target`, for a root with room of its own. */
+  targetIn(this: void, room: LayoutEnvironment): SkiaTarget;
+  /** The rooms of the roots that fill the window. */
+  readonly filled: Set<LayoutEnvironment>;
   status: NativeSkiaStatus;
   readonly frame: FrameState;
   /** Roots drawn over the window (a modal's backdrop), in stack order. */
@@ -359,6 +362,12 @@ interface WindowView {
   readonly drop: NativeFileDrop;
 }
 
+/** The room a root is laid out in. */
+interface LayoutEnvironment {
+  metrics: ReturnType<typeof metrics>;
+  typography: typeof WINDOW_TYPOGRAPHY;
+}
+
 /** A floating root a popup OS window shows. */
 interface PopupView {
   /** The window whose coordinates it lies in. */
@@ -396,7 +405,7 @@ function placed(
   return { left: at.left, top: at.top, width: frame.width, height: frame.height };
 }
 
-function metrics(desktop: NativeDesktopGeometry) {
+function metrics(desktop: { readonly width: number; readonly height: number }) {
   return {
     viewportWidth: desktop.width,
     viewportHeight: desktop.height,
@@ -662,7 +671,7 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
     },
     win: Window,
     os: NativeSkiaWindow,
-    layoutEnvironment: WindowView["layoutEnvironment"],
+    layoutEnvironment: LayoutEnvironment,
     pointerLockHost?: NativePointerLock,
   ): SkiaTarget {
     return {
@@ -723,7 +732,7 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
     seeThrough = false,
   ): UiMount {
     const status = os.poll();
-    const layoutEnvironment = {
+    const layoutEnvironment: LayoutEnvironment = {
       metrics: metrics(options.desktop()),
       typography: WINDOW_TYPOGRAPHY,
     };
@@ -738,14 +747,8 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
       },
       position: () => current().pointerAt,
     });
-    const created: WindowView = {
-      win,
-      frameId,
-      os,
-      placement,
-      pointerLock,
-      pointerAt: { x: 0, y: 0 },
-      target: makeTarget(
+    const targetIn = (room: LayoutEnvironment) =>
+      makeTarget(
         {
           frame: () => current().frame,
           scale: () => current().status.geometry.geometry.scale,
@@ -760,10 +763,20 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
         },
         win,
         os,
-        layoutEnvironment,
+        room,
         pointerLock,
-      ),
+      );
+    const created: WindowView = {
+      win,
+      frameId,
+      os,
+      placement,
+      pointerLock,
+      pointerAt: { x: 0, y: 0 },
+      target: targetIn(layoutEnvironment),
+      targetIn,
       layoutEnvironment,
+      filled: new Set(),
       status,
       frame: frameState(seeThrough),
       overlays: [],
@@ -1132,10 +1145,21 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
     environment: UiEnvironment,
     mountOptions: WidgetMountOptions | undefined,
     over: Window | null,
+    fills = false,
   ) {
     const view = over ? views.get(over) : [...views.values()].at(-1);
     if (!view) throw new Error("A root opened with no window to show it on");
-    const mounted = widget._mountAsRoot(renderer, view.target, environment, mountOptions);
+    let { target } = view;
+    if (fills) {
+      const room = {
+        metrics: metrics(view.status.geometry.geometry),
+        typography: WINDOW_TYPOGRAPHY,
+      };
+      target = view.targetIn(room);
+      view.filled.add(room);
+      widget.own(() => view.filled.delete(room));
+    }
+    const mounted = widget._mountAsRoot(renderer, target, environment, mountOptions);
     const tree = renderer.tree(widget.id);
     view.overlays.push(tree);
     overlayViews.set(widget.id, view);
@@ -1298,6 +1322,7 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
     if (!view) return;
     view.refused = false;
     view.status = status;
+    for (const room of view.filled) room.metrics = metrics(status.geometry.geometry);
     view.dirty = true;
     view.sized = true;
   }

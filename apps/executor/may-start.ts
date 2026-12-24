@@ -29,6 +29,7 @@ import {
   emulatedAnswer,
   keptFolder,
   isPrivate,
+  linksUp,
   ownFolder,
   TakenFolder,
   programView,
@@ -181,13 +182,15 @@ export function createMacGate(
    *  about by themselves. */
   async function codeOf(from: DriveFiles, path: string, main: MacFile, own: boolean) {
     const code: (CodeFile & MacFile)[] = [{ ...main, path: "" }];
-    const walk = async (dir: string, prefix: string): Promise<void> => {
-      for (const { name, type } of await from.list(dir).catch(() => [])) {
+    const walk = async (dir: string, prefix: string, links: readonly string[]): Promise<void> => {
+      for (const { name, type, linkTarget } of await from.list(dir).catch(() => [])) {
         // Every file counts by itself, whatever it is called and whatever else
         // it is a part of, the program included.
         if (typeof name !== "string" || `${dir}/${name}` === path) continue;
         if (type === "folder") {
-          if (own) await walk(`${dir}/${name}`, `${prefix}${name}/`);
+          const on = typeof linkTarget === "string" ? [...links, dir] : links;
+          if (own && (on === links || !(await linksUp(from, `${dir}/${name}`, on))))
+            await walk(`${dir}/${name}`, `${prefix}${name}/`, on);
           continue;
         }
         const file = await readMacFile(from, `${dir}/${name}`).catch(() => null);
@@ -195,7 +198,7 @@ export function createMacGate(
           code.push({ ...file, path: prefix + name });
       }
     };
-    await walk(folderOf(path), "");
+    await walk(folderOf(path), "", []);
     return code;
   }
 

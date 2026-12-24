@@ -17,7 +17,7 @@ import {
   within,
   type DriveFiles,
 } from "./emulated/internal/folder.ts";
-import { appDataFolder, folder, type FolderName } from "./files.ts";
+import { appDataFolder, folder, isEjectable, listMounts, type FolderName } from "./files.ts";
 import { realPathOf, yoreFolders } from "./files/internal/files-binding.ts";
 import {
   emulatedKey,
@@ -28,7 +28,7 @@ import {
 } from "./scripting/internal/permissions.ts";
 
 export type { EmulatedAccess } from "./scripting/internal/permissions.ts";
-export { takeFolder, TakenFolder } from "./emulated/internal/folder.ts";
+export { linksUp, takeFolder, TakenFolder } from "./emulated/internal/folder.ts";
 export type { DriveFiles, DriveRecord, TakenFile } from "./emulated/internal/folder.ts";
 
 /** A piece of a file: its bytes, or what else tells it from another. */
@@ -93,6 +93,7 @@ const SHARED: readonly FolderName[] = [
   "home",
   "documents",
   "desktop",
+  "downloads",
   "music",
   "movies",
   "pictures",
@@ -113,6 +114,17 @@ function sharedFolders(): string[] {
   });
 }
 
+/** Whether `dir` is the top of a disc, or of another volume that comes and goes.
+ *  Null: it is not the top of one. */
+function volumeAt(dir: string): "disc" | "disk" | null {
+  try {
+    const volume = isEjectable(dir) && listMounts().find((it) => it.path === dir);
+    return volume ? (volume.writable === "no" ? "disc" : "disk") : null;
+  } catch {
+    return null; // not every platform has volumes
+  }
+}
+
 const parentOf = (path: string) => path.slice(0, path.lastIndexOf("/"));
 
 /**
@@ -120,12 +132,16 @@ const parentOf = (path: string) => path.slice(0, path.lastIndexOf("/"));
  * folder holds other things too: Home, Desktop, Downloads and the like, any
  * folder around one of them, a neighbor's share, or an app's data. Of those
  * only the folders inside `programs`, where the app keeps programs, count.
+ *
+ * A disc is one thing, that nobody adds to: a program at its top has all of it.
+ * A disk that can be written holds whatever its user put there.
  */
 export function ownFolder(path: string, programs: string): string | null {
   const dir = parentOf(path);
+  const volume = volumeAt(dir);
+  if (volume) return volume === "disc" ? dir : null;
   if (parentOf(dir) === "") return null;
-  const shared = [...sharedFolders(), `${folder("home")}/Downloads`];
-  if (shared.some((it) => within(folded(it), folded(dir)))) return null;
+  if (sharedFolders().some((it) => within(folded(it), folded(dir)))) return null;
   if (/^\/Neighbors\/[^/]+(?:\/[^/]+)?$/.test(dir)) return null;
   if (dir.startsWith(`${programs}/`)) return dir;
   return isPrivate(dir) ? null : dir;
@@ -244,6 +260,7 @@ export function programView<F extends DriveFiles>(files: F, dir: string): F {
   };
   return {
     ...files,
+    realPath,
     stat: async (path: string) => (above(path) || (await inside(path)) ? files.stat(path) : null),
     list: async (path: string, options?: { hidden?: boolean }) => {
       if (!above(path) && !(await inside(path))) throw notThere(path);

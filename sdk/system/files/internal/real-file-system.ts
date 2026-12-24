@@ -2206,6 +2206,8 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
         return `${home}/Documents`;
       case "desktop":
         return `${home}/Desktop`;
+      case "downloads":
+        return `${home}/Downloads`;
       case "music":
         return `${home}/Music`;
       case "movies":

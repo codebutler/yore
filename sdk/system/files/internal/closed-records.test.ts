@@ -1,6 +1,6 @@
 import { rejection } from "../../../std/testing/promise.ts";
 import { required } from "../../../std/testing/required.ts";
-import { afterAll, afterEach, beforeEach, expect, test } from "bun:test";
+import { afterEach, beforeEach, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -14,7 +14,7 @@ import {
   forDesktop,
   forProgram,
   keepCaller,
-  strangersAtWork,
+  noteStranger,
 } from "../../program/internal/calling.ts";
 import { makeProgram, type Program } from "../../program/internal/program.ts";
 import * as files from "../../files.ts";
@@ -25,6 +25,7 @@ import { FileList } from "../../../gui/internal/widgets/file-list.ts";
 import { Image } from "../../../gui/internal/widgets/image.ts";
 import * as mail from "../../mail/internal/store.ts";
 import { deleteShare } from "../../sync/internal/store.ts";
+import { bindHost, defineService, implement, method, t } from "../../../wren/bindings/index.ts";
 import { createNativeSqliteUserFs } from "./backends/native-sqlite-user-fs.ts";
 import { closeRecords } from "./closed-records.ts";
 import {
@@ -35,9 +36,6 @@ import {
 } from "./files-binding.ts";
 import { createVfsInstance, type VfsInstance } from "./vfs-instance.ts";
 
-// As in a browser: files of Yore's own, and a program known until it waits.
-afterAll(bindCallingContext(callContextUntilWait()));
-
 const FOLDER = "/Home/Library/sync/abc";
 const RECORD = `${FOLDER}/share.json`;
 const KEY = '{"secret":"the key"}';
@@ -45,7 +43,10 @@ const KEY = '{"secret":"the key"}';
 let directory = "";
 let vfs: VfsInstance;
 let release = () => {};
+let forget = () => {};
 beforeEach(async () => {
+  // As in a browser: files of Yore's own, and a program known until it waits.
+  forget = bindCallingContext(callContextUntilWait());
   directory = await mkdtemp(join(tmpdir(), "yore-closed-records-"));
   vfs = createVfsInstance({ userFs: createNativeSqliteUserFs({ rootDirectory: directory }) });
   await vfs.init();
@@ -58,6 +59,7 @@ beforeEach(async () => {
 });
 afterEach(async () => {
   release();
+  forget();
   await vfs.dispose();
   await rm(directory, { recursive: true, force: true });
 });
@@ -214,21 +216,39 @@ test("a record whose folder is gone is not found by its id", async () => {
   expect(await refusal(() => files.readById("nobody"))).not.toContain(closed);
 });
 
-test("while a stranger's program runs, a record is closed to work of nobody's", async () => {
-  const strangers = strangersAtWork();
-  strangers(true);
-  try {
-    expect((await rejection(files.readText(RECORD))).message).toContain(closed);
-    expect((await rejection(files.remove("/Home/Library"))).message).toContain(closed);
-    expect(await files.readText("/Home/Documents/letter.txt")).toBe("a letter");
-    // Who keeps the records says so, however long it has waited.
-    const own = byDesktop(files.readText);
-    await Promise.resolve();
-    expect(await own(RECORD)).toBe(KEY);
-  } finally {
-    strangers(false);
-  }
+test("once a stranger's program has run, a record is closed to work of nobody's", async () => {
   expect(await files.readText(RECORD)).toBe(KEY);
+  noteStranger();
+  expect((await rejection(files.readText(RECORD))).message).toContain(closed);
+  expect((await rejection(files.remove("/Home/Library"))).message).toContain(closed);
+  expect(await files.readText("/Home/Documents/letter.txt")).toBe("a letter");
+  // Who keeps the records says so, however long it has waited.
+  const own = byDesktop(files.readText);
+  await Promise.resolve();
+  expect(await own(RECORD)).toBe(KEY);
+});
+
+test("a call that waits is refused after its program has ended too", async () => {
+  const Reader = defineService("LateReader", {
+    description: "Reads after a wait.",
+    methods: { read: method({}, t.void, "Reads.") },
+  });
+  const read = async (program: Program): Promise<unknown> => {
+    const waits = Promise.withResolvers<undefined>();
+    let done: Promise<unknown> = Promise.resolve();
+    const service = implement(Reader, {
+      read: () => {
+        done = waits.promise.then(() => files.readText(RECORD)).catch(String);
+      },
+    });
+    const bindings = bindHost([service], { program });
+    await required(bindings.methods[`${Reader.wire}.read`])("{}");
+    bindings.dispose();
+    waits.resolve(undefined);
+    return done;
+  };
+  expect(await read(script({ shipped: true }))).toBe(KEY);
+  expect(await read(script())).toContain(closed);
 });
 
 test("a picture and a list are read for the program that made them, whoever shows them", async () => {
@@ -243,18 +263,23 @@ test("a picture and a list are read for the program that made them, whoever show
       },
     },
   });
-  const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
+  const until = async (there: () => boolean) => {
+    for (let n = 0; n < 500 && !there(); n++) await Bun.sleep(5);
+  };
+  const own = new FileList(FOLDER);
   try {
     const made = forProgram(script(), () => ({
       record: new Image().file(RECORD),
-      picture: new Image().file("/Home/Documents/dot.png"),
       list: new FileList(FOLDER),
+      picture: new Image().file("/Home/Documents/dot.png"),
     }));
-    // Shown later, when nobody knows whose they are.
-    await settle();
-    for (const [name, widget] of Object.entries(made))
+    // Shown later, when nobody knows whose they are; the picture and the
+    // desktop's own list after the others.
+    await Promise.resolve();
+    for (const [name, widget] of Object.entries({ ...made, own }))
       widgetKernel(widget).mount(host.renderer, name, host.environment);
-    await settle();
+    await until(() => made.picture.getSource() !== null && own.getFiles().length > 0);
+    expect(own.getFiles()).toEqual(["share.json"]);
     expect(made.record.getSource()).toBeNull();
     expect(made.picture.getSource()).not.toBeNull();
     expect(made.list.getFiles()).toEqual([]);

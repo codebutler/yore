@@ -12,9 +12,9 @@
 // along itself (`keepCaller`).
 //
 // Where nothing is bound, or a browser's work has waited, nobody knows who
-// asks, and that is not the desktop. What must stay closed is closed then while
-// a program from elsewhere runs (`strangersRun`); a service that opens it says
-// that it is the desktop at work (`byDesktop`).
+// asks, and that is not the desktop. What must stay closed is closed then, once
+// a program from elsewhere has run (`strangersRan`); a service that opens it
+// says that it is the desktop at work (`byDesktop`).
 import { provideWorkOrigin } from "../../../platform/work-origin.ts";
 import type { Program } from "./program.ts";
 
@@ -49,6 +49,7 @@ let context: CallingContext | null = null;
 export function bindCallingContext(next: CallingContext): () => void {
   if (context) throw new Error("The calling context is already bound");
   context = next;
+  strangers = false;
   const release = provideWorkOrigin(keepCaller);
   return () => {
     if (context !== next) return;
@@ -95,29 +96,25 @@ export function keepCaller(): <T>(call: () => T) => T {
   return (call) => (context && who !== undefined ? context.run(who, call) : call());
 }
 
-// Whether programs that did not come with Yore run: here, and in the threads
-// this one works for (an app's worker says so of its own).
-let strangers = 0;
-const hearers = new Set<(run: boolean) => void>();
+// Whether a program that did not come with Yore has run: here, or in a thread
+// this one works for (an app's worker says so of its own). It stays so when the
+// program has ended: what it started may go on, and nobody knows then whose
+// work that is.
+let strangers = false;
+const hearers = new Set<() => void>();
 
-export const strangersRun = (): boolean => strangers > 0;
+export const strangersRan = (): boolean => strangers;
 
-/** Tells `hear` as the first one starts and the last one ends. */
-export function onStrangers(hear: (run: boolean) => void): () => void {
+export function noteStranger(): void {
+  if (strangers) return;
+  strangers = true;
+  for (const hear of hearers) hear();
+}
+
+/** Tells `hear` as the first one runs. */
+export function onStranger(hear: () => void): () => void {
   hearers.add(hear);
   return () => {
     hearers.delete(hear);
-  };
-}
-
-/** One place where programs run says here whether there is one from elsewhere. */
-export function strangersAtWork(): (run: boolean) => void {
-  let here = false;
-  return (run) => {
-    if (run === here) return;
-    here = run;
-    const before = strangersRun();
-    strangers += run ? 1 : -1;
-    if (strangersRun() !== before) for (const hear of hearers) hear(run);
   };
 }

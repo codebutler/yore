@@ -94,7 +94,7 @@ import {
 import {
   bindCallingContext,
   callContextUntilWait,
-  onStrangers,
+  onStranger,
 } from "../../../program/internal/calling.ts";
 import type { JsonValue } from "../../../../std/json-value.ts";
 import { bindAppRuntime } from "../../../apps.ts";
@@ -1133,10 +1133,10 @@ function bindSeams(environment: InitEnvironment, context: AppFactoryContext): vo
   setShortcutPlatform(environment.shortcutPlatform, environment.browserTab);
   const vfs = context.vfs as unknown as Record<string, unknown>;
   // A program that runs here is known here alone: main sees the app, and is
-  // told that there is one from elsewhere.
+  // told of the first one from elsewhere.
   bindCallingContext(callContextUntilWait());
-  onStrangers((run) => {
-    post({ kind: "strangers", run });
+  onStranger(() => {
+    post({ kind: "stranger" });
   });
   bindFileSystem(
     new Proxy({} as FileSystemHost, {

@@ -30,7 +30,7 @@ On a computer of your own, the hidden files at the top of your home folder (thos
 
 Yore's own settings, your key and your answers here are open to no program at all, and there is no question about them.
 
-The records that hold the keys of your synced folders are closed in the same way, in a browser too, to every program that did not come with Yore. Sync asks you before it gives a program such a key. In a browser no other app opens these records either while such a program runs.
+The records that hold the keys of your synced folders are closed in the same way, in a browser too, to every program that did not come with Yore. Sync asks you before it gives a program such a key. In a browser no other app opens these records either once such a program has run, until Yore is reloaded.
 
 ## Profile Transfer
 

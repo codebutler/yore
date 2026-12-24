@@ -99,7 +99,7 @@ import {
 } from "./frame-patch-mailbox.ts";
 import { OrderedWorkerMessages } from "./ordered-worker-messages.ts";
 import { namedFolderTable } from "./worker-folders.ts";
-import { strangersAtWork } from "../../../program/internal/calling.ts";
+import { noteStranger } from "../../../program/internal/calling.ts";
 import { mainTellHandler } from "../../../scripting/internal/tell-transport.ts";
 import {
   createWorkerServiceHandlers,
@@ -992,9 +992,7 @@ export function spawnAppWorker(
     unsubPageHide = null;
     unsubVisibility = null;
   }
-  const strangers = strangersAtWork();
   const disposeHostBridges = (): void => {
-    strangers(false);
     unsubBus();
     unsubStorage?.();
     unsubStorage = null;
@@ -1606,8 +1604,8 @@ export function spawnAppWorker(
           }
         }
         return;
-      case "strangers":
-        strangers(message.run);
+      case "stranger":
+        noteStranger();
         return;
       case "sync-vfs-bool": {
         let value = false;

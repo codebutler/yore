@@ -7,15 +7,15 @@
 // as before. (Where the files are the computer's own, kept-files.ts judges.)
 //
 // A browser forgets which program works once its work has waited. Work of
-// nobody's is refused too then, while a program from elsewhere runs: it may be
-// that program's, by way of a service. Those that keep the records say that
+// nobody's is refused too then, once a program from elsewhere has run: it may
+// be that program's, by way of a service. Those that keep the records say that
 // they are at work (`byDesktop`).
 //
 // Nothing on the way to a file here is a link the file system follows, so a
 // path says by itself where it leads. An alias is a file that names another,
 // and who follows it may be the desktop: none is made that leads to a record.
 import { YoreError } from "../../../std/errors.ts";
-import { caller, strangersRun } from "../../program/internal/calling.ts";
+import { caller, strangersRan } from "../../program/internal/calling.ts";
 import { cameWithYore } from "../../program/internal/program.ts";
 import type { FileSystemHost } from "./files-binding.ts";
 import type { AppVfs } from "./vfs-instance.ts";
@@ -177,7 +177,7 @@ const dirname = (path: string) => path.slice(0, path.lastIndexOf("/")) || "/";
  *  Yore. */
 function forStranger(): boolean {
   const who = caller();
-  return who === undefined ? strangersRun() : who !== null && !cameWithYore(who);
+  return who === undefined ? strangersRan() : who !== null && !cameWithYore(who);
 }
 
 const recordsOf = (files: Pick<AppVfs, "appDataFolder">): string[] =>

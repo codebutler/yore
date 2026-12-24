@@ -1,6 +1,6 @@
 // Sync's own way to files. The records of the synced folders are closed to
-// programs that did not come with Yore, and in a browser, while such a program
-// runs, to all work that does not say whose it is (files/internal/
+// programs that did not come with Yore, and in a browser, once such a program
+// has run, to all work that does not say whose it is (files/internal/
 // closed-records.ts). This is the service's.
 import * as files from "../../files.ts";
 import { byDesktop } from "../../program/internal/calling.ts";

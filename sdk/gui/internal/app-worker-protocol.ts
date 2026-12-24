@@ -367,8 +367,8 @@ export type WorkerMessage =
       readonly topic: string;
       readonly active: boolean;
     }
-  /** Whether a program that did not come with Yore runs in the worker. */
-  | { readonly seq: number; readonly kind: "strangers"; readonly run: boolean }
+  /** A program that did not come with Yore runs in the worker. */
+  | { readonly seq: number; readonly kind: "stranger" }
   /** Synchronous VFS boolean query (`isWritablePath` / `isSharedPath` / `isEjectable`) answered via SAB. */
   | {
       readonly seq: number;

@@ -66,11 +66,11 @@ export async function runSearch({ folders, program, ended }: SearchOptions): Pro
     over = done;
   });
   let calls = 0;
-  let idle: ReturnType<typeof setTimeout> | null = null;
+  let idle: ReturnType<typeof setTimeout> | undefined;
   let open: { db: WordsDb; reader: Reader; indexer: Indexer } | null = null;
   const rest = () => {
-    if (idle) clearTimeout(idle);
-    idle = calls || open?.indexer.isWorking() ? null : setTimeout(over, IDLE_MS);
+    clearTimeout(idle);
+    idle = calls || open?.indexer.isWorking() ? undefined : setTimeout(over, IDLE_MS);
   };
   const counted = async <T>(work: () => Promise<T>): Promise<T> => {
     calls++;
@@ -106,14 +106,22 @@ export async function runSearch({ folders, program, ended }: SearchOptions): Pro
   const begin = () => {
     if (open) return;
     const db = openWordsDb(words);
-    const reader = createReader(program);
+    const reader = createReader(program, home);
     open = {
       db,
       reader,
       indexer: createIndexer({
         db,
         reader,
-        walk: () => walkFiles(home, [join(home, "Library"), join(home, "Trash")]),
+        walk: () =>
+          walkFiles(home, [
+            join(home, "Library"),
+            join(home, "Trash"),
+            // What programs keep, also where these are no hidden folders.
+            folders.config,
+            folders.data,
+            folders.cache,
+          ]),
         waits: () =>
           onBattery
             ? "battery"
@@ -179,7 +187,7 @@ export async function runSearch({ folders, program, ended }: SearchOptions): Pro
     ended.addEventListener("abort", over);
     await isOver;
   } finally {
-    if (idle) clearTimeout(idle);
+    clearTimeout(idle);
     served?.stop();
     finish();
     stopBattery();
@@ -202,7 +210,7 @@ const shown = (reader: Reader, path: string, until: number): Promise<string | nu
 /** `yore-search`, and `yore-search read`, its reader. */
 export async function main(folders: XdgFolders, program: string): Promise<void> {
   if (process.argv.includes("read")) {
-    await runReader();
+    await runReader(folders.home);
     return;
   }
   const ended = new AbortController();

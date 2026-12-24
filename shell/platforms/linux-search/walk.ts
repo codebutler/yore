@@ -3,7 +3,7 @@
 // what is deleted, where keys and passwords are kept, or another disk or
 // computer that is shown in it.
 import { lstatSync } from "node:fs";
-import { lstat, readdir } from "node:fs/promises";
+import { lstat, readdir, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { keepsSecrets } from "../../../sdk/system/files/internal/kept-paths.ts";
 import { fileKind } from "./words-of.ts";
@@ -34,7 +34,8 @@ export async function* walkFiles(
   home: string,
   without: readonly string[],
 ): AsyncGenerator<SeenFile> {
-  const { dev } = await lstat(home);
+  // (The folder itself may be a link: `/home` is one on some systems.)
+  const { dev } = await stat(home);
   const folders = [home];
   for (let folder = folders.pop(); folder !== undefined; folder = folders.pop()) {
     const entries = await readdir(folder, { withFileTypes: true }).catch(() => []);

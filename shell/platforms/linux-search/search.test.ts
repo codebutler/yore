@@ -1,11 +1,12 @@
 import { afterEach, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { crc32, deflateRawSync } from "node:zlib";
 import { wordsAround } from "./around.ts";
 import { isBusy } from "./daemon.ts";
 import { createIndexer } from "./indexer.ts";
+import { bytesOf } from "./reader.ts";
 import { walkFiles, type SeenFile } from "./walk.ts";
 import { openWordsDb, wordsIn } from "./words-db.ts";
 import { fileKind, plainText, unmarked, wordsOf } from "./words-of.ts";
@@ -144,6 +145,30 @@ test("only what the user keeps is walked through", async () => {
   for await (const { path } of walkFiles(home, [join(home, "Library")]))
     seen.push(path.slice(home.length + 1));
   expect(seen.sort()).toEqual(["Documents/b.md", "a.txt", "work/i.txt"]);
+});
+
+test("a file is not read when a folder above it leads somewhere else by now", () => {
+  const top = temporary();
+  const real = join(top, "real");
+  for (const folder of ["Documents", ".ssh"]) {
+    mkdirSync(join(real, folder), { recursive: true });
+    writeFileSync(join(real, folder, "a.txt"), folder);
+  }
+  // (The home folder itself may be reached over a link.)
+  const home = join(top, "home");
+  symlinkSync(real, home);
+  const read = (path: string) => {
+    const held = bytesOf(join(home, path), home);
+    return held && new TextDecoder().decode(held);
+  };
+  expect(read("Documents/a.txt")).toBe("Documents");
+  expect(read(".ssh/a.txt")).toBeNull();
+  renameSync(join(real, "Documents"), join(real, "Old"));
+  symlinkSync(join(real, ".ssh"), join(real, "Documents"));
+  expect(read("Documents/a.txt")).toBeNull();
+  symlinkSync(join(real, "Old/a.txt"), join(real, "b.txt"));
+  expect(read("b.txt")).toBeNull();
+  expect(bytesOf(join(top, "real/Old/a.txt"), join(real, ".ssh"))).toBeNull();
 });
 
 test("what is new is read, what is gone forgotten, and nothing while it should wait", async () => {

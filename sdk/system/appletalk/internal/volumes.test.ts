@@ -269,6 +269,14 @@ describe("drop box", () => {
 
   test("Finder info of the Mac's own file is kept; Invisible stays a Finder flag", async () => {
     const { vfs, create, call, list } = setup();
+    vfs.records.set("/Home/Shared/.env", {
+      id: "dot",
+      name: ".env",
+      type: "file",
+      size: 1,
+      modifiedAt: 0,
+      blob: new Blob(["x"]),
+    });
     expect((await create("Desktop")).status).toBe(0);
     const info = new Uint8Array(32);
     info.set([...new TextEncoder().encode("FNDRERIK")], 0);
@@ -306,16 +314,7 @@ describe("drop box", () => {
     expect(
       requiredFixtureValue(desktop.info[8], "Expected fixture value in volumes.test.ts") & 0x40,
     ).toBe(0x40);
-    // So is a file of the user's with a dot at its start.
-    vfs.records.set("/Home/Shared/.env", {
-      ...requiredFixtureValue(
-        vfs.records.get("/Home/Shared/Read Me.txt"),
-        "Expected fixture value in volumes.test.ts",
-      ),
-      id: "dot",
-      name: ".env",
-      path: "/Home/Shared/.env",
-    });
+    // So is a file of the user's with a dot at its start, and no other.
     const isInvisible = async (name: string) =>
       ((await list()).find((e) => e.name === name)?.info[8] ?? 0) & 0x40;
     expect(await isInvisible(".env")).toBe(0x40);

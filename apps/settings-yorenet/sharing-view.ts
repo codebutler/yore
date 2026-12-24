@@ -826,12 +826,11 @@ export function buildSharingTabs(): SharingTabsHandle {
     .grow()
     .minH(0)
     .gap(8)
-    .padX(14)
     .padY(12)
     .motion(["opacity"], 120)
     .bindOpacity(computed(() => (shellOn.get() ? 1 : 0.45)))
     .bindPointerEnabled(shellOn)
-    .child(hint(shellDanger))
+    .child(hint(shellDanger).padX(14))
     .child(peerLists(shellPeers, forgetShellPeer, {}));
 
   const remoteShellWidget = new Box()

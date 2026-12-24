@@ -10,6 +10,7 @@ import {
   Box,
   Button,
   Checkbox,
+  FormRow,
   Badge,
   Icon,
   Input,
@@ -33,6 +34,9 @@ import { loadIdentity, formatBytes } from "./store.ts";
 import { setComputerName as saveComputerName } from "../../sdk/system/sharing.ts";
 import { confirmMacWritesStop } from "../../sdk/system/appletalk.ts";
 import { confirmSmbWritesStop } from "../../sdk/system/smb.ts";
+
+/** The TURN relay's rows: the fields start at one line. */
+const TURN_ROW = { labelWidth: 72 };
 
 export interface StatusViewHandle {
   widget: Box;
@@ -136,12 +140,19 @@ export function buildStatusView(): StatusViewHandle {
     .onEnter(() => void saveHostname());
 
   const turnUrl = new Input()
-    .wFull()
+    .grow()
+    .minW(0)
+    .ariaLabel("Address")
     .placeholder("turns:relay.example.com:443?transport=tcp")
     .spellcheck(false)
     .autocomplete("off");
-  const turnUser = new Input().wFull().placeholder("Username").autocomplete("off");
-  const turnPassword = new Input().wFull().password().placeholder("Password").autocomplete("off");
+  const turnUser = new Input().grow().minW(0).ariaLabel("Username").autocomplete("off");
+  const turnPassword = new Input()
+    .grow()
+    .minW(0)
+    .password()
+    .ariaLabel("Password")
+    .autocomplete("off");
   const turnConfigured = signal(false);
 
   function saveTurn(): void {
@@ -295,15 +306,18 @@ export function buildStatusView(): StatusViewHandle {
 
   const turnPanel = new Frame("TURN relay")
     .gap(6)
-    .child(turnUrl)
-    .child(turnUser)
-    .child(turnPassword)
+    .child(new FormRow("Address", turnUrl, TURN_ROW))
+    .child(new FormRow("Username", turnUser, TURN_ROW))
+    .child(new FormRow("Password", turnPassword, TURN_ROW))
     .child(
-      new Box()
-        .flexRow()
-        .gap(6)
-        .child(new Button().text("Save").tint().onClick(saveTurn))
-        .child(new Button().text("Remove").bindEnabled(turnConfigured).onClick(removeTurn)),
+      new FormRow(
+        "",
+        [
+          new Button().text("Save").tint().onClick(saveTurn),
+          new Button().text("Remove").bindEnabled(turnConfigured).onClick(removeTurn),
+        ],
+        TURN_ROW,
+      ),
     );
 
   // ── computer name (folded in from the retired Sharing app) ──

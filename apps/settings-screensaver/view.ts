@@ -160,6 +160,7 @@ function screensaverView(
     .p(4)
     .child(
       new ListView<string>()
+        .ariaLabel("Screen savers")
         .noBorder()
         .bindValue(selected)
         .onChange((id) => {
@@ -181,7 +182,6 @@ function screensaverView(
   const poolSection = new Box()
     .flexCol()
     .gap(6)
-    .child(new Text().uppercase().letterSpacing(0.06).size(14).opacity(0.6).text("Screen savers"))
     .child(pool)
     .child(
       new Text()

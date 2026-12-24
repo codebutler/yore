@@ -5,7 +5,12 @@ import { parseRichHtml } from "../../sdk/platform/renderer/rich-text-html.ts";
 import { wordProcessorPolicy } from "../../sdk/platform/renderer/rich-text-policy.ts";
 import type { RichTextTreeNode } from "../../sdk/platform/renderer/rich-text-contract.ts";
 import { saveQueue } from "../../sdk/system/documents/saves.ts";
-import { checkpointPageDocument, loadPageDocument } from "./document-storage.ts";
+import {
+  checkpointPageDocument,
+  checkpointPagePeerSnapshot,
+  loadPageDocument,
+} from "./document-storage.ts";
+import { admittedPagePeerTree } from "./peer-snapshot.ts";
 
 const policy = wordProcessorPolicy(() => false);
 
@@ -123,4 +128,57 @@ test("typed text is written as whole text, however many letters it has", async (
   const saved = decodeRichTextDocument(await checkpointPageDocument(surface, policy), policy);
   expect(saved.html).toBe(`<p>${letters}<b>bold</b></p>`);
   expect(saved.root.childNodes[0]?.childNodes).toHaveLength(2);
+});
+
+/** Text with each letter in a span inside the one before, as an earlier editor
+ * typed it in bold. */
+function nested(letters: number, style: (at: number) => string): string {
+  let html = "";
+  for (let at = letters - 1; at >= 0; at--) html = `<span style="${style(at)}">x${html}</span>`;
+  return `<p>${html}</p>`;
+}
+
+test("text typed in bold, however long, is written and sent as one bold text", async () => {
+  const { html, root } = parseRichHtml(
+    nested(400, () => "font-weight:bold"),
+    policy,
+  );
+  const surface = editor();
+  await surface.loadTree(root);
+  const flat = `<p><span style="font-weight:bold">${"x".repeat(400)}</span></p>`;
+  const body = await checkpointPageDocument(surface, policy);
+  expect(decodeRichTextDocument(body, policy).html).toBe(flat);
+  // Opened and closed again, it is the same file.
+  expect(await loadPageDocument(body, surface, policy)).toBe(body);
+
+  const sent = await checkpointPagePeerSnapshot(
+    { checkpointDocument: () => fixturePromise(() => ({ html, tree: root })) },
+    policy,
+  );
+  expect(sent.html).toBe(flat);
+  if (sent.treeBody === undefined) throw new Error("The tree was not sent");
+  expect(admittedPagePeerTree({ ...sent, treeBody: sent.treeBody }, flat, policy)).not.toBeNull();
+});
+
+test("a document that is still too deep fails to be written, and is sent as HTML alone", async () => {
+  const { html, root } = parseRichHtml(
+    nested(400, (at) => `font-size:${String(10 + (at % 2))}px`),
+    policy,
+  );
+  const surface = editor();
+  await surface.loadTree(root);
+  const told: unknown[] = [];
+  const owner = saveQueue(() => Promise.reject(new Error("nothing is written")), {
+    saved: () => {},
+    failed: (error) => told.push(error),
+  });
+  // oxlint-disable-next-line typescript/await-thenable -- Bun's rejects matcher returns a Promise despite its void declaration.
+  await expect(owner.save(checkpointPageDocument(surface, policy))).rejects.toThrow("too large");
+  expect(told).toEqual([expect.objectContaining({ code: "EFBIG" })]);
+  expect(
+    await checkpointPagePeerSnapshot(
+      { checkpointDocument: () => fixturePromise(() => ({ html, tree: root })) },
+      policy,
+    ),
+  ).toEqual({ html });
 });

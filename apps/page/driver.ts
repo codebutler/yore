@@ -17,10 +17,14 @@ import { pageEditorHistory } from "./editor-history.ts";
 // toolkit widgets now (find.ts / float.ts) and carry their own fluent styles.
 
 import { documentSaves } from "../../sdk/system/documents/saves.ts";
-import { checkpointPageDocument, loadPageDocument } from "./document-storage.ts";
-import { encodeRichTextDocument, richTextDocumentPolicy } from "../../sdk/gui/rich-text-codec.ts";
+import {
+  checkpointPageDocument,
+  checkpointPagePeerSnapshot,
+  loadPageDocument,
+} from "./document-storage.ts";
+import { richTextDocumentPolicy } from "../../sdk/gui/rich-text-codec.ts";
 import { receivePagePeerSnapshot, receivePagePeerStructuralSnapshot } from "./peer-snapshot.ts";
-import type { PagePeerSnapshot } from "./share-binding.ts";
+import type { PageCheckpoint, PagePeerSnapshot } from "./share-binding.ts";
 import { YoreError } from "../../sdk/std/errors.ts";
 import { createHistory, type HistoryLabel } from "../../sdk/lib/history.ts";
 import { markDocumentEdited, type DocWin } from "../../sdk/system/documents.ts";
@@ -123,7 +127,7 @@ export interface PageEntry {
   collabStarted?: () => void;
   collabRead: () => string;
   collabCheckpoint: () => Promise<string>;
-  collabCheckpointDocument: () => Promise<PagePeerSnapshot>;
+  collabCheckpointDocument: () => Promise<PageCheckpoint>;
   collabWrite: (html: string) => Promise<void>;
   collabWriteTree?: (snapshot: PagePeerSnapshot) => Promise<void>;
   collabWriteStructuralTree?: (snapshot: PagePeerSnapshot) => Promise<void>;
@@ -764,13 +768,7 @@ export function createPageDriver(entry: PageEntry, initial?: PageFile): PageDriv
   };
   entry.collabRead = () => surface.getHtml();
   entry.collabCheckpoint = () => surface.checkpointHtml();
-  entry.collabCheckpointDocument = async () => {
-    const snapshot = await surface.checkpointDocument();
-    return {
-      html: snapshot.html,
-      treeBody: encodeRichTextDocument(snapshot.tree, documentPolicy),
-    };
-  };
+  entry.collabCheckpointDocument = () => checkpointPagePeerSnapshot(surface, documentPolicy);
   // A change from the other side that cannot be shown changes nothing here:
   // the text stays and is saved as before. The binding stops with it, so say so,
   // once for each time the document is shared.

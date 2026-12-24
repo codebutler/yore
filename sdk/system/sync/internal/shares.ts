@@ -2,8 +2,7 @@
 // public face, without secrets, is ../../sync.ts.
 
 import { bytesToHex, hexToBytes } from "../../../std/hex.ts";
-import { YoreError } from "../../../std/errors.ts";
-import { folderPolicyForPath } from "../../files/policy.ts";
+import { checkMayGive } from "../../files/internal/files-binding.ts";
 import {
   generateKeypair,
   loadOrCreate,
@@ -62,6 +61,8 @@ async function claimRoot(name: string, given: string | undefined): Promise<strin
   const roots = (await listShares()).map((share) => share.localRoot);
   const localRoot = syncRoot(given || (await newShareRoot(name, roots)));
   if (given) requireOwnRoot(localRoot, roots);
+  // Whoever asked has said it may: that is not taken on trust.
+  await checkMayGive(localRoot);
   await ensureLocalRoot(localRoot, name);
   return localRoot;
 }
@@ -194,16 +195,16 @@ export async function setSharePaused(shareId: string, paused: boolean): Promise<
 }
 
 /** Goes on with a share in `localRoot`, where its folder was moved. */
-export async function moveShare(shareId: string, localRoot: string): Promise<void> {
+export async function moveShare(shareId: string, folder: string): Promise<void> {
   await inTurn(async () => {
+    const localRoot = syncRoot(folder);
     const all = await listShares();
     if (!all.some((share) => share.id === shareId)) return;
     requireOwnRoot(
       localRoot,
       all.flatMap((share) => (share.id === shareId ? [] : [share.localRoot])),
     );
-    if (!folderPolicyForPath(localRoot).sync)
-      throw new YoreError(`Folder policy disables sync for ${localRoot}`, "EACCES");
+    await checkMayGive(localRoot);
     // What it noted last is stored as it ends.
     await engine.stopSession(shareId);
     const rec = await loadShare(shareId);

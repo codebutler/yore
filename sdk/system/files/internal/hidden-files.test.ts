@@ -6,7 +6,13 @@ import { createWorkContext } from "../../../platform/native/work-context.ts";
 import { bunRealFileOperations } from "../../../platform/native/real-files.ts";
 import { bindCallingContext, callingProgram, forProgram } from "../../program/internal/calling.ts";
 import { makeProgram, type Program } from "../../program/internal/program.ts";
-import { bindFileSystem, checkMayReach, userPicked, type FileSystemHost } from "./files-binding.ts";
+import {
+  bindFileSystem,
+  checkMayGive,
+  checkMayOpen,
+  userPicked,
+  type FileSystemHost,
+} from "./files-binding.ts";
 
 /** What the question's button gives, and each question asked. */
 let answer: unknown = false;
@@ -100,7 +106,9 @@ test("a program is asked before it reads, writes or makes a hidden file, in ever
     ["copy from there", () => files.copy(join(home, ".ssh"), join(documents, "ssh"))],
     ["remove", () => files.remove(bashrc)],
     ["a link to it", () => files.mkAlias(join(documents, "keys"), join(home, ".ssh"))],
-    ["give it to a service", () => checkMayReach(join(home, ".ssh"))],
+    ["give it to a service", () => checkMayGive(join(home, ".ssh"))],
+    ["give a service a link to it", () => checkMayGive(join(documents, "home", ".ssh"))],
+    ["name it to the desktop", () => checkMayOpen(bashrc)],
   ];
   for (const [way, go] of ways) {
     asked.length = 0;
@@ -210,4 +218,74 @@ test("the program stays with what it began, across waits and timers", async () =
   );
   await expect(later).rejects.toMatchObject(denied);
   expect(callingProgram()).toBeNull();
+});
+
+test("a service's records are the service's, and are never given away", async () => {
+  const sync = files.appDataFolder("sync");
+  const share = join(sync, "shares", "a.json");
+  await files.mkdir(join(sync, "shares"));
+  await files.writeText(share, "a secret");
+  await symlink(sync, join(home, "Documents", "sync"));
+  answer = true;
+  for (const program of [script(), script({ shipped: true })])
+    for (const go of [
+      () => files.readText(share),
+      () => files.writeText(share, "another folder"),
+      () => files.list(join(home, "Documents", "sync")),
+      () => files.mkAlias(join(home, "Documents", "s"), sync),
+    ])
+      await expect(forProgram(program, go)).rejects.toMatchObject({ code: "EACCES" });
+  expect(await files.readText(share)).toBe("a secret");
+  for (const folder of [
+    sync,
+    join(home, "Documents", "sync"),
+    join(home, ".local"),
+    join(home, ".local/share/yore/apps/Profiles"),
+    home,
+  ])
+    // Asked by nobody in particular: by the service that carries it out.
+    await expect(checkMayGive(folder)).rejects.toMatchObject({ code: "EACCES" });
+  await checkMayGive(join(home, "Documents"));
+  await checkMayGive(join(home, ".ssh"));
+  expect(asked).toEqual([]);
+});
+
+test("a folder goes nowhere while there is no file system to ask", async () => {
+  releaseFiles();
+  await expect(checkMayGive(join(home, "Documents"))).rejects.toThrow("not bound");
+  await expect(checkMayOpen(join(home, "Documents"))).rejects.toThrow("not bound");
+});
+
+test("the picture of the desktop is one the program may open", async () => {
+  const appearance = await import("../../appearance.ts");
+  const before = appearance.desktopPicture.get();
+  for (const set of [appearance.setDesktopPicture, appearance.setDarkDesktopPicture])
+    await expect(forProgram(script(), () => set(join(home, ".ssh", "id")))).rejects.toMatchObject(
+      denied,
+    );
+  expect(appearance.desktopPicture.get()).toEqual(before);
+  expect(asked).toHaveLength(2);
+});
+
+test("a synced folder that came to lead to Yore's own is not looked into", async () => {
+  const { lookAtRoot } = await import("../../sync/internal/disk.ts");
+  expect(await lookAtRoot(join(home, "Documents"))).toHaveProperty("id");
+  await mkdir(files.appDataFolder("sync"), { recursive: true });
+  await symlink(files.appDataFolder("sync"), join(home, "Recipes"));
+  expect(await lookAtRoot(join(home, "Recipes"))).toEqual({ stopped: "unreadable" });
+});
+
+test("a page's files are asked about for the program that opened it", async () => {
+  const { createPageAsker } = await import("../../../lib/webkit/asker.ts");
+  const asker = createPageAsker();
+  const read = () => files.readText(join(home, ".bashrc"));
+  asker.opened();
+  // The app's own page, as in Surf.
+  expect(await asker.answer(read)).toBe("one");
+  forProgram(script(), () => {
+    asker.opened();
+  });
+  await expect(asker.answer(read)).rejects.toMatchObject(denied);
+  asker.opened();
+  await expect(asker.answer(read)).rejects.toMatchObject(denied);
 });

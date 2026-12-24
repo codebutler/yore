@@ -28,7 +28,7 @@
 import type { Program } from "./program/internal/program.ts";
 import { checkProgramMay } from "./scripting/internal/permissions.ts";
 import { appDataFolder, folder } from "./files.ts";
-import { checkMayReach } from "./files/internal/files-binding.ts";
+import { checkMayGive } from "./files/internal/files-binding.ts";
 import { isReservedIn, sharedPathIn } from "./sharing/internal/reserved.ts";
 import {
   getIdentity,
@@ -145,8 +145,11 @@ export async function shareFolder(
 ): Promise<"added" | "reserved" | "duplicate"> {
   const remote = sharingWorkerTransport();
   if (remote) {
-    // The program is checked here: it does not cross to the main thread.
+    // Both are asked here: the program does not cross to the main thread.
     await checkProgramMay(options.program, "network");
+    const given = sharedPathIn(path, { folder, appDataFolder });
+    if (given === null) return "reserved";
+    await checkMayGive(folder("home") + given);
     return remote.shareFolder(path);
   }
   const shared = sharedPathIn(path, { folder, appDataFolder });
@@ -154,7 +157,7 @@ export async function shareFolder(
   const current = await getSharedPaths();
   if (current.includes(shared)) return "duplicate";
   await checkProgramMay(options.program, "network");
-  await checkMayReach(folder("home") + shared);
+  await checkMayGive(folder("home") + shared);
   await setSharedPaths([...current, shared]);
   await announce([folder("home"), folder("desktop"), "/Neighbors"]);
   return "added";

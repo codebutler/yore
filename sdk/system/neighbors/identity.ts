@@ -25,7 +25,10 @@ import {
   assertIdentityPersistenceRevision,
 } from "../identity/internal/identity-persistence.ts";
 import { hasRealFiles } from "../../platform/real-files.ts";
+import { YoreError } from "../../std/errors.ts";
 import { appDataFolder, folder } from "../files.ts";
+import { checkMayGive } from "../files/internal/files-binding.ts";
+import { forDesktop } from "../program/internal/calling.ts";
 import { neighborsWorkerTransport } from "./internal/transport.ts";
 import { sharedPathIn } from "../sharing/internal/reserved.ts";
 
@@ -95,7 +98,11 @@ function followStored(rec: NetFsIdentity): void {
   stopFollowing =
     identityPersistence().onIdentityChange?.(() => {
       readRecord().then(
-        (stored) => {
+        async (record) => {
+          const stored = record && {
+            ...record,
+            sharedPaths: await storedPaths(record.sharedPaths),
+          };
           if (stored && cached === rec && cacheRevision === revision) adopt(rec, stored);
         },
         (error: unknown) => {
@@ -158,7 +165,7 @@ export async function getIdentity() {
       rec.sharedPaths = firstShares().sharedPaths;
       dirty = true;
     }
-    const paths = storedPaths(rec.sharedPaths);
+    const paths = await storedPaths(rec.sharedPaths);
     if (paths.join("\n") !== rec.sharedPaths.join("\n")) {
       rec.sharedPaths = paths;
       dirty = true;
@@ -229,7 +236,7 @@ export async function setSharedPaths(paths: string[] | null) {
   if (remote) return remote.setSharedPaths(paths);
   syncIdentityLifetime();
   const rec = cached ?? (await getIdentity());
-  const cleaned = storedPaths(paths ?? []);
+  const cleaned = await storedPaths(paths ?? []);
   rec.sharedPaths = cleaned;
   await writeRecord(rec);
   sharedPathsProp.set(cleaned);
@@ -268,11 +275,22 @@ export async function setSharingEnabled(enabled: boolean) {
 // home folder, and none that may never be shared. Everything that serves the
 // list (host.ts, AppleShare, SMB) trusts it, so it is held here, on every
 // write and when the record loads.
-function storedPaths(paths: readonly unknown[]): string[] {
+async function storedPaths(paths: readonly unknown[]): Promise<string[]> {
   const kept = new Set<string>();
   for (const path of paths) {
     const shared = typeof path === "string" ? sharedPathIn(path, { folder, appDataFolder }) : null;
-    if (shared !== null) kept.add(shared);
+    if (shared !== null && (await isGiven(folder("home") + shared))) kept.add(shared);
   }
   return [...kept];
+}
+
+/** Whether what is really at `path` may be shared, whoever put it on the list:
+ *  it may be a link to Yore's own. A disk that does not answer says nothing. */
+async function isGiven(path: string): Promise<boolean> {
+  try {
+    await forDesktop(() => checkMayGive(path));
+    return true;
+  } catch (error) {
+    return !(error instanceof YoreError && error.code === "EACCES");
+  }
 }

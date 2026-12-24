@@ -41,6 +41,8 @@ export function linuxClosedFolders(folders: XdgFolders) {
       folders.config,
       folders.data,
       folders.cache,
+      // What the user is logged in to on the web, in Surf.
+      join(linuxYoreFolders(folders).appData, "surf/Web"),
       // The programs that start until the computer is switched off.
       ...(folders.runtime === null ? [] : [join(folders.runtime, "systemd")]),
     ],

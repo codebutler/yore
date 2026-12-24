@@ -52,7 +52,7 @@ import type { Program } from "../../program/internal/program.ts";
 import type { FileSystemHost } from "./files-binding.ts";
 import { vfsWatch, type WatchOptions } from "./file-watch.ts";
 import { asBlob, type FileWriter, type OpenWriteOpts } from "./open-write.ts";
-import { keepYoreFiles, type KeptPlaces } from "./kept-files.ts";
+import { keepYoreFiles, SERVICE_RECORDS, type KeptPlaces } from "./kept-files.ts";
 import { mimeForName } from "./mime.ts";
 import { driveHost } from "../../../platform/drives.ts";
 import { fileServersHost } from "../../../platform/file-servers.ts";
@@ -443,6 +443,7 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
       ...(options.folders?.trash === undefined ? [] : [options.folders.trash]),
       ...(options.closed?.open ?? []),
     ],
+    records: SERVICE_RECORDS.map((id) => join(appDataRoot, id)),
   });
   const { ops } = guard;
   const store = options.records ?? createMemoryRealFileRecords();
@@ -2413,7 +2414,8 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     appDataFolder,
     appDataRoot: () => appDataRoot,
     yoreFolders: options.yoreFolders ?? [],
-    mayReach: (path: string) => guard.whole(normalize(path)),
+    mayOpen: (path: string) => guard.open(normalize(path)),
+    mayGive: (path: string) => guard.give(normalize(path)),
     picked: (program: Program, paths: readonly string[]) => guard.picked(program, paths),
     listVersions: async (path: string) => listVersionsById(await idOf(path)),
     listVersionsById,

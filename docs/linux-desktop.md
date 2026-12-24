@@ -100,10 +100,16 @@ Security lists it. What was made here is one of the settings all programs share.
 really leads to. Yore's settings, key, records, kept versions and sockets
 (`linuxClosedFolders`, `shell/platforms/linux-app/folders.ts`) are open to no
 one through it. The hidden files at the top of the home folder, `~/.config` and
-`~/.local/share` wherever they are set to, and the units systemd reads in the
-runtime folder ask once for a program that did not come with Yore. The program
-stays with the work it began through every wait (`calling.ts`), so a document,
-an archive or a mount opened for it asks too. What this does not stop: another
+`~/.local/share` wherever they are set to, the units systemd reads in the
+runtime folder, and what Surf is logged in to ask once for a program that did not
+come with Yore. The program stays with the work it began through every wait
+(`calling.ts`), so a document, an archive, a mount or a web page opened for it
+asks too (`webkit/asker.ts`). A service that takes a path and hands it to another
+process asks before it does (`checkMayOpen`, `checkMayGive`), since the program is
+not known there. Whoever carries it out asks again, for nobody: a folder that is,
+holds or leads to Yore's own is neither synced nor shared, whatever its record
+says. The keys of the synced folders lie in the app data, as the sync service's
+files; no program opens those. What this does not stop: another
 app that a script was allowed to control opens files as itself, and between the
 look at a path and the opening of it somebody else could change a link.
 

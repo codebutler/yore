@@ -10,6 +10,9 @@
 //   that could write or read them would need none of the questions the services
 //   ask. No one reaches them as files, whoever asks; Yore opens them itself,
 //   and not through here.
+// - The records a service keeps as files of the app data (the keys of the
+//   synced folders): the service reads and writes them through here, a program
+//   does not, whoever wrote it.
 // - The hidden ones at the top of the home folder (the Mac's Library is the
 //   same): they start programs when the user logs in, and hold the keys and
 //   passwords of other programs. A program that did not come with Yore is asked
@@ -46,18 +49,28 @@ export interface KeptPlaces {
   readonly asked?: readonly string[];
   /** Folders in any of these that hold only the user's own files. */
   readonly open?: readonly string[];
+  /** The services' records in the app data. */
+  readonly records?: readonly string[];
 }
 
-/** What `place` is to a program: `kept`, Yore's own (or in it), `hidden`, one
- *  it is asked about, and null, any other. */
-export function placeKind(places: KeptPlaces, place: string): "kept" | "hidden" | null {
+/** The app data folders that are no app's, but hold a service's keys. */
+export const SERVICE_RECORDS: readonly string[] = ["sync"];
+
+type PlaceKind = "kept" | "records" | "hidden";
+
+/** What `place` is to a program: `kept`, Yore's own (or in it), `records`, a
+ *  service's, `hidden`, one it is asked about, and null, any other. */
+export function placeKind(places: KeptPlaces, place: string): PlaceKind | null {
   const at = folded(place);
   const root = folded(places.appDataRoot);
   if (at !== root && holds(root, at)) {
     const first = at.slice(root.length + 1).split("/", 1)[0] ?? "";
-    return first === "profiles" || first === "history" || first.includes(".sqlite3")
-      ? "kept"
-      : null;
+    if (first === "profiles" || first === "history" || first.includes(".sqlite3")) return "kept";
+    const isIn = (folder: string) => holds(folded(folder), at);
+    if (places.records?.some(isIn)) return "records";
+    // Said of a folder in here by name; one around all of it says nothing of it.
+    const said = places.asked?.filter((folder) => holds(root, folded(folder)));
+    return said?.some(isIn) ? "hidden" : null;
   }
   if (at === root || places.open?.some((folder) => holds(folded(folder), at))) return null;
   if (places.yore?.some((folder) => holds(folded(folder), at))) return "kept";
@@ -92,6 +105,9 @@ export interface KeptFiles {
   /** The same of all that is at and in `path`, before it is moved, copied or
    *  removed whole. */
   whole(path: string): Promise<void>;
+  /** The same before the folder at `path` leaves the computer with all that is
+   *  in it, shared or synced: nothing of Yore's own goes, whoever asks. */
+  give(path: string): Promise<void>;
   /** The user picked `paths` for `program`: these are not asked about. A
    *  hidden folder counts with all that is in it; who picks the home folder
    *  has not picked what is hidden there. */
@@ -105,6 +121,8 @@ interface Admission {
   readonly itself?: boolean;
   /** All that is in it, too. */
   readonly whole?: boolean;
+  /** It leaves the computer. */
+  readonly give?: boolean;
   readonly program?: Program | null;
 }
 
@@ -120,14 +138,15 @@ export function keepYoreFiles(ops: RealFileOperations, given: Omit<KeptPlaces, "
   const look = async (): Promise<KeptPlaces> => {
     const real = (folders: readonly string[] = []) =>
       Promise.all(folders.map((folder) => ops.placeOf(folder)));
-    const [home, appDataRoot, yore, asked, open] = await Promise.all([
+    const [home, appDataRoot, yore, asked, open, records] = await Promise.all([
       ops.placeOf(ops.homeDirectory()),
       ops.placeOf(given.appDataRoot),
       real(given.yore),
       real(given.asked),
       real(given.open),
+      real(given.records),
     ]);
-    return { home, appDataRoot, yore, asked, open };
+    return { home, appDataRoot, yore, asked, open, records };
   };
   const chosen = new WeakMap<Program, Set<string>>();
   const refused = (path: string) =>
@@ -135,12 +154,12 @@ export function keepYoreFiles(ops: RealFileOperations, given: Omit<KeptPlaces, "
 
   async function admit(
     path: string,
-    { itself = false, whole = false, program = callingProgram() }: Admission = {},
+    { itself = false, whole = false, give = false, program = callingProgram() }: Admission = {},
   ): Promise<void> {
     const [all, place] = await Promise.all([places(), ops.placeOf(path, itself)]);
     const kind = placeKind(all, place) ?? (whole ? placeHolds(all, place) : null);
-    if (kind === "kept") throw refused(path);
-    if (kind === null || !program) return;
+    if (kind === "kept" || (kind === "records" && (give || program))) throw refused(path);
+    if (kind !== "hidden" || !program) return;
     const picked = chosen.get(program);
     if (picked && [...picked].some((folder) => holds(folder, folded(place)))) return;
     await checkProgramMay(program, "hidden-files", { path: place });
@@ -149,6 +168,8 @@ export function keepYoreFiles(ops: RealFileOperations, given: Omit<KeptPlaces, "
   return {
     open: (path) => admit(path),
     whole: (path) => admit(path, { itself: true, whole: true }),
+    // Not the link itself: what it leads to is what goes.
+    give: (path) => admit(path, { whole: true, give: true }),
     ops: guarded(),
     look: guarded(null),
     async picked(program, paths) {
@@ -160,6 +181,13 @@ export function keepYoreFiles(ops: RealFileOperations, given: Omit<KeptPlaces, "
       }
     },
   };
+
+  /** Whether what is at `path` is closed to who is at work, asked or not. */
+  async function closed(path: string): Promise<boolean> {
+    const program = callingProgram();
+    const kind = placeKind(await places(), await ops.placeOf(path));
+    return kind === "kept" || (kind === "records" && program !== null);
+  }
 
   function guarded(program?: null): RealFileOperations {
     const as = program === undefined ? {} : { program };
@@ -255,13 +283,10 @@ export function keepYoreFiles(ops: RealFileOperations, given: Omit<KeptPlaces, "
       ...(ops.hold
         ? {
             hold: async (path) =>
-              placeKind(await places(), await ops.placeOf(path)) === "kept"
-                ? null
-                : ((await ops.hold?.(path)) ?? null),
+              (await closed(path)) ? null : ((await ops.hold?.(path)) ?? null),
           }
         : {}),
-      isWritable: async (path) =>
-        placeKind(await places(), await ops.placeOf(path)) !== "kept" && ops.isWritable(path),
+      isWritable: async (path) => !(await closed(path)) && ops.isWritable(path),
     };
   }
 }

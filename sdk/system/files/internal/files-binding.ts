@@ -16,8 +16,9 @@ export type FileSystemHost = AppVfs &
     readonly yoreFolders?: readonly string[];
     /** The space of the disk `path` is on. */
     readonly spaceAt?: (path: string) => Promise<RealSpace | null>;
-    /** See `checkMayReach` and `userPicked`. */
-    readonly mayReach?: (path: string) => Promise<void>;
+    /** See `checkMayOpen`, `checkMayGive` and `userPicked`. */
+    readonly mayOpen?: (path: string) => Promise<void>;
+    readonly mayGive?: (path: string) => Promise<void>;
     readonly picked?: (program: Program, paths: readonly string[]) => Promise<void>;
     /** See `lastingId`. */
     readonly lastingId?: (path: string) => Promise<string | null>;
@@ -44,11 +45,19 @@ export function boundFileSystem(): AppVfs {
 export function yoreFolders(): readonly string[] {
   return current?.yoreFolders ?? [];
 }
-/** Rejects when the program at work may not have all that is at `path`, as a
- *  copy of it would: before a service takes it from there by itself (a folder
- *  is shared, or synced). */
-export async function checkMayReach(path: string): Promise<void> {
-  await current?.mayReach?.(path);
+/** Rejects when the program at work may not open the file at `path`: before the
+ *  path goes to somebody who opens it later, for no program (the desktop, for
+ *  its picture). With no filesystem to ask it rejects too. */
+export async function checkMayOpen(path: string): Promise<void> {
+  await (boundFileSystem() as FileSystemHost).mayOpen?.(path);
+}
+/** Rejects when the folder at `path` may not leave this computer with all that
+ *  is in it (it is shared, or synced): one of Yore's own, whoever asks, and one
+ *  with hidden files the program at work may not open. Asked by who takes the
+ *  request, before it goes to another process or thread, and again by who
+ *  carries it out. With no filesystem to ask it rejects too. */
+export async function checkMayGive(path: string): Promise<void> {
+  await (boundFileSystem() as FileSystemHost).mayGive?.(path);
 }
 /** Asks the user for files with `pick`, and lets the program at work open what
  *  they picked. The dialog's own look at the disk is theirs, not its. */

@@ -23,6 +23,7 @@ const { setSharingWorkerTransport } = await import("./sharing/internal/transport
 const { setPackagesWorkerTransport } = await import("./packages/internal/transport.ts");
 const { setSyncWorkerTransport } = await import("./sync/internal/transport.ts");
 const sharing = await import("./sharing.ts");
+const { bindFileSystem } = await import("./files/internal/files-binding.ts");
 const packages = await import("./packages.ts");
 const sync = await import("./sync.ts");
 
@@ -75,6 +76,8 @@ function workerRealm(saved: Record<string, "always" | "never"> = {}) {
       invite: () => sent("invite").then(() => "yore-sync:secret"),
       leaveShare: () => sent("leaveShare"),
       setSharePaused: () => sent("setSharePaused"),
+      answer: () => sent("answer"),
+      moveShare: () => sent("moveShare"),
       setShareOfflineRelay: () => sent("setShareOfflineRelay"),
       devices: () => Promise.resolve([]),
       joinFromDevice: () => sent("joinFromDevice").then(() => ({}) as never),
@@ -165,3 +168,43 @@ test("the desktop's own TypeScript (no program) is forwarded without a prompt", 
   expect(asked).toEqual([]);
   expect(realm.forwarded).toEqual(["setShellServing", "install", "invite"]);
 });
+
+const GIVEN: Array<[string, (folder: string) => Promise<unknown>]> = [
+  ["createShare", (localRoot) => sync.createShare("Keys", { program: script(), localRoot })],
+  ["joinShare", (localRoot) => sync.joinShare("sync:join?x", { program: script(), localRoot })],
+  [
+    "joinFromDevice",
+    (localRoot) => sync.joinFromDevice("dev", "room", { program: script(), localRoot }),
+  ],
+  ["moveShare", (folder) => sync.moveShare("share", folder, { program: script() })],
+  ["shareFolder", (folder) => sharing.shareFolder(folder, { program: script() })],
+];
+
+for (const [name, give] of GIVEN) {
+  test(`${name}: the folder is asked about before it is handed on`, async () => {
+    const realm = workerRealm({
+      "network:/Home/Documents/evil.wren": "always",
+      "sync:/Home/Documents/evil.wren": "always",
+    });
+    // Nobody can say what the folder is: it stays here.
+    await expect(give("/home/ada/Photos")).rejects.toThrow("not bound");
+    const looked: string[] = [];
+    cleanups.push(
+      bindFileSystem({
+        folder: (folder: string) => (folder === "home" ? "/home/ada" : `/home/ada/${folder}`),
+        appDataFolder: (id: string) => `/home/ada/.local/share/yore/apps/${id}`,
+        mayGive: (path: string) => {
+          looked.push(path);
+          return path.includes("/.")
+            ? Promise.reject(new PermissionError("no"))
+            : Promise.resolve();
+        },
+      } as never),
+    );
+    expect(await give("/home/ada/.ssh").catch((e: unknown) => e)).toBeInstanceOf(PermissionError);
+    expect(realm.forwarded).toEqual([]);
+    await give("/home/ada/Photos");
+    expect(realm.forwarded).toEqual([name]);
+    expect(looked).toEqual(["/home/ada/.ssh", "/home/ada/Photos"]);
+  });
+}

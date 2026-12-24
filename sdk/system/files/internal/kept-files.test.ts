@@ -59,7 +59,7 @@ test("which places are Yore's own, and which are asked about", () => {
     home,
     appDataRoot: at,
     yore: [`${home}/.local/share/yore`, `${home}/.config/yore`, "/run/user/1000/yore"],
-    asked: [`${home}/Settings`, "/run/user/1000/systemd"],
+    asked: [`${home}/Settings`, "/run/user/1000/systemd", `${home}/.local/share`, `${at}/surf/Web`],
     open: [`${home}/.local/share/Trash/files`, "/run/user/1000/yore/neighbors"],
   };
   const of = (place: string) => placeKind(linux, place);
@@ -82,6 +82,7 @@ test("which places are Yore's own, and which are asked about", () => {
     `${home}/.config/autostart/x.desktop`,
     `${home}/.local/share/applications/x.desktop`,
     `${home}/Settings/autostart/x.desktop`,
+    `${at}/surf/Web/cookies.sqlite`,
     "/run/user/1000/systemd/user/x.service",
   ])
     expect([hidden, of(hidden)]).toEqual([hidden, "hidden"]);

@@ -65,7 +65,7 @@ function userName(name: string, unproven: string): Text {
   if (!unproven) return new Text(name).style("inline");
   return new Text(name, run(` (${unproven})`).color(Color.warning))
     .style("inline")
-    .tooltip("The computer that goes by this name has not proven that it is theirs.");
+    .tooltip("This computer may be somebody else’s.");
 }
 
 export interface WireViewOpts {
@@ -487,15 +487,16 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
   const removeRootButton = (path: string) =>
     smallBtn("Remove", async () => {
       if (store.rootCount() <= 1) {
-        await alertDialog("You must share at least one folder.", {
+        await alertDialog("Wire needs one shared folder. Add another one first.", {
           parent: cx.window,
           title: "Wire",
         });
         return;
       }
-      const ok = await confirmDialog(`Remove ${path} from your shared folders?`, {
+      const ok = await confirmDialog(`Stop sharing ${path}?`, {
         parent: cx.window,
-        title: "Stop sharing?",
+        title: "Stop Sharing",
+        okLabel: "Stop Sharing",
       });
       if (ok) store.removeShareRoot(path);
     });
@@ -524,7 +525,7 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
     });
     if (!path) return;
     if (!path.startsWith(folder("home") + "/")) {
-      await alertDialog("Shared folders must live in your home folder.", {
+      await alertDialog("Choose a folder in your home folder.", {
         parent: cx.window,
         title: "Wire",
       });

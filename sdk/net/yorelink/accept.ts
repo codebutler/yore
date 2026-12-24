@@ -15,10 +15,11 @@ export interface AcceptedInvite {
 /** Asks whether to join the live document somebody shares by a link.
  *  `label`: the app's name, as in "Page". */
 export function confirmJoin(label: string): Promise<boolean> {
-  return confirmDialog(
-    `Join a live ${label} document?\n\nYou go online, and everybody in it sees your name. Only join when you know who sent the link.`,
-    { title: "Join This Document?", okLabel: "Join", defaultButton: "cancel" },
-  );
+  return confirmDialog(`Join this live ${label} document?\n\nEveryone in it will see your name.`, {
+    title: "Join Document",
+    okLabel: "Join",
+    defaultButton: "cancel",
+  });
 }
 
 /** What the link asks for: null when it is no invite, "declined" when the user

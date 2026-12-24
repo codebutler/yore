@@ -338,7 +338,7 @@ function buddyListView(cx: ViewCx, window: Window, opts: BuddyListOpts): Interna
           .foreground(warning())
           .ellipsis()
           .text(target.unproven)
-          .tooltip("The computer that goes by this name has not proven that it is theirs."),
+          .tooltip("This computer may be somebody else’s."),
       );
     const meeting = meetingText(target.meetingUntil || 0, target.meetingLabel, Date.now());
     if (meeting)

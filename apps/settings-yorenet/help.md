@@ -44,7 +44,7 @@ files or pages.) A click opens its menu:
 With none of the four on, the icon is gone; turn them on here.
 
 In YoreOS, whoever sees your desktop or has a shell is in this menu too, with
-**Revoke Control**, **Stop Sharing Screen** and **Disconnect**. On Linux they
+**Stop Control**, **Stop Sharing Screen** and **Disconnect**. On Linux they
 are not in it: they have an icon of their own, a red screen, which is there only
 during a visit. Its menu,
 **From Other Computers**, names each of them, with **Stop Control** for one

@@ -34,7 +34,7 @@ export async function handlePicker(
       const confirmed = await confirmDialog(
         `Upload the folder “${request.name}” and its contents?`,
         {
-          title: "Confirm Folder Upload",
+          title: "Upload Folder",
           okLabel: "Upload",
           parent,
           signal,

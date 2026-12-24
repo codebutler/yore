@@ -200,7 +200,7 @@ export function create() {
       askUnproven({
         name: shownName(buddy.screenName) || "This user",
         unproven: buddy.unproven,
-        risk: "Somebody else could read what you send. It is not sent until the computer has proven it, unless you send it now.",
+        risk: "Somebody else could read your message.",
         yes: "Send Now",
         parent: imWins.get(buddy.pubkey) ?? null,
       }),
@@ -527,7 +527,7 @@ export function create() {
     const rec = getByPubkey(pubkey);
     const name = shownName(rec?.screenName) || "this user";
     if (
-      !(await confirmDialog(`Warn ${name}? This will publicly raise their warning level by 10%.`, {
+      !(await confirmDialog(`Warn ${name}? Everyone will see their warning level go up by 10%.`, {
         parent: from,
         title: "Warn",
         okLabel: "Warn",
@@ -535,7 +535,10 @@ export function create() {
     )
       return;
     const ok = await issueWarn(pubkey);
-    if (!ok) await alertDialog("You've already warned this user recently.", { parent: from });
+    if (!ok)
+      await alertDialog("You warned this user a short time ago. Try again later.", {
+        parent: from,
+      });
     else store.refreshRoster();
   }
 
@@ -543,7 +546,7 @@ export function create() {
     const rec = getByPubkey(pubkey);
     if (
       !(await confirmDialog(
-        `Block ${shownName(rec?.screenName) || "this user"}? Their messages will be hidden from your view.`,
+        `Block ${shownName(rec?.screenName) || "this user"}? You will no longer see their messages.`,
         { parent: from, title: "Block", okLabel: "Block" },
       ))
     )
@@ -894,16 +897,16 @@ export function create() {
   async function sendInvite(recipientPubkey: string, from: WinHandle | null): Promise<void> {
     const slug = await promptDialog("Invite to which room? (e.g. cool-lounge)", {
       parent: from,
-      title: "Send invite",
+      title: "Send Invite",
       okLabel: "Next",
     });
     if (!slug) return;
     let password: string | null = null;
     if (!chatRooms().includes(slug)) {
       password =
-        (await promptDialog("Room password (if any):", {
+        (await promptDialog("Room password, if it has one:", {
           parent: from,
-          title: "Send invite",
+          title: "Send Invite",
           okLabel: "Send",
         })) || null;
     }

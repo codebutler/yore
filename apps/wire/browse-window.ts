@@ -257,10 +257,7 @@ function browseView(cx: ViewCx, pubkey: string) {
             .grow()
             .minW(0)
             .bindText(
-              computed(
-                () =>
-                  `${unprovenSig.get()}. The computer that goes by this name has not proven that it is theirs.`,
-              ),
+              computed(() => `${unprovenSig.get()}. This computer may be somebody else’s.`),
             ),
         )
         .child(

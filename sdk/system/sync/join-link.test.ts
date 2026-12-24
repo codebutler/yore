@@ -68,13 +68,13 @@ test("the question names the folder, its place and what members can do; Cancel i
   expect(await joinFromLink(buildSyncJoinUrl("abc", HOST, { name: "Photos" }))).toBeNull();
   expect(joined).toEqual([]);
   expect(asked[0]?.message).toContain("“Photos”");
-  expect(asked[0]?.message).toContain("/Home/Sync/Photos,");
-  expect(asked[0]?.message).toContain("its members can add, change and delete the files in it");
+  expect(asked[0]?.message).toEndWith("Folder: /Home/Sync/Photos");
+  expect(asked[0]?.message).toContain("Everyone in it can change and delete the files in it.");
   await joinFromLink(buildSyncJoinUrl("abc", HOST, { role: "read-only" }));
   expect(asked[1]?.message).toContain("“Shared Sync”");
-  expect(asked[1]?.message).toEndWith("Your own changes are not sent to them.");
+  expect(asked[1]?.message).toContain("Your changes are not sent.");
   expect(asked[0]?.opts).toMatchObject({
-    title: "Join This Shared Folder?",
+    title: "Join Shared Folder",
     okLabel: "Join",
     defaultButton: "cancel",
   });
@@ -85,7 +85,7 @@ test("agreed, it joins in the folder the question named, never one already in us
   known = [{ localRoot: "/Home/Sync/Photos 2" }];
   const link = buildSyncJoinUrl("abc", HOST, { name: "Photos" });
   await joinFromLink(link);
-  expect(asked[0]?.message).toContain("/Home/Sync/Photos 3,");
+  expect(asked[0]?.message).toEndWith("Folder: /Home/Sync/Photos 3");
   expect(joined).toEqual([{ link, options: { localRoot: "/Home/Sync/Photos 3" } }]);
 });
 

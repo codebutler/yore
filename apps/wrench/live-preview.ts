@@ -33,7 +33,7 @@ export const PREVIEW_DEBOUNCE_MS = 300;
 
 /** Why something that starts by itself did not, on its line in Output. */
 export const NOT_AGREED =
-  "This project, or a library it imports, may not have been written on this computer, or a script or a partner changed it. Start it or run its tests, and Wrench asks whether it may run.";
+  "You have not allowed this project to run. Start it or run its tests to be asked.";
 
 /** What a preview may boot, or that nobody said it may run ("later": not known
  *  yet, as the window opens). */

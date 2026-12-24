@@ -1259,11 +1259,14 @@ export function installWorkerServiceProxies(options: {
       docOpenHandlers.set(openId, (path) => cfg.open(path));
     }
     let saveId: number | undefined;
-    if (cfg.save) {
-      saveId = docSaveByFn.get(cfg.save);
+    // The last save ends the sharing too: one without the other is asked for
+    // the same way.
+    const saving = cfg.save ?? cfg.stopSharing;
+    if (saving) {
+      saveId = docSaveByFn.get(saving);
       if (saveId === undefined) {
         saveId = ++nextDocCallbackId;
-        docSaveByFn.set(cfg.save, saveId);
+        docSaveByFn.set(saving, saveId);
         docSaveHandlers.set(saveId, cfg);
       }
     }

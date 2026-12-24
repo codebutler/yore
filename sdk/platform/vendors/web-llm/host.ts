@@ -51,7 +51,11 @@ function orRejected<T>(work: Promise<T>): Promise<T> {
   let stop = () => {};
   const failed = new Promise<never>((_, reject) => {
     stop = onUnhandledRejection((reason) => {
-      reject(reason instanceof Error ? reason : new Error(String(reason ?? "the engine failed")));
+      reject(
+        reason instanceof Error
+          ? reason
+          : new Error(typeof reason === "string" ? reason : "the engine failed"),
+      );
     });
   });
   return Promise.race([work, failed]).finally(() => {
@@ -78,13 +82,14 @@ export const webLlmHost: LanguageModelHost = {
     }),
   missing: () => null,
   async open(id, { contextTokens, onProgress } = {}) {
-    await loadModel(id, (report) => onProgress?.(report.progress), {
-      ...(contextTokens ? { contextWindowSize: contextTokens } : {}),
-    }).catch((error: unknown) => {
-      // It says what of WebGPU it is missing, or not that it is WebGPU's.
-      const said = error instanceof Error ? error.message : String(error);
-      throw /webgpu/i.test(said) ? error : new Error(`${said} (WebGPU is required)`);
-    });
+    const context = contextTokens ? { contextWindowSize: contextTokens } : {};
+    await loadModel(id, (report) => onProgress?.(report.progress), context).catch(
+      (error: unknown) => {
+        // It says what of WebGPU it is missing, or not that it is WebGPU's.
+        const said = error instanceof Error ? error.message : String(error);
+        throw /webgpu/i.test(said) ? error : new Error(`${said} (WebGPU is required)`);
+      },
+    );
     const engine = getRawEngine();
     if (!engine) throw new Error("the model was unloaded while it was loading");
     return {

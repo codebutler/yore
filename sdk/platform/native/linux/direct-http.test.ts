@@ -77,9 +77,7 @@ test("so does what is asked at a Unix socket, as Butler's own server is", async 
 
 test("it is sent nowhere else, reads no more than it may, and can be ended", async () => {
   expect((await askDirectly(`${address}/on`)).ok).toBe(false);
-  await expect(askDirectly(`${address}/long`, { most: 100 })).rejects.toThrow("longer");
-  await expect(
-    askDirectly(`${address}/never`, { signal: AbortSignal.timeout(50) }),
-  ).rejects.toThrow();
-  await expect(askDirectly("http://127.0.0.1:9/")).rejects.toThrow();
+  expect(askDirectly(`${address}/long`, { most: 100 })).rejects.toThrow("longer");
+  expect(askDirectly(`${address}/never`, { signal: AbortSignal.timeout(50) })).rejects.toThrow();
+  expect(askDirectly("http://127.0.0.1:9/")).rejects.toThrow();
 });

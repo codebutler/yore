@@ -151,9 +151,13 @@ export function buildProfileImportPanel(
     )
     .child(identity)
     .child(
-      check(profile.beThem, () => "Be its user on this computer", profile.setBeThem).bindVisible(
-        computed(() => owner.get() !== null && !owner.get()?.isOurs),
-      ),
+      check(
+        profile.beThem,
+        () => "Be its user on this computer",
+        (on) => {
+          profile.setBeThem(on);
+        },
+      ).bindVisible(computed(() => owner.get() !== null && !owner.get()?.isOurs)),
     )
     .child(
       new Box()

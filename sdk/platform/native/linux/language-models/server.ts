@@ -66,21 +66,21 @@ export function serverArguments(options: {
   // A computer with few of them keeps one for everything else.
   const threads = cores <= 4 ? Math.max(1, cores - 1) : null;
   return [
-    ...["--host", socket],
-    ...["--model", model],
+    ["--host", socket],
+    ["--model", model],
     // One conversation at a time, which it looks back on without reading it
     // anew, and none kept besides (it would take up to 8 GB for that).
-    ...["--ctx-size", String(contextTokens)],
-    ...["--parallel", "1", "--cache-ram", "0", "--ctx-checkpoints", "2"],
+    ["--ctx-size", String(contextTokens)],
+    ["--parallel", "1", "--cache-ram", "0", "--ctx-checkpoints", "2"],
     // Kept at 8 bits, the conversation takes half of what it would.
-    ...["--cache-type-k", "q8_0", "--cache-type-v", "q8_0", "--flash-attn", "on"],
-    ...["--predict", String(ANSWER_TOKENS)],
-    ...(threads ? ["--threads", String(threads)] : []),
-    ...["--threads-http", "2"],
+    ["--cache-type-k", "q8_0", "--cache-type-v", "q8_0", "--flash-attn", "on"],
+    ["--predict", String(ANSWER_TOKENS)],
+    threads ? ["--threads", String(threads)] : [],
+    ["--threads-http", "2"],
     // Answers only: no page, nothing fetched, nothing about it told.
-    ...["--reasoning", "off", "--offline", "--no-ui", "--no-slots", "--no-warmup"],
-    ...["--fit", "off", "--log-colors", "off"],
-  ];
+    ["--reasoning", "off", "--offline", "--no-ui", "--no-slots", "--no-warmup"],
+    ["--fit", "off", "--log-colors", "off"],
+  ].flat();
 }
 
 /** The body of a request in the server's interface (OpenAI's). */
@@ -131,7 +131,10 @@ export async function startModelServer(options: ModelServerOptions): Promise<Mod
   const socket = join(folder, `${randomBytes(6).toString("hex")}.sock`);
   let program = join(lib, KEEP);
   let args = [
-    ...["--read", model, "--socket", folder],
+    "--read",
+    model,
+    "--socket",
+    folder,
     join(lib, "llama/llama-server"),
     ...serverArguments({ socket, model, contextTokens, cores: availableParallelism() }),
   ];
@@ -168,6 +171,7 @@ export async function startModelServer(options: ModelServerOptions): Promise<Mod
   let stopping = false;
   let ready = false;
   let ended: string | null = null;
+  const whyEnded = () => ended;
   const gone = new Promise<void>((resolve) => {
     const end = (reason: string) => {
       if (ended !== null) return;
@@ -201,7 +205,7 @@ export async function startModelServer(options: ModelServerOptions): Promise<Mod
   };
 
   const until = Date.now() + START_MS;
-  while (ended === null) {
+  while (whyEnded() === null) {
     const healthy = await call("/health").then(
       (response) => response.ok,
       () => false,
@@ -213,14 +217,16 @@ export async function startModelServer(options: ModelServerOptions): Promise<Mod
     }
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
-  if (ended !== null) throw new Error(ended);
+  const failed = whyEnded();
+  if (failed !== null) throw new Error(failed);
   ready = true;
 
   return {
     pid: child.pid,
     stop,
     async ask(request, signal) {
-      if (ended !== null) throw new Error(ended);
+      const before = whyEnded();
+      if (before !== null) throw new Error(before);
       try {
         const response = await call("/v1/chat/completions", {
           method: "POST",
@@ -234,7 +240,8 @@ export async function startModelServer(options: ModelServerOptions): Promise<Mod
         signal?.throwIfAborted();
         // One that is killed takes the answer with it: that is the reason.
         await Promise.race([gone, new Promise((resolve) => setTimeout(resolve, 200))]);
-        throw ended === null ? error : new Error(ended);
+        const reason = whyEnded();
+        throw reason === null ? error : new Error(reason);
       }
     },
   };

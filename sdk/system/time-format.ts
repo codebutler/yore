@@ -23,7 +23,7 @@ function tell(): void {
   const now = hourChoice();
   if (now === told) return;
   told = now;
-  for (const handler of [...handlers]) handler();
+  for (const handler of handlers) handler();
 }
 
 /**

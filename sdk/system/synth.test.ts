@@ -23,7 +23,7 @@ const settled = () => new Promise((done) => setTimeout(done, 0));
  *  computer whose sound output can come later. */
 async function player() {
   const calls: string[] = [];
-  const held: { load: Promise<void> | null; play: Promise<void> | null } = {
+  const held: { load: Promise<null> | null; play: Promise<null> | null } = {
     load: null,
     play: null,
   };
@@ -99,27 +99,26 @@ async function player() {
     song,
     calls,
     /** Holds back the next `load` or `play`; the answer lets it go. */
-    hold(what: "load" | "play") {
-      const gate = Promise.withResolvers<void>();
+    hold: (what: "load" | "play") => {
+      const gate = Promise.withResolvers<null>();
       held[what] = gate.promise;
       return async () => {
         held[what] = null;
-        gate.resolve();
+        gate.resolve(null);
         await settled();
       };
     },
-    at(seconds: number) {
+    at: (seconds: number) => {
       position = seconds;
     },
-    outputGoes() {
+    outputGoes: () => {
       playing = false;
       backend.onSongFailed?.(new NoSoundOutputError());
     },
-    async outputComes() {
-      for (const listener of [...listeners]) {
-        listeners.delete(listener);
-        listener();
-      }
+    outputComes: async () => {
+      const waited = Array.from(listeners);
+      listeners.clear();
+      for (const listener of waited) listener();
       await settled();
     },
     waiting: () => listeners.size,

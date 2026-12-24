@@ -120,7 +120,8 @@ export function defineUserFsConformance(
           const bodies: unknown[] = [];
           for (const { vid } of await fs.listVersionsById(id))
             bodies.push((await fs.readVersionById(id, vid))?.snapshot.body);
-          expect(bodies.sort()).toEqual(["first", "second"]);
+          expect(bodies).toHaveLength(2);
+          expect(new Set(bodies)).toEqual(new Set(["first", "second"]));
         }
       } finally {
         await fs.dispose();

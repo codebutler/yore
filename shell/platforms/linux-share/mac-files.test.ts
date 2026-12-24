@@ -338,10 +338,12 @@ test("what no Trash takes stays beside the file, and the user is told", async ()
     const { fork } = await mac.open("note.txt", CHANGE, false, ROOT);
     await mac.call(OP.forkSetLength, (w) => w.u32(fork).u64(0));
     await mac.call(OP.forkClose, (w) => w.u32(fork));
+    expect(hidden()).toHaveLength(1);
     const [stays = ""] = hidden();
-    expect(hidden()).toEqual([expect.stringMatching(/^\.yore-write-old-/)]);
+    expect(stays).toStartWith(".yore-write-old-");
     expect(onDisk(`${stays}/note.txt`)).toBe("what the owner wrote");
-    expect(told).toEqual([expect.stringContaining(stays)]);
+    expect(told).toHaveLength(1);
+    expect(told[0]).toContain(stays);
   } finally {
     said.mockRestore();
   }

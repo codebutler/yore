@@ -146,6 +146,26 @@ test("a link in the place of the kept folder leads nowhere", async () => {
   expect(existsSync(at("key"))).toBe(false);
 });
 
+test("a folder that takes long keeps nobody from the others", async () => {
+  leave("a", "slow", "old", "Slow");
+  leave("b", "empty", "older", "Quick");
+  writeFileSync(at("Quick", "empty"), "");
+  const { promise, resolve } = Promise.withResolvers<string>();
+  const done: string[] = [];
+  const shares = ["Slow", "Quick"].map((name) => ({ name, path: at(name), change: true }));
+  const all = putBackKept(
+    shares,
+    { trash: { trash: () => promise }, renameNew: bunRenameNew(), notify: () => {} },
+    (path) => done.push(path),
+  );
+  while (!done.length) await new Promise((next) => setTimeout(next, 1));
+  expect(done).toEqual([at("Quick")]);
+  expect(text("Quick", "empty")).toBe("older");
+  resolve("slow");
+  await all;
+  expect(done).toEqual([at("Quick"), at("Slow")]);
+});
+
 test("what this run keeps, and a folder one only looks at, are let be", async () => {
   const own = `.yore-write-${OWN_KEPT}1-1-x`;
   mkdirSync(at(own));

@@ -53,7 +53,10 @@ export const leadsThroughOpen = (path: string): boolean => WAY.test(path);
 export const isNameInOpen = (path: string): boolean => WAY.exec(path)?.[2] !== undefined;
 
 /** `error` with the folders' own names in the place of the ways through them. */
-function named(error: unknown, ways: Iterable<readonly [way: string, folder: string]>): unknown {
+export function named(
+  error: unknown,
+  ways: Iterable<readonly [way: string, folder: string]>,
+): unknown {
   if (!(error instanceof Error)) return error;
   const said = error as { message: string; path?: unknown; dest?: unknown };
   for (const [way, folder] of ways) {
@@ -64,6 +67,15 @@ function named(error: unknown, ways: Iterable<readonly [way: string, folder: str
     if (typeof said.dest === "string") said.dest = again(said.dest);
   }
   return error;
+}
+
+/** `path` for people: with the name an open folder has now in the place of a way
+ *  through it, where the system tells it. */
+export async function placeOf(path: string): Promise<string> {
+  const [, way, rest] = WAY.exec(path) ?? [];
+  if (way === undefined) return path;
+  const folder = await readlink(way).catch(() => way);
+  return rest === undefined ? folder : join(folder, rest);
 }
 
 /** Runs `use` with the folder at `path` open: with a path through it, and with

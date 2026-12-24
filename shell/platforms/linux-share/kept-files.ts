@@ -32,8 +32,7 @@ const LEFT = REAL_WRITE_TEMP_PREFIX + OWNER;
 const IN_USE = REAL_WRITE_TEMP_PREFIX + OWN_KEPT;
 /** Begins the names of what no Trash took. */
 const STAYS = `${REAL_WRITE_TEMP_PREFIX}old-`;
-/** How long is looked: the Macs wait for the server meanwhile, and a folder on
- *  a disk that does not answer would keep them from it for good. */
+/** How long is looked: the Macs wait for the folder meanwhile. */
 const LOOK_MS = 20_000;
 
 const leadsOut = () => Object.assign(new Error("a link is in the way"), { code: "EACCES" });
@@ -61,39 +60,36 @@ export interface Aside {
   notify(text: string): void;
 }
 
-/** The left-over folders in `shares`, those nearest to the top first. */
+/** The left-over folders in one of `shares`, those nearest to the top first. */
 async function* leftIn(
+  { path: root }: RealShare,
   shares: readonly RealShare[],
   isOver: () => boolean,
 ): AsyncGenerator<Left, void> {
-  for (const { path: root, change } of shares) {
-    // Nothing was saved where they only look.
-    if (!change) continue;
-    const folders = [root];
-    for (let folder = folders.shift(); folder !== undefined; folder = folders.shift()) {
-      if (isOver()) return;
-      const here = folder;
-      try {
-        const [left, inner] = await within(root, here, leadsOut, async (by) => {
-          const [left, inner]: [string[], string[]] = [[], []];
-          for await (const entry of await opendir(by)) {
-            const { name } = entry;
-            if (!entry.isDirectory() || name.startsWith(IN_USE)) continue;
-            if (name.startsWith(LEFT)) left.push(name);
-            // (Macs see no others.)
-            else if (!name.startsWith(".")) inner.push(name);
-          }
-          return [left, inner] as const;
-        });
-        for (const name of left) yield { root, path: `${here}/${name}` };
-        for (const name of inner) {
-          const path = `${here}/${name}`;
-          // One shared by itself is looked through by itself, as it may be.
-          if (!shares.some((share) => share.path === path)) folders.push(path);
+  const folders = [root];
+  for (let folder = folders.shift(); folder !== undefined; folder = folders.shift()) {
+    if (isOver()) return;
+    const here = folder;
+    try {
+      const [left, inner] = await within(root, here, leadsOut, async (by) => {
+        const [left, inner]: [string[], string[]] = [[], []];
+        for await (const entry of await opendir(by)) {
+          const { name } = entry;
+          if (!entry.isDirectory() || name.startsWith(IN_USE)) continue;
+          if (name.startsWith(LEFT)) left.push(name);
+          // (Macs see no others.)
+          else if (!name.startsWith(".")) inner.push(name);
         }
-      } catch {
-        // Gone meanwhile, or not to be read: a Mac could not save there either.
+        return [left, inner] as const;
+      });
+      for (const name of left) yield { root, path: `${here}/${name}` };
+      for (const name of inner) {
+        const path = `${here}/${name}`;
+        // One shared by itself is looked through by itself, as it may be.
+        if (!shares.some((share) => share.path === path)) folders.push(path);
       }
+    } catch {
+      // Gone meanwhile, or not to be read: a Mac could not save there either.
     }
   }
 }
@@ -180,31 +176,48 @@ export async function settleKept(
     );
 }
 
-/** Looks through `shares` for what an earlier run left, before a Mac may write. */
+async function putBackIn(
+  share: RealShare,
+  shares: readonly RealShare[],
+  aside: Aside,
+  lookMs: number,
+): Promise<void> {
+  // Nothing was saved where they only look.
+  if (!share.change) return;
+  let isOver = false as boolean;
+  const timer = setTimeout(() => {
+    isOver = true;
+  }, lookMs);
+  const found: Left[] = [];
+  try {
+    for await (const left of leftIn(share, shares, () => isOver)) found.push(left);
+  } finally {
+    clearTimeout(timer);
+  }
+  if (isOver)
+    console.warn(`[old-macs] not all of ${share.path} was looked through for what a save left`);
+  await settleKept(found, aside, "a save was cut short");
+}
+
+/** Looks through `shares` for what an earlier run left. No Mac may write in one
+ *  before `done` hears of it. Each is looked through by itself: one on a disk
+ *  that does not answer keeps nobody from the others. */
 export async function putBackKept(
   shares: readonly RealShare[],
   aside: Aside,
+  done: (path: string) => void = () => {},
   lookMs = LOOK_MS,
 ): Promise<void> {
-  const found: Left[] = [];
-  let isOver = false;
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const look = async () => {
-    for await (const left of leftIn(shares, () => isOver)) if (!isOver) found.push(left);
-  };
-  const isWhole = await Promise.race([
-    look().then(() => true),
-    new Promise<boolean>((resolve) => {
-      timer = setTimeout(() => {
-        resolve(false);
-      }, lookMs);
+  await Promise.all(
+    shares.map(async (share) => {
+      try {
+        await putBackIn(share, shares, aside, lookMs);
+      } catch (error) {
+        console.warn("[old-macs] looking for what was kept:", error);
+      }
+      done(share.path);
     }),
-  ]);
-  clearTimeout(timer);
-  if (!isWhole)
-    console.warn("[old-macs] not every shared folder was looked through for what a save left");
-  isOver = true;
-  await settleKept(found, aside, "a save was cut short");
+  );
 }
 
 /** Deletes a folder that is needed no more. */

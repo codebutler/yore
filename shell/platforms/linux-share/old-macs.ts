@@ -28,7 +28,12 @@ export interface OldMacsOptions {
   notify(text: string): void;
   /** Tests bring their own. */
   readonly spawn?: ServiceDeps["spawn"];
+  readonly waitMs?: number;
 }
+
+/** How long the server waits for what an earlier run left to be settled. It is
+ *  longer than a folder is looked through (kept-files.ts). */
+const WAIT_MS = 30_000;
 
 /** `host`, with the shared folders in the Chooser of each Mac plugged in. */
 export function withOldMacs(
@@ -47,6 +52,14 @@ export function withOldMacs(
 
   let said = NOTHING_SHARED;
   let folders: readonly SharedFolder[] = [];
+  /** Those in which what an earlier run left is not settled yet. */
+  const unsettled = new Set<string>();
+  /** Those the Macs are given: no other is in them that is not settled, for all
+   *  of it could be reached there. */
+  const given = () =>
+    folders.filter(
+      ({ path }) => ![...unsettled].some((each) => each === path || each.startsWith(`${path}/`)),
+    );
   /** A station that never had a folder to give need not be there. */
   let wasOn = false;
   const read = () => {
@@ -95,7 +108,7 @@ export function withOldMacs(
       sharing: {
         state: () => ({
           on: said.machines,
-          folders: folders.map(({ path }) => path),
+          folders: given().map(({ path }) => path),
           home: "",
           name: said.computer,
         }),
@@ -118,14 +131,24 @@ export function withOldMacs(
       stationLingerMs: 0,
     });
     running = { service, unwatch };
-    // First what a save left that a power cut ended: no Mac may write yet.
-    putBackKept(folders, options)
-      .catch((error: unknown) => {
-        console.warn("[old-macs] looking for what was kept:", error);
-      })
-      .finally(() => {
-        if (!ended) service.start();
-      });
+    // First what a save left that a power cut ended: no Mac may write yet. Where
+    // that takes long, or a disk does not answer, the folder comes later.
+    for (const { path } of folders) unsettled.add(path);
+    const settled = putBackKept(folders, options, (path) => {
+      unsettled.delete(path);
+      tell();
+    });
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const waited = new Promise<void>((resolve) => {
+      timer = setTimeout(resolve, options.waitMs ?? WAIT_MS);
+    });
+    void Promise.race([settled, waited]).then(() => {
+      clearTimeout(timer);
+      if (ended) return;
+      if (unsettled.size)
+        console.warn(`[old-macs] not given to Macs yet: ${[...unsettled].join(", ")}`);
+      service.start();
+    });
   }
 
   return {

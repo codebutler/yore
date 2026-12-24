@@ -76,6 +76,7 @@ export type FromStation =
   | {
       readonly t: "turn";
       readonly framesIn: number;
+      readonly framesLost: number;
       readonly framesOut: number;
       readonly polls: number;
       readonly wait: number;

@@ -68,6 +68,8 @@ export interface PumpOutput {
 
 export interface TurnStats {
   framesIn: number;
+  /** Frames that found no room since the last turn. */
+  framesLost: number;
   framesOut: number;
   polls: number;
   /** at_poll()'s last answer. */
@@ -86,6 +88,11 @@ export function createInbox(): PumpInbox {
   return { frames: [], events: [], volumeCalls: [] };
 }
 
+/** Frames that wait for the next turn at most. What comes beyond them is lost, as
+ *  on a network card whose memory is full; AppleTalk asks again. (Its largest
+ *  answer is eight frames.) */
+export const MOST_FRAMES_WAITING = 512;
+
 /** Longest one turn keeps polling a module that keeps reporting work. */
 const TURN_BUDGET_MS = 8;
 
@@ -95,6 +102,7 @@ export class StationPump {
   readonly #out: PumpOutput;
   readonly #timers: PumpTimers;
   #framesIn: Uint8Array[] = [];
+  #framesLost = 0;
   #replies: Uint8Array[] = [];
   #requests: { record: Uint8Array; settle: (r: AtRecord) => void; fail: (e: Error) => void }[] = [];
   #waiting = new Map<number, (r: AtRecord) => void>();
@@ -118,6 +126,10 @@ export class StationPump {
 
   receiveFrame(frame: Uint8Array): void {
     if (this.#closed) return;
+    if (this.#framesIn.length >= MOST_FRAMES_WAITING) {
+      this.#framesLost++;
+      return;
+    }
     this.#framesIn.push(frame);
     this.#schedule(0);
   }
@@ -175,6 +187,8 @@ export class StationPump {
     if (this.#closed) return;
     const start = this.#timers.now();
     const framesIn = this.#framesIn.length;
+    const framesLost = this.#framesLost;
+    this.#framesLost = 0;
     for (const frame of this.#framesIn.splice(0)) this.#wasm.receiveFrame(frame);
     for (const reply of this.#replies.splice(0)) {
       const status = this.#wasm.volumeReply(reply);
@@ -197,7 +211,8 @@ export class StationPump {
     const framesOut = this.#inbox.frames.length;
     for (const frame of this.#inbox.frames.splice(0)) this.#out.frame(frame);
     for (const call of this.#inbox.volumeCalls.splice(0)) this.#out.volumeCall(decodeRecord(call));
-    this.#out.turn?.({ framesIn, framesOut, polls, wait, ms: this.#timers.now() - start });
+    const ms = this.#timers.now() - start;
+    this.#out.turn?.({ framesIn, framesLost, framesOut, polls, wait, ms });
 
     if (wait === 0 || this.#framesIn.length || this.#replies.length || this.#requests.length)
       this.#schedule(0);

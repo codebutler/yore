@@ -14,7 +14,13 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { holdingFolders, inFolderMade, withFolder, withinFolders } from "./open-folders.ts";
+import {
+  holdingFolders,
+  inFolderMade,
+  placeOf,
+  withFolder,
+  withinFolders,
+} from "./open-folders.ts";
 import { bunRealFileOperations } from "./real-files.ts";
 
 let root = "";
@@ -202,4 +208,12 @@ test("every folder that was opened is closed, whatever goes wrong", async () => 
   expect(await code(within(uses(...two), () => Promise.reject(new Error("no"))))).not.toBe("done");
   expect(await code(within(uses(...two, at("none", "a")), () => Promise.resolve()))).toBe("ENOENT");
   expect([opened, closed]).toEqual([6, 6]);
+});
+
+test.skipIf(process.platform !== "linux")("people are told a folder's own name", async () => {
+  expect(await placeOf(at("folder", "a"))).toBe(at("folder", "a"));
+  await withFolder(at("folder"), null, async (inside) => {
+    expect(await placeOf(join(inside, "a"))).toBe(at("folder", "a"));
+    expect(await placeOf(inside)).toBe(at("folder"));
+  });
 });

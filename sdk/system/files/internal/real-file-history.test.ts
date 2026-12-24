@@ -154,6 +154,7 @@ function start({
     },
   });
   fs = createRealFileSystem({
+    closed: { yore: [] },
     ops: {
       ...operations,
       stat: async (path) => {
@@ -665,8 +666,7 @@ async function saveInProcess(path: string, text: string): Promise<void> {
     const release = bindRealFileVersions(createRealFileVersions({ store, source: "page" }));
     const records = createSqliteRealFileRecords(root + "/files.sqlite3", bunSqliteFileHost);
     const ops = bunRealFileOperations(() => Promise.resolve(null));
-    const fs = createRealFileSystem({
-      ops: {
+    const fs = createRealFileSystem({ closed: { yore: [] }, ops: {
         ...ops,
         homeDirectory: () => root,
         space: () => Promise.resolve({ free: ${String(50 * GB)}, total: ${String(100 * GB)} }),

@@ -1,8 +1,19 @@
 import { afterAll, afterEach, beforeEach, expect, test } from "bun:test";
-import { mkdir, mkdtemp, readFile, realpath, rm, stat, symlink, writeFile } from "node:fs/promises";
+import {
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  realpath,
+  rm,
+  stat,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { bindFilePanelHost } from "../../../platform/file-panels.ts";
+import { createXdgTrash } from "../../../platform/native/linux/trash.ts";
 import { bunRealFileOperations } from "../../../platform/native/real-files.ts";
 import { createWorkContext } from "../../../platform/native/work-context.ts";
 import { bindCallingContext } from "../../program/internal/calling.ts";
@@ -40,6 +51,7 @@ beforeEach(async () => {
       homeDirectory: () => home,
     },
     appDataRoot: appData,
+    closed: { yore: [] },
   });
 });
 afterEach(async () => {
@@ -103,16 +115,20 @@ test("which places are Yore's own, and which are asked about", () => {
     "/home/me2/.bashrc",
   ])
     expect([other, of(other)]).toEqual([other, null]);
-  const mac = { home: "/Users/me", appDataRoot: "/Users/me/Library/Application Support/Yore" };
+  const mac = {
+    home: "/Users/me",
+    appDataRoot: "/Users/me/Library/Application Support/Yore",
+    yore: [],
+  };
   expect(placeKind(mac, "/Users/me/Library/LaunchAgents/x.plist")).toBe("hidden");
   expect(placeKind(mac, `${mac.appDataRoot}/files.sqlite3`)).toBe("kept");
   expect(placeKind(mac, `${mac.appDataRoot}/text`)).toBeNull();
   expect(placeHolds(mac, "/Users/me/Library")).toBe("kept");
   expect(placeHolds(linux, "/")).toBe("kept");
-  expect(placeHolds({ home, appDataRoot: "/data/yore" }, "/home")).toBe("hidden");
+  expect(placeHolds({ home, appDataRoot: "/data/yore", yore: [] }, "/home")).toBe("hidden");
   expect(placeHolds(mac, "/Users/me/Documents")).toBeNull();
   // An accent written as one character or as two is the same name.
-  const accent = { home: "/Users/ren\u00e9", appDataRoot: "/Users/ren\u00e9/Yore" };
+  const accent = { home: "/Users/ren\u00e9", appDataRoot: "/Users/ren\u00e9/Yore", yore: [] };
   expect(placeKind(accent, "/Users/rene\u0301/Yore/files.sqlite3")).toBe("kept");
 });
 
@@ -144,8 +160,8 @@ test("Yore's own files are neither read nor written, however they are named", as
     });
     await refused(async () => {
       const source = await fs.openReadSource(path);
-      if (source instanceof Blob) throw new Error("the whole file was read");
-      await source.read(0, 3);
+      if (source instanceof Blob) await source.slice(0, 3).text();
+      else await source.read(0, 3);
     });
     await refused(() => fs.copy(path, join(documents, "a copy")));
     await refused(() => fs.patch(path, { body: "mine" }));
@@ -232,4 +248,186 @@ test("a move still replaces what the user said it may", async () => {
   await writeFile(other, "other");
   await fs.move(mine, other, { overwrite: true });
   expect(await readFile(other, "utf8")).toBe("mine");
+});
+
+test("folders a host names are closed as well", async () => {
+  const config = join(home, ".config", "yore");
+  await mkdir(config, { recursive: true });
+  await writeFile(join(config, "settings.sqlite3"), "the switches");
+  fs = createRealFileSystem({
+    ops: { ...bunRealFileOperations(() => Promise.resolve(null)), homeDirectory: () => home },
+    appDataRoot: appData,
+    closed: { yore: [config] },
+  });
+  await refused(() => fs.readText(join(config, "settings.sqlite3")));
+  await refused(() => fs.writeText(join(config, "settings.sqlite3"), "mine"));
+  await refused(() => fs.move(join(home, ".config"), join(home, "Documents", "taken")));
+  await fs.writeText(join(home, ".config", "other"), "mine");
+});
+
+test("a link that leads to one of them is not made, and not copied", async () => {
+  const documents = join(home, "Documents");
+  await refused(() => fs.mkAlias(join(documents, "key"), join(appData, "identity.sqlite3")));
+  await symlink(join(appData, "identity.sqlite3"), join(documents, "there"));
+  await refused(() => fs.copy(join(documents, "there"), join(documents, "again")));
+  expect(await readdir(documents)).toEqual(["there"]);
+});
+
+test("nothing takes the place of what was judged before it is used", async () => {
+  const documents = join(home, "Documents");
+  const folder = join(documents, "folder");
+  await mkdir(folder);
+  await writeFile(join(folder, "identity.sqlite3"), "mine");
+  await symlink(appData, join(documents, "link"));
+  const real = bunRealFileOperations(() => Promise.resolve(null));
+  let armed = true;
+  let swapped: Promise<unknown> = Promise.resolve();
+  // Once the operation was judged, and before it is done, the folder it is in
+  // goes and a link to Yore's own gets its name.
+  const swap = async () => {
+    if (armed) {
+      armed = false;
+      swapped = fs
+        .move(folder, join(documents, "away"))
+        .then(() => fs.move(join(documents, "link"), folder));
+    }
+    await Bun.sleep(50);
+  };
+  fs = createRealFileSystem({
+    ops: {
+      ...real,
+      homeDirectory: () => home,
+      async read(path) {
+        await swap();
+        return real.read(path);
+      },
+      async write(path, bytes) {
+        await swap();
+        await real.write(path, bytes);
+      },
+    },
+    appDataRoot: appData,
+    closed: { yore: [] },
+  });
+  const path = join(folder, "identity.sqlite3");
+  expect(await fs.readText(path)).toBe("mine");
+  await swapped;
+  await refused(() => fs.readText(path));
+
+  // The same of a write.
+  await fs.move(folder, join(documents, "link"));
+  await fs.move(join(documents, "away"), folder);
+  armed = true;
+  await fs.writeText(path, "changed");
+  await swapped;
+  expect(await readFile(join(documents, "away", "identity.sqlite3"), "utf8")).toBe("changed");
+  expect(await readFile(join(appData, "identity.sqlite3"), "utf8")).toBe("the key");
+});
+
+test("what does not touch a place in use does not wait for it", async () => {
+  const documents = join(home, "Documents");
+  await writeFile(join(documents, "long"), "long");
+  await writeFile(join(documents, "other"), "other");
+  const real = bunRealFileOperations(() => Promise.resolve(null));
+  let end = () => {};
+  const ended = new Promise<void>((resolve) => {
+    end = resolve;
+  });
+  fs = createRealFileSystem({
+    ops: {
+      ...real,
+      homeDirectory: () => home,
+      async read(path) {
+        if (path.endsWith("/long")) await ended;
+        return real.read(path);
+      },
+    },
+    appDataRoot: appData,
+    closed: { yore: [] },
+  });
+  const long = fs.readText(join(documents, "long"));
+  await fs.move(join(documents, "other"), join(documents, "renamed"));
+  expect(await fs.readText(join(documents, "renamed"))).toBe("other");
+  end();
+  expect(await long).toBe("long");
+});
+
+test("a folder is usable while something is copied into it, and is not taken away", async () => {
+  const documents = join(home, "Documents");
+  await mkdir(join(home, "films"));
+  await mkdir(join(documents, "films"));
+  const real = bunRealFileOperations(() => Promise.resolve(null));
+  let end = () => {};
+  const ended = new Promise<void>((resolve) => {
+    end = resolve;
+  });
+  let copying = () => {};
+  const begun = new Promise<void>((resolve) => {
+    copying = resolve;
+  });
+  fs = createRealFileSystem({
+    ops: {
+      ...real,
+      homeDirectory: () => home,
+      async copy(from, to) {
+        copying();
+        await ended;
+        await real.copy(from, to);
+      },
+    },
+    appDataRoot: appData,
+    closed: { yore: [] },
+  });
+  const copy = fs.copy(join(home, "films"), join(documents, "films", "copy"));
+  await begun;
+  // None of these waits for the copy.
+  expect((await fs.list(home)).map(({ name }) => name)).toContain("Documents");
+  expect(await fs.list(join(documents, "films"))).toEqual([]);
+  expect((await fs.stat(join(documents, "films")))?.name).toBe("films");
+  await fs.writeText(join(documents, "films", "note"), "mine");
+  // Taking away a folder it goes into does.
+  let moved = false;
+  const move = fs.move(join(documents, "films"), join(documents, "away")).then(() => {
+    moved = true;
+  });
+  await Bun.sleep(50);
+  expect(moved).toBe(false);
+  end();
+  await copy;
+  await move;
+  expect((await readdir(join(documents, "away"))).sort()).toEqual(["copy", "note"]);
+});
+
+test("a record in the Trash puts nothing among them", async () => {
+  const share = join(home, "Trash");
+  const files = join(share, "files");
+  await mkdir(files, { recursive: true, mode: 0o700 });
+  await mkdir(join(share, "info"), { mode: 0o700 });
+  const trash = createXdgTrash({ home: share, uid: process.getuid?.() ?? 0 });
+  fs = createRealFileSystem({
+    ops: { ...bunRealFileOperations(() => Promise.resolve(null)), homeDirectory: () => home },
+    appDataRoot: appData,
+    closed: { yore: [] },
+    folders: { trash: files },
+    trash,
+  });
+  await symlink(appData, join(home, "Documents", "link"));
+  const record = (path: string) =>
+    writeFile(join(share, "info", "a.trashinfo"), `[Trash Info]\nPath=${encodeURI(path)}\n`);
+  await writeFile(join(files, "a"), "mine");
+  for (const path of [
+    join(appData, "settings.sqlite3"),
+    join(appData, "Profiles", "wrench", "settings.sqlite3"),
+    join(home, "Documents", "link", "files.sqlite3-wal"),
+  ]) {
+    await record(path);
+    await refused(() => fs.restoreFromTrash(join(files, "a")));
+    expect(await stat(path).catch(() => null)).toBeNull();
+  }
+  // Nor was a folder made for it.
+  expect(await stat(join(appData, "Profiles", "wrench")).catch(() => null)).toBeNull();
+  const back = join(home, "Documents", "a");
+  await record(back);
+  expect(await fs.restoreFromTrash(join(files, "a"))).toBe(back);
+  expect(await readFile(back, "utf8")).toBe("mine");
 });

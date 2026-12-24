@@ -44,7 +44,7 @@ const ops = {
     return disk.read(path);
   },
 };
-const files = createRealFileSystem({ ops, appDataRoot: join(home, "data") });
+const files = createRealFileSystem({ ops, appDataRoot: join(home, "data"), closed: { yore: [] } });
 
 /** @type {Set<(change: FileChange) => unknown>} */
 const watching = new Set();

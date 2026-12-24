@@ -507,6 +507,7 @@ test("a real file keeps no versions: Revert to and Name This Version… are off"
   const vfs = createRealFileSystem({
     ops: { ...bunRealFileOperations(() => Promise.resolve(path)), homeDirectory: () => root },
     appDataRoot: join(root, "support"),
+    closed: { yore: [] },
   });
   const id = requireFixture((await vfs.stat(path))?.id, "documents-commands.test.ts: real id");
   const env = recordingEnvironment(800);

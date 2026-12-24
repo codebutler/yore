@@ -214,8 +214,8 @@ export async function runYoreNetDaemon(options: {
     const real = createRealFileSystem({
       ops,
       appDataRoot: own.appData,
-      folders: linuxNamedFolders(folders),
       closed: linuxClosedFolders(folders),
+      folders: linuxNamedFolders(folders),
     });
     push(bindSeam("bindFileSystem", () => bindFileSystem(real)));
     // What was deleted on another computer goes to the Trash here.

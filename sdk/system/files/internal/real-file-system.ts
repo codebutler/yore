@@ -32,6 +32,7 @@ import {
   REAL_WRITE_TEMP_PREFIX,
   type RealFileHold,
   type RealFileOperations,
+  type RealMoving,
   type RealStat,
 } from "../../../platform/real-files.ts";
 import { createReadUrl } from "../../../platform/read-url.ts";
@@ -85,6 +86,9 @@ export interface RealFileSystemOptions {
   /** The folder app data folders are in (`~/Library/Application Support/Yore`).
    *  Yore's own databases beside them are closed (kept-files.ts). */
   readonly appDataRoot: string;
+  /** What else this host has that a program may not reach, or is asked about:
+   *  said by each, so that none is forgotten. */
+  readonly closed: Pick<KeptPlaces, "yore" | "asked" | "open">;
   /** Yore's private records of real files: persisted ids, and display fields
    *  on volumes without attributes. Without them, both last for the
    *  session. */
@@ -107,12 +111,9 @@ export interface RealFileSystemOptions {
   ) => { readonly name: string; readonly text: string };
   /** The folder the neighbors' shared folders are mounted at, while it is. */
   readonly neighbors?: () => string | null;
-  /** Folders with Yore's own things, beside the app data: the settings, the
-   *  services' records. */
+  /** Folders with Yore's own things, beside the app data, that no emulated
+   *  program is shown: the settings, the services' records. */
   readonly yoreFolders?: readonly string[];
-  /** What else this host has that a program may not reach, or is asked about
-   *  (kept-files.ts). */
-  readonly closed?: Pick<KeptPlaces, "yore" | "asked" | "open">;
 }
 
 export type RealLauncher = {
@@ -122,8 +123,9 @@ export type RealLauncher = {
 
 /** A host's Trash, beside `FilePanelHost.trash`, which moves items to it. */
 export interface RealTrash {
-  /** Moves a trashed item back; resolves with where it is. */
-  restore(trashed: string): Promise<string>;
+  /** Moves a trashed item back, by way of `moving`; resolves with where it
+   *  is. */
+  restore(trashed: string, moving: RealMoving): Promise<string>;
   empty(): Promise<void>;
   /** The trashed items that are not in the Trash folder: each is in the trash
    *  of the volume it was on. */
@@ -436,12 +438,11 @@ export function createRealFileSystem(options: RealFileSystemOptions): FileSystem
 function realFiles(options: RealFileSystemOptions): FileSystemHost {
   const { appDataRoot } = options;
   const guard = keepYoreFiles(options.ops, {
+    ...options.closed,
     appDataRoot,
-    yore: [...(options.yoreFolders ?? []), ...(options.closed?.yore ?? [])],
-    asked: options.closed?.asked ?? [],
     open: [
       ...(options.folders?.trash === undefined ? [] : [options.folders.trash]),
-      ...(options.closed?.open ?? []),
+      ...(options.closed.open ?? []),
     ],
     records: SERVICE_RECORDS.map((id) => join(appDataRoot, id)),
   });
@@ -2183,8 +2184,7 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     const info = await ops.stat(path);
     if (!info) throw notFound(path);
     const id = idFor(info, path);
-    await guard.whole(path);
-    const trashed = await panels.trash(path);
+    const trashed = await guard.taking(path, (at) => panels.trash(at));
     // It keeps its inode (and so its id) in the Trash.
     records.movePaths(path, normalize(trashed));
     if (options.trash) trashChanged(normalize(trashed));
@@ -2207,7 +2207,7 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     const info = await ops.stat(path);
     if (!info) throw notFound(path);
     const id = idFor(info, path);
-    const restored = normalize(await options.trash.restore(path));
+    const restored = normalize(await options.trash.restore(path, guard.moving));
     records.movePaths(path, restored);
     if (!info.link) history()?.moved(path, restored);
     notifyMove(path, restored, id, (await ops.stat(restored)) ?? info);

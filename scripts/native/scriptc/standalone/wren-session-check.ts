@@ -194,7 +194,11 @@ const releaseWren = bindPackagedWren(() => {
 }, wrenBindings);
 
 const recorded = recordedOps(root, home);
-const files = createRealFileSystem({ ops: recorded.ops, appDataRoot: join(root, "support") });
+const files = createRealFileSystem({
+  ops: recorded.ops,
+  appDataRoot: join(root, "support"),
+  closed: { yore: [] },
+});
 const storage = createNativeStorage(profile);
 const releaseStorage = bindStorageHost(storage);
 const screen = recordingWindowEnvironment(800, 600);

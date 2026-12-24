@@ -97,6 +97,7 @@ async function fixture(
   const files = createRealFileSystem({
     ops: { ...bunRealFileOperations(() => Promise.resolve(null)), homeDirectory: () => home },
     appDataRoot: join(directory, "support"),
+    closed: { yore: [] },
   });
   const runtime = await createSingleAppRuntime({
     app: { id: "probe", manifest: fixtureApp(log, onCreate) },

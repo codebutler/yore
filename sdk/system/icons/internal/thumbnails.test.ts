@@ -44,6 +44,7 @@ beforeEach(async () => {
   releases = [
     bindFileSystem(
       createRealFileSystem({
+        closed: { yore: [] },
         ops: {
           ...ops,
           homeDirectory: () => join(root, "home"),

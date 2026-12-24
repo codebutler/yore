@@ -487,6 +487,7 @@ export function linuxAppRoot(
     platformName: "linux-app",
     appData: own.appData,
     settings: own.settings,
+    closed: linuxClosedFolders(folders),
     bind: (app) => {
       running = { id: app.id, program: program ?? app.id };
       return bindLinuxAppSeams({
@@ -528,7 +529,6 @@ export function linuxAppRoot(
         folders: linuxNamedFolders(folders),
         neighbors: () => mountedNeighbors(folders),
         yoreFolders: [join(folders.data, "yore"), own.settings],
-        closed: linuxClosedFolders(folders),
         trash,
         launcher: (path) =>
           launcherAt(

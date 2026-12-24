@@ -69,6 +69,7 @@ beforeEach(async () => {
   files = createRealFileSystem({
     ops: { ...bunRealFileOperations(() => Promise.resolve(null)), homeDirectory: () => home },
     appDataRoot: join(home, ".local/share/yore/apps"),
+    closed: { yore: [] },
   });
   releaseFiles = bindFileSystem(files);
   saved.clear();

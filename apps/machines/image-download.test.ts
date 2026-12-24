@@ -34,6 +34,7 @@ beforeEach(async () => {
   cleanups.push(
     bindFileSystem(
       createRealFileSystem({
+        closed: { yore: [] },
         ops: { ...bunRealFileOperations(() => Promise.resolve(null)), homeDirectory: () => root },
         appDataRoot: join(root, "data"),
       }),

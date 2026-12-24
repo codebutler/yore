@@ -26,6 +26,7 @@ const cleanups: Array<() => unknown> = [];
 
 function program(): FileSystemHost {
   return createRealFileSystem({
+    closed: { yore: [] },
     ops: { ...bunRealFileOperations(() => Promise.resolve(null)), homeDirectory: () => root },
     appDataRoot: join(root, "data"),
     records,

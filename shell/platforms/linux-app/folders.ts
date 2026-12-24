@@ -32,7 +32,7 @@ export function linuxClosedFolders(folders: XdgFolders) {
     yore: [
       join(folders.data, "yore"),
       join(folders.data, "yore-login"),
-      join(folders.config, "yore"),
+      linuxYoreFolders(folders).settings,
       // Its sockets, and what is shared with whom.
       ...(folders.runtime === null ? [] : [join(folders.runtime, "yore")]),
     ],

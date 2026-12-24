@@ -539,7 +539,8 @@ export class SmbService {
 
   #acceptConn(conn: SmbTcpConn, port: 445 | 139): void {
     const engine = this.#engine;
-    if (!engine) {
+    // (Beyond the limits only while the engine is asked who may go.)
+    if (!engine || this.#activeConns.size >= 2 * MOST_CONNECTIONS) {
       conn.close();
       return;
     }

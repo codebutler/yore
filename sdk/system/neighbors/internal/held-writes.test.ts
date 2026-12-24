@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { rejects } from "node:assert/strict";
 import { besideName, HeldFile, HeldWrites, type HeldNotice } from "./held-writes.ts";
 
-const TIMES = { quietMs: 40, latestMs: 120, retryMs: 40 };
+const TIMES = { quietMs: 40, latestMs: 120, retryMs: 40, sameSaveMs: 60_000 };
 const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 async function until(check: () => boolean): Promise<void> {
   const end = Date.now() + 5000;
@@ -33,7 +33,7 @@ function setup(
   };
   const writes = new HeldWrites<Open>(
     {
-      later: (work) => (queue = queue.then(work)),
+      later: (_open, work) => (queue = queue.then(work)),
       store: async (open) => {
         await Promise.resolve();
         check();
@@ -85,6 +85,12 @@ function setup(
     open.text += text;
     writes.wrote(open);
   };
+  /** Writes over its first bytes. */
+  const over = async (text: string) => {
+    await writes.mayTake(open, 0, open.text.length);
+    open.text = text + open.text.slice(text.length);
+    writes.wrote(open);
+  };
   /** Begins to write it anew. */
   const anew = async () => {
     await writes.mayTake(open, 0, 0);
@@ -98,7 +104,7 @@ function setup(
   const quiet = () => until(() => !open.held.writing);
   /** Does `work` in the server's turn, as each call of the other computer. */
   const inTurn = (work: () => Promise<void>) => (queue = queue.then(work));
-  return { disk, user, problem, notices, writes, open, write, anew, empty, quiet, inTurn };
+  return { disk, user, problem, notices, writes, open, write, over, anew, empty, quiet, inTurn };
 }
 
 describe("a file that stays open", () => {
@@ -152,11 +158,39 @@ describe("a file that stays open", () => {
     await t.write("sec");
     await t.write("ond");
     await t.quiet();
-    t.empty();
+    await t.anew();
     await t.write("third");
     await t.quiet();
     expect(t.disk.file).toBe("third");
     expect(t.disk.kept).toEqual(["first", "second"]);
+  });
+
+  test("keeps no half of a save that pauses and then writes its header", async () => {
+    for (const isOlder of [false, true]) {
+      const t = setup("first", { isOlder });
+      await t.anew();
+      await t.write("....second");
+      await t.quiet();
+      await t.over("head");
+      await t.quiet();
+      expect(t.disk.file).toBe("headsecond");
+      await t.writes.end(t.open, true);
+      expect(new Set(t.disk.kept)).toEqual(new Set(["first"]));
+    }
+  });
+
+  test("takes writing over it for a new save when much time has gone by", async () => {
+    for (const isOlder of [false, true]) {
+      const t = setup("first", { isOlder, times: { sameSaveMs: 30 } });
+      await t.anew();
+      await t.write("morning");
+      await t.quiet();
+      await pause(50);
+      await t.over("evening");
+      await t.quiet();
+      expect(t.disk.file).toBe("evening");
+      expect(new Set(t.disk.kept)).toEqual(new Set(["first", "morning"]));
+    }
   });
 });
 
@@ -342,6 +376,16 @@ describe("an older file that is saved to again", () => {
     expect(t.notices).toEqual([
       { title: "File Too Large", text: "“Letter.txt” was not saved. Save it under a new name." },
     ]);
+  });
+
+  test("is whole again also when the save had gone back to its header", async () => {
+    const t = setup("yesterday", { isOlder: true });
+    await t.anew();
+    await t.write(HALF);
+    await t.quiet();
+    await t.over("head");
+    await rejects(t.write(HALF), /ENOSPC/);
+    expect(t.disk).toMatchObject({ file: "yesterday", beside: null });
   });
 
   test("goes back to the save before, not to the first one", async () => {

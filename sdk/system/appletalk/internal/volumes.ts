@@ -545,7 +545,7 @@ export class VolumeHost {
     this.#now = options.now ?? (() => Date.now());
     this.#held = new HeldWrites<Fork>(
       {
-        later: (work) => this.#later(work),
+        later: (_open, work) => this.#later(work),
         store: (fork) => this.#store(fork),
         storeBeside: (fork) => this.#storeBeside(fork),
         removeBeside: (fork) => this.#removeBeside(fork),

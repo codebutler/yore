@@ -53,10 +53,15 @@ export function privatePlaces({
 /** What a disc can be written as: ISO 9660, UDF, and HFS and HFS+ for a Mac's. */
 const DISC_FORMATS = new Set([0x9660, 0x15013346, 0x4244, 0x482b]);
 
-/** Whether what is mounted at `path` is a disc: a stick in one of its formats
- *  can be written. */
+/** The most a DVD holds, in bytes. */
+const MOST_ON_DISC = 9e9;
+
+/** Whether what is mounted at `path` is a disc. A stick in one of its formats
+ *  can be written, but for a Mac's drive that keeps a journal: Linux only reads
+ *  that, and it is larger. */
 function isDisc(path: string): boolean {
-  if (!DISC_FORMATS.has(statfsSync(path).type)) return false;
+  const { type, bsize, blocks } = statfsSync(path);
+  if (!DISC_FORMATS.has(type) || bsize * blocks > MOST_ON_DISC) return false;
   try {
     accessSync(path, constants.W_OK);
     return false;

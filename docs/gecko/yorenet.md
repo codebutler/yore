@@ -195,7 +195,7 @@ YORE_PROBE_PEERS=1 node scripts/e2e/surf-ipv6-probe.mjs \
 
 The second command publishes from an independent browser profile and confirms
 the reader has no local fixture. By default both modes skip connectivity preflight with
-`mocknet=1`; the peer mode still uses actual relay discovery, WebRTC and virtual
+`mocknet=1`; the peer mode starts a relay on this computer and uses real WebRTC and virtual
 TCP. Set `YORE_PROBE_PREFLIGHT=1` to exercise the ordinary connectivity probes
 and assert that probe-room cleanup finishes before application rooms join. No HTTP response is mocked. This is not a cross-NAT test. The optional
 `GECKO_PROBE_ISO_URL` serves the exact hash-verified candidate from a local URL.

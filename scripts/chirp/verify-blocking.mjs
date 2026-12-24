@@ -9,7 +9,9 @@ const page = await browser.newPage();
 /** @type {string[]} */
 const errors = [];
 page.on("pageerror", (e) => errors.push(String(e)));
-await page.goto(`http://localhost:${port}/?user=Blocker&mocknet=1`, { waitUntil: "load" });
+await page.goto(`http://localhost:${port}/?user=Blocker&mocknet=1&mocknostr=1`, {
+  waitUntil: "load",
+});
 await page.waitForTimeout(800);
 if (await page.$("#bsod")) throw new Error("BSOD on boot");
 

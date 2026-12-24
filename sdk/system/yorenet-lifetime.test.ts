@@ -110,6 +110,60 @@ test("leaving a room releases Trystero's cached room before an immediate rejoin"
   }
 }, 10_000);
 
+// With no relay named, a test's desktop is online and its rooms are its own:
+// what Trystero is given has no relay, no STUN and no TURN server in it.
+test("mocknet=1 alone joins rooms that reach nothing outside this computer", async () => {
+  const fabric = new URL("./yorenet/internal/fabric.ts", import.meta.url).href;
+  const host = new URL("../platform/webrtc-host.ts", import.meta.url).href;
+  const vendor = new URL("../../vendor/trystero/trystero.mjs", import.meta.url).href;
+  const script = `
+    import { mock } from "bun:test";
+    import assert from "node:assert/strict";
+    globalThis.location = { search: "?mocknet=1" };
+    globalThis.WebSocket = class { constructor(url) { throw new Error("socket to " + url); } };
+    const given = [];
+    mock.module(${JSON.stringify(vendor)}, () => ({
+      selfId: "local", getRelaySockets: () => ({}), disconnectRelays: async () => {},
+      joinRoom: (config) => { given.push(config); return {getPeers: () => ({}), leave: async () => {}}; },
+    }));
+    const { bindPeerConnectionProvider } = await import(${JSON.stringify(host)});
+    const release = bindPeerConnectionProvider(() => null);
+    const { ensureOnline, getTrystero, networkState, disconnect } = await import(${JSON.stringify(fabric)});
+    await ensureOnline();
+    assert.equal(networkState.get(), "online");
+    const elsewhere = { urls: ["wss://example.org"] };
+    const rooms = [{appId: "plain"}, {appId: "own", relayConfig: elsewhere}].map((config) =>
+      getTrystero().joinRoom(config, "room"));
+    assert.deepEqual(given.map((c) => [c.relayConfig.urls, c.rtcConfig.iceServers, c.turnConfig]),
+      [[[], [], []], [[], [], []]]);
+    for (const room of rooms) await room.leave();
+    await disconnect();
+    release();
+    console.log("STAYED_HOME");
+  `;
+  const child = Bun.spawn([process.execPath, "--eval", script], {
+    env: { ...process.env, YORE_NET_TEST_RELAY: "" },
+    stdout: "pipe",
+    stderr: "pipe",
+  });
+  const watchdog = setTimeout(() => {
+    child.kill();
+  }, 5000);
+  try {
+    const [exit, out, err] = await Promise.all([
+      child.exited,
+      new Response(child.stdout).text(),
+      new Response(child.stderr).text(),
+    ]);
+    expect(err).toBe("");
+    expect(out).toContain("STAYED_HOME");
+    expect(exit).toBe(0);
+  } finally {
+    clearTimeout(watchdog);
+    child.kill();
+  }
+}, 10_000);
+
 // A host without a network probe (a standalone app binds one that throws
 // "Network status is not available …") fails the attempt: ensureOnline
 // rejects with that error, instead of leaving its caller waiting forever.

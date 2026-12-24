@@ -35,7 +35,7 @@ async function checkBsod() {
   return false;
 }
 
-await page.goto(`http://localhost:${PORT}/?user=Me&mocknet=1`);
+await page.goto(`http://localhost:${PORT}/?user=Me&mocknet=1&mocknostr=1`);
 
 if (checkErrors() || (await checkBsod())) {
   await browser.close();

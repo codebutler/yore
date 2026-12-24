@@ -102,8 +102,8 @@ function answerTo(number: number, line: string): string | null | undefined {
 
 /** One process that reads. */
 interface Process {
-  /** Whether it ever ran. */
-  readonly began: Promise<boolean>;
+  /** Whether it ever ran, or was too slow for it. */
+  readonly began: Promise<"yes" | "no" | "late">;
   /** Gives it a file; null, too, when it ended over it. */
   ask(path: string, held: OpenFile): Promise<string | null>;
   /** How many it was given. */
@@ -123,6 +123,7 @@ function startReader([program = "", ...args]: readonly string[]): Process {
   const files = child.stdio[FILES] as Writable | null | undefined;
   let waits: { number: number; answer(words: string | null | undefined): void } | null = null;
   let isOver = false;
+  let isLate = false;
   let count = 0;
   const end = () => {
     if (isOver) return;
@@ -137,7 +138,10 @@ function startReader([program = "", ...args]: readonly string[]): Process {
         resolve(undefined);
         return;
       }
-      const late = setTimeout(end, LONGEST_MS);
+      const late = setTimeout(() => {
+        isLate = true;
+        end();
+      }, LONGEST_MS);
       waits = {
         number,
         answer(words) {
@@ -171,7 +175,7 @@ function startReader([program = "", ...args]: readonly string[]): Process {
       else waits?.answer(words);
     });
   return {
-    began: answer(0).then((said) => said !== undefined),
+    began: answer(0).then((said) => (said !== undefined ? "yes" : isLate ? "late" : "no")),
     async ask(path, { file, most }) {
       const number = ++count;
       const answered = answer(number);
@@ -210,9 +214,14 @@ export function createReader(command: readonly string[], home: string): Reader {
     if (running && running.count() >= FILES_EACH) running.end();
     if (!running || running.hasEnded()) running = startReader(command);
     const is = running;
-    if (await is.began) return is;
+    const began = await is.began;
+    if (began === "yes") return is;
     if (hasClosed()) return null;
-    throw new Error("Yore cannot shut in the program that reads the files here, so it reads none.");
+    throw new Error(
+      began === "late"
+        ? "The program that reads the files did not start in time. Try again when the computer has less to do."
+        : "Yore cannot shut in the program that reads the files here, so it reads none.",
+    );
   };
   const readNow = async (path: string): Promise<string | null> => {
     if (hasClosed()) return null;

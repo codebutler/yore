@@ -1029,7 +1029,8 @@ a line of a file that was found, the file is read once more.
   `yore-keep`, as Butler's models are: it can open no file of the user's, write
   none, and call nobody, on this computer or another. It is ended when a file takes
   over 20 seconds. On a kernel without Landlock it does not start: Look inside
-  files cannot be switched on there, and says why.
+  files cannot be switched on there, and says why. Where it was on already, the list
+  stays, and Find and Settings say that new and changed files cannot be read.
 - **What is gone** is no longer found at once. Its words are erased from the disk
   within a day of use on mains, since the whole list is written anew for that
   (`PRAGMA secure_delete`, and FTS5's `merge`: FTS5's own `secure-delete` does

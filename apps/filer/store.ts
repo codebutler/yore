@@ -258,6 +258,7 @@ export function joinMatches(
 
 /** What Find says while not every file was looked into yet. */
 export function insideNote(state: Pick<TextIndexState, "left" | "waits">): string {
+  if (state.waits === "stuck") return "New and changed files cannot be read now";
   if (!state.left) return "";
   const why = { "": "", battery: ", when plugged in", busy: ", when the computer is less busy" };
   return `${state.left.toLocaleString("en")} ${state.left === 1 ? "file" : "files"} still to read${why[state.waits]}`;

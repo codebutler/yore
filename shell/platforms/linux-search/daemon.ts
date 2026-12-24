@@ -100,6 +100,13 @@ export async function runSearch({ folders, reader: command, ended }: SearchOptio
       })
     : () => {};
 
+  /** Whether it can read no files at all, as far as was seen. */
+  let isStuck = false;
+  const stuck = (is: boolean) => {
+    if (is === isStuck) return;
+    isStuck = is;
+    served?.changed();
+  };
   let lookedAt = 0;
   /** On battery the folder is not even walked through, but once when it is
    *  switched on: then the user hears how much there is to read. */
@@ -108,8 +115,12 @@ export async function runSearch({ folders, reader: command, ended }: SearchOptio
     lookedAt = Date.now();
     open.indexer
       .look()
+      .then(() => {
+        stuck(false);
+      })
       .catch((error: unknown) => {
         console.error("[yore-search] the files are not read:", String(error));
+        stuck(true);
       })
       .finally(rest);
     rest();
@@ -160,6 +171,7 @@ export async function runSearch({ folders, reader: command, ended }: SearchOptio
       state: () => ({
         isOn: open !== null,
         ...(open?.indexer.state() ?? { files: 0, left: 0, bytes: 0, waits: "" }),
+        ...(open && isStuck ? { waits: "stuck" as const } : {}),
       }),
       find: (typed, folder, most) =>
         counted(async () => {
@@ -178,6 +190,7 @@ export async function runSearch({ folders, reader: command, ended }: SearchOptio
         }),
       switchOn: (on) =>
         counted(async () => {
+          const wasOn = open !== null;
           const off = () => {
             rmSync(file, { force: true });
             finish();
@@ -191,9 +204,12 @@ export async function runSearch({ folders, reader: command, ended }: SearchOptio
             replaceFile(file, "");
             begin();
             await open?.reader.begin();
+            stuck(false);
             look(true, true);
           } catch (error) {
-            off();
+            // (What was on stays so, with its list.)
+            if (wasOn) stuck(true);
+            else off();
             throw error;
           } finally {
             served?.changed();
@@ -204,6 +220,10 @@ export async function runSearch({ folders, reader: command, ended }: SearchOptio
       },
     });
     if (!served) throw new Error("Another yore-search runs in this session");
+    // Who asks how it goes hears that it cannot read, too.
+    open?.reader.begin().catch(() => {
+      if (open) stuck(true);
+    });
     // (On, and its words are gone or old: a timer or a question says when.)
     rest();
     if (ended.aborted) over();

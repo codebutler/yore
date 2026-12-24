@@ -101,7 +101,7 @@ function readState(said: DBusValue | undefined): TextIndexState {
     files: number(files),
     left: number(left),
     bytes: Number(bytes ?? 0),
-    waits: why === "battery" || why === "busy" ? why : "",
+    waits: why === "battery" || why === "busy" || why === "stuck" ? why : "",
   };
 }
 

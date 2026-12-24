@@ -3,11 +3,12 @@
 
 use std::io::Read;
 
-use super::super::apart::known_as;
+use super::super::apart::{Pastes, known_as};
 use super::wire::Say::{Number, Object, Text};
 use super::*;
 
 const LEFT_CTRL: u32 = 29;
+const LEFT_ALT: u32 = 56;
 const V: u32 = 47;
 const A: u32 = 30;
 
@@ -17,7 +18,7 @@ const ENTER: u16 = 1;
 const SELECTION: u16 = 5;
 
 fn apart() -> Kept {
-    Kept::Apart("berrrywine.game".into())
+    Kept::Apart("berrrywine.game".into(), Pastes::Control)
 }
 
 /// A program with a window, and what it hears of the clipboard by.
@@ -96,10 +97,33 @@ fn desktop_copies(server: &mut Server, text: &str) {
 }
 
 fn paste(server: &mut Server) {
-    type_key(server, LEFT_CTRL, true, true);
+    paste_with(server, LEFT_CTRL);
+}
+
+fn paste_with(server: &mut Server, modifier: u32) {
+    type_key(server, modifier, true, true);
     type_key(server, V, true, true);
     type_key(server, V, false, true);
-    type_key(server, LEFT_CTRL, false, true);
+    type_key(server, modifier, false, true);
+}
+
+#[test]
+fn a_program_of_the_mac_is_pasted_into_with_command() {
+    let mut server = server();
+    desktop_copies(&mut server, "a");
+    let kept = Kept::Apart("executor.game".into(), Pastes::Command);
+    let mut mac = Pasting::connect(&mut server, kept);
+    server.state.activate(Some(mac.window));
+    paste(&mut server);
+    assert_eq!(mac.heard(&mut server, SELECTION), 0);
+    paste_with(&mut server, LEFT_ALT);
+    assert_eq!(mac.heard(&mut server, SELECTION), 1);
+    assert_eq!(mac.read(&mut server, "text/plain"), b"a");
+
+    let mut other = Pasting::connect(&mut server, apart());
+    server.state.activate(Some(other.window));
+    paste_with(&mut server, LEFT_ALT);
+    assert_eq!(other.heard(&mut server, SELECTION), 0);
 }
 
 #[test]

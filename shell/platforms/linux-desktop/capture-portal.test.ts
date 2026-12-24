@@ -12,6 +12,8 @@ import { capturePortal, type CapturePortalOptions } from "./capture-portal.ts";
 import { createPortalSessions } from "./portal-session.ts";
 import type { ProgramQuestions } from "./program-questions.ts";
 
+const PORTAL = ":1.2";
+
 type Share = CapturePortalOptions["capture"]["share"];
 
 function setUp(
@@ -26,6 +28,9 @@ function setUp(
       served.set(path, interfaces);
       return () => served.delete(path);
     },
+    subscribe: () => () => {},
+    // The portal is whoever calls below.
+    call: () => Promise.resolve([PORTAL]),
     emit: (path: string, _iface: string, member: string) => void told.push(`${path} ${member}`),
   } as unknown as DBusConnection;
   const confirmed: unknown[] = [];
@@ -47,10 +52,14 @@ function setUp(
       }),
   });
   served.set("/", portal.interfaces);
-  const call = async (path: string, member: string, args: readonly DBusValue[]) => {
+  const call = async (
+    path: string,
+    member: string,
+    args: readonly DBusValue[],
+    sender = PORTAL,
+  ) => {
     for (const each of served.get(path) ?? [])
-      if (each.methods?.[member])
-        return each.methods[member].call(args, { sender: ":1.2" } as DBusMessage);
+      if (each.methods?.[member]) return each.methods[member].call(args, { sender } as DBusMessage);
     throw new Error(`No ${member} at ${path}`);
   };
   return { served, told, confirmed, call, portal };
@@ -133,6 +142,19 @@ test("pictures, colours and questions are answered", async () => {
   ]);
 });
 
+test("nobody but the portal asks for a program", async () => {
+  const { call, confirmed, served } = setUp();
+  for (const [member, args] of [
+    ["CreateSession", ["/r/1", "/s", "meet", NONE]],
+    ["Screenshot", ["/r/1", "meet", "", NONE]],
+    ["PickColor", ["/r/1", "meet", "", NONE]],
+    ["AccessDialog", ["/r/1", "meet", "", "Use the camera?", "", "", NONE]],
+  ] as const)
+    await expect(call("/", member, args, ":1.66")).rejects.toThrow("Only the portal");
+  expect(confirmed).toEqual([]);
+  expect(served.has("/s")).toBe(false);
+});
+
 test("a user who is left alone gave no answer that the portal could keep", async () => {
   const { call, confirmed, served } = setUp({}, undefined, { ask: () => Promise.resolve(null) });
   await expect(
@@ -156,6 +178,7 @@ test("a caller that closes its request takes away what the user is asked", async
     ["AccessDialog", ["/r/1", "", "", "Use the camera?", "", "", NONE]],
   ] as const) {
     const answer = call("/", member, args);
+    await Bun.sleep(0);
     await call("/r/1", "Close", []);
     expect(signals.at(-1)?.aborted).toBe(true);
     expect((await Promise.race([answer, Bun.sleep(500)]))?.[0]).toBe(1);

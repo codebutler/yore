@@ -25,7 +25,7 @@ import {
   runRequest,
   type PortalAnswer,
 } from "./portal-request.ts";
-import { createPortalSessions } from "./portal-session.ts";
+import { createPortalSessions, fromPortal } from "./portal-session.ts";
 import type { ProgramQuestions } from "./program-questions.ts";
 import { chordOf, chordOfTrigger, chordText, whyNot } from "./shortcut-chords.ts";
 
@@ -48,6 +48,9 @@ export interface ShortcutQuestion {
 
 interface Session {
   readonly path: string;
+  /** The portal's connection: the only one it is used over, and that hears of
+   *  its keys. */
+  readonly by: string;
   readonly app: string;
   readonly ended: AbortSignal;
   /** What it asked to hear; null before it did. */
@@ -200,23 +203,33 @@ export function createGlobalShortcuts(options: {
 
   const tell = (member: "Activated" | "Deactivated", { session, id }: Told, time: number) => {
     if (session.ended.aborted) return;
-    bus?.emit(PATH, PORTAL, member, {
-      signature: "osta{sv}",
-      body: [
-        session.path,
-        id,
-        Math.max(0, Math.round(time)),
-        new Map([["activation_token", new Variant("s", options.activationToken())]]),
-      ],
-    });
+    const token = new Variant("s", options.activationToken());
+    bus?.emit(
+      PATH,
+      PORTAL,
+      member,
+      {
+        signature: "osta{sv}",
+        body: [
+          session.path,
+          id,
+          Math.max(0, Math.round(time)),
+          new Map([["activation_token", token]]),
+        ],
+      },
+      session.by,
+    );
   };
   const changed = () => {
     for (const session of sessions.values())
       if (session.ids)
-        bus?.emit(PATH, PORTAL, "ShortcutsChanged", {
-          signature: "oa(sa{sv})",
-          body: [session.path, said(boundOf(session))],
-        });
+        bus?.emit(
+          PATH,
+          PORTAL,
+          "ShortcutsChanged",
+          { signature: "oa(sa{sv})", body: [session.path, said(boundOf(session))] },
+          session.by,
+        );
   };
 
   /** What the program can do, and the keys it would like for each. */
@@ -274,6 +287,10 @@ export function createGlobalShortcuts(options: {
       bus = from;
       const opened = createPortalSessions(from);
       const unfollow = onShortcutProgramsChange(changed);
+      const of = (path: DBusValue | undefined, by: string | undefined) => {
+        const session = sessions.get(text(path));
+        return session && session.by === by ? session : null;
+      };
       const run = (
         handle: DBusValue | undefined,
         work: (closed: AbortSignal) => Promise<PortalAnswer>,
@@ -292,12 +309,14 @@ export function createGlobalShortcuts(options: {
               CreateSession: {
                 in: "oosa{sv}",
                 out: "ua{sv}",
-                call([, path, app]) {
+                async call([, path, app], { sender }) {
+                  const by = await fromPortal(from, sender);
                   const made = opened.open(text(path), text(app));
                   if (!made) return [FAILED, NOTHING];
                   const { ended } = made;
                   sessions.set(made.path, {
                     path: made.path,
+                    by,
                     app: made.app,
                     ended,
                     ids: null,
@@ -313,8 +332,8 @@ export function createGlobalShortcuts(options: {
               BindShortcuts: {
                 in: "ooa(sa{sv})sa{sv}",
                 out: "ua{sv}",
-                call([handle, path, shortcuts]) {
-                  const session = sessions.get(text(path));
+                call([handle, path, shortcuts], { sender }) {
+                  const session = of(path, sender);
                   const all = wanted(shortcuts);
                   // Once for a session, as the portal has it.
                   if (!session || session.ids || !all.length || all.length > MOST)
@@ -339,8 +358,8 @@ export function createGlobalShortcuts(options: {
               ListShortcuts: {
                 in: "oo",
                 out: "ua{sv}",
-                call([, path]) {
-                  const session = sessions.get(text(path));
+                call([, path], { sender }) {
+                  const session = of(path, sender);
                   if (!session) return [FAILED, NOTHING];
                   return [...answer(session.ids ? boundOf(session) : allOf(session))];
                 },
@@ -348,8 +367,8 @@ export function createGlobalShortcuts(options: {
               ConfigureShortcuts: {
                 in: "osa{sv}",
                 out: "",
-                call([path]) {
-                  const session = sessions.get(text(path));
+                call([path], { sender }) {
+                  const session = of(path, sender);
                   if (!session?.ids || session.configuring) return undefined;
                   session.configuring = true;
                   ask(session, boundOf(session), session.ended)

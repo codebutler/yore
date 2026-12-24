@@ -12,13 +12,7 @@ import {
   type DBusConnection,
   type DBusInterface,
 } from "../../../sdk/platform/native/linux/dbus/connection.ts";
-import {
-  list,
-  nameOwner,
-  number,
-  properties,
-  text,
-} from "../../../sdk/platform/native/linux/dbus/objects.ts";
+import { list, number, properties, text } from "../../../sdk/platform/native/linux/dbus/objects.ts";
 import { Variant, type DBusValue } from "../../../sdk/platform/native/linux/dbus/wire.ts";
 import type { LinuxKeyboard } from "../../../sdk/platform/native/linux/keyboard.ts";
 import type { NativeSkiaEvent } from "../../../sdk/platform/native/skia/objects.ts";
@@ -35,7 +29,7 @@ import {
   runRequest,
   type PortalAnswer,
 } from "./portal-request.ts";
-import { FRONTEND, type PortalSession, type PortalSessions } from "./portal-session.ts";
+import { fromPortal, type PortalSession, type PortalSessions } from "./portal-session.ts";
 import { areaOf, createProgramInput } from "./program-input.ts";
 import type { ProgramQuestions } from "./program-questions.ts";
 import { createRemoteInput, type VisitorInput } from "./remote-input.ts";
@@ -401,13 +395,12 @@ export function createProgramControl(options: {
               in: "oosa{sv}",
               out: "ua{sv}",
               async call([, path, app], { sender }) {
-                if (!sender || (await nameOwner(bus, FRONTEND)) !== sender)
-                  throw refused("Only the portal may ask");
+                const by = await fromPortal(bus, sender);
                 const opened = sessions.open(text(path), text(app));
                 if (!opened) return [FAILED, NOTHING];
                 known.set(opened.path, {
                   opened,
-                  by: sender,
+                  by,
                   devices: DEVICES,
                   lasts: false,
                   before: null,

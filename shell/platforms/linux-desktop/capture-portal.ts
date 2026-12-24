@@ -18,7 +18,7 @@ import {
   runRequest,
   type PortalAnswer,
 } from "./portal-request.ts";
-import type { PortalSession, PortalSessions } from "./portal-session.ts";
+import { fromPortal, type PortalSession, type PortalSessions } from "./portal-session.ts";
 import type { AskingProgram, ProgramQuestions } from "./program-questions.ts";
 
 const SCREENS = 1;
@@ -70,10 +70,17 @@ export function capturePortal(
   const wanted = new WeakMap<PortalSession, Wanted>();
   const started = new WeakSet<PortalSession>();
 
+  /** One thing the portal asks for a program. */
   const run = (
+    sender: string | undefined,
     handle: DBusValue | undefined,
     work: (closed: AbortSignal) => Promise<PortalAnswer>,
-  ) => runRequest(bus, handle, "the screen", work);
+  ) =>
+    // (It can be closed from the start.)
+    runRequest(bus, handle, "the screen", async (closed) => {
+      await fromPortal(bus, sender);
+      return closed.aborted ? [CANCELLED, NOTHING] : work(closed);
+    });
 
   const cast: PortalCast = {
     wants: (session) => wanted.has(session),
@@ -118,7 +125,8 @@ export function capturePortal(
         CreateSession: {
           in: "oosa{sv}",
           out: "ua{sv}",
-          call([, path, app]) {
+          async call([, path, app], { sender }) {
+            await fromPortal(bus, sender);
             if (!sessions.open(text(path), text(app))) return [FAILED, NOTHING];
             return [DONE, new Map([["session_id", new Variant("s", text(path))]])];
           },
@@ -126,7 +134,8 @@ export function capturePortal(
         SelectSources: {
           in: "oosa{sv}",
           out: "ua{sv}",
-          call([, path, , given]) {
+          async call([, path, , given], { sender }) {
+            await fromPortal(bus, sender);
             const session = sessions.get(text(path));
             if (!session || started.has(session)) return [FAILED, NOTHING];
             const asked = properties(given);
@@ -140,11 +149,11 @@ export function capturePortal(
         Start: {
           in: "oossa{sv}",
           out: "ua{sv}",
-          call([handle, path]) {
-            const session = sessions.get(text(path));
-            if (!session || started.has(session)) return [FAILED, NOTHING];
-            started.add(session);
-            return run(handle, async (closed) => {
+          call([handle, path], { sender }) {
+            return run(sender, handle, async (closed) => {
+              const session = sessions.get(text(path));
+              if (!session || started.has(session)) return [FAILED, NOTHING];
+              started.add(session);
               const shown = await cast.start(session, {
                 name: options.nameOf(session.app),
                 closed,
@@ -170,8 +179,8 @@ export function capturePortal(
         Screenshot: {
           in: "ossa{sv}",
           out: "ua{sv}",
-          call: ([handle, app, , given]) =>
-            run(handle, async (signal) => {
+          call: ([handle, app, , given], { sender }) =>
+            run(sender, handle, async (signal) => {
               const path = await options.capture.picture({
                 signal,
                 choose: properties(given)["interactive"] === true,
@@ -185,8 +194,8 @@ export function capturePortal(
         PickColor: {
           in: "ossa{sv}",
           out: "ua{sv}",
-          call: ([handle, app]) =>
-            run(handle, async (signal) => {
+          call: ([handle, app], { sender }) =>
+            run(sender, handle, async (signal) => {
               const color = await options.capture.color({ program: programOf(text(app)), signal });
               return color
                 ? [DONE, new Map([["color", new Variant("(ddd)", [...color])]])]
@@ -201,8 +210,8 @@ export function capturePortal(
         AccessDialog: {
           in: "osssssa{sv}",
           out: "ua{sv}",
-          call: ([handle, app, , title, subtitle, body, given]) =>
-            run(handle, async (signal) => {
+          call: ([handle, app, , title, subtitle, body, given], { sender }) =>
+            run(sender, handle, async (signal) => {
               const asked = properties(given);
               const label = (name: string, otherwise: string) =>
                 text(asked[name]).replaceAll(/_(.)/g, "$1") || otherwise;

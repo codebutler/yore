@@ -4,46 +4,32 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createDumpGuard } from "./core-dumps.ts";
 
-test("private memory is left out until the last hold ends", () => {
+test("private memory is left out for good, and only of this program", () => {
   const folder = mkdtempSync(join(tmpdir(), "yore-dumps-"));
-  const filter = join(folder, "coredump_filter");
+  const filter = (pid: number | "self") => join(folder, String(pid));
+  const now = (pid: number | "self") => readFileSync(filter(pid), "utf8");
   // As the kernel gives it, without "0x".
-  writeFileSync(filter, "00000033\n");
-  const now = () => readFileSync(filter, "utf8");
-  const hold = createDumpGuard(filter);
-  const [first, second] = [hold(), hold()];
-  expect(now()).toBe("0x12");
-  first();
-  first();
-  expect(now()).toBe("0x12");
-  second();
-  expect(now()).toBe("0x00000033");
-  rmSync(folder, { recursive: true });
-});
-
-test("a question that is called off holds nothing on", () => {
-  const folder = mkdtempSync(join(tmpdir(), "yore-dumps-"));
-  const filter = join(folder, "coredump_filter");
-  writeFileSync(filter, "00000033\n");
-  const now = () => readFileSync(filter, "utf8");
-  const hold = createDumpGuard(filter);
-  const question = new AbortController();
-  const release = hold(question.signal);
-  expect(now()).toBe("0x12");
-  question.abort();
-  expect(now()).toBe("0x00000033");
-  // The kernel never gives it back with the "0x" it was told with.
-  writeFileSync(filter, "00000033\n");
-  // One that was let go of already takes nothing from another.
-  const other = hold();
-  release();
-  hold(question.signal)();
-  expect(now()).toBe("0x12");
-  other();
-  expect(now()).toBe("0x00000033");
+  writeFileSync(filter("self"), "00000033\n");
+  const guard = createDumpGuard(filter);
+  // Nothing was changed yet, so a program has nothing to be given back.
+  writeFileSync(filter(7), "00000033\n");
+  guard.letDump(7);
+  expect(now(7)).toBe("00000033\n");
+  guard.keepOut();
+  expect(now("self")).toBe("0x12");
+  // The kernel says it its own way; what was there first is still known.
+  writeFileSync(filter("self"), "00000012\n");
+  guard.keepOut();
+  expect(now("self")).toBe("00000012\n");
+  writeFileSync(filter(8), "00000012\n");
+  guard.letDump(8);
+  expect(now(8)).toBe("0x00000033");
+  expect(now("self")).toBe("00000012\n");
   rmSync(folder, { recursive: true });
 });
 
 test("a computer without it goes on", () => {
-  createDumpGuard("/nowhere/coredump_filter")()();
+  const guard = createDumpGuard(() => "/nowhere/coredump_filter");
+  guard.keepOut();
+  guard.letDump(1);
 });

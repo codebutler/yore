@@ -1,6 +1,8 @@
 // What this program shows that nobody else is to see, told to the desktop: it
-// keeps whoever looks from another computer out for as long.
+// keeps whoever looks from another computer out for as long. A crash writes none
+// of it to the disk either, from then on.
 import type { DBusConnection } from "../../../sdk/platform/native/linux/dbus/connection.ts";
+import { keepOutOfDumps } from "../../../sdk/platform/native/linux/core-dumps.ts";
 import {
   askDesktop,
   DESKTOP_BUS,
@@ -43,6 +45,7 @@ export function linuxPrivateContent(
   };
   return {
     keep(cancel) {
+      keepOutOfDumps();
       const mine = { cancel };
       kept.add(mine);
       tell();

@@ -40,6 +40,7 @@ import type {
   AppManifest,
 } from "../../../sdk/system/apps/internal/app-registry-types.ts";
 import type { FileKind } from "../../../sdk/platform/file-openers.ts";
+import { letDump } from "../../../sdk/platform/native/linux/core-dumps.ts";
 import { programName } from "../../../sdk/platform/native/linux/made-apps.ts";
 import { isNear } from "../../../sdk/platform/native/linux/near-files.ts";
 import {
@@ -376,6 +377,7 @@ export function startLinuxPrograms(options: LinuxProgramsOptions): LinuxPrograms
           ? { ...environment, XDG_ACTIVATION_TOKEN: token, DESKTOP_STARTUP_ID: token }
           : environment,
       });
+      if (child.pid !== undefined) letDump(child.pid);
       child.once("error", reject);
       child.once("spawn", () => {
         const { pid } = child;

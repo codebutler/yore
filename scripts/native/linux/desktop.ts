@@ -759,8 +759,6 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
           releases.push(bindInputObservers(observed.observers));
           let screen: ReturnType<typeof createScreen> | null = null;
           let tellLogin: ((locked: boolean) => void) | null = null;
-          /** Ends when no password is typed at the lock any more. */
-          let dumpsHeld: (() => void) | null = null;
           // One started again after a crash finds its programs running.
           const firstOfLogin = login.begin();
           const helper = join(dirname(process.execPath), "yore-pam-helper");
@@ -794,8 +792,8 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
                 dismissTooltip(surface.environment);
                 closeAllMenus(surface.environment);
               }
-              dumpsHeld?.();
-              dumpsHeld = locked ? keepOutOfDumps() : null;
+              // Before the first key of a password.
+              if (locked) keepOutOfDumps();
               tellLogin?.(locked);
               screen?.lockChanged(locked);
               gate.changed();
@@ -832,7 +830,14 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
             away: () => elsewhere || lock.locked() || screensaverActive.get(),
           });
           const programGate = createProgramGate(gate, () => screen?.isDark() ?? false);
-          releases.push(bindPrivateContentHost({ keep: (cancel) => gate.keepPrivate(cancel) }));
+          releases.push(
+            bindPrivateContentHost({
+              keep(cancel) {
+                keepOutOfDumps();
+                return gate.keepPrivate(cancel);
+              },
+            }),
+          );
           const unfollowSaver = screensaverActive.on(() => {
             gate.changed();
           });

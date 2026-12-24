@@ -14,6 +14,7 @@ import {
   systemBusAddress,
 } from "../../../sdk/platform/native/linux/dbus/connection.ts";
 import { bindComputerNameHost } from "../../../sdk/platform/computer-name.ts";
+import { keepOutOfDumps } from "../../../sdk/platform/native/linux/core-dumps.ts";
 import { linuxComputerName } from "../../../sdk/platform/native/linux/computer-name.ts";
 import { createXdgTrash } from "../../../sdk/platform/native/linux/trash.ts";
 import { mountedVolumes } from "../../../sdk/platform/native/linux/mounts.ts";
@@ -502,6 +503,8 @@ export async function runYoreNetDaemon(options: {
 
 /** `yore-netd`, run by the shared Bun beside its libraries. */
 export async function main(folders: XdgFolders, lib: string): Promise<void> {
+  // It has the user's key, and the passwords of what they share.
+  keepOutOfDumps();
   const ended = new AbortController();
   for (const signal of ["SIGTERM", "SIGINT", "SIGHUP"] as const)
     process.on(signal, () => {

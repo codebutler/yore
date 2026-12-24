@@ -15,6 +15,7 @@ import {
   actOnComputer,
   computerActions,
 } from "../../../sdk/platform/native/linux/computer-power.ts";
+import { keepOutOfDumps } from "../../../sdk/platform/native/linux/core-dumps.ts";
 import {
   connectDBus,
   systemBusAddress,
@@ -100,6 +101,8 @@ export async function runLinuxLogin(options: LinuxLoginOptions): Promise<Greeter
   const { platform, folders, run, keyboard } = options;
   const socket = process.env["GREETD_SOCK"];
   if (!socket) throw new Error("There is no greetd to log in with ($GREETD_SOCK)");
+  // Passwords are typed here.
+  keepOutOfDumps();
   // Before the display is taken: with none there is nothing to show.
   const greetd = await connectGreetd(socket);
   const result: { how: GreeterEnd } = { how: "fault" };

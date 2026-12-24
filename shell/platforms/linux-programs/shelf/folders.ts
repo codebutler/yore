@@ -52,7 +52,11 @@ export const filledFolder = (
 
 /** An archive may have made `folder` read-only: such a one cannot be moved, and
  *  no game could be saved in it. */
-const makeWritable = async (folder: string) => chmod(folder, (await stat(folder)).mode | 0o700);
+async function makeWritable(folder: string): Promise<void> {
+  const { mode } = await stat(folder);
+  // (On a network's disk it may be somebody else's, who has to say.)
+  if ((mode & 0o700) !== 0o700) await chmod(folder, mode | 0o700);
+}
 
 /** Moves the whole `folder` into `parent` by the first name for `called` that
  *  nothing has there. */

@@ -5,7 +5,14 @@ import { required } from "../../../std/testing/required.ts";
 import { adaptByteStream } from "./host-socket.ts";
 import { heldAddress } from "./own-side.ts";
 import type { Opener } from "./reach.ts";
-import { attachAll, detachAll, registerService, trackOpener, type TcpConn } from "./services.ts";
+import {
+  attachAll,
+  connSurface,
+  detachAll,
+  registerService,
+  trackOpener,
+  type TcpConn,
+} from "./services.ts";
 import { loadTcpipTestModule, type NetworkStack, type TcpipTestModule } from "./tcpip-test.ts";
 
 const HOST = "127.0.0.1";
@@ -139,5 +146,159 @@ describe("a reset connection", () => {
     await soon();
     expect(server.heard).toEqual({ data: "its own", ended: false });
     expect(client.heard).toEqual({ data: "", ended: false });
+  });
+});
+
+test("attempts that nobody answers leave room for other connections", async () => {
+  const giveUp = new AbortController();
+  // The loopback network takes what is sent there, and nobody has this address.
+  const attempts = Array.from({ length: 100 }, () =>
+    stack.tcp
+      .connect({ host: "127.0.0.2", port: SHELL, signal: giveUp.signal })
+      .then(() => "connected", String),
+  );
+  await soon();
+  const { client, server } = await connected();
+  const { heard } = listen(client);
+  listen(server).socket.send(bytes("hello"));
+  await soon();
+  expect(heard).toEqual({ data: "hello", ended: false });
+
+  giveUp.abort(new Error("enough"));
+  expect(new Set(await Promise.all(attempts))).toEqual(new Set(["Error: enough"]));
+});
+
+describe("a service that closes", () => {
+  test("keeps no connection for an answer nobody reads", async () => {
+    const { client, server } = await connected();
+    const surface = connSurface(server, 50);
+    surface.write(new Uint8Array(1_000_000));
+    await soon();
+    surface.close();
+    await soon();
+
+    // The other end reads what came before that, and hears that it is over.
+    const { heard } = listen(client);
+    await soon();
+    expect(heard.ended).toBe(true);
+    expect(heard.data.length).toBeLessThan(1_000_000);
+  });
+
+  test("keeps no connection for the end of an answer nobody reads", async () => {
+    const { client, server } = await connected();
+    const surface = connSurface(server, 50);
+    // More than the other end takes unread, and little enough for the stack to
+    // hold the rest: the write is over, and the connection is not.
+    surface.write(new Uint8Array(10_000));
+    surface.close();
+    await soon();
+    await soon();
+
+    const { heard } = listen(client);
+    await soon();
+    expect(heard.ended).toBe(true);
+    expect(heard.data.length).toBeLessThan(10_000);
+  });
+
+  test("lets its answer go out first, however long that takes", async () => {
+    const { client, server } = await connected();
+    const surface = connSurface(server, 2000);
+    surface.write(new Uint8Array(400_000));
+    surface.close();
+
+    // At most one segment every 10 ms: longer than the limit in all, and never
+    // without anything for as long as that.
+    const reader = client.readable.getReader();
+    let received = 0;
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      received += value.length;
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    expect(received).toBe(400_000);
+  });
+});
+
+describe("an end that is done sending", () => {
+  const LENGTH = 100_000;
+
+  /** Closes the client's sending side while an answer is on its way, and counts
+   *  what of the answer arrives. */
+  async function countAnswer(client: TcpConn) {
+    const reader = client.readable.getReader();
+    const first = required((await reader.read()).value, "The answer has begun");
+    await client.writable.close();
+    let received = first.length;
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) return received;
+      received += value.length;
+    }
+  }
+
+  // The answer's end is heard, too: a service that was only told that the other
+  // end is done keeps no connection.
+  test("gets all of a service's answer", async () => {
+    const { client, server } = await connected();
+    const surface = connSurface(server);
+    surface.write(new Uint8Array(LENGTH));
+    expect(await countAnswer(client)).toBe(LENGTH);
+  });
+
+  test("gets all that a socket sent, closed or not", async () => {
+    for (const close of [false, true]) {
+      const { client, server } = await connected();
+      const socket = adaptByteStream(server);
+      socket.send(new Uint8Array(LENGTH));
+      if (close) socket.close();
+      expect(await countAnswer(client)).toBe(LENGTH);
+    }
+  });
+
+  test("gets an answer to what it sent last", async () => {
+    const { client, server } = await connected();
+    const surface = connSurface(server);
+    surface.onData(() => {
+      surface.write(new Uint8Array(LENGTH));
+    });
+    const writer = client.writable.getWriter();
+    void writer.write(bytes("all of it, please"));
+    void writer.close();
+    writer.releaseLock();
+    const { heard } = listen(client);
+    for (let i = 0; i < 50 && !heard.ended; i++) await soon();
+    expect(heard.data.length).toBe(LENGTH);
+    expect(heard.ended).toBe(true);
+  });
+});
+
+describe("a socket that closes", () => {
+  test("lets what it sent go out first", async () => {
+    const { client, server } = await connected();
+    const { heard } = listen(client);
+    const socket = adaptByteStream(server);
+    socket.send(new Uint8Array(400_000).fill(97));
+    socket.close();
+    for (let i = 0; i < 50 && !heard.ended; i++) await soon();
+    expect(heard.ended).toBe(true);
+    expect(heard.data).toBe("a".repeat(400_000));
+  });
+
+  test("keeps no connection for what nobody reads", async () => {
+    // Too much for the stack, and little enough for it to hold the rest
+    for (const length of [1_000_000, 10_000]) {
+      const { client, server } = await connected();
+      const socket = adaptByteStream(server, 50);
+      socket.send(new Uint8Array(length));
+      socket.close();
+      await soon();
+      await soon();
+
+      const { heard } = listen(client);
+      await soon();
+      expect(heard.ended).toBe(true);
+      expect(heard.data.length).toBeLessThan(length);
+    }
   });
 });

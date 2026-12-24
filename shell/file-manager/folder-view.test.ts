@@ -502,6 +502,7 @@ function followed(mode: "icons" | "list" | "columns") {
     installDesktopEnvironment(host.environment),
     bindFileSystem({
       folder: () => "/Home/.Trash",
+      isEjectable: () => false,
       watch(path: string, changed: () => void, options?: { itemsOnly?: boolean }) {
         expect(options?.itemsOnly).toBe(true);
         expect(watched.has(path)).toBe(false);
@@ -692,6 +693,9 @@ for (const mode of ["icons", "list"] as const) {
       expect(folder.collection()).toBeUndefined();
       const said = folder.texts().find(({ text }) => text.startsWith("Can’t open “Docs”"));
       if (!said) throw new Error("nothing is said");
+      // Where it is, which the press is told with.
+      const rect = { left: 0, top: 0, right: 300, bottom: 40, width: 300, height: 40 };
+      folder.host.renderer.commandResults.push({ type: "rect", rect });
       folder.host.renderer.emit({
         type: "context-press",
         id: said.id,

@@ -62,7 +62,10 @@ test("no z-band number is re-declared outside the table", () => {
   ];
   for (const file of files) {
     const source = readFileSync(new URL(file, import.meta.url), "utf8");
-    expect([file, /\b(?:100500|110000|112000|118000|130000)\b/.test(source)]).toEqual([file, false]);
+    expect([file, /\b(?:100500|110000|112000|118000|130000)\b/.test(source)]).toEqual([
+      file,
+      false,
+    ]);
     expect([file, /(?:alwaysOnTop|windowBase|modal|sticky):\s*\d/.test(source)]).toEqual([
       file,
       false,

@@ -2209,7 +2209,7 @@ test("a question that is asked paints over a popover opened before it and one op
         height: { unit: "px", value: 8 },
         zIndex: Z_LAYERS.menu,
       })
-      .paint({ background: rgbColor(red, green, 0) });
+      .paint({ background: { rgb: [red, green, 0], opacity: 1 } });
   const mounts = [current.host.environment.mount(popover(255, 0))];
   try {
     const question = new Box()

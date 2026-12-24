@@ -22,14 +22,14 @@ function page() {
       isComposing: type === "input" || type === "beforeinput" ? composing : false,
     });
     event.composedPath = () => [field, source];
-    let passed = true;
-    const { stopImmediatePropagation } = event;
+    const at = { field: true };
+    const stopEvent = event.stopImmediatePropagation.bind(event);
     event.stopImmediatePropagation = () => {
-      passed = false;
-      stopImmediatePropagation.call(event);
+      at.field = false;
+      stopEvent();
     };
     source.dispatchEvent(event);
-    if (passed) heard.push(type);
+    if (at.field) heard.push(type);
     return event;
   };
   let composing = false;

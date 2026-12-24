@@ -5,7 +5,15 @@ import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { memoryWidgetState } from "../../../gui/internal/host-services.ts";
 import { windowSystem } from "../../../gui/internal/window-system.ts";
 import { recordingWindowEnvironment } from "../../../gui/test-environment.ts";
-import { Box, Button, openPopover, Surface, Text, type Widget, Window } from "../../../gui/toolkit.ts";
+import {
+  Box,
+  Button,
+  openPopover,
+  Surface,
+  Text,
+  type Widget,
+  Window,
+} from "../../../gui/toolkit.ts";
 import { bindLifecycleHost } from "../../../platform/lifecycle.ts";
 import { required } from "../../../std/testing/required.ts";
 import * as timers from "../../../std/timers.ts";

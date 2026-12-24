@@ -11,7 +11,7 @@ offers to install it the first time you start it.
 - **Palm Desktop** shows several programs at once, each in a window on the
   Palm's own desktop. Drag one with the right mouse button to move it.
 - **Palm Handheld** is a handheld's screen, with the Graffiti area and the
-  buttons below it.
+  buttons below it, and one program at a time.
 
 Both have the same programs and the same data, so only one runs at a time. How
 large the Palm's screen is, and how large its pixels, is at the right. To have
@@ -25,7 +25,11 @@ is running is closed and started again.
 
 Vexed, a puzzle, and EasyCalc, a calculator, came with Yore.
 
-If you hear nothing, turn on sound in the Palm's own **Preferences**.
+If you hear nothing, turn on sound in the Palm's own **Preferences**. Its clock
+goes by the time zone set there, not by the computer's.
+
+The warning at the start, that there is no external ARM emulator, can be closed:
+programs run without one, those with ARM code more slowly.
 
 ## What a program may do
 

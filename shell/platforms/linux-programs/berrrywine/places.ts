@@ -404,7 +404,7 @@ export async function openPlaces(options: PlacesOptions) {
         folders: [
           {
             // Another program may write where this one's folder is.
-            from: holdFolder(place.inOwnFolder ? place.folder : inside(place, "folder")),
+            from: holdFolder(place.inOwnFolder ? place.folder : inside(place, "folder"), folder),
             to: FOLDER,
             writable: true,
           },

@@ -13,7 +13,6 @@
 
 /** Apps that are not compiled ahead of time. */
 export const JUST_IN_TIME: Readonly<Record<string, string>> = {
-  champagne: "translates the guest's x86 to WebAssembly as it runs",
   machines: "engines not measured compiled: the small Macs' (PCs run in the system's QEMU)",
   surf: "not measured compiled since its engine became the system's WebKit",
   "berrrywine-classic": "an engine not measured compiled: an x86 and Windows interpreter",

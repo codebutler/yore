@@ -46,6 +46,7 @@ import {
   entryId,
   programEntries,
 } from "../../../../sdk/platform/native/linux/programs/program-entries.ts";
+import { privatePlaces } from "../../../../sdk/platform/native/linux/programs/wide-folder.ts";
 import { xdgFolders } from "../../../../sdk/platform/native/linux/xdg.ts";
 import { compressedPngBytesFromRgba } from "../../../../sdk/platform/pixels-png.ts";
 import { AsyncRetirement } from "../../../../sdk/std/async-retirement.ts";
@@ -58,7 +59,6 @@ import {
   openFileDialog,
   type DialogParent,
 } from "../../../../sdk/system/dialog.ts";
-import { libraryFolders } from "../../../../sdk/system/emulated.ts";
 import * as files from "../../../../sdk/system/files.ts";
 import { appleDouble } from "../../../../sdk/system/files/classic-mac.ts";
 import { openEntry } from "../../../../sdk/system/files/internal/file-opener.ts";
@@ -71,10 +71,12 @@ import { readLocalStorage, writeLocalStorage } from "../../../../sdk/system/pref
 import { hideWindowGroup, showWindowGroup } from "../../../../sdk/system/windows.ts";
 import { getAllInstanceWindows } from "../../../../sdk/system/windows/mount.ts";
 import { mountToolkitWindow } from "../../../../sdk/system/windows/toolkit-app.ts";
+import { linuxUserPlaces } from "../../linux-app/folders.ts";
 import { isIn } from "../shelf/folders.ts";
+import { documentFolders } from "../shelf/home.ts";
 import { freeId } from "../shelf/items.ts";
 import { heldFiles, makeFolder } from "./held-files.ts";
-import { macCommand, privatePlaces } from "./mac.ts";
+import { macCommand } from "./mac.ts";
 import {
   copyImage,
   copyMacFile,
@@ -323,6 +325,7 @@ export function create() {
       const token = bus ? await requestActivationToken(bus) : "";
       bus?.close();
       const home = await realpath(files.folder("home"));
+      const hidden = privatePlaces(linuxUserPlaces(folders));
       const command = await macCommand({
         start,
         id: entryId(APP, id),
@@ -332,8 +335,11 @@ export function create() {
         at: join(data, "Systems", start.profile ?? BROWSER),
         disk: mac,
         home,
-        hidden: await privatePlaces(home, libraryFolders(), runtime),
+        hidden,
+        data,
+        documents: await documentFolders(home, Object.values(folders.user), hidden),
         looks: join(assets, "vendor/executor/appearance"),
+        apart: join(dirname(process.execPath), "yore-apart"),
         runtime,
         mark: randomBytes(4).toString("hex"),
         token,

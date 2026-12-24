@@ -44,7 +44,13 @@ const DESKTOP = "yore-desktop";
 /** The engines of some apps, which no other repository has for ARM. Each is
  *  packaging/arch/<name without yore->, changes with its own version and not
  *  with the desktop, and is on a computer whose user has asked for it. */
-export const ENGINES = ["yore-executor", "yore-pumpkin", "yore-wine", "yore-wine-fex"] as const;
+export const ENGINES = [
+  "yore-champagne",
+  "yore-executor",
+  "yore-pumpkin",
+  "yore-wine",
+  "yore-wine-fex",
+] as const;
 /** What an engine does not install without, of those here. */
 export const NEEDS: Readonly<Record<string, string>> = { "yore-wine": "yore-wine-fex" };
 /** What the volume, images and containers of a build are called, with its commit. */

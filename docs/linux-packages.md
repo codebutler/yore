@@ -146,9 +146,10 @@ with one that it knows.
 
 ## The engines
 
-Four packages change with what they are made of and not with Yore, and are only on
+Five packages change with what they are made of and not with Yore, and are only on
 computers whose user has let an app install them: `yore-wine` and `yore-wine-fex`
-(`packaging/arch/wine` and `wine-fex`), `yore-executor` and `yore-pumpkin`. On ARM they
+(`packaging/arch/wine` and `wine-fex`), `yore-executor`, `yore-pumpkin` and
+`yore-champagne`. On ARM they
 come from nowhere else. `publish.ts` reads the version in each recipe and builds and
 publishes those that are not served in it yet; the others stay in the database as they
 are. So a change to a recipe needs a higher `pkgver` or `pkgrel`, or nobody gets it.
@@ -174,4 +175,4 @@ are. So a change to a recipe needs a higher `pkgver` or `pkgrel`, or nobody gets
   them to the same.
 
 Without publishing, `scripts/native/linux/build-wine.sh <folder>` and
-`build-emulators.sh <folder> executor pumpkin` build them.
+`build-emulators.sh <folder> executor pumpkin champagne` build them.

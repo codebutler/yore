@@ -176,6 +176,38 @@ fn a_program_kept_apart_is_handed_what_the_user_pastes_and_no_more() {
 }
 
 #[test]
+fn a_program_kept_apart_is_told_that_there_is_nothing_for_it() {
+    let mut server = server();
+    let mut program = Pasting::connect(&mut server, apart());
+    server.state.activate(Some(program.window));
+    server
+        .state
+        .copy_next("application/x-secret".into(), b"files");
+    server.state.copy();
+    paste(&mut server);
+    assert_eq!(program.heard(&mut server, DATA_OFFER), 0);
+    assert_eq!(program.heard(&mut server, SELECTION), 1);
+    // What it copied itself is not handed back to it.
+    assert_eq!(program.copy(&mut server), 0);
+    let heard = program.heard(&mut server, SELECTION);
+    paste(&mut server);
+    assert_eq!(program.heard(&mut server, SELECTION), heard);
+}
+
+#[test]
+fn a_program_kept_apart_is_told_when_it_did_not_copy() {
+    let mut server = server();
+    let mut program = Pasting::connect(&mut server, apart());
+    let other = Pasting::connect(&mut server, Kept::Not);
+    server.state.activate(Some(program.window));
+    type_key(&mut server, A, true, true);
+    // The user went on to another before it came to it.
+    server.state.activate(Some(other.window));
+    assert_eq!(program.copy(&mut server), 1);
+    assert_eq!(server.state.clipboard_types(), "");
+}
+
+#[test]
 fn a_program_kept_apart_is_not_handed_what_is_pasted_elsewhere() {
     let mut server = server();
     let mut apart = Pasting::connect(&mut server, apart());

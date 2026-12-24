@@ -1913,15 +1913,17 @@ the app in Yore keeps the library, the settings and the icons
 | ScummVM | `scummvm` | Arch |
 | Executor | `yore-executor`, codebutler/executor with a front end whose windows are the desktop's | `packaging/arch/executor` |
 | Pumpkin | `yore-pumpkin`, PumpkinOS from its public sources | `packaging/arch/pumpkin` |
+| Champagne | `yore-champagne`, codebutler/Champagne | `packaging/arch/champagne` |
 
 None is installed with the desktop. The app asks once it needs one, and pacman
 installs it (`sdk/platform/optional-packages.ts`). Each game or program runs in a
 systemd scope of its own (`guest-program.ts`), so it goes on when the app is
 closed, and has a `.desktop` file for its name and icon (`program-entries.ts`).
-DOSBox, ScummVM and Pumpkin share one library window (`shelf/`). Our two engines
+DOSBox, ScummVM, Pumpkin and Champagne share one library window (`shelf/`). Our engines
 are built by `scripts/native/linux/build-emulators.sh`.
 
-All run in the sandbox (`shelf/apart.ts`, `executor/mac.ts`), without the network:
+All run in the sandbox (`shelf/apart.ts`, `executor/mac.ts`), without the network
+but for Executor's "with my files":
 
 - A DOS program sees the folder that is its disk `C:`, and no other.
 - ScummVM reads the user's folders, since its own window looks for games there,
@@ -1929,8 +1931,52 @@ All run in the sandbox (`shelf/apart.ts`, `executor/mac.ts`), without the networ
 - The Palm sees its own files. What is installed on it waits in a folder it can
   only read, and is copied in from inside.
 - A Mac program has one of the two lives `apps/executor/may-start.ts` gives:
-  "own", its folder and nothing else; or "with my files", asked once: the
-  home folder too, but no hidden files and nothing of Yore's.
+  "own", its folder and nothing else; or "with my files", asked once: a home
+  folder too (below), the network and the clipboard.
+
+- A Mac OS X program has a Mac disk of its own and, as a second one, a home folder
+  (below). It is not asked about: it is one of the few of Apple's system that the
+  app offers. The Public folder and those the user shares are not given to it,
+  whatever else leads there: what is in them goes to the neighbors, and the program
+  is to have no network. The list is read as it is when the program starts
+  (`neighbors/internal/shared-list.ts`), which does not ask for the user's keys.
+  Champagne's own process opens the shared store, the row with the keys in it, as
+  every packaged app does; the programs it starts cannot get at that. A document
+  from anywhere else is on a third disk, alone and only to read. Text it copies goes
+  to the clipboard, and comes from it, as with any program kept apart; the engine
+  hands it to Apple's own pasteboard (its `docs/pasteboard.md`).
+
+**The clipboard of a program kept apart** (`server/apart.rs`). It is handed what was
+copied last when the user presses Ctrl+V, and never what was copied before: if there is
+no text or picture for it, it is told that there is nothing, so that it does not paste
+what it has from earlier. What it copied itself is not handed back to it. When a copy
+of its own does not count, because the user has gone on to another window, it is told.
+
+**A home folder of its own** (`shelf/home.ts`). No Mac program sees the user's. It
+has one that Yore keeps for it, empty at first, and in it the user's folders for
+documents, where they are in the real one: Desktop, Documents, Downloads, Music,
+Pictures, Videos and Public, by the names of `user-dirs.dirs`, if they are really
+in the home folder and not the home folder itself. So a `.bash_profile` or a `bin`
+that a program makes is read by nobody. If settings are kept among the documents,
+with links to them from the home folder, the folder they are in is empty for the
+program; if they lie right in one of the seven, that one is not given.
+
+**A folder that is too wide to give** (`programs/wide-folder.ts`). A program gets the
+folder it is in only if that is one program's. One question says so for every
+engine (`folderKind`, asked by `ownFolder`), by what is there and not by names: the
+home folder, a folder for documents and all around them, `/tmp` and others where
+everybody writes, the top of a drive (it is on another device than the folder
+above it, so no list of drives is needed), what a neighbor or a file server
+shares, whole, Yore's folders, and one that is hidden,
+is a hidden one's target or has such a thing in it, are too wide. The program is
+then copied to a folder of its own, with the libraries beside it. The top of a
+disc is not: a CD is one thing. It is asked again at every start, where the folder is
+opened for the sandbox (`holdFolder` in `shelf/held.ts`), since a folder can come to
+hold other things. ScummVM's games are only read, and it sees the user's folders
+anyway; what is hidden or Yore's it is not shown when it looks for games either.
+
+Mac OS X itself is in no package. The app offers to download it (`champagne/system.ts`):
+the pieces the browser reads one by one, put together to one image of 4.8 GB.
 
 Whether the folder a program is in is its own is said by `programPlace`
 (`sdk/system/emulated.ts`), by where that folder and the user's really are: with
@@ -1985,11 +2031,20 @@ they saved with what was typed.
   such as `Documents/project/.git`, with the folder it is in. It has no network,
   and nothing else reads what it writes.
 - The network for Mac programs that run by themselves, and for Palm programs.
-- A Mac program with the user's files sees a hidden file of the home folder that
-  another program makes, or saves anew under its name, while it runs. Showing it the entries by name, as ScummVM has them, would
-  close that, but it could then save, rename and delete nothing right in the home
-  folder.
+- A Mac program with the user's files has the computer's network, and with it the
+  ports the computer answers on for itself (127.0.0.1): the engine's MacTCP opens
+  connections to those too. The abstract sockets of the session's services it
+  reaches only on a kernel before 6.12, or without Landlock, and only if somebody
+  broke out of the engine: `yore-apart.c` keeps it from them. X11's answers nobody
+  (`server/x11.rs`).
 - Archiver unpacks a `.sit` without resource forks; Executor keeps them.
+- Champagne: no sound and no network. Only text is copied from and to other
+  programs, and it is pasted with Ctrl+V, not from the program's own menu. Input methods do not reach a Mac program, and the pointer stays an arrow. A
+  document given to a program that runs is refused. Mac OS X, once downloaded, is
+  not looked after: no newer one is fetched. A folder that is shared while a program
+  runs stays the program's until it ends, and one that is synced with other computers
+  is given like any other. Each program has its own Mac disk, so
+  what one saves on it another does not see.
 - Windows programs: Windows draws their title bars, not Yore. One that was told
   "Run" has no sound and no network. The 16-bit colours, the code page and the
   pictures some programs of the catalog get in the browser are not set.
@@ -2075,8 +2130,6 @@ they saved with what was typed.
 - Text opens a file that is not UTF-8 read only.
 - The Palm's clock goes by the time zone in the Palm's own preferences, which is
   Los Angeles' under an American locale (#3077).
-- Champagne does not start: it still has the browser's engine, whose worker ends
-  at once here and says nothing, so its window waits.
 - Updates: the repository is empty, and its workflow has not run. A Yore that was
   built here and never published cannot be downloaded again: unless its package
   is in pacman's cache, its first update leaves nothing to go back to. New settings that packages leave beside the

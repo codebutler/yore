@@ -8,6 +8,7 @@ import {
   wordsLabel,
   charsLabel,
   linesFit,
+  LONG_LINE_LIMIT_UNITS,
   LONG_LINES_LIMIT_UNITS,
   markdownPreviewNotice,
   MARKDOWN_AUTO_PREVIEW_LIMIT_BYTES,
@@ -75,13 +76,15 @@ test("large and binary Markdown starts with preview off but ordinary Markdown do
 });
 
 test("only lines that are too long keep a file out, however large it is", () => {
-  const limit = LONG_LINES_LIMIT_UNITS;
+  const limit = LONG_LINE_LIMIT_UNITS;
   expect(linesFit("a".repeat(limit))).toBe(true);
   expect(linesFit("a".repeat(limit + 1))).toBe(false);
   expect(linesFit("short\n" + "a".repeat(limit + 1) + "\nshort\n")).toBe(false);
   // Several long ones may show together.
-  expect(linesFit(("a".repeat(limit / 4) + "\n").repeat(4))).toBe(true);
-  expect(linesFit(("a".repeat(limit / 4) + "\n").repeat(5))).toBe(false);
+  const together = LONG_LINES_LIMIT_UNITS / limit;
+  expect(together).toBeGreaterThan(1);
+  expect(linesFit(("a".repeat(limit) + "\n").repeat(together))).toBe(true);
+  expect(linesFit(("a".repeat(limit) + "\n").repeat(together + 1))).toBe(false);
   // A tab is drawn as up to four spaces.
   expect(linesFit("\t".repeat(limit / 4))).toBe(true);
   expect(linesFit("\t".repeat(limit / 4 + 1))).toBe(false);

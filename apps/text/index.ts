@@ -96,7 +96,7 @@ import {
   FILE_LIMIT_BYTES,
   linesFit,
   LONG_LINE_UNITS,
-  LONG_LINES_LIMIT_UNITS,
+  LONG_LINE_LIMIT_UNITS,
   mostLaidOut,
   WORD_WRAP_KEY,
   isReadingAloud,
@@ -812,7 +812,7 @@ export function create() {
     return {
       accepts: (text: { readonly length: number; toString(): string }) =>
         // Most are too short to be read again at each change.
-        mostLaidOut(text.length) <= LONG_LINES_LIMIT_UNITS || linesFit(text.toString()),
+        mostLaidOut(text.length) <= LONG_LINE_LIMIT_UNITS || linesFit(text.toString()),
     };
   }
 

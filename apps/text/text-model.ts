@@ -43,10 +43,12 @@ export const LONG_LINE_UNITS = 16 * 1024;
 /** What an editor may have laid out at once: the lines in view, and those it
  *  keeps from scrolling. */
 const LINES_LAID_OUT = 128;
-/** Characters laid out for the longest lines together. A line is laid out
- *  whole, and that takes 150 to 190 bytes a character (measured in CanvasKit),
- *  twice over while it is edited. */
-export const LONG_LINES_LIMIT_UNITS = 2 * 1024 * 1024;
+/** Characters of one line. Each key lays its line out again, whole: 0.1 s for a
+ *  line this long on a fast computer, some 0.8 s on a slow one. */
+export const LONG_LINE_LIMIT_UNITS = 256 * 1024;
+/** Characters of the longest lines together, which may all be laid out at
+ *  once: Text took 0.8 to 0.9 GB with this many in one line. */
+export const LONG_LINES_LIMIT_UNITS = 1024 * 1024;
 
 /** The most a text of `length` can take when laid out: each character may be a
  *  tab, which is drawn as spaces. */
@@ -58,10 +60,10 @@ function laidOut(line: string): number {
   return line.length + tabs * (TAB_SIZE - 1);
 }
 
-/** Whether the lines of `text` can be laid out without using up the memory. A
+/** Whether the lines of `text` can be laid out, and typed in, on any computer. A
  *  large file of ordinary lines can: only what shows is laid out. */
 export function linesFit(text: string): boolean {
-  if (mostLaidOut(text.length) <= LONG_LINES_LIMIT_UNITS) return true;
+  if (mostLaidOut(text.length) <= LONG_LINE_LIMIT_UNITS) return true;
   const long: number[] = [];
   for (let from = 0; from <= text.length; ) {
     const newline = text.indexOf("\n", from);
@@ -70,6 +72,7 @@ export function linesFit(text: string): boolean {
     if (mostLaidOut(to - from) >= LONG_LINE_UNITS)
       for (const line of text.slice(from, to).split("\r")) {
         const units = laidOut(line);
+        if (units > LONG_LINE_LIMIT_UNITS) return false;
         if (units >= LONG_LINE_UNITS) long.push(units);
       }
     from = to + 1;

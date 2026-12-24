@@ -88,9 +88,14 @@ export class BrowserKeyboardComposition {
     },
   };
 
-  /** Whether an open menu has every key: text that comes meanwhile is nobody's. */
+  /** Whether a menu has every key: text that comes meanwhile is nobody's. */
   holdsEveryKey(): boolean {
     return this.#keyboard.holdsEveryKey();
+  }
+
+  /** Whether that menu is still open: only then is text composed for nobody. */
+  hasOpenMenu(): boolean {
+    return this.#keyboard.hasOpenMenu();
   }
 
   routeDesktop(route: (sample: DesktopKeySample) => KeyDispatchResult | null): () => void {

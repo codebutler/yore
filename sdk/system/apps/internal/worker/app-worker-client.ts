@@ -461,6 +461,7 @@ export function spawnAppWorker(
     if (!win?.isActive() || !shadowsByWindow.has(win) || !env || env.disposed) return;
     const release = env.services.keyboard.push("worker-menu-closed", () => win.isActive(), {
       keys: "all",
+      late: true,
     });
     const timer = setTimeout(() => releaseLateKeys?.(), menuAnswer / 2);
     releaseLateKeys = () => {

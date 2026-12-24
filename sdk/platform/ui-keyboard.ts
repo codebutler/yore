@@ -29,7 +29,12 @@ interface Registration {
   readonly exclusive: boolean;
   active: boolean;
   /** What it does with a key's text (`admitsText`). */
-  readonly text: { readonly everyKey: boolean; readonly kept: boolean; readonly focus: boolean };
+  readonly text: {
+    readonly everyKey: boolean;
+    readonly late: boolean;
+    readonly kept: boolean;
+    readonly focus: boolean;
+  };
 }
 
 /** The key last pressed, when a handler took it. */
@@ -176,14 +181,24 @@ export class UiKeyboard {
     return !taken || taken.by.kept || (sendsBoth && taken.by.focus);
   }
 
-  /** Whether something open has every key (`keys: "all"`): a menu. */
+  /** Whether something has every key (`keys: "all"`): an open menu, or what
+   *  keeps the late keys of one that has closed. */
   holdsEveryKey(): boolean {
+    return this.#everyKey().length > 0;
+  }
+
+  /** Whether an open menu has every key. */
+  hasOpenMenu(): boolean {
+    return this.#everyKey().some((registration) => !registration.text.late);
+  }
+
+  #everyKey(): Registration[] {
     // An exclusive mode shuts out what is open under it, and with it its hold on text.
     const { first, semantic, transient, global } = this.#handlers;
     const asked = first.some((registration) => registration.exclusive)
       ? [...first, ...semantic]
       : [...first, ...transient, ...semantic, ...global];
-    return asked.some((registration) => registration.text.everyKey);
+    return asked.filter((registration) => registration.text.everyKey);
   }
 
   #noteTaken(
@@ -267,6 +282,7 @@ export class UiKeyboard {
       active: true,
       text: {
         everyKey: options.keys === "all",
+        late: options.late ?? false,
         kept: options.keepsText ?? false,
         focus: options.tier === "semantic",
       },

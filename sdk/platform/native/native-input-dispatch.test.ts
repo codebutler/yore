@@ -418,6 +418,29 @@ test("a composition a menu opens over is ended, not left open", () => {
   expect(typed(r)).toEqual([{ type: "preedit", text: "", start: 0, length: 0 }]);
 });
 
+test("the late keys of a menu that closed are nobody's, and what is composed past them arrives whole", () => {
+  const keyboard = new UiKeyboard();
+  const r = recording(undefined, keyboard);
+  const menu = keyboard.push("context-menu", () => true, { keys: "all" });
+  expect([keyboard.holdsEveryKey(), keyboard.hasOpenMenu()]).toEqual([true, true]);
+  menu();
+  const late = keyboard.push("late-keys", () => true, { keys: "all", late: true });
+  expect([keyboard.holdsEveryKey(), keyboard.hasOpenMenu()]).toEqual([true, false]);
+  r.send(keyC(6));
+  r.send(record(8, {}, "c"));
+  r.send(keyC(7));
+  r.send(record(9, { 13: 0, 14: 1 }, "か"));
+  expect(typed(r)).toEqual([]);
+  late();
+  expect(keyboard.holdsEveryKey()).toBe(false);
+  r.send(record(9, { 13: 0, 14: 2 }, "かな"));
+  r.send(record(8, {}, "かな"));
+  expect(typed(r)).toEqual([
+    { type: "preedit", text: "かな", start: 0, length: 2 },
+    { type: "text", text: "かな" },
+  ]);
+});
+
 test("a mouse held in place says how far it went; one that is not is where it is", () => {
   const r = recording();
   const motion = record(2, { 2: 20, 3: 30, 6: -4, 7: 9 });

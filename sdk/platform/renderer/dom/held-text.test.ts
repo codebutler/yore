@@ -13,16 +13,18 @@ function page() {
     },
   });
   let held = false;
+  let menuOpen = false;
   const heard: string[] = [];
   // The page's window hears an event before the field does: `source` stands for it.
   const source = new EventTarget();
   const send = (
     type: string,
-    init: { inputType?: string; cancelable?: boolean } = {},
+    init: { inputType?: string; cancelable?: boolean; data?: string } = {},
     target: EventTarget = field,
   ) => {
     const event = Object.assign(new Event(type, { cancelable: init.cancelable ?? false }), {
       inputType: init.inputType ?? "",
+      data: init.data ?? null,
       ...(type.endsWith("input") ? { isComposing: composing } : {}),
     });
     event.composedPath = () => [target, source];
@@ -37,13 +39,25 @@ function page() {
     return event;
   };
   let composing = false;
-  const stop = installHeldText(source, () => held);
+  const stop = installHeldText(
+    source,
+    () => held,
+    () => menuOpen,
+  );
   return {
     field,
     heard,
     send,
     stop,
-    hold: (on: boolean) => (held = on),
+    hold(on: boolean) {
+      held = on;
+      menuOpen = on;
+    },
+    /** The menu has closed, and its late keys are still kept. */
+    keepLate() {
+      held = true;
+      menuOpen = false;
+    },
     type(text: string) {
       if (send("beforeinput", { inputType: "insertText", cancelable: true }).defaultPrevented)
         return;
@@ -63,9 +77,9 @@ function page() {
     },
     /** The composition is over, and nobody says so. */
     lose: () => (composing = false),
-    end() {
+    end(data?: string) {
       composing = false;
-      send("compositionend");
+      send("compositionend", data === undefined ? {} : { data });
     },
   };
 }
@@ -93,6 +107,55 @@ test("text composed while a menu has the keys leaves the field as it was", () =>
     "input",
     "compositionend",
   ]);
+  p.stop();
+});
+
+test("text composed once the menu is gone is the field's, though late keys are still kept", () => {
+  const p = page();
+  p.keepLate();
+  p.type("x");
+  expect(p.field.value).toBe("ab");
+  p.begin();
+  p.compose("か");
+  p.hold(false);
+  p.compose("かな");
+  p.end("かな");
+  expect(p.field.value).toBe("aかなb");
+  expect(p.heard).toContain("compositionend");
+  p.stop();
+});
+
+test("a value the program sets while text is composed for nobody stays", () => {
+  // At the end, and in the middle: the composition goes on in the new value.
+  for (const goesOn of [false, true]) {
+    const p = page();
+    p.hold(true);
+    p.begin();
+    p.compose("か");
+    p.field.value = "new";
+    p.field.setSelectionRange(3, 3);
+    if (goesOn) {
+      p.send("beforeinput", { inputType: "insertCompositionText" });
+      p.field.value = "newかな";
+      p.field.setSelectionRange(5, 5);
+      p.send("input", { inputType: "insertCompositionText" });
+    }
+    p.end("かな");
+    expect(p.heard).toEqual([]);
+    expect([p.field.value, p.field.selectionStart, p.field.selectionEnd]).toEqual(["new", 3, 3]);
+    p.stop();
+  }
+});
+
+test("the last of a composition goes too when the browser says so only afterwards", () => {
+  const p = page();
+  p.hold(true);
+  p.begin();
+  p.compose("かな");
+  // Written before compositionend, and its input event comes after it.
+  p.field.value = "a仮名b";
+  p.end("仮名");
+  expect(p.field.value).toBe("ab");
   p.stop();
 });
 

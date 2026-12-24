@@ -77,7 +77,11 @@ export function bootstrapDomUi(): {
     throw new AggregateError(failures, "DOM UI bootstrap construction failed");
   }
   const keyboardOwner = keyboard;
-  const stopHeldText = installHeldText(window, () => keyboardOwner.holdsEveryKey());
+  const stopHeldText = installHeldText(
+    window,
+    () => keyboardOwner.holdsEveryKey(),
+    () => keyboardOwner.hasOpenMenu(),
+  );
   const loadCanvasKit = createBrowserCanvasKitLoader(document);
   let revealWindows!: () => void;
   const windowsRevealable = new Promise<void>((resolve) => (revealWindows = resolve));

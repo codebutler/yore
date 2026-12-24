@@ -2783,6 +2783,80 @@ test("what becomes of a link is not told of what it leads to", async () => {
     }
 });
 
+/** Files whose host cannot say where a folder is, and reports only what the test
+ *  does. `told(path)` is everything heard until the host's word of `path`. */
+async function unfoundFolders(base: string) {
+  let report: (path: string) => void = () => {};
+  const files = createRealFileSystem({
+    ops: {
+      ...testOps(root, home),
+      pathOfInode: () => Promise.resolve(null),
+      watch: (_path, changed) => {
+        report = changed;
+        return () => {};
+      },
+    },
+    appDataRoot: appData,
+    closed: { yore: [] },
+  });
+  await mkdir(base);
+  let events: { path?: string; kind?: string; id?: string; to?: string }[] = [];
+  let done = Promise.withResolvers<null>();
+  const last = join(base, "last");
+  const watched = files.watch(base, (event) => {
+    events.push(event as (typeof events)[number]);
+    if (event.path === last) done.resolve(null);
+  });
+  listening.add(() => {
+    watched.cancel();
+  });
+  const told = async (...paths: string[]) => {
+    events = [];
+    done = Promise.withResolvers<null>();
+    writeFileSync(last, "");
+    for (const path of [...paths, last]) report(path);
+    await done.promise;
+    return events;
+  };
+  return { files, told };
+}
+
+test("a folder that another program renames is the same one where the host cannot find it", async () => {
+  for (const way of ["itself", "a link"]) {
+    const base = join(home, `renamed by ${way}`);
+    const { files, told } = await unfoundFolders(base);
+    const at = (name: string) => join(base, name);
+    await mkdir(at("folder"));
+    const seenAt = way === "itself" ? at("folder") : at("link");
+    if (way === "a link") await symlink(at("folder"), seenAt);
+    const { id = "" } = (await files.stat(seenAt)) ?? {};
+    renameSync(at("folder"), at("other"));
+    const events = await told(seenAt, at("other"));
+    expect(events).toContainEqual(expect.objectContaining({ kind: "move", id, to: at("other") }));
+    expect(events.filter(({ kind }) => kind === "remove")).toEqual([]);
+    expect(await files.pathFor(id)).toBe(at("other"));
+    // In another folder nobody finds it, until somebody comes by it there.
+    await mkdir(at("deep"));
+    renameSync(at("other"), join(at("deep"), "other"));
+    expect(await told(at("other"))).toContainEqual({ path: at("other"), kind: "remove", id });
+    expect(await files.pathFor(id)).toBeNull();
+    expect((await files.stat(join(at("deep"), "other")))?.id).toBe(id);
+    expect(await files.pathFor(id)).toBe(join(at("deep"), "other"));
+  }
+});
+
+test("a copy of a link does not hide what another program did to its target just before", async () => {
+  const base = join(home, "copied link");
+  const { files, told } = await unfoundFolders(base);
+  const target = join(base, "target");
+  writeFileSync(target, "a");
+  await symlink(target, join(base, "link"));
+  const { id } = (await files.stat(target)) ?? {};
+  writeFileSync(target, "changed");
+  await files.copy(join(base, "link"), join(base, "copy"));
+  expect((await told(target)).filter((event) => event.id === id)).toEqual([{ path: target, id }]);
+});
+
 test("restoring a link from the Trash does not move what it leads to", async () => {
   const target = join(home, "Documents/a.txt");
   const [trashed, back] = [join(home, "Trash-link"), join(home, "link")];

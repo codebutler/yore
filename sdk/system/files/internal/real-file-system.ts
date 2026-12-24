@@ -1561,6 +1561,39 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     history()?.moved(from, to);
   }
 
+  /** Where the item `id` is that was at `path`, and whether none means that it
+   *  is gone. A host that finds only what is held by its number finds no folder:
+   *  one that another program gave a new name is looked for where it was, and of
+   *  one that is not there nobody can say. */
+  async function whereNow(
+    id: string,
+    path: string,
+  ): Promise<{ readonly now: string | null; readonly isGone: boolean }> {
+    const now = await pathOfId(id);
+    const was = current.get(id) ?? inodeOfId(id);
+    if (now !== null || !seen.get(id)?.folder || was?.createdAt === undefined)
+      return { now, isGone: now === null };
+    let near = dirname(path);
+    const there = (at: string) => ops.stat(at).catch(() => null);
+    let parent = await there(near);
+    const isBeside = parent !== null;
+    while (!parent && near !== "/") parent = await there((near = dirname(near)));
+    if (
+      parent &&
+      !ops.pathNeedsHold &&
+      (await ops.pathOfInode(parent.device, parent.inode)) !== null
+    )
+      return { now: null, isGone: true };
+    const names = isBeside ? await guard.look.names(near).catch(() => []) : [];
+    for (const { name, kind } of names) {
+      if (kind !== "directory" && kind !== "unknown") continue;
+      const at = join(near, name);
+      const stat = await there(at);
+      if (stat && !stat.link && inodeKey(stat) === inodeKey(was)) return { now: at, isGone: false };
+    }
+    return { now: null, isGone: false };
+  }
+
   /** What a change the host reported at `path` means for the ids handed out. */
   async function classify(path: string): Promise<void> {
     const info = await ops.stat(path);
@@ -1581,11 +1614,12 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
       if (isBroken) notify(path);
       else if (here.length === 0 && !echo) notify(path, { kind: "remove" });
       for (const id of here) {
-        const now = await pathOfId(id);
+        const was = seen.get(id)?.byLink ? (info?.link?.target ?? path) : path;
+        const { now, isGone } = await whereNow(id, was);
         if ((now === null || backupsOf(path).includes(now)) && !settled(id, path)) continue;
         if (now === null) {
           // Its inode may be given to a new file, which is not this one.
-          retire(id);
+          if (isGone) retire(id);
           seen.delete(id);
           notify(path, { kind: "remove", id });
         } else if (now !== path) await wentTo(id, path, now);
@@ -1646,13 +1680,13 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
           seen.delete(other);
           continue;
         }
-        const now = await pathOfId(other);
+        const { now, isGone } = await whereNow(other, path);
         if (now === path) {
           id = other;
           break;
         }
         if (now !== null) continue;
-        retire(other);
+        if (isGone) retire(other);
         seen.delete(other);
         // Its history is this file's, whichever of the two that was.
         history()?.changed(path);
@@ -2941,9 +2975,11 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
       },
       { ...watch, onLeft: leftIn(dirname(to)) },
     );
-    track(idFor(copied, to), to, copied);
+    // What a link leads to has not changed: a change that another program made
+    // to that a moment ago is still to be told.
+    const id = idFor(copied, to);
+    if (!isElsewhere(copied) || !seen.has(id)) track(id, to, copied);
     const entry = await entryFor(to, copied);
-    // (What a link leads to has not changed.)
     notify(to, isElsewhere(copied) ? {} : { id: entry.id });
     return entry;
   }

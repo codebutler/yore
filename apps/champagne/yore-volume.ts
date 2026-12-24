@@ -528,8 +528,10 @@ export function createYoreVolume(
   }
 
   async function closeThose(...prefixes: string[]): Promise<void> {
-    for (const open of [...inPlace.values()])
-      if (prefixes.some((prefix) => within(open.path, trim(prefix)))) await closeInPlace(open);
+    const those = [...inPlace.values()].filter((open) =>
+      prefixes.some((prefix) => within(open.path, trim(prefix))),
+    );
+    for (const open of those) await closeInPlace(open);
   }
 
   /** Changes a file: `to` its bytes in memory, or `there` where it is. */

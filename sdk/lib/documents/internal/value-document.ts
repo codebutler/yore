@@ -277,7 +277,7 @@ export async function openDocumentFile(
         events.window?.frame() ?? { label: path, document: false, documentIcon: null },
       attached: (win) => {
         events.window?.attached(win);
-        deps.watch?.(win, id, saves.fileChanged);
+        deps.watch?.(win, id, (look) => saves.fileChanged(look));
       },
     },
     value,

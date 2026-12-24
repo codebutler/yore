@@ -108,7 +108,11 @@ export function create(context: AppFactoryContext) {
   const addFolder = async (folder: string, win: Window): Promise<string | null> => {
     await reading;
     if (!(await shelf.ready(win))) return null;
-    const { shown, besides } = await roomIn(userFolder("home"), libraryFolders());
+    const { shown, besides } = await roomIn(
+      userFolder("home"),
+      libraryFolders(),
+      userFolder("pictures"),
+    );
     const beside = await besides(folder);
     if (!beside) throw new Error(`ScummVM can’t use “${folder}”. Choose another folder.`);
     const before = new Set(shelf.items.get().map(({ id }) => id));

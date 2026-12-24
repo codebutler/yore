@@ -105,11 +105,10 @@ export function createMemoryRealFileRecords(): RealFileRecords {
       for (const [held, row] of rows)
         if (under(row.path, from))
           rows.set(held, { ...row, path: to + row.path.slice(from.length) });
-      for (const path of [...unfinished])
-        if (under(path, from)) {
-          unfinished.delete(path);
-          unfinished.add(to + path.slice(from.length));
-        }
+      for (const path of [...unfinished].filter((each) => under(each, from))) {
+        unfinished.delete(path);
+        unfinished.add(to + path.slice(from.length));
+      }
     },
     unfinished: () => [...unfinished],
     setUnfinished(path, isThere) {

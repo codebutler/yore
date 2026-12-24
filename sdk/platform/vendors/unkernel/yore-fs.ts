@@ -575,11 +575,11 @@ export function serveFsOverPort(
         }
         meta.delete(to);
         unsynced.delete(to);
-        for (const name of [...unsynced])
-          if (name === path || name.startsWith(path + "/")) {
-            unsynced.delete(name);
-            unsynced.add(to + name.slice(path.length));
-          }
+        const moved = [...unsynced].filter((name) => name === path || name.startsWith(path + "/"));
+        for (const name of moved) {
+          unsynced.delete(name);
+          unsynced.add(to + name.slice(path.length));
+        }
         const originalMeta = new Map(meta);
         for (const [name, entry] of originalMeta)
           if (name === path || name.startsWith(path + "/")) {

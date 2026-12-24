@@ -968,14 +968,17 @@ export function createWineWorkerDriver(
     const name = path.slice(path.lastIndexOf("/") + 1);
     const wasWatched = watchdogTimer !== null;
     disarmWatchdog();
-    const answer = await messageDialog(`“${name}” already exists. Replace it?`, {
-      title: "Replace File",
-      buttons: ["Cancel", "Replace All", "Replace"],
-      parent: cb.getPrimaryWin(),
-      signal: closing.signal,
-    });
-    if (wasWatched && !exited && !tornDown) armWatchdog();
-    return answer === "Replace" ? "yes" : answer === "Replace All" ? "all" : "no";
+    try {
+      const answer = await messageDialog(`“${name}” already exists. Replace it?`, {
+        title: "Replace File",
+        buttons: ["Cancel", "Replace All", "Replace"],
+        parent: cb.getPrimaryWin(),
+        signal: closing.signal,
+      });
+      return answer === "Replace" ? "yes" : answer === "Replace All" ? "all" : "no";
+    } finally {
+      if (wasWatched && !exited && !tornDown) armWatchdog();
+    }
   }
 
   // The guest missed its heartbeat: pause the watchdog (no stacked prompts)

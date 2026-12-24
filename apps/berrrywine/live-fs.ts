@@ -374,11 +374,28 @@ export function wrapLiveFs(
       safe("list", () => {
         listDir(dir);
       });
-    else if (!/[*?]/.test(norm) && !isKnown(norm) && !lacks(norm))
-      safe("read", () => {
-        fetchFile(norm, undefined, true);
-      });
+    else if (!/[*?]/.test(norm) && !isKnown(norm) && !lacks(norm)) {
+      const there = look(norm);
+      if (there === "dir") vfs.dirs.add(norm);
+      if (there === "file") return findUngiven(pattern, norm);
+    }
     return oFindFirst(pattern);
+  };
+
+  // Its name and size, without its bytes, which may be many: most who ask want to
+  // know whether it is there. It is in the Map for the question alone, so nobody
+  // takes it for an empty file.
+  const findUngiven = (pattern: string, norm: string): { handle: number; entry: unknown } => {
+    safe("look", () => {
+      const r = route(norm);
+      const size = r ? r.client.stat(r.rel)?.size : undefined;
+      if (size !== undefined) vfs.files.set(norm, { data: EMPTY, attrs: FILE_ATTR, _size: size });
+    });
+    try {
+      return oFindFirst(pattern);
+    } finally {
+      vfs.files.delete(norm);
+    }
   };
 
   const oAttrs = vfs.getFileAttributes.bind(vfs);
@@ -386,9 +403,8 @@ export function wrapLiveFs(
     const norm = resolve(path);
     if (isHostPath(norm)) lookIn(norm);
     else if (!isKnown(norm) && !lacks(norm)) {
-      // Without its bytes, which may be many.
       const there = look(norm);
-      if (there === "file") return FILE_ATTR;
+      if (there === "file") return FILE_ATTR; // (as with findUngiven)
       if (there === "dir") vfs.dirs.add(norm);
     }
     return oAttrs(path);

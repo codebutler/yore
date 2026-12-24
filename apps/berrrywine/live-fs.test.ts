@@ -868,7 +868,20 @@ test("C: a program is told of a file that it was not given", () => {
   expect(vfs.getFileAttributes("C:\\saves")).not.toBe(NOT_THERE);
   expect(vfs.getFileAttributes("C:\\saves\\game2.sav")).toBe(NOT_THERE);
   expect(vfs.findFirstFile("C:\\saves\\game2.sav").handle).toBe(0);
-  expect(vfs.findFirstFile("C:\\saves\\game1.sav").handle).not.toBe(0);
+});
+
+test("C: a file that the program was not given is found by name and size, and not read", () => {
+  const { vfs, exe } = liveDrives((desktop) => {
+    desktop.exe.seedFile("Saves/Game1.sav", PHOTO);
+  });
+  const found = vfs.findFirstFile("C:\\saves\\game1.sav");
+  expect(found.handle).not.toBe(0);
+  expect(found.entry).toMatchObject({ name: "game1.sav", size: PHOTO.length, attrs: 0x20 });
+  expect(exe.reads).toBe(0);
+  expect(vfs.files.has("c:\\saves\\game1.sav")).toBe(false);
+  // It opens with its bytes all the same.
+  vfs.createFileResult("C:\\saves\\game1.sav", 0x80000000, 3);
+  expect(vfs.files.get("c:\\saves\\game1.sav")?.data).toEqual(PHOTO);
 });
 
 test("C: a file that the program was not given opens with its bytes", () => {
@@ -889,7 +902,7 @@ test("C: code that came after the start is not given to the program", () => {
     desktop.exe.seedFile("late.dll", new Uint8Array([0x4d, 0x5a, 1, 2]));
   });
   expect(vfs.getFileAttributes("C:\\late.dll")).toBe(0x20); // it is there
-  expect(vfs.findFirstFile("C:\\late.dll").handle).toBe(0);
+  expect(vfs.findFirstFile("C:\\late.dll").handle).not.toBe(0);
   expect(vfs.createFileResult("C:\\late.dll", 0x80000000, 3)).toEqual({ handle: 0, error: 5 });
   expect(vfs.files.has("c:\\late.dll")).toBe(false);
 });

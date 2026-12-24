@@ -985,6 +985,32 @@ test("a picture that could not be opened is never written", async () => {
   }
 });
 
+test("a picture that is written again as it was is no new step", async () => {
+  const brush = await openedBrush(pictureFile(60, 40, "#336699"));
+  let steps = 0;
+  const show = () =>
+    brush.driver.loadInto({
+      ifUnedited: true,
+      replacing: () => {
+        steps++;
+        return true;
+      },
+    });
+  try {
+    await show();
+    expect(steps).toBe(0);
+    // Nor is one that this window wrote.
+    brush.fill("#ff0000");
+    brush.driver.scheduleSave();
+    await brush.driver.flushSave();
+    await show();
+    expect(steps).toBe(0);
+    expect(brush.colorAt(5, 5)).toBe("#ff0000");
+  } finally {
+    brush.dispose();
+  }
+});
+
 test("a picture that opened but could not be drawn is never written either", async () => {
   const logged = spyOn(console, "error").mockImplementation(() => {});
   const brush = await openedBrush(pictureFile(60, 40, "#336699"));

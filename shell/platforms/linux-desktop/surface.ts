@@ -14,7 +14,6 @@ import {
   NativeSkiaGeometryChanged,
   type createNativeSkiaFromBindings,
   type NativeSkiaApp,
-  type NativeSkiaEvent,
   type NativeSkiaStatus,
   type NativeSkiaWindow,
 } from "../../../sdk/platform/native/skia/objects.ts";
@@ -66,7 +65,7 @@ import { createSurfaceInput } from "../surface-input.ts";
 import { windowSystem } from "../../../sdk/gui/internal/window-system.ts";
 import type { WidgetId } from "../../../sdk/platform/renderer/widget-id-contract.ts";
 import { createSentInput } from "./sent-input.ts";
-import { bothInputs, isComposed, type VisitorInput } from "./remote-input.ts";
+import { bothInputs, isComposed, type SentEvent, type VisitorInput } from "./remote-input.ts";
 import { assetService, type AssetReader } from "../macos-app/window.ts";
 import {
   createDisplayPeriod,
@@ -95,7 +94,7 @@ export interface LinuxSurfaceSession {
   /** What clients asked since the last turn. */
   pump(): void;
   /** Takes an event before anything else hears it: the lock screen's. */
-  take(event: NativeSkiaEvent): boolean;
+  take(event: SentEvent): boolean;
   /** Whether typed text is wanted with no field focused (the lock's). */
   typing(): boolean;
   /** What a screen reader may be told of. */
@@ -544,7 +543,7 @@ export async function presentLinuxSurface(options: LinuxSurfaceOptions): Promise
       asks: (root) => running.asksPermission(root),
     });
     /** `sign` is what a visitor's key types on their keyboard. */
-    const dispatch = (event: NativeSkiaEvent, sign = "") => {
+    const dispatch = (event: SentEvent, sign = "") => {
       const value = (index: number) =>
         requiredValue(event.values[index], `native event slot ${String(index)}`);
       const kind = value(0);

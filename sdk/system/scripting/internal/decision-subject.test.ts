@@ -2,6 +2,7 @@
 
 import { describe, expect, test } from "bun:test";
 import {
+  askingKey,
   decisionSubject,
   emulatedKey,
   programActionKey,
@@ -52,6 +53,14 @@ describe("decisionSubject", () => {
         digest,
         name: "Paint / 95",
       });
+  });
+
+  test("a program that asks no more is known by the portal's name for it", () => {
+    expect(decisionSubject(askingKey("org.example.Meet", "Meet / Pro"))).toEqual({
+      kind: "asking",
+      app: "org.example.Meet",
+      name: "Meet / Pro",
+    });
   });
 
   test("an unknown prefix is not an action", () => {

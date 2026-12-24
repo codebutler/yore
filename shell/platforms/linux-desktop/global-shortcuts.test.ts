@@ -9,6 +9,7 @@ import {
   type GlobalShortcuts,
   type ShortcutQuestion,
 } from "./global-shortcuts.ts";
+import { createProgramQuestions } from "./program-questions.ts";
 import { chordOf, chordOfTrigger, whyNot } from "./shortcut-chords.ts";
 
 const PATH = "/org/freedesktop/portal/desktop";
@@ -37,7 +38,9 @@ function event(
 
 let shortcuts: GlobalShortcuts;
 let portal: DBusConnection;
+let stranger: DBusConnection;
 let heard: string[];
+let overheard: string[];
 let asked: ShortcutQuestion[];
 let locked: boolean;
 let secret: boolean;
@@ -46,6 +49,7 @@ let dispose: () => void;
 
 beforeEach(async () => {
   heard = [];
+  overheard = [];
   asked = [];
   locked = secret = false;
   answer = ({ shortcuts: given }) => given;
@@ -53,9 +57,17 @@ beforeEach(async () => {
   const desktop = all.connect();
   portal = all.connect();
   await desktop.own("yore");
+  await portal.own("org.freedesktop.portal.Desktop");
+  stranger = all.connect();
+  stranger.subscribe({ path: PATH, interface: PORTAL }, ({ member = "" }) => {
+    overheard.push(member);
+  });
   shortcuts = createGlobalShortcuts({
     nameOf: (app) => app || "Another program",
     mayAsk: () => !locked,
+    questions: createProgramQuestions({
+      saved: { never: () => Promise.resolve(false), refuse: () => Promise.resolve() },
+    }),
     isSecret: () => secret,
     ask(question) {
       asked.push(question);
@@ -79,8 +91,8 @@ afterEach(() => {
   for (const program of shortcutPrograms()) setShortcutProgram({ ...program, shortcuts: [] });
 });
 
-const ask = (member: string, signature: string, body: readonly DBusValue[]) =>
-  portal.call({ destination: "yore", path: PATH, interface: PORTAL, member, signature, body });
+const ask = (member: string, signature: string, body: readonly DBusValue[], from = portal) =>
+  from.call({ destination: "yore", path: PATH, interface: PORTAL, member, signature, body });
 
 /** Binds `wanted`, each a name and the keys it would like. */
 async function bind(app: string, session: string, wanted: Readonly<Record<string, string>>) {
@@ -137,6 +149,23 @@ test("it is asked once, and again only for what is new", async () => {
   expect(asked[1]?.shortcuts.map(({ id }) => id)).toEqual(["deafen"]);
   setShortcutProgram({ app: "talk", name: "talk", shortcuts: [] });
   expect(shortcuts.take(event(6, M, CTRL | ALT))).toBe(false);
+});
+
+test("only the portal asks for a program and hears of its keys", async () => {
+  expect(
+    ask("CreateSession", "oosa{sv}", ["/request/a", "/s/2", "talk", new Map()], stranger),
+  ).rejects.toThrow("Only the portal");
+  await bind("talk", "/s/1", { mute: "CTRL+ALT+m" });
+  expect(await ask("ListShortcuts", "oo", ["/request/c", "/s/1"], stranger)).toEqual([
+    2,
+    new Map(),
+  ]);
+  shortcuts.take(event(6, M, CTRL | ALT));
+  shortcuts.take(event(7, M));
+  setShortcutProgram({ app: "talk", name: "talk", shortcuts: [] });
+  await Promise.resolve();
+  expect(heard.length).toBeGreaterThan(1);
+  expect(overheard).toEqual([]);
 });
 
 test("nobody is asked on a locked screen, and nothing told while a password is typed", async () => {

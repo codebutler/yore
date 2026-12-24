@@ -73,6 +73,17 @@ function syncIdentityLifetime(): void {
   stopFollowing = null;
 }
 
+const prefsListeners = new Set<() => void>();
+
+/** Hears that the desktop preferences may have changed, here or in another
+ *  process that shares the store (heard once the identity was loaded). */
+export function onPrefsChange(listener: () => void): () => void {
+  prefsListeners.add(listener);
+  return () => {
+    prefsListeners.delete(listener);
+  };
+}
+
 /** Copies the stored fields another app may change onto the loaded
  *  identity (the same object: callers hold it). */
 function adoptFields(identity: Identity, rec: IdentityRecord): void {
@@ -80,6 +91,7 @@ function adoptFields(identity: Identity, rec: IdentityRecord): void {
   identity.profile = rec.profile || "";
   identity.card = cleanContactCard(rec.card) ?? EMPTY_CONTACT_CARD;
   identity.prefs = { ...(rec.prefs ?? DEFAULT_PREFS) };
+  for (const listener of Array.from(prefsListeners)) listener();
 }
 
 /** Keeps the loaded identity's fields current when another process (another

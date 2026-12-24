@@ -2,12 +2,21 @@
 // either side ends. One may be of two interfaces: a program that uses the
 // desktop and sees it too has one session for both.
 import type { DBusConnection } from "../../../sdk/platform/native/linux/dbus/connection.ts";
-import { text } from "../../../sdk/platform/native/linux/dbus/objects.ts";
+import { nameOwner, text } from "../../../sdk/platform/native/linux/dbus/objects.ts";
+import { refused } from "./portal-request.ts";
 
 const BUS = "org.freedesktop.DBus";
 const SESSION = "org.freedesktop.impl.portal.Session";
 /** The portal itself, which speaks for the programs. */
-export const FRONTEND = "org.freedesktop.portal.Desktop";
+const FRONTEND = "org.freedesktop.portal.Desktop";
+
+/** Rejects unless `sender` is the portal: any other could name whatever
+ *  program it liked. Resolves to the sender. */
+export async function fromPortal(bus: DBusConnection, sender: string | undefined): Promise<string> {
+  if (!sender || (await nameOwner(bus, FRONTEND)) !== sender)
+    throw refused("Only the portal may ask");
+  return sender;
+}
 
 export interface PortalSession {
   readonly path: string;

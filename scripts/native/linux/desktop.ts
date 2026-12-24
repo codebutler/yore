@@ -89,6 +89,7 @@ import {
 } from "../../../sdk/system/apps.ts";
 import { openLinuxSound } from "../../../sdk/platform/native/linux/sound.ts";
 import { bindPrivateContentHost } from "../../../sdk/platform/private-content.ts";
+import { plainText } from "../../../sdk/platform/native/linux/plain-text.ts";
 import { bindScreenLockHost } from "../../../sdk/platform/screen-lock.ts";
 import { checkPassword, uncounted } from "../../../sdk/platform/native/linux/pam.ts";
 import {
@@ -149,7 +150,10 @@ import { bindDesktopApps } from "../../../shell/platforms/linux-desktop/remote-a
 import { showLogOffDialog } from "../../../shell/boot-session.ts";
 import { scaleStep, stepScale } from "../../../shell/platforms/linux-desktop/scale-keys.ts";
 import {
-  controlKey,
+  allowControl,
+  askingKey,
+  mayNotAsk,
+  onPermissionsChange,
   savedControl,
   setPermission,
 } from "../../../sdk/system/scripting/internal/permissions.ts";
@@ -169,6 +173,7 @@ import {
   createRemoteInput,
   together,
 } from "../../../shell/platforms/linux-desktop/remote-input.ts";
+import { createProgramQuestions } from "../../../shell/platforms/linux-desktop/program-questions.ts";
 import { createProgramControl } from "../../../shell/platforms/linux-desktop/remote-portal.ts";
 import {
   openVisitPort,
@@ -737,6 +742,7 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
           // One started again after a crash finds its programs running.
           const firstOfLogin = login.begin();
           const helper = join(dirname(process.execPath), "yore-pam-helper");
+          const lockListeners = new Set<() => void>();
           const lock = createScreenLock({
             mark: login.lock,
             open: () => openLockScreen(surface.environment, userName(), strangers?.typing),
@@ -773,6 +779,7 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
               gate.changed();
               // Whoever let a keyboard in there may not have been the user.
               if (!locked) strangers?.forgetGuests();
+              for (const listener of Array.from(lockListeners)) listener();
             },
           });
           isLocked = () => lock.locked();
@@ -781,7 +788,18 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
             lock.dispose();
           });
           releases.push(
-            bindScreenLockHost(lock),
+            bindScreenLockHost({
+              lock: () => {
+                lock.lock();
+              },
+              locked: () => lock.locked(),
+              onLockedChange(listener) {
+                lockListeners.add(listener);
+                return () => {
+                  lockListeners.delete(listener);
+                };
+              },
+            }),
             surface.environment.services.keyboard.push("lock-screen", (key) => {
               if (!isLockKey(key)) return false;
               lock.lock();
@@ -1164,6 +1182,12 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
               port.dispose();
             });
           };
+          const questions = createProgramQuestions({
+            saved: {
+              never: mayNotAsk,
+              refuse: ({ app, name }) => setPermission(askingKey(app, name), "never"),
+            },
+          });
           const capture = createCapture({
             pixels,
             folder: join(folders.user.pictures, "Screenshots"),
@@ -1186,6 +1210,7 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
               const win = activeSemanticWindow();
               return win ? captureWindow(win) : null;
             },
+            questions,
             locked: () => lock.locked(),
             openCast: (size, fps) =>
               openPipeWireCast(join(dirname(process.execPath), "libyore-cast.so"), size, fps),
@@ -1204,9 +1229,10 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
             capture.dispose();
           });
           const nameOf = (app: string) =>
-            (app ? installed().identify(app, 0).label : "") || "Another program";
+            plainText(app ? installed().identify(app, 0).label : "", 80) || "Another program";
           const shortcuts = createGlobalShortcuts({
             nameOf,
+            questions,
             mayAsk: () => !lock.locked(),
             isSecret,
             ask: askForShortcuts,
@@ -1226,9 +1252,11 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
             nameOf,
             visited: () => visitor.active(),
             ask: askAboutVisit,
+            questions,
             saved: {
               get: savedControl,
-              allow: (digest, name) => setPermission(controlKey(digest, name), "always"),
+              allow: allowControl,
+              onChange: onPermissionsChange,
             },
             tray,
             notify(text) {
@@ -1261,6 +1289,7 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
                   const { interfaces, cast } = capturePortal(bus, {
                     capture,
                     sessions,
+                    questions,
                     nameOf,
                     confirm: askToAllow,
                   });

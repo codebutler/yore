@@ -61,6 +61,14 @@ test("an app with files keeps their versions, and cuts large ones up in a worker
   expect(
     named(await reachedBindings("apps/settings-security/manifest.ts", SERVICE_BINDINGS)),
   ).toContain("file-versions.ts");
+  // On Linux it lists what the portal remembers too, which no other app needs.
+  const linux = packageRows(SERVICE_BINDINGS, { kind: "manifest", bun: true, linux: true });
+  expect(named(await reachedBindings("apps/settings-security/manifest.ts", linux))).toContain(
+    "portal-permissions.ts",
+  );
+  expect(named(await reachedBindings("apps/text/manifest.ts", linux))).not.toContain(
+    "portal-permissions.ts",
+  );
   const scriptc = packageRows(SERVICE_BINDINGS, { kind: "manifest", bun: false });
   expect(named(await reachedBindings("apps/text/manifest.ts", scriptc))).not.toContain(
     "file-versions.ts",

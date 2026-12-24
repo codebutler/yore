@@ -7,6 +7,7 @@ import type { VisitAnswer } from "../../../sdk/platform/native/linux/visit-wire.
 import type { PortalCast } from "./capture-portal.ts";
 import type { Share } from "./capture.ts";
 import { createPortalSessions } from "./portal-session.ts";
+import { createProgramQuestions } from "./program-questions.ts";
 import { createProgramControl, type ProgramControl } from "./remote-portal.ts";
 import type { Shown } from "./visit-question.ts";
 import { createVisitorGate, type VisitorGate } from "./visitor-gate.ts";
@@ -26,6 +27,7 @@ let asked: Shown[];
 let answer: VisitAnswer;
 let answers: () => Promise<VisitAnswer>;
 let saved: Map<string, "always" | "never">;
+let savedChanged: () => void;
 let tray: string[];
 let told: string[];
 let closed: string[];
@@ -99,11 +101,19 @@ beforeEach(async () => {
       asked.push(question);
       return { answer: answers(), gone: Promise.resolve() };
     },
+    questions: createProgramQuestions({
+      saved: { never: () => Promise.resolve(false), refuse: () => Promise.resolve() },
+    }),
     saved: {
       get: (digest) => Promise.resolve(saved.get(digest) ?? null),
-      allow(digest) {
+      allow(digest, _name, instead) {
+        if (instead !== null) saved.delete(instead);
         saved.set(digest, "always");
         return Promise.resolve();
+      },
+      onChange(listener) {
+        savedChanged = listener;
+        return () => {};
       },
     },
     tray: {
@@ -206,6 +216,13 @@ test("a no is a no, and only the portal can ask", async () => {
   expect(
     await refusal(call("NotifyPointerMotion", "oa{sv}dd", ["/u", new Map(), 1, 1], stranger)),
   ).not.toBe("");
+});
+
+test("one that is refused again and again is refused unasked", async () => {
+  answer = "deny";
+  for (let turn = 0; turn < 5; turn++)
+    expect((await begin("helper", `/s${String(turn)}`)).status).toBe(1);
+  expect(asked.map(({ neverAgain }) => neverAgain !== undefined)).toEqual([false, true, true]);
 });
 
 test("the lock ends it, and a password question makes it wait", async () => {
@@ -398,4 +415,43 @@ test("Always is offered to one that asks for it, and holds for what was allowed"
   saved.clear();
   await begin("helper", "/x", again);
   expect(asked).toHaveLength(4);
+});
+
+test("what a program brings back is good only as it was given", async () => {
+  answer = "always";
+  const lasting = { types: new Variant("u", 2), persist_mode: new Variant("u", 2) };
+  const { results } = await begin("helper", "/s", lasting);
+  const [maker, form, held] = results["restore_data"] as [string, number, Variant];
+  const [secret, , seen] = held.value as [string, number, string];
+  await portal.call({
+    destination: "yore",
+    path: "/s",
+    interface: "org.freedesktop.impl.portal.Session",
+    member: "Close",
+  });
+  // The program's settings say now that it was the keyboard too, and a screen.
+  answer = "deny";
+  for (const [at, [devices, screen]] of [[7, seen] as const, [2, "screen:A"] as const].entries()) {
+    const widened = new Variant("(sus)", [secret, devices, screen]);
+    const { status } = await begin("helper", `/again${String(at)}`, {
+      ...lasting,
+      types: new Variant("u", devices),
+      restore_data: new Variant("(suv)", [maker, form, widened]),
+    });
+    expect(status).toBe(1);
+  }
+  expect(asked).toHaveLength(3);
+});
+
+test("Never in Settings ends the one that uses the desktop now", async () => {
+  answer = "always";
+  await begin("helper", "/s", { persist_mode: new Variant("u", 2) });
+  savedChanged();
+  await Bun.sleep(0);
+  expect(closed).toEqual([]);
+  for (const digest of saved.keys()) saved.set(digest, "never");
+  savedChanged();
+  await Bun.sleep(0);
+  expect(closed).toEqual(["/s"]);
+  expect(tray.at(-1)).toBe("no program-control");
 });

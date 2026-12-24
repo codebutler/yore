@@ -19,12 +19,12 @@ import { desktopEnvironment } from "../../sdk/system/environment/internal/ui-env
 
 import { hiddenFilesShown, shownEntries } from "../../sdk/system/files/hidden.ts";
 import {
-  list as vfsList,
   stat as vfsStat,
   listMounts,
   isEjectable,
   watch as vfsWatch,
 } from "../../sdk/system/files.ts";
+import { listForView } from "../../sdk/system/files/internal/files-binding.ts";
 import type { FileEntry } from "../../sdk/system/files/internal/entries.ts";
 import { glyphForEntry, type GlyphSpec } from "../../sdk/system/icons.ts";
 import type { TreeNodeGlyph } from "../../sdk/gui/lists.ts";
@@ -284,7 +284,7 @@ export function createTreeStore(opts: {
     // One that does not answer is not asked for what is in it, too.
     if (entry["isLate"] === true) return true;
     try {
-      const items = shownEntries(await vfsList(entry.path as string));
+      const items = shownEntries(await listForView(entry.path as string));
       return items.some((item) => item.type === "folder");
     } catch {
       return false;
@@ -294,7 +294,7 @@ export function createTreeStore(opts: {
   async function fetchChildren(path: string): Promise<TreeNodeData[]> {
     let items: FileEntry[] = [];
     try {
-      items = shownEntries(await vfsList(path));
+      items = shownEntries(await listForView(path));
     } catch {
       return [];
     }
@@ -359,7 +359,7 @@ export function createTreeStore(opts: {
     }
     let hasSub = false;
     try {
-      hasSub = shownEntries(await vfsList(path)).some((c) => c.type === "folder");
+      hasSub = shownEntries(await listForView(path)).some((c) => c.type === "folder");
     } catch {
       /* ignore */
     }

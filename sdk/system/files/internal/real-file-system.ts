@@ -33,6 +33,7 @@ import {
   type RealFileHold,
   type RealFileOperations,
   type RealMoving,
+  type RealName,
   type RealStat,
 } from "../../../platform/real-files.ts";
 import { createLateAnswers } from "../../../platform/late-answers.ts";
@@ -77,7 +78,7 @@ import {
 import { createWindowSessions } from "./window-sessions.ts";
 import type { FolderKind } from "./files-binding.ts";
 import { checkAppDataId } from "./vfs-folders.ts";
-import type { VfsEvent, VfsListener } from "./vfs-instance.ts";
+import type { ListRequest, VfsEvent, VfsListener } from "./vfs-instance.ts";
 import {
   createMemoryRealFileRecords,
   type RealFileReceipt,
@@ -319,6 +320,8 @@ const READ_BODY_MAX = 256 * 1024 * 1024;
 /** The time a program that saves takes at most from making the new file to
  *  giving it the old one's name. */
 const REPLACED_WITHIN_MS = 10_000;
+/** How long late answers are gathered before they are told of. */
+const LATE_MS = 200;
 
 function isTextMime(mime: string): boolean {
   return (
@@ -406,6 +409,14 @@ function bestEffort(records: RealFileRecords): RealFileRecords {
     },
   };
 }
+
+/** An item of a folder that is listed: one in it, or in the Trash. */
+interface Item extends Pick<RealName, "kind" | "target"> {
+  readonly at: string;
+}
+/** What an item that was asked about is. No entry: it is gone, or leads
+ *  nowhere. */
+type Look = { readonly entry: FileEntry | null } | { readonly failed: unknown };
 
 /** The order a backend's operations keep (see "Order" in it). */
 interface PathOrder {
@@ -1042,7 +1053,29 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
   // ── Change events ────────────────────────────────────────────────────
   const subscribers = new Set<{ prefix: string; fn: VfsListener }>();
 
+  /** Those whose late answer is still to be told of. */
+  const answered = new Set<string>();
+  /** The items of listed folders. */
+  const looked = createLateAnswers<Look>({
+    isSame: (a, b) => JSON.stringify(a) === JSON.stringify(b),
+    // Several answer one after another: a view lists once for them.
+    tell(path) {
+      const isFirst = !answered.size;
+      answered.add(path);
+      if (!isFirst) return;
+      setTimeout(() => {
+        const paths = [...answered];
+        answered.clear();
+        for (const each of paths) announce(each);
+      }, LATE_MS);
+    },
+  });
   function notify(path: string, extra: VfsEvent = {}): void {
+    looked.forget((key) => key === path || key.startsWith(`${path}/`));
+    announce(path, extra);
+  }
+
+  function announce(path: string, extra: VfsEvent = {}): void {
     for (const s of subscribers) {
       if (!path.startsWith(s.prefix)) continue;
       try {
@@ -1280,9 +1313,20 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     { id, path, device }: Parameters<VersionedFiles["find"]>[0],
     lists: FolderLists = new Map(),
   ): Promise<Whereabouts> {
+    const there = (at: string) => ops.stat(at).catch(() => null);
+    /** The items of `folder` that can be looked at. */
+    const each = async (folder: string) => {
+      const items = await Promise.all(
+        (await guard.look.names(folder)).map(async ({ name }) => {
+          const stat = await there(join(folder, name));
+          return stat && { name, stat };
+        }),
+      );
+      return items.filter((item) => item !== null);
+    };
     const listed = (folder: string) => {
       let items = lists.get(folder);
-      if (!items) lists.set(folder, (items = guard.look.list(folder).catch(() => [])));
+      if (!items) lists.set(folder, (items = each(folder).catch(() => [])));
       return items;
     };
     const known = gone.has(id) ? null : (records.byId(id) ?? inodeOfId(id));
@@ -1292,11 +1336,10 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
       stat.inode === known.inode &&
       stat.device === device &&
       sameMoment(known.createdAt, stat.createdAt);
-    const last = await ops.stat(path).catch(() => null);
+    const last = await there(path);
     if (last && isIt(last)) return { state: "here", path };
     const at = await resolvePath(id);
     if (at !== null) return { state: "here", path: at };
-    const there = (at: string) => ops.stat(at).catch(() => null);
     let near = dirname(path);
     let info = await there(near);
     while (!info && near !== "/") info = await there((near = dirname(near)));
@@ -1583,49 +1626,35 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     return entry;
   }
 
-  /** The items of listed folders, of which some may not answer (one behind a
-   *  server that is gone): the rest are not kept waiting for them. */
-  const listed = createLateAnswers<FileEntry | null>();
-  /** The late ones whose answer will be told of. */
-  const awaited = new Set<string>();
-
-  /** An item that does not answer yet (`isLate`), as it was last seen, or as its
-   *  folder has it. What is at `path` is told of like a change once it does. */
-  function lateEntry(path: string, kind: RealStat["kind"], late: Promise<void>): FileEntry {
-    if (!awaited.has(path)) {
-      awaited.add(path);
-      void late.then(() => {
-        awaited.delete(path);
-        notify(path);
-      });
-    }
-    const [id = `late:${path}`, was] = [...seen].find(([, at]) => at.path === path) ?? [];
-    const name = basename(path);
-    const isFolder = was?.folder ?? kind === "directory";
+  /** The item at `at`, as far as the folder it is in and what was seen of it
+   *  before say what it is. */
+  function asKnown({ at, kind, target }: Item): FileEntry {
+    const [id = `late:${at}`, was] = [...seen].find(([, one]) => one.path === at) ?? [];
+    const name = basename(at);
+    const isFolder = kind === "directory" || was?.folder === true;
     return {
       id,
       ...(isFolder ? { type: "folder" } : { type: "file", mime: mimeForName(name) }),
+      ...(target === undefined ? {} : { linkTarget: target }),
       name,
-      path,
-      parent: dirname(path),
+      path: at,
+      parent: dirname(at),
       writable: false,
-      isLate: true,
     };
   }
 
-  /** The item at `path` for a listing, which holds no file (see holdId); null
-   *  when it is left out: it is gone, leads nowhere, or cannot be looked at. */
-  async function listedEntry(path: string): Promise<FileEntry | null> {
+  /** What is at `path` for a listing, which holds no file (see holdId). */
+  async function lookAt(path: string): Promise<Look> {
     try {
       const stat = await ops.stat(path);
-      return stat && (await entryFor(path, stat, false));
-    } catch (error) {
-      if (errorCode(error) !== "ELOOP") console.warn(`[real-files] ${path} is left out:`, error);
-      return null;
+      return { entry: stat && (await entryFor(path, stat, false)) };
+    } catch (failed) {
+      const isGone = ["ENOENT", "ENOTDIR", "ELOOP"].includes(String(errorCode(failed)));
+      return isGone ? { entry: null } : { failed };
     }
   }
 
-  async function list(path: string): Promise<FileEntry[]> {
+  async function list(path: string, { late = false }: ListRequest = {}): Promise<FileEntry[]> {
     path = normalize(path);
     const inTrash = options.trash && path === folder("trash");
     const names = await ops.names(path).catch((error: unknown) => {
@@ -1634,18 +1663,27 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
       throw error;
     });
     const elsewhere = (inTrash && (await options.trash.elsewhere?.())) || [];
-    const items = [
-      ...names.map(({ name, kind }) => ({ at: join(path, name), kind })),
-      ...elsewhere.map((at) => ({ at, kind: "file" as const })),
+    const items: Item[] = [
+      ...names.map(({ name, kind, target }) => ({ at: join(path, name), kind, target })),
+      ...elsewhere.map((at) => ({ at, kind: "unknown" as const })),
     ];
-    const answers = await listed.ask(
-      items.map(({ at }) => ({ key: at, ask: () => listedEntry(at) })),
-    );
+    const questions = items.map(({ at }) => ({ key: at, ask: () => lookAt(at) }));
+    const looks: readonly (Look | null)[] = late
+      ? (await looked.ask(questions)).map((answer) => answer?.value ?? null)
+      : await looked.wait(questions);
     return items
-      .map(({ at, kind }, index) => {
-        const answer = answers[index];
-        if (!answer) throw new Error(`${at} was not asked for`);
-        return "late" in answer ? lateEntry(at, kind, answer.late) : answer.value;
+      .map((item, index) => {
+        const look = looks[index] ?? null;
+        if (look && "entry" in look) return look.entry;
+        if (late) return { ...asKnown(item), isLate: true };
+        // That it is a folder is certain, and who lists it hears the rest.
+        // Nothing else is left out, or given for a file: that would be taken
+        // for deleted, and a link for what it leads to.
+        if (item.kind === "directory") return asKnown(item);
+        const cause = look?.failed;
+        const said = errorCode(cause);
+        const code = typeof said === "string" ? said : "EIO";
+        throw new YoreError(`${code}: ${item.at} cannot be looked at`, code, { cause });
       })
       .filter((entry) => entry !== null)
       .sort((a, b) => String(a.name).localeCompare(String(b.name)));
@@ -2104,7 +2142,7 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     const fields = await storedFields(from, info);
     if (Object.keys(fields).length) await storeFields(to, copied, fields as FileRecord);
     if (info.kind === "directory" && !info.link)
-      for (const { name } of await ops.list(from))
+      for (const { name } of await ops.names(from))
         await copyFields(join(from, name), join(to, name));
   }
 
@@ -2479,7 +2517,7 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
         for (const place of places)
           left ||= await ops
             .stat(place)
-            .then(async (stat) => stat !== null && (await ops.list(place)).length > 0)
+            .then(async (stat) => stat !== null && (await ops.names(place)).length > 0)
             .catch(() => true);
         const deleted: string[] = [];
         for (const [path, id] of files) {

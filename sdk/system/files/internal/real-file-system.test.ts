@@ -35,6 +35,7 @@ import {
 import { bunSqliteFileHost } from "./backends/bun-sqlite-host.ts";
 import type { FileSystemHost } from "./files-binding.ts";
 import { followById } from "../follow.ts";
+import { isWaiting, sleepingFiles } from "../../../platform/sleeping-files.fixture.ts";
 
 let root = "";
 let home = "";
@@ -2350,45 +2351,114 @@ test("a folder is known again after a restart, at home by its inode and birth al
   expect(await files(7).lastingId(path)).not.toBe(known);
 });
 
-test("an item that does not answer holds up none of its folder's others", async () => {
-  const dead = join(home, "dead");
-  await mkdir(dead);
-  writeFileSync(join(home, "notes.txt"), "x");
-  const ops = testOps(root, home);
-  const stat = ops.stat.bind(ops);
-  let asked = 0;
-  let isDead = false;
-  let wake = () => {};
-  ops.stat = async (path) => {
-    if (isDead && path === dead) {
-      asked++;
-      await new Promise<void>((resolve) => (wake = resolve));
-    }
-    return stat(path);
-  };
-  const files = createRealFileSystem({ ops, appDataRoot: appData, closed: { yore: [] } });
-  const shown = async () =>
-    (await files.list(home)).map(({ name, type, isLate }) => [name, type, isLate ?? false]);
+/** The home folder with some items that do not answer (`sleeping-files`). */
+function sleepingHome() {
+  const files = sleepingFiles(testOps(root, home));
+  // (What the disk itself tells of would come in between.)
+  const ops = { ...files.ops, watch: () => () => {} };
+  const fs = createRealFileSystem({ ops, appDataRoot: appData, closed: { yore: [] } });
   const changed: string[] = [];
-  const watched = files.watch(home, ({ path }) => void changed.push(String(path)));
+  const watched = fs.watch(home, ({ path }) => void changed.push(String(path)));
   listening.add(() => {
     watched.cancel();
   });
-  const id = (await files.stat(dead))?.id;
-  isDead = true;
+  const told = async (path: string) => {
+    for (let turn = 0; turn < 100 && !changed.includes(path); turn++) await Bun.sleep(10);
+    expect(changed).toContain(path);
+    changed.length = 0;
+  };
+  return { ...files, fs, told, changed };
+}
+
+test("an item that does not answer holds up no view of its folder", async () => {
+  const dead = join(home, "dead");
+  await mkdir(dead);
+  writeFileSync(join(home, "notes.txt"), "x");
+  const { fs, told, ...files } = sleepingHome();
+  const shown = async () =>
+    (await fs.list(home, { late: true })).map(({ name, type, isLate }) => [
+      name,
+      type,
+      isLate ?? false,
+    ]);
+  const id = (await fs.stat(dead))?.id;
+  files.sleep(dead);
   const now = [
     ["dead", "folder", true],
     ["Documents", "folder", false],
     ["notes.txt", "file", false],
   ];
+  const before = files.asked(dead);
   expect(await shown()).toEqual(now);
   // It is the one it was, and is asked no more while it owes its answer.
   expect(await shown()).toEqual(now);
-  expect((await files.list(home))[0]?.id).toBe(id);
-  expect(asked).toBe(1);
-  isDead = false;
-  wake();
-  for (let turn = 0; turn < 100 && !changed.includes(dead); turn++) await Bun.sleep(10);
-  expect(changed).toContain(dead);
+  expect((await fs.list(home, { late: true }))[0]?.id).toBe(id);
+  expect(files.asked(dead)).toBe(before + 1);
+  files.wake(dead);
+  await told(dead);
   expect(await shown()).toEqual(now.map(([name, type]) => [name, type, false]));
+});
+
+test("what does not answer is given to nobody but a view: the others wait for it", async () => {
+  const docs = join(home, "Documents");
+  const link = join(docs, "far");
+  await mkdir(join(home, "elsewhere"));
+  await symlink("../elsewhere", link);
+  const { fs, ...files } = sleepingHome();
+  files.sleep(link);
+  // A view has it as the link it is, though nothing is known of what it leads to.
+  const [seen] = await fs.list(docs, { late: true });
+  expect(seen).toMatchObject({ name: "far", isLate: true, linkTarget: join(home, "elsewhere") });
+  const listing = fs.list(docs);
+  expect(await isWaiting(listing)).toBe(true);
+  files.wake(link);
+  const [entry] = await listing;
+  expect(entry).toMatchObject({ type: "folder", linkTarget: join(home, "elsewhere") });
+  expect(entry).not.toHaveProperty("isLate");
+});
+
+test("an item that cannot be looked at is not left out of a listing", async () => {
+  const docs = join(home, "Documents");
+  await mkdir(join(docs, "sub"));
+  writeFileSync(join(docs, "a.txt"), "a");
+  const { fs, ...files } = sleepingHome();
+  files.break(join(docs, "sub"));
+  // A folder is known to be one. What is in it is another question.
+  expect((await fs.list(docs)).map(({ name, type }) => [name, type])).toEqual([
+    ["a.txt", "file"],
+    ["sub", "folder"],
+  ]);
+  expect((await failure(() => fs.list(join(docs, "sub"))))?.code).toBe("EIO");
+  files.break(join(docs, "a.txt"));
+  expect((await failure(() => fs.list(docs)))?.code).toBe("EIO");
+  // A view shows the rest, and that it is there.
+  expect((await fs.list(docs, { late: true })).map(({ name }) => name)).toEqual(["a.txt", "sub"]);
+});
+
+test("a view has what a late item became, and lists no more once it says the same", async () => {
+  const docs = join(home, "Documents");
+  const path = join(docs, "a.txt");
+  writeFileSync(path, "a");
+  const { fs, told, changed, ...files } = sleepingHome();
+  const size = async () => (await fs.list(docs, { late: true }))[0]?.size;
+  files.sleep(path);
+  expect(await size()).toBeUndefined();
+  files.wake(path);
+  await told(path);
+  // It is late again: what it said is shown, and nothing is told for the same.
+  files.sleep(path);
+  expect(await size()).toBe(1);
+  files.wake(path);
+  await Bun.sleep(500);
+  expect(changed).toEqual([]);
+  // It changed: what it said before holds no more.
+  files.sleep(path);
+  await size();
+  writeFileSync(path, "abc");
+  fs.invalidate(path);
+  changed.length = 0;
+  expect(await size()).toBeUndefined();
+  files.wake(path);
+  await told(path);
+  expect(await size()).toBe(3);
 });

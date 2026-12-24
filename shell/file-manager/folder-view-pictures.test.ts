@@ -6,6 +6,7 @@ import { bindTestStorage } from "../../sdk/platform/storage-test-fixture.ts";
 import { bindThumbnailEngine } from "../../sdk/platform/thumbnails.ts";
 import * as apps from "../../sdk/system/apps.ts";
 import * as files from "../../sdk/system/files.ts";
+import * as binding from "../../sdk/system/files/internal/files-binding.ts";
 import {
   bindFileSystem,
   type FileSystemHost,
@@ -48,7 +49,7 @@ for (const viewMode of ["list", "columns"] as const)
       return { id: path, path, name, type: "image", modifiedAt: 1 };
     });
     const spies = [
-      spyOn(files, "list").mockResolvedValue(listed),
+      spyOn(binding, "listForView").mockResolvedValue(listed),
       spyOn(files, "isWritablePath").mockReturnValue(false),
       spyOn(apps, "iconForType").mockReturnValue("px-image"),
     ];

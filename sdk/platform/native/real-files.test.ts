@@ -412,6 +412,6 @@ test("the names in a folder come without asking what they lead to", async () => 
   expect(names.sort((a, b) => a.name.localeCompare(b.name))).toEqual([
     { name: "file", kind: "file" },
     { name: "folder", kind: "directory" },
-    { name: "link", kind: "file" },
+    { name: "link", kind: "link", target: join(root, "names/nowhere") },
   ]);
 });

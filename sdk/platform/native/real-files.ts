@@ -37,6 +37,7 @@ import {
   type RealFileAttributes,
   type RealFileHold,
   type RealFileOperations,
+  type RealName,
   type RealStat,
 } from "../real-files.ts";
 import { YoreError } from "../../std/errors.ts";
@@ -86,18 +87,28 @@ function code(error: unknown): unknown {
   return typeof error === "object" && error !== null ? (error as { code?: unknown }).code : null;
 }
 
+/** Whether nothing is there: it is gone, or a link that leads nowhere or round
+ *  to itself. */
+const isGone = (error: unknown): boolean =>
+  ["ENOENT", "ENOTDIR", "ELOOP"].includes(String(code(error)));
+
+/** Where the link at `path` leads. What is there is not asked. */
+async function targetOf(path: string): Promise<string> {
+  const says = await readlink(path);
+  // (Where its folder is, and not the way that led there.)
+  const folder = leadsThroughOpen(path) ? await realpath(dirname(path)) : dirname(path);
+  return resolve(folder, says);
+}
+
 /** What `path` is, and the link it is reached by when it is one. */
 async function statOf(path: string): Promise<RealStat> {
   const own = await lstat(path);
   if (!own.isSymbolicLink()) return realStat(own);
   const { device, inode, createdAt } = realStat(own);
-  const says = await readlink(path);
-  // (Where its folder is, and not the way that led there.)
-  const folder = leadsThroughOpen(path) ? await realpath(dirname(path)) : dirname(path);
-  const target = resolve(folder, says);
+  const target = await targetOf(path);
   const found = await stat(path).catch((error: unknown) => {
     // One that leads nowhere, or round to itself.
-    if (["ENOENT", "ENOTDIR", "ELOOP"].includes(String(code(error)))) throw error;
+    if (isGone(error)) throw error;
     // What it leads to may not be looked at (a closed folder, a server that
     // is gone). The link is there all the same.
     return own;
@@ -109,12 +120,22 @@ async function statOf(path: string): Promise<RealStat> {
 }
 
 /** The names in the folder at `path`, and what it says each is. */
-async function namesOf(path: string): ReturnType<RealFileOperations["names"]> {
+async function namesOf(path: string): Promise<RealName[]> {
   const items = await readdir(path, { withFileTypes: true });
-  return items.map((item) => ({
-    name: item.name,
-    kind: item.isDirectory() ? "directory" : "file",
-  }));
+  const names = await Promise.all(
+    items.map(async (item): Promise<RealName | null> => {
+      const { name } = item;
+      if (item.isDirectory()) return { name, kind: "directory" };
+      if (item.isFile()) return { name, kind: "file" };
+      if (!item.isSymbolicLink()) return { name, kind: "unknown" };
+      try {
+        return { name, kind: "link", target: await targetOf(join(path, name)) };
+      } catch (error) {
+        return isGone(error) ? null : { name, kind: "unknown" };
+      }
+    }),
+  );
+  return names.filter((item) => item !== null);
 }
 
 /** The items of the folder at `path`. */
@@ -126,11 +147,10 @@ async function listOf(path: string): Promise<{ name: string; stat: RealStat }[]>
         return { name, stat: await statOf(join(path, name)) };
       } catch (error) {
         // Gone between readdir and stat, or a link that leads nowhere
-        // or round to itself. Or an item nothing can be known of (where
-        // a drive or a server was that is gone): the rest are there.
-        if (!["ENOENT", "ENOTDIR", "ELOOP"].includes(String(code(error))))
-          console.warn(`[real-files] ${join(path, name)} is left out:`, error);
-        return null;
+        // or round to itself. Of anything else it is not said that it is not
+        // there: that would be taken for deleted.
+        if (isGone(error)) return null;
+        throw error;
       }
     }),
   );

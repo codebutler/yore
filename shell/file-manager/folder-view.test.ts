@@ -6,6 +6,7 @@ import { bindFileSystem } from "../../sdk/system/files/internal/files-binding.ts
 import { recordingEnvironment } from "../../sdk/gui/test-environment.ts";
 import { installDesktopEnvironment } from "../../sdk/system/environment/internal/ui-environment.ts";
 import * as files from "../../sdk/system/files.ts";
+import * as binding from "../../sdk/system/files/internal/files-binding.ts";
 import * as apps from "../../sdk/system/apps.ts";
 import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
 import { expect, spyOn, test, beforeAll, afterAll } from "bun:test";
@@ -291,7 +292,7 @@ for (const mode of ["icons", "list", "columns"] as const) {
     };
     // Host ports supply one actual listing and a generic catalog glyph. The
     // real folder component, collection and renderer event path still run.
-    const list = spyOn(files, "list").mockResolvedValue([entry]);
+    const list = spyOn(binding, "listForView").mockResolvedValue([entry]);
     const writable = spyOn(files, "isWritablePath").mockReturnValue(false);
     const glyph = spyOn(apps, "iconForType").mockReturnValue("px-file");
     const pending = Promise.withResolvers<undefined>();
@@ -399,7 +400,7 @@ for (const mode of ["icons", "list", "columns"] as const) {
     });
     const own = entry("report.txt", true);
     const locked = entry("locked.txt", false);
-    const list = spyOn(files, "list").mockResolvedValue([own, locked]);
+    const list = spyOn(binding, "listForView").mockResolvedValue([own, locked]);
     const writable = spyOn(files, "isWritablePath").mockReturnValue(true);
     const glyph = spyOn(apps, "iconForType").mockReturnValue("px-file");
     host.environment.mount(win);
@@ -447,7 +448,7 @@ test("a folder that takes its time says so, and counts nothing until it is liste
   const unbindFiles = bindTrash();
   const win = new Window({ frame: { name: "slow-folder" } });
   const listed = Promise.withResolvers<files.FileEntry[]>();
-  const list = spyOn(files, "list").mockReturnValue(listed.promise);
+  const list = spyOn(binding, "listForView").mockReturnValue(listed.promise);
   const writable = spyOn(files, "isWritablePath").mockReturnValue(false);
   const glyph = spyOn(apps, "iconForType").mockReturnValue("px-file");
   const counts: number[] = [];

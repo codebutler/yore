@@ -244,7 +244,7 @@ export function keepYoreFiles(ops: RealFileOperations, given: Given): KeptFiles 
     if (place === trash) {
       if (!whole) return null;
       let most: PlaceKind | null = null;
-      for (const { name } of await ops.list(trash)) {
+      for (const { name } of await ops.names(trash)) {
         const kind = await wasBefore(all, `${trash}/${name}`, true);
         if (kind !== null && kind !== "hidden") return kind;
         most ??= kind;

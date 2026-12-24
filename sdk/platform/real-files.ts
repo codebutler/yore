@@ -108,6 +108,15 @@ export interface RealUse {
   readonly makes?: boolean | undefined;
 }
 
+/** An item as the folder it is in has it. */
+export interface RealName {
+  readonly name: string;
+  /** `unknown` where the folder does not say. */
+  readonly kind: RealStat["kind"] | "link" | "unknown";
+  /** Where a link leads, whatever is there. */
+  readonly target?: string;
+}
+
 /** The host's real files. Every operation rejects with a Node-style error
  *  whose `code` is the errno name (`ENOENT`, `EEXIST`, `EACCES`, …). */
 export interface RealFileOperations {
@@ -124,9 +133,10 @@ export interface RealFileOperations {
   stat(path: string): Promise<RealStat | null>;
   /** The names in a folder, in no particular order, and what the folder itself
    *  says each is: no item is asked, so one that does not answer (a server
-   *  that is gone) holds nothing up. A link is a `file`. */
-  names(path: string): Promise<{ name: string; kind: RealStat["kind"] }[]>;
-  /** A folder's items, in no particular order. */
+   *  that is gone) holds nothing up. */
+  names(path: string): Promise<RealName[]>;
+  /** A folder's items, in no particular order. A link that leads nowhere is
+   *  not one. Rejects when an item that is there cannot be looked at. */
   list(path: string): Promise<{ name: string; stat: RealStat }[]>;
   read(path: string): Promise<Uint8Array>;
   /** Up to `length` bytes from `offset`, without reading the rest: fewer only

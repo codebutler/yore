@@ -41,12 +41,8 @@ import { IconGridLabel, commitIconGridLabelRename } from "../../sdk/gui/desktop.
 // tree; native drag/drop and painting stay behind the renderer contract.
 
 import { acceptsFile } from "../../sdk/system/dialog/internal/file-accept.ts";
-import {
-  list as vfsList,
-  isWritablePath,
-  isSharedPath,
-  isUserReadOnly,
-} from "../../sdk/system/files.ts";
+import { isWritablePath, isSharedPath, isUserReadOnly } from "../../sdk/system/files.ts";
+import { listForView } from "../../sdk/system/files/internal/files-binding.ts";
 import { glyphForEntry, type GlyphSpec } from "../../sdk/system/icons.ts";
 import { upgradeGlyph, type ThumbnailEntry } from "../../sdk/system/icons/internal/thumbnails.ts";
 import { flagLog } from "../../sdk/platform/perf-debug.ts";
@@ -143,7 +139,7 @@ export interface FolderViewHandle {
 }
 
 // The slice of a VFS entry this view reads — structural, since entries
-// arrive both from vfsList (FileEntry) and from a caller-supplied override
+// arrive both from listForView (FileEntry) and from a caller-supplied override
 // (a caller's own entries), and only these fields are ever touched here.
 export interface FolderEntry {
   path: string;
@@ -184,9 +180,9 @@ function parentOf(path: string): string {
 }
 
 /** How long a folder may take to open before the view says so, and before it
- *  says that nothing answers there. */
+ *  says that it is taking long. */
 const OPENING_MS = 1000;
-const NO_ANSWER_MS = 10_000;
+const LONG_MS = 10_000;
 
 function joinPath(dir: string, name: string): string {
   return dir === "/" ? "/" + name : dir + "/" + name;
@@ -457,7 +453,7 @@ export function createFolderView(opts: {
   // consumer drive its own status bar without re-fetching the directory.
   const onListChange = opts.onListChange || (() => {});
   // Explicit entries override — when non-null, render these instead of
-  // calling vfsList(currentPath).
+  // calling listForView(currentPath).
   const entriesOverride: FolderEntry[] | null = Array.isArray(opts.entries)
     ? (opts.entries as FolderEntry[])
     : null;
@@ -573,7 +569,7 @@ export function createFolderView(opts: {
   }
 
   async function listFolderEntries(path: string): Promise<FolderEntry[]> {
-    const entries = shownEntries((await vfsList(path)) as unknown as FolderEntry[]);
+    const entries = shownEntries((await listForView(path)) as unknown as FolderEntry[]);
     // Neighbors is a sibling of Yore Computer in the places sidebar.
     return path === "/" ? entries.filter((entry) => entry.path !== "/Neighbors") : entries;
   }
@@ -588,8 +584,8 @@ export function createFolderView(opts: {
       root.replaceChildren([note.text(`Opening “${name}”…`)]);
     }, OPENING_MS);
     const silent = setTimeout(() => {
-      note.text(`“${name}” isn’t responding.`);
-    }, NO_ANSWER_MS);
+      note.text(`“${name}” is taking a long time to open.`);
+    }, LONG_MS);
     return () => {
       clearTimeout(opening);
       clearTimeout(silent);

@@ -131,6 +131,13 @@ export type VfsEvent = {
 // their own call sites must stay assignable.
 export type VfsListener = { fire(evt: VfsEvent): unknown }["fire"];
 
+/** How a folder is listed. */
+export interface ListRequest {
+  readonly hidden?: boolean;
+  /** Not to wait for items that do not answer (see `listForView`). */
+  readonly late?: boolean;
+}
+
 // Synthesize a stable id for read-only entries that aren't backed by
 // IDB. These ids don't persist anywhere — they're computed once per
 // listing call so apps that expect every entry to have an `id` can
@@ -532,7 +539,7 @@ export function createVfsInstance(options: VfsInstanceOptions) {
     return live != null && entry.type !== "folder" ? { ...entry, size: live } : entry;
   }
 
-  async function list(path: string, options: { hidden?: boolean } = {}): Promise<FileEntry[]> {
+  async function list(path: string, options: ListRequest = {}): Promise<FileEntry[]> {
     path = normalize(path);
     const backend = backendFor(path);
     if (backend) {

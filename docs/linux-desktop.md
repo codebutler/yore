@@ -44,7 +44,8 @@ of who started it, the desktop only lets it (`raise`, `clients.ts`). So a folder
 opened on the desktop brings the Filer window that shows it. A request the
 program had no right to is remembered, since it may come before that word. One
 that asks for no window and opens none comes with its last used one after half a
-second.
+second. The leave is for one window, and ends when the user types, or goes on in
+another window.
 
 **Compiled ahead of time.** The desktop, `yore-netd` and the apps are one program
 in machine code, `/usr/lib/yore/yore.aot` (`build-program.ts`), which the shared
@@ -509,10 +510,13 @@ which file system it is on. An icon that is far, as an AppImage's own is, is rea
 aside within two seconds (`named-icons.ts`), and one that did not come is not
 asked for again until its program starts anew. `yore-launch` gives every program
 64 file threads, for Bun has as many as there are processors, and that many files
-that hang would stop all others. A folder's listing waits for no item that does
-not answer (`late-answers.ts`): it is shown as it was last seen, or as its folder
-has it (`isLate`), asked no more while it owes its answer, and told of as a change
-once that comes. A window whose picture memory is a file on such
+that hang would stop all others. What shows a folder (`listForView`: Filer, the
+desktop) waits for no item that does not answer (`late-answers.ts`): it is shown as
+it was last seen, or as its folder has it (`isLate`), asked no more while it owes
+its answer, and told of as a change once that comes. Everyone else lists with
+`list`, which waits for it, and fails when an item cannot be looked at: what is
+left out would be taken for deleted by a sync, a copy or a site that is published.
+A window whose picture memory is a file on such
 a mount can still hold the desktop up; ordinary programs use memory files.
 
 **The taskbar's settings** (`settings-tray.ts`). An icon is there only while it

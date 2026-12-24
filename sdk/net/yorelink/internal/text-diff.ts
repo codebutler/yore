@@ -229,6 +229,24 @@ export function tokenSplices(prev: string, next: string, maxEdits = 2000): TextS
   return out;
 }
 
+/** Apply the edit from `prev` to `next` to a Y.Text in as many places as it was
+ *  made: what others write between two of them stays where it is. */
+export function applyWordDiff(yText: YTextLike, prev: string, next: string): void {
+  const whole = computeTextDiff(prev, next);
+  if (!whole) return;
+  const { start, delLen, insStr } = whole;
+  const splices =
+    delLen && insStr
+      ? tokenSplices(prev.slice(start, start + delLen), insStr)
+      : [{ at: 0, del: delLen, ins: insStr }];
+  yText.doc?.transact(() => {
+    applyTokenSplices(
+      yText,
+      splices.map((splice) => ({ ...splice, at: splice.at + start })),
+    );
+  }, "local");
+}
+
 /** Apply `tokenSplices(prev, next)` to a Y.Text holding `prev`. The caller
  *  owns the transaction (and so its origin). */
 export function applyTokenSplices(

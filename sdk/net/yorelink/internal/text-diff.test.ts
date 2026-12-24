@@ -105,7 +105,8 @@ describe("adjustCaretAcrossDelta", () => {
   });
 });
 
-import { tokenSplices, applyTokenSplices } from "./text-diff.ts";
+import { Y } from "../../../../vendor/yjs/yjs.mjs";
+import { applyTokenSplices, applyWordDiff, tokenSplices } from "./text-diff.ts";
 
 function spliced(prev: string, splices: ReturnType<typeof tokenSplices>) {
   let s = prev;
@@ -170,4 +171,25 @@ test("tokenSplices round-trips random edits", () => {
     const next = gen();
     expect(spliced(prev, tokenSplices(prev, next))).toBe(next);
   }
+});
+
+test("applyWordDiff changes only the words of an edit in several places", () => {
+  const doc = new Y.Doc();
+  const text = doc.getText("t");
+  const write = (prev: string, next: string) => {
+    if (!text.length) text.insert(0, prev);
+    const changes: number[] = [];
+    const observe = (event: Y.YTextEvent) => changes.push(event.delta.length);
+    text.observe(observe);
+    applyWordDiff(text, prev, next);
+    text.unobserve(observe);
+    expect(text.toString()).toBe(next);
+    return changes;
+  };
+  // Skip, insert, skip, insert: the words between are not touched.
+  expect(write("<p>some words</p>", "<p><b>some words</b></p>")).toEqual([4]);
+  expect(write("<p><b>some words</b></p>", "<p><b>some words</b></p>")).toEqual([]);
+  write("<p><b>some words</b></p>", "");
+  write("", "<p>new</p>");
+  doc.destroy();
 });

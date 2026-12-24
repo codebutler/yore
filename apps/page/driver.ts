@@ -23,8 +23,8 @@ import {
   loadPageDocument,
 } from "./document-storage.ts";
 import { richTextDocumentPolicy } from "../../sdk/gui/rich-text-codec.ts";
-import { receivePagePeerSnapshot, receivePagePeerStructuralSnapshot } from "./peer-snapshot.ts";
-import type { PageCheckpoint, PagePeerSnapshot } from "./share-binding.ts";
+import { pageReceipt } from "./peer-snapshot.ts";
+import type { PageCheckpoint, PageReceipt } from "./share-binding.ts";
 import { YoreError } from "../../sdk/std/errors.ts";
 import { createHistory, type HistoryLabel } from "../../sdk/lib/history.ts";
 import { markDocumentEdited, type DocWin } from "../../sdk/system/documents.ts";
@@ -126,11 +126,8 @@ export interface PageEntry {
   // Consumed by share.ts / find.ts / float.ts:
   collabStarted?: () => void;
   collabRead: () => string;
-  collabCheckpoint: () => Promise<string>;
   collabCheckpointDocument: () => Promise<PageCheckpoint>;
-  collabWrite: (html: string) => Promise<void>;
-  collabWriteTree?: (snapshot: PagePeerSnapshot) => Promise<void>;
-  collabWriteStructuralTree?: (snapshot: PagePeerSnapshot) => Promise<void>;
+  collabReceive: (content: PageReceipt, over: string) => Promise<string | null>;
   scheduleSaveOnFind?: (label?: string) => void;
   scheduleSaveOnFloat?: () => void;
 }
@@ -768,7 +765,6 @@ export function createPageDriver(entry: PageEntry, initial?: PageFile): PageDriv
     updateStatus();
   };
   entry.collabRead = () => surface.getHtml();
-  entry.collabCheckpoint = () => surface.checkpointHtml();
   entry.collabCheckpointDocument = () => checkpointPagePeerSnapshot(surface, documentPolicy);
   // A change from the other side that cannot be shown changes nothing here:
   // the text stays and is saved as before. The binding stops with it, so say so,
@@ -777,9 +773,10 @@ export function createPageDriver(entry: PageEntry, initial?: PageFile): PageDriv
   entry.collabStarted = () => {
     refusalSaid = false;
   };
-  const receive = async (change: Promise<unknown>) => {
+  entry.collabReceive = async (content, over) => {
+    let html: string | null;
     try {
-      await change;
+      html = await surface.receiveOver(pageReceipt(content, documentPolicy), over);
     } catch (error) {
       if (active() && !refusalSaid) {
         refusalSaid = true;
@@ -789,21 +786,9 @@ export function createPageDriver(entry: PageEntry, initial?: PageFile): PageDriv
       }
       throw error;
     }
-  };
-  entry.collabWrite = async (html: string) => {
-    await receive(surface.receiveHtml(html));
     if (!active()) throw retiredError;
-    updateStatus();
-  };
-  entry.collabWriteTree = async (snapshot: PagePeerSnapshot) => {
-    await receive(receivePagePeerSnapshot(snapshot, documentPolicy, surface));
-    if (!active()) throw retiredError;
-    updateStatus();
-  };
-  entry.collabWriteStructuralTree = async (snapshot: PagePeerSnapshot) => {
-    await receive(receivePagePeerStructuralSnapshot(snapshot, documentPolicy, surface));
-    if (!active()) throw retiredError;
-    updateStatus();
+    if (html !== null) updateStatus();
+    return html;
   };
 
   const ready = (async () => {

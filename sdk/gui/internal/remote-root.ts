@@ -1337,6 +1337,7 @@ export class RemoteRoot implements WidgetRoot {
             value: this.#richTextTask<RichTextTreeNode>(command),
           },
         };
+      case "receive-over":
       case "replace-embed":
         return {
           type: "rich-text",
@@ -1359,7 +1360,6 @@ export class RemoteRoot implements WidgetRoot {
       case "load-html":
       case "load-tree":
       case "receive-html":
-      case "receive-tree":
       case "history-action":
       case "insert-inline":
       case "set-link":

@@ -110,17 +110,12 @@ function newEntry(path: string | null | undefined, win: PageWin, view: PageViewH
     shareInfo: null,
     unfollow: null,
     collabRead: () => "",
-    collabCheckpoint: () => {
-      return promiseFrom(() => {
-        throw new Error("Page editor is not ready");
-      });
-    },
     collabCheckpointDocument: () => {
       return promiseFrom(() => {
         throw new Error("Page editor is not ready");
       });
     },
-    collabWrite: () => {
+    collabReceive: () => {
       return promiseFrom(() => {
         throw new Error("Page editor is not ready");
       });

@@ -358,6 +358,24 @@ test("the Trash takes an item as what it was, or leaves it where it is", async (
     const trashed = await vfs.moveToTrash("/Home/Documents/tmp-1", "/Home/Documents/Letter.txt");
     expect(trashed).toBe("/Home/Trash/Letter.txt");
     expect(await vfs.restoreFromTrash(trashed)).toBe("/Home/Documents/Letter.txt");
+
+    // For one item only: another one that has its path stays.
+    const letter = "/Home/Documents/Letter.txt";
+    const id = (await vfs.stat(letter))?.id ?? "";
+    for (const call of [
+      () => vfs.remove(letter, { id: "another" }),
+      () => vfs.moveToTrash(letter, letter, { id: "another" }),
+      () => vfs.copy(letter, "/Home/Documents/Copy.txt", { id: "another" }),
+    ])
+      expect(
+        await call().then(
+          () => null,
+          (error: unknown) => (error as { code?: unknown }).code,
+        ),
+      ).toBe("EBUSY");
+    expect(await vfs.readText(letter)).toBe("letter");
+    await vfs.remove(letter, { id });
+    expect(await vfs.stat(letter)).toBeNull();
   } finally {
     await vfs.dispose();
   }

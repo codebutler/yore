@@ -386,7 +386,7 @@ export const Files = defineService("Files", {
       },
     ),
     remove: method(
-      { path: t.string },
+      { path: t.string, item: t.optional(t.record({ id: t.optional(t.string) }, "ItemOptions")) },
       t.void,
       "Deletes the item at path for good, with its version history. Moving it to the Trash is kinder: `moveToTrash`.",
     ),
@@ -511,6 +511,7 @@ export const Files = defineService("Files", {
               name: t.optional(t.string),
               parentId: t.optional(t.string),
               overwrite: t.optional(t.bool),
+              acrossVolumes: t.optional(t.bool),
             },
             "RenameOptions",
           ),
@@ -748,7 +749,7 @@ export const Files = defineService("Files", {
       },
     ),
     moveToTrash: method(
-      { path: t.string },
+      { path: t.string, item: t.optional(t.record({ id: t.optional(t.string) }, "ItemOptions")) },
       t.string,
       "Moves the item at path to the Trash and returns its path there.",
       {

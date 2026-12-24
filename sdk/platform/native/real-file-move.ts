@@ -383,7 +383,16 @@ export async function fillEmpty(path: string, was: Stats, from: FileHandle): Pro
 interface Copied {
   readonly name: string;
   readonly was: Stats;
+  readonly made: Stats;
   readonly items: readonly Copied[];
+}
+
+/** The copies, by the way to each in the item. */
+export type Copies = ReadonlyMap<string, Stats>;
+function copiesIn({ made, items }: Copied, way = "", all = new Map<string, Stats>()): Copies {
+  all.set(way, made);
+  for (const item of items) copiesIn(item, `${way}/${item.name}`, all);
+  return all;
 }
 
 const unchanged = (was: Stats, now: Stats) =>
@@ -481,7 +490,9 @@ async function copyItem(
       if (whole && !unchanged(was, await lstat(path)))
         throw new YoreError(`EBUSY: ${path} changed while it was copied`, "EBUSY");
     } else throw new YoreError(`${path} is a device or a pipe, not a file`, "ENOTSUP");
-    return { name: basename(real), was, items };
+    // (Once it is closed, which may be what sets its time. Its name in a folder
+    // of ours is nobody else's.)
+    return { name: basename(real), was, items, made: await lstat(at) };
   }
 
   return copy(from, root, to);
@@ -560,17 +571,20 @@ async function staged<T>(to: string, make: (place: string) => Promise<T>): Promi
 
 /** Copies the item at `from`, a folder with all that is in it, to a new item
  *  at `to`: all of it, or nothing. */
-export async function copyRealItem(from: string, to: string, tools: MoveTools): Promise<void> {
+export async function copyRealItem(from: string, to: string, tools: MoveTools): Promise<Copies> {
   if (await itemAt(to)) throw taken(to);
   await requireOutside(from, to);
-  await staged(to, async (place) => {
-    const { was } = await copyItem(from, place, false, tools);
+  return staged(to, async (place) => {
+    const copied = await copyItem(from, place, false, tools);
+    const { was } = copied;
     const name = () => renameToNew(place, to, tools.renameNew);
-    if (!was.isDirectory()) return name();
-    await withFolder(place, null, async (_inside, folder) => {
-      await name();
-      await openUp(folder, was, false);
-    });
+    if (!was.isDirectory()) await name();
+    else
+      await withFolder(place, null, async (_inside, folder) => {
+        await name();
+        await openUp(folder, was, false);
+      });
+    return copiesIn(copied);
   });
 }
 
@@ -581,13 +595,12 @@ async function moveAcross(
   to: string,
   overwrite: boolean,
   tools: MoveTools,
-): Promise<void> {
+): Promise<Copies> {
   if (!overwrite && (await itemAt(to))) throw taken(to);
   await requireOutside(from, to);
-  const failure = await staged(to, async (place) => {
+  const { failure, copies } = await staged(to, async (place) => {
     const copied = await copyItem(from, place, true, tools);
-    const copy = await lstat(place);
-    const { was } = copied;
+    const { was, made: copy } = copied;
     const give = async () => {
       if (overwrite) await rename(place, to);
       else await renameToNew(place, to, tools.renameNew);
@@ -607,16 +620,18 @@ async function moveAcross(
       }
       return null;
     };
-    if (!was.isDirectory()) return give();
-    return withFolder(place, null, async (_inside, folder) => {
-      try {
-        return await give();
-      } finally {
-        await openUp(folder, was, true);
-      }
-    });
+    const gave = was.isDirectory()
+      ? await withFolder(place, null, async (_inside, folder) => {
+          try {
+            return await give();
+          } finally {
+            await openUp(folder, was, true);
+          }
+        })
+      : await give();
+    return { failure: gave, copies: copiesIn(copied) };
   });
-  if (!failure) return;
+  if (!failure) return copies;
   const { error, undone } = failure;
   if (undone) throw error;
   throw new YoreError(
@@ -631,16 +646,18 @@ export async function moveRealItem(
   to: string,
   options: RealMoveOptions,
   tools: MoveTools,
-): Promise<void> {
+): Promise<Copies> {
+  const none: Copies = new Map();
   if (from === to) {
     await lstat(from);
-    return;
+    return none;
   }
   try {
     if (options.overwrite) await rename(from, to);
     else await renameToNew(from, to, tools.renameNew);
   } catch (error) {
     if (codeOf(error) !== "EXDEV" || !options.acrossVolumes) throw error;
-    await moveAcross(from, to, options.overwrite === true, tools);
+    return moveAcross(from, to, options.overwrite === true, tools);
   }
+  return none;
 }

@@ -42,6 +42,7 @@ import type {
   RealMoving,
   RealStat,
   RealWritten,
+  RealCopies,
 } from "../../../platform/real-files.ts";
 import { caller } from "../../program/internal/calling.ts";
 import type { Program } from "../../program/internal/program.ts";
@@ -177,18 +178,23 @@ export interface KeptOperations extends Omit<
   append(path: string, bytes: Uint8Array, seen?: Pick<Use, "was" | "into">): Promise<RealStat>;
   truncate?(path: string, length: number, was?: SeenItem | null): Promise<RealStat>;
   /** `was` moves into the folder `into`, with `overwrite` over the item
-   *  `replaces`. Resolves with what the item is there, and those in it that
-   *  `inside` names, by the ways to them. */
+   *  `replaces`. Resolves with what the item is there, and with the copies when
+   *  it had to be copied. `begun` is called once it is certain what moves. */
   move(
     from: string,
     to: string,
     options?: Parameters<RealFileOperations["move"]>[2],
     seen?: Pick<Use, "was" | "into"> & {
       readonly replaces?: SeenItem | null;
-      readonly inside?: readonly string[];
+      readonly begun?: (() => void) | undefined;
     },
-  ): Promise<{ readonly stat: RealStat | null; readonly inside: readonly (RealStat | null)[] }>;
-  copy(from: string, to: string, into?: SeenItem | null): Promise<void>;
+  ): Promise<{ readonly stat: RealStat; readonly copies: RealCopies }>;
+  /** Copies `was` into the folder `into`; resolves with the copy, and all of them. */
+  copy(
+    from: string,
+    to: string,
+    seen?: Pick<Use, "was" | "into">,
+  ): Promise<{ readonly stat: RealStat; readonly copies: RealCopies }>;
   remove(path: string, was?: SeenItem | null): Promise<void>;
 }
 
@@ -235,9 +241,9 @@ export interface KeptFiles {
     take: (at: string, place: string) => Promise<T>,
     was?: SeenItem,
   ): Promise<T>;
-  /** For who moves an item by other ways than the operations. */
-  /** For the item `was`; `moved` hears what it is in its new place. */
-  readonly moving: (was: SeenItem, moved: (stat: RealStat | null) => void) => RealMoving;
+  /** For who moves the item `was` by other ways than the operations; `moved`
+   *  hears what it is in its new place. */
+  readonly moving: (was: SeenItem, moved: (stat: RealStat) => void) => RealMoving;
   /** The user picked `paths` for `program`: these are not asked about. A
    *  hidden folder counts with all that is in it; who picks the home folder
    *  has not picked what is hidden there. */
@@ -268,13 +274,13 @@ const isSeen = (found: SeenItem | null, was: SeenItem | null, shared: boolean): 
   if (found.device !== was.device) return false;
   return (
     (found.inode === was.inode && found.createdAt === was.createdAt) ||
-    // (Of a link itself nothing more is known.)
+    // (Of a link itself only its number is known.)
     (shared &&
       was.exact !== true &&
-      was.kind !== "directory" &&
-      found.kind === was.kind &&
-      (found.size ?? 0) === (was.size ?? 0) &&
-      (found.modifiedAt ?? 0) === (was.modifiedAt ?? 0))
+      was.kind === "file" &&
+      found.kind === "file" &&
+      found.size === was.size &&
+      found.modifiedAt === was.modifiedAt)
   );
 };
 
@@ -390,6 +396,14 @@ export function keepYoreFiles(ops: RealFileOperations, given: Given): KeptFiles 
     if (!isSeen(its, was, shared)) throw anotherItem(place);
   }
 
+  /** What `made` is at `at`, a way to `place`, by now: as it was made when
+   *  another item has that name. */
+  async function asMade(made: RealStat, at: string, place: string): Promise<RealStat> {
+    const now = await ops.stat(at);
+    const shared = given.isShared?.(place) ?? false;
+    return now && isSeen(now.link ?? now, made.link ?? made, shared) ? now : made;
+  }
+
   const inUse = new Set<Holding>();
 
   /** Runs `run` on the real places of `uses` that are not only `judged`, in
@@ -475,8 +489,9 @@ export function keepYoreFiles(ops: RealFileOperations, given: Given): KeptFiles 
         { path: to, as: "new", alone: true, makes: true, into },
       ],
       async ([source = from, target = to]) => {
+        const item = await ops.stat(source);
         await run(source, target);
-        moved(await ops.stat(target));
+        if (item) moved(await asMade(item, target, to));
       },
     );
   };
@@ -555,7 +570,7 @@ export function keepYoreFiles(ops: RealFileOperations, given: Given): KeptFiles 
           ([at = path]) => ops.mkdir(at, recursive),
           program(),
         ),
-      move: (from, to, options, { was, into, replaces, inside = [] } = {}) =>
+      move: (from, to, options, { was, into, replaces, begun } = {}) =>
         using(
           [
             { path: from, as: "itself", alone: true, was },
@@ -567,23 +582,28 @@ export function keepYoreFiles(ops: RealFileOperations, given: Given): KeptFiles 
             // Another name in one folder: not in the one its path leads to by now.
             if (dirname(from) === dirname(to) && dirname(place) !== dirname(end))
               throw anotherItem(from);
-            await ops.move(source, target, options);
-            return {
-              stat: await ops.stat(target),
-              inside: await Promise.all(inside.map((way) => ops.stat(target + way))),
-            };
+            const item = await ops.stat(source);
+            if (!item) throw new YoreError(`ENOENT: ${from}`, "ENOENT");
+            begun?.();
+            const copies = await ops.move(source, target, options);
+            return { stat: await asMade(copies.get("") ?? item, target, end), copies };
           },
           program(),
         ),
-      copy: (from, to, into) =>
+      copy: (from, to, { was, into } = {}) =>
         using(
           [
-            { path: from, as: "itself" },
+            { path: from, as: "itself", was },
             { path: to, as: "new", alone: true, into },
             // A link is copied as one: not one that leads to what is closed.
             { path: from, as: "open", judged: true },
           ],
-          ([source = from, target = to]) => ops.copy(source, target),
+          async ([source = from, target = to], [, end = to]) => {
+            const copies = await ops.copy(source, target);
+            const made = copies.get("");
+            if (!made) throw new YoreError(`ENOENT: ${to}`, "ENOENT");
+            return { stat: await asMade(made, target, end), copies };
+          },
           program(),
         ),
       remove: (path, was) =>

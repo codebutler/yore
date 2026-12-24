@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import {
-  cp,
   mkdir,
   mkdtemp,
   readFile,
@@ -491,10 +490,11 @@ test("the host's word that the original is gone does not end a document on its w
       return () => {};
     },
     async move(from, to) {
-      await cp(from, to, { recursive: true });
+      const copies = await real.copy(from, to);
       await rm(from, { recursive: true });
       report(`${folder}/doc.txt`);
       await new Promise((done) => setTimeout(done, 10));
+      return copies;
     },
   };
   const files = createRealFileSystem({ ops, appDataRoot: appData, closed: { yore: [] } });

@@ -1,3 +1,4 @@
+import { YoreError } from "../../../std/errors.ts";
 import { propertyAt } from "../../../std/record.ts";
 // Shared "Export" for document-window apps (Text/Page/Slide/Sheet/Paint).
 // The document commands offer it as Export (`doc.export`, after Save);
@@ -132,19 +133,29 @@ export async function runExport(win: DocWin, documentCfg: DocumentCfg, formatId:
   });
   if (!target) return;
 
-  try {
-    if (await vfsStat(target)) {
+  const idAt = (path: string) =>
+    vfsStat(path).then(
+      (there) => there?.id ?? null,
+      () => null,
+    );
+  // The folder that was picked, and the file that may be replaced.
+  const chosen = await idAt(dirname(target));
+  let replaces: string | null = null;
+  const mayReplace = async () => {
+    for (;;) {
+      const there = await idAt(target);
+      if (there === null || there === replaces) return true;
       const ok = await confirmDialog(`Replace “${basename(target)}”?`, {
         parent: win,
         title: "Export",
         okLabel: "Replace",
         cancelLabel: "Cancel",
       });
-      if (!ok) return;
+      if (!ok) return false;
+      replaces = there;
     }
-  } catch {
-    /* stat miss → fresh write */
-  }
+  };
+  if (!(await mayReplace())) return;
 
   let content: unknown;
   try {
@@ -155,8 +166,12 @@ export async function runExport(win: DocWin, documentCfg: DocumentCfg, formatId:
     return;
   }
   if (content == null) return;
+  // While it was made, another file may have come there.
+  if (!(await mayReplace())) return;
 
   try {
+    if ((await idAt(dirname(target))) !== chosen)
+      throw new YoreError(`${dirname(target)} is another folder by now`, "EMOVED");
     await vfsWrite(target, recordFor(meta, content, basename(target)));
   } catch (e) {
     console.error("[export] write failed:", e);

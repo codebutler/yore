@@ -147,8 +147,14 @@ in the same way, and so does the Trash. An item is changed only if it is the one
 that was meant: a document is the file that was opened, wherever its folder is by
 then, so its save finds it again when the folder got another name, and is refused
 (`EMOVED`: the window offers Save a Copy…) when another item stands where it was;
-the one that has its name now is not touched (`isSeen`, `documentAt`). The folder
-that a new, moved or restored item goes into is held to in the same way (`into`).
+the one that has its name now is not touched (`isSeen`, `documentAt`). A document
+window renames, moves, copies and throws away its file by its id too, and what
+"Replace?" was asked about is what goes to the Trash (`document-move.ts`). The
+folder that a new, moved or restored item goes into is held to in the same way
+(`into`). What was written, moved or copied is told of the item itself, not of
+what has its name a moment later. A file's size and time are read again once it
+is closed, which on another computer may be what sets them, and count only when
+that same file still holds what was written.
 In a folder of another computer a file may have another number at each look, so a
 file given by its path is told there by its volume, size and time; a folder and a
 document are still known by their numbers. Yore's own mounts of another Yore

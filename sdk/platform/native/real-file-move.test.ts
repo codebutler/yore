@@ -32,7 +32,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { execFileSync } from "node:child_process";
-import { basename, dirname, join } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import {
   isExchanged,
   nameToUser,
@@ -443,6 +443,23 @@ describe("copy", () => {
     // What the copy's own link leads to is the copy's.
     await writeFile(join(copy, "inside"), "changed");
     expect(await text(at("f", "sub", "file"))).toBe("original");
+  });
+
+  test("copies a link in its own words where they lead there from the copy too", async () => {
+    const ops = operations(bunRenameNew());
+    await writeFile(at("plan"), "plan");
+    for (const folder of ["one", "two", "two/deep"]) await mkdir(at(folder));
+    const leads = { beside: "../plan", gone: "../nothing", absolute: at("plan") };
+    for (const [name, to] of Object.entries(leads)) {
+      await symlink(to, at("one", name));
+      await ops.copy(at("one", name), at("one", `${name} copy`));
+      expect(await readlink(at("one", `${name} copy`))).toBe(to);
+      // From another folder at the same depth, and from a deeper one.
+      await ops.copy(at("one", name), at("two", name));
+      expect(await readlink(at("two", name))).toBe(to);
+      await ops.copy(at("one", name), at("two", "deep", name));
+      expect(await readlink(at("two", "deep", name))).toBe(resolve(at("one"), to));
+    }
   });
 
   test("is all of it or nothing, and never over another item", async () => {

@@ -7,7 +7,13 @@ import { createWorkContext } from "../../../platform/native/work-context.ts";
 import { bunRealFileOperations } from "../../../platform/native/real-files.ts";
 import { bindCallingContext, callingProgram, forProgram } from "../../program/internal/calling.ts";
 import { makeProgram, type Program } from "../../program/internal/program.ts";
-import { bindFileSystem, checkMayGive, userPicked, type FileSystemHost } from "./files-binding.ts";
+import {
+  bindFileSystem,
+  checkMayGive,
+  checkMayOpen,
+  userPicked,
+  type FileSystemHost,
+} from "./files-binding.ts";
 
 /** What the question's button gives, and each question asked. */
 let answer: unknown = false;
@@ -108,6 +114,7 @@ test("a program is asked before it reads, writes or makes a hidden file, in ever
     ["a link to it", () => files.mkAlias(join(documents, "keys"), join(home, ".ssh"))],
     ["give it to a service", () => checkMayGive(join(home, ".ssh"))],
     ["give a service a link to it", () => checkMayGive(join(documents, "home", ".ssh"))],
+    ["name it to the desktop", () => checkMayOpen(bashrc)],
   ];
   for (const [way, go] of ways) {
     asked.length = 0;
@@ -303,6 +310,7 @@ test("a folder with a service's records in it is moved by the desktop alone", as
 test("a folder goes nowhere while there is no file system to ask", async () => {
   releaseFiles();
   expect((await rejection(checkMayGive(join(home, "Documents")))).message).toContain("not bound");
+  expect((await rejection(checkMayOpen(join(home, "Documents")))).message).toContain("not bound");
 });
 
 test("where nobody can say who asks, it is not taken for the desktop", async () => {
@@ -327,10 +335,36 @@ test("where nobody can say who asks, it is not taken for the desktop", async () 
   expect(await files.readText(join(home, ".bashrc"))).toBe("one");
 });
 
+test("the picture of the desktop is one the program may open", async () => {
+  const appearance = await import("../../appearance.ts");
+  const before = appearance.desktopPicture.get();
+  for (const set of [appearance.setDesktopPicture, appearance.setDarkDesktopPicture])
+    expect(
+      await rejection(forProgram(script(), () => set(join(home, ".ssh", "id")))),
+    ).toMatchObject(denied);
+  expect(appearance.desktopPicture.get()).toEqual(before);
+  expect(asked).toHaveLength(2);
+});
+
 test("a synced folder that came to lead to Yore's own is not looked into", async () => {
   const { lookAtRoot } = await import("../../sync/internal/disk.ts");
   expect(await lookAtRoot(join(home, "Documents"))).toHaveProperty("id");
   await mkdir(files.appDataFolder("sync"), { recursive: true });
   await symlink(files.appDataFolder("sync"), join(home, "Recipes"));
   expect(await lookAtRoot(join(home, "Recipes"))).toEqual({ stopped: "unreadable" });
+});
+
+test("a page's files are asked about for the program that opened it", async () => {
+  const { createPageAsker } = await import("../../../lib/webkit/asker.ts");
+  const asker = createPageAsker();
+  const read = () => files.readText(join(home, ".bashrc"));
+  asker.opened();
+  // The app's own page, as in Surf.
+  expect(await asker.answer(read)).toBe("one");
+  forProgram(script(), () => {
+    asker.opened();
+  });
+  expect(await rejection(asker.answer(read))).toMatchObject(denied);
+  asker.opened();
+  expect(await rejection(asker.answer(read))).toMatchObject(denied);
 });

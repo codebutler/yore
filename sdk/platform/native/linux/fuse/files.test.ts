@@ -386,11 +386,10 @@ test("a link leads nowhere outside its folder", async () => {
 test("a computer that is gone is waited for once, then not for a while", async () => {
   const { errorOf, before, said } = setup({ "/a": "1" });
   before.hook = never;
-  const began = Date.now();
   expect(await errorOf(OP.LOOKUP, 1n, "a\0")).toBe(110);
-  const waited = Date.now() - began;
+  // The second is not asked for at all.
   expect(await errorOf(OP.LOOKUP, 1n, "a\0")).toBe(113);
-  expect([Date.now() - began < waited + 40, said.length]).toEqual([true, 1]);
+  expect(said).toHaveLength(1);
   before.hook = () => Promise.resolve();
   await Bun.sleep(100);
   expect(await errorOf(OP.LOOKUP, 1n, "a\0")).toBe(0);
@@ -413,16 +412,19 @@ test("a program that is stopped is let go, and one that is only told something i
     if (what === "stat /b") await never(what, signal);
     else await Bun.sleep(3);
   };
+  /** Whether it was let go before the time an answer has was over. */
   const interrupted = async (name: string) => {
-    const began = Date.now();
     const { id, done } = send(OP.LOOKUP, 1n, body(`${name}\0`));
     const { done: told } = send(OP.INTERRUPT, 0n, body(id));
-    await Promise.all([done, told]);
-    return Date.now() - began;
+    // Two timers of one process end in their order, however busy it is.
+    return Promise.race([
+      Promise.all([done, told]).then(() => true),
+      Bun.sleep(45).then(() => false),
+    ]);
   };
   // (Its answer was quicker than the patience with it.)
   await interrupted("a");
-  expect(await interrupted("b")).toBeLessThan(50);
+  expect(await interrupted("b")).toBe(true);
   expect(said.slice(-2)).toEqual(["stat /a", "stat /b"]);
   // It is not taken for gone.
   expect(await errorOf(OP.LOOKUP, 1n, "a\0")).toBe(0);

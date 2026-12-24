@@ -683,7 +683,7 @@ export const CREDITS = {
     note: "Distributed under the GNU General Public License v2.0 with no warranty. Off-thread WebAssembly patches are documented in vendor/doom/SOURCE.md.",
     licenseFiles: [GPL_2_FILE],
   },
-  /** The system's own package, which has its licence. */
+  /** The system's own package; the text is that of its licence. */
   dosboxProgram: {
     name: "DOSBox",
     version: "0.74-3",
@@ -691,14 +691,18 @@ export const CREDITS = {
     license: "GPL-2.0-or-later",
     copyright: "Copyright (C) The DOSBox Team",
     url: "https://www.dosbox.com/",
+    note: "Not part of Yore: the system's own package. Its source code comes from the distribution.",
+    licenseFiles: ["vendor/dosbox/LICENSE"],
   },
-  /** The system's own package, which has its licence. */
+  /** The system's own package; the text is that of its licence. */
   wineProgram: {
     name: "Wine",
     description: "Windows' programming interface on Linux, from the software repositories.",
     license: "LGPL-2.1-or-later",
     copyright: "Copyright (C) the Wine project authors",
     url: "https://www.winehq.org/",
+    note: "Not part of Yore: the system's own package. Its source code comes from the distribution.",
+    licenseFiles: ["vendor/berrry-wine/fonts/Wine-LGPL-2.1.txt"],
   },
   dosbox: {
     name: "DOSBox & js-dos",
@@ -800,13 +804,15 @@ export const CREDITS = {
     url: "https://github.com/ruffle-rs/ruffle",
     licenseFiles: ["vendor/ruffle/LICENSE_MIT", "vendor/ruffle/LICENSE_APACHE"],
   },
-  /** The system's own package, which has its licence. */
+  /** The system's own package; the text is that of its licence. */
   scummvmProgram: {
     name: "ScummVM",
     description: "Classic adventure game engine, from this system's software repositories.",
     license: "GPL-3.0-or-later",
     copyright: "Copyright (C) The ScummVM Team",
     url: "https://www.scummvm.org/",
+    note: "Not part of Yore: the system's own package. Its source code comes from the distribution.",
+    licenseFiles: ["vendor/scummvm/LICENSE"],
   },
   scummvm: {
     name: "ScummVM",

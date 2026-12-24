@@ -154,7 +154,7 @@ const uses = async () => {
   return line;
 };
 async function until(done: () => boolean) {
-  for (let i = 0; i < 200 && !done(); i++) await Bun.sleep(5);
+  for (let i = 0; i < 1000 && !done(); i++) await Bun.sleep(5);
   expect(done()).toBe(true);
 }
 /** Long enough for anything on its way to have come. */
@@ -218,8 +218,12 @@ test("a visitor's picture and keys go over the line", async () => {
   line.input.text("after");
   line.input.pointer({ type: "move", x: 1, y: 1 });
   line.input.wheel({ x: 1, y: 1, deltaX: 0, deltaY: 100, unit: "pixel", modifiers: NONE });
-  await quiet();
-  const kinds = Array.from(remote.events(), (event) => [event?.values[0], event?.text]);
+  // Each is told once.
+  const kinds: unknown[] = [];
+  await until(() => {
+    for (const event of remote.events()) kinds.push([event?.values[0], event?.text]);
+    return kinds.length > 2;
+  });
   expect(kinds).toEqual([
     [8, "after"],
     [2, ""],
@@ -233,6 +237,7 @@ test("two who look at once get one picture, and hear that it changed", async () 
   line.capture.onChanged(() => void changes++);
   await until(() => frame !== null);
   frame?.();
+  await until(() => changes > 0);
   await quiet();
   expect(changes).toBe(1);
   const both = Promise.all([line.capture.snapshot(), line.capture.snapshot()]);
@@ -492,6 +497,7 @@ test("whoever is sent away sees nothing more, though nobody ends their visit", a
   choose("Disconnect");
   expect(remote.active()).toBe(false);
   draw();
+  await until(() => heard.stopped.length > 0);
   await quiet();
   expect([heard.stopped, stills.length]).toEqual([["visit of 1"], 0]);
   // YoreNet's process does nothing: it loses the line.

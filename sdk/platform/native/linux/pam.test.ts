@@ -29,8 +29,8 @@ test("what the system says of a refusal is kept", async () => {
 test("a question that is no login says so to the helper, and the lock screen does not", async () => {
   const which = helper(`${ASK}; echo "PAM_TEXT_INFO [$*]"; echo FAILURE`);
   const { signal } = new AbortController();
-  expect((await checkPassword(uncounted(which), "x", signal)).message).toBe("[check]");
-  expect((await checkPassword(which, "x", signal)).message).toBe("[]");
+  expect((await checkPassword(uncounted(which), "x", { signal })).message).toBe("[check]");
+  expect((await checkPassword(which, "x", { signal })).message).toBe("[]");
 });
 
 test("what is no login has no part in locking the account", () => {
@@ -81,12 +81,14 @@ test("what else the system asks and says goes to the user", async () => {
 test("one that was convinced goes on, and nobody waits for it", async () => {
   const marks = mkdtempSync(join(tmpdir(), "yore-pam-"));
   const script = (say: string, mark: string) =>
-    `${ASK}; echo ${say}; sleep 1; : > "${marks}/${mark}"`;
-  const begun = performance.now();
+    `${ASK}; echo ${say}; sleep 2; : > "${marks}/${mark}"`;
   expect(await check(script("SUCCESS", "right"), "x")).toEqual({ right: true });
-  expect(performance.now() - begun).toBeLessThan(900);
+  // It is still at it.
+  expect(existsSync(join(marks, "right"))).toBe(false);
   expect(await check(script("FAILURE", "wrong"), "x")).toEqual({ right: false });
-  await Bun.sleep(2000);
+  for (let i = 0; i < 800 && !existsSync(join(marks, "right")); i++) await Bun.sleep(10);
   expect(existsSync(join(marks, "right"))).toBe(true);
+  // The other would have come this much later, had it gone on.
+  await Bun.sleep(2500);
   expect(existsSync(join(marks, "wrong"))).toBe(false);
 });

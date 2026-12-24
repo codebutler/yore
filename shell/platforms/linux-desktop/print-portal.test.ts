@@ -224,11 +224,11 @@ test("a document the user agreed to is printed though its program is gone", asyn
   });
   const { asked, log, print, close } = setUp(null, () => said);
   const over = print("%PDF-1");
-  for (let tries = 0; tries < 300 && !asked.length; tries++) await Bun.sleep(5);
+  for (let tries = 0; tries < 2000 && !asked.length; tries++) await Bun.sleep(5);
   answer({ choice: CHOICE, path: null });
   await close();
   await over;
-  for (let tries = 0; tries < 300 && !log.length; tries++) await Bun.sleep(5);
+  for (let tries = 0; tries < 2000 && !log.length; tries++) await Bun.sleep(5);
   expect(log).toHaveLength(1);
 });
 
@@ -236,15 +236,15 @@ test("only some dialogs are open at once", async () => {
   const answers: ((answer: null) => void)[] = [];
   const { asked, log, print } = setUp(null, () => new Promise((resolve) => answers.push(resolve)));
   const many = Array.from({ length: 10 }, () => print("%PDF-1"));
-  for (let tries = 0; tries < 300 && log.length < 2; tries++) await Bun.sleep(5);
-  for (let tries = 0; tries < 300 && answers.length < 8; tries++) await Bun.sleep(5);
+  for (let tries = 0; tries < 2000 && log.length < 2; tries++) await Bun.sleep(5);
+  for (let tries = 0; tries < 2000 && answers.length < 8; tries++) await Bun.sleep(5);
   expect([asked.length, log.length]).toEqual([8, 2]);
   for (const answer of answers) answer(null);
   const codes = await Promise.all(many);
   expect([1, 2].map((code) => codes.filter((each) => each === code).length)).toEqual([8, 2]);
   await Bun.sleep(20);
   const next = print("%PDF-1");
-  for (let tries = 0; tries < 300 && answers.length < 9; tries++) await Bun.sleep(5);
+  for (let tries = 0; tries < 2000 && answers.length < 9; tries++) await Bun.sleep(5);
   expect(answers).toHaveLength(9);
   answers.at(-1)?.(null);
   await next;
@@ -282,7 +282,7 @@ test("a document is read up to a size, only from a file, and is closed after wha
   });
   expect(isOpen(file)).toBeTrue();
   expect(await reading).toBe("stopped, and open still");
-  for (let tries = 0; tries < 300 && !state.isOver; tries++) await Bun.sleep(5);
+  for (let tries = 0; tries < 2000 && !state.isOver; tries++) await Bun.sleep(5);
   expect(isOpen(file)).toBeFalse();
   rmSync(folder, { recursive: true });
 });

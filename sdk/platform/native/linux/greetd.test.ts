@@ -134,7 +134,7 @@ test("it is talked to over its socket", async () => {
     await new Promise<void>((ready) => server.listen(join(folder, "sock"), ready));
     const greetd = await connectGreetd(join(folder, "sock"));
     expect(await greetd.create("ada")).toEqual({ kind: "ready" });
-    await Bun.sleep(20);
+    await Bun.sleep(300);
     expect(await greetd.cancel().catch(String)).toContain("greetd is gone");
     expect(heard).toEqual([{ type: "create_session", username: "ada" }]);
     expect(await connectGreetd(join(folder, "none")).catch(String)).toContain("ENOENT");

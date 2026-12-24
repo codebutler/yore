@@ -160,6 +160,11 @@ function pipewire(options: { deaf?: boolean; follow?: boolean; answers?: () => b
   };
 }
 
+const until = async (done: () => boolean) => {
+  for (let i = 0; i < 1000 && !done(); i++) await Bun.sleep(5);
+  expect(done()).toBe(true);
+};
+
 test("the volume is asked for until there is one", async () => {
   let asked = 0;
   // Four questions are one time: the sound is not there the first two.
@@ -167,7 +172,7 @@ test("the volume is asked for until there is one", async () => {
   const heard: unknown[] = [];
   sound.subscribe(() => heard.push(sound.read()));
   expect(sound.read()).toBeNull();
-  await Bun.sleep(40);
+  await until(() => heard.length > 0);
   expect(heard).toEqual([{ volume: 1, muted: false }]);
   sound.dispose();
 });
@@ -184,7 +189,8 @@ test("a computer without sound is not asked for ever, nor is one that is slow si
       },
     });
     expect(sound.read()).toBeNull();
-    await Bun.sleep(60);
+    await until(() => asked >= 9);
+    await Bun.sleep(40);
     expect(asked).toBe(9);
     sound.dispose();
   }
@@ -193,12 +199,13 @@ test("a computer without sound is not asked for ever, nor is one that is slow si
 test("the volume is that of the output in use, and leaves its balance alone", async () => {
   const { sound, output, ran } = pipewire();
   sound.subscribeDevices(() => {});
-  await Bun.sleep(5);
+  await until(() => output() !== undefined);
   sound.setLevel({ kind: "output", id: PCI }, { balance: 0.5 });
   expect(output()?.level.balance).toBe(0.5);
   // A drag: the first and the last are sent.
   for (const to of [0.8, 0.7, 0.6, 0.4]) sound.set(to);
   expect(sound.read()).toEqual({ volume: 0.4, muted: false });
+  await until(() => ran.length > 1);
   await Bun.sleep(200);
   expect(ran.at(0)).toBe(`set-sink-volume ${PCI} 32768 65536`);
   expect(ran.at(-1)).toBe(`set-sink-volume ${PCI} 13107 26214`);
@@ -221,7 +228,7 @@ test("the desktop hears a volume that another program sets", async () => {
   await Bun.sleep(120);
   expect(heard).toEqual([]);
   louder(USB, 0.25);
-  await Bun.sleep(120);
+  await until(() => heard.length > 0);
   expect(heard).toEqual([{ volume: 0.25, muted: false }]);
   sound.dispose();
 });
@@ -232,10 +239,10 @@ test("the devices are followed while somebody looks, and no longer", async () =>
   let heard = 0;
   const stop = sound.subscribeDevices(() => heard++);
   expect(following()).toBe(true);
-  await Bun.sleep(5);
+  await until(() => heard > 0);
   expect([output()?.id, heard]).toEqual([PCI, 1]);
   changedElsewhere(BUDS);
-  await Bun.sleep(150);
+  await until(() => heard > 1);
   expect([output()?.id, heard]).toEqual([BUDS, 2]);
   stop();
   expect(following()).toBe(false);

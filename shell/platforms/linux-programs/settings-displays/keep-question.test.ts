@@ -53,7 +53,7 @@ async function asked(answer: (question: Window, focused: string) => void): Promi
     const parent = new Window({ frame: { name: "Displays", width: 300, height: 200 } });
     await parent.show(null, undefined, undefined, undefined, host.environment);
     const kept = askToKeep(parent, new AbortController().signal);
-    await Bun.sleep(30);
+    for (let i = 0; i < 500 && (seen.at(-1) ?? parent) === parent; i++) await Bun.sleep(10);
     const question = seen.at(-1);
     if (!question || question === parent) throw new Error("Nothing was asked");
     answer(question);

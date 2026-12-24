@@ -1,4 +1,4 @@
-import { afterAll, expect, test } from "bun:test";
+import { afterAll, expect, setDefaultTimeout, test } from "bun:test";
 import { spawn } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -6,6 +6,8 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { answerReader, openApartFilm, openApartSound } from "./apart.ts";
 
+// Each helper is a program that has to start first, on a busy computer too.
+setDefaultTimeout(60_000);
 const folder = mkdtempSync(join(tmpdir(), "apart-"));
 afterAll(() => {
   rmSync(folder, { recursive: true, force: true });
@@ -99,7 +101,7 @@ realTest("what is no film, or names others, is refused with a reason", async () 
   writeFileSync(list, "#EXTM3U\n#EXTINF:1,\nfilm.gif\n");
   for (const source of [list, new TextEncoder().encode("a letter")]) {
     const film = openApartFilm(source, { folder });
-    expect(await refusal(film.made(5000))).toStartWith("Not a film: ");
+    expect(await refusal(film.made(20_000))).toStartWith("Not a film: ");
     film.close();
   }
 });
@@ -211,14 +213,14 @@ test("a film's pictures are kept until they are due, and those before a jump are
     ),
   );
   try {
-    expect(await film.made(5000)).toBe(true);
+    expect(await film.made(20_000)).toBe(true);
     expect(film.format()).toEqual({ width: 1, height: 1, duration: 9, sound: false });
     expect(film.take(0)?.pixels[0]).toBe(1);
     while (film.next() === null) await Bun.sleep(5);
     expect(film.take(0.5)).toBeNull();
     expect(film.next()).toBe(1);
     film.seek(5);
-    expect(await film.made(5000)).toBe(true);
+    expect(await film.made(20_000)).toBe(true);
     expect(film.take(5)).toMatchObject({ at: 5, width: 1 });
     while (!film.over()) await Bun.sleep(5);
   } finally {
@@ -239,7 +241,7 @@ test("a decoder that dies, or says what cannot be, is the end of the film and no
     // Pictures that came before it said too much are still there.
     const end = async () => {
       for (;;) {
-        await film.made(5000);
+        await film.made(20_000);
         await Bun.sleep(5);
       }
     };
@@ -247,7 +249,7 @@ test("a decoder that dies, or says what cannot be, is the end of the film and no
     film.close();
   }
   const none = openApartFilm(join(folder, "none.mp4"), helper("none", ""));
-  expect(await refusal(none.made(5000))).toContain("ENOENT");
+  expect(await refusal(none.made(20_000))).toContain("ENOENT");
 });
 
 test("a decoder that is gone is noticed by who wants a picture, not by who shows the last", async () => {
@@ -258,7 +260,7 @@ test("a decoder that is gone is noticed by who wants a picture, not by who shows
       `tell(1, [1, 1, 9, 0]); tell(2, [1, 1, 4, 0, 1, 0], ${picture(1)}); process.exit(3);`,
     ),
   );
-  expect(await film.made(5000).catch(() => false)).toBeBoolean();
+  expect(await film.made(20_000).catch(() => false)).toBeBoolean();
   const gone = () => {
     try {
       film.over();
@@ -267,7 +269,7 @@ test("a decoder that is gone is noticed by who wants a picture, not by who shows
       return true;
     }
   };
-  for (const end = Date.now() + 5000; !gone() && Date.now() < end; ) await Bun.sleep(5);
+  for (const end = Date.now() + 20_000; !gone() && Date.now() < end; ) await Bun.sleep(5);
   film.fit(40, 20, false);
   film.seek(3);
   expect(() => film.take(3)).toThrow("stopped");

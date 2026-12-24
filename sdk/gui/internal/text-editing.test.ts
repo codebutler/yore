@@ -6,6 +6,7 @@ import { TextEditingSession } from "./text-editing.ts";
 import type { EditingInput } from "../../platform/renderer/editing-contract.ts";
 import { createReplacementRequestId } from "./editing-session-contract.ts";
 import { CodeEditor } from "./widgets/code-editor.ts";
+import { LONG_LINES_LIMIT_UNITS } from "../../std/long-lines.ts";
 
 const modifiers = { shift: false, alt: false, ctrl: false, meta: false };
 
@@ -1176,6 +1177,47 @@ test("Unicode navigation shares segmentation across carets and retires it on eve
     });
   } finally {
     segment.mockRestore();
+    session.dispose();
+  }
+});
+
+test("an edit that leaves lines too long to lay out is refused, and nothing changes", () => {
+  const half = "a".repeat(LONG_LINES_LIMIT_UNITS / 2);
+  const part = half.slice(10);
+  const lines = `${"b".repeat(100)}\n`.repeat(30_000);
+  const session = new TextEditingSession(`${part}\n${part}`);
+  const apply = (input: EditingInput, wholeLines = true) =>
+    session.apply({ input }, false, { code: true, wholeLines });
+  try {
+    const before = apply({ type: "select", anchor: 1, focus: 2 });
+    const refused = (input: EditingInput) => {
+      const after = apply(input);
+      expect(after.linesTooLong).toBe(true);
+      expect(after.changed).toBe(false);
+      expect(after.document === before.document).toBe(true);
+      expect(after.state.selection).toEqual(before.state.selection);
+      expect(session.editState().canUndo).toBe(false);
+    };
+    refused({ type: "text", text: half, label: "Paste" });
+    const joined = lines.replaceAll("\n", "");
+    refused({ type: "command", action: { type: "replace-all", text: joined } });
+    // Composed text that is refused does not stay as a composition.
+    apply({ type: "preedit", text: "x", start: 1, length: 0 });
+    const composed = apply({ type: "text", text: half });
+    expect(composed.linesTooLong).toBe(true);
+    expect(composed.state.composing).toBeNull();
+    // Lines that fit, however many.
+    const pasted = apply({ type: "text", text: `\n${lines}`, label: "Paste" });
+    expect(pasted.linesTooLong).toBeUndefined();
+    expect(pasted.document.length).toBe(before.document.length + lines.length);
+    // Where only what shows is laid out, any line does.
+    expect(apply({ type: "text", text: half + half }, false).changed).toBe(true);
+    // A document that holds such a line can be made shorter, not longer.
+    expect(apply({ type: "text", text: "c" }).linesTooLong).toBe(true);
+    const long = 2 + lines.length;
+    apply({ type: "select", anchor: long + 10, focus: long + 20 });
+    expect(apply({ type: "cut" }).changed).toBe(true);
+  } finally {
     session.dispose();
   }
 });

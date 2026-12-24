@@ -41,7 +41,7 @@ import {
   type CodeEditorResult,
   type CodeEditorAction,
 } from "../../platform/renderer/code-editor-contract.ts";
-import { EditingBuffer, type EditingBufferCarry } from "./editing-buffer.ts";
+import { EditingBuffer, LinesTooLong, type EditingBufferCarry } from "./editing-buffer.ts";
 import { EditorFolds } from "./editor-folds.ts";
 import { EditorLineMarkers } from "./editor-line-markers.ts";
 import { editorCompletion, type EditorCompletion } from "./editor-completion.ts";
@@ -68,6 +68,9 @@ type EditingConstraints = {
   code?: boolean;
   language?: CodeEditorLanguage;
   codeState?: CodeEditorState;
+  /** The host lays every line out whole: an edit that leaves lines too long
+   *  for that is refused. */
+  wholeLines?: boolean;
 };
 
 type SyntaxCommand =
@@ -749,6 +752,35 @@ export class TextEditingSession {
     request: EditingRequest,
     readOnly = false,
     constraints: EditingConstraints = {},
+  ): EditingPresentation {
+    const { input } = request;
+    // A document the program sets is its own to check.
+    this.#buffer.limitLines =
+      !!constraints.wholeLines &&
+      input.type !== "replacement" &&
+      !(input.type === "command" && input.action.type === "set-document");
+    const { selections, primarySelection } = this.#buffer;
+    try {
+      return this.#apply(request, readOnly, constraints);
+    } catch (error) {
+      if (!(error instanceof LinesTooLong)) throw error;
+      this.#preedit = null;
+      this.#label = null;
+      this.#pendingSyntaxCommands = null;
+      this.#buffer.select(selections, primarySelection);
+      const unchanged = this.#apply(
+        { session: request.session, input: { type: "read" } },
+        readOnly,
+        constraints,
+      );
+      return { ...unchanged, linesTooLong: true };
+    }
+  }
+
+  #apply(
+    request: EditingRequest,
+    readOnly: boolean,
+    constraints: EditingConstraints,
   ): EditingPresentation {
     if (this.#protocol.ended || (request.session && request.session !== this.#protocol.session))
       throw new Error("Editing input targets an inactive mounted session");

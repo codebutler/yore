@@ -1612,18 +1612,20 @@ export async function hostUdpConnect(
   const writer = raw.writable.getWriter();
   const reader = raw.readable.getReader();
   let closed = false;
+  let lastSent: Promise<unknown> = Promise.resolve();
   const sock: HostSocket = {
     onData: null,
     onClose: null,
     send(bytes) {
-      writer.write({ host: ip, port, data: bytes }).catch(() => {});
+      if (closed) return;
+      lastSent = writer.write({ host: ip, port, data: bytes }).catch(() => {});
     },
     close() {
       if (closed) return;
       closed = true;
-      writer.close().catch(() => {});
       reader.cancel().catch(() => {});
-      void raw.close();
+      // A socket that is closed at once drops what was sent right before
+      void lastSent.then(() => raw.close()).catch(() => {});
     },
   };
   queueMicrotask(() => {

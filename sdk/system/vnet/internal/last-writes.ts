@@ -12,11 +12,20 @@ export const LAST_WRITES_MS = 10 * 60_000;
  *  time, so no other end is given up that takes 6 KB in it. */
 const WRITE_BYTES = 4096;
 
+/** The sending side of a connection. */
+export interface SendingEnd {
+  readonly writable: WritableStream<Uint8Array>;
+  /** Breaks the connection off: what was not sent yet is dropped. */
+  abort?(): void;
+}
+
 export class LastWrites {
   readonly #writer: WritableStreamDefaultWriter<Uint8Array>;
   readonly #giveUp: () => void;
   readonly #ms: number;
   #leaving: ReturnType<typeof setTimeout> | undefined;
+  /** Hears each time that the stack has taken some more. */
+  moved: (() => void) | null = null;
 
   /** `giveUp` breaks the connection off, or does nothing if it is over. */
   constructor(
@@ -36,6 +45,7 @@ export class LastWrites {
       pieces.push(
         this.#writer.write(bytes.subarray(at, at + WRITE_BYTES)).then(() => {
           if (this.#leaving) this.wait();
+          this.moved?.();
         }),
       );
     }
@@ -46,5 +56,23 @@ export class LastWrites {
   wait(): void {
     clearTimeout(this.#leaving);
     this.#leaving = setTimeout(this.#giveUp, this.#ms);
+  }
+
+  /** Closes this end after all that was written. The stack still holds the last
+   *  of it then, until the other end takes it. */
+  async close(): Promise<void> {
+    this.wait();
+    await this.#writer.close();
+    this.wait();
+  }
+}
+
+/** Closes this end of a connection that nobody writes to any more. */
+export async function closeSending(conn: SendingEnd): Promise<void> {
+  const writer = conn.writable.getWriter();
+  try {
+    await new LastWrites(writer, () => conn.abort?.()).close();
+  } finally {
+    writer.releaseLock();
   }
 }

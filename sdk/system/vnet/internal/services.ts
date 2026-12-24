@@ -600,18 +600,10 @@ export function connSurface(conn: TcpConn, lastWritesMs?: number) {
     onClose?.();
   };
   let left = false;
-  /** Close this end once all that was written is with the stack. The stack still
-   *  holds the last of it then, until the other end reads it. */
   const leave = () => {
     if (left) return;
     left = true;
-    last.wait();
-    writer.close().then(
-      () => {
-        last.wait();
-      },
-      () => {},
-    );
+    last.close().catch(() => {});
   };
   void (async () => {
     const reader = conn.readable.getReader();

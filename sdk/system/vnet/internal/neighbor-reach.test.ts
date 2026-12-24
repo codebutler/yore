@@ -703,6 +703,23 @@ test("a datagram of this computer's own reaches a listener by who sent it", asyn
   socket.close();
 });
 
+test("a datagram sent right before its socket closes still goes out", async () => {
+  const heard: string[] = [];
+  const listener = Socket.listenUdp(17005);
+  listener.onDatagram((d) => {
+    heard.push(text(d.bytes));
+  });
+  await until(() => services.listServices().every((s) => s.listening));
+  const sender = await vnet.hostUdpConnect("127.0.0.1", 17005, "desktop");
+  sender.send(bytes("first"));
+  sender.send(bytes("last"));
+  sender.close();
+  sender.send(bytes("too late"));
+  await until(() => heard.includes("last"));
+  expect(heard).toEqual(["first", "last"]);
+  listener.close();
+});
+
 // The last one here: it starts the network again, without the shared folders.
 test("no other form of this computer's address is a way round that", async () => {
   await smb.dispose();

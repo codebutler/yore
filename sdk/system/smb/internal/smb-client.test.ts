@@ -5,7 +5,14 @@ import { describe, expect, test } from "bun:test";
 import type { FileEntry, WriteRecord } from "../../files.ts";
 import { ShareHost, shareSpecs, type ShareVfs } from "./shares.ts";
 import { ntPasswordHash } from "./ntlm.ts";
-import { encodeSmb2Header, FSCTL, SMB2_FLAG, STYPE, type SmbServerBackend } from "./smb2.ts";
+import {
+  encodeSmb2Header,
+  FSCTL,
+  SMB2_FLAG,
+  SMB2_GLOBAL_CAP,
+  STYPE,
+  type SmbServerBackend,
+} from "./smb2.ts";
 import { Smb2Link } from "./smb2-link.ts";
 import { smb3Sealer } from "./smb3-keys.ts";
 import { encodeDirectTcpFrame } from "./netbios.ts";
@@ -277,11 +284,13 @@ describe("Unified SMB Client <-> Server loopback", () => {
   const isSealed = (frame: Uint8Array) => frame[4] === 0xfd;
 
   test("a server that wants encryption gets it, and nobody between can read a file", async () => {
-    const { connect, seen } = watched();
+    const { connect, seen, asked } = watched();
     expect(connect("wrong")).rejects.toBeInstanceOf(SmbStatusError);
     seen.length = 0;
     const client = await connect("correct horse");
     expect(seen.some(isSealed)).toBe(false);
+    // It says of itself that it can, too: Samba seals with nobody who does not.
+    expect((asked[0]?.[4 + 64 + 8] ?? 0) & SMB2_GLOBAL_CAP.ENCRYPTION).not.toBe(0);
     seen.length = 0;
     const share = await client.connectShare("Shared");
     expect(dec.decode(await share.readAll("Note.txt"))).toBe("loopback hello");

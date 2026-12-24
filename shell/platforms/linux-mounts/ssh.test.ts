@@ -1,5 +1,9 @@
 import { expect, test } from "bun:test";
-import { readQuestion, sshFailure, sshNames } from "./ssh.ts";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { ASKPASS, questionReader, readQuestion, sshFailure, sshNames } from "./ssh.ts";
 
 const SETTINGS = "host nas\nuser ada\nhostname files.example.org\nport 22\nproxyjump gate\n";
 const KEY = (name: string) =>
@@ -25,6 +29,50 @@ test("a password and a yes are for the server that was named, and for none on th
   ])
     expect(read(asked)).toEqual({ is: "else" });
 });
+
+test("a key that cannot be read gets no fingerprint, and no other server's name", () => {
+  const read = (asked: string) => readQuestion(asked, sshNames(SETTINGS));
+  const none = { is: "key", fingerprint: "" } as const;
+  expect(read("The authenticity of host 'files.example.org (192.0.2.7)' can't be")).toEqual(none);
+  expect(read("Are you sure you want to continue connecting (yes/no)? ")).toEqual(none);
+});
+
+test("a question is read whole, however it comes", () => {
+  const asked = [KEY("files.example.org"), "ada@files.example.org's password: ", "Schlüssel? "];
+  const bytes = new TextEncoder().encode(asked.map((each) => `${each}\0`).join(""));
+  const lines: Uint8Array[] = [];
+  for (let from = 0; from < bytes.length; ) {
+    const end = bytes.indexOf(10, from);
+    const to = end < 0 ? bytes.length : end + 1;
+    lines.push(bytes.subarray(from, to));
+    from = to;
+  }
+  for (const pieces of [[bytes], lines, Array.from(bytes, (byte) => Uint8Array.of(byte))]) {
+    const read = questionReader();
+    expect(pieces.flatMap((piece) => read(piece))).toEqual(asked);
+  }
+  // What has no end yet is no question.
+  expect(questionReader()(new TextEncoder().encode("The authenticity of host"))).toEqual([]);
+});
+
+for (const shell of ["sh", "bash", "dash", "zsh", "busybox"])
+  test.skipIf(!Bun.which(shell))(`the script hands a question on whole (${shell})`, () => {
+    const folder = mkdtempSync(join(tmpdir(), "yore-ask-"));
+    try {
+      const [script, question] = [join(folder, "ask"), join(folder, "question")];
+      writeFileSync(script, ASKPASS);
+      writeFileSync(join(folder, "answer"), " a \\ b%s\n");
+      const asked = `${KEY("files.example.org")} 100%s \\n`;
+      const said = execFileSync(shell, [...(shell === "busybox" ? ["sh"] : []), script, asked], {
+        env: { ...process.env, YORE_ASK: folder },
+        encoding: "utf8",
+      });
+      expect(questionReader()(readFileSync(question))).toEqual([asked]);
+      expect(said).toBe(" a \\ b%s\n");
+    } finally {
+      rmSync(folder, { recursive: true, force: true });
+    }
+  });
 
 test("the name that ssh knows a server's key by", () => {
   expect(sshNames("user ada\nhostname nas\nport 2222\n").known).toBe("[nas]:2222");

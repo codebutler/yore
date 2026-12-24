@@ -455,6 +455,32 @@ test("a program's own connection is the same program at the same gate", async ()
   expect(heard()).toEqual([]);
 });
 
+test("what a program holds goes up with its devices, after all it did before", async () => {
+  await begin("helper", "/s", { types: new Variant("u", 7) });
+  await connect();
+  const [own] = connected;
+  if (!own) throw new Error("no connection");
+  own.does({ type: "key", number: Q, down: true });
+  own.does({ type: "key", number: Q, down: false });
+  own.does({ type: "key", number: CONTROL, down: true });
+  own.does({ type: "key", number: A, down: true });
+  own.does({ type: "button", number: 0x110, down: true });
+  own.does({ type: "finger", number: 7, at: { x: 5, y: 6 } });
+  own.does({ type: "letGo" });
+  const all = heard();
+  expect(all.slice(0, 3)).toEqual([`down ${String(Q)} 0`, "text q", `up ${String(Q)} 0`]);
+  expect(all.slice(-4)).toEqual([
+    `up ${String(A)} 0`,
+    `up ${String(CONTROL)} 0`,
+    "finger 5,6",
+    "taken back",
+  ]);
+  // The next key is itself alone, and the finger of that number a new one.
+  own.does({ type: "key", number: Q, down: true });
+  own.does({ type: "finger", number: 7, at: null });
+  expect(heard()).toEqual([`down ${String(Q)} 0`, "text q"]);
+});
+
 test("a program that hangs up has ended", async () => {
   await begin("helper", "/s");
   await connect();

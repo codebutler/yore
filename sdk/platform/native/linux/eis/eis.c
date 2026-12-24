@@ -33,7 +33,7 @@ enum { KEYBOARD = 1, POINTER = 2, TOUCH = 4 };
 #define MOST_KEYMAP (16u << 20)
 
 /// What the program does, as eis.ts reads it.
-enum kind { MOVE = 1, MOVE_TO, BUTTON, SCROLL, WHEEL, KEY, FINGER, FINGER_UP };
+enum kind { MOVE = 1, MOVE_TO, BUTTON, SCROLL, WHEEL, KEY, FINGER, FINGER_UP, LET_GO };
 struct said {
   uint32_t kind, number;
   double x, y;
@@ -150,15 +150,23 @@ static void add_keymap(struct connection *c, struct eis_device *device) {
   close(file);
 }
 
+/// Takes a device away. Nobody hears any more that what is held on it goes up,
+/// so whoever takes one away says LET_GO, which is behind all that it did.
+static bool remove_device(struct eis_device **device) {
+  if (!*device) return false;
+  eis_device_remove(*device);
+  *device = eis_device_unref(*device);
+  return true;
+}
+
 /// Gives the program its devices as they are now. One whose keys were let go,
 /// or whose places are others now, is a new one to it, as libei wants that.
-static void set_devices(struct connection *c) {
-  EACH(i, c->devices) {
-    if (!c->devices[i]) continue;
-    eis_device_remove(c->devices[i]);
-    c->devices[i] = eis_device_unref(c->devices[i]);
-  }
-  if (!c->seat || !c->setup.on) return;
+/// False once the desktop reads no more.
+static bool set_devices(struct connection *c) {
+  bool had = false;
+  EACH(i, c->devices) had |= remove_device(&c->devices[i]);
+  if (had && !say(c, (struct said){LET_GO, 0, 0, 0})) return false;
+  if (!c->seat || !c->setup.on) return true;
   uint32_t allowed = c->setup.allowed;
   if (allowed & POINTER) {
     uint32_t both = EIS_DEVICE_CAP_BUTTON | EIS_DEVICE_CAP_SCROLL;
@@ -184,6 +192,7 @@ static void set_devices(struct connection *c) {
   }
   if (c->devices[2])
     eis_device_keyboard_send_xkb_modifiers(c->devices[2], 0, 0, 0, c->setup.layout);
+  return true;
 }
 
 /// The program is there: false for one that does not send, but wants to hear.
@@ -207,6 +216,11 @@ static bool greet(struct connection *c, struct eis_client *client) {
 
 /// False when it is over.
 static bool hear(struct connection *c, struct eis_event *e) {
+  // What it did with a device that is gone since.
+  struct eis_device *device = eis_event_get_device(e);
+  bool has = !device;
+  EACH(i, c->devices) has |= c->devices[i] == device;
+  if (!has) return true;
   switch (eis_event_get_type(e)) {
   case EIS_EVENT_CLIENT_CONNECT:
     return greet(c, eis_event_get_client(e));
@@ -218,18 +232,11 @@ static bool hear(struct connection *c, struct eis_event *e) {
     if (eis_event_seat_has_capability(e, CAPABILITIES[i])) bound |= CAPABILITIES[i];
     if (bound == c->bound) return true;
     c->bound = bound;
-    set_devices(c);
-    return true;
+    return set_devices(c);
   }
-  case EIS_EVENT_DEVICE_CLOSED: {
-    struct eis_device *device = eis_event_get_device(e);
-    EACH(i, c->devices) {
-      if (c->devices[i] != device) continue;
-      eis_device_remove(device);
-      c->devices[i] = eis_device_unref(device);
-    }
-    return true;
-  }
+  case EIS_EVENT_DEVICE_CLOSED:
+    EACH(i, c->devices) if (c->devices[i] == device) remove_device(&c->devices[i]);
+    return say(c, (struct said){LET_GO, 0, 0, 0});
   case EIS_EVENT_POINTER_MOTION:
     return say(c, (struct said){MOVE, 0, eis_event_pointer_get_dx(e), eis_event_pointer_get_dy(e)});
   case EIS_EVENT_POINTER_MOTION_ABSOLUTE:
@@ -291,8 +298,7 @@ static void *run(void *data) {
     }
     // The desktop's word first: what was sent before it no longer counts.
     if (wait[1].revents) {
-      goes_on = read_setup(c);
-      if (goes_on) set_devices(c);
+      goes_on = read_setup(c) && set_devices(c);
     }
     if (goes_on && wait[0].revents) goes_on = hear_all(c);
   }

@@ -30,6 +30,7 @@ test("what a program does comes out whole, however it was cut", () => {
     said(99, 0, 0, 0),
     said(7, 7, 3, 4),
     said(8, 7, 0, 0),
+    said(9, 0, 0, 0),
   ]);
   for (const cut of [1, 24, 31, all.length]) {
     const events: EisEvent[] = [];
@@ -41,6 +42,7 @@ test("what a program does comes out whole, however it was cut", () => {
       { type: "key", number: 30, down: false },
       { type: "finger", number: 7, at: { x: 3, y: 4 } },
       { type: "finger", number: 7, at: null },
+      { type: "letGo" },
     ]);
   }
 });

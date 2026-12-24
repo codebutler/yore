@@ -2,7 +2,8 @@
 // use the desktop does with a pointer, a keyboard and a touch screen of its own.
 // @ts-expect-error -- bun:ffi is provided only by the native runtime.
 import * as runtimeFFI from "bun:ffi";
-import { connect, type NetConnectOpts } from "node:net";
+import { closeSync } from "node:fs";
+import { connect, type NetConnectOpts, type Socket } from "node:net";
 
 const symbols = { yore_eis_open: { args: ["buffer"], returns: "i32" } } as const;
 interface Calls {
@@ -42,7 +43,9 @@ export type EisEvent =
       readonly number: number;
       /** Null as it goes up. */
       readonly at: { readonly x: number; readonly y: number } | null;
-    };
+    }
+  /** Devices of its are gone, with whatever was held on them. */
+  | { readonly type: "letGo" };
 
 export interface EisConnection {
   /** The program's end, an open file, whoever gives it to the program to close. */
@@ -59,7 +62,9 @@ export type OpenEis = (
   ended: () => void,
 ) => EisConnection;
 
-const [MOVE, MOVE_TO, BUTTON, SCROLL, WHEEL, KEY, FINGER, FINGER_UP] = [1, 2, 3, 4, 5, 6, 7, 8];
+const [MOVE, MOVE_TO, BUTTON, SCROLL, WHEEL, KEY, FINGER, FINGER_UP, LET_GO] = [
+  1, 2, 3, 4, 5, 6, 7, 8, 9,
+];
 /** `struct said`. */
 const EVENT_BYTES = 24;
 
@@ -95,6 +100,8 @@ function eventOf(kind: number, number: number, x: number, y: number): EisEvent |
       return { type: "finger", number, at: { x, y } };
     case FINGER_UP:
       return { type: "finger", number, at: null };
+    case LET_GO:
+      return { type: "letGo" };
     default:
       return null;
   }
@@ -132,8 +139,15 @@ export function eisConnections(library: string): OpenEis {
     const failed = calls.yore_eis_open(ends);
     if (failed) throw new Error(`libei makes no connection (${String(failed)})`);
     const [file = -1, desktop = -1] = ends;
-    // (Node's own types leave out that `connect` takes an open one.)
-    const socket = connect({ fd: desktop } as unknown as NetConnectOpts);
+    let socket: Socket;
+    try {
+      // (Node's own types leave out that `connect` takes an open one.)
+      socket = connect({ fd: desktop } as unknown as NetConnectOpts);
+    } catch (error) {
+      closeSync(desktop);
+      closeSync(file);
+      throw error;
+    }
     let open = true;
     const over = () => {
       if (!open) return;

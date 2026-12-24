@@ -95,6 +95,18 @@ export async function startWebSession(
   let here = { address: "", back: false, forward: false, local: false };
 
   let leaveFullScreen: (() => void) | null = null;
+  const isShown = () => !signal.aborted && canvas.lifecycle === "mounted" && !!canvas.parent;
+  /** Tells the page that it does not fill the screen. */
+  function leavePageFullScreen(): void {
+    if (signal.aborted || canvas.lifecycle !== "mounted") return;
+    // Beside its own scripts, which may have put something else there.
+    page
+      .evaluate("void (document.fullscreenElement && document.exitFullscreen())", true)
+      .catch((error: unknown) => {
+        console.error("[webkit] a page did not leave the full screen:", error);
+      });
+  }
+
   /** The whole screen, for as long as the page wants it and the user lets it. A
    *  page could draw this desktop there, so it says whose it is first. */
   async function fillScreen(on: boolean): Promise<void> {
@@ -102,16 +114,27 @@ export async function startWebSession(
       leaveFullScreen?.();
       return;
     }
-    if (leaveFullScreen || canvas.lifecycle !== "mounted" || !canvas.parent) return;
-    let stays = true;
+    if (leaveFullScreen || !isShown()) return;
+    const over = new AbortController();
     leaveFullScreen = () => {
-      stays = false;
+      over.abort();
       leaveFullScreen = null;
+      leavePageFullScreen();
     };
-    const { siteName } = await import("./questions.ts");
-    if (!stays) return;
+    let siteName: (address: string) => string;
+    try {
+      ({ siteName } = await import("./questions.ts"));
+    } catch (error) {
+      console.error("[webkit] a page does not fill the screen:", error);
+      if (!over.signal.aborted) leaveFullScreen();
+      return;
+    }
+    if (over.signal.aborted) return;
+    if (!isShown()) {
+      leaveFullScreen();
+      return;
+    }
     leaveFullScreen = null;
-    if (signal.aborted || canvas.lifecycle !== "mounted") return;
     const whose = new Box()
       .absolute()
       .top(24)
@@ -133,12 +156,7 @@ export async function startWebSession(
       leaveFullScreen = null;
       if (signal.aborted || canvas.lifecycle !== "mounted") return;
       canvas.focus();
-      // Beside its own scripts, which may have put something else there.
-      page
-        .evaluate("void (document.fullscreenElement && document.exitFullscreen())", true)
-        .catch((error: unknown) => {
-          console.error("[webkit] a page did not leave the full screen:", error);
-        });
+      leavePageFullScreen();
     });
     canvas.focus();
   }

@@ -215,8 +215,6 @@ export function createProgramControl(options: {
     const said = JSON.stringify(devices);
     if (said === own.said) return;
     own.said = said;
-    // It has new devices, with no finger on them.
-    own.fingers.length = 0;
     own.connection.say(devices);
   };
   const stops = [gate.onChange(sayDevices), options.onDevicesChange(sayDevices)];
@@ -236,7 +234,13 @@ export function createProgramControl(options: {
       return { x: left + x, y: top + y };
     };
     return (event) => {
-      if (session !== current || gate.visiting() !== "yes") return;
+      if (session !== current) return;
+      if (event.type === "letGo") {
+        fingers.length = 0;
+        input.letGo();
+        return;
+      }
+      if (gate.visiting() !== "yes") return;
       if (event.type === "button") input.button(event.number, event.down);
       else if (event.type === "key") input.key(event.number, event.down);
       else if (event.type === "finger" && !event.at) {

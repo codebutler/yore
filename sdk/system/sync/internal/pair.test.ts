@@ -1240,24 +1240,34 @@ test(
   LIMIT,
 );
 
-test(
-  "a file that is taken back as old as it was does not go by the deletion told before",
-  async () => {
+test.each([
+  ["a file that is taken back as old as it was", "Dear all"],
+  ["an earlier text that is put back", "Dear all, two"],
+])(
+  "%s does not go by the deletion told before",
+  async (_what, last) => {
     const pair = await together({ ...letter, "Other.txt": "x" });
     const { a, b } = pair;
-    b.outgoing = older;
+    let deletion: Record<string, unknown> | undefined;
+    b.outgoing = (kind, payload) => {
+      const shown = older(kind, payload);
+      if (kind === "chg") deletion = shown;
+      return shown;
+    };
+    await a.write("Letter.txt", last);
+    await pair.rest();
     await b.asOneDeletion(() => b.remove("Letter.txt"));
     await pair.rest();
     expect(await a.files()).toEqual({ "Other.txt": "x" });
-    // Laptop tells of it again when it is back.
-    await pair.part();
+    // It is told of again before Laptop hears that the file is back.
+    a.outgoing = () => null;
     await writeFile(join(a.root, "Letter.txt"), "Dear all");
     await utimes(join(a.root, "Letter.txt"), new Date(2020, 0, 1), new Date(2020, 0, 1));
     await a.ask("changed", { paths: ["Letter.txt"] });
     await a.ask("looked");
-    await pair.connect();
-    const both = { ...letter, "Other.txt": "x" };
-    expect([await a.files(), await b.files()]).toEqual([both, both]);
+    await a.ask("wire", { kind: "chg", payload: deletion });
+    await pair.rest();
+    expect(await a.files()).toEqual({ ...letter, "Other.txt": "x" });
   },
   LIMIT,
 );

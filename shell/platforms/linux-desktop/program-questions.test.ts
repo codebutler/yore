@@ -98,6 +98,8 @@ test("one that is called off while it waits is never shown, and holds up no othe
     live(),
     () => new Promise<boolean>((resolve) => (answer = resolve)),
   );
+  // The first is open by the time the others wait.
+  await Bun.sleep(0);
   const caller = new AbortController();
   const second = questions.ask(SPY, caller.signal, () => {
     throw new Error("It was called off");

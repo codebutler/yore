@@ -17,7 +17,8 @@ export type ClipboardSyncMode = "off" | "host-to-client" | "client-to-host" | "b
 export const DEFAULT_MAX_VIEWERS = 4;
 export const MAX_VIEWERS_LIMIT = 8;
 
-function parseClipboardMode(raw: string | null): ClipboardSyncMode {
+/** The mode `raw` names; off for anything else. */
+export function parseClipboardMode(raw: string | null): ClipboardSyncMode {
   if (raw === "host-to-client" || raw === "client-to-host" || raw === "bidirectional") return raw;
   return "off";
 }

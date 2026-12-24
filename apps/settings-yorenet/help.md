@@ -117,6 +117,10 @@ of up to 1 MB, and all of them together 100 MB. Deleting files they sent (and
 emptying the Trash) makes room again, and so does turning File Sharing off and
 on.
 
+A script or an app that did not come with Yore can turn file sharing, the web
+site and the remote shell off, once you have said it may change what this
+computer shares. It can never turn one on: that is only done here.
+
 ### Other computers and machines (Yore on Linux)
 
 Under the list are two switches that give the same folders to more than
@@ -296,4 +300,8 @@ or takes the control back. A key or a click of yours takes the control back too.
   password you type into another program's window or a web page is not hidden:
   the desktop cannot tell it from any other text.
 - With several monitors a visitor sees the main one.
-- The clipboard and sound do not go across.
+- **Clipboard sync** is off until you choose a direction. Text (up to 64 KB)
+  then goes across, only to and from whoever uses the desktop, not to those who
+  look, and not while the screen is locked or a password is asked for. What a
+  password manager marks as a password stays here.
+- Sound does not go across.

@@ -60,8 +60,10 @@ import { createNativePixelWorkerSurfaces } from "../../../sdk/platform/native/pi
 import type { NativeAudioOutput } from "../../../sdk/platform/native/audio/output.ts";
 import type { FilePanelHost } from "../../../sdk/platform/file-panels.ts";
 import { createAppearancePreferences } from "../../../sdk/system/appearance/internal/preferences.ts";
-import { createRealFileSystem } from "../../../sdk/system/files/internal/real-file-system.ts";
-import type { RealFileRecords } from "../../../sdk/system/files/internal/real-file-records.ts";
+import {
+  createRealFileSystem,
+  type RealFileSystemOptions,
+} from "../../../sdk/system/files/internal/real-file-system.ts";
 import { realFileOperations } from "../../../sdk/platform/real-files.ts";
 import { DesktopInputRouter } from "../../../sdk/system/windows/internal/desktop-input-router.ts";
 import { workingArea } from "../../../sdk/system/windows/internal/index.ts";
@@ -236,7 +238,7 @@ export function presentIosPackage(
   native: NativeSkia,
   layout: SkiaLayoutProvider,
   readAsset: AssetReader,
-  realFiles: { readonly appDataRoot: string; readonly records?: RealFileRecords },
+  realFiles: Pick<RealFileSystemOptions, "appDataRoot" | "closed" | "records">,
   bindings: readonly SingleAppBinding[],
   screen: IosScreenReport,
   audio?: (() => NativeAudioOutput) | null,

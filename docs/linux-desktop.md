@@ -123,6 +123,31 @@ Wrench app that was not made on this computer asks once before it first runs
 (`script-run.ts`, `wap-package.ts`). The answer is for its exact text; Settings ▸
 Security lists it. What was made here is one of the settings all programs share.
 
+**What a program may open.** `Files` leads to the real files here, so
+`kept-files.ts` stands before every one of them, and judges by the place a path
+really leads to. Yore's settings, key, records, kept versions and sockets
+(`linuxClosedFolders`, `shell/platforms/linux-app/folders.ts`) are open to no
+one through it. The hidden files at the top of the home folder, `~/.config` and
+`~/.local/share` wherever they are set to, the units systemd reads in the
+runtime folder, and what Surf is logged in to ask once for a program that did not
+come with Yore. The program stays with the work it began through every wait
+(`calling.ts`), so a document, an archive, a mount or a web page opened for it
+asks too (`webkit/asker.ts`). The apps, the desktop and `yore-netd` each bind what
+remembers it; where nothing is bound nobody knows who asks, and what is hidden is
+refused. A script in a page of the user's site has no `Files` at all. A service that takes a path and hands it to another
+process asks before it does (`checkMayOpen`, `checkMayGive`), since the program is
+not known there. Whoever carries it out asks again, for nobody: a folder that is,
+holds or leads to Yore's own is neither synced nor shared, whatever its record
+says. The keys of the synced folders lie in the app data, as the sync service's
+files; no program opens those. What this does not stop: another
+app that a script was allowed to control opens files as itself, and between the
+look at a path and the opening of it somebody else could change a link.
+
+**Letting others in.** A program that did not come with Yore can turn file
+sharing, the web site and the remote shell off, not on (`letting-in.ts`). Remote
+desktop and the lists of trusted computers have no face to scripts at all; the
+switch is a setting, in files no program can open.
+
 **Frames.** A Yore app draws its own frame; the desktop draws the same frame,
 from the same code, around any program that lets it (`xdg-decoration`). Which
 is decided by what the program says over the protocol and by its buffer, never
@@ -643,6 +668,11 @@ time, "Always Allow" or not. A visitor sees the main monitor. Only what the rend
 says has changed is read back, sent and compared (`ScreenPixels.track`), and a
 desktop larger than the protocol takes (4096 pixels a side, 8 megapixels) is made
 smaller. While a visitor moves the pointer it is green.
+
+The clipboard goes along only while a visitor may use the desktop, is there and
+nothing is hidden from them: what is copied here goes to them, what they copy comes
+here, as text (`visit-port.ts`, `clipboard.ts`). A text a program marks as a password
+stays here. It is off until switched on in Settings.
 
 **Dialogs.** A Yore app asks for a sheet by making a window a modal child of
 another of its own (`setParent(…, true)`, `xdg_dialog_v1.set_modal`). The
@@ -1808,8 +1838,8 @@ they saved with what was typed.
 - Small pictures of files between neighbors: `yore-netd` shares the files and
   draws nothing, so it says it has none, and the neighbors' folders here are
   files like any other, which cannot ask for one.
-- Remote Desktop's clipboard and sound, a size the visitor chooses, and a held
-  pointer. A sign of the visitor's keyboard that the key at its place does not
+- Remote Desktop's sound, a size the visitor chooses, and a held pointer. Its
+  clipboard takes text, up to 64 KiB, and no pictures or files. A sign of the visitor's keyboard that the key at its place does not
   type here is written where a program says it has a text field; elsewhere (X11
   programs, games) that program gets the key, and an accent put together or an
   emoji is lost. Signs a Mac makes with Option are its Alt+letters, but for

@@ -41,7 +41,11 @@ const BACKENDS: Backend[] = [
         homeDirectory: () => home,
       };
       return {
-        host: createRealFileSystem({ ops, appDataRoot: join(home, "Library/Yore") }),
+        host: createRealFileSystem({
+          ops,
+          appDataRoot: join(home, "Library/Yore"),
+          closed: { yore: [] },
+        }),
         dispose: () => rm(home, { recursive: true, force: true }),
       };
     },

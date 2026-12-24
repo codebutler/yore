@@ -11,7 +11,7 @@ import type {
 } from "../../../sdk/platform/native/linux/visit-wire.ts";
 import type { TrayIconSpec } from "../../../sdk/system/tray.ts";
 import type { AskedVisit, Shown } from "./visit-question.ts";
-import type { VisitorGate } from "./visitor-gate.ts";
+import { LEAVING_MS, type VisitorGate } from "./visitor-gate.ts";
 
 const ICON = "remote-desktop";
 /** How long `yore-netd` may take to end what the user ended. */
@@ -85,6 +85,13 @@ export function createVisitors(options: {
   let here: readonly Visitor[] = [];
   /** What the user agreed to here, until it is done. */
   const agreed = new Set<string>();
+  /** The last question, which a window effect may show until then; nobody but
+   *  the one it was about has seen it. */
+  let leaving: { readonly key: string; readonly until: number } | null = null;
+  /** Whether somebody here sees the desktop who is not `key`. (Who has only a
+   *  shell sees none of it.) */
+  const seenByOthers = (key: string) =>
+    here.some((visitor) => !visitor.shell && visitor.key !== key);
 
   const end = (visitor: Visitor, what: "control" | "visit") => {
     const about = `${what} ${visitor.id}`;
@@ -162,6 +169,13 @@ export function createVisitors(options: {
   const set = (visitors: readonly Visitor[]) => {
     announce(visitors);
     here = visitors;
+    if (leaving && performance.now() < leaving.until) {
+      // Someone the user trusts came while it leaves: they wait until it has.
+      if (seenByOthers(leaving.key)) {
+        leaving = null;
+        gate.keepPrivate()();
+      }
+    } else leaving = null;
     for (const [about, limit] of ending) {
       const [what, id] = about.split(" ");
       const still = here.find((visitor) => visitor.id === id);
@@ -183,9 +197,15 @@ export function createVisitors(options: {
     const letGo = gate.keepPrivate();
     const { answer: answered, gone } = options.show(worded(question), asked.signal);
     // What they do right after a yes is not lost to a question that has left.
-    // A window effect may still show its picture then: nobody else sees that.
+    // A window effect may still show its picture then: nobody else sees that,
+    // whoever is here now or comes before it is off the screen.
+    let released = false;
     const release = () => {
-      letGo(here.every(({ key }) => key === question.key) ? gone : undefined);
+      if (released) return;
+      released = true;
+      const others = seenByOthers(question.key);
+      leaving = others ? null : { key: question.key, until: performance.now() + LEAVING_MS };
+      letGo(others ? undefined : gone);
     };
     asked.signal.addEventListener("abort", release, { once: true });
     void answered

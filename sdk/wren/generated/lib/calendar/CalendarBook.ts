@@ -329,7 +329,7 @@ export const CalendarBook = defineClass("CalendarBook", {
       t.string,
       'Publishes calendar `id` to Neighbors, turning on File Sharing and sharing `publishState(id).publicFolder` when needed, and returns "" or why it could not be.',
       {
-        docs: "`busyOnly` publishes only when the user is busy; `notes` includes the\nevents' notes.",
+        docs: "`busyOnly` publishes only when the user is busy; `notes` includes the\nevents' notes. A program that did not come with Yore cannot turn File\nSharing on: publishing is an error while it is off.",
       },
     ),
     stopPublishing: method(

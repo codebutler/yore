@@ -65,6 +65,7 @@ import type { Window } from "../../../gui/toolkit.ts";
 import { acceptsFile } from "./file-accept.ts";
 import { dialogWorkerTransport } from "./transport.ts";
 import { folder, moveToTrash } from "../../files.ts";
+import { userPicked } from "../../files/internal/files-binding.ts";
 import {
   filePanelHost,
   type FilePanelHost,
@@ -317,7 +318,7 @@ export async function pickPath(opts: PickPathOpts & { multi: true }): Promise<st
 export async function pickPath(opts?: PickPathOpts): Promise<string | null>;
 export async function pickPath(opts: PickPathOpts = {}): Promise<string | string[] | null> {
   const host = boundFilePanels();
-  const picked = await host.pick(panelRequest(opts), opts.signal);
+  const picked = await userPicked(() => host.pick(panelRequest(opts), opts.signal));
   if (!picked?.length) return null;
   return opts.multi ? picked : (picked[0] ?? null);
 }

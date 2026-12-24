@@ -227,6 +227,7 @@ for (const { platform, name } of STANDALONE_ROOTS)
       const files = createRealFileSystem({
         ops: realFileOperations(),
         appDataRoot: join(profile, "support"),
+        closed: { yore: [] },
       });
       const kit = await init({
         locateFile: (name) =>

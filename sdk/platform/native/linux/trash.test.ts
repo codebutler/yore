@@ -13,12 +13,15 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
+import type { RealMoving } from "../../real-files.ts";
 import { createXdgTrash, type XdgTrash } from "./trash.ts";
 
 let root = "";
 let home = "";
 let trash: XdgTrash;
 const uid = process.getuid?.() ?? 0;
+/** Any place will do. */
+const moving: RealMoving = (from, to, run) => run(from, to);
 
 beforeEach(async () => {
   root = await realpath(await mkdtemp(join(tmpdir(), "yore-trash-")));
@@ -67,8 +70,8 @@ test("two items of one name are both kept, and each goes back to its own place",
   const first = await trash.trash(join(root, "docs/a.txt"));
   const second = await trash.trash(join(root, "docs/b/a.txt"));
   expect(second).toBe(join(home, "files/a 2.txt"));
-  expect(await trash.restore(second)).toBe(join(root, "docs/b/a.txt"));
-  expect(await trash.restore(first)).toBe(join(root, "docs/a.txt"));
+  expect(await trash.restore(second, moving)).toBe(join(root, "docs/b/a.txt"));
+  expect(await trash.restore(first, moving)).toBe(join(root, "docs/a.txt"));
   expect(await readFile(join(root, "docs/a.txt"), "utf8")).toBe("first");
   expect(await readFile(join(root, "docs/b/a.txt"), "utf8")).toBe("second");
   expect(await readdir(join(home, "info"))).toEqual([]);
@@ -79,9 +82,27 @@ test("restoring never replaces what took the item's place", async () => {
   await writeFile(path, "old");
   const trashed = await trash.trash(path);
   await writeFile(path, "new");
-  expect(await failure(() => trash.restore(trashed))).toContain("already exists");
+  expect(await failure(() => trash.restore(trashed, moving))).toContain("already exists");
   expect(await readFile(path, "utf8")).toBe("new");
   expect(await readFile(trashed, "utf8")).toBe("old");
+});
+
+test("an item goes back only where it may", async () => {
+  const path = join(root, "docs/new/a.txt");
+  await mkdir(dirname(path));
+  await writeFile(path, "mine");
+  const trashed = await trash.trash(path);
+  await rm(dirname(path), { recursive: true });
+  const asked: string[][] = [];
+  const no: RealMoving = (from, to) => {
+    asked.push([from, to]);
+    return Promise.reject(new Error("not there"));
+  };
+  expect(await failure(() => trash.restore(trashed, no))).toContain("not there");
+  expect(asked).toEqual([[trashed, path]]);
+  // Nothing was made for it, and it can still go back.
+  expect(await readdir(join(root, "docs"))).toEqual([]);
+  expect(await trash.restore(trashed, moving)).toBe(path);
 });
 
 test("a link is trashed itself, not what it leads to", async () => {
@@ -101,7 +122,7 @@ test("an item on another volume goes to that volume's trash, with a path inside 
   expect(await readFile(join(own, "info/p.png.trashinfo"), "utf8")).toContain(
     "Path=photos/p.png\n",
   );
-  expect(await trash.restore(trashed)).toBe(join(root, "usb/photos/p.png"));
+  expect(await trash.restore(trashed, moving)).toBe(join(root, "usb/photos/p.png"));
 });
 
 test("a volume's record cannot put an item outside the volume", async () => {
@@ -113,7 +134,7 @@ test("a volume's record cannot put an item outside the volume", async () => {
   await symlink(join(root, "docs"), join(root, "usb/link"));
   for (const path of ["../docs/p.png", join(root, "docs/p.png"), "link/p.png", "link/new/p.png"]) {
     await writeFile(info, `[Trash Info]\nPath=${path}\n`);
-    expect(await failure(() => trash.restore(trashed))).toContain("outside its volume");
+    expect(await failure(() => trash.restore(trashed, moving))).toContain("outside its volume");
   }
   expect(await readdir(join(root, "docs"))).toEqual([]);
   expect(await readFile(trashed, "utf8")).toBe("x");
@@ -211,7 +232,7 @@ test("what is trashed on another volume is found, by a program that did not tras
     join(own, "files/p.png"),
     join(own, "files/q.png"),
   ]);
-  expect(await next.restore(join(own, "files/p.png"))).toBe(join(root, "usb/photos/p.png"));
+  expect(await next.restore(join(own, "files/p.png"), moving)).toBe(join(root, "usb/photos/p.png"));
   // One that is there keeps its record; one that is deleted takes it with it.
   await next.forget(join(own, "files/q.png"));
   expect(await readdir(join(own, "info"))).toEqual(["q.png.trashinfo"]);

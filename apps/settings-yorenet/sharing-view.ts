@@ -551,7 +551,6 @@ export function buildSharingTabs(): SharingTabsHandle {
         )
         .child(
           new Box()
-            .hidden(!extras)
             .flexRow()
             .items("center")
             .gap(8)
@@ -559,7 +558,11 @@ export function buildSharingTabs(): SharingTabsHandle {
             .child(
               new Select([
                 { value: "off", label: "Off" },
-                { value: "host-to-client", label: "Host to viewers" },
+                {
+                  value: "host-to-client",
+                  // (There a viewer who only looks gets nothing.)
+                  label: extras ? "Host to viewers" : "Host to controller",
+                },
                 { value: "client-to-host", label: "Controller to host" },
                 { value: "bidirectional", label: "Bidirectional" },
               ])

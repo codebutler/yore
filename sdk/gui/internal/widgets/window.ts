@@ -3153,7 +3153,12 @@ export class Window extends WindowBody {
           if (pending) this.#command({ type: "set-appearance", appearance: pending });
         });
       this.#pendingAppearance = { ...this.#pendingAppearance, ...appearance };
-    } else this.#command({ type: "set-appearance", appearance });
+    } else {
+      // What still waits goes first, so it never undoes this.
+      const look = { ...this.#pendingAppearance, ...appearance };
+      this.#pendingAppearance = null;
+      this.#command({ type: "set-appearance", appearance: look });
+    }
     if (appearance.detached !== undefined) this.#groupDetached = appearance.detached;
     if (appearance.independentClose !== undefined)
       this.#independentClose = appearance.independentClose;

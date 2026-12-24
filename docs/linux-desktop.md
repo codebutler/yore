@@ -1611,9 +1611,9 @@ but for Executor's "with my files":
 
 - A Mac OS X program has a Mac disk of its own and, as a second one, a home folder
   (below). It is not asked about: it is one of the few of Apple's system that the
-  app offers. The Public folder is not given to it: what is in there goes to the
-  neighbors, and the program is to have no network. A document from anywhere else is on a third disk, alone and only to
-  read. Text it copies goes to the clipboard, and comes from it, as with any program
+  app offers. The Public folder is not given to it, whatever else leads there: what
+  is in it goes to the neighbors, and the program is to have no network. A document
+  from anywhere else is on a third disk, alone and only to read. Text it copies goes to the clipboard, and comes from it, as with any program
   kept apart; the engine hands it to Apple's own pasteboard (its
   `docs/pasteboard.md`).
 
@@ -1634,7 +1634,10 @@ everybody writes, the top of a drive (it is on another device than the folder
 above it, so no list of drives is needed), Yore's folders, and one that is hidden,
 is a hidden one's target or has such a thing in it, are too wide. The program is
 then copied to a folder of its own, with the libraries beside it. The top of a
-disc is not: a CD is one thing.
+disc is not: a CD is one thing. It is asked again at every start, where the folder is
+opened for the sandbox (`holdFolder` in `shelf/held.ts`), since a folder can come to
+hold other things. ScummVM's games are only read, and it sees the user's folders
+anyway; what is hidden or Yore's it is not shown when it looks for games either.
 
 Mac OS X itself is in no package. The app offers to download it (`champagne/system.ts`):
 the pieces the browser reads one by one, put together to one image of 4.8 GB.

@@ -56,8 +56,8 @@ export interface MacOptions {
   readonly home: string;
   /** `privatePlaces`. */
   readonly hidden: readonly string[];
-  /** Whether a folder holds more than one program's (`folderKind`). */
-  readonly isWide: (folder: string) => boolean;
+  /** Where the app keeps what is its own. */
+  readonly data: string;
   /** `documentFolders`. */
   readonly documents: readonly GivenFolder[];
   /** The looks the engine can wear, as files for a System Folder. */
@@ -121,7 +121,7 @@ exec "$@"
 `;
 
 export async function macCommand(options: MacOptions): Promise<MacCommand> {
-  const { start, id, name, at, disk, home, hidden, documents, isWide, runtime, mark, token } =
+  const { start, id, name, at, disk, home, hidden, documents, data, runtime, mark, token } =
     options;
   const browser = start.path === null || start.folder === null;
   // The Browser's is on the Mac disk, as on a Mac.
@@ -165,15 +165,9 @@ export async function macCommand(options: MacOptions): Promise<MacCommand> {
     const isKept = hidden.some((it) => isIn(it, folder));
     const place = known === null ? folderOnDisk(folder, isKept) : `${HOME}/${known}`;
     program = `${place}/${basename(start.path)}`;
-    // One in such a folder was given a copy in its own (`ownFolder`). What is
-    // there may have changed since.
-    if (known === null && isWide(folder))
-      throw new Error(
-        `The folder of “${name}” holds other things too. Put the program in a folder of its own.`,
-      );
     if (known === null)
       // Another program may write where this folder is.
-      folders.push({ from: holdFolder(folder), to: `${room.disk}/${place}`, writable: true });
+      folders.push({ from: holdFolder(folder, data), to: `${room.disk}/${place}`, writable: true });
     folders.push(
       { from: system, to: `${room.disk}/${SYSTEM}`, writable: true },
       { from: empty, to: room.empty },

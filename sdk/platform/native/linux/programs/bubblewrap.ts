@@ -14,7 +14,7 @@
 //
 // It holds against a program that was made to get out of it, as far as the
 // kernel and the graphics driver, which the program reaches, have no fault.
-import { closeSync, lstatSync, readlinkSync, writeSync } from "node:fs";
+import { closeSync, lstatSync, readlinkSync, statSync, writeSync } from "node:fs";
 import type { ApartSocket } from "../wayland/apart-socket.ts";
 import { openPipe } from "./libc.ts";
 import { systemCallFilter, type Machine } from "./system-calls.ts";
@@ -126,6 +126,16 @@ function systemFolder(path: string): string[] {
   }
 }
 
+/** Whether bubblewrap is the system administrator's when it runs, as on systems
+ *  that let nobody else make a sandbox. `yore-apart` would take that from it. */
+function isSetuid(): boolean {
+  try {
+    return (statSync("/usr/bin/bwrap").mode & 0o4000) !== 0;
+  } catch {
+    return false;
+  }
+}
+
 /** Hands `bytes` to the program that is started next, through an open file. */
 function handed(bytes: Uint8Array): number {
   const PIPE_HOLDS = 65536;
@@ -234,7 +244,7 @@ export function openSandbox(
     args.push("--remount-ro", "/", "--chdir", options.folder, "--seccomp", filter);
     // The socket answers for as long as this is held.
     if (hold) args.push("--sync-fd", hold);
-    const start = network ? [network.apart, "bwrap"] : ["bwrap"];
+    const start = network && !isSetuid() ? [network.apart, "bwrap"] : ["bwrap"];
     return { command: [...start, ...args, "--", ...command], files, close };
   } catch (error) {
     close();

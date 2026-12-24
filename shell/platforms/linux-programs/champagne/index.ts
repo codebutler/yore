@@ -24,7 +24,7 @@ import {
 } from "../../../../sdk/system/packages/internal/champagne-root-channel.ts";
 import { toolkitApp } from "../../../../sdk/system/windows/toolkit-app.ts";
 import { linuxUserPlaces } from "../../linux-app/folders.ts";
-import { documentFolders } from "../shelf/home.ts";
+import { documentFolders, withShared } from "../shelf/home.ts";
 import { openShelf } from "../shelf/shelf.ts";
 import { buildShelfView, type ShelfView } from "../shelf/view.ts";
 import { macFolder, macStart } from "./mac.ts";
@@ -112,17 +112,14 @@ export function create(context: AppFactoryContext) {
       const system = await installedSystem(systemFolder);
       if (!system) throw new Error("Mac OS X is not there.");
       if (!runtime) throw new Error("There is no session to show its windows in.");
-      const hidden = privatePlaces(linuxUserPlaces(folders));
-      // What is put in this one goes to the neighbors, and these programs are
-      // to have no way out.
-      const { shared: _, ...named } = user;
+      const hidden = await withShared(home, user.shared, privatePlaces(linuxUserPlaces(folders)));
       return macStart({
         item,
         names,
         data,
         system,
         home,
-        documents: await documentFolders(home, Object.values(named), hidden),
+        documents: await documentFolders(home, Object.values(user), hidden),
         document: file === undefined ? null : await realpath(file),
       });
     },

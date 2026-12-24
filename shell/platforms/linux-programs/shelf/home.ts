@@ -10,7 +10,7 @@ import type {
   SandboxFolder,
 } from "../../../../sdk/platform/native/linux/programs/bubblewrap.ts";
 import { isFolder, isIn } from "./folders.ts";
-import { holdFolder } from "./held.ts";
+import { holdAnyFolder } from "./held.ts";
 
 /** A folder of the user's that is given, by where it really is, and the folders
  *  in it that stay empty for the program. */
@@ -45,6 +45,18 @@ export async function documentFolders(
   }
   // What is in another comes with it.
   return given.filter(({ path }) => !given.some((it) => it.path !== path && isIn(it.path, path)));
+}
+
+/** What is hidden from a program that is to have no way out: `hidden`, and the
+ *  folder `shared` with the neighbors, by where it really is, whatever else is
+ *  called by it. One that is the home folder is none, as in `user-dirs.dirs`. */
+export async function withShared(
+  home: string,
+  shared: string,
+  hidden: readonly string[],
+): Promise<string[]> {
+  const real = await realpath(shared).catch(() => null);
+  return real === null || isIn(real, home) ? [...hidden] : [...hidden, real];
 }
 
 /** Where the program finds `path` below its home folder, or null. */
@@ -84,7 +96,7 @@ export async function homeInSandbox(
       { from: own, to, writable: true },
       // Another program may write where these are.
       ...given.map(({ path }) => ({
-        from: holdFolder(path),
+        from: holdAnyFolder(path),
         to: `${to}/${inside(path)}`,
         writable: true,
       })),

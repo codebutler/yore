@@ -3,7 +3,7 @@ import { closeSync, mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs
 import { lstat, readdir, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { documentFolders, homeInSandbox, inGiven } from "./home.ts";
+import { documentFolders, homeInSandbox, inGiven, withShared } from "./home.ts";
 
 const at = realpathSync(mkdtempSync(join(tmpdir(), "yore-home-")));
 afterAll(() => {
@@ -59,6 +59,21 @@ test("settings that are kept among the documents stay out of sight", async () =>
   expect(inGiven(join(home, "Music/bashrc"), home, given)).toBeNull();
   expect(inGiven(join(home, ".notes.txt"), home, given)).toBeNull();
   expect(inGiven(join(home, "notes.txt"), home, given)).toBeNull();
+});
+
+test("the folder the neighbors see is given by no name", async () => {
+  const home = newHome("Documents/Public/Letters");
+  const [documents, shared] = [join(home, "Documents"), join(home, "Documents/Public")];
+  await symlink(shared, join(home, "Public"));
+  await symlink(shared, join(home, "Music"));
+  const named = [documents, join(home, "Public"), join(home, "Music"), join(shared, "Letters")];
+  const hidden = await withShared(home, join(home, "Public"), []);
+  expect(await documentFolders(home, named, hidden)).toEqual([
+    { path: documents, empty: [shared] },
+  ]);
+  // None is set, or it is not there.
+  expect(await withShared(home, `${home}/`, ["/x"])).toEqual(["/x"]);
+  expect(await withShared(home, join(home, "None"), ["/x"])).toEqual(["/x"]);
 });
 
 // An open folder is asked where it is through /proc.

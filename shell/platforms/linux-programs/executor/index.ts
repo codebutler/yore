@@ -62,7 +62,6 @@ import {
 import * as files from "../../../../sdk/system/files.ts";
 import { appleDouble } from "../../../../sdk/system/files/classic-mac.ts";
 import { openEntry } from "../../../../sdk/system/files/internal/file-opener.ts";
-import { folderKind } from "../../../../sdk/system/files/internal/files-binding.ts";
 import { resolveMacIcon } from "../../../../sdk/system/files/internal/plugins/classic-mac/mac-icons.ts";
 import {
   wantPackages,
@@ -339,7 +338,7 @@ export function create() {
         disk: mac,
         home,
         hidden,
-        isWide: (folder) => !isIn(data, folder) && folderKind(folder) === "wide",
+        data,
         documents: await documentFolders(home, Object.values(folders.user), hidden),
         looks: join(assets, "vendor/executor/appearance"),
         apart: join(dirname(process.execPath), "yore-apart"),

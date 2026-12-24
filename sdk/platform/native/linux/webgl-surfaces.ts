@@ -51,6 +51,9 @@ export function openWebGLDriver(library: string, angleDirectory: string): WebGLD
 export interface LinuxWebGLOptions {
   readonly library: string;
   readonly angleDirectory: string;
+  /** `YORE_WEBGL_CARD=1`: what has not been seen on a real graphics card yet is
+   *  tried. The library reads it too, and shares its frames then. */
+  readonly tryCard: boolean;
   /** The canvases that need no WebGL. */
   readonly rest: SkiaWorkerSurfaces;
   readonly adopt: (image: number) => SkiaImage;
@@ -59,11 +62,13 @@ export interface LinuxWebGLOptions {
 }
 
 /** `rest`, with the canvases that are drawn with WebGL beside its own. One
- *  that can do without (`webgl-or-software`) gets WebGL only from a graphics
- *  card: on the processor its own way of drawing is the faster. */
+ *  that can do without (`webgl-or-software`) draws by itself on the processor:
+ *  without a graphics card that is the faster way, and with one WebGL is still to
+ *  be tried (`tryCard`). */
 export function linuxWebGLSurfaces({
   library,
   angleDirectory,
+  tryCard,
   rest,
   adopt,
   driver = () => openWebGLDriver(library, angleDirectory),
@@ -98,8 +103,8 @@ export function linuxWebGLSurfaces({
     open(width, height, context, onFrame) {
       if (context === "offscreen") return rest.open(width, height, context, onFrame);
       if (context === "webgl-or-software") {
-        const usual = (loaded ??= driver()).inSoftware() ? null : webgl();
-        return (usual ?? rest).open(width, height, context, onFrame);
+        const native = tryCard && !(loaded ??= driver()).inSoftware() ? webgl() : null;
+        return (native ?? rest).open(width, height, context, onFrame);
       }
       const native = webgl();
       if (!native)

@@ -38,7 +38,13 @@ export async function runLinuxPackagedApp(
     claim: (take, handOver) => made.claim(take, handOver),
     over: (rest, adopt) =>
       made.over(
-        linuxWebGLSurfaces({ library: skia, angleDirectory: join(lib, "angle"), rest, adopt }),
+        linuxWebGLSurfaces({
+          library: skia,
+          angleDirectory: join(lib, "angle"),
+          tryCard: process.env["YORE_WEBGL_CARD"] === "1",
+          rest,
+          adopt,
+        }),
         adopt,
       ),
   };

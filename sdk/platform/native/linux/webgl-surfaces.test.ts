@@ -6,7 +6,7 @@ import { linuxWebGLSurfaces, type WebGLDriver } from "./webgl-surfaces.ts";
 
 type Context = Parameters<SkiaWorkerSurfaces["open"]>[2];
 
-function computer({ software = false, refuses = false } = {}) {
+function computer({ software = false, refuses = false, tryCard = true } = {}) {
   const done: string[] = [];
   const surfaces = (name: string): NativeWorkerSurfaces => ({
     open(width, height, context) {
@@ -34,6 +34,7 @@ function computer({ software = false, refuses = false } = {}) {
   const made = linuxWebGLSurfaces({
     library: "libyore-skia.so",
     angleDirectory: "/usr/lib/yore/angle",
+    tryCard,
     rest: surfaces("memory"),
     adopt(image) {
       adopted.push(image);
@@ -70,6 +71,14 @@ test("where the processor draws, a canvas that can do without WebGL does", () =>
   expect(done).toEqual(["memory: webgl-or-software"]);
   open("webgl");
   expect(done.slice(1)).toEqual(["ANGLE", "webgl: webgl"]);
+});
+
+test("a canvas that can do without WebGL gets it from a card only when that is asked for", () => {
+  const { open, done } = computer({ tryCard: false });
+  open("webgl-or-software");
+  expect(done).toEqual(["memory: webgl-or-software"]);
+  open("webgl2");
+  expect(done.slice(1)).toEqual(["ANGLE", "webgl: webgl2"]);
 });
 
 test("a computer without WebGL says so, and is asked once", () => {

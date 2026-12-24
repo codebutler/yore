@@ -1768,8 +1768,12 @@ Famicom Disk System game writes to its disk (`.fds`) is not kept.
 
 A shaded solid (`MeshView`: Viewer's OBJ models, Wrench's Teapot, an app made with
 it) is no engine: a worker of the app draws it on the processor
-(`mesh-raster.ts`), wherever no graphics card draws WebGL for it. An app that draws
-with WebGL itself gets it from ANGLE ([how](native-webgl.md#on-linux)).
+(`mesh-raster.ts`). An app that draws with WebGL itself gets it from ANGLE
+([how](native-webgl.md#on-linux)), and each frame is copied to its window.
+
+`YORE_WEBGL_CARD=1 yore-viewer teapot.obj` tries what nobody has seen on a real
+graphics card yet: the solids are drawn with WebGL there, and frames go to the window
+through the card's memory, without a copy. Off by default until somebody has.
 Measured in a container without a card: 4.5 ms a frame and 18 % of a core at
 480x372, 12 ms and 28 % at 1278x725.
 

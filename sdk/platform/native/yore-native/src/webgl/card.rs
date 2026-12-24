@@ -6,7 +6,8 @@
 //! on the device the app draws with, that both open as a texture; a fence says
 //! when it is drawn, and the app's GPU waits for that. Where no buffer can be
 //! shared (the processor draws, or the two are different cards), a frame is its
-//! pixels, read back and uploaded.
+//! pixels, read back and uploaded. So it is too without `YORE_WEBGL_CARD=1`: the
+//! shared buffer has not been seen on a real card yet.
 //!
 //! Nothing here runs before an app asks for WebGL (`yw_ready`), which is also
 //! when ANGLE's libraries are loaded.
@@ -95,6 +96,9 @@ struct Offer {
 static OFFER: OnceLock<Option<Offer>> = OnceLock::new();
 
 fn offer() -> Result<Option<Offer>, String> {
+    if std::env::var_os("YORE_WEBGL_CARD").is_none_or(|value| value != "1") {
+        return Ok(None);
+    }
     shared::beside_skia(|| {
         if gl::is_software() {
             return Ok(None);

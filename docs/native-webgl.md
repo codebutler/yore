@@ -168,12 +168,15 @@ display and the app's are two, so an EGL image of one is none of the other:
 Where no buffer can be shared (no card, or two different ones), the frame is read
 back and uploaded: the same picture, slower.
 
-**Which way a canvas gets.** `MeshView` asks for `webgl-or-software`: it gets WebGL
-from a graphics card, and draws by itself on the processor where Mesa's software
-renderer (llvmpipe) would draw in its place. An app that asks for `webgl` or
-`webgl2` gets it from either. Where ANGLE does not start, it is told "it needs
-WebGL, which this computer's graphics driver does not have", and the reason is in the
-app's log (`[webgl]`).
+**That is off by default**, because it has not been seen on a real card yet: every
+frame is copied unless `YORE_WEBGL_CARD=1` is in the app's environment.
+
+**Which way a canvas gets.** `MeshView` asks for `webgl-or-software`, and draws by
+itself on the processor. With `YORE_WEBGL_CARD=1` it gets WebGL from a graphics card,
+though not where Mesa's software renderer (llvmpipe) would draw in its place. An app
+that asks for `webgl` or `webgl2` gets it from a card or from llvmpipe. Where ANGLE
+does not start, it is told "it needs WebGL, which this computer's graphics driver does
+not have", and the reason is in the app's log (`[webgl]`).
 
 **Measured** in a container without a card, so with llvmpipe and copied frames: two
 canvases of 360×360 in one window, one WebGL 2 and one WebGL 1, each a shaded ring of

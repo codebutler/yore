@@ -20,8 +20,8 @@ Metal. Linux has ANGLE too now, over the OpenGL ES that the system has.
 Most of the Mac's code did not care. Contexts, drawing buffers, lost contexts and
 the WebGL calls themselves stayed as they were. What is Metal's went into a file of
 its own, and a second file does the same with the Linux kernel's shared buffers: the
-worker draws into memory of the graphics card, and the app shows that memory without
-a copy.
+worker can draw into memory of the graphics card, and the app shows that memory
+without a copy.
 
 ## What nobody says
 
@@ -46,8 +46,8 @@ surface now, which is what it wants.
 
 **The processor says yes.** Without a graphics card, Mesa draws on the processor
 and WebGL works all the same. For the teapot that would be the wrong gift: its own way
-is much cheaper. So a canvas that can do without WebGL gets it from a real card
-only, and one that cannot gets it from either.
+is much cheaper. So a canvas that can do without WebGL is not given it there, and
+one that cannot is.
 
 ## Measured
 
@@ -56,8 +56,10 @@ four samples ran at 13 to 31 frames a second, on two and a half processors of fo
 other work was using as well. That is the slow way twice over: Mesa on the processor,
 and each frame copied.
 
-The fast way, through the card's memory, is written and has not run yet. The
-container has no card to run it on.
+The fast way, through the card's memory, is written and has not run yet, because the
+container has no card. So it is off: every frame is copied, and the teapot stays on the
+processor, until somebody has looked at it on a real card. `YORE_WEBGL_CARD=1` turns it
+on.
 
 ANGLE adds 4.8 MB to an installed system, 1.3 MB of the download. An app reads it from
 the disk when it first asks for WebGL. Viewer, showing its teapot, never did.

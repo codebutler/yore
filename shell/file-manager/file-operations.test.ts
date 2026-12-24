@@ -333,6 +333,24 @@ test("Empty Trash deletes all it can, and names what stayed", async () => {
   }
 });
 
+test("a folder with something in it that does not answer stays, and holds nothing up", async () => {
+  const { trash, files, said, end } = await trashWith(["folder/far", "folder/near", "z.txt"]);
+  try {
+    files.sleep(join(trash, "folder", "far"));
+    await confirmEmptyTrash();
+    expect(await readdir(trash)).toEqual(["folder"]);
+    expect(said).toEqual(["Couldn’t delete “folder” from the Trash."]);
+    // Nothing goes on by itself when the place is back.
+    files.wake(join(trash, "folder", "far"));
+    expect((await readdir(join(trash, "folder"))).sort()).toEqual(["far", "near"]);
+    await confirmEmptyTrash();
+    expect(await readdir(trash)).toEqual([]);
+    expect(said).toHaveLength(1);
+  } finally {
+    await end();
+  }
+});
+
 test("Empty Trash leaves what got an item's name while it asked", async () => {
   const { root, trash, files, said, confirm, end } = await trashWith([
     "a.txt",

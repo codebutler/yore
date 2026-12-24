@@ -330,6 +330,49 @@ describe("drop box", () => {
     expect((await set("Read Me.txt")).status).toBe(0);
     expect(vfs.records.get("/Home/Shared/Read Me.txt")).toEqual(before);
   });
+
+  test("a file is invisible for the dot in its name only while it has one", async () => {
+    const { vfs, create, call, list } = setup();
+    const infoOf = async (name: string) =>
+      requiredFixtureValue(
+        (await list()).find((e) => e.name === name),
+        "Expected fixture value in volumes.test.ts",
+      ).info;
+    const isInvisible = async (name: string) => (((await infoOf(name))[8] ?? 0) & 0x40) !== 0;
+    /** The Finder sends back what it was told of a file. */
+    const sendBack = async (name: string, change: (info: Uint8Array) => void = () => {}) => {
+      const info = Uint8Array.from(await infoOf(name));
+      change(info);
+      const { status } = await call(OP.volumeSetInfo, (w) =>
+        w
+          .u16(1)
+          .u32(2)
+          .str(name)
+          .u16(1 << 5)
+          .u16(0)
+          .u32(0)
+          .u32(0)
+          .bytes(info),
+      );
+      expect(status).toBe(0);
+    };
+    // One the Mac itself hides stays hidden from Macs, whatever its name was.
+    for (const isHiddenByMac of [false, true]) {
+      const name = isHiddenByMac ? "Desktop" : "Notes";
+      expect((await create(name)).status).toBe(0);
+      if (isHiddenByMac)
+        await sendBack(name, (info) => {
+          info[8] = 0x40;
+        });
+      // The user renames it, and the Mac looks again.
+      await vfs.rename(`/Home/Shared/${name}`, `/Home/Shared/.${name}`);
+      expect((await create(`After ${name}`)).status).toBe(0);
+      expect(await isInvisible(`.${name}`)).toBe(true);
+      await sendBack(`.${name}`);
+      await vfs.rename(`/Home/Shared/.${name}`, `/Home/Shared/${name}`);
+      expect(await isInvisible(name)).toBe(isHiddenByMac);
+    }
+  });
 });
 
 describe("sizes and counts from the wire", () => {

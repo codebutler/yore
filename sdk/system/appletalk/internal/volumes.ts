@@ -1561,11 +1561,16 @@ export class VolumeHost {
     if (!(await this.#isTheirs(volume, node))) return `${node.path} (not the Mac's: nothing kept)`;
     if (!(bitmap & SET_FINDER_INFO) || node.dir) return `${node.path} (nothing kept)`;
     const code = (at: number) => String.fromCharCode(...info.subarray(at, at + 4));
-    const flags =
+    const sent =
       ((checkedInvariant(info[8], "required info[8]") << 8) |
         checkedInvariant(info[9], "required info[9]")) &
       ~HAS_BEEN_INITED;
     const before = await this.#vfs.statById(idOf(node));
+    // For a name with a dot at its start, Invisible is what we told the Mac and
+    // not what it wants kept: under another name the file is seen again.
+    const flags = node.path.includes("/.", node.path.lastIndexOf("/"))
+      ? (sent & ~IS_INVISIBLE) | (finderFlagsOf(before) & IS_INVISIBLE)
+      : sent;
     const now = await this.#vfs.patchById(
       idOf(node),
       {
@@ -1885,6 +1890,9 @@ function macFields(entry: FileEntry | null): Record<string, unknown> {
   return fields;
 }
 
+const finderFlagsOf = (entry: FileEntry | null): number =>
+  typeof entry?.finderFlags === "number" ? entry.finderFlags : 0;
+
 /** 32 bytes of Finder info: FInfo (type, creator, flags) + an empty FXInfo. */
 function finderInfo(entry: FileEntry): Uint8Array {
   const { macType, macCreator } = typeCreatorFor(
@@ -1894,7 +1902,7 @@ function finderInfo(entry: FileEntry): Uint8Array {
       : null,
     entry.type ?? "",
   );
-  const kept = (typeof entry.finderFlags === "number" ? entry.finderFlags : 0) & ~HAS_BEEN_INITED;
+  const kept = finderFlagsOf(entry) & ~HAS_BEEN_INITED;
   const flags = entry.name?.startsWith(".") ? kept | IS_INVISIBLE : kept;
   const out = new Uint8Array(32);
   for (let i = 0; i < 4; i++) {

@@ -10,7 +10,6 @@ import { basename, join } from "node:path";
 import { refused } from "../../sdk/lib/webkit/addresses.ts";
 import { heldPage } from "../../sdk/gui/internal/web-page.ts";
 import { failurePage, RELOAD } from "../../sdk/lib/webkit/failure-page.ts";
-import { bridged } from "../../sdk/lib/gecko/web-content-policy.ts";
 import { contentBridge, pagePolicy, sandboxPolicy } from "../../sdk/lib/webkit/web-content.ts";
 import type { WebViewSandbox } from "../../sdk/platform/renderer/types.ts";
 import {
@@ -895,9 +894,9 @@ cases["places"] = async () => {
     `<p style="height:2000px"></p><h1 id="there">There</h1><p style="height:2000px"></p>${more}`;
   const pressed = async (sandbox: WebViewSandbox, html: string) => {
     const { policy, noScripts } = sandboxPolicy(sandbox);
-    const bridge = bridged(sandbox) ? contentBridge(sandbox) : "";
+    const bridge = contentBridge(sandbox);
     const tab = new Tab({ private: true, content: true, noScripts, policy, bridge });
-    await tab.shows(html, bridge ? "https://document.invalid/" : "");
+    await tab.shows(html, "https://document.invalid/");
     await tab.press();
     await wait(500);
     const went = await tab.page.evaluate("String(Math.round(scrollY))", true).catch(String);
@@ -908,10 +907,12 @@ cases["places"] = async () => {
   const within = { scripts: true };
   holds("a link to a place goes there, and is told", await pressed(within, page()), ["2000", 1]);
   holds("without scripts too", await pressed({ sameOrigin: true }, page()), ["2000", 1]);
-  holds("and where the app is told nothing", await pressed({}, page()), ["2000", 0]);
-  const elsewhere = `<base href="${WEB}/else/">${page()}`;
-  holds("a base changes nothing of it", await pressed(within, elsewhere), ["2000", 1]);
-  const answer = page(`<script>document.links[0].onclick = () => false</script>`);
+  const elsewhere = `<base href="${WEB}/else/">${page(`<img name="getElementById">`)}`;
+  holds("a base and names in the markup change nothing of it", await pressed(within, elsewhere), [
+    "2000",
+    1,
+  ]);
+  const answer = page(`<script>document.onclick = () => false</script>`);
   holds("one the page answers itself stays", await pressed(within, answer), ["0", 1]);
 };
 // The last: what its page began goes on for a while.

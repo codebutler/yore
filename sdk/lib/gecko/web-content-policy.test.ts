@@ -50,83 +50,138 @@ test("addresses: desktop blob/data are read, sandboxed remote pages are refused"
   expect(sourcePlan("https://example.com", { sameOrigin: true }).type).toBe("refuse");
 });
 
-/** A page in which the desktop hears of links, by `install`, and what a press in
- *  it comes to. */
-function pressed(install: (document: unknown, window: unknown) => void) {
-  const listeners: { listener: (event: unknown) => void; early: boolean }[] = [];
-  const scrolled: unknown[] = [];
-  const place = (top: number) => ({ getBoundingClientRect: () => ({ top }) });
-  const window = {
-    scrollBy: (_x: number, y: number) => void scrolled.push(["by", y]),
-    scrollTo: (_x: number, y: number) => void scrolled.push(["to", y]),
-  };
-  install(
-    {
-      addEventListener(type: string, listener: (event: unknown) => void, early = false) {
-        if (type === "click") listeners.push({ listener, early });
-      },
-      getElementById: (id: string) => (id === "the end" ? place(300) : null),
-      getElementsByName: (name: string) => (name === "old" ? [place(-40)] : []),
-      defaultView: window,
-    },
-    window,
-  );
-  /** A press on a link to `href`, inside a shadow root: from outside, the target
-   *  is the root's host. `page`: what the page does with it when it hears of it. */
-  return (href: string, page?: "answers" | "keeps") => {
-    scrolled.length = 0;
-    const link = {
-      matches: (selector: string) => selector.split(", ").includes("a[href]"),
-      getAttribute: (name: string) => (name === "href" ? href : null),
-    };
-    const host = { matches: () => false };
-    const event = {
-      target: host,
-      defaultPrevented: false,
-      composedPath: () => [{ matches: () => false }, link, {}, host, { matches: link }],
-      preventDefault() {
-        this.defaultPrevented = true;
-      },
-    };
-    const hear = (when: boolean) => {
-      for (const { listener, early } of listeners) if (early === when) listener(event);
-    };
-    hear(true);
-    if (page === "answers") event.preventDefault();
-    if (page !== "keeps") hear(false);
-    return { scrolled: [...scrolled], isPrevented: event.defaultPrevented };
-  };
+const PAGE = "https://document.invalid/";
+
+interface FakePage {
+  /** The page's `<base>`. */
+  base?: string;
+  /** What the page does at its document, where it listens after the desktop. */
+  page?: "answers" | "keeps";
+  /** Its markup has these names, each before the document's own. */
+  names?: string[];
+  /** The page changed what scrolls it. */
+  broken?: boolean;
 }
 
-/** The bridge in a page of its own, and what it told of. */
-function bridgeIn(report: boolean) {
-  const told: { __yoreBridge: unknown[] | null } = { __yoreBridge: null };
-  const press = pressed((document, window) => {
-    // Execute the exact generated bridge against the fixture DOM, never external source.
-    // oxlint-disable-next-line typescript/no-implied-eval
-    const run = new Function("window", "document", `return ${bridgeScript(false, report)}`) as (
-      host: unknown,
-      dom: unknown,
-    ) => unknown;
-    run(Object.assign(window as object, { addEventListener() {} }, told), document);
-    told.__yoreBridge = (window as typeof told).__yoreBridge;
+/** A press on a link to `href` in a page where `install` listens. */
+function press(
+  install: (window: object, document: object) => void,
+  href: string,
+  { base = PAGE, page, names = [], broken = false }: FakePage = {},
+) {
+  const scrolled: unknown[] = [];
+  const early: ((event: unknown) => void)[] = [];
+  const late: ((event: unknown) => void)[] = [];
+  class Node {
+    get baseURI() {
+      return base;
+    }
+  }
+  class Element extends Node {
+    constructor(readonly attributes: Record<string, string> = {}) {
+      super();
+    }
+    matches(selector: string) {
+      return selector.split(", ").includes("a[href]") && "href" in this.attributes;
+    }
+    getAttribute(name: string) {
+      return this.attributes[name] ?? null;
+    }
+    getBoundingClientRect() {
+      return { top: Number(this.attributes.top) };
+    }
+  }
+  class Document extends Node {
+    get URL() {
+      return PAGE;
+    }
+    getElementById(id: string) {
+      return id === "the end" ? new Element({ top: "300" }) : null;
+    }
+    getElementsByName(name: string) {
+      return name === "old" ? [new Element({ top: "-40" })] : [];
+    }
+  }
+  const document = new Document();
+  for (const name of names) Object.defineProperty(document, name, { value: new Element() });
+  // What the window has by a name in the markup comes after all of its own.
+  const window = Object.assign(Object.create({ __yoreBridge: new Element() }) as object, {
+    document,
+    Document,
+    Element,
+    HTMLFormElement: class extends Element {},
+    Node,
+    addEventListener(type: string, listener: (event: unknown) => void, capture = false) {
+      if (type === "click") (capture ? early : late).push(listener);
+    },
+    scrollBy(_x: number, y: number) {
+      if (broken) throw new Error("no more");
+      scrolled.push(["by", y]);
+    },
+    scrollTo: (_x: number, y: number) => void scrolled.push(["to", y]),
   });
-  return { press, told: () => told.__yoreBridge };
+  install(window, document);
+  // Inside a shadow root: from outside, the target is the root's host.
+  const host = new Element();
+  const event = {
+    target: host,
+    defaultPrevented: false,
+    composedPath: () => [new Element(), new Element({ href }), {}, host, document, window],
+    preventDefault() {
+      this.defaultPrevented = true;
+    },
+  };
+  for (const listener of early) listener(event);
+  if (page === "answers") event.preventDefault();
+  if (page !== "keeps") for (const listener of late) listener(event);
+  return { scrolled, isPrevented: event.defaultPrevented };
+}
+
+/** The same in the browser's frame and in the other engines, which have to
+ *  agree; `told` is what the app heard. */
+function pressBoth(href: string, options?: FakePage) {
+  const told: unknown[] = [];
+  const inFrame = press(
+    (window) => {
+      reportNavigation(window as Window & typeof globalThis, (navigation) => told.push(navigation));
+    },
+    href,
+    options,
+  );
+  const here = pressBridged(href, options);
+  expect(here).toEqual({ ...inFrame, told });
+  return here;
+}
+
+function pressBridged(href: string, options?: FakePage, report = true) {
+  let bridge: { __yoreBridge?: unknown } = {};
+  const pressed = press(
+    (window, document) => {
+      bridge = window;
+      // Execute the exact generated bridge against the fixture DOM, never external source.
+      // oxlint-disable-next-line typescript/no-implied-eval
+      const run = new Function("window", "document", `return ${bridgeScript(false, report)}`) as (
+        host: unknown,
+        dom: unknown,
+      ) => unknown;
+      run(window, document);
+    },
+    href,
+    options,
+  );
+  return { ...pressed, told: bridge.__yoreBridge };
 }
 
 test("a scriptless opaque-origin document cannot navigate Gecko by clicking a link", () => {
-  const { press, told } = bridgeIn(false);
-  expect(press("https://example.com")).toEqual({ scrolled: [], isPrevented: true });
-  expect(press("#old")).toEqual({ scrolled: [["by", -40]], isPrevented: true });
-  expect(told()).toEqual([]);
+  expect(pressBridged("https://example.com", {}, false)).toEqual({
+    scrolled: [],
+    isPrevented: true,
+    told: [],
+  });
+  expect(pressBridged("#old", {}, false).scrolled).toEqual([["by", -40]]);
 });
 
-test("a link goes where it goes in the browser's frame", () => {
-  const reports: unknown[] = [];
-  const inFrame = pressed((document) => {
-    reportNavigation(document as Document, (navigation) => reports.push(navigation));
-  });
-  const { press, told } = bridgeIn(true);
+test("a link to a place in the page scrolls to it", () => {
   const places: Record<string, unknown[]> = {
     "#the%20end": [["by", 300]],
     "#old": [["by", -40]],
@@ -136,21 +191,36 @@ test("a link goes where it goes in the browser's frame", () => {
     "#100%": [],
     "/a": [],
   };
-  for (const [href, scrolled] of Object.entries(places)) {
-    expect(press(href)).toEqual({ scrolled, isPrevented: true });
-    expect(inFrame(href)).toEqual({ scrolled, isPrevented: true });
-  }
+  for (const base of [PAGE, "https://elsewhere.example/"])
+    for (const [href, scrolled] of Object.entries(places))
+      expect(pressBoth(href, { base })).toEqual({
+        scrolled,
+        isPrevented: true,
+        told: [{ type: "link", href }],
+      });
   // A button written as a link, which the page answers itself.
-  expect(press("#", "answers")).toEqual({ scrolled: [], isPrevented: true });
-  expect(inFrame("#", "answers")).toEqual({ scrolled: [], isPrevented: true });
-  expect(told()).toEqual(reports);
-  expect(reports).toHaveLength(8);
+  expect(pressBoth("#", { page: "answers" })).toMatchObject({ scrolled: [], isPrevented: true });
 });
 
-test("a page cannot keep a link from the app", () => {
-  const { press, told } = bridgeIn(true);
-  expect(press("/a", "keeps").isPrevented).toBe(true);
-  expect(told()).toEqual([{ type: "link", href: "/a" }]);
+test("nothing in a page lets its links take it elsewhere", () => {
+  const base = "https://elsewhere.example/";
+  const names = ["getElementById", "getElementsByName", "addEventListener", "baseURI", "URL"];
+  expect(pressBoth("#old", { base, names })).toMatchObject({
+    scrolled: [["by", -40]],
+    isPrevented: true,
+  });
+  expect(pressBoth("#old", { base, broken: true })).toMatchObject({
+    scrolled: [],
+    isPrevented: true,
+    told: [{ type: "link", href: "#old" }],
+  });
+  // Nor one that the page keeps from the window.
+  for (const href of ["#old", "/a"])
+    expect(pressBridged(href, { base, page: "keeps" })).toMatchObject({
+      isPrevented: true,
+      told: [{ type: "link", href }],
+    });
+  expect(pressBridged("/a", { page: "keeps" }).isPrevented).toBe(true);
 });
 
 test("bridge reports are read strictly", () => {

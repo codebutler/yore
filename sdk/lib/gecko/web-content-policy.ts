@@ -76,50 +76,73 @@ export function sourcePlan(
  *  load is a new document, so it is installed after every load.
  *
  *  A link is followed as in the browser's frame (`reportNavigation` in
- *  web-view-navigation.ts, which the test holds this to). It is caught before
- *  the page can keep it from the app. One to a place in the page is the page's
- *  own to answer first, and is scrolled to when the page did not. */
+ *  web-view-navigation.ts, which the test holds this to; why the page is asked
+ *  through its classes is said there). It is refused and told of before the page
+ *  can keep it from the app. Only one that leads to a place in the page is the
+ *  page's own to answer first, and is scrolled to when the page did not. Under a
+ *  `<base>` no link leads there by itself, so each is refused, and one to a place
+ *  is scrolled to whatever the page did. */
 export function bridgeScript(forms: boolean, report = true): string {
   return `(() => {
-  if (window.__yoreBridge) return "";
+  if (Object.hasOwn(window, "__yoreBridge")) return "";
   const queue = (window.__yoreBridge = []);
   window.__yoreHostSends = 0;
+  const { Document, Element, HTMLFormElement, Node } = window;
+  const said = (on, name) => Element.prototype.getAttribute.call(on, name);
   const links = "a[href], area[href], svg a, math[*|href], math [*|href]";
-  const linkOf = (event) => event.composedPath().find((on) => typeof on.matches === "function" && on.matches(links));
-  const hrefOf = (link) => link.getAttribute("href") ?? link.getAttribute("xlink:href");
+  const linksOn = (event) =>
+    event.composedPath().filter((on) => on instanceof Element && Element.prototype.matches.call(on, links));
+  const hrefOf = (link) => said(link, "href") ?? said(link, "xlink:href");
+  const leadsWithin = (link) => {
+    const href = hrefOf(link);
+    if (!href?.startsWith("#")) return false;
+    try {
+      const to = new URL(href, Reflect.get(Node.prototype, "baseURI", document)).href;
+      return to.split("#")[0] === Reflect.get(Document.prototype, "URL", document).split("#")[0];
+    } catch {
+      return false;
+    }
+  };
   const goWithin = (fragment) => {
     let name = fragment;
     try { name = decodeURIComponent(fragment); } catch {}
-    const place = document.getElementById(name) ?? document.getElementsByName(name)[0];
-    if (place) window.scrollBy(0, place.getBoundingClientRect().top);
+    const { getElementById, getElementsByName } = Document.prototype;
+    const place = getElementById.call(document, name) ?? getElementsByName.call(document, name)[0];
+    if (place) window.scrollBy(0, Element.prototype.getBoundingClientRect.call(place).top);
     else if (!name || name === "top") window.scrollTo(0, 0);
   };
-  document.addEventListener("click", (event) => {
-    const link = linkOf(event);
-    if (!link) return;
-    const href = hrefOf(link);
-    if (!href?.startsWith("#")) event.preventDefault();
+  let refused = null;
+  window.addEventListener("click", (event) => {
+    const on = linksOn(event);
+    if (!on.length) return;
+    if (!on.every(leadsWithin)) {
+      event.preventDefault();
+      refused = event;
+    }
+    const href = hrefOf(on[0]);
     if (href && ${String(report)}) queue.push({ type: "link", href });
   }, true);
-  document.addEventListener("click", (event) => {
-    const link = linkOf(event);
-    const href = link && hrefOf(link);
-    if (!href?.startsWith("#")) return;
-    if (!event.defaultPrevented) goWithin(href.slice(1));
+  window.addEventListener("click", (event) => {
+    const link = linksOn(event)[0];
+    if (!link) return;
+    const isAnswered = event.defaultPrevented && event !== refused;
     event.preventDefault();
+    const href = hrefOf(link);
+    if (!href?.startsWith("#") || isAnswered) return;
+    try { goWithin(href.slice(1)); } catch {}
   });
   ${
     forms
-      ? `document.addEventListener("submit", (event) => {
-    const form = event.target && event.target.closest ? event.target.closest("form") : null;
-    if (!form) return;
+      ? `window.addEventListener("submit", (event) => {
+    const form = event.target;
+    if (!(form instanceof HTMLFormElement)) return;
     event.preventDefault();
     const submitter = event.submitter || null;
     const fields = {};
     for (const [key, value] of new FormData(form, submitter)) fields[key] = typeof value === "string" ? value : "";
-    const verb = ((submitter && submitter.getAttribute("formmethod")) || form.getAttribute("method") || "GET").toUpperCase();
-    const action = (submitter && submitter.getAttribute("formaction")) || form.getAttribute("action") || "";
-    if (${String(report)}) queue.push({ type: "form", verb: verb === "POST" ? "POST" : "GET", fields, action });
+    const asked = (name) => (submitter && said(submitter, "form" + name)) || said(form, name) || "";
+    const verb = asked("method").toUpperCase() === "POST" ? "POST" : "GET";
+    if (${String(report)}) queue.push({ type: "form", verb, fields, action: asked("action") });
   }, true);`
       : ""
   }

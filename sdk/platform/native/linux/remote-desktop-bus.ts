@@ -53,7 +53,7 @@ export function serveRemoteDesktop(
   bus: DBusConnection,
   service: RemoteDesktopService,
   trusts: (bus: DBusConnection, sender: string | undefined) => Promise<boolean> = isYoreProgram,
-): { changed(): void; stop(): void } {
+): { readonly changed: () => void; readonly stop: () => void } {
   const method = (
     takes: string,
     gives: string,

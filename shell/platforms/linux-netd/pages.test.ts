@@ -40,3 +40,31 @@ test("one that is done is not ended again", async () => {
   await Bun.sleep(60);
   expect(disposed()).toBe(1);
 });
+
+test("a page's script has no way to a file", async () => {
+  const { createVM: real } = await import("../../../sdk/wren/index.ts");
+  let shown = "";
+  const errors: string[] = [];
+  const vm = await timedPageVm(
+    real,
+    20_000,
+  )({
+    write: (text) => {
+      shown += text;
+    },
+    methods: {},
+    onError: (_type, _module, _line, message) => {
+      errors.push(message);
+    },
+  });
+  try {
+    await vm.interpret('import "system/files" for Files\nSystem.write(Files.home)');
+    // Nor by the names the library's own calls go by.
+    await vm.interpret('System.write(Host.call("system/files.Files.readText", "{}"))');
+    await vm.interpret('System.write(LocalHost_.local("system/files.Files.readText", "/"))');
+  } finally {
+    await vm.dispose();
+  }
+  expect(shown).toBe("");
+  expect(errors.join()).toContain("Could not load module 'system/files'");
+}, 30_000);

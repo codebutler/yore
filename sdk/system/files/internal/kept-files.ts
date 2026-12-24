@@ -23,7 +23,7 @@
 // Listing the folder they are in may still show that they are there.
 import { YoreError } from "../../../std/errors.ts";
 import type { RealFileOperations } from "../../../platform/real-files.ts";
-import { callingProgram } from "../../program/internal/calling.ts";
+import { caller } from "../../program/internal/calling.ts";
 import type { Program } from "../../program/internal/program.ts";
 import { checkProgramMay } from "../../scripting/internal/permissions.ts";
 
@@ -123,8 +123,26 @@ interface Admission {
   readonly whole?: boolean;
   /** It leaves the computer. */
   readonly give?: boolean;
-  readonly program?: Program | null;
+  /** Whose doing it is, when not the caller's. */
+  readonly by?: null;
 }
+
+/** What of the operations is passed on as it is: it says that an item is there
+ *  and where it is, and nothing of what is in it. */
+type Untouched =
+  | "stat"
+  | "space"
+  | "realPath"
+  | "placeOf"
+  | "pathOfInode"
+  | "pathNeedsHold"
+  | "homeDirectory"
+  | "watch";
+/** Every other one, optional ones too: a new operation does not compile until
+ *  it is judged below, or named above. */
+type Judged = {
+  [Name in Exclude<keyof RealFileOperations, Untouched>]: RealFileOperations[Name];
+};
 
 export function keepYoreFiles(ops: RealFileOperations, given: Omit<KeptPlaces, "home">): KeptFiles {
   /** Where the folders really are: they may be links, or be made later. Looked
@@ -154,12 +172,14 @@ export function keepYoreFiles(ops: RealFileOperations, given: Omit<KeptPlaces, "
 
   async function admit(
     path: string,
-    { itself = false, whole = false, give = false, program = callingProgram() }: Admission = {},
+    { itself = false, whole = false, give = false, by }: Admission = {},
   ): Promise<void> {
+    const program = by === undefined ? caller() : by;
     const [all, place] = await Promise.all([places(), ops.placeOf(path, itself)]);
     const kind = placeKind(all, place) ?? (whole ? placeHolds(all, place) : null);
-    if (kind === "kept" || (kind === "records" && (give || program))) throw refused(path);
-    if (kind !== "hidden" || !program) return;
+    if (kind === "kept" || (kind === "records" && (give || program !== null))) throw refused(path);
+    if (kind !== "hidden" || program === null) return;
+    if (!program) throw new YoreError(`EACCES: ${path}: which program asks is not known`, "EACCES");
     const picked = chosen.get(program);
     if (picked && [...picked].some((folder) => holds(folder, folded(place)))) return;
     await checkProgramMay(program, "hidden-files", { path: place });
@@ -183,34 +203,28 @@ export function keepYoreFiles(ops: RealFileOperations, given: Omit<KeptPlaces, "
   };
 
   /** Whether what is at `path` is closed to who is at work, asked or not. */
-  async function closed(path: string): Promise<boolean> {
-    const program = callingProgram();
+  async function closed(path: string, by?: null): Promise<boolean> {
     const kind = placeKind(await places(), await ops.placeOf(path));
-    return kind === "kept" || (kind === "records" && program !== null);
+    return kind === "kept" || (kind === "records" && by === undefined && caller() !== null);
   }
 
-  function guarded(program?: null): RealFileOperations {
-    const as = program === undefined ? {} : { program };
+  function guarded(by?: null): RealFileOperations {
+    const as = by === undefined ? {} : { by };
     const open = (path: string) => admit(path, as);
     const whole = (path: string) => admit(path, { ...as, itself: true, whole: true });
     const { attributes } = ops;
-    return {
-      ...ops,
-      ...(attributes
-        ? {
-            attributes: {
-              ...attributes,
-              async set(path, name, value) {
-                await open(path);
-                await attributes.set(path, name, value);
-              },
-              async remove(path, name) {
-                await open(path);
-                await attributes.remove(path, name);
-              },
-            },
-          }
-        : {}),
+    const judged: Judged = {
+      attributes: attributes && {
+        ...attributes,
+        async set(path, name, value) {
+          await open(path);
+          await attributes.set(path, name, value);
+        },
+        async remove(path, name) {
+          await open(path);
+          await attributes.remove(path, name);
+        },
+      },
       async list(path) {
         await open(path);
         return ops.list(path);
@@ -223,15 +237,13 @@ export function keepYoreFiles(ops: RealFileOperations, given: Omit<KeptPlaces, "
         await open(path);
         return ops.readAt(path, offset, length);
       },
-      ...(ops.openBlob
-        ? {
-            async openBlob(path, type) {
-              await open(path);
-              if (!ops.openBlob) throw gone();
-              return ops.openBlob(path, type);
-            },
+      openBlob: ops.openBlob
+        ? async (path, type) => {
+            await open(path);
+            if (!ops.openBlob) throw new Error("The file operation is gone");
+            return ops.openBlob(path, type);
           }
-        : {}),
+        : undefined,
       async write(path, bytes) {
         await open(path);
         await ops.write(path, bytes);
@@ -240,15 +252,12 @@ export function keepYoreFiles(ops: RealFileOperations, given: Omit<KeptPlaces, "
         await open(path);
         await ops.append(path, bytes);
       },
-      ...(ops.truncate
-        ? {
-            async truncate(path, length) {
-              await open(path);
-              if (!ops.truncate) throw gone();
-              await ops.truncate(path, length);
-            },
+      truncate: ops.truncate
+        ? async (path, length) => {
+            await open(path);
+            await ops.truncate?.(path, length);
           }
-        : {}),
+        : undefined,
       async mkdir(path, recursive) {
         await open(path);
         await ops.mkdir(path, recursive);
@@ -256,9 +265,12 @@ export function keepYoreFiles(ops: RealFileOperations, given: Omit<KeptPlaces, "
       async move(from, to, options) {
         await whole(from);
         await open(to);
+        // What has the new name is taken away.
+        if (options?.overwrite) await whole(to);
         await ops.move(from, to, options);
       },
       async copy(from, to) {
+        await open(from);
         await whole(from);
         await open(to);
         await ops.copy(from, to);
@@ -267,28 +279,21 @@ export function keepYoreFiles(ops: RealFileOperations, given: Omit<KeptPlaces, "
         await whole(path);
         await ops.remove(path);
       },
-      ...(ops.link
-        ? {
-            async link(path, target) {
-              await open(path);
-              // A program that could make a link to the home folder could put it
-              // in the place of a folder that was just looked at.
-              if (program === undefined && callingProgram()) await whole(target);
-              else await open(target);
-              if (!ops.link) throw gone();
-              await ops.link(path, target);
-            },
+      link: ops.link
+        ? async (path, target) => {
+            await open(path);
+            // A program that could make a link to the home folder could put it
+            // in the place of a folder that was just looked at.
+            if (by === undefined && caller() !== null) await whole(target);
+            else await open(target);
+            await ops.link?.(path, target);
           }
-        : {}),
-      ...(ops.hold
-        ? {
-            hold: async (path) =>
-              (await closed(path)) ? null : ((await ops.hold?.(path)) ?? null),
-          }
-        : {}),
-      isWritable: async (path) => !(await closed(path)) && ops.isWritable(path),
+        : undefined,
+      hold: ops.hold
+        ? async (path) => ((await closed(path, by)) ? null : ((await ops.hold?.(path)) ?? null))
+        : undefined,
+      isWritable: async (path) => !(await closed(path, by)) && ops.isWritable(path),
     };
+    return { ...ops, ...judged };
   }
 }
-
-const gone = () => new Error("The file operation is gone");

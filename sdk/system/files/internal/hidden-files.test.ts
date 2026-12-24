@@ -1,3 +1,4 @@
+import { rejection } from "../../../std/testing/promise.ts";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, mock, test } from "bun:test";
 import { mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -34,10 +35,14 @@ let root = "";
 let home = "";
 let files: FileSystemHost;
 let releaseFiles: () => void;
+let releaseContext: () => void;
 
 beforeAll(() => {
+  releaseContext = bindCallingContext(createWorkContext());
   releases.push(
-    bindCallingContext(createWorkContext()),
+    () => {
+      releaseContext();
+    },
     permissions.setPermissionsWorkerTransport({
       loadPermissions: () =>
         Promise.resolve([...saved].map(([appId, value]) => ({ appId, value }))),
@@ -112,20 +117,19 @@ test("a program is asked before it reads, writes or makes a hidden file, in ever
   ];
   for (const [way, go] of ways) {
     asked.length = 0;
-    await expect(forProgram(program, go)).rejects.toMatchObject(denied);
+    expect(await rejection(forProgram(program, go))).toMatchObject(denied);
     expect([way, asked.map(({ title }) => title)]).toEqual([way, ["Open Hidden Files"]]);
   }
   expect(await readFile(bashrc, "utf8")).toBe("one");
   expect(await readFile(join(home, ".ssh", "id"), "utf8")).toBe("a key");
-  expect((await files.list(documents)).map(({ name }) => name).sort()).toEqual([
-    "home",
-    "letter.txt",
-  ]);
+  expect(
+    (await files.list(documents)).map(({ name }) => name).sort((a, b) => a.localeCompare(b)),
+  ).toEqual(["home", "letter.txt"]);
   // The home folder has Yore's own files in it too: no link to it, and no question.
   asked.length = 0;
-  await expect(
-    forProgram(program, () => files.mkAlias(join(documents, "h"), home)),
-  ).rejects.toMatchObject({ code: "EACCES" });
+  expect(
+    await rejection(forProgram(program, () => files.mkAlias(join(documents, "h"), home))),
+  ).toMatchObject({ code: "EACCES" });
   expect(asked).toEqual([]);
 });
 
@@ -140,9 +144,9 @@ test("the question is asked once, by the desktop, and the answer kept for this a
   saved.clear();
   saved.set("network:/work/Script", "always");
   answer = false;
-  await expect(
-    forProgram(script(), () => files.readText(join(home, ".bashrc"))),
-  ).rejects.toMatchObject(denied);
+  expect(
+    await rejection(forProgram(script(), () => files.readText(join(home, ".bashrc")))),
+  ).toMatchObject(denied);
 });
 
 test("Yore's own programs, and the desktop, are not asked", async () => {
@@ -183,13 +187,13 @@ test("a file the user picked is not asked about, and only that one", async () =>
     await files.writeText(paths[0] ?? "", "two");
   });
   expect(asked).toEqual([]);
-  await expect(
-    forProgram(program, () => files.readText(join(home, ".ssh", "id"))),
-  ).rejects.toMatchObject(denied);
+  expect(
+    await rejection(forProgram(program, () => files.readText(join(home, ".ssh", "id")))),
+  ).toMatchObject(denied);
   // Another program has not been given it.
-  await expect(
-    forProgram(script(), () => files.readText(join(home, ".bashrc"))),
-  ).rejects.toMatchObject(denied);
+  expect(
+    await rejection(forProgram(script(), () => files.readText(join(home, ".bashrc")))),
+  ).toMatchObject(denied);
 });
 
 test("a picked folder counts with what is in it", async () => {
@@ -200,9 +204,9 @@ test("a picked folder counts with what is in it", async () => {
   expect(asked).toEqual([]);
   // Who picks the home folder has not picked what is hidden in it.
   await forProgram(program, () => userPicked(() => Promise.resolve([home])));
-  await expect(
-    forProgram(program, () => files.readText(join(home, ".bashrc"))),
-  ).rejects.toMatchObject(denied);
+  expect(
+    await rejection(forProgram(program, () => files.readText(join(home, ".bashrc")))),
+  ).toMatchObject(denied);
 });
 
 test("the program stays with what it began, across waits and timers", async () => {
@@ -216,7 +220,7 @@ test("the program stays with what it began, across waits and timers", async () =
         }, 1);
       }),
   );
-  await expect(later).rejects.toMatchObject(denied);
+  expect(await rejection(later)).toMatchObject(denied);
   expect(callingProgram()).toBeNull();
 });
 
@@ -234,7 +238,7 @@ test("a service's records are the service's, and are never given away", async ()
       () => files.list(join(home, "Documents", "sync")),
       () => files.mkAlias(join(home, "Documents", "s"), sync),
     ])
-      await expect(forProgram(program, go)).rejects.toMatchObject({ code: "EACCES" });
+      expect(await rejection(forProgram(program, go))).toMatchObject({ code: "EACCES" });
   expect(await files.readText(share)).toBe("a secret");
   for (const folder of [
     sync,
@@ -244,7 +248,7 @@ test("a service's records are the service's, and are never given away", async ()
     home,
   ])
     // Asked by nobody in particular: by the service that carries it out.
-    await expect(checkMayGive(folder)).rejects.toMatchObject({ code: "EACCES" });
+    expect(await rejection(checkMayGive(folder))).toMatchObject({ code: "EACCES" });
   await checkMayGive(join(home, "Documents"));
   await checkMayGive(join(home, ".ssh"));
   expect(asked).toEqual([]);
@@ -252,17 +256,39 @@ test("a service's records are the service's, and are never given away", async ()
 
 test("a folder goes nowhere while there is no file system to ask", async () => {
   releaseFiles();
-  await expect(checkMayGive(join(home, "Documents"))).rejects.toThrow("not bound");
-  await expect(checkMayOpen(join(home, "Documents"))).rejects.toThrow("not bound");
+  expect((await rejection(checkMayGive(join(home, "Documents")))).message).toContain("not bound");
+  expect((await rejection(checkMayOpen(join(home, "Documents")))).message).toContain("not bound");
+});
+
+test("where nobody can say who asks, it is not taken for the desktop", async () => {
+  await mkdir(files.appDataFolder("sync"), { recursive: true });
+  releaseContext();
+  try {
+    const ways = [
+      () => files.readText(join(home, ".bashrc")),
+      () => files.writeText(join(home, ".profile"), "mine"),
+      () => files.remove(join(home, ".ssh")),
+      () => files.list(files.appDataFolder("sync")),
+      () => checkMayGive(join(home, ".ssh")),
+      // A program's own call, too: the name it goes by is lost.
+      () => forProgram(script(), () => files.readText(join(home, ".bashrc"))),
+    ];
+    for (const way of ways) expect(await rejection(way())).toMatchObject({ code: "EACCES" });
+    expect(asked).toEqual([]);
+    expect(await files.readText(join(home, "Documents", "letter.txt"))).toBe("a letter");
+  } finally {
+    releaseContext = bindCallingContext(createWorkContext());
+  }
+  expect(await files.readText(join(home, ".bashrc"))).toBe("one");
 });
 
 test("the picture of the desktop is one the program may open", async () => {
   const appearance = await import("../../appearance.ts");
   const before = appearance.desktopPicture.get();
   for (const set of [appearance.setDesktopPicture, appearance.setDarkDesktopPicture])
-    await expect(forProgram(script(), () => set(join(home, ".ssh", "id")))).rejects.toMatchObject(
-      denied,
-    );
+    expect(
+      await rejection(forProgram(script(), () => set(join(home, ".ssh", "id")))),
+    ).toMatchObject(denied);
   expect(appearance.desktopPicture.get()).toEqual(before);
   expect(asked).toHaveLength(2);
 });
@@ -285,7 +311,7 @@ test("a page's files are asked about for the program that opened it", async () =
   forProgram(script(), () => {
     asker.opened();
   });
-  await expect(asker.answer(read)).rejects.toMatchObject(denied);
+  expect(await rejection(asker.answer(read))).toMatchObject(denied);
   asker.opened();
-  await expect(asker.answer(read)).rejects.toMatchObject(denied);
+  expect(await rejection(asker.answer(read))).toMatchObject(denied);
 });

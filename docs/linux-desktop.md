@@ -104,7 +104,9 @@ one through it. The hidden files at the top of the home folder, `~/.config` and
 runtime folder, and what Surf is logged in to ask once for a program that did not
 come with Yore. The program stays with the work it began through every wait
 (`calling.ts`), so a document, an archive, a mount or a web page opened for it
-asks too (`webkit/asker.ts`). A service that takes a path and hands it to another
+asks too (`webkit/asker.ts`). The apps, the desktop and `yore-netd` each bind what
+remembers it; where nothing is bound nobody knows who asks, and what is hidden is
+refused. A script in a page of the user's site has no `Files` at all. A service that takes a path and hands it to another
 process asks before it does (`checkMayOpen`, `checkMayGive`), since the program is
 not known there. Whoever carries it out asks again, for nobody: a folder that is,
 holds or leads to Yore's own is neither synced nor shared, whatever its record

@@ -1,3 +1,4 @@
+import { rejection } from "../../std/testing/promise.ts";
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { execFileSync } from "node:child_process";
 import { EventEmitter } from "node:events";
@@ -96,7 +97,8 @@ test("the real path follows links and says when nothing is there", async () => {
 });
 
 test("the place of a path is where it really leads", async () => {
-  const { placeOf } = ops();
+  const at = ops();
+  const placeOf = (path: string, itself?: boolean) => at.placeOf(path, itself);
   const file = join(root, "folder", "file.txt");
   await mkdir(join(root, "folder"));
   await writeFile(file, "one");
@@ -116,7 +118,7 @@ test("the place of a path is where it really leads", async () => {
   expect(await placeOf(join(root, "to nothing"))).toBe(join(root, "folder", "made"));
   await symlink("ring b", join(root, "ring a"));
   await symlink("ring a", join(root, "ring b"));
-  await expect(placeOf(join(root, "ring a"))).rejects.toMatchObject({ code: "ELOOP" });
+  expect(await rejection(placeOf(join(root, "ring a")))).toMatchObject({ code: "ELOOP" });
 });
 
 test("a save of a hard-linked file writes in place: every name sees it", async () => {

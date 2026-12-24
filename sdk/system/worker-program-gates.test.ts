@@ -3,6 +3,7 @@
 // forwarded call carries no program, so the main thread cannot ask. The
 // saved decisions live on the main thread and are read and written through
 // the permissions transport (the worker realm has no identity store).
+import { rejection } from "../std/testing/promise.ts";
 import { afterEach, expect, mock, test } from "bun:test";
 
 const asked: string[] = [];
@@ -187,7 +188,7 @@ for (const [name, give] of GIVEN) {
       "sync:/Home/Documents/evil.wren": "always",
     });
     // Nobody can say what the folder is: it stays here.
-    await expect(give("/home/ada/Photos")).rejects.toThrow("not bound");
+    expect((await rejection(give("/home/ada/Photos"))).message).toContain("not bound");
     const looked: string[] = [];
     cleanups.push(
       bindFileSystem({

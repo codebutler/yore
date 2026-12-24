@@ -1246,14 +1246,17 @@ export const SEAMS = [
     seam: "bindCallingContext",
     module: "sdk/system/program/internal/calling.ts",
     // Where files are the computer's own, the file system asks which program
-    // opens one (kept-files.ts). Yore's own files start nothing.
+    // opens one (kept-files.ts), and refuses what is hidden while nobody can
+    // say: in every program made over real files, and so in YoreOS as a Linux
+    // desktop and in yore-netd. YoreOS's other hosts have a VFS of their own,
+    // which does not ask.
     owner: {
-      yoreos: "unavailable",
+      yoreos: "platform",
       "macos-app": "platform",
       "ios-app": "platform",
       "linux-app": "platform",
     },
-    unbound: "nobody asks there: no file of Yore's own starts a program or holds a key",
+    adapters: [LINUX_DESKTOP],
   },
   {
     seam: "bindSerializationHost",

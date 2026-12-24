@@ -7,7 +7,8 @@
 // the work, across every wait in it, and the file system asks here.
 //
 // In a browser nothing is bound: the files there are Yore's own, and none of
-// them starts a program or holds a key of the computer's.
+// them starts a program or holds a key of the computer's. Anywhere else nothing
+// bound is no answer: nobody knows then who asks, which is not the desktop.
 import type { Program } from "./program.ts";
 
 /** Keeps a value with the work a call starts, across its awaits, timers and
@@ -38,7 +39,14 @@ export function forDesktop<T>(call: () => T): T {
   return context?.current() ? context.run(null, call) : call();
 }
 
-/** The program the work under way is done for; null for the desktop's own. */
+/** The program the work under way is done for; null for the desktop's own, and
+ *  where no context is bound. */
 export function callingProgram(): Program | null {
   return context?.current() ?? null;
+}
+
+/** Who the work under way is done for: a program, `null` for the desktop, and
+ *  `undefined` where that is not known, since no context is bound. */
+export function caller(): Program | null | undefined {
+  return context ? context.current() : undefined;
 }

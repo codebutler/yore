@@ -1,9 +1,11 @@
-import { afterEach, beforeEach, expect, test } from "bun:test";
+import { afterAll, afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdir, mkdtemp, readFile, realpath, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { bindFilePanelHost } from "../../../platform/file-panels.ts";
 import { bunRealFileOperations } from "../../../platform/native/real-files.ts";
+import { createWorkContext } from "../../../platform/native/work-context.ts";
+import { bindCallingContext } from "../../program/internal/calling.ts";
 import type { FileSystemHost } from "./files-binding.ts";
 import { placeHolds, placeKind } from "./kept-files.ts";
 import { createRealFileSystem } from "./real-file-system.ts";
@@ -14,6 +16,8 @@ let support = "";
 let appData = "";
 let fs: FileSystemHost;
 
+// The tests are the desktop's own work.
+afterAll(bindCallingContext(createWorkContext()));
 beforeEach(async () => {
   root = await realpath(await mkdtemp(join(tmpdir(), "yore-kept-files-")));
   home = join(root, "home");
@@ -138,6 +142,11 @@ test("Yore's own files are neither read nor written, however they are named", as
       const writer = await fs.openWrite(path, { append: true });
       await writer.write(new Uint8Array([1]));
     });
+    await refused(async () => {
+      const source = await fs.openReadSource(path);
+      if (source instanceof Blob) throw new Error("the whole file was read");
+      await source.read(0, 3);
+    });
     await refused(() => fs.copy(path, join(documents, "a copy")));
     await refused(() => fs.patch(path, { body: "mine" }));
   }
@@ -192,6 +201,8 @@ test("nothing is put in their place", async () => {
   await refused(() => fs.move(mine, join(appData, "settings.sqlite3")));
   await refused(() => fs.copy(mine, join(appData, "settings.sqlite3")));
   await refused(() => fs.writeText(join(appData, "settings.sqlite3"), "mine"));
+  await refused(() => fs.move(mine, join(appData, "identity.sqlite3"), { overwrite: true }));
+  await refused(() => fs.mkAlias(join(appData, "Profiles", "wrench"), mine));
   await refused(() => fs.mkdir(join(appData, "Profiles", "wrench")));
   expect(await stat(join(appData, "settings.sqlite3")).catch(() => null)).toBeNull();
 });
@@ -213,4 +224,12 @@ test("a link is moved and removed as itself", async () => {
   await fs.remove(link);
   expect(await stat(link).catch(() => null)).toBeNull();
   expect(await readFile(join(appData, "identity.sqlite3"), "utf8")).toBe("the key");
+});
+
+test("a move still replaces what the user said it may", async () => {
+  const [mine, other] = [join(home, "Documents", "mine"), join(home, "Documents", "other")];
+  await writeFile(mine, "mine");
+  await writeFile(other, "other");
+  await fs.move(mine, other, { overwrite: true });
+  expect(await readFile(other, "utf8")).toBe("mine");
 });

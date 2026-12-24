@@ -29,6 +29,8 @@ import { bunRealFileOperations } from "../../../sdk/platform/native/real-files.t
 import { nativePeerConnectionClass } from "../../../sdk/platform/native/rtc/peer-connection.ts";
 import { bindNetworkHost } from "../../../sdk/platform/network-host.ts";
 import { bindRealFileOperations } from "../../../sdk/platform/real-files.ts";
+import { createWorkContext } from "../../../sdk/platform/native/work-context.ts";
+import { bindCallingContext } from "../../../sdk/system/program/internal/calling.ts";
 import { bindServiceStorageHost } from "../../../sdk/platform/service-storage-host.ts";
 import { bindStorageHost } from "../../../sdk/platform/storage-host.ts";
 import { bindPeerConnectionProvider } from "../../../sdk/platform/webrtc-host.ts";
@@ -206,6 +208,9 @@ export async function runYoreNetDaemon(options: {
       watchPath: watchFolder,
     });
     push(bindSeam("bindRealFileOperations", () => bindRealFileOperations(ops)));
+    // No program runs in here (a page's script has no files, pages.ts): the work
+    // is Yore's own, which only a bound context can say.
+    push(bindSeam("bindCallingContext", () => bindCallingContext(createWorkContext())));
     const real = createRealFileSystem({
       ops,
       appDataRoot: own.appData,

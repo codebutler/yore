@@ -2,6 +2,9 @@
 // answer is worth.
 
 import { afterAll, beforeAll, beforeEach, expect, mock, test } from "bun:test";
+import { mkdtempSync, openAsBlob, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { bindVfsFolders } from "./testing/internal/folders.ts";
 import type { DriveFiles } from "./emulated.ts";
 
@@ -525,4 +528,19 @@ test("the clipboard of a confined program follows the user's hands", () => {
   expect(clipboard.mayCopy()).toBe(false);
   clipboard.touched();
   expect(clipboard.mayCopy()).toBe(true);
+});
+
+test("files on the computer's disk are told apart by what is in them, not by their length", async () => {
+  const folder = mkdtempSync(join(tmpdir(), "yore-digest-"));
+  try {
+    const digest = async (text: string) => {
+      const path = join(folder, text);
+      writeFileSync(path, text);
+      return contentDigest([await openAsBlob(path), "AppleDouble"]);
+    };
+    expect(await digest("abcde")).not.toBe(await digest("vwxyz"));
+    expect(await digest("abcde")).toBe(await contentDigest(["abcde", "AppleDouble"]));
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
 });

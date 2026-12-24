@@ -28,6 +28,7 @@ import {
   type RealMoveOptions,
 } from "../real-files.ts";
 import { copyYoreAttributes } from "./real-file-attribute-copy.ts";
+import { volumeKind, type VolumeKind } from "./volume-kind.ts";
 import { writeAll } from "./write-all.ts";
 
 /** Renames `from` to `to` in one step, only where `to` is no item yet. Answers
@@ -38,6 +39,8 @@ export interface MoveTools {
   /** The host's one-step rename that replaces nothing, where it has one. */
   readonly renameNew?: RenameNew | null | undefined;
   readonly attributes?: RealFileAttributes | null | undefined;
+  /** What stands behind a folder (`volumeKind` when none). */
+  readonly volumeKind?: (path: string) => Promise<VolumeKind>;
 }
 
 const codeOf = (error: unknown): unknown => (error as { code?: unknown } | null)?.code;
@@ -208,11 +211,13 @@ function pathOfOpen(file: FileHandle, info: Stats): string | null {
 }
 
 /** Copies an open file to the new file `at`: as the system does it, which may
- *  share the bytes on the disk, and byte by byte where that cannot be had. */
+ *  share the bytes on the disk, and byte by byte where that cannot be had.
+ *  `sure`: the bytes written here are asked to be on the disk. */
 export async function copyOpenFile(
   file: FileHandle,
   at: string,
   source: string | null,
+  sure = false,
 ): Promise<void> {
   if (source)
     try {
@@ -230,6 +235,12 @@ export async function copyOpenFile(
       await writeAll(copy, part.subarray(0, bytesRead), done);
       done += bytesRead;
     }
+    if (sure) await handleOnDisk(copy);
+  } catch (error) {
+    // Before it is closed: `yore-mounts` keeps for the user what is closed and
+    // was not taken, and this one's original is still there.
+    await rm(at, { force: true }).catch(() => undefined);
+    throw error;
   } finally {
     await copy.close();
   }
@@ -391,15 +402,20 @@ function copiedLink(text: string, folder: string, root: string): string {
 
 /** Copies the item at `from` to `to`, a folder with all that is in it.
  *  `whole` carries owners, dates and Yore's attributes too, puts every byte on
- *  the disk, and refuses what changes meanwhile. A folder at `to` itself is
- *  the user's alone until `openUp`: one that may not be written to could not
- *  be given its name. */
+ *  the disk, and refuses what changes meanwhile. A server's bytes are asked to
+ *  be on its disk in any case: it may say only then that it did not take them.
+ *  (On a disk here that takes ten times as long as the copy of a small file.)
+ *  A folder at `to` itself is the user's alone until `openUp`: one that may not
+ *  be written to could not be given its name. */
 async function copyItem(
   from: string,
   to: string,
-  options: { readonly whole: boolean; readonly attributes: RealFileAttributes | null },
+  whole: boolean,
+  tools: MoveTools,
 ): Promise<Copied[]> {
   const copied: Copied[] = [];
+  const kind = await (tools.volumeKind ?? volumeKind)(dirname(to));
+  const sure = whole || kind !== "disk";
   // Its real place: a relative link leads on from there.
   const root = join(await realpath(dirname(from)), basename(from));
 
@@ -408,8 +424,8 @@ async function copyItem(
     await chown(at, was.uid, was.gid).catch(async () => {
       await chown(at, (await lstat(at)).uid, was.gid).catch(() => undefined);
     });
-    if (options.attributes)
-      await copyYoreAttributes(options.attributes, path, at).catch((error: unknown) => {
+    if (tools.attributes)
+      await copyYoreAttributes(tools.attributes, path, at).catch((error: unknown) => {
         if (codeOf(error) !== "ENOTSUP") throw error;
       });
   }
@@ -423,21 +439,23 @@ async function copyItem(
       await mkdir(at, 0o700);
       for (const name of await readdir(path))
         await copy(join(path, name), join(real, name), join(at, name));
-      if (options.whole) {
+      if (whole) {
         await folderOnDisk(at);
         await dress(was, path, at);
       }
-      if (at !== to) await withFolder(at, (folder) => openUp(folder, was, options.whole));
+      if (at !== to) await withFolder(at, (folder) => openUp(folder, was, whole));
     } else if (was.isFile()) {
       const file = await openAsSeen(path, was);
       try {
-        await copyOpenFile(file, at, pathOfOpen(file, was));
+        // A program says it only to whoever wrote the bytes.
+        const source = kind === "program" ? null : pathOfOpen(file, was);
+        await copyOpenFile(file, at, source, sure);
       } finally {
         await file.close();
       }
       // (Writable meanwhile: attributes are refused on a file that is not.)
       await chmod(at, 0o600).catch(() => undefined);
-      if (options.whole) await dress(was, path, at);
+      if (whole) await dress(was, path, at);
       const copy = await open(at, "r");
       try {
         // Another computer's folder may say only when a file is closed that it
@@ -445,12 +463,12 @@ async function copyItem(
         const least = Math.min(was.size, (await lstat(path)).size);
         if ((await copy.stat()).size < least && !(await hasAll(copy, path, was)))
           throw new YoreError(`EIO: not all of ${path} arrived at ${to}`, "EIO");
-        if (options.whole) await handleOnDisk(copy);
-        await openUp(copy, was, options.whole);
+        if (sure) await handleOnDisk(copy);
+        await openUp(copy, was, whole);
       } finally {
         await copy.close();
       }
-      if (options.whole && !unchanged(was, await lstat(path)))
+      if (whole && !unchanged(was, await lstat(path)))
         throw new YoreError(`EBUSY: ${path} changed while it was copied`, "EBUSY");
     } else throw new YoreError(`${path} is a device or a pipe, not a file`, "ENOTSUP");
   }
@@ -533,7 +551,7 @@ export async function copyRealItem(from: string, to: string, tools: MoveTools): 
   if (await itemAt(to)) throw taken(to);
   await requireOutside(from, to);
   await staged(to, async (place) => {
-    const [top] = await copyItem(from, place, { whole: false, attributes: null });
+    const [top] = await copyItem(from, place, false, tools);
     const name = () => renameToNew(place, to, tools.renameNew);
     if (!top?.was.isDirectory()) return name();
     await withFolder(place, async (folder) => {
@@ -554,10 +572,7 @@ async function moveAcross(
   if (!overwrite && (await itemAt(to))) throw taken(to);
   await requireOutside(from, to);
   const failure = await staged(to, async (place) => {
-    const copied = await copyItem(from, place, {
-      whole: true,
-      attributes: tools.attributes ?? null,
-    });
+    const copied = await copyItem(from, place, true, tools);
     const copy = await lstat(place);
     const top = copied[0]?.was;
     const give = async () => {

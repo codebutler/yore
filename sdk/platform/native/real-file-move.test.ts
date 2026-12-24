@@ -30,6 +30,7 @@ import {
 } from "../real-files.ts";
 import {
   copyOpenFile,
+  copyRealItem,
   modeOfCopy,
   modeOfMoved,
   openAsSeen,
@@ -37,6 +38,7 @@ import {
   temporaryFor,
   type RenameNew,
 } from "./real-file-move.ts";
+import { kindOfType, type VolumeKind } from "./volume-kind.ts";
 import { bunRenameNew } from "./real-file-rename.ts";
 import { bunRealFileOperations } from "./real-files.ts";
 
@@ -249,6 +251,44 @@ describe("move to another volume", () => {
     expect(await code(ops.move(at("here", "f"), at("there", "f"), across))).toBe("ENOTSUP");
     expect(await names(at("here", "f"))).toEqual(["a", "pipe"]);
     expect(await names(at("there"))).toEqual([]);
+  });
+});
+
+describe("a server that does not take a file", () => {
+  /** Runs `use` with whatever is asked to be on the disk answered by `answer`. */
+  async function synced(answer: () => Promise<void>, use: () => Promise<void>): Promise<number> {
+    await writeFile(at("a"), "precious");
+    const handle = await open(at("a"));
+    const sync = spyOn(Object.getPrototypeOf(handle) as typeof handle, "sync");
+    await handle.close();
+    sync.mockImplementation(answer);
+    try {
+      await use();
+      return sync.mock.calls.length;
+    } finally {
+      sync.mockRestore();
+    }
+  }
+  const full = () => Promise.reject(Object.assign(new Error("full"), { code: "EDQUOT" }));
+  const copyTo = (kind: VolumeKind) =>
+    copyRealItem(at("a"), at("copy"), { volumeKind: () => Promise.resolve(kind) });
+
+  test.each(["server", "program"] as const)("is heard (%s), and no part stays", async (kind) => {
+    await synced(full, async () => {
+      expect(await code(copyTo(kind))).toBe("EDQUOT");
+    });
+    expect(await names()).toEqual(["a"]);
+  });
+
+  test("a disk of this computer is not waited for", async () => {
+    expect(await synced(full, () => copyTo("disk"))).toBe(0);
+    expect(await text(at("copy"))).toBe("precious");
+  });
+
+  test("Linux says what is behind a folder", () => {
+    expect(
+      [0xef53, 0x9123683e, 0x6969, 0xfe534d42, 0xfe534d42 | 0, 0x65735546].map(kindOfType),
+    ).toEqual(["disk", "disk", "server", "server", "server", "program"]);
   });
 });
 

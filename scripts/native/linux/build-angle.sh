@@ -60,4 +60,8 @@ ninja -C "$out" -j "${JOBS:-4}" libEGL libGLESv2
 # In a folder of their own, by names the system's (`libEGL.so.1`) do not have.
 install -Dm 755 -t "$native/lib/angle" "$out/libEGL.so" "$out/libGLESv2.so"
 strip --strip-unneeded "$native"/lib/angle/*.so
+# What is linked into them.
+mkdir -p "$native/lib/angle/licenses"
+install -m 644 LICENSE "$native/lib/angle/licenses/ANGLE"
+for part in abseil-cpp zlib; do install -m 644 "third_party/$part/LICENSE" "$native/lib/angle/licenses/$part"; done
 ls -la "$native/lib/angle"

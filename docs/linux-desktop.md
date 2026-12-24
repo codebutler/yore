@@ -276,7 +276,9 @@ Yore's own; no other package's is edited. `/etc/pam.d/yore-login`
 greetd uses it (`service`, under `[general]`) while Yore's login screen is
 switched on. greetd does not start when the file it is told of is missing, so
 that is switched off before the package is removed, and a configuration that
-names it by hand gets `greetd` back. `/etc/pam.d/yore` is the
+names it by hand gets `greetd` back. A login in text that was told to start
+`yore-session` starts another installed desktop then, or a shell
+(`packaging/arch/yore-desktop.install`). `/etc/pam.d/yore` is the
 lock screen's. The module takes the password with the check there, and does
 nothing with it until the session after it, which the helper opens only once it
 has said that the password was right: a keyring that hangs does not hold the

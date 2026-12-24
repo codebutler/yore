@@ -7,17 +7,38 @@ If logging in or unlocking the screen fails after an update of oo7:
 TEXT
 }
 
+# What a login in text can start in place of Yore: another desktop that is
+# installed, or a shell.
+another_session() {
+  for entry in "${YORE_SESSIONS:-/usr/share/wayland-sessions}"/*.desktop; do
+    exec=$(sed -n '/^\[Desktop Entry\]/,/^\[/s/^Exec=//p' "$entry" 2>/dev/null | head -n 1)
+    # Only what means the same in any quotes.
+    case $exec in "" | *yore-session* | *[!A-Za-z0-9\ ./_=:@-]*) continue ;; esac
+    command -v "${exec%% *}" >/dev/null && echo "$exec" && return
+  done
+  echo bash
+}
+
 # greetd does not start when the PAM service it is told of is gone, and then
-# there is no login on the screen. Who wrote Yore's into its configuration gets
-# greetd's own back.
-greetds_own_login() {
-  ours='^\([[:space:]]*service[[:space:]]*=[[:space:]]*\)["'"'"']yore-login["'"'"']'
+# there is no login on the screen: who wrote Yore's into its configuration gets
+# greetd's own back. And tuigreet or agreety, told to start yore-session, would
+# take the password and be there again without a word.
+greetd_without_yore() {
+  service="^([[:space:]]*service[[:space:]]*=[[:space:]]*)[\"']yore-login[\"']"
+  command='^[[:space:]]*command[[:space:]]*=[[:space:]]*'
+  # In either of TOML's quotes; the other kind may stand around the name.
+  double="(--cmd[= ]|-c )'?(/usr/bin/)?yore-session'?([ \"])"
+  single="(--cmd[= ]|-c )\"?(/usr/bin/)?yore-session\"?([ '])"
+  session=$(another_session)
   # greetd reads the first of the two that is there.
   for conf in greetd.conf config.toml; do
     conf=${YORE_GREETD_CONFIG:-/etc/greetd}/$conf
-    grep -qs "$ours" "$conf" || continue
-    sed -i.before-yore-went "s/$ours/\\1\"greetd\"/" "$conf" || continue
-    echo "$conf named yore-login, which goes with Yore: it names greetd now."
+    grep -Eqs -e "$service" -e "$command\".*$double" -e "$command'.*$single" "$conf" || continue
+    sed -E -i.before-yore-went -e "s,$service,\\1\"greetd\"," \
+      -e "/$command\"/s,$double,\\1'$session'\\3," \
+      -e "/$command'/s,$single,\\1\"$session\"\\3," "$conf" || continue
+    echo "$conf named what goes with Yore. These lines are new, and the file before is $conf.before-yore-went:"
+    diff "$conf.before-yore-went" "$conf" | grep '^>'
   done
 }
 
@@ -26,5 +47,5 @@ greetds_own_login() {
 pre_remove() {
   yore-login-screen off || true
   yore-start-up off || true
-  greetds_own_login || true
+  greetd_without_yore || true
 }

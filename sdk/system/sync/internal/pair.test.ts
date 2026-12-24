@@ -344,6 +344,29 @@ test(
 );
 
 test(
+  "a link that has the name of the copy leaves the next name to it",
+  async () => {
+    const pair = await together(letter);
+    const { a, b } = pair;
+    await pair.part();
+    const link = join(b.root, "Letter (from Desk).txt");
+    await symlink("none.txt", link);
+    await a.write("Letter.txt", "from the desk");
+    await Bun.sleep(20);
+    await b.write("Letter.txt", "from the laptop");
+    await pair.rest();
+    await pair.connect();
+    expect(await b.files()).toEqual({
+      "Letter (from Desk 2).txt": "from the desk",
+      "Letter.txt": "from the laptop",
+    });
+    expect((await lstat(link)).isSymbolicLink()).toBe(true);
+    expect(await lstat(join(b.root, "none.txt")).catch(() => null)).toBeNull();
+  },
+  LIMIT,
+);
+
+test(
   "what a program saves while the other's version takes its place stays beside it",
   async () => {
     const pair = await together(letter);

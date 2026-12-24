@@ -959,6 +959,8 @@ async function copyName(
     const path = parent + conflictName(name, host, n);
     const look = await lookAt(localRoot, path);
     if (look.at === "gone") return { path, free: look.sight };
+    // (A link or a file too large to be sent has that name: neither is this one.)
+    if (look.at === "unknown" && look.why !== "unreadable") continue;
     if (look.at === "unknown") throw new Error(`cannot look at ${path}: ${look.why}`);
     if (versionOf(look) === versionOf(entry)) return { path, free: null };
   }

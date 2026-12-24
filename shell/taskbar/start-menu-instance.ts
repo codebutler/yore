@@ -201,7 +201,14 @@ export function createStartMenu(dependencies: StartMenuDependencies) {
               onClose();
               return true;
             }
-            if (event.key === "ArrowDown") active = active < 0 ? 0 : (active + 1) % items.length;
+            // In the middle of a name Space is typed; else it picks the row.
+            const typed =
+              event.key === " " && !event.meta && !event.ctrl && !event.alt
+                ? typeAhead.findSpace(items, active, (item) => item.label)
+                : -1;
+            if (typed >= 0) active = typed;
+            else if (event.key === "ArrowDown")
+              active = active < 0 ? 0 : (active + 1) % items.length;
             else if (event.key === "ArrowUp")
               active = active < 0 ? items.length - 1 : (active - 1 + items.length) % items.length;
             else if (event.key === "Home") active = 0;

@@ -22,6 +22,7 @@ import {
 import { readLoginLook } from "../../../sdk/platform/native/linux/login-look.ts";
 import { openLoginKeyboardList } from "../../../sdk/platform/native/linux/bluetooth-keyboards.ts";
 import type { LinuxDisplay } from "../../../sdk/platform/native/linux/display.ts";
+import { useComputerFormats } from "../../../sdk/platform/native/linux/formats.ts";
 import { cancelGreetd, connectGreetd } from "../../../sdk/platform/native/linux/greetd.ts";
 import type { LinuxKeyboard } from "../../../sdk/platform/native/linux/keyboard.ts";
 import { createNativePixelWorkerSurfaces } from "../../../sdk/platform/native/pixels/worker-surfaces.ts";
@@ -31,6 +32,7 @@ import {
   bindEditorWorkerFactories,
   type EditorWorkerFactories,
 } from "../../../sdk/gui/internal/editor-worker-factories.ts";
+import { useComputerCalendar } from "../../../sdk/std/internal/calendar.ts";
 import { computed, signal } from "../../../sdk/std/signal.ts";
 import { COLOR_SCHEME_KEY } from "../../../sdk/system/appearance/internal/color-scheme-prefs.ts";
 import { installDesktopEnvironment } from "../../../sdk/system/environment/internal/ui-environment.ts";
@@ -141,6 +143,8 @@ export async function runLinuxLogin(options: LinuxLoginOptions): Promise<Greeter
       storage.dispose();
     });
     releases.push(bindStorageHost(storage));
+    releases.push(useComputerCalendar());
+    releases.push(useComputerFormats());
     const memory = join(folders.home, "choices.json");
     const look = readLoginLook(lastUid(memory));
     storage.local.set(COLOR_SCHEME_KEY, look);

@@ -272,7 +272,8 @@ export function openDialog({
               : {}),
             noTaskButton: true,
             noActivate: true,
-            ...(floating ? { alwaysOnTop: !owner } : {}),
+            // No window may cover what a question about permission says.
+            ...(floating || agree.length ? { alwaysOnTop: !floating || !owner } : {}),
             mobile,
           },
         })

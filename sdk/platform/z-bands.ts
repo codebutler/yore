@@ -10,8 +10,8 @@
 //
 // Bands, bottom to top:
 //   background < desktop < sticky < windowBase < alwaysOnTop < dockGuide
-//   < modal < taskbar < vignette < curtain < dialog < saver < tooltip < menu
-//   < crash < lock
+//   < modal < taskbar < vignette < curtain < question < dialog < saver < tooltip
+//   < menu < crash < lock
 //
 // Ordinary windows count up from `windowBase` and wrap before `alwaysOnTop`;
 // always-on-top windows count up from `alwaysOnTop` and wrap before
@@ -38,6 +38,9 @@ export const Z_LAYERS = Object.freeze({
   /** The boot curtain (dom/boot-progress.js before any module, then
    *  shell/boot-curtain.ts). */
   curtain: 100000,
+  /** A window's sheet that asks for permission: over every window, so that
+   *  none covers what it says. */
+  question: 100400,
   // Above the boot curtain; below menus opened from a modal dialog.
   dialog: 100500,
   // The screensaver paints above an open dialog: a full-screen

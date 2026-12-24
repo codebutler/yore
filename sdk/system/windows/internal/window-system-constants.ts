@@ -8,6 +8,7 @@ export const WINDOW_Z = Object.freeze({
   modal: 800,
   taskbar: 1000,
   vignette: 1800,
+  question: 100400,
   dialog: 100500,
   saver: 100600,
   lock: 100700,

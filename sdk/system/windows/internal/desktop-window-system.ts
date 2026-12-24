@@ -1239,6 +1239,20 @@ export class DesktopWindowSystem {
     );
   }
 
+  /** A sheet lies on its parent. One that stays on top (a question about
+   *  permission) lies over every window, wherever its parent is; the active
+   *  window's lies over the others of its kind. */
+  #sheetZ(sheet: Window, parentZ: number, active = false): number {
+    if (!windowSystem(sheet).isAlwaysOnTop()) return parentZ + 2;
+    const at = (win: Window) => windowSystem(win).authoredGeometry().zIndex ?? 0;
+    const back = WINDOW_Z.question + 1;
+    if (!active) return Math.max(parentZ + 2, back);
+    for (const { win } of this.#transients)
+      if (win !== sheet && at(win) > back && at(win) < WINDOW_Z.dialog)
+        win.setGeometry({ zIndex: back });
+    return Math.max(parentZ + 2, back + 4);
+  }
+
   #nextZ(win: Window): number {
     const transient = this.#transients.find((item) => item.win === win);
     if (transient) {
@@ -1252,7 +1266,7 @@ export class DesktopWindowSystem {
               windowSystem(transient.parent).authoredGeometry().zIndex ?? WINDOW_Z.windowBase;
           }
         }
-        return parentZ + 2;
+        return this.#sheetZ(win, parentZ, windowSystem(transient.parent).frameState().active);
       }
       return (
         WINDOW_Z.dialog +
@@ -1308,9 +1322,9 @@ export class DesktopWindowSystem {
         if (sheet.parent !== parent || !sheet.current() || sheet.win === pending) continue;
         if (seen.has(sheet.win)) continue;
         seen.add(sheet.win);
-        const sheetZ = parentZ + 2;
+        const sheetZ = this.#sheetZ(sheet.win, parentZ);
         sheet.win.setGeometry({ zIndex: sheetZ });
-        this.#nextWindowZ = Math.max(this.#nextWindowZ, sheetZ);
+        if (sheetZ < WINDOW_Z.alwaysOnTop) this.#nextWindowZ = Math.max(this.#nextWindowZ, sheetZ);
         placeSheets(sheet.win, sheetZ, seen);
       }
     };

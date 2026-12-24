@@ -5,7 +5,7 @@ import type { Editor } from "./model.ts";
 
 type SongPlayer = Pick<
   Synth,
-  "playSong" | "stopSong" | "allNotesOff" | "close" | "position" | "playing"
+  "playSong" | "stopSong" | "allNotesOff" | "close" | "position" | "playing" | "onSongFailed"
 >;
 
 export function createTransport(editor: Editor, makePlayer: () => Promise<SongPlayer> = synth) {
@@ -47,6 +47,11 @@ export function createTransport(editor: Editor, makePlayer: () => Promise<SongPl
           return;
         }
         player = ready;
+        ready.onSongFailed((reason) => {
+          if (!playing.get() && !busy.get()) return;
+          stop();
+          message.set(reason);
+        });
       }
       if (token !== generation) return;
       const song = editor.song.get();

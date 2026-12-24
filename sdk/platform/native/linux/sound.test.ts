@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import {
   channelVolumes,
+  followAgainAfter,
   openLinuxSound,
   parseDevices,
   parseListening,
@@ -247,6 +248,13 @@ test("the devices are followed while somebody looks, and no longer", async () =>
   stop();
   expect(following()).toBe(false);
   sound.dispose();
+});
+
+test("without a sound server the wait to follow it grows, and is short again after one ran", () => {
+  const waits: number[] = [];
+  for (let i = 0; i < 6; i++) waits.push(followAgainAfter(waits.at(-1) ?? 0, 20));
+  expect(waits).toEqual([5000, 10_000, 20_000, 30_000, 30_000, 30_000]);
+  expect(followAgainAfter(30_000, 60_000)).toBe(5000);
 });
 
 test("another output is chosen, and one that has gone is said to have", async () => {

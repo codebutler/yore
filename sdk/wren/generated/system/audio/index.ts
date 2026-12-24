@@ -8,9 +8,18 @@ import { SoundStream } from "./SoundStream.ts";
 import { Synth } from "./Synth.ts";
 import { SoundEndedEvent } from "./SoundEndedEvent.ts";
 import { SynthSongEndedEvent } from "./SynthSongEndedEvent.ts";
-export { Audio, Sound, SoundStream, Synth, SoundEndedEvent, SynthSongEndedEvent };
+import { SynthSongFailedEvent } from "./SynthSongFailedEvent.ts";
+export {
+  Audio,
+  Sound,
+  SoundStream,
+  Synth,
+  SoundEndedEvent,
+  SynthSongEndedEvent,
+  SynthSongFailedEvent,
+};
 
-/** `import "system/audio" for Audio, Sound, SoundStream, Synth, SoundEndedEvent, SynthSongEndedEvent` */
+/** `import "system/audio" for Audio, Sound, SoundStream, Synth, SoundEndedEvent, SynthSongEndedEvent, SynthSongFailedEvent` */
 export const MODULE = {
   path: "system/audio",
   file: "sdk/system/audio.ts",
@@ -21,5 +30,6 @@ export const MODULE = {
     Synth,
     SoundEndedEvent,
     SynthSongEndedEvent,
+    SynthSongFailedEvent,
   ] as readonly AnyDesc[],
 } as const;

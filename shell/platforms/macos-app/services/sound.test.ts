@@ -30,6 +30,7 @@ function device() {
   const streams = new Map<number, { samples: number; peak: number; gain: number }>();
   const driver: AudioDriver = {
     ensure() {},
+    renew() {},
     open() {
       streams.set(++next, { samples: 0, peak: 0, gain: 1 });
       return next;

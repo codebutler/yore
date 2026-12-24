@@ -31,6 +31,7 @@ test("worker PCM reaches the bound native-style audio player", async () => {
         closed = true;
       },
     }),
+    whenOutput: () => () => {},
     state: "running",
     time: 0,
     sampleRate: 48000,

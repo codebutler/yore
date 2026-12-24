@@ -179,7 +179,7 @@ export function askAboutStrangers(strangers: Strangers, settleMs = SETTLE_MS): (
         place(win, stranger);
       };
       once();
-      if (!isPlaced) win.onOwnResize(once);
+      win.onOwnResize(once);
     };
     const ask = async (stranger: Stranger, ended: AbortSignal) => {
       const { address, name, isKeyboard } = stranger;

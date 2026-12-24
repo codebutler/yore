@@ -193,16 +193,11 @@ export interface TreeStoreController {
 export function createTreeStore(opts: {
   onChange: () => void;
   /** The window this tree is shown in, read lazily — a host mounts its tree
-   *  before its own window resolves. Forwarded to the icon menu so its dialogs
-   *  sheet onto that window, matching the folder body's menu. The file picker
-   *  passes nothing (its own dialog is already a sheet). */
+   *  before its own window resolves. The icon menu's dialogs and a neighbor's
+   *  sign-in are sheets on it, matching the folder body's menu. */
   parent?: () => DialogParent;
-  /** Where a neighbor's sign-in sheet hangs when it is not `parent` (the
-   *  file picker's own window: its tree's other menus keep their dialogs
-   *  as they were). */
-  sheetParent?: () => DialogParent;
 }): TreeStoreController {
-  const connectParent = (): DialogParent => opts.sheetParent?.() ?? opts.parent?.() ?? null;
+  const connectParent = (): DialogParent => opts.parent?.() ?? null;
   const rootNode: TreeNodeData = {
     id: "/",
     label: "Yore Computer",
@@ -491,7 +486,7 @@ export function createTreeStore(opts: {
     const value = entry as { id: string; type: string; path: string };
     await openIconMenu(x, y, value, {
       onOpen: () => onOpen(value.path),
-      parent: opts.parent?.() ?? null,
+      parent: connectParent(),
     });
   }
 

@@ -353,9 +353,8 @@ export function createFolderView(opts: {
    *  dialogs (delete confirm, version history) open as sheets on that window
    *  instead of desktop-wide modals. The desktop passes nothing. */
   parent?: DialogParent;
-  /** The window a sheet the view opens itself hangs from when it is not
-   *  `parent`, read when needed (the file picker's own dialog window, which
-   *  exists only once the picker is open). */
+  /** The same, read when needed: the file picker's own dialog window, which
+   *  exists only once the picker is open. */
   dialogParent?: () => DialogParent;
 }): FolderViewHandle {
   let currentPath = opts.path;
@@ -793,7 +792,7 @@ export function createFolderView(opts: {
                 });
             }
           },
-          parent: opts.parent ?? null,
+          parent: sheetParent(),
         });
       });
     });
@@ -804,7 +803,7 @@ export function createFolderView(opts: {
         onRefresh: () => {
           refresh();
         },
-        parent: opts.parent ?? null,
+        parent: sheetParent(),
       });
     });
 
@@ -1106,7 +1105,7 @@ export function createFolderView(opts: {
                   });
                 });
             },
-            parent: opts.parent ?? null,
+            parent: sheetParent(),
           });
         });
       })
@@ -1115,7 +1114,7 @@ export function createFolderView(opts: {
           onRefresh: () => {
             refresh();
           },
-          parent: opts.parent ?? null,
+          parent: sheetParent(),
         });
       })
       .persist(compactList ? "folder-view.list.mobile" : "folder-view.list");
@@ -1369,7 +1368,7 @@ export function createFolderView(opts: {
                     });
                   });
               },
-              parent: opts.parent ?? null,
+              parent: sheetParent(),
             });
           });
           return;
@@ -1379,7 +1378,7 @@ export function createFolderView(opts: {
           onRefresh: () => {
             refresh();
           },
-          parent: opts.parent ?? null,
+          parent: sheetParent(),
         });
       });
     return strip;

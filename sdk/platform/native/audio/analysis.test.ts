@@ -10,6 +10,7 @@ function fixture() {
   const streams = new Map<number, { bytes: number; gain: number }>();
   const driver: AudioDriver = {
     ensure() {},
+    renew() {},
     open() {
       streams.set(++id, { bytes: 0, gain: 1 });
       return id;

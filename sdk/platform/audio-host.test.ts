@@ -9,6 +9,7 @@ test("audio binding rejects overlap and stale release cannot retire the same hos
     createPlayer() {
       return { play() {}, close() {} };
     },
+    whenOutput: () => () => {},
     state: null,
     time: 0,
     sampleRate: 48000,

@@ -9,6 +9,7 @@ test("speech queue is bounded, cannot complete while stalled, and preserves pump
   let failure: unknown = null;
   const driver: AudioDriver = {
     ensure() {},
+    renew() {},
     open: () => 1,
     format() {},
     gain() {},

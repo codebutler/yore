@@ -37,8 +37,10 @@ import {
   playSystemTone,
   readFrequencyData,
   readWaveData,
+  whenSoundOutput,
   type SoundPlayback,
 } from "../platform/audio.ts";
+import { NoSoundOutputError } from "../platform/audio-host.ts";
 import { createMidiSynthBackend, type MidiSynthBackend } from "../platform/midi-synth.ts";
 import { ensureMidiParser, parseMidi } from "../platform/vendors/midi-parser.ts";
 import { firstNoteSec, startPlaybackLoop, unwrapRiffMidi } from "./midi-playback.ts";
@@ -522,6 +524,9 @@ export class Synth {
   #song: { duration: number; skip: number; loop: boolean } | null = null;
   #watch: { stop(): void } | null = null;
   readonly #ended: (() => void)[] = [];
+  readonly #failed: ((reason: string) => void)[] = [];
+  /** Stops waiting for a sound output, while a looping song does. */
+  #unwait: (() => void) | null = null;
   #request = 0;
   #closed = false;
 
@@ -531,6 +536,38 @@ export class Synth {
 
   private constructor(backend: MidiSynthBackend) {
     this.#backend = backend;
+    backend.onSongFailed = (error) => {
+      this.#songFailed(error);
+    };
+  }
+
+  #songFailed(error: unknown): void {
+    this.#halt();
+    const song = this.#song;
+    // Music that goes round has no moment it is too late for.
+    if (song?.loop && error instanceof NoSoundOutputError) {
+      const at = this.#backend.getPositionSec();
+      this.#unwait = whenSoundOutput(() => {
+        this.#unwait = null;
+        if (this.#song === song) this.#startAgain(at);
+      });
+    }
+    const reason = error instanceof Error ? error.message : String(error);
+    for (const fn of this.#failed) fn(reason);
+  }
+
+  #startAgain(from?: number): void {
+    this.#start(from).catch((error: unknown) => {
+      console.error("[audio] a song did not start again:", error);
+    });
+  }
+
+  /** Neither follows a song nor waits to play one. */
+  #halt(): void {
+    this.#watch?.stop();
+    this.#watch = null;
+    this.#unwait?.();
+    this.#unwait = null;
   }
 
   /** Starts `note` (0 to 127; 60 is middle C) on `channel` (0 to 15) at `velocity` (1 to 127). */
@@ -570,7 +607,7 @@ export class Synth {
     if (this.#closed) throw new Error("This synthesizer is closed.");
     const request = ++this.#request;
     const isClosed = () => this.#closed;
-    this.#watch?.stop();
+    this.#halt();
     this.#backend.stop();
     await ensureMidiParser();
     if (request !== this.#request || isClosed()) return;
@@ -591,7 +628,7 @@ export class Synth {
     const song = this.#song;
     if (!song) return;
     const isClosed = () => this.#closed;
-    this.#watch?.stop();
+    this.#halt();
     // A context the browser suspended until a click plays once it resumes.
     await resumeAudio().catch(() => {});
     if (this.#song !== song || isClosed()) return;
@@ -601,7 +638,7 @@ export class Synth {
       backend: this.#backend,
       midi: song,
       onEnd: () => {
-        if (this.#song?.loop) void this.#start();
+        if (this.#song?.loop) this.#startAgain();
         else {
           this.#backend.stop();
           for (const fn of this.#ended) fn();
@@ -612,8 +649,7 @@ export class Synth {
 
   /** Pauses the song where it is; `resumeSong` goes on from there. */
   pauseSong(): void {
-    this.#watch?.stop();
-    this.#watch = null;
+    this.#halt();
     this.#backend.pause();
   }
 
@@ -626,8 +662,7 @@ export class Synth {
   /** Stops the song (notes played with noteOn go on). */
   stopSong(): void {
     this.#request++;
-    this.#watch?.stop();
-    this.#watch = null;
+    this.#halt();
     this.#song = null;
     this.#backend.stop();
   }
@@ -652,14 +687,21 @@ export class Synth {
     this.#ended.push(handler);
   }
 
+  /**
+   * The song stopped by itself; `reason` says why ("No sound output. …"). A
+   * looping song starts again when the computer has a sound output.
+   */
+  onSongFailed(handler: (reason: string) => void): void {
+    this.#failed.push(handler);
+  }
+
   /** Stops everything and lets the synthesizer go; it cannot play after. */
   close(): void {
     if (this.#closed) return;
     this.#closed = true;
     this.#request++;
     this.#song = null;
-    this.#watch?.stop();
-    this.#watch = null;
+    this.#halt();
     this.#backend.dispose();
   }
 }

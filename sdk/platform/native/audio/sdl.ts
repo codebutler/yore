@@ -3,6 +3,7 @@
 import { dlopen as runtimeDlopen } from "bun:ffi";
 import type { AudioDriver } from "./output.ts";
 import { createAudioOutput } from "./output.ts";
+import { NoSoundOutputError } from "../../audio-host.ts";
 
 const definitions = {
   SDL_SetAppMetadataProperty: { args: ["buffer", "buffer"], returns: "bool" },
@@ -90,13 +91,20 @@ export function createSdlAudio(path: string, as?: SoundIdentity) {
         );
         s.SDL_SetHint(text("SDL_AUDIO_DEVICE_APP_ICON_NAME"), text(as.icon));
       }
-      check(s.SDL_InitSubSystem(0x10), "Initialize SDL audio");
+      if (!s.SDL_InitSubSystem(0x10)) throw new NoSoundOutputError(lastError());
       initialized = true;
+    },
+    renew() {
+      // SDL picks the computer's sound system once, as it starts: a sound
+      // server that came after that is found only by starting again.
+      if (!initialized || disposed || streams.size) return;
+      s.SDL_QuitSubSystem(0x10);
+      initialized = false;
     },
     open(rate, channels) {
       driver.ensure();
       const opened = s.SDL_OpenAudioDeviceStream(0xffffffff, spec(rate, channels), null, null);
-      if (!opened) throw new Error("This computer has no sound output", { cause: lastError() });
+      if (!opened) throw new NoSoundOutputError(lastError());
       if (typeof opened === "bigint") throw new Error("Open SDL audio output: pointer past 2^53");
       // Set initial silence before resuming; the owner installs its effective gain before queueing.
       try {

@@ -14,6 +14,7 @@ import type { SmbServerBackend } from "./smb2.ts";
 import type { BrowserAnnouncementEvent } from "./server-dispatch.ts";
 import type { SmbEngineClient } from "./worker-client.ts";
 import type { SmbPeerGateway } from "./peer-gateway.ts";
+import { OutgoingAnswers } from "./outgoing-answers.ts";
 import { dbg } from "./debug.ts";
 
 export type SmbState = "off" | "starting" | "serving" | "error" | "unavailable";
@@ -134,7 +135,7 @@ export class SmbService {
   #nextConnNum = 1;
   readonly #activeConns = new Map<
     string,
-    { readonly conn: SmbTcpConn; readonly info: SmbClientInfo }
+    { readonly info: SmbClientInfo; readonly close: () => void }
   >();
   #runningKey: string | null = null;
   #queue: Promise<void> = Promise.resolve();
@@ -432,25 +433,36 @@ export class SmbService {
     }
     const connId = `smb-${String(this.#nextConnNum++)}`;
     const info: SmbClientInfo = { id: connId, port, since: Date.now() };
-    this.#activeConns.set(connId, { conn, info });
+    const answers = new OutgoingAnswers({
+      write: (piece, taken) => {
+        conn.write(piece, taken);
+      },
+      onGivenUp: () => {
+        conn.close();
+      },
+    });
+    const close = () => {
+      answers.finish();
+      conn.close();
+    };
+    this.#activeConns.set(connId, { info, close });
     this.#emitClients();
 
     engine.openConn(connId, port === 445, {
       send: (bytes, taken) => {
-        conn.write(bytes, taken);
+        answers.send(bytes, taken);
       },
       onFull: (isFull) => {
         if (isFull) conn.pause();
         else conn.resume();
       },
-      onFatal: () => {
-        conn.close();
-      },
+      onFatal: close,
     });
     conn.onData((bytes) => {
       engine.pushConnData(connId, bytes);
     });
     conn.onClose(() => {
+      answers.end();
       if (!this.#activeConns.delete(connId)) return;
       engine.closeConn(connId, true);
       this.#emitClients();
@@ -558,8 +570,8 @@ export class SmbService {
     this.#udp138?.unregister();
     this.#udp138 = null;
 
-    for (const { conn } of this.#activeConns.values()) {
-      conn.close();
+    for (const { close } of this.#activeConns.values()) {
+      close();
     }
     this.#activeConns.clear();
 

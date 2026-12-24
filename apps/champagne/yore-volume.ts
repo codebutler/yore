@@ -130,6 +130,12 @@ export interface VolumeWriter {
   close(): Promise<void>;
 }
 
+/** A file as the guest began to write it. */
+interface VolumeBase {
+  readonly modifiedAt?: number | undefined;
+  readonly size?: number | undefined;
+}
+
 /** The YoreFS operations the volume uses (sdk/system/files.ts). */
 export interface VolumeFiles {
   stat(path: string): Promise<Entry | null>;
@@ -137,7 +143,9 @@ export interface VolumeFiles {
   readBlob(path: string): Promise<Blob>;
   readText(path: string): Promise<string>;
   write(path: string, record: object): Promise<Entry>;
-  patchById(id: string, partial: object): Promise<Entry>;
+  /** With `base`, new content is refused (ECHANGED) once another program has
+   *  changed the file since. */
+  patchById(id: string, partial: object, opts?: { readonly base?: VolumeBase }): Promise<Entry>;
   mkdir(path: string): Promise<Entry>;
   remove(path: string): Promise<unknown>;
   move(from: string, to: string, opts?: { readonly overwrite: boolean }): Promise<unknown>;
@@ -243,6 +251,13 @@ function splice(content: Blob, offset: number, data: Uint8Array<ArrayBuffer>): B
 function resize(content: Blob, size: number): Blob {
   if (size <= content.size) return content.slice(0, size);
   return new Blob([content, new Uint8Array(size - content.size)]);
+}
+
+async function sameBytes(a: Blob, b: Blob): Promise<boolean> {
+  if (a.size !== b.size) return false;
+  const [x, y] = await Promise.all([a.arrayBuffer(), b.arrayBuffer()]);
+  const other = new Uint8Array(y);
+  return new Uint8Array(x).every((byte, i) => byte === other[i]);
 }
 
 /** A file the guest is writing: its bytes so far, not yet in YoreFS. */
@@ -511,16 +526,20 @@ export function createYoreVolume(
     const file = await startWriting(raw);
     if ("writer" in file) {
       if (file.timer) clearTimeout(file.timer);
+      touched(file.path); // the change is told of while it is made
       try {
         await there(file.writer);
+      } catch (error) {
+        await closeInPlace(file).catch(() => {}); // the next write opens it anew
+        throw error;
       } finally {
         touched(file.path);
-        file.timer = setTimeout(() => {
-          void closeInPlace(file).catch((error: unknown) => {
-            console.warn(`[champagne] could not close ${file.path}:`, error);
-          });
-        }, FLUSH_DELAY_MS);
       }
+      file.timer = setTimeout(() => {
+        void closeInPlace(file).catch((error: unknown) => {
+          console.warn(`[champagne] could not close ${file.path}:`, error);
+        });
+      }, FLUSH_DELAY_MS);
       return;
     }
     const before = file.content.size;
@@ -544,6 +563,30 @@ export function createYoreVolume(
     }, ms);
   }
 
+  async function save(p: Pending): Promise<void> {
+    const mtime = String(p.mtimeNs);
+    const patch = {
+      ...(await contentPatch(p.entry, p.content)),
+      macTimes: { atime: mtime, mtime, setAt: now() },
+    };
+    if (!p.isUnsaved) {
+      await files.patchById(p.id, patch);
+      return;
+    }
+    // A late try never goes over what another program has saved meanwhile.
+    const base = {
+      modifiedAt: num(p.entry.modifiedAt) ?? undefined,
+      size: num(p.entry.size) ?? undefined,
+    };
+    try {
+      await files.patchById(p.id, patch, { base });
+    } catch (error) {
+      // (Its bytes may be there from the first try, which failed after them.)
+      const isChanged = error instanceof Error && "code" in error && error.code === "ECHANGED";
+      if (!isChanged || !(await sameBytes(await files.readBlob(p.path), p.content))) throw error;
+    }
+  }
+
   // Puts a file's written bytes into YoreFS: one patch for the whole burst. When
   // that fails they stay here and are tried again, unless the file is gone.
   function flushOne(p: Pending): Promise<void> {
@@ -553,11 +596,7 @@ export function createYoreVolume(
     }
     p.flushing ??= (async () => {
       try {
-        const mtime = String(p.mtimeNs);
-        await files.patchById(p.id, {
-          ...(await contentPatch(p.entry, p.content)),
-          macTimes: { atime: mtime, mtime, setAt: now() },
-        });
+        await save(p);
         touched(p.path);
         pending.delete(p.path);
         toldUnsaved.delete(p.id);
@@ -927,6 +966,17 @@ export function createYoreVolume(
       } finally {
         await ids.flush();
       }
+    },
+
+    /** The files whose last save went wrong. */
+    unsaved(): string[] {
+      return [...pending.values()].filter((p) => p.isUnsaved).map((p) => p.path);
+    },
+
+    /** Gives up what is not saved: nothing is tried again. */
+    dropUnsaved(): void {
+      for (const p of pending.values()) if (p.timer) clearTimeout(p.timer);
+      pending.clear();
     },
   };
 }

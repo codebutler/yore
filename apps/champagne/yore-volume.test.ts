@@ -78,7 +78,7 @@ function fakeYore() {
       recs.set(r.id, r);
       return Promise.resolve(view(r));
     },
-    patchById: (id, partial) => {
+    patchById: (id, partial, opts) => {
       calls.push("patch " + (pathOf(id) ?? id));
       if (isFull) return Promise.reject(Object.assign(new Error("full"), { code: "ENOSPC" }));
       if (failPatch !== null && pathOf(id) === failPatch) {
@@ -87,6 +87,8 @@ function fakeYore() {
       }
       const r = recs.get(id);
       if (!r) return Promise.reject(new Error("ENOENT"));
+      if (opts?.base && opts.base.modifiedAt !== r.modifiedAt)
+        return Promise.reject(Object.assign(new Error("changed"), { code: "ECHANGED" }));
       const p = partial as Record<string, unknown>;
       let next: Rec = { ...r, ...p, id, modifiedAt: now() };
       if (typeof p.body === "string" && !("blob" in p) && !("blobs" in p)) {
@@ -493,6 +495,35 @@ describe("the Yore volume", () => {
     await volume.write(note, 0, enc("C"));
     await volume.flush();
     expect(y.resolve(note)?.body).toBe("Cello\n");
+  });
+
+  test("a late save never goes over what another program saved meanwhile", async () => {
+    const y = await setup();
+    const volume = createYoreVolume(y.files, LIB, { now: y.clock, saveDelayMs: 0, retryMs: 5 });
+    const note = "/Home/Documents/note.txt";
+    y.fill(true);
+    await volume.write(note, 0, enc("Jello"));
+    await volume.flush().catch(() => {});
+    y.fill(false);
+    await y.files.write(note, text("note.txt", "newer"));
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect(y.resolve(note)?.body).toBe("newer");
+    expect(volume.unsaved()).toEqual([note]);
+    volume.dropUnsaved();
+    await volume.flush();
+    expect(volume.unsaved()).toEqual([]);
+    expect(y.resolve(note)?.body).toBe("newer");
+  });
+
+  test("bytes that are there from a try that failed after them are saved", async () => {
+    const y = await setup();
+    const note = "/Home/Documents/note.txt";
+    await y.volume.write(note, 0, enc("Jello"));
+    y.failNextPatch(note);
+    await y.volume.flush().catch(() => {});
+    await y.files.write(note, text("note.txt", "Jello\n"));
+    await y.volume.flush();
+    expect(y.volume.unsaved()).toEqual([]);
   });
 
   test("one file that cannot be saved holds up neither the others nor making room", async () => {

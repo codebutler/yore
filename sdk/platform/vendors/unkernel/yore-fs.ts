@@ -524,6 +524,7 @@ export function serveFsOverPort(
         if (removed) {
           removed.path = null;
           removed.writer = undefined;
+          removed.inPlace = false;
           live.delete(path);
         }
         return;

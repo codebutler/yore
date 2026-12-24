@@ -184,18 +184,51 @@ pub fn lit_by(device: &DrmDeviceFd, info: &connector::Info) -> Option<crtc::Hand
     device.get_encoder(info.current_encoder()?).ok()?.crtc()
 }
 
-/// Whether something another program left lies over a screen's picture.
-pub fn is_covered(device: &DrmDeviceFd) -> bool {
-    let covers = |plane| {
-        device
-            .get_plane(plane)
-            .is_ok_and(|info| info.framebuffer().is_some())
-            && property(device, plane, c"type")
-                .is_some_and(|(_, kind)| kind == PlaneType::Overlay as u64)
-    };
-    device
+/// A plane that shows a buffer now, whoever put it there.
+struct Shown<P, C> {
+    plane: P,
+    crtc: Option<C>,
+    /// A `PlaneType`.
+    kind: u64,
+}
+
+/// Whether one of the planes `shown` lies over a picture that is `drawn`, each
+/// on its CRTC with its plane. A chip may have several primary planes for one
+/// CRTC, and another program may have used one the desktop does not.
+fn lies_over<P: PartialEq, C: PartialEq>(shown: &[Shown<P, C>], drawn: &[(C, P)]) -> bool {
+    shown.iter().any(|each| {
+        if each.kind == PlaneType::Primary as u64 {
+            return drawn
+                .iter()
+                .any(|(crtc, plane)| each.crtc.as_ref() == Some(crtc) && each.plane != *plane);
+        }
+        each.kind == PlaneType::Overlay as u64
+    })
+}
+
+/// Whether something another program left lies over the picture of one of the
+/// `screens`.
+pub fn is_covered(device: &DrmDeviceFd, screens: &[Screen]) -> bool {
+    let shown: Vec<_> = device
         .plane_handles()
-        .is_ok_and(|planes| planes.into_iter().any(covers))
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|plane| {
+            let info = device.get_plane(plane).ok()?;
+            info.framebuffer()?;
+            let (_, kind) = property(device, plane, c"type")?;
+            Some(Shown {
+                plane,
+                crtc: info.crtc(),
+                kind,
+            })
+        })
+        .collect();
+    let drawn: Vec<_> = screens
+        .iter()
+        .map(|screen| (screen.crtc, screen.surface.plane()))
+        .collect();
+    lies_over(&shown, &drawn)
 }
 
 /// Whether every screen that is `lit` is to go on as it is. The hardware refuses
@@ -645,7 +678,7 @@ fn cursor_buffer(
 
 #[cfg(test)]
 mod tests {
-    use super::{Flips, News, goes_on, identity};
+    use super::{Flips, News, PlaneType, Shown, goes_on, identity, lies_over};
 
     #[test]
     fn a_screen_that_another_lit_goes_on_only_as_it_is() {
@@ -658,6 +691,32 @@ mod tests {
         assert!(!goes_on(&[(1, 11)], &wanted));
         assert!(!goes_on(&[(1, 10), (3, 12)], &wanted));
         assert!(!goes_on(&[(1, 10), (3, 10)], &wanted));
+    }
+
+    #[test]
+    fn what_another_program_left_on_a_plane_covers_a_picture() {
+        // A chip whose primary planes, 1 to 4, each fit both of its CRTCs.
+        let on = |plane, crtc, kind: PlaneType| Shown {
+            plane,
+            crtc: Some(crtc),
+            kind: kind as u64,
+        };
+        let drawn = [(10, 1), (11, 2)];
+        assert!(!lies_over(&[], &drawn));
+        // The planes the desktop draws with: its first frame takes their place.
+        assert!(!lies_over(
+            &[on(1, 10, PlaneType::Primary), on(2, 11, PlaneType::Primary)],
+            &drawn
+        ));
+        assert!(lies_over(&[on(3, 10, PlaneType::Primary)], &drawn));
+        assert!(lies_over(
+            &[on(1, 11, PlaneType::Primary), on(2, 10, PlaneType::Primary)],
+            &drawn
+        ));
+        // On a CRTC that lights none of the desktop's screens.
+        assert!(!lies_over(&[on(3, 12, PlaneType::Primary)], &drawn));
+        assert!(lies_over(&[on(5, 10, PlaneType::Overlay)], &drawn));
+        assert!(!lies_over(&[on(6, 10, PlaneType::Cursor)], &drawn));
     }
 
     #[test]

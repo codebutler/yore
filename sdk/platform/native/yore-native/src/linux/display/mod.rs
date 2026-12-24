@@ -513,7 +513,7 @@ impl State {
                 .iter()
                 .map(|((info, ..), crtc)| (info.handle(), *crtc))
                 .collect();
-            if !goes_on(&now, &wanted) || is_covered(&device) {
+            if !goes_on(&now, &wanted) {
                 self.gpu.screens.append(&mut before);
                 self.start_dark();
                 before = std::mem::take(&mut self.gpu.screens);
@@ -558,6 +558,10 @@ impl State {
             self.found = None;
             self.scan(false);
             return;
+        }
+        // Which plane a screen draws with is known once it is lit.
+        if self.inherited && is_covered(&device, &self.gpu.screens) {
+            self.start_dark();
         }
         self.measure();
     }

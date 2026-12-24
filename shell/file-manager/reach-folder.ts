@@ -5,6 +5,8 @@ export interface ReachView {
   opening(onCancel: () => void): () => void;
   /** Says that it does not answer. True: try again. It goes when `isBack` aborts. */
   away(isBack: AbortSignal): Promise<boolean>;
+  /** Where it was to be shown is gone: nobody waits for it any more. */
+  readonly closed: AbortSignal;
 }
 
 interface ReachTimes {
@@ -28,6 +30,14 @@ export async function reachFolder(
   view: ReachView,
   times: ReachTimes = TIMES,
 ): Promise<boolean> {
+  const { closed } = view;
+  const gone = new Promise<"given up">((resolve) => {
+    const leave = () => {
+      resolve("given up");
+    };
+    if (closed.aborted) leave();
+    else closed.addEventListener("abort", leave, { once: true });
+  });
   for (;;) {
     let close = () => {};
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -38,10 +48,10 @@ export async function reachFolder(
         });
       }, times.quiet);
     });
-    const said = await Promise.race([answers(), givenUp]);
+    const said = await Promise.race([answers(), givenUp, gone]);
     clearTimeout(timer);
-    if (said === "given up") return false;
     close();
+    if (said === "given up") return false;
     if (said) return true;
 
     const back = new AbortController();
@@ -57,8 +67,9 @@ export async function reachFolder(
       }
     };
     void keepTrying();
-    const again = await view.away(back.signal);
+    const again = await Promise.race([view.away(AbortSignal.any([back.signal, closed])), gone]);
     answered.abort();
+    if (again === "given up") return false;
     if (back.signal.aborted) return true;
     if (!again) return false;
   }

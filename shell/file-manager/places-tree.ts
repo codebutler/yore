@@ -249,6 +249,7 @@ export function createTreeStore(opts: {
   const expanded = new Set<string>(["/"]);
   let currentRoots: TreeNodeData[] = [rootNode];
   let destroyed = false;
+  const closed = new AbortController();
 
   // Loads, reveals, expands and rebuilds run ONE AT A TIME. They all mutate
   // the same node map, and a rebuild throws it away and refills it with fresh
@@ -493,7 +494,7 @@ export function createTreeStore(opts: {
   function reaches(server: HeldServer): Promise<boolean> {
     let asked = reaching.get(server.id);
     if (!asked) {
-      asked = reachFileServer(server, connectParent()).finally(() => {
+      asked = reachFileServer(server, connectParent(), closed.signal).finally(() => {
         reaching.delete(server.id);
       });
       reaching.set(server.id, asked);
@@ -672,6 +673,7 @@ export function createTreeStore(opts: {
 
   function destroy(): void {
     destroyed = true;
+    closed.abort();
     stopServersWatch?.();
     stopMountedWatch();
     if (reloadTimer) {

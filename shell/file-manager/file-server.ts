@@ -279,18 +279,25 @@ export async function statInTime(path: string): ReturnType<typeof stat> {
   }
 }
 
+/** What a server says that is there, and does not let us in. */
+const REFUSED: ReadonlySet<unknown> = new Set(["EACCES", "EPERM"]);
+
 /** Whether the folder that a server is here answers, however late. While it does
- *  not, the user is told, and may give it up. */
+ *  not, the user is told, and may give it up. It is given up when `closed`
+ *  aborts. */
 export function reachFileServer(
   { label, path }: Pick<FileServer, "label"> & { readonly path: string },
   parent: DialogParent,
+  closed: AbortSignal,
 ): Promise<boolean> {
   const answers = () =>
     stat(path).then(
       (entry) => entry !== null,
-      () => false,
+      // (That it is refused is said where the folder is shown.)
+      (error: unknown) => REFUSED.has((error as { code?: unknown } | null)?.code),
     );
   return reachFolder(answers, {
+    closed,
     opening(onCancel) {
       const shown = progressDialog(
         { title: "Open Folder", message: `Opening “${label}”…` },

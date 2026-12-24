@@ -9,9 +9,10 @@ const after = <T>(ms: number, what: T) =>
     }, ms);
   });
 
-function setup(choose: ReachView["away"]) {
+function setup(choose: ReachView["away"], closed = new AbortController().signal) {
   const said: string[] = [];
   const view: ReachView = {
+    closed,
     opening() {
       said.push("opening");
       return () => said.push("closed");
@@ -54,6 +55,7 @@ test("the user has it tried again, or leaves it", async () => {
   expect(await reachFolder(() => Promise.resolve(false), view, TIMES)).toBe(false);
   expect(said).toEqual(["away", "away"]);
   const cancelled: ReachView = {
+    closed: new AbortController().signal,
     opening(onCancel) {
       onCancel();
       return () => {};
@@ -61,4 +63,22 @@ test("the user has it tried again, or leaves it", async () => {
     away: never,
   };
   expect(await reachFolder(() => after(40, true), cancelled, TIMES)).toBe(false);
+});
+
+test("nothing is shown any more once the window it was for is closed", async () => {
+  const opening = new AbortController();
+  const waits = setup(never, opening.signal);
+  const reached = reachFolder(() => new Promise<boolean>(() => {}), waits.view, TIMES);
+  await after(20, null);
+  opening.abort();
+  expect(await reached).toBe(false);
+  expect(waits.said).toEqual(["opening", "closed"]);
+
+  const away = new AbortController();
+  const asks = setup(() => new Promise(() => {}), away.signal);
+  const asked = reachFolder(() => Promise.resolve(false), asks.view, TIMES);
+  await after(20, null);
+  away.abort();
+  expect(await asked).toBe(false);
+  expect(asks.said).toEqual(["away"]);
 });

@@ -67,11 +67,9 @@ async function relaysCalled(work: () => Promise<void>): Promise<string[]> {
   });
   const called: string[] = [];
   const before = globalThis.WebSocket;
-  globalThis.WebSocket = class {
-    constructor(url: string | URL) {
-      called.push(String(url));
-      throw new Error("This test calls nobody.");
-    }
+  globalThis.WebSocket = function (url: string | URL) {
+    called.push(String(url));
+    throw new Error("This test calls nobody.");
   } as unknown as typeof WebSocket;
   try {
     await work();

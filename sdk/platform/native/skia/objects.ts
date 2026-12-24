@@ -612,6 +612,8 @@ export interface NativeSkiaWindow {
   minimize(): void;
   maximize(): void;
   restore(): void;
+  /** Over the whole of its screen, or back to the place and size it had. */
+  fullScreen(on: boolean): void;
   /** To the front without activating the app. */
   raise(): void;
   show(): void;
@@ -2477,6 +2479,9 @@ export function createNativeSkiaFromBindings(
       },
       restore() {
         windowOp(2);
+      },
+      fullScreen(on) {
+        windowOp(on ? 7 : 8);
       },
       raise() {
         windowOp(3);

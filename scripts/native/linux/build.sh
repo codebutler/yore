@@ -27,7 +27,7 @@ docker run --rm --name "$container" -v "$volume":/b -v "$here":/src:ro -w /src -
   [ -x "$YORE_LINUX_BUN" ] || { mkdir -p /b/bun; pacman -Sy --noconfirm bun >/dev/null; install -m 755 /usr/bin/bun "$YORE_LINUX_BUN"; }
   # Only what a changed vendor/skia/native-linux.gn asks for is compiled again.
   scripts/native/linux/build-skia.sh
-  scripts/native/linux/build-natives.sh sdl yoga ffi rtc cast media web engines angle llama
+  scripts/native/linux/build-natives.sh sdl yoga ffi rtc cast eis media web engines angle llama
   options=(--jobs "$JOBS")
   if [ "$JIT" = 1 ]; then options+=(--jit); else YORE_LINUX_BUN="$(vendor/bun/build-linux.sh)"; fi
   # A tree of its own first: an app that is no longer made leaves nothing behind.

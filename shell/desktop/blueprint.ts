@@ -14,7 +14,7 @@
 // colour-scheme change rebuilds them; a resize does too.
 //
 // A desktop picture (Settings ▸ Appearance, `Appearance.desktopPicture`)
-// replaces the lines: one Image the size of the desktop, fitted as the user
+// replaces the lines: on each screen an Image of its size, fitted as the user
 // chose, over the same background (which shows in a "fit" picture's
 // margins). A picture with a dark-mode file swaps to it when the colour
 // scheme does. A picture that cannot load falls back to the lines, and so
@@ -33,6 +33,7 @@ import {
   type DesktopPicture,
   type DesktopPictureFit,
 } from "../../sdk/system/appearance/internal/desktop-picture.ts";
+import { onScreensChange, ownScreens } from "../../sdk/platform/screens.ts";
 import type { UiEnvironment } from "../../sdk/platform/ui-environment.ts";
 import { folder } from "../../sdk/system/files.ts";
 import { CELL } from "../../sdk/system/windows/internal/state.ts";
@@ -64,7 +65,7 @@ export function createDesktopBackground(environment: UiEnvironment): { dispose()
   let spec: DesktopPicture | null = null;
   const currentPicture = () => spec;
   // The picture file on screen now: the light or the dark one.
-  let shown: { path: string; image: Image } | null = null;
+  let shown: { path: string; images: Image[] } | null = null;
   // Files that failed to load (or are gone): the lines show in their place
   // until the user picks another picture.
   const failed = new Set<string>();
@@ -78,30 +79,34 @@ export function createDesktopBackground(environment: UiEnvironment): { dispose()
   function update() {
     const path = spec ? pictureFor(spec, scheme()) : null;
     // Disposed once it has left the root (after the paint below).
-    let retired: Image | null = null;
+    let retired: Image[] = [];
     if (shown && shown.path !== path) {
-      retired = shown.image;
+      retired = shown.images;
       shown = null;
     }
-    if (path && !shown) {
-      const image = new Image()
-        .alt("")
-        .absolute()
-        .left(0)
-        .top(0)
-        .onError(() => {
-          if (disposed || shown?.image !== image) return;
-          console.warn("[desktop-picture] could not load", path);
-          failed.add(path);
-          paint();
-        })
-        .file(path);
-      shown = { path, image };
-    }
-    if (shown && spec) shown.image.fit(IMAGE_FIT[spec.fit]);
+    if (path && !shown) shown = { path, images: [] };
     syncFollows();
     paint();
-    retired?.dispose();
+    for (const image of retired) image.dispose();
+  }
+
+  function pictureImage(path: string): Image {
+    const image = new Image()
+      .alt("")
+      .absolute()
+      .onError(() => {
+        if (disposed || failed.has(path) || !shown?.images.includes(image)) return;
+        console.warn("[desktop-picture] could not load", path);
+        failed.add(path);
+        paint();
+      });
+    return image;
+  }
+
+  /** Where the picture shows: the whole desktop, or each of its screens. */
+  function parts() {
+    const own = ownScreens();
+    return own.length > 1 ? own : [{ left: 0, top: 0, ...environment.services.geometry.read() }];
   }
 
   function syncFollows() {
@@ -161,10 +166,18 @@ export function createDesktopBackground(environment: UiEnvironment): { dispose()
       // Re-asking for the file's URL keeps a /Home picture's object URL
       // alive (the VFS revokes one left unasked for 5 minutes); for the same
       // URL nothing reloads.
-      shown.image.w(width).h(height).file(shown.path);
+      const { path, images } = shown;
+      const places = parts();
+      const fewer = images.splice(places.length);
+      for (const [at, place] of places.entries()) {
+        const image = (images[at] ??= pictureImage(path));
+        if (spec) image.fit(IMAGE_FIT[spec.fit]);
+        image.left(place.left).top(place.top).w(place.width).h(place.height).file(path);
+      }
       for (const box of lines) box.dispose();
       lines = [];
-      root.replaceChildren([shown.image]);
+      root.replaceChildren([...images]);
+      for (const image of fewer) image.dispose();
       return;
     }
     const dark = colorScheme === "dark";
@@ -209,7 +222,7 @@ export function createDesktopBackground(environment: UiEnvironment): { dispose()
     // Cleanups run in reverse: the picture goes after the mount (and the
     // root with it), since a failed picture is not the root's child.
     cleanups.push(() => {
-      shown?.image.dispose();
+      for (const image of shown?.images ?? []) image.dispose();
       shown = null;
     });
     const mount = environment.mount(root);
@@ -225,6 +238,16 @@ export function createDesktopBackground(environment: UiEnvironment): { dispose()
     cleanups.push(
       environment.services.geometry.subscribe(() => {
         if (!disposed) paint();
+      }),
+    );
+    // The screens may change under a desktop that stays as large.
+    let placed = JSON.stringify(ownScreens());
+    cleanups.push(
+      onScreensChange(() => {
+        const now = JSON.stringify(ownScreens());
+        if (disposed || now === placed) return;
+        placed = now;
+        if (shown) paint();
       }),
     );
     return { dispose };

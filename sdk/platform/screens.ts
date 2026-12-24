@@ -70,6 +70,25 @@ export function screenOf(at: DesktopRect, among: readonly DesktopRect[] = screen
   return best;
 }
 
+/** Whether `inner` lies in `outer`, edges and all. */
+export const holdsRect = (outer: DesktopRect, inner: DesktopRect): boolean =>
+  inner.left >= outer.left &&
+  inner.top >= outer.top &&
+  inner.left + inner.width <= outer.left + outer.width &&
+  inner.top + inner.height <= outer.top + outer.height;
+
+/** The screens that show what no other does: of those that show the same part
+ *  of the desktop, the largest, or the first. */
+export function ownScreens(among: readonly DesktopRect[] = screens()): readonly DesktopRect[] {
+  return among.filter(
+    (screen, at) =>
+      !among.some(
+        (other, its) =>
+          its !== at && holdsRect(other, screen) && (its < at || !holdsRect(screen, other)),
+      ),
+  );
+}
+
 /** How far a screen is from each side of the desktop. */
 export interface ScreenInset {
   readonly top: number;

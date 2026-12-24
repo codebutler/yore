@@ -9,6 +9,7 @@ import {
   MESSAGE,
   messageStream,
   NO_REPLY,
+  splitSignature,
   Variant,
   type DBusMessage,
   type DBusValue,
@@ -23,6 +24,10 @@ export interface FileSocket {
   readonly socket: Socket;
   /** The next of them, the reader's to close; null when there is none. */
   take(): number | null;
+  /** Sends `file`, and closes it, with byte `at` of all that is written to the
+   *  socket: the first of a message, and one file for each. It is said before that
+   *  byte is written. */
+  give(file: number, at: number): void;
 }
 
 /** What another program answered with instead of a result. */
@@ -66,6 +71,20 @@ export interface DBusAnswer {
   readonly body: readonly DBusValue[];
 }
 
+/** An answer, and the open file that goes with it. */
+interface SentAnswer extends DBusAnswer {
+  readonly file?: number;
+}
+
+/** In a message an `h` is the place of its file among those that come with it. */
+function withFile(signature: string, body: readonly DBusValue[]): SentAnswer {
+  const at = splitSignature(signature).indexOf("h");
+  const file = body[at];
+  return typeof file === "number"
+    ? { signature, body: body.map((each, place) => (place === at ? 0 : each)), file }
+    : { signature, body };
+}
+
 export interface DBusProperty {
   readonly signature: string;
   read(): DBusValue;
@@ -79,7 +98,8 @@ export interface DBusInterface {
     Record<
       string,
       {
-        /** The types it takes, and gives. */
+        /** The types it takes, and gives. For an `h`, one at most, it gives the
+         *  number of an open file, which is closed once it is sent. */
         readonly in: string;
         readonly out: string;
         call(
@@ -166,12 +186,13 @@ function authenticate(
   socket: Socket,
   uid: number,
   files: boolean,
+  write: (text: string) => void,
 ): Promise<{ socket: Socket; rest: Uint8Array }> {
   return new Promise((resolve, reject) => {
     let heard = Buffer.alloc(0);
     socket.once("error", reject);
     const greet = () => {
-      socket.write(`\0AUTH EXTERNAL ${Buffer.from(String(uid)).toString("hex")}\r\n`);
+      write(`\0AUTH EXTERNAL ${Buffer.from(String(uid)).toString("hex")}\r\n`);
     };
     if (socket.connecting) socket.once("connect", greet);
     else greet();
@@ -185,7 +206,7 @@ function authenticate(
       if (isIn && isAsking) {
         isAsking = false;
         heard = heard.subarray(end + 2);
-        socket.write("NEGOTIATE_UNIX_FD\r\n");
+        write("NEGOTIATE_UNIX_FD\r\n");
         return;
       }
       socket.off("data", listen);
@@ -195,7 +216,7 @@ function authenticate(
         reject(new Error(`The D-Bus refused the connection: ${line}`));
         return;
       }
-      socket.write("BEGIN\r\n");
+      write("BEGIN\r\n");
       resolve({ socket, rest: heard.subarray(end + 2) });
     };
     socket.on("data", listen);
@@ -226,19 +247,26 @@ function introspection(interfaces: readonly DBusInterface[], children: readonly 
   return `<node>${body.join("")}${children.map((name) => `<node name="${name}"/>`).join("")}</node>`;
 }
 
-/** `files` opens the socket of a connection whose calls may bring open files:
- *  a method finds them in its message (`files`), and they are closed when it
- *  has answered. */
+/** `files` opens the socket of a connection whose calls may bring open files, and
+ *  be answered with some: a method finds them in its message (`files`), and they
+ *  are closed when it has answered. */
 export async function connectDBus(
   address: string,
   files?: (path: string) => FileSocket,
 ): Promise<DBusConnection> {
   const path = socketPath(address);
-  const opened = files?.(path) ?? { socket: connect({ path }), take: () => null };
+  const opened = files?.(path) ?? { socket: connect({ path }), take: () => null, give: null };
+  /** How much was written, which says where a file goes. */
+  let written = 0;
+  const write = (bytes: string | Uint8Array) => {
+    written += typeof bytes === "string" ? Buffer.byteLength(bytes) : bytes.length;
+    opened.socket.write(bytes);
+  };
   const { socket, rest } = await authenticate(
     opened.socket,
     process.getuid?.() ?? 0,
     files !== undefined,
+    write,
   );
   let serial = 0;
   let name = "";
@@ -256,12 +284,25 @@ export async function connectDBus(
   const lost = new Set<() => void>();
 
   const next = () => (serial = (serial % 0xffff_ffff) + 1);
-  const send = (message: Omit<DBusMessage, "serial">): number => {
-    const own = next();
-    const bytes = encodeMessage({ ...message, serial: own });
-    if (closed) throw new Error("The D-Bus connection is closed");
-    socket.write(bytes);
-    return own;
+  /** `file` goes with it, and is closed whatever becomes of it. */
+  const send = (message: Omit<DBusMessage, "serial">, file?: number): number => {
+    let kept = file;
+    try {
+      const own = next();
+      const count = file === undefined ? {} : { fileCount: 1 };
+      const bytes = encodeMessage({ ...message, ...count, serial: own });
+      if (closed) throw new Error("The D-Bus connection is closed");
+      if (kept !== undefined) {
+        if (!opened.give) throw new Error("This D-Bus connection takes no open files");
+        const given = kept;
+        kept = undefined;
+        opened.give(given, written);
+      }
+      write(bytes);
+      return own;
+    } finally {
+      if (kept !== undefined) closeSync(kept);
+    }
   };
 
   const call = (request: DBusCall): Promise<readonly DBusValue[]> =>
@@ -299,7 +340,7 @@ export async function connectDBus(
     call({ destination: BUS, path: BUS_PATH, interface: BUS, member, signature, body });
 
   /** What answers a call to an object of ours. */
-  async function answer(message: DBusMessage): Promise<DBusAnswer> {
+  async function answer(message: DBusMessage): Promise<SentAnswer> {
     const { path = "/", member = "", body = [] } = message;
     const unknown = (what: string) =>
       new DBusError(`org.freedesktop.DBus.Error.Unknown${what}`, `No ${member} at ${path}`);
@@ -357,7 +398,7 @@ export async function connectDBus(
         "org.freedesktop.DBus.Error.InvalidArgs",
         `${member} takes "${method.in}", not "${message.signature ?? ""}"`,
       );
-    return { signature: method.out, body: (await method.call(body, message)) ?? [] };
+    return withFile(method.out, (await method.call(body, message)) ?? []);
   }
 
   const serveCall = async (message: DBusMessage) => {
@@ -368,8 +409,9 @@ export async function connectDBus(
     };
     const wanted = !((message.flags ?? 0) & NO_REPLY);
     try {
-      const result = await answer(message);
-      if (wanted && !closed) send({ ...reply, ...result, type: MESSAGE.reply });
+      const { file, ...result } = await answer(message);
+      if (wanted && !closed) send({ ...reply, ...result, type: MESSAGE.reply }, file);
+      else if (file !== undefined) closeSync(file);
     } catch (error) {
       if (!(error instanceof DBusError))
         console.error(`[dbus] ${message.interface ?? ""}.${message.member ?? ""} failed`, error);

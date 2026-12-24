@@ -53,6 +53,8 @@ export interface ProgramInput {
   symbol(symbol: number, down: boolean): void;
   /** A finger, by the program's number of it; going up it is where it was. */
   finger(slot: number, at: Place | null): void;
+  /** What it holds goes up, after all it did before. */
+  letGo(): void;
   /** The pointer was moved by the user: it goes on from there. */
   forgetPlace(): void;
   /** Nothing is held any more. */
@@ -203,6 +205,18 @@ export function createProgramInput(options: {
         pointerId: FIRST_FINGER + slot,
         pressure: 1,
       });
+    },
+    letGo() {
+      for (const evdev of Array.from(keys).reverse()) key(evdev, false);
+      symbols.clear();
+      for (const [slot, place] of Array.from(fingers)) {
+        fingers.delete(slot);
+        const pointerId = FIRST_FINGER + slot;
+        input.pointer({ type: "cancel", ...told(place), pointerType: "touch", pointerId });
+      }
+      if (!buttons) return;
+      buttons = 0;
+      input.pointer({ type: "cancel", ...told(onScreen(here())), pointerType: "mouse" });
     },
     forgetPlace() {
       at = null;

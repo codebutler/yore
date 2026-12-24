@@ -159,7 +159,7 @@ async function save(
 }
 
 /** How a page's site is named to the user. */
-function siteName(address: string): string {
+export function siteName(address: string): string {
   const place = placeOf(address);
   if (place.kind === "yore") return place.hostname;
   return place.kind === "http" ? new URL(place.url).host : "This page";

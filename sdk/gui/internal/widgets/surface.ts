@@ -10,6 +10,7 @@ import type { UiEnvironment } from "../../../platform/ui-environment.ts";
 import { Widget } from "./widget.ts";
 import { coverTaskbar } from "../../../platform/desktop-area.ts";
 import { Z_LAYERS } from "../../../platform/z-bands.ts";
+import { fillScreen } from "../full-screen.ts";
 
 /** How a surface is realized. */
 export interface SurfaceOptions {
@@ -43,8 +44,8 @@ export interface SurfaceOptions {
  * ```
  */
 export class Surface extends Widget {
+  readonly #fills: boolean;
   #mounted: (() => void) | null = null;
-  #covers = false;
 
   /** Makes a surface that is not up yet. */
   constructor(options: SurfaceOptions = {}) {
@@ -56,10 +57,8 @@ export class Surface extends Widget {
         ...(options.layer === "desktop" ? { layer: options.layer } : {}),
       },
     });
-    if (options.layer === "presentation") {
-      this.z(Z_LAYERS.presentation);
-      this.#covers = true;
-    }
+    this.#fills = options.layer === "presentation";
+    if (this.#fills) this.z(Z_LAYERS.presentation);
     if (options.layer === "menu") this.z(Z_LAYERS.menu);
   }
 
@@ -68,8 +67,9 @@ export class Surface extends Widget {
     if (this.lifecycle !== "detached" || this.parent) {
       throw new Error("only a detached root surface can open");
     }
+    if (this.#fills) this.own(fillScreen(this));
     const mounted = environment.mount(this);
-    const uncover = this.#covers ? coverTaskbar() : null;
+    const uncover = this.#fills ? coverTaskbar() : null;
     this.#mounted = () => {
       uncover?.();
       mounted.dispose();

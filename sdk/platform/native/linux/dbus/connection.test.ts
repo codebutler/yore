@@ -2,7 +2,7 @@
 import { afterAll, expect, test } from "bun:test";
 import { spawn, type ChildProcess } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
-import { createServer } from "node:net";
+import { connect, createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -98,6 +98,80 @@ test("what a service says as soon as it is asked is heard", async () => {
   });
   // And nobody else is.
   expect(heard).toEqual([":1.4"]);
+  bus.close();
+  server.close();
+  rmSync(folder, { recursive: true });
+});
+
+test("an open file goes with the first byte of the answer it is in", async () => {
+  const folder = mkdtempSync(join(tmpdir(), "bus-"));
+  let bytes = Buffer.alloc(0);
+  let begun = 0;
+  const answered = Promise.withResolvers<{ at: number; answer: DBusMessage }>();
+  const server = createServer((socket) => {
+    let serial = 0;
+    socket.on("error", () => {});
+    socket.on("data", (more: Buffer) => {
+      bytes = Buffer.concat([bytes, more]);
+      if (!begun) {
+        const begin = bytes.indexOf("BEGIN\r\n");
+        if (begin < 0) {
+          const asks = bytes.includes("NEGOTIATE_UNIX_FD");
+          socket.write(asks ? "AGREE_UNIX_FD\r\n" : "OK 00\r\n");
+          return;
+        }
+        begun = begin + 7;
+      }
+      for (;;) {
+        const left = bytes.subarray(begun);
+        const size = messageSize(left);
+        if (size === null || left.length < size) return;
+        const message = decodeMessage(left.subarray(0, size));
+        if (message.type === MESSAGE.reply) answered.resolve({ at: begun, answer: message });
+        begun += size;
+        if (message.type !== MESSAGE.call) continue;
+        const says: Omit<DBusMessage, "serial">[] = [
+          {
+            type: MESSAGE.reply,
+            sender: "org.freedesktop.DBus",
+            replySerial: message.serial,
+            signature: "s",
+            body: [":1.7"],
+          },
+        ];
+        if (message.member === "Go")
+          says.push({
+            type: MESSAGE.call,
+            sender: ":1.4",
+            path: "/",
+            interface: "org.x.Service",
+            member: "Open",
+          });
+        for (const each of says) socket.write(encodeMessage({ ...each, serial: ++serial }));
+      }
+    });
+  });
+  const path = join(folder, "bus");
+  await new Promise<void>((resolve) => server.listen(path, resolve));
+  const given: [number, number][] = [];
+  const bus = await connectDBus(`unix:path=${path}`, (to) => ({
+    socket: connect({ path: to }),
+    take: () => null,
+    give: (file, at) => void given.push([file, at]),
+  }));
+  bus.serve("/", [
+    { name: "org.x.Service", methods: { Open: { in: "", out: "sh", call: () => ["it", 40] } } },
+  ]);
+  await bus.call({
+    destination: "org.x.Service",
+    path: "/",
+    interface: "org.x.Service",
+    member: "Go",
+  });
+  const { at, answer } = await answered.promise;
+  expect(given).toEqual([[40, at]]);
+  expect(answer.fileCount).toBe(1);
+  expect(answer.body).toEqual(["it", 0]);
   bus.close();
   server.close();
   rmSync(folder, { recursive: true });

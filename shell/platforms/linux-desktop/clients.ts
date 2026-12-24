@@ -267,8 +267,9 @@ interface Popup {
  *  picture, or a wallpaper or saver of Yore's own. */
 interface Layer {
   readonly id: number;
-  /** What it asks; null for Yore's own, which gets the whole display. */
+  /** What it asks; null for Yore's own, which fills its `screen`. */
   asked: (LayerRequest & { readonly pid: number }) | null;
+  readonly screen: (() => WaylandRect) | null;
   z: number;
   /** How high it lies now (`clearQuestion`). */
   lies: number;
@@ -406,7 +407,7 @@ export interface LinuxClients {
   openOver(parent: number, app: string): () => void;
   /** Until released, what process `pid` shows is no window: it is the
    *  desktop's own picture, or over everything. */
-  showAs(pid: number, layer: OwnLayer): () => void;
+  showAs(pid: number, layer: OwnLayer, screen: () => WaylandRect): () => void;
   /** The window of process `pid` titled `title` belongs to a group of that
    *  program's; it may be still to come. `covered` hears which of its edges
    *  another window draws. */
@@ -448,7 +449,7 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
   const popups = new Map<number, Popup>();
   const layers = new Map<number, Layer>();
   /** Yore's own programs that show no window, by process. */
-  const pictures = new Map<number, OwnLayer>();
+  const pictures = new Map<number, { readonly as: OwnLayer; readonly screen: () => WaylandRect }>();
   /** The programs that ask for a permission in a window of their own. */
   const permissions = new Set<{ readonly pid: number }>();
   /** The windows of programs that ask, under what another program shows. */
@@ -1375,8 +1376,19 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     if (!keyed) giveKeyboard(wallpaper()?.id ?? null);
   }
 
-  const wallpaper = () =>
-    [...layers.values()].find((layer) => !layer.asked && layer.z === OWN_Z.wallpaper && layer.view);
+  /** The wallpaper, where each monitor has one the one under the pointer. */
+  const wallpaper = () => {
+    const shown = [...layers.values()].filter(
+      (layer) => !layer.asked && layer.z === OWN_Z.wallpaper && layer.view,
+    );
+    if (shown.length < 2) return shown[0];
+    const at = { left: pointer.x, top: pointer.y, width: 0, height: 0 };
+    const under = screenOf(
+      at,
+      shown.map(({ rect }) => rect),
+    );
+    return shown.find(({ rect }) => rect === under);
+  };
 
   const activeWindow = () =>
     [...toplevels.values()].find((top) => top.win && host.frameState(top.win).active);
@@ -1445,7 +1457,19 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     const asked = new Map<Layer, LayerRequest>();
     for (const layer of layers.values()) {
       if (layer.asked) asked.set(layer, layer.asked);
-      else tellLayer(layer, { left: 0, top: 0, ...options.display() });
+      else if (layer.screen) {
+        // A monitor's edges may lie between two pixels; its neighbor's are there
+        // too. A picture's do not.
+        const { left, top, width, height } = layer.screen();
+        const [x, y] = [Math.round(left), Math.round(top)];
+        tellLayer(layer, {
+          left: x,
+          top: y,
+          width: Math.round(left + width) - x,
+          height: Math.round(top + height) - y,
+        });
+        placeLayer(layer);
+      }
     }
     const placed = arrangeLayers(asked, options.screen(), besideTaskbar());
     const keeps: { edge: Edge; size: number }[] = [];
@@ -1557,10 +1581,17 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     it.view?.setZ(z);
   }
 
-  function addLayer(id: number, asked: Layer["asked"], z: number, input: boolean): Layer {
+  function addLayer(
+    id: number,
+    asked: Layer["asked"],
+    z: number,
+    input: boolean,
+    screen: Layer["screen"] = null,
+  ): Layer {
     const layer: Layer = {
       id,
       asked,
+      screen,
       z,
       lies: z,
       low: false,
@@ -1577,7 +1608,7 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
   }
 
   function layerContent(layer: Layer, size: WaylandSize) {
-    // Yore's own shows nothing until it fills the display.
+    // Yore's own shows nothing until it fills its screen.
     if (!layer.asked && `${String(size.width)}x${String(size.height)}` !== layer.told) return;
     const first = !layer.view;
     layer.size = size;
@@ -1779,9 +1810,9 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
   function handle(event: WaylandServerEvent) {
     switch (event.type) {
       case "created": {
-        const as = pictures.get(event.pid);
-        if (as) {
-          addLayer(event.id, null, OWN_Z[as], false);
+        const picture = pictures.get(event.pid);
+        if (picture) {
+          addLayer(event.id, null, OWN_Z[picture.as], false, picture.screen);
           arrange();
           return;
         }
@@ -2115,6 +2146,9 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
       if (on) goesOn(on.pid);
       if (keyed && pressed !== keyed && layers.get(keyed)?.asked?.keys !== "always") giveKeys(0);
       if (popups.size) server.dismissPopups(pressed);
+      // From the bare desktop of one monitor to another's.
+      const had = layers.get(keyboardOf ?? 0);
+      if (had && !had.asked && options.bare() && wallpaper() !== had) focusDesktop();
     },
     release(at, route) {
       asUser(route);
@@ -2241,10 +2275,11 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
         if (askers.get(app) === asker) askers.delete(app);
       };
     },
-    showAs(pid, as) {
-      pictures.set(pid, as);
+    showAs(pid, as, screen) {
+      const picture = { as, screen };
+      pictures.set(pid, picture);
       return () => {
-        if (pictures.get(pid) === as) pictures.delete(pid);
+        if (pictures.get(pid) === picture) pictures.delete(pid);
       };
     },
     group(pid, title, place, covered) {

@@ -2121,6 +2121,7 @@ pub extern "C" fn ys_window_op(w: u32, op: c_int) -> c_int {
                 3 | 6 => SDL_RaiseWindow(window),
                 4 => SDL_ShowWindow(window),
                 5 => SDL_HideWindow(window),
+                7 | 8 => SDL_SetWindowFullscreen(window, op == 7),
                 _ => return Err("unknown window operation".to_string()),
             }
         };

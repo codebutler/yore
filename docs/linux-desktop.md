@@ -27,7 +27,7 @@ Not to be confused with the Linux app, which runs a guest Linux in a window.
 All of them run one shared Bun with one copy of the native libraries in
 `/usr/lib/yore`. `libyore-skia.so` holds the renderer, the input and the
 Wayland server (Smithay, in `yore-native/src/linux/`); `libyore-cast.so`
-(PipeWire) is opened when first needed. FFmpeg is in none of these processes, but
+(PipeWire) and `libyore-eis.so` (libei) are opened when first needed. FFmpeg is in none of these processes, but
 in `yore-media`, started for each film and each sound, and for the pictures of
 other programs.
 
@@ -885,8 +885,26 @@ the middle of one of them (`followScreen` in `sdk/platform/screens.ts`): Quick
 Look, the window switcher and the list of keys to the one with the window the user
 is in, or to the main one from the bare desktop; Run, the start-up picture's bar
 and the crash screen's report to the main one. What dims or covers the desktop
-still does so on all of them. A wallpaper and a saver are one window over all
-monitors, and draw across the edges between them.
+still does so on all of them.
+
+Each monitor has its own background, whole and at its size: a picture is fitted to
+each (`shell/desktop/blueprint.ts`), and the darkening at the edges goes round each
+(`vignette.ts`). A wallpaper or a saver of Yore's runs once for each monitor
+(`shell/platforms/linux-desktop/visuals.ts`), a process each. It knows of no other
+monitor: what stands on the desktop and the pointer come to it in its own places,
+and only when they are there. It hears the keys of the bare desktop where the
+pointer is. One that ends, on any monitor, ends on all. Monitors that show the same
+have one.
+
+What an app shows over the whole screen (Slide's Present, a film's Full Screen,
+Amp's picture, a web page's own full screen) is a layer in its window
+(`sdk/gui/internal/full-screen.ts`). The window asks the desktop to cover its
+monitor for as long as such a layer is up (`reconcileFullScreen` in
+`native-window-host.ts`). Under the layer the window's own frame keeps its place
+and size, so nothing of the app is laid out anew and what is saved of the window
+stays right. Menus and panels that were open before are hidden meanwhile. Escape is
+the desktop's side of it: a web page cannot keep it, and a page that fills the
+screen says for five seconds whose it is.
 
 A menu's window takes the keyboard while it is open. One that belongs to the
 field being typed in (completions, suggestions, a hint: `keyboard: "opener"`)
@@ -1574,8 +1592,21 @@ For more than was allowed then, the user is asked again, and each time for a win
 whole screen has a name that stays.
 
 Keys go by the layout in use. What a program types by its sign goes to the key
-that has it, with Shift or AltGr, and is written where no key has it. What this
-does not do: input over `libei` (`ConnectToEIS`), the clipboard of the session,
+that has it, with Shift or AltGr, and is written where no key has it.
+
+A program that is allowed may ask for a connection of its own for its input
+(`ConnectToEIS`, what Deskflow and KDE Connect use) in place of a call over D-Bus
+for each thing it does. The desktop's end is `libeis`, in `libyore-eis.so`
+(`sdk/platform/native/linux/eis/`), with a thread for each connection: the program
+has a pointer, one that goes to places on the monitors, a keyboard with the
+layouts that are set, and a touch screen, of these what the user allowed. What it
+does with them goes the way of the calls, by the same gate. While that says
+wait, the program has no devices, and gets new ones after; it gets new ones also
+when the monitors or the layouts change. The connection ends with the session, and
+the session with the connection. While it is there the calls are refused, as the
+portal's rules want it.
+
+What this does not do: the clipboard of the session,
 accents that wait for their letter, and keys held in the desktop's own fields do
 not repeat. The pointer a game holds still stops at the edge of the screens. A
 program can not take the keyboard and mouse of this computer for another
@@ -2014,7 +2045,7 @@ Everything is built in a container (`Containerfile`), nothing in the guest.
 `build.sh` does it all, over Arch Linux ARM's own root filesystem
 (`base-image.sh` checks its signature):
 
-1. `build-skia.sh`, then `build-natives.sh sdl yoga ffi rtc cast media web engines angle llama`: the
+1. `build-skia.sh`, then `build-natives.sh sdl yoga ffi rtc cast eis media web engines angle llama`: the
    native libraries, from sources fetched at pinned commits.
 2. `vendor/bun/build-linux.sh`: the Bun that compiles Yore and runs it, from the
    pinned commit of our fork.

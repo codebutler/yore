@@ -501,6 +501,7 @@ unsafe extern "C" {
     pub fn SDL_MinimizeWindow(window: *mut SDL_Window) -> bool;
     pub fn SDL_MaximizeWindow(window: *mut SDL_Window) -> bool;
     pub fn SDL_RestoreWindow(window: *mut SDL_Window) -> bool;
+    pub fn SDL_SetWindowFullscreen(window: *mut SDL_Window, fullscreen: bool) -> bool;
     pub fn SDL_ShowWindow(window: *mut SDL_Window) -> bool;
     pub fn SDL_HideWindow(window: *mut SDL_Window) -> bool;
     pub fn SDL_RaiseWindow(window: *mut SDL_Window) -> bool;

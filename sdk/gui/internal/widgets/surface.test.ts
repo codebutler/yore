@@ -7,6 +7,9 @@ import { Overlay } from "./overlay.ts";
 import { Surface } from "./surface.ts";
 import { taskbarIsCovered } from "../../../platform/desktop-area.ts";
 import type { UiEnvironment } from "../../../platform/ui-environment.ts";
+import { recordingEnvironment } from "../../test-environment.ts";
+import { fullScreens } from "../full-screen.ts";
+import { primaryScreen } from "../../../platform/screens.ts";
 
 class DeferredRenderer extends RecordingRenderer {
   readonly ready: Promise<void>;
@@ -145,4 +148,15 @@ test("a presentation covers the taskbar while it is up", () => {
   film.close();
   expect(taskbarIsCovered()).toBe(false);
   plain.close();
+});
+
+test("a presentation says which screen it fills, for as long as it is up", () => {
+  const host = recordingEnvironment();
+  const show = new Surface({ layer: "presentation" });
+  expect(fullScreens.get()).toEqual([]);
+  show.open(host.environment);
+  expect(fullScreens.get()).toEqual([primaryScreen()]);
+  show.close();
+  expect(fullScreens.get()).toEqual([]);
+  host.environment.dispose();
 });

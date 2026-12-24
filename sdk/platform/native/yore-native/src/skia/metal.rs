@@ -4653,6 +4653,10 @@ pub extern "C" fn ys_window_op(w: u32, op: c_int) -> c_int {
             4 => require(unsafe { SDL_ShowWindow(window) }, sdl_error())?,
             5 => require(unsafe { SDL_HideWindow(window) }, sdl_error())?,
             6 => require(unsafe { SDL_RaiseWindow(window) }, sdl_error())?,
+            7 | 8 => require(
+                unsafe { SDL_SetWindowFullscreen(window, op == 7) },
+                sdl_error(),
+            )?,
             _ => return Err("unknown window operation".to_string()),
         }
         Ok(1)

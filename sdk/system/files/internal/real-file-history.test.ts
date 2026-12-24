@@ -1725,6 +1725,13 @@ const copying = (own = Infinity) =>
     },
   });
 
+/** As on a disk without clones: the system refuses each. */
+const refusing = () =>
+  realFileClones(CLONES(), {
+    clone: () => Promise.reject(new Error("ENOTSUP")),
+    space: () => Promise.resolve(null),
+  });
+
 /** Copies for clones, as if on a disk that shares: what the file at `path` holds
  *  now takes nothing beside it, and anything else all of its size. */
 const sharingWith = (path: () => string) =>
@@ -1937,20 +1944,26 @@ test("a clone over the limit goes, pushes no other out, and that is said once", 
   expect(told).toEqual(["No earlier version of “disk.img” was kept."]);
 });
 
-test("where a large file cannot be cloned each save is a save, and it is said once", async () => {
+test.each([
+  ["nothing clones", () => ({})],
+  ["the disk refuses to clone", () => ({ clones: refusing() })],
+])("where %s a large file is saved, and that nothing is kept is said once", async (_, make) => {
+  const program = make();
+  await restart(program);
   const [path, other] = [join(docs, "disk.img"), join(docs, "other.img")];
   for (const text of ["one", "two"]) {
     await makeLarge(path, "large");
     await fs.writeText(path, text);
     expect(await readFile(path, "utf8")).toBe(text);
-    await restart();
+    await restart(program);
   }
   expect((await fs.listVersions(path)).filter(({ size }) => size === LARGE)).toEqual([]);
   // A new file replaced nothing.
   await fs.writeText(join(docs, "new.txt"), "new");
   await makeLarge(other, "large");
   await fs.writeText(other, "small");
-  await restart();
+  await restart(program);
+  expect(await cloned()).toEqual([]);
   const none = (name: string) => `No earlier version of “${name}” was kept.`;
   expect(told).toEqual([none("disk.img"), none("other.img")]);
 });

@@ -12,8 +12,13 @@ const until = async (done: () => boolean) => {
   expect(done()).toBe(true);
 };
 
-/** UDisks2 with the sticks in `plugged`, by device. */
-function udisks(plugged: Map<string, string | null>, isBusy = (_folder: string) => false) {
+/** UDisks2 with the sticks in `plugged`, by device; "" for a drive with no
+ *  disc in it. `discs` tells which is in. */
+function udisks(
+  plugged: Map<string, string | null>,
+  isBusy = (_folder: string) => false,
+  discs = new Map<string, string>(),
+) {
   const heard = new Set<(message: object) => void>();
   const mounts: string[] = [];
   const changed = () => {
@@ -36,9 +41,19 @@ function udisks(plugged: Map<string, string | null>, isBusy = (_folder: string) 
                   new Map<string, DBusValue>([
                     ["HintSystem", false],
                     ["Device", bytes(`/dev/${device}`)],
+                    ["IdUUID", discs.get(device) ?? device],
                   ]),
                 ],
-                [`${UD}.Filesystem`, new Map([["MountPoints", folder ? [bytes(folder)] : []]])],
+                ...(folder === ""
+                  ? []
+                  : [
+                      [
+                        `${UD}.Filesystem`,
+                        new Map<string, DBusValue>([
+                          ["MountPoints", folder ? [bytes(folder)] : []],
+                        ]),
+                      ] as const,
+                    ]),
               ]),
             ]),
           ),
@@ -84,6 +99,36 @@ test("a drive plugged in while nothing may be mounted waits, and is mounted once
   await until(() => drives.mounted().length === 1);
   drives.mountWaiting();
   expect(mounts).toEqual(["sda1", "sdb1"]);
+  drives.dispose();
+});
+
+test("another disc in the same drive is mounted, and the ejected one is not again", async () => {
+  const plugged = new Map<string, string | null>([["sr0", null]]);
+  const discs = new Map([["sr0", "first"]]);
+  const { bus, mounts, changed } = udisks(plugged, () => false, discs);
+  const drives = openDrives({ bus: () => Promise.resolve(bus), uid: 1000, automount: () => true });
+  await until(() => drives.mounted().length === 1);
+  await drives.eject("/media/sr0");
+  await until(() => drives.mounted().length === 0);
+  drives.mountWaiting();
+  expect(mounts).toEqual(["sr0"]);
+
+  // The same one taken out and put in again is a new one, too.
+  plugged.set("sr0", "");
+  changed();
+  await Bun.sleep(300);
+  plugged.set("sr0", null);
+  changed();
+  await until(() => drives.mounted().length === 1);
+  await drives.eject("/media/sr0");
+  await until(() => drives.mounted().length === 0);
+  expect(mounts).toHaveLength(2);
+
+  // Nobody saw the drive empty.
+  discs.set("sr0", "second");
+  changed();
+  await until(() => drives.mounted().length === 1);
+  expect(mounts).toHaveLength(3);
   drives.dispose();
 });
 

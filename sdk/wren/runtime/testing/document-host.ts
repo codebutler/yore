@@ -148,7 +148,7 @@ export function createDocumentHost(options: {
         draft: isDraftPath(doc.cfg, path),
         edited: isWindowDocumentEdited(win),
         confirmDelete: () =>
-          promiseFrom(() => dialogs.take<string>("Delete this draft?", "Cancel") === "Delete"),
+          promiseFrom(() => dialogs.take<string>("Save this draft?", "Cancel") === "Delete"),
         beforeClose: () => doc.cfg.beforeClose?.(win),
         current: () => !win.isClosed(),
       }))

@@ -84,11 +84,11 @@ class DocumentWindow is Window {
       expect(strictFixture(b.document(), "expected b.document()").path).toBe(path);
       await first.type("editor", "keep in Trash");
       expect(other.documentValue()).toBe("");
-      a.fakes.dialogs.answer("Delete this draft", "Cancel");
+      a.fakes.dialogs.answer("Save this draft", "Cancel");
       await first.close();
       expect(first.isShown()).toBe(true);
       expect(a.fakes.files.exists(path)).toBe(true);
-      a.fakes.dialogs.answer("Delete this draft", "Delete");
+      a.fakes.dialogs.answer("Save this draft", "Delete");
       await first.close();
       expect(first.isShown()).toBe(false);
       expect(a.fakes.files.exists(path)).toBe(false);

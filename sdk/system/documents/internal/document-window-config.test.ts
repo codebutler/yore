@@ -2,23 +2,25 @@ import { fixturePromise } from "../../../std/testing/promise.ts";
 import { required as requireFixture } from "../../../std/testing/required.ts";
 // A document window built in code (a Wrench made app's document form) is
 // mounted with its file: the chrome finds the draft through the window's
-// instance key, so closing an edited draft asks "Delete this draft?" as a
+// instance key, so closing an edited draft asks "Save this draft?" as a
 // Text or Page window does. Mounted without one, Notes closed an edited
 // draft without asking.
 
 import { expect, mock, test } from "bun:test";
 import { vfsAppDataFolder, vfsFolder } from "../../files/internal/vfs-folders.ts";
 
-const asked: string[] = [];
+const asked: { message: string; buttons: readonly string[] | undefined }[] = [];
+let answer = "Cancel";
 const dialog = { ...(await import("../../dialog.ts")) };
 await mock.module("../../dialog.ts", () => ({
   ...dialog,
-  confirmDialog: (message: string) => {
+  messageDialog: (message: string, opts: { buttons?: readonly string[] }) => {
     return fixturePromise(() => {
-      asked.push(message);
-      return false;
+      asked.push({ message, buttons: opts.buttons });
+      return answer;
     });
   },
+  promptDialog: () => fixturePromise(() => null),
 }));
 
 const { Box, Window } = await import("../../../gui/toolkit.ts");
@@ -74,14 +76,21 @@ test("a built document window mounts with its file, so an edited draft asks befo
     expect(windowSystem(win).instanceKey()).toBe("ino-7");
     expect(await currentPath(win, vfs)).toBe(draft);
     markDocumentEdited(win);
-    // The user's close: the chrome asks, and Cancel keeps the window.
-    expect(
-      await requireFixture(
-        getWindowClosePrompt(win),
-        "document-window-config.test.ts:73: expected getWindowClosePrompt(win)",
-      )(),
-    ).toBe(false);
-    expect(asked).toEqual(["Delete this draft?"]);
+    // The user's close: the chrome asks, and Cancel keeps the window. Enter
+    // presses the first button, which loses nothing.
+    const mayClose = requireFixture(
+      getWindowClosePrompt(win),
+      "document-window-config.test.ts:73: expected getWindowClosePrompt(win)",
+    );
+    expect(await mayClose()).toBe(false);
+    expect(asked).toEqual([
+      { message: "Save this draft?", buttons: ["Save…", "Delete", "Cancel"] },
+    ]);
+    // Nor does a save that gets no name close it.
+    answer = "Save…";
+    expect(await mayClose()).toBe(false);
+    answer = "Delete";
+    expect(await mayClose()).toBe(true);
     // Answered Delete, the window leaves and its draft goes to the Trash on
     // the way out. The chrome's path follower then re-marks the leaving
     // window: that must not supersede the close, or the window is never

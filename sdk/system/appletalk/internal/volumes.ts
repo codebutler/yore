@@ -507,6 +507,8 @@ interface Limits {
   readonly forks: number;
 }
 
+const fileName = ({ path }: Node): string => path.slice(path.lastIndexOf("/") + 1);
+
 /** Serves volume calls for one server run. */
 export class VolumeHost {
   readonly #vfs: VolumeVfs;
@@ -1946,8 +1948,6 @@ function macFields(entry: FileEntry | null): Record<string, unknown> {
     if (entry?.[key] !== undefined && entry[key] !== null) fields[key] = entry[key];
   return fields;
 }
-
-const fileName = ({ path }: Node): string => path.slice(path.lastIndexOf("/") + 1);
 
 /** 32 bytes of Finder info: FInfo (type, creator, flags) + an empty FXInfo. */
 function finderInfo(entry: FileEntry): Uint8Array {

@@ -110,7 +110,7 @@ test("a window is shared only while someone reads it, and stands in the tray", a
   const shared = await share();
   expect(now.offered.map((each) => each.label)).toEqual(["Notes"]);
   expect(shared).toMatchObject({ node: 42, kind: "window" });
-  expect(now.marked).toBe("A window is shared with Meet");
+  expect(now.marked).toBe("Meet records a window");
   await later();
   expect(now.following).toBeNull();
   now.state = "read";

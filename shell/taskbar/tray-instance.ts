@@ -282,6 +282,9 @@ export function createTrayInstance({
       visual: IconVisualSizing;
       hoverBg?: boolean;
       publishAnchor: boolean;
+      /** Its menu hangs under it, right edge at right edge, and so never lies on
+       *  it. Otherwise it opens at the pointer. */
+      menuHangs?: boolean;
       onActivate?: () => void;
     },
   ): Box {
@@ -292,6 +295,12 @@ export function createTrayInstance({
     const tileW = opts.width ?? opts.size;
     const tileH = opts.height ?? opts.size;
     const labelText = computed(() => icon.spec.get().label || icon.id);
+    const showMenu = (menu: Menu, x: number, y: number) => {
+      openMenu(
+        opts.menuHangs ? { menu, anchor: root.measure(), placement: "bottom-end" } : { menu, x, y },
+        desktopEnvironment(),
+      );
+    };
     const root = new Box()
       .controlId(icon.id)
       .relative()
@@ -315,7 +324,7 @@ export function createTrayInstance({
         if (click) click({ ...sample, source: root.id });
         else {
           const menu = snapshot(icon).menu;
-          if (menu) openIconMenu(menu, sample.x, sample.y);
+          if (menu) showMenu(menu, sample.x, sample.y);
         }
         opts.onActivate?.();
       })
@@ -323,7 +332,7 @@ export function createTrayInstance({
         const open = untrack(() => icon.handlers.get().contextMenu);
         const menu = snapshot(icon).menu;
         if (open) open(sample);
-        else if (menu) openIconMenu(menu, sample.x, sample.y);
+        else if (menu) showMenu(menu, sample.x, sample.y);
         else return;
         opts.onActivate?.();
         // The taskbar menu listens on the bar and opens after this handler.
@@ -386,7 +395,7 @@ export function createTrayInstance({
         });
       else {
         const menu = snapshot(icon).menu;
-        if (menu) openIconMenu(menu, box.left, box.bottom);
+        if (menu) showMenu(menu, box.left, box.bottom);
       }
       opts.onActivate?.();
     });
@@ -746,6 +755,7 @@ export function createTrayInstance({
               visual: DESKTOP_VISUAL,
               hoverBg: true,
               publishAnchor: false,
+              menuHangs: true,
             }),
           surface,
         );
@@ -756,11 +766,6 @@ export function createTrayInstance({
       stop();
       close();
     };
-  }
-
-  /** An icon's own menu (its spec's `menu`), read as it is now. */
-  function openIconMenu(menu: Menu, x: number, y: number): void {
-    openMenu({ menu, x, y }, desktopEnvironment());
   }
 
   function pulse(glyph: Box): void {

@@ -166,10 +166,24 @@ test("over a window that covers the taskbar, only what must stay in sight shows,
       expect(ids(corner())).toEqual(["seen"]);
       const [shown] = corner()?.childNodes ?? [];
       const before = host.mountedRoots.length;
-      host.renderer.emit(press(required(shown, "the icon in the corner").id));
+      const tile = required(shown, "the icon in the corner");
+      const at = { left: 300, top: 8, right: 328, bottom: 36, width: 28, height: 28 };
+      const menuBox = { left: 0, top: 0, right: 100, bottom: 60, width: 100, height: 60 };
+      const command = host.renderer.command.bind(host.renderer);
+      host.renderer.command = (tree, request) =>
+        request.type === "measure" || request.type === "measure-layout"
+          ? measured(request.id === tile.id ? at : menuBox)
+          : command(tree, request);
+      host.renderer.emit(press(tile.id, at));
       // A menu opens once its rows are known.
       for (let i = 0; i < 10; i++) await Promise.resolve();
       expect(host.mountedRoots.length).toBeGreaterThan(before);
+      // It hangs under the icon, right edge at right edge.
+      const menu = required(host.mountedRoots.at(-1), "the menu");
+      expect(widgetKernel(menu).state.layout).toMatchObject({
+        left: { unit: "px", value: at.right - menuBox.width },
+        top: { unit: "px", value: at.bottom },
+      });
       remove("seen");
       expect(corner()).toBeUndefined();
       putIcon(icon);

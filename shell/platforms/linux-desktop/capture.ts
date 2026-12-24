@@ -258,11 +258,10 @@ export function createCapture(options: CaptureOptions): Capture {
       options.tray.remove("screen-share");
       return;
     }
-    const [name = ""] = shares.values();
-    const more = shares.size > 1 ? ` and ${String(shares.size - 1)} more` : "";
+    const [name = "", ...others] = new Set(shares.values());
+    const more = others.length ? `, and ${String(others.length)} more` : "";
     const windows = [...shares.keys()].every(({ kind }) => kind === "window");
-    const what = windows ? "A window" : "Your screen";
-    const label = `${what} is shared with ${name}${more}`;
+    const label = `${name} records ${windows ? "a window" : "this screen"}${more}`;
     options.tray.add({
       id: "screen-share",
       icon: "px-video",

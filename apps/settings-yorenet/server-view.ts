@@ -412,6 +412,7 @@ export function buildServerTab(cx: ViewCx, opts: ServerTabOpts): ServerTabHandle
                 parent: cx.window,
                 title: "Clear Live KV",
                 okLabel: "Delete",
+                destructive: true,
               })
             ) {
               await kvClear();

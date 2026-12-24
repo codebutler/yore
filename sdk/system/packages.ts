@@ -181,6 +181,7 @@ export async function remove(id: string, options: RemovePackageOptions = {}): Pr
       title: "Remove Package",
       okLabel,
       cancelLabel: "Cancel",
+      destructive: result.destroys === true,
       ...(options.parent ? { parent: options.parent } : {}),
     });
     if (!ok) return false;

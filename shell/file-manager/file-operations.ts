@@ -269,7 +269,7 @@ export async function confirmEmptyTrash(parent: DialogParent = null): Promise<vo
   if (
     !(await confirmDialog(
       `Delete ${String(items.length)} item${items.length === 1 ? "" : "s"} for good? This can’t be undone.`,
-      { parent, title: "Empty Trash", okLabel: "Empty Trash" },
+      { parent, title: "Empty Trash", okLabel: "Empty Trash", destructive: true },
     ))
   )
     return;

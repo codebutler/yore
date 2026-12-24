@@ -16,6 +16,7 @@ record CustomDialogOptions {
   extraButtons as List(of DialogExtraButton) or Null
   over as Bool or Null
   cancel as Bool or Null
+  destructive as Bool or Null
   growBody as Bool or Null
   edgeToEdge as Bool or Null
   primaryEnabled as Bool or Null
@@ -66,6 +67,7 @@ record FileFilter {
 record MessageBoxOptions {
   title as String or Null
   buttons as List(of String) or Null
+  destructive as List(of String) or Null
   icon as "info" or "warning" or "error" or "question" or Null
   over as Bool or Null
   modal as Bool or Null
@@ -77,6 +79,7 @@ record MessageDialogOptions {
   okLabel as String or Null
   cancelLabel as String or Null
   defaultButton as "ok" or "cancel" or Null
+  destructive as Bool or Null
 }
 
 record OpenFileOptions {

@@ -210,7 +210,9 @@ export async function removeTold(
     title: pkg.title,
     kind: pkg.kind ?? "disc",
     bytes: pkg.bytes ?? 0,
-    ...(pkg.kind === "remote-image" ? { note: pkg.removalNote } : {}),
+    ...(pkg.kind === "remote-image"
+      ? { note: pkg.removalNote, destroys: pkg.removalDestroys }
+      : {}),
     use,
   });
   const use = await packageUse(pkg.pkgId);

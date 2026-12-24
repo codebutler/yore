@@ -25,6 +25,7 @@ export const Dialog = defineService("Dialog", {
               okLabel: t.optional(t.string),
               cancelLabel: t.optional(t.string),
               defaultButton: t.optional(t.enum(["ok", "cancel"])),
+              destructive: t.optional(t.bool),
             },
             "MessageDialogOptions",
           ),
@@ -46,6 +47,7 @@ export const Dialog = defineService("Dialog", {
               okLabel: t.optional(t.string),
               cancelLabel: t.optional(t.string),
               defaultButton: t.optional(t.enum(["ok", "cancel"])),
+              destructive: t.optional(t.bool),
             },
             "MessageDialogOptions",
           ),
@@ -54,7 +56,7 @@ export const Dialog = defineService("Dialog", {
       t.bool,
       "Asks message with OK and Cancel: true for OK, false otherwise.",
       {
-        docs: '```wren\nimport "system/dialog" for Dialog\nif (Dialog.confirm("Delete the draft?")) System.print("gone")\n```',
+        docs: '```wren\nimport "system/dialog" for Dialog\nif (Dialog.confirm("Delete the draft?", {"okLabel": "Delete", "destructive": true})) System.print("gone")\n```',
       },
     ),
     show: method(
@@ -65,6 +67,7 @@ export const Dialog = defineService("Dialog", {
             {
               title: t.optional(t.string),
               buttons: t.optional(t.list(t.string)),
+              destructive: t.optional(t.list(t.string)),
               icon: t.optional(t.enum(["info", "warning", "error", "question"])),
               over: t.optional(t.bool),
               modal: t.optional(t.bool),
@@ -302,6 +305,7 @@ export const Dialog = defineService("Dialog", {
               ),
               over: t.optional(t.bool),
               cancel: t.optional(t.bool),
+              destructive: t.optional(t.bool),
               growBody: t.optional(t.bool),
               edgeToEdge: t.optional(t.bool),
               primaryEnabled: t.optional(t.bool),

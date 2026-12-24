@@ -1334,6 +1334,7 @@ export function create() {
       await confirmDialog(`Remove “${name}” from the project?`, {
         title: "Remove Resource",
         okLabel: "Remove",
+        destructive: true,
         parent: entry.win,
       })
     )
@@ -1621,6 +1622,7 @@ export function create() {
       const ok = await confirmDialog(`Remove the test ${test.name} from the project?`, {
         title: "Remove",
         okLabel: "Remove",
+        destructive: true,
         parent: entry.win,
       });
       if (ok) entry.store.removeTest(unit);
@@ -1634,6 +1636,7 @@ export function create() {
       const ok = await confirmDialog(`Remove the Record ${record.name} from the project?`, {
         title: "Remove",
         okLabel: "Remove",
+        destructive: true,
         parent: entry.win,
       });
       if (ok) entry.store.removeRecord(unit);
@@ -1660,7 +1663,7 @@ export function create() {
                 : ""
             }`
           : `Remove the module ${name} and its code?`,
-      { title: "Remove", okLabel: "Remove", parent: entry.win },
+      { title: "Remove", okLabel: "Remove", destructive: true, parent: entry.win },
     );
     if (!ok) return;
     if (form || control) {

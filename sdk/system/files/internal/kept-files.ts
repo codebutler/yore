@@ -164,6 +164,16 @@ export const ledTo = (stat: RealStat | null): RealStat | null => (stat?.link?.br
 export const anotherItem = (path: string) =>
   new YoreError(`EBUSY: ${path} is another item by now`, "EBUSY");
 
+/** What was copied, while nobody else uses the places. The ways there lead
+ *  through the open folders, wherever those have moved by now. */
+export interface CopiesHeld {
+  readonly from: string;
+  readonly to: string;
+  readonly copies: RealCopies;
+  /** Gives an item in there an attribute. */
+  setAttribute(at: string, name: string, value: Uint8Array): Promise<void>;
+}
+
 /** The operations, those that change an item for one that was seen. */
 export interface KeptOperations extends Omit<
   RealFileOperations,
@@ -208,11 +218,14 @@ export interface KeptOperations extends Omit<
       readonly begun?: (() => void) | undefined;
     },
   ): Promise<{ readonly stat: RealStat; readonly copies: RealCopies }>;
-  /** Copies `was` into the folder `into`; resolves with the copy, and all of them. */
+  /** Copies `was` into the folder `into`; resolves with the copy, and all of
+   *  them, once `copied` is done with them. */
   copy(
     from: string,
     to: string,
-    seen?: Pick<Use, "was" | "into">,
+    seen?: Pick<Use, "was" | "into"> & {
+      readonly copied?: ((held: CopiesHeld) => Promise<void>) | undefined;
+    },
   ): Promise<{ readonly stat: RealStat; readonly copies: RealCopies }>;
   remove(path: string, was?: SeenItem | null): Promise<void>;
 }
@@ -562,6 +575,10 @@ export function keepYoreFiles(ops: RealFileOperations, given: Given): KeptFiles 
         was,
       );
     const { attributes } = ops;
+    // (`attributes.set` below would wait for the place that is held.)
+    const setAttribute: CopiesHeld["setAttribute"] = async (at, name, value) => {
+      await attributes?.set(at, name, value);
+    };
     const judged: Judged = {
       attributes: attributes && {
         ...attributes,
@@ -638,7 +655,7 @@ export function keepYoreFiles(ops: RealFileOperations, given: Given): KeptFiles 
           },
           program(),
         ),
-      copy: (from, to, { was, into } = {}) =>
+      copy: (from, to, { was, into, copied } = {}) =>
         using(
           [
             { path: from, as: "itself", was },
@@ -650,6 +667,7 @@ export function keepYoreFiles(ops: RealFileOperations, given: Given): KeptFiles 
             const copies = await ops.copy(source, target);
             const made = copies.get("")?.made;
             if (!made) throw new YoreError(`ENOENT: ${to}`, "ENOENT");
+            await copied?.({ from: source, to: target, copies, setAttribute });
             return { stat: await asMade(made, target, end), copies };
           },
           program(),

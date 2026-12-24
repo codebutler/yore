@@ -27,6 +27,7 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { createRealFileSystem } from "./real-file-system.ts";
 import { bunRealFileOperations } from "../../../platform/native/real-files.ts";
+import { withinFolders } from "../../../platform/native/open-folders.ts";
 import { createFileBlobs } from "../../../platform/native/real-file-blobs.ts";
 import { bunRealFileAttributes } from "../../../platform/native/real-file-attributes.ts";
 import type { RealFileHold, RealFileOperations, RealStat } from "../../../platform/real-files.ts";
@@ -1435,6 +1436,45 @@ function withAttributeOps(attributes: NonNullable<typeof yoreAttributes>): RealF
     expect(await attributes.list(renamed)).toEqual([]);
   },
 );
+
+test("a copy keeps its fields though the folder it is in moves just as it ends", async () => {
+  // In an attribute where there are any, and in the records.
+  for (const attributes of new Set([yoreAttributes, null])) {
+    const real = bunRealFileOperations(scanInodePath(root), { attributes, within: withinFolders });
+    const documents = join(home, "Documents");
+    const [from, into, moved] = [
+      join(documents, "from"),
+      join(documents, "into"),
+      join(documents, "moved"),
+    ];
+    const files = createRealFileSystem({
+      ops: {
+        ...real,
+        homeDirectory: () => home,
+        async copy(source, target) {
+          const copies = await real.copy(source, target);
+          await rename(into, moved);
+          return copies;
+        },
+      },
+      appDataRoot: appData,
+      closed: { yore: [] },
+    });
+    await mkdir(join(from, "in it"), { recursive: true });
+    await mkdir(into);
+    const doc = join("in it", "doc.txt");
+    await files.write(join(from, doc), { type: "file", body: "text" });
+    await files.patch(join(from, doc), { icon: "px-note", x: 40 });
+    await files.patch(from, { icon: "px-folder" });
+
+    const copied = await files.copy(from, join(into, "copy"));
+    expect(copied.type).toBe("folder");
+    expect(await files.stat(join(moved, "copy"))).toMatchObject({ icon: "px-folder" });
+    expect(await files.stat(join(moved, "copy", doc))).toMatchObject({ icon: "px-note", x: 40 });
+    await rm(from, { recursive: true });
+    await rm(moved, { recursive: true });
+  }
+});
 
 // ── Receipts ───────────────────────────────────────────────────────────
 

@@ -427,7 +427,7 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
   const pictures = new Map<number, OwnLayer>();
   /** The programs that ask for a permission in a window of their own. */
   const permissions = new Set<{ readonly pid: number }>();
-  /** The windows of the question another program's lock screen is over. */
+  /** The windows of programs that ask, under what another program shows. */
   let behind: ReadonlySet<Toplevel> = new Set();
   /** The room panels keep now. */
   let kept: readonly { readonly edge: Edge; readonly size: number }[] = [];
@@ -1387,49 +1387,49 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     return popup ? layerOf(popup.parent) : layers.get(id);
   }
 
-  /** The active window, and the sheets on it, while its program asks for a
-   *  permission. */
-  function asking(): Toplevel[] {
-    const active = permissions.size ? activeWindow() : undefined;
-    if (!active || ![...permissions].some(({ pid }) => pid === active.pid)) return [];
-    return [...toplevels.values()].filter(
-      (top) => top.win && (top === active || top.sheetOn === active.id),
-    );
+  /** Whether it is in front: active, or a sheet on one that is. */
+  function inFront(top: Toplevel): boolean {
+    const under = toplevels.get(top.sheetOn);
+    return (!!top.win && host.frameState(top.win).active) || (!!under && inFront(under));
   }
 
   /** While a program asks for a permission no panel, overlay or menu of
-   *  another's lies on the question: one that would is under the windows for
-   *  that long, still there beside it. One that has the keyboard and covers all
-   *  of the question stays, as a lock screen does: nobody can answer behind it,
-   *  and the program that asks hears that it is not seen. */
+   *  another's lies on its windows in front, of which one is the question: one
+   *  that would is under all windows for that long, still there beside them.
+   *  One that has the keyboard and covers all of them stays, as a lock screen
+   *  does: nobody can answer behind it. A program that asks hears that a window
+   *  something still lies on is not seen. */
   function clearQuestion() {
     if (disposed) return;
-    const asks = asking();
+    const pids = new Set([...permissions].map(({ pid }) => pid));
     const display = { left: 0, top: 0, ...options.display() };
-    const questions = asks.flatMap((top) => (top.win && commonOf(top.win.frame(), display)) ?? []);
-    const lies = (rect: WaylandRect) => questions.some((each) => commonOf(rect, each) !== null);
-    let shut = false;
+    const asking = [...toplevels.values()].flatMap((top) => {
+      const rect = pids.has(top.pid) && top.win && commonOf(top.win.frame(), display);
+      return rect ? [{ top, rect, front: inFront(top) }] : [];
+    });
+    const before = behind;
+    const now = new Set<Toplevel>();
     for (const layer of layers.values()) {
       const { asked, view, z } = layer;
       if (!asked || !view) continue;
       const at = shownAt(layer);
-      const another = z > UNDER_WINDOWS && asks.every((top) => top.pid !== asked.pid);
-      const shuts =
-        another &&
-        asked.keys === "always" &&
-        questions.length > 0 &&
-        questions.every((each) => holds(at, each));
-      if (shuts) shut = true;
-      const under = another && !shuts && lies(at);
-      const height = (low: boolean) => (low ? UNDER_WINDOWS : z);
-      lay(layer, height(under));
+      const others = z > UNDER_WINDOWS ? asking.filter(({ top }) => top.pid !== asked.pid) : [];
+      const fronts = others.filter(({ front }) => front);
+      const shuts = asked.keys === "always" && fronts.every(({ rect }) => holds(at, rect));
+      const goes = (rect: WaylandRect) =>
+        !shuts && fronts.some((each) => commonOf(rect, each.rect));
+      const settle = (it: Layer | Popup, rect: WaylandRect, low: boolean, over: number) => {
+        lay(it, (low ? UNDER_WINDOWS : z) + over);
+        if (low) return;
+        for (const each of others) if (commonOf(rect, each.rect)) now.add(each.top);
+      };
+      const low = goes(at);
+      settle(layer, at, low, 0);
       for (const popup of popups.values())
-        if (layerOf(popup.id) === layer)
-          lay(popup, height(under || (another && !shuts && lies(popup.rect))) + 1);
+        if (layerOf(popup.id) === layer) settle(popup, popup.rect, low || goes(popup.rect), 1);
     }
-    const before = behind;
-    behind = new Set(shut ? asks : []);
-    for (const top of new Set([...before, ...behind])) if (toplevels.has(top.id)) tellState(top);
+    behind = now;
+    for (const top of new Set([...before, ...now])) if (toplevels.has(top.id)) tellState(top);
   }
 
   function lay(it: Layer | Popup, z: number) {
@@ -1895,6 +1895,7 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     const top = toplevels.get(id);
     if (!top) return;
     toplevels.delete(id);
+    clearQuestion();
     top.pace?.dispose();
     // A sheet on it is a window of its own from here on, if it stays.
     for (const child of toplevels.values()) if (child.sheetOn === id) loosen(child);

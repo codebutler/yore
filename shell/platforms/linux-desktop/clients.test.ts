@@ -1831,7 +1831,11 @@ async function asker() {
   const overlay = (
     id: number,
     pid: number,
-    { keys = "none", size = { width: 60, height: 40 } }: Partial<LayerRequest> = {},
+    {
+      keys = "none",
+      size = { width: 60, height: 40 },
+      margin = { top: 0, right: 0, bottom: 0, left: 0 },
+    }: Partial<LayerRequest> = {},
   ) => {
     d.say({
       type: "layer",
@@ -1840,7 +1844,7 @@ async function asker() {
       level: "overlay",
       edges: { top: true, bottom: false, left: true, right: false },
       zone: 0,
-      margin: { top: 0, right: 0, bottom: 0, left: 0 },
+      margin,
       keys,
       size,
     });
@@ -1916,6 +1920,41 @@ test("another program's lock screen stays over a question, whose program hears t
   overlay(9, 8, { size: all });
   overlay(10, 8, { keys: "always" });
   expect(lies()).toEqual(["lies at 49", "lies at 49"]);
+  expect([...unseen]).toEqual([]);
+});
+
+test("a question in a sheet on a sheet is kept clear, and hears of a lock screen", async () => {
+  const { clients, say, dialog, make, windowOf, overlay, lies, unseen } = await asker();
+  dialog(3, 1);
+  await make();
+  dialog(4, 1);
+  await make();
+  // It reaches past the window and the sheet it is on.
+  windowOf(4).setFrame({ left: 200, top: 0, width: 100, height: 100 });
+  windowOf(1).activate();
+  lies();
+  overlay(8, 8, { margin: { top: 0, right: 0, bottom: 0, left: 210 } });
+  clients.askingPermission(1);
+  expect(lies()).toEqual(["lies at 49"]);
+  overlay(9, 8, { keys: "always", size: { width: 1000, height: 700 } });
+  expect(lies()).toEqual([]);
+  expect([...unseen].sort()).toEqual([1, 3, 4]);
+  say({ type: "destroyed", id: 9 });
+  expect([...unseen]).toEqual([]);
+  // The window it lay on has gone.
+  say({ type: "destroyed", id: 4 });
+  expect(lies()).toEqual(["lies at 9999"]);
+});
+
+test("a question that is not in front hears of what lies on it", async () => {
+  const { clients, overlay, lies, unseen, windowOf } = await asker();
+  clients.askingPermission(1);
+  windowOf(2).activate();
+  overlay(8, 8);
+  expect(lies()).toEqual([]);
+  expect([...unseen]).toEqual([1]);
+  windowOf(1).activate();
+  expect(lies()).toEqual(["lies at 49"]);
   expect([...unseen]).toEqual([]);
 });
 

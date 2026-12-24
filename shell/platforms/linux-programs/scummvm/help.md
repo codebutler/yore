@@ -27,9 +27,6 @@ Pick a game to change its picture and its sound. What you do not change here
 is as ScummVM has it: **ScummVM Launcher** has all of its settings. *Roland
 MT-32* music needs the ROM files of one, in the game's folder.
 
-**Old proportions** makes the picture as tall as it was on the 4:3 screens of
-the time.
-
 ## Keys while a game runs
 
 | Keys | What they do |

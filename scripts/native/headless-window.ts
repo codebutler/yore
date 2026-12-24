@@ -168,6 +168,7 @@ export function createHeadlessWindow(
     textInputActive: () => textInputActive,
     textAccessibility() {},
     accessibilityTree() {},
+    accessibilityWanted: () => 0,
     accessibilityTreeFrames() {},
     readClipboardText: () => clipboard.text,
     writeClipboardText(text) {

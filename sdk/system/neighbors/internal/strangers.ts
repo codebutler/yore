@@ -20,6 +20,24 @@ const RECOUNT_MS = 5_000;
 
 let warned = false;
 
+/** The Buddy List as Buzz writes it. */
+const buddies = programDatabase("chat");
+interface Buddy {
+  readonly screenName?: unknown;
+  readonly blocked?: unknown;
+}
+const isWelcome = (buddy: Buddy | null) => buddy !== null && buddy.blocked !== true;
+
+/** Everybody on the Buddy List who is not blocked. */
+export async function knownPeople(): Promise<{ pubkey: string; name: string }[]> {
+  return (await buddies.entries<Buddy>("buddies"))
+    .filter(([, buddy]) => isWelcome(buddy))
+    .map(([pubkey, { screenName }]) => ({
+      pubkey,
+      name: typeof screenName === "string" ? screenName : "",
+    }));
+}
+
 /** Whether the neighbor on this connection is this computer, another of the
  *  owner's, or on the Buddy List. Only the key it has proven counts: not its
  *  name, nor a key it only claims. */
@@ -29,8 +47,7 @@ export async function isKnown(peerId: string | typeof SELF): Promise<boolean> {
   if (!key) return false;
   if (key === getIdentitySync()?.pubkey) return true;
   try {
-    const buddy = await programDatabase("chat").get<{ blocked?: unknown }>("buddies", key);
-    return buddy !== null && buddy.blocked !== true;
+    return isWelcome(await buddies.get<Buddy>("buddies", key));
   } catch (error) {
     // Once: this is asked for every piece of a file.
     if (!warned) console.warn("[net-fs/host] no buddy list:", error);

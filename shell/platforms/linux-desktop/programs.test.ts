@@ -24,7 +24,6 @@ import {
   readDesktopEntries,
   startLinuxPrograms,
 } from "./programs.ts";
-import { scopeName } from "../../../sdk/platform/native/linux/scopes.ts";
 
 const folders: string[] = [];
 afterEach(() => {
@@ -88,10 +87,6 @@ test("a window is matched to its program by app_id, then by the class the file n
   expect(entryOfWindow(entries, "nautilus")?.id).toBe("org.gnome.Nautilus");
   expect(entryOfWindow(entries, "")).toBeNull();
   expect(entryOfWindow(entries, "xterm")).toBeNull();
-});
-
-test("a scope's name escapes what systemd reads as a separator", () => {
-  expect(scopeName("my-app", "1234")).toBe("app-yore-my\\x2dapp-1234.scope");
 });
 
 test("a program starts in a process of its own, with the file, the display and a token", async () => {
@@ -211,7 +206,7 @@ while :; do sleep 0.05; done`,
   await programs.stopAll(false);
   expect(readFileSync(said, "utf8")).toBe("ended\n");
   await programs.stopAll(true);
-  expect(readFileSync(said, "utf8")).toBe("--user stop app-yore-*.scope\n");
+  expect(readFileSync(said, "utf8")).toBe("--user stop app-yore-*.scope app-yoreguest-*.scope\n");
   programs.dispose();
 });
 
@@ -259,7 +254,7 @@ test("an address goes to the user's own program for its scheme, whichever is ask
     await programs.openAddress("gopher://example.com").catch((error: unknown) => {
       message = String(error);
     });
-    expect(message).toContain("No program opens “gopher:”");
+    expect(message).toContain("No program can open “gopher:”");
   } finally {
     programs.dispose();
   }

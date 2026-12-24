@@ -575,7 +575,7 @@ test("the production Brush driver draws every tool on the CPU CanvasKit host", a
   entry.path = "/Home/drawing.svg";
   await driver.loadInto();
   expect(entry.readOnly).toBe(true);
-  expect(refusal.mock.calls[0]?.[0]).toContain("drawing.svg” is not a picture Brush can read");
+  expect(refusal.mock.calls[0]?.[0]).toContain("drawing.svg” is not a picture Brush can open");
   // The file is a picture again (a version put back).
   fileBlob = null;
   await driver.loadInto();

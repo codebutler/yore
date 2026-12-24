@@ -41,7 +41,7 @@ export function postFields(body: Uint8Array): Record<string, string> {
  *  another computer's. */
 const PAGE_ERRORS: Record<string, { status: number; body: string }> = {
   ENOENT: { status: 404, body: "This site has no such page." },
-  ETIMEDOUT: { status: 504, body: "The computer this site is on did not answer in time." },
+  ETIMEDOUT: { status: 504, body: "This site does not answer. Try again later." },
   EOFFLINE: { status: 503, body: SITE_UNREACHABLE },
   EOLD: { status: 503, body: SITE_OLD },
   EUNPROVEN: { status: 503, body: SITE_UNPROVEN },

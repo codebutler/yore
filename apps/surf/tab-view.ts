@@ -352,7 +352,7 @@ function build(options: SurfTabOptions, disposeRoot: () => void): SurfTabView {
     hideSource();
     messageView.hidden(false);
     messageHeading.text(heading);
-    messageBody.text(body);
+    messageBody.text(body).hidden(!body);
     setLabel(heading);
     setLoading(false);
     updateNavButtons();
@@ -458,7 +458,7 @@ function build(options: SurfTabOptions, disposeRoot: () => void): SurfTabView {
   async function showSource(url: string, source?: string, refetch = false): Promise<void> {
     const target = viewSourceTarget(url);
     if (!target) {
-      showMessage("Unsupported address", `${url} does not name an address to show the source of.`);
+      showMessage("Unsupported address", "There is no page in this address.");
       return;
     }
     if (source !== undefined) sources.set(url, source);
@@ -523,18 +523,12 @@ function build(options: SurfTabOptions, disposeRoot: () => void): SurfTabView {
     if (isSurf(url)) {
       const resolved = resolveSurfUrl(url);
       if (resolved.kind === "not-found") {
-        showMessage("Not found", `${url} could not be loaded.`);
+        showMessage("Not found", `Check the address: ${url}`);
       } else if (resolved.kind === "connecting") {
         pendingReload = resolved.pendingReload;
-        showMessage(
-          "Connecting…",
-          `Joining YoreNet — ${resolved.label} will load automatically once you're connected.`,
-        );
+        showMessage("Connecting…", `${resolved.label} opens when YoreNet is connected.`);
       } else if (resolved.kind === "offline") {
-        showMessage(
-          "Server offline",
-          `No server named ${resolved.label} is online right now. It may be offline, or you may still be connecting.`,
-        );
+        showMessage("Server offline", `${resolved.label} is not online. Try again later.`);
       } else {
         history.navigate(resolved.canonicalUrl);
         history.patchCurrent({
@@ -558,17 +552,11 @@ function build(options: SurfTabOptions, disposeRoot: () => void): SurfTabView {
       await loadInEngine(url);
       return;
     }
-    showMessage(
-      "Unsupported address",
-      `Surf can open yore://, file://, and http(s):// addresses. ${url} uses an unsupported address type.`,
-    );
+    showMessage("Unsupported address", `Surf can’t open ${url}`);
   }
 
   function setBlank(): void {
-    showMessage(
-      "Where to?",
-      "Browse YoreNet, local documents, and the web. Pick a server from the sidebar, open My Site, or enter a web address.",
-    );
+    showMessage("Where to?", "");
     address.set("");
     setLabel(null);
     history.clear();

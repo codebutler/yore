@@ -29,6 +29,7 @@ import { Text } from "./widgets/text.ts";
 import { accentColor, em, foregroundColor, px, type Widget } from "./widgets/widget.ts";
 import type { WidgetId } from "../../platform/renderer/types.ts";
 import { MenuIndicator } from "./widgets/menu-indicator.ts";
+import { ListTypeAhead } from "./list-typeahead.ts";
 import { captionContent, captionText, parseMnemonic } from "./mnemonic.ts";
 import { requiredItem } from "../../std/array.ts";
 import { requiredValue } from "./invariant.ts";
@@ -389,25 +390,6 @@ export class SafeZone {
   }
 }
 
-// ── Typeahead (pure) ──
-
-/** First-letter jump: the index of the next item (wrapping from `active`)
- *  whose label starts with `ch` (case-insensitive), or null if nothing
- *  matches. */
-export function jumpToLetter(
-  labels: ReadonlyArray<string | undefined>,
-  active: number,
-  ch: string,
-): number | null {
-  const lo = ch.toLowerCase();
-  const n = labels.length;
-  for (let off = 1; off <= n; off++) {
-    const i = (active + off) % n;
-    if (labels[i]?.toLowerCase().startsWith(lo)) return i;
-  }
-  return null;
-}
-
 // ── Menu stack (pure controller) ──
 
 export interface StackEntry<T = unknown> {
@@ -541,6 +523,8 @@ function wireMenuKeyboard(
     onLeft?: () => void;
     onEscape?: () => void;
     onActivateClose?: () => void;
+    /** The row a key would choose is another one. */
+    onHighlight?: (row: Widget | undefined) => void;
   } = {},
 ): MenuKeyboard {
   let items: KbRow[] = [];
@@ -551,6 +535,11 @@ function wireMenuKeyboard(
   // same place, which must not take the highlight back from the keyboard.
   let pointer: { x: number; y: number } | null = null;
   let keyed = false;
+  const typeAhead = new ListTypeAhead();
+  const highlight = () => {
+    applyHighlight(items, active);
+    opts.onHighlight?.(items[active]?.row);
+  };
   const adopt = (next: KbRow[], keep: number | null) => {
     items = next;
     if (keep === null) {
@@ -566,11 +555,11 @@ function wireMenuKeyboard(
         keyed = false;
         if (active !== i) {
           active = i;
-          applyHighlight(items, active);
+          highlight();
         }
       }),
     );
-    if (items.length) applyHighlight(items, active);
+    if (items.length) highlight();
   };
   adopt(initial, null);
 
@@ -592,22 +581,22 @@ function wireMenuKeyboard(
       if (items.length === 0) return true;
       if (e.key === "ArrowDown") {
         active = (active + 1) % items.length;
-        applyHighlight(items, active);
+        highlight();
         return true;
       }
       if (e.key === "ArrowUp") {
         active = (active - 1 + items.length) % items.length;
-        applyHighlight(items, active);
+        highlight();
         return true;
       }
       if (e.key === "Home") {
         active = 0;
-        applyHighlight(items, active);
+        highlight();
         return true;
       }
       if (e.key === "End") {
         active = items.length - 1;
-        applyHighlight(items, active);
+        highlight();
         return true;
       }
       if (e.key === "ArrowRight") {
@@ -639,7 +628,7 @@ function wireMenuKeyboard(
           const it = index === undefined ? undefined : items[index];
           if (index === undefined || !it) return true;
           active = index;
-          applyHighlight(items, active);
+          highlight();
           const ret = it.activate();
           if (ret !== false) (opts.onActivateClose ?? onClose)();
           return true;
@@ -648,14 +637,13 @@ function wireMenuKeyboard(
           const next = marked.find((i) => i > active) ?? marked[0];
           if (next === undefined) return true;
           active = next;
-          applyHighlight(items, active);
+          highlight();
           return true;
         }
-        const labels = items.map((it) => it.label);
-        const jump = jumpToLetter(labels, active, e.key);
-        if (jump == null) return true;
+        const jump = typeAhead.find(e.key, items, active, (it) => it.label);
+        if (jump < 0) return true;
         active = jump;
-        applyHighlight(items, active);
+        highlight();
       }
       return true;
     },
@@ -844,6 +832,9 @@ function mountLevel(opts: MountOpts): void {
           return;
         }
         if (ctrl.depth > 0) stack.closeFrom(ctrl.depth);
+      },
+      onHighlight: (row) => {
+        widgetKernel(ctrl.surface).semantics({ activeDescendant: row?.id });
       },
       onActivateClose: () => {
         closeAllMenus(ctrl.environment);

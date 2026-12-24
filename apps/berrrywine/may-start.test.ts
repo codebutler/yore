@@ -136,6 +136,27 @@ test("among other files, “Run with My Files” leaves out code nobody was aske
   expect(names(it)).toEqual(["letter.txt", "lib.dll"]);
 });
 
+test.each(["own", "files"] as const)(
+  "a program from another computer runs from a copy (%s)",
+  async (access) => {
+    answer = access;
+    // Right in the share: with its libraries.
+    put("/Neighbors/ann/Shared/game.exe", "MZ game");
+    put("/Neighbors/ann/Shared/lib.dll", "MZ lib");
+    put("/Neighbors/ann/Shared/letter.txt", "dear");
+    const alone = await start("/Neighbors/ann/Shared/game.exe");
+    expect(alone).toMatchObject({ access });
+    expect(alone?.dir).toStartWith("/Home/Library/berrrywine/Kept/game.exe (");
+    expect(names(alone)).toEqual(["lib.dll"]);
+    // In a folder of its own there: with all of that.
+    put("/Neighbors/ann/Shared/Game/game.exe", "MZ another game");
+    put("/Neighbors/ann/Shared/Game/levels/one.dat", "one");
+    const whole = await start("/Neighbors/ann/Shared/Game/game.exe");
+    expect(whole?.dir).toStartWith("/Home/Library/berrrywine/Kept/game.exe (");
+    expect(names(whole)).toEqual(["levels/one.dat"]);
+  },
+);
+
 test("a program that lies in the home folder itself gets nothing of the Library", async () => {
   answer = "files";
   put("/Home/game.exe", "MZ game");

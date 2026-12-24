@@ -296,7 +296,7 @@ const newPrinterOf = (each: FoundPrinter): Found => ({
   what: "printer",
   state: "new",
   about: aboutPrinter(each),
-  trouble: each.works ? null : "It prints only with a driver of its maker.",
+  trouble: each.works ? null : "It needs its maker’s driver.",
   signal: null,
   battery: null,
   can: each.works ? ["connect"] : [],

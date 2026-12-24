@@ -26,7 +26,7 @@ export function keepLink<L>(options: {
   let isClosed = false;
   const get = async (): Promise<L> => {
     for (;;) {
-      if (isClosed) throw new YoreError("It is not connected any more", "ENOTCONN");
+      if (isClosed) throw new YoreError("It is no longer connected", "ENOTCONN");
       const mine = (link ??= options.connect());
       try {
         const now = await mine;
@@ -105,7 +105,7 @@ export async function keepOpen<L>(
     const again = await open(now, place.path, { read: true, write: false });
     if (again.size !== file.size || again.modifiedAt !== file.modifiedAt) {
       void again.close().catch(() => {});
-      throw new YoreError("The file is another one by now", "ESTALE");
+      throw new YoreError("The file has been replaced. Open it again", "ESTALE");
     }
     [file, on] = [again, now];
     return file;

@@ -57,6 +57,8 @@ test("a worker's program is read where it starts, through a const, a default or 
     '  o.make(new URL("./g-worker.ts", import.meta.url));',
     // Not a parameter: an ordinary call is no start.
     'load(new URL("./h.ts", import.meta.url));',
+    // A module a worker imports.
+    'const own = workerModule(new URL("./own.ts", import.meta.url));',
   ].join("\n");
   const reading = readWorkerStarts("apps/x/view.ts", source, "/repo");
   expect([...reading.programs].sort()).toEqual([
@@ -67,6 +69,7 @@ test("a worker's program is read where it starts, through a const, a default or 
     "apps/x/e-worker.ts",
     "apps/x/f-worker.ts",
     "apps/x/g-worker.ts",
+    "apps/x/own.ts",
     "apps/x/route-worker.ts",
   ]);
   // `start` hands its first parameter on to a worker: its callers name programs.

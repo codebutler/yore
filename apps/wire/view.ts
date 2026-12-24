@@ -42,6 +42,7 @@ import { openBrowse } from "./browse-window.ts";
 import { countLabel, fmtBytes, fmtSpeed, fmtTime, statusLabel } from "./wire-model.ts";
 import type { ContactRow, LobbyLine, SearchRow, TransferRow, WireStore } from "./store.ts";
 import { folder } from "../../sdk/system/files.ts";
+import { timeText } from "../../sdk/system/time-format.ts";
 
 const TABS = [
   { value: "search", label: "Search" },
@@ -64,7 +65,7 @@ function userName(name: string, unproven: string): Text {
   if (!unproven) return new Text(name).style("inline");
   return new Text(name, run(` (${unproven})`).color(Color.warning))
     .style("inline")
-    .tooltip("The computer that goes by this name has not proven that it is theirs.");
+    .tooltip("This computer may be somebody else’s.");
 }
 
 export interface WireViewOpts {
@@ -254,7 +255,7 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
     .flexCol()
     .child(resultsTable);
   resultsArea.child(
-    new EmptyState("No results yet. Try a search.", { overlay: true }).bindVisible(
+    new EmptyState("No results", { overlay: true }).bindVisible(
       computed(() => store.resultCount() === 0),
     ),
   );
@@ -315,7 +316,6 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
               .style("inline")
               .grow()
               .cursor("pointer")
-              .tooltip("Click to run this search")
               .onClick(() => {
                 queryText.set(w.query);
                 searchInput.value(w.query);
@@ -458,9 +458,7 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
 
   const hotListBody = new Box().relative().grow().minH(0).flexCol().child(hotListRows);
   hotListBody.child(
-    new EmptyState(
-      "No contacts yet. Right-click a peer in search results to add them.",
-    ).bindVisible(computed(() => store.contacts().length === 0)),
+    new EmptyState("No contacts").bindVisible(computed(() => store.contacts().length === 0)),
   );
 
   const hotListPane = pane("hotlist")
@@ -489,15 +487,16 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
   const removeRootButton = (path: string) =>
     smallBtn("Remove", async () => {
       if (store.rootCount() <= 1) {
-        await alertDialog("You must share at least one folder.", {
+        await alertDialog("Wire needs a shared folder. Add another one first.", {
           parent: cx.window,
           title: "Wire",
         });
         return;
       }
-      const ok = await confirmDialog(`Remove ${path} from your shared folders?`, {
+      const ok = await confirmDialog(`Stop sharing ${path}?`, {
         parent: cx.window,
-        title: "Stop sharing?",
+        title: "Stop Sharing",
+        okLabel: "Stop Sharing",
       });
       if (ok) store.removeShareRoot(path);
     });
@@ -526,7 +525,7 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
     });
     if (!path) return;
     if (!path.startsWith(folder("home") + "/")) {
-      await alertDialog("Shared folders must live in your home folder.", {
+      await alertDialog("Choose a folder in your home folder.", {
         parent: cx.window,
         title: "Wire",
       });
@@ -587,7 +586,7 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
         .bindText(
           computed(() => {
             const s = store.libraryStats();
-            const when = s.lastScan ? new Date(s.lastScan).toLocaleTimeString() : "never";
+            const when = s.lastScan ? timeText(s.lastScan, { seconds: true }) : "never";
             return `Last scan: ${when}${s.scanning ? " · scanning…" : ""}`;
           }),
         ),
@@ -802,11 +801,7 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
         .padY(4)
         .border(accent(0.3))
         .size(14)
-        .child(
-          new Text("Public room. Everyone running Wire can read what you type here.").style(
-            "inline",
-          ),
-        ),
+        .child(new Text("Everyone who runs Wire can read this.").style("inline")),
     )
     .child(
       new Box().grow().minH(0).flexRow().items("stretch").gap(6).child(scrollback).child(members),

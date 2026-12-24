@@ -277,7 +277,7 @@ export function createUnkernelService(
     if (m.t === "exec-exit") {
       const detail = m.stderrTail.trim();
       (opts.ctl?.notify ?? deps.notify)(
-        `Couldn't launch "${m.cmd}" — exit status ${String(m.code)}${detail ? ": " + detail : ""}`,
+        `Couldn’t open “${m.cmd}” (exit status ${String(m.code)})${detail ? ": " + detail : ""}`,
       );
     }
     if (m.t === "image-fetch-error") {
@@ -350,7 +350,7 @@ export function createUnkernelService(
         if (notifiedVersionChange !== image.version) {
           notifiedVersionChange = image.version;
           (opts.ctl?.notify ?? deps.notify)(
-            "The Debian image changed. Linux will reset the system and keep your home folder.",
+            "Debian was updated. Installed packages are reset; your home folder stays.",
           );
         }
       }

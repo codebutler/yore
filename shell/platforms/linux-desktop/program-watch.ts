@@ -21,11 +21,9 @@ export function crashOf(
   exit: ProgramExit,
   { own, outOfMemory }: { readonly own: boolean; readonly outOfMemory: boolean },
 ): string | null {
-  if (exit.signal === "SIGKILL" && outOfMemory)
-    return "The computer ran out of memory, and the system closed it.";
-  if (exit.signal !== null && FAULTS.has(exit.signal))
-    return `It stopped because of an error (${exit.signal}).`;
-  if (own && exit.code) return `It stopped because of an error (exit code ${String(exit.code)}).`;
+  if (exit.signal === "SIGKILL" && outOfMemory) return "The computer ran out of memory.";
+  if (exit.signal !== null && FAULTS.has(exit.signal)) return `Error: ${exit.signal}`;
+  if (own && exit.code) return `Error: exit code ${String(exit.code)}`;
   return null;
 }
 

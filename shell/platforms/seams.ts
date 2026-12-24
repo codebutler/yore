@@ -172,6 +172,18 @@ export const SEAMS = [
     unbound: PROBED,
   },
   {
+    seam: "bindTextIndexHost",
+    module: "sdk/platform/text-index.ts",
+    // yore-search's, which Filer's Find and Settings ▸ Security ask.
+    owner: {
+      yoreos: "unavailable",
+      "macos-app": "unavailable",
+      "ios-app": "unavailable",
+      "linux-app": "platform",
+    },
+    unbound: PROBED,
+  },
+  {
     seam: "bindFileServersHost",
     module: "sdk/platform/file-servers.ts",
     // yore-mounts', as Filer's Places and the Chooser show them.
@@ -350,6 +362,50 @@ export const SEAMS = [
     unbound: PROBED,
   },
   {
+    seam: "bindPortalPermissionsHost",
+    module: "sdk/platform/portal-permissions.ts",
+    owner: {
+      yoreos: "unavailable",
+      "macos-app": "unavailable",
+      "ios-app": "unavailable",
+      "linux-app": "platform",
+    },
+    unbound: PROBED,
+  },
+  {
+    seam: "bindSystemClockHost",
+    module: "sdk/platform/system-clock.ts",
+    owner: {
+      yoreos: "unavailable",
+      "macos-app": "unavailable",
+      "ios-app": "unavailable",
+      "linux-app": "platform",
+    },
+    unbound: PROBED,
+  },
+  {
+    seam: "bindComputerUsersHost",
+    module: "sdk/platform/computer-users.ts",
+    owner: {
+      yoreos: "unavailable",
+      "macos-app": "unavailable",
+      "ios-app": "unavailable",
+      "linux-app": "platform",
+    },
+    unbound: PROBED,
+  },
+  {
+    seam: "bindSystemLocaleHost",
+    module: "sdk/platform/system-locale.ts",
+    owner: {
+      yoreos: "unavailable",
+      "macos-app": "unavailable",
+      "ios-app": "unavailable",
+      "linux-app": "platform",
+    },
+    unbound: PROBED,
+  },
+  {
     seam: "bindBatteryHost",
     module: "sdk/platform/battery.ts",
     owner: {
@@ -374,6 +430,31 @@ export const SEAMS = [
   {
     seam: "bindScreenHoldersHost",
     module: "sdk/platform/screen-holders.ts",
+    owner: {
+      yoreos: "unavailable",
+      "macos-app": "unavailable",
+      "ios-app": "unavailable",
+      "linux-app": "platform",
+    },
+    unbound: PROBED,
+  },
+  {
+    seam: "bindLanguageModelHost",
+    module: "sdk/platform/language-models.ts",
+    owner: {
+      yoreos: "platform",
+      "macos-app": "unavailable",
+      "ios-app": "unavailable",
+      "linux-app": "platform",
+    },
+    adapters: ["shell/bootstrap-language-models.ts"],
+    unbound: PROBED,
+  },
+  {
+    seam: "bindPermissionQuestionHost",
+    module: "sdk/platform/permission-questions.ts",
+    // A program of its own, on a desktop that others may use. The desktop
+    // itself knows its own questions.
     owner: {
       yoreos: "unavailable",
       "macos-app": "unavailable",
@@ -1150,7 +1231,7 @@ export const SEAMS = [
       yoreos: "platform",
       "macos-app": "unavailable",
       "ios-app": "unavailable",
-      "linux-app": "unavailable",
+      "linux-app": "platform",
     },
     adapters: ["shell/bootstrap-packages.ts"],
     unbound: PROBED,

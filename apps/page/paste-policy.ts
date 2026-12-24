@@ -13,7 +13,7 @@ export function plainPasteVerdict(
   internalLink: (text: string) => string | null = fromExternalLink,
 ): RichTextPasteVerdict | null {
   if (sample.command && !sample.text) {
-    explain("Nothing to paste, or the clipboard is not available to Page.");
+    explain("Nothing to paste");
     return "cancel";
   }
   // A web link to an internal URL comes back as the internal URL. Markup on the

@@ -6,6 +6,9 @@ import { callingProgram, forDesktop } from "../../program/internal/calling.ts";
 import type { Program } from "../../program/internal/program.ts";
 import { closeRecords } from "./closed-records.ts";
 
+/** The top of a disc, or a folder that holds other things than one program. */
+export type FolderKind = "disc" | "wide";
+
 type FileOperations = Omit<VfsInstance, "dispose">;
 /** App policy and history are shared. Mount admission belongs to the host composition. */
 export type FileSystemHost = AppVfs &
@@ -15,6 +18,11 @@ export type FileSystemHost = AppVfs &
     readonly realPath?: (path: string) => Promise<string | null>;
     /** Where Yore keeps its own things there, beside the app data. */
     readonly yoreFolders?: () => readonly string[];
+    /** See `folderKind`. */
+    readonly folderKind?: (path: string) => FolderKind | null;
+    /** Whether a real path is on another computer, as far as the mounts that are
+     *  listed (`listMounts`) do not say it. */
+    readonly isShared?: (path: string) => boolean;
     /** The space of the disk `path` is on. */
     readonly spaceAt?: (path: string) => Promise<RealSpace | null>;
     /** See `checkMayOpen`, `checkMayGive` and `userPicked`. */
@@ -47,11 +55,43 @@ export function boundFileSystem(): AppVfs {
 export function yoreFolders(): readonly string[] {
   return current?.yoreFolders?.() ?? [];
 }
+/** What the computer knows of a real folder, whatever it is called and however
+ *  its path is spelled; null when that is nothing, or nobody can tell. */
+export function folderKind(path: string): FolderKind | null {
+  return current?.folderKind?.(path) ?? null;
+}
+/** The kinds of mounts (`MountInfo.backend`) with other computers' files: the
+ *  neighbors' folders, all in one, and what a file server shares. */
+const others = (backend: string) =>
+  (current?.listMounts() ?? []).filter((mount) => mount.backend === backend);
+const isBelow = (path: string, top: string) => path === top || path.startsWith(`${top}/`);
+/** Whether `path`, as it is spelled, is on another computer: a neighbor's, or a
+ *  server's. */
+export function isSharedPlace(path: string): boolean {
+  const tops = [...others("neighbors"), ...others("server")];
+  return tops.some((mount) => isBelow(path, mount.path)) || (current?.isShared?.(path) ?? false);
+}
+/** Whether the folder is all of what another computer shares, or holds that: a
+ *  neighbor's share is at `<neighbor>/<share>`. */
+export const isShareTop = (path: string): boolean =>
+  others("server").some((mount) => mount.path === path) ||
+  others("neighbors").some(
+    (mount) =>
+      isBelow(path, mount.path) && path.slice(mount.path.length).split("/").length - 1 <= 2,
+  );
+/** What judges `path`. A host over the computer's own files has to have it:
+ *  nothing passes there because it was forgotten. */
+function judgeOf(name: "mayOpen" | "mayGive", path: string) {
+  const host = boundFileSystem() as FileSystemHost;
+  if (!host[name] && host.realPath)
+    throw new YoreError(`EACCES: ${path}: this computer's files are not judged`, "EACCES");
+  return host[name];
+}
 /** Rejects when the program at work may not open the file at `path`: before the
  *  path goes to somebody who opens it later, for no program (the desktop, for
  *  its picture). With no filesystem to ask it rejects too. */
 export async function checkMayOpen(path: string): Promise<void> {
-  await (boundFileSystem() as FileSystemHost).mayOpen?.(path);
+  await judgeOf("mayOpen", path)?.(path);
 }
 /** Rejects when the folder at `path` may not leave this computer with all that
  *  is in it (it is shared, or synced): one of Yore's own, whoever asks, and one
@@ -59,7 +99,7 @@ export async function checkMayOpen(path: string): Promise<void> {
  *  request, before it goes to another process or thread, and again by who
  *  carries it out. With no filesystem to ask it rejects too. */
 export async function checkMayGive(path: string): Promise<void> {
-  await (boundFileSystem() as FileSystemHost).mayGive?.(path);
+  await judgeOf("mayGive", path)?.(path);
 }
 /** Asks the user for files with `pick`, and lets the program at work open what
  *  they picked. The dialog's own look at the disk is theirs, not its. */
@@ -96,6 +136,9 @@ export async function lastingId(path: string): Promise<string | null> {
   if (files.lastingId) return files.lastingId(path);
   return (await files.stat(path))?.id ?? null;
 }
+/** Whether a path can lead elsewhere through a symbolic link: the files are the
+ *  computer's own. */
+export const hasLinks = (): boolean => current?.realPath !== undefined;
 /** Where `path` is once every symbolic link on the way is followed; null when
  *  nothing is there. */
 export async function realPathOf(path: string): Promise<string | null> {

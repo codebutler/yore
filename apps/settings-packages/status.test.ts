@@ -38,6 +38,8 @@ test("the other states keep their words and buttons", () => {
   });
   // Size unknown (offline, nothing published known): no empty " ·  · ".
   expect(packageRowStatus(pkg({ bytes: 0 })).line).toBe("Atlas · Not installed");
+  // No app owns it: nothing in the place of the name.
+  expect(packageRowStatus(pkg({ ownerTitle: "—" })).line).toBe("2.3 GB · Not installed");
   expect(packageRowStatus(pkg({ state: "current", installedVersion: "3" }))).toEqual({
     line: "Atlas · 2.3 GB · Installed · v3",
     actions: ["Remove"],

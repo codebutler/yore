@@ -75,7 +75,7 @@ export function printFrom(win: Window, parts: PrintParts = PARTS): PrintDocument
       return pages;
     };
     const { printers, stop } = followPrinters(host);
-    let what = "printed";
+    let what = "print";
     try {
       const choice = await parts.ask({
         host,
@@ -85,7 +85,7 @@ export function printFrom(win: Window, parts: PrintParts = PARTS): PrintDocument
         document: async (wanted) => shown(await pagesFor(wanted), displayScale(win)),
       });
       if (!choice) return;
-      if (choice.printer === null) what = "saved";
+      if (choice.printer === null) what = "save";
       const path = choice.printer === null ? await parts.saveAs(pdfName(title), win) : null;
       if (choice.printer === null && path === null) return;
       const { pages: ranges } = choice;
@@ -102,7 +102,7 @@ export function printFrom(win: Window, parts: PrintParts = PARTS): PrintDocument
     } catch (error) {
       console.error("[print]", error);
       parts.fail(
-        `It was not ${what}: ${error instanceof Error ? error.message : String(error)}`,
+        `Couldn't ${what}: ${error instanceof Error ? error.message : String(error)}`,
         win,
       );
     } finally {

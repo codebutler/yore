@@ -18,6 +18,17 @@ test("a program is found by its name first, then by what it says of itself", () 
   expect(found("ireless")).toEqual([]);
 });
 
+test("a program's whole name comes before those that only start with it", () => {
+  const some = [
+    { id: "executor.browser", label: "Browser" },
+    { id: "executor", label: "Executor" },
+  ];
+  expect(matchPrograms("executor", some).map(({ id }) => id)).toEqual([
+    "executor",
+    "executor.browser",
+  ]);
+});
+
 test("what the Chooser is for finds it", () => {
   for (const typed of ["Bluetooth", "blue", "Wi-Fi", "wifi", "headph", "Keyboard", "mouse"])
     expect(found(typed)).toEqual(["chooser"]);

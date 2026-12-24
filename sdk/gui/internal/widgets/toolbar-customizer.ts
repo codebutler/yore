@@ -228,12 +228,9 @@ export class ToolbarCustomizer extends Box {
       .onChange((value) => {
         model.onChange({ labels: value });
       });
-    const reset = new Button("Reset")
-      .tooltip("Put the toolbar back the way the app made it")
-      .onClick(() => void this.reset());
+    const reset = new Button("Reset").onClick(() => void this.reset());
 
     this.children([
-      new Text("Drag items onto the toolbar, off it to remove them, and along it to reorder."),
       this.well,
       new Text("Toolbar").style("section"),
       this.bar,

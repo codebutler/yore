@@ -100,7 +100,7 @@ function defaultSuggestedFilename(timestamp: number): string {
 
 export function validateExportPassphrase(passphrase: string): void {
   if (typeof passphrase !== "string" || passphrase.length < 16 || passphrase.length > 1024)
-    throw new TypeError("Use a unique identity transfer passphrase of 16 to 1024 characters");
+    throw new TypeError("Use a passphrase of 16 to 1024 characters");
 }
 
 function openExistingIdb(name: string, label: string): Promise<IDBDatabase> {
@@ -405,9 +405,7 @@ export async function writeBrowserProfileBundle(
     if (!ownerKeys.has("indexeddb:yore-identity"))
       throw new Error("Browser profile has no identity database to export");
     if (beforeStorage.settings.length !== beforeOwners.localSettingCount)
-      throw new Error(
-        "Browser settings changed during export preflight; retry while apps are idle",
-      );
+      throw new Error("Something changed during the export. Close your apps and try again");
 
     const beforeHostMounts = await inspectMounts();
     const homeBackend = await getHomeBackend();
@@ -454,17 +452,11 @@ export async function writeBrowserProfileBundle(
         getStorage(),
       ]);
       if (JSON.stringify(afterOwners) !== JSON.stringify(beforeOwners))
-        throw new Error(
-          "Browser storage owners changed during export; close active apps and try again",
-        );
+        throw new Error("Something changed during the export. Close your apps and try again");
       if (JSON.stringify(afterMounts) !== JSON.stringify(beforeHostMounts))
-        throw new Error(
-          "Browser host folder grants changed during export; close active apps and try again",
-        );
+        throw new Error("Something changed during the export. Close your apps and try again");
       if (afterStorage.sha256 !== beforeStorage.sha256)
-        throw new Error(
-          "Preferences or service databases changed during export; close active apps and try again",
-        );
+        throw new Error("Something changed during the export. Close your apps and try again");
     };
 
     let totalBytes = 0;
@@ -543,9 +535,7 @@ function createBoundedDownloadWriter(filename: string): BundleByteWriter {
         aborted = true;
         parts.length = 0;
         return Promise.reject(
-          new Error(
-            "This profile exceeds 256 MiB and requires a browser with File System Access (showSaveFilePicker) to stream directly to disk.",
-          ),
+          new Error("This profile is too large for this browser. Export it in Chrome or Edge."),
         );
       }
       parts.push(bytes.slice().buffer);

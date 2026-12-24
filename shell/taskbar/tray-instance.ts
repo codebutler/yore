@@ -43,7 +43,10 @@ import { blitCanvasPixels } from "../../sdk/gui/canvas-surface.ts";
 import { bindWidget } from "../../sdk/gui/reactive.ts";
 import { widgetKernel } from "../../sdk/gui/internal/widget-kernel-access.ts";
 import { Z_LAYERS } from "../../sdk/platform/z-bands.ts";
+import { onScreensChange } from "../../sdk/platform/screens.ts";
 import { closeOtherTaskbarOverlays, registerTaskbarOverlay } from "./overlay-coordinator.ts";
+import { taskbarCovered } from "./covered.ts";
+import { primaryInset } from "./primary-inset.ts";
 
 const MOBILE_MINI_CELL = 14;
 const MOBILE_MINI_GLYPH = 12;
@@ -108,6 +111,9 @@ class TrayPopupSurface extends Surface {
     this.fixed().z(Z_LAYERS.taskbar).uiFont().foreground(foregroundColor(0.9));
   }
 }
+
+const CORNER_TILE = 28;
+const CORNER_MARGIN = 8;
 
 type TrayView = {
   readonly icon: TrayIcon;
@@ -699,6 +705,56 @@ export function createTrayInstance({
     return host;
   }
 
+  /** The icons that stay in sight, in a corner above the window that covers the
+   *  taskbar; nowhere while the taskbar shows. */
+  function showCorner(): Dispose {
+    const icons = computed(() =>
+      taskbarCovered.get() ? trayIcons.get().filter((icon) => icon.spec.get().inSight) : [],
+    );
+    const wanted = computed(() => icons.get().length > 0);
+    let corner: TrayPopupSurface | null = null;
+    const close = () => {
+      corner?.dispose();
+      corner = null;
+    };
+    const stop = effect(() => {
+      const show = wanted.get();
+      untrack(() => {
+        close();
+        if (!show) return;
+        const surface = new TrayPopupSurface()
+          .controlId("yore-tray-corner")
+          // Over a presentation too, which covers the taskbar as well.
+          .z(Z_LAYERS.presentation + 1)
+          .flexRow()
+          .background(windowColor())
+          .border(accentColor(0.6));
+        const place = () => {
+          const { top, right } = primaryInset();
+          surface.top(top + CORNER_MARGIN).right(right + CORNER_MARGIN);
+        };
+        place();
+        surface.own(onScreensChange(place));
+        each(
+          icons,
+          (icon) =>
+            makeInteractiveIcon(icon, {
+              size: CORNER_TILE,
+              visual: DESKTOP_VISUAL,
+              hoverBg: true,
+              publishAnchor: false,
+            }),
+          surface,
+        );
+        corner = surface.open(desktopEnvironment());
+      });
+    });
+    return () => {
+      stop();
+      close();
+    };
+  }
+
   /** An icon's own menu (its spec's `menu`), read as it is now. */
   function openIconMenu(menu: Menu, x: number, y: number): void {
     openMenu({ menu, x, y }, desktopEnvironment());
@@ -767,7 +823,11 @@ export function createTrayInstance({
     if (trayHost) return trayHost;
     bootstrapping.set(true);
     const generation = ++trayGeneration;
-    if (isMobile()) return createMobileTray(generation);
+    if (isMobile()) {
+      const small = createMobileTray(generation);
+      small.own(showCorner());
+      return small;
+    }
     const host = new Box()
       .controlId("yore-tray")
       .inlineFlex()
@@ -809,6 +869,7 @@ export function createTrayInstance({
       }),
     );
     each(rendered, (icon) => mount(icon), host);
+    host.own(showCorner());
     host.own(() => {
       if (trayHost === host && trayGeneration === generation) {
         trayHost = null;

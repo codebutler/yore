@@ -90,9 +90,7 @@ export function buildDeclarationView(
     .padX(10)
     .padY(4)
     .children([
-      new Text(`${decl.className} — read-only declaration, generated from its reference.`)
-        .size(13)
-        .foreground(fg(0.7)),
+      new Text(`${decl.className} (read only)`).size(13).foreground(fg(0.7)),
       new Spacer(),
       ...(help
         ? [

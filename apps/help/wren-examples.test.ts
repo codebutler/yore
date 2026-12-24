@@ -160,9 +160,11 @@ function realImpl<D extends ServiceDesc>(desc: D): ServiceBinding<D>["impl"] {
   return found.impl as ServiceBinding<D>["impl"];
 }
 
+/** What the examples keep; each starts with none of it. */
+const stored = new Map<string, string>();
 let releaseStorage: (() => void) | null = null;
 beforeAll(() => {
-  releaseStorage = bindTestStorage(new Map());
+  releaseStorage = bindTestStorage(stored);
 });
 
 let releaseDesktopUi: (() => void) | null = null;
@@ -176,6 +178,7 @@ afterAll(() => {
 });
 
 function fakeDesktop() {
+  stored.clear();
   // `Fake.*` examples run inside a "test" of their own: fresh fakes each
   // example, and no project to start (the TestRun examples sit under
   // `if (false)`).

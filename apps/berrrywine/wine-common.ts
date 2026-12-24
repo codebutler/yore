@@ -382,7 +382,8 @@ export function contentCrop(
 export function cleanErrorLine(line: string): string {
   const base = /^ERROR:\s*(.*?)\s*@ EIP=/.exec(line)?.[1] ?? line.replace(/^ERROR:\s*/, "");
   const unimpl = /\[unimplemented:\s*([^\]]+)\]/.exec(line)?.[1];
-  if (unimpl) return `${base || "The program crashed"} (unimplemented Windows API: ${unimpl}).`;
+  if (unimpl)
+    return `${base || "The program stopped"}. It needs “${unimpl}”, which is not supported yet.`;
   return base || "The program crashed at startup.";
 }
 
@@ -399,13 +400,8 @@ export function cleanErrorLine(line: string): string {
 export function unimplementedApiMessage(exeName: string, api: string): string {
   const name = (api || "").trim();
   const named = name && name !== "(null/ordinal)" && !name.startsWith("(ordinal");
-  const what = named
-    ? `a Windows function Berrrywine doesn’t implement yet:\n\n${name}`
-    : `a Windows function Berrrywine doesn’t implement yet — imported by ordinal, so the program doesn’t name it${name ? ` (${name})` : ""}.`;
-  return (
-    `${exeName} stopped: it called ${what}\n\n` +
-    `Please report it at github.com/codebutler/pc/issues — the browser console has the full register dump.`
-  );
+  const what = named ? `“${name}”` : "a Windows function";
+  return `${exeName} stopped. It needs ${what}, which is not supported yet.`;
 }
 
 // ── Exe / guest-VFS loading ────────────────────────────────────────────────

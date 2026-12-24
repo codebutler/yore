@@ -9,7 +9,6 @@ export interface NeighborsWorkerTransport {
   getIdentity(): Promise<NetFsIdentity>;
   setHostname(name: string): Promise<NetFsIdentity>;
   getSharedPaths(): Promise<string[]>;
-  setSharedPaths(paths: string[] | null): Promise<string[]>;
   getSharingEnabled(): Promise<boolean>;
   setSharingEnabled(enabled: boolean): Promise<boolean>;
   mountVolume(path: string, opts?: NeighborActionOptions): Promise<NeighborMountOutcome>;

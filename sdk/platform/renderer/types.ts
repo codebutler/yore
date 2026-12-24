@@ -822,6 +822,9 @@ export interface SemanticsState {
   readonly controls?: WidgetId;
   readonly activeDescendant?: WidgetId;
   readonly describedBy?: WidgetId;
+  /** A field that shows a password in its own way: it is told as one, and
+   *  neither what is in it nor how long it is. */
+  readonly protected?: boolean;
 }
 
 export interface InteractionState {

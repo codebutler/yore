@@ -38,16 +38,18 @@ export function removalText({ title, kind, bytes, note, use }: RemovalQuestion):
   message: string;
   okLabel: string;
 } {
-  const size = bytes ? ` ${byteSize(bytes)}` : "";
-  const goes =
-    note ??
-    (kind === "files"
-      ? `Its${size && `${size} of`} downloaded files will be deleted.`
-      : `Its${size} disc image will be moved to the Trash.`);
-  if (!use) return { message: `Remove ${title}? ${goes}`, okLabel: "Remove" };
+  if (!use) {
+    const size = bytes ? ` (${byteSize(bytes)})` : "";
+    const goes = note ?? (kind === "files" ? "" : "It goes to the Trash.");
+    return {
+      message: [`Remove ${title}${size}?`, goes].filter(Boolean).join(" "),
+      okLabel: "Remove",
+    };
+  }
   const running = `${use.title} is running${use.runs.length ? ` ${named(use.runs)}` : ""}.`;
   return {
     message: [`Remove ${title}?`, note, running].filter(Boolean).join(" "),
-    okLabel: "Shut Down & Remove",
+    // An app quits; what runs in one, a machine for example, is shut down.
+    okLabel: use.runs.length ? "Shut Down & Remove" : "Quit & Remove",
   };
 }

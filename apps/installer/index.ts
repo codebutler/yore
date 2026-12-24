@@ -23,8 +23,8 @@ import { toolkitApp } from "../../sdk/system/windows/toolkit-app.ts";
 import { buildInstallerView, type ComponentsRequest, type InstallerView } from "./view.ts";
 
 const STORAGE_WARNING =
-  "The browser may remove your files and packages when storage is low. " +
-  "You can request storage protection in Settings → Packages.";
+  "The browser may delete your files when storage is low. " +
+  "Protect them in Settings ▸ Packages.";
 
 interface BeginOpts {
   title: string;
@@ -111,10 +111,10 @@ export function create(context: AppFactoryContext) {
         const running = busy.get(owner.id);
         if (running) {
           running.activate();
-          void alertDialog(
-            `Setup is already installing ${owner.label}. Finish or cancel it before starting another installation.`,
-            { title: "Setup", parent: running },
-          );
+          void alertDialog(`Setup is installing ${owner.label}. Wait for it, or cancel it.`, {
+            title: "Setup",
+            parent: running,
+          });
           throw new CancelError(owner.id);
         }
       }
@@ -143,13 +143,11 @@ export function create(context: AppFactoryContext) {
 
         // Welcome page (first attempt only — retries skip straight to install).
         if (!welcomed) {
-          const warning = (await persisted()) === true ? "" : `${STORAGE_WARNING}\n\n`;
+          const warning = (await persisted()) === true ? "" : `\n\n${STORAGE_WARNING}`;
           view.showBanner(
             "welcome",
             `Welcome to the ${title} Setup`,
-            `This will ${verb.toLowerCase()} ${title} on your computer.\n\n` +
-              warning +
-              "Click Next to continue, or Cancel to exit Setup.",
+            `${verb} ${title} on this computer?${warning}`,
           );
           view.setFooter({
             back: { enabled: false },
@@ -169,7 +167,7 @@ export function create(context: AppFactoryContext) {
 
         // Download (progress) page — determinate bar + byte stats. After the
         // stream finishes, beginInstalling() flips to the indeterminate phase.
-        view.showProgress("Downloading", `Please wait while ${title} is downloaded…`, false);
+        view.showProgress("Downloading", title, false);
         view.beginProgress(totalBytes);
         view.setFooter({
           back: { enabled: false },
@@ -204,11 +202,7 @@ export function create(context: AppFactoryContext) {
       beginInstalling() {
         const view = current();
         if (!view) return;
-        view.showProgress(
-          updating ? "Updating" : "Installing",
-          `Please wait while ${pkgTitle} is ${updating ? "updated" : "installed"}…`,
-          false,
-        );
+        view.showProgress(updating ? "Updating" : "Installing", pkgTitle, false);
         view.beginInstalling();
       },
 
@@ -238,13 +232,8 @@ export function create(context: AppFactoryContext) {
         pkgTitle = appTitle;
         setupTitle = appTitle;
         view.retitle(`${appTitle} Setup`);
-        const warning = (await persisted()) === true ? "" : ` ${STORAGE_WARNING}`;
-        view.showComponents(
-          "Choose Components",
-          `Choose which features of ${appTitle} you want to install.${warning}`,
-          request,
-          request.appIcon,
-        );
+        const text = (await persisted()) === true ? appTitle : STORAGE_WARNING;
+        view.showComponents("Choose Components", text, request, request.appIcon);
         view.setFooter({
           back: { enabled: false },
           next: { enabled: true, label: "Install" },
@@ -272,8 +261,7 @@ export function create(context: AppFactoryContext) {
         view.showBanner(
           "finish",
           `Completed the ${setupTitle ?? pkgTitle} Setup`,
-          `${setupTitle ?? pkgTitle} has been ${isUpdate ? "updated" : "installed"} and mounted.\n\n` +
-            "Click Finish to close Setup.",
+          `${setupTitle ?? pkgTitle} was ${isUpdate ? "updated" : "installed"}.`,
         );
         view.setFooter({
           back: { enabled: false },

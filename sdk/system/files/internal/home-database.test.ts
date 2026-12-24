@@ -8,7 +8,7 @@ test("a Home that a newer Yore has used is said to be that, and to be untouched"
   );
   const said = homeDatabaseError(refused);
   expect(said.message).toContain("a newer Yore");
-  expect(said.message).toContain("safe and untouched");
+  expect(said.message).toContain("files are safe");
   expect(said.cause).toBe(refused);
 });
 

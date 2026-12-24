@@ -2,6 +2,7 @@
 // and objects of our own under a name others can find.
 import { closeSync } from "node:fs";
 import { connect, type Socket } from "node:net";
+import { promiseFrom } from "../../../../std/promise.ts";
 import {
   encodeMessage,
   MAY_ASK,
@@ -98,7 +99,8 @@ export interface DBusConnection {
   call(call: DBusCall): Promise<readonly DBusValue[]>;
   /** Hears the signals that match; returns its stop. */
   subscribe(match: DBusMatch, listener: (message: DBusMessage) => void): () => void;
-  emit(path: string, iface: string, member: string, answer?: DBusAnswer): void;
+  /** `to`: the one connection that hears it; else everybody who listens. */
+  emit(path: string, iface: string, member: string, answer?: DBusAnswer, to?: string): void;
   /** Answers calls to `path`; returns its stop. */
   serve(path: string, interfaces: readonly DBusInterface[]): () => void;
   /** Takes a well-known name. False when another program has it. */
@@ -140,6 +142,13 @@ export function systemBusAddress(
 ): string {
   return environment["DBUS_SYSTEM_BUS_ADDRESS"] ?? "unix:path=/run/dbus/system_bus_socket";
 }
+
+/** Opens a bus, the session's unless `address` names another. Outside a login
+ *  session that one has no address: the promise says so, never a throw. */
+export const openBus = (
+  address: () => string = sessionBusAddress,
+  connectTo: (address: string) => Promise<DBusConnection> = connectDBus,
+): Promise<DBusConnection> => promiseFrom(() => connectTo(address()));
 
 function rule(match: DBusMatch): string {
   const parts = [`type='signal'`, `interface='${match.interface}'`];
@@ -508,8 +517,9 @@ export async function connectDBus(
         if (!closed) bus("RemoveMatch", "s", [wanted]).catch(() => {});
       };
     },
-    emit(path, iface, member, body = { signature: "", body: [] }) {
-      if (!closed) send({ type: MESSAGE.signal, path, interface: iface, member, ...body });
+    emit(path, iface, member, body = { signature: "", body: [] }, to) {
+      const whom = to === undefined ? {} : { destination: to };
+      if (!closed) send({ type: MESSAGE.signal, path, interface: iface, member, ...whom, ...body });
     },
     serve(path, interfaces) {
       if (objects.has(path)) throw new Error(`${path} is already served`);

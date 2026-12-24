@@ -12,7 +12,7 @@ import {
   getSharingEnabledSync,
   removeSharedPath,
   setSharingEnabled,
-  setSharedPaths,
+  silentPathsProp,
   type NetFsIdentity,
 } from "../../neighbors/identity.ts";
 import { bindVfsFolders } from "../../testing/internal/folders.ts";
@@ -69,10 +69,7 @@ test("the original identity creation, metadata and neighbor policy use one bound
     const neighbor = await neighborIdentity();
     expect(neighbor.pubkey).toBe(first.nostrPubkey);
     expect(neighbor.sharingEnabled).toBe(true);
-    expect(await setSharedPaths(["Shared/", "/Shared", "//Pictures//"])).toEqual([
-      "/Shared",
-      "/Pictures",
-    ]);
+    for (const path of ["Shared/", "/Shared", "//Pictures//"]) await addSharedPath(path);
     expect(store.neighbor()?.sharedPaths).toEqual(["/Shared", "/Pictures"]);
   } finally {
     release();
@@ -93,8 +90,9 @@ test("a stored share list loads in the one form neighbors are served, without wh
   try {
     expect((await neighborIdentity()).sharedPaths).toEqual(["/Shared", "/Pictures"]);
     expect(store.neighbor()?.sharedPaths).toEqual(["/Shared", "/Pictures"]);
-    // Whoever writes the list, an app worker's call included.
-    expect(await setSharedPaths(["Library", "/Home", "/", "/Music"])).toEqual(["/Music"]);
+    // Whoever adds to it.
+    for (const path of ["Library", "/Home", "/", "/Music"]) await addSharedPath(path);
+    expect(store.neighbor()?.sharedPaths).toEqual(["/Shared", "/Pictures", "/Music"]);
   } finally {
     release();
   }
@@ -123,7 +121,9 @@ test("a folder that really is Yore's own leaves the shared list, whoever put it 
   try {
     // One whose disk does not answer stays on it.
     expect((await neighborIdentity()).sharedPaths).toEqual(["/away", "/Shared"]);
-    expect(await setSharedPaths(["/link", "/Music"])).toEqual(["/Music"]);
+    expect(await addSharedPath("/link")).toBe("reserved");
+    expect(await addSharedPath("/Music")).toBe("added");
+    expect(getSharedPathsSync()).toEqual(["/away", "/Shared", "/Music"]);
   } finally {
     release();
     releaseFiles();
@@ -169,11 +169,11 @@ test("a folder that is unshared while its disk is asked stays unshared", async (
     await removeSharedPath("/Music");
     expect(store.neighbor()?.sharedPaths).toEqual(["/Shared"]);
     disk.answer();
-    await adding;
+    expect(await adding).toBe("unshared");
     expect(store.neighbor()?.sharedPaths).toEqual(["/Shared"]);
     expect(getSharedPathsSync()).toEqual(["/Shared"]);
     // Shared again after that, it is.
-    await addSharedPath("/slow");
+    expect(await addSharedPath("/slow")).toBe("added");
     expect(store.neighbor()?.sharedPaths).toEqual(["/Shared", "/slow"]);
   } finally {
     release();
@@ -227,11 +227,13 @@ test("sharing is turned off, and a folder unshared, though a shared disk never a
     });
     // Nobody knows whether it may be shared, so it is not.
     expect(getSharedPathsSync()).toEqual(["/Music"]);
+    expect(silentPathsProp.get()).toEqual(["/slow"]);
     await removeSharedPath("/Music");
     expect(store.neighbor()?.sharedPaths).toEqual(["/slow"]);
     disk.answer();
     await new Promise((done) => setTimeout(done, 0));
     expect(getSharedPathsSync()).toEqual(["/slow"]);
+    expect(silentPathsProp.get()).toEqual([]);
   } finally {
     release();
     disk.release();
@@ -247,6 +249,23 @@ test("a change keeps what another process stored since", async () => {
     store.store(shares(["/Shared"], false));
     await addSharedPath("/Pictures");
     expect(store.neighbor()).toMatchObject(shares(["/Shared", "/Pictures"], false));
+  } finally {
+    release();
+  }
+});
+
+test("a store that can changes the record in one step", async () => {
+  const store = records();
+  store.store(shares(["/Shared", "/Music"]));
+  store.persistence.writeNeighborIdentity = () => Promise.reject(new Error("two steps"));
+  store.persistence.updateNeighborIdentity = (change) =>
+    fixturePromise(() => structuredClone(store.store(change(structuredClone(store.neighbor())))));
+  const release = bindIdentityPersistence(store.persistence);
+  try {
+    await setSharingEnabled(false);
+    await removeSharedPath("/Music");
+    expect(store.neighbor()).toMatchObject({ sharedPaths: ["/Shared"], sharingEnabled: false });
+    expect(getSharingEnabledSync()).toBe(false);
   } finally {
     release();
   }

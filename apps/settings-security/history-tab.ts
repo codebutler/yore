@@ -2,11 +2,12 @@
 // take, which files they are of, the ones whose file is gone, and clearing
 // them. (One file's versions are in its own Version History.)
 
-import { computed, signal } from "../../sdk/std/signal.ts";
+import { computed, effect, signal, untrack, type ReadSignal } from "../../sdk/std/signal.ts";
 import { byteSize } from "../../sdk/std/number-format.ts";
 import {
   Box,
   Button,
+  Checkbox,
   Frame,
   Icon,
   Notice,
@@ -17,6 +18,7 @@ import {
   foregroundColor as fg,
   type Window,
 } from "../../sdk/gui/toolkit.ts";
+import { fileContents, type TextIndexState } from "../../sdk/system/files/contents.ts";
 import { alertDialog, confirmDialog, saveFileDialog } from "../../sdk/system/dialog.ts";
 import {
   clearAllHistory,
@@ -26,6 +28,7 @@ import {
   type HistoryFile,
   type HistoryUsage,
 } from "../../sdk/system/files/history.ts";
+import { buildLeftoversPanel } from "./leftovers-panel.ts";
 
 export interface FileHistoryTab {
   readonly widget: Box;
@@ -40,13 +43,13 @@ const messageOf = (error: unknown) => (error instanceof Error ? error.message : 
 const nameOf = (path: string) => path.slice(path.lastIndexOf("/") + 1);
 const folderOf = (path: string) => path.slice(0, path.lastIndexOf("/")) || "/";
 
-/** "312 MB of 2.1 GB, and 40 MB of versions with a name". */
+/** "312 MB of 2.1 GB used, and 40 MB of named versions". */
 export function usageLine(usage: HistoryUsage | null): string {
-  if (!usage) return "No versions are kept here.";
-  if (usage.files.length === 0) return "No older versions are kept yet.";
+  if (!usage) return "No versions";
+  if (usage.files.length === 0) return "No older versions";
   const space = byteSize(usage.bytes);
-  const of = usage.limit === null ? space : `${space} of ${byteSize(usage.limit)}`;
-  return usage.namedBytes ? `${of}, and ${byteSize(usage.namedBytes)} of versions with a name` : of;
+  const of = `${usage.limit === null ? space : `${space} of ${byteSize(usage.limit)}`} used`;
+  return usage.namedBytes ? `${of}, and ${byteSize(usage.namedBytes)} of named versions` : of;
 }
 
 /** "12 versions, 2 named · 3 MB". */
@@ -56,7 +59,47 @@ export function fileLine({ versions, named, bytes, state }: HistoryFile): string
   return `${away}${count(versions, "version")}${names} · ${byteSize(bytes)}`;
 }
 
-export function buildFileHistoryTab(window: Window): FileHistoryTab {
+/** "12,340 files, 81 MB; 200 still to read". */
+export function wordsLine({ isOn, files, left, bytes, waits }: TextIndexState): string {
+  if (!isOn) return "Off";
+  if (files === null) return "";
+  const all = `${files.toLocaleString("en")} ${files === 1 ? "file" : "files"}, ${byteSize(bytes)}`;
+  if (waits === "stuck") return `${all}; can’t read new files now`;
+  return left ? `${all}; ${left.toLocaleString("en")} still to read` : all;
+}
+
+/** Whether Find may look inside files, and what is kept for it. */
+function wordsPanel(window: Window): Frame | null {
+  const contents = fileContents();
+  if (!contents) return null;
+  const state = signal(contents.read());
+  window.own(
+    contents.subscribe(() => {
+      state.set(contents.read());
+    }),
+  );
+  const check = new Checkbox("Find looks inside files")
+    .bindChecked(computed(() => state.get().isOn))
+    .onChange((on) => {
+      contents
+        .switchOn(on)
+        .catch((error: unknown) =>
+          alertDialog(messageOf(error), { parent: window, title: "Find Looks Inside Files" }),
+        )
+        .finally(() => {
+          state.set(contents.read());
+          check.checked(state.get().isOn);
+        });
+    });
+  const panel = new Frame("Words in Files").look("panel").padX(0).padB(8).gap(8);
+  panel.titleWidget?.padX(10);
+  return panel
+    .child(new Box().padX(10).child(check))
+    .child(new Text().padX(10).bindText(computed(() => wordsLine(state.get()))));
+}
+
+/** `isOpen`: whether the tab is the one that is shown. */
+export function buildFileHistoryTab(window: Window, isOpen: ReadSignal<boolean>): FileHistoryTab {
   const usage = signal<HistoryUsage | null>(null);
   const loaded = signal(false);
   const busy = signal(false);
@@ -88,7 +131,7 @@ export function buildFileHistoryTab(window: Window): FileHistoryTab {
 
   async function clearAll(): Promise<void> {
     const sure = await confirmDialog(
-      "Delete every older version of every file, the named ones too? The files stay as they are now. This cannot be undone.",
+      "Delete all older versions of all files, including named ones? You can’t undo this.",
       { parent: window, title: "Clear All History", okLabel: "Clear All" },
     );
     if (sure) await change("Clear All History", clearAllHistory);
@@ -98,8 +141,8 @@ export function buildFileHistoryTab(window: Window): FileHistoryTab {
     const name = nameOf(file.path);
     const sure = await confirmDialog(
       file.state === "gone"
-        ? `Delete what is left of “${name}”? The file itself is gone, so this cannot be undone.`
-        : `Delete every older version of “${name}”, the named ones too? This cannot be undone.`,
+        ? `Delete the versions of “${name}”? The file itself is gone. You can’t undo this.`
+        : `Delete all older versions of “${name}”, including named ones? You can’t undo this.`,
       { parent: window, title: "Clear History", okLabel: "Clear" },
     );
     if (sure) await change("Clear History", () => clearFileHistory(file.id));
@@ -153,12 +196,11 @@ export function buildFileHistoryTab(window: Window): FileHistoryTab {
       );
   }
 
-  function list(title: string, about: string, files: () => readonly HistoryFile[]): Frame {
+  function list(title: string, files: () => readonly HistoryFile[]): Frame {
     const all = computed(files);
     const panel = new Frame(title).look("panel").padX(0).padB(8).gap(4);
     panel.titleWidget?.padX(10);
     return panel
-      .child(hint(about))
       .child(
         each(
           computed(() => all.get().slice(0, SHOWN)),
@@ -180,12 +222,6 @@ export function buildFileHistoryTab(window: Window): FileHistoryTab {
   panel.titleWidget?.padX(10);
   panel
     .child(
-      hint(
-        "Older versions of a file are kept as it changes. The oldest without a name go " +
-          "first when they take too much. Deleting a file for good deletes its versions too.",
-      ),
-    )
-    .child(
       new Text().padX(10).bindText(computed(() => (loaded.get() ? usageLine(usage.get()) : ""))),
     )
     .child(
@@ -206,7 +242,14 @@ export function buildFileHistoryTab(window: Window): FileHistoryTab {
         ),
     );
 
+  // Every file's record is looked at: only for somebody who has this tab open.
+  const left = buildLeftoversPanel(window);
+  effect(() => {
+    if (isOpen.get()) untrack(() => void left.look());
+  });
+
   const files = () => usage.get()?.files ?? [];
+  const words = wordsPanel(window);
   return {
     widget: new Box()
       .flexCol()
@@ -216,18 +259,12 @@ export function buildFileHistoryTab(window: Window): FileHistoryTab {
       .minH(0)
       .scrollY()
       .child(panel)
-      .child(
-        list(
-          "Files That Are Gone",
-          "Deleted by another program, or moved by one to where they are not found.",
-          () => files().filter(({ state }) => state === "gone"),
-        ),
-      )
-      .child(
-        list("What Fills the Space", "The files whose versions take most.", () =>
-          files().filter(({ state }) => state !== "gone"),
-        ),
-      ),
-    refresh,
+      .children(words ? [words] : [])
+      .child(left.widget)
+      .child(list("Files That Are Gone", () => files().filter(({ state }) => state === "gone")))
+      .child(list("What Fills the Space", () => files().filter(({ state }) => state !== "gone"))),
+    async refresh() {
+      await Promise.all([refresh(), isOpen.get() ? left.look() : null]);
+    },
   };
 }

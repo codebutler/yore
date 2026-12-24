@@ -49,10 +49,10 @@ export async function syncDeviceFolder(
 /** Why a folder could not be shared or joined: the failures the user can do
  *  something about, by code. */
 const REASONS: Readonly<Record<string, string>> = {
-  EEXIST: "The folder on this computer is in another synced folder, or holds one.",
-  EACCES: "The folder on this computer cannot be used for syncing.",
-  EROFS: "The folder on this computer cannot be written to.",
-  ENOSPC: "There is not enough space on this computer.",
+  EEXIST: "This folder is in another synced folder, or has one in it.",
+  EACCES: "This folder can’t be synced.",
+  EROFS: "This folder is read-only.",
+  ENOSPC: "Not enough disk space.",
 };
 
 /** `what` went wrong, followed by why when that is known. */

@@ -16,7 +16,9 @@ import type {
 import { YoreError } from "../../../sdk/std/errors.ts";
 import { plainName } from "../../../sdk/std/plain-name.ts";
 import type { RemoteFolder } from "./servers.ts";
-import { stageFiles, writeAll, type KeepUnsent } from "./staged.ts";
+import { writeAll } from "../../../sdk/platform/native/write-all.ts";
+import { replaceInSteps, type SayAside, type Steps } from "./replace.ts";
+import { stageFiles, type KeepUnsent } from "./staged.ts";
 import {
   changeTime,
   PROPFIND,
@@ -57,8 +59,10 @@ const STATUS: Readonly<Record<number, string>> = {
 };
 const isGood = (status: number) => status >= 200 && status < 300;
 
-const refusal = (status: number, words = `The server refused (${String(status)})`): YoreError =>
-  new YoreError(words, STATUS[status] ?? "EIO");
+const refusal = (
+  status: number,
+  words = `The server reported an error (${String(status)})`,
+): YoreError => new YoreError(words, STATUS[status] ?? "EIO");
 
 /** Why it could not be asked, as the user should hear it. */
 function unreachable(error: Error & { code?: string }): YoreError {
@@ -66,21 +70,14 @@ function unreachable(error: Error & { code?: string }): YoreError {
   const { code = "", message } = error;
   const as = (words: string, now: string) => new YoreError(words, now, { cause: error });
   if (code === "ERR_TLS_CERT_ALTNAME_INVALID")
-    return as(
-      "The server's certificate is for another name than this address. Connect to the name that is in it",
-      "EPROTO",
-    );
+    return as("Can't verify this server: its certificate is for another address", "EPROTO");
   if (/CERT|SELF_SIGNED|UNABLE_TO|ERR_TLS/.test(code) || /certificate/i.test(message))
-    return as(
-      "The server cannot prove that it is the right one: nobody this computer trusts has signed its certificate",
-      "EPROTO",
-    );
+    return as("Can't verify this server: its certificate is not trusted", "EPROTO");
   if (code === "ENOTFOUND" || code === "EAI_AGAIN")
-    return as("There is no computer of this name here", "ENOTFOUND");
-  if (code === "ECONNREFUSED")
-    return as("The computer is there, but shares no files this way", code);
+    return as("No computer with this name was found. Check the name", "ENOTFOUND");
+  if (code === "ECONNREFUSED") return as("This computer doesn't share files this way", code);
   if (code === "EHOSTUNREACH" || code === "ENETUNREACH" || code === "ETIMEDOUT")
-    return as("The computer does not answer", "EHOSTUNREACH");
+    return as("The computer isn't responding", "EHOSTUNREACH");
   if (code === "ECONNRESET" || code === "EPIPE" || message === "aborted")
     return as("The connection was lost", "ENOTCONN");
   return as(message || "The connection was lost", "ENOTCONN");
@@ -98,7 +95,7 @@ interface Question {
  *  fewer. */
 function readWhole(xml: string): Multistatus {
   const said = readMultistatus(xml);
-  if (!said.isWhole) throw new YoreError("The server's answer cannot be read to its end", "EIO");
+  if (!said.isWhole) throw new YoreError("The server’s answer is incomplete. Try again", "EIO");
   return said;
 }
 
@@ -155,7 +152,7 @@ function webClient(server: WebServer) {
         resolve,
       );
       asked.setTimeout(SILENT_MS, () => {
-        asked.destroy(new YoreError("The server did not answer in time", "ETIMEDOUT"));
+        asked.destroy(new YoreError("The server isn’t responding. Try again", "ETIMEDOUT"));
       });
       asked.on("error", failed);
       if (typeof body === "object" && body.length) {
@@ -175,7 +172,7 @@ function webClient(server: WebServer) {
       for await (const part of answer as AsyncIterable<Uint8Array>) {
         parts.push(part);
         length += part.length;
-        if (length > MOST_SAID) throw new YoreError("The server says too much", "EOVERFLOW");
+        if (length > MOST_SAID) throw new YoreError("The server’s answer is too long", "EOVERFLOW");
       }
     } catch (error) {
       throw unreachable(error instanceof Error ? error : new Error(String(error)));
@@ -197,7 +194,7 @@ function webClient(server: WebServer) {
         answer.resume();
         const next = new URL(to, origin + path);
         if (next.origin !== new URL(origin).origin || moved >= MOST_MOVED)
-          throw new YoreError(`The server has it elsewhere, at ${next.origin}`, "EIO");
+          throw new YoreError(`This has moved. Connect to ${next.origin}`, "EIO");
         path = next.pathname + next.search;
       }
     },
@@ -264,12 +261,12 @@ async function find(
   if (status === 401) {
     const wants = answer.headers["www-authenticate"] ?? "";
     if (wants && !/\bbasic\b/i.test(wants))
-      throw new YoreError("The server asks for a password in a way Yore does not know", "ENOTSUP");
-    throw refusal(status, "The server wants another name or password");
+      throw new YoreError("Yore doesn't support this server's login method", "ENOTSUP");
+    throw refusal(status, "The server refused the name or password");
   }
   if (status === 405 || status === 501 || isGood(status))
     throw new YoreError(
-      "It has web pages at this address, and no files. If you know which folder they are in, add it to the address",
+      "This address is a website, not a file server. Add the files' folder to the address",
       "ENOTSUP",
     );
   throw refusal(status);
@@ -278,7 +275,7 @@ async function find(
 const guard = ({ secure, login }: WebServer) => {
   if (!secure && login?.password)
     throw new YoreError(
-      "Its address begins with http, not https: everybody on the way could read your password",
+      "Others could read your password on this connection. Use an https address",
       "EPROTO",
     );
 };
@@ -301,12 +298,14 @@ export async function webFolders(server: WebServer): Promise<readonly string[]> 
 }
 
 /** `scratch`: where the files that are written to are meanwhile; `keepUnsent`:
- *  where one goes that the server did not take. */
+ *  where one goes that the server did not take. `sayAside`: a file has another
+ *  name than it should. */
 export function openWebFolder(
   server: WebServer,
   folder: string,
   scratch: string,
   keepUnsent: KeepUnsent,
+  sayAside: SayAside,
 ): RemoteFolder {
   const client = webClient(server);
   const top = partsOf(folder);
@@ -325,7 +324,7 @@ export function openWebFolder(
     const [status] = said.refused;
     if (status === 404 || status === 410) return null;
     throw status === undefined
-      ? new YoreError("The server's answer says nothing of it", "EIO")
+      ? new YoreError("The server sent an answer that Yore can’t read", "EIO")
       : refusal(status);
   };
   /** Whether there is surely nothing in a folder. The server deletes one with
@@ -340,10 +339,7 @@ export function openWebFolder(
     );
   };
   const notEmpty = () =>
-    new YoreError(
-      "The folder is not empty, or the server does not say clearly that it is. It would delete all that is in it",
-      "ENOTEMPTY",
-    );
+    new YoreError("The folder may not be empty. Delete its files first", "ENOTEMPTY");
   const list = async (parts: readonly string[], signal?: AbortSignal) => {
     const all = await find(client, parts, 1, signal);
     if (!all) throw refusal(404);
@@ -381,7 +377,7 @@ export function openWebFolder(
     if (status === 404) throw refusal(status);
     // Most give a file the time at which it came, and no other.
     if (!isGood(status) || said?.refused.length || said?.unset.length)
-      throw new YoreError("The server keeps its own time of a file", "ENOTSUP");
+      throw new YoreError("This server doesn’t let you change a file’s date", "ENOTSUP");
   };
 
   const staged = stageFiles({
@@ -397,7 +393,7 @@ export function openWebFolder(
       const length = said === undefined ? size : Number(said);
       if (packed !== "identity" || length === null) {
         answer.destroy();
-        throw new YoreError("The server does not say how long the file is", "EIO");
+        throw new YoreError("The server doesn’t say how large the file is", "EIO");
       }
       let at = 0;
       try {
@@ -409,7 +405,7 @@ export function openWebFolder(
         throw unreachable(error instanceof Error ? error : new Error(String(error)));
       }
       // A part of it, sent back, would take the place of the whole.
-      if (at !== length) throw new YoreError("Only a part of the file came here", "EIO");
+      if (at !== length) throw new YoreError("The file is incomplete. Try again", "EIO");
       return at;
     },
     send: (path, { name, length, modifiedAt }) =>
@@ -468,7 +464,8 @@ export function openWebFolder(
         }
         answer.resume();
         if (status === 416) return new Uint8Array(0);
-        if (status === 412) throw new YoreError("The file is another one by now", "ESTALE");
+        if (status === 412)
+          throw new YoreError("The file has been replaced. Open it again", "ESTALE");
         throw refusal(status);
       },
       write: () => Promise.reject(new YoreError("opened to read", "EBADF")),
@@ -494,11 +491,35 @@ export function openWebFolder(
       : openRemote(parts, found.size);
   }
 
-  const volume: FileVolume = {
-    async stat(path, signal) {
-      const found = await stat(partsAt(path), signal);
-      return found && factsOf(found);
+  /** Never onto another. (Told that it may, many servers first delete what has
+   *  the name, which can be the very file.) */
+  const move = (from: string, to: string, signal?: AbortSignal) =>
+    client.tell({
+      method: "MOVE",
+      path: written(partsAt(from)),
+      headers: { Destination: client.origin + written(partsAt(to)), Overwrite: "F" },
+      ...(signal ? { signal } : {}),
+    });
+  const look = async (path: string, signal?: AbortSignal) => {
+    const found = await stat(partsAt(path), signal);
+    return found && factsOf(found);
+  };
+  // (Once begun they are all taken, whoever stops waiting.)
+  const steps: Steps = {
+    move: (from, to) => move(from, to),
+    look: (path) => look(path),
+    async remove(path, kind) {
+      const parts = partsAt(path);
+      if (kind === "folder" && !(await isEmpty(parts))) throw notEmpty();
+      await client.tell({
+        method: "DELETE",
+        path: written(parts) + (kind === "folder" ? "/" : ""),
+      });
     },
+  };
+
+  const volume: FileVolume = {
+    stat: look,
     list: (path, signal) => list(partsAt(path), signal),
     open,
     async makeFolder(path, signal) {
@@ -518,22 +539,22 @@ export function openWebFolder(
       await client.tell({ method: "DELETE", path: `${written(parts)}/`, signal });
     },
     async remove(path, signal) {
+      const parts = partsAt(path);
+      // DELETE takes a folder with all that is in it, and one may have come
+      // into the file's place since it was looked at.
+      if ((await stat(parts, signal))?.isFolder)
+        throw new YoreError("This is a folder now", "EISDIR");
       await staged.keep(path);
-      await client.tell({ method: "DELETE", path: written(partsAt(path)), signal });
+      await client.tell({ method: "DELETE", path: written(parts), signal });
       staged.lost(path);
     },
     async rename(from, to, replace, signal) {
-      const [old, now] = [partsAt(from), partsAt(to)];
+      const now = partsAt(to);
       const there = replace ? await stat(now, signal) : null;
       if (there?.isFolder && !(await isEmpty(now, signal))) throw notEmpty();
       await staged.keep(to);
-      await client.tell({
-        method: "MOVE",
-        path: written(old),
-        // (Only what was seen is replaced.)
-        headers: { Destination: client.origin + written(now), Overwrite: there ? "T" : "F" },
-        signal,
-      });
+      if (there) await replaceInSteps(steps, from, to, sayAside);
+      else await move(from, to, signal);
       staged.lost(to);
       staged.moved(from, to);
     },
@@ -554,7 +575,7 @@ export function openWebFolder(
       // It calls all that is in it by that other name, too.
       if (!isSame(namesIn(found.href, client.origin), top))
         throw new YoreError(
-          `The server calls this folder “${plainName(found.href)}”. Connect to that address instead`,
+          `This folder has another address. Connect to “${plainName(found.href)}”`,
           "ENOTSUP",
         );
     },

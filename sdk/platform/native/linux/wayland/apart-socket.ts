@@ -11,8 +11,11 @@ import {
   sendFiles,
 } from "../programs/libc.ts";
 
-/** What Yore's own sandbox calls itself; apart.rs has the same. */
+/** What Yore's own sandbox calls itself, and what for a program of the
+ *  Macintosh, which is pasted into with Command: Alt here, or the logo key.
+ *  apart.rs has the same. */
 const ENGINE = "computer.yore.apart";
+const MAC_ENGINE = "computer.yore.apart.mac";
 const MANAGER = "wp_security_context_manager_v1";
 const PATIENCE_MS = 3000;
 
@@ -90,7 +93,11 @@ export interface ApartSocket {
 export function openApartSocket(
   desktop: string,
   path: string,
-  { app, instance }: { readonly app: string; readonly instance: string },
+  {
+    app,
+    instance,
+    mac = false,
+  }: { readonly app: string; readonly instance: string; readonly mac?: boolean },
 ): ApartSocket {
   const connection = connectSocket(desktop);
   const toClose = [connection];
@@ -139,7 +146,7 @@ export function openApartSocket(
     try {
       say(REGISTRY, 0, [manager, MANAGER, 1, CONTEXTS]);
       say(CONTEXTS, 1, [CONTEXT], [listener, read]);
-      say(CONTEXT, 1, [ENGINE]);
+      say(CONTEXT, 1, [mac ? MAC_ENGINE : ENGINE]);
       say(CONTEXT, 2, [app]);
       say(CONTEXT, 3, [instance]);
       say(CONTEXT, 4, []);

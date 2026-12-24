@@ -113,7 +113,7 @@ The prelude is Buzz's own Wren module, `"buzz"`, defining the `Chat`, `Sys` and 
 | `Chat.action(chan, text)` | Send a `/me`-style action. |
 | `Chat.echo(chan, text)` | Show a local-only line in `chan` (not sent to peers). |
 | `Chat.me` | Your own screen name. |
-| `Chat.chan` | The channel of the currently firing event/alias. |
+| `Chat.chan` | The channel of the event, alias or transform that runs now; empty in a timer. |
 | `Chat.nick` | The sender's screen name (events only). |
 | `Chat.text` | The full message text (text/action events). |
 | `Chat.isOwner` | True if the sender is the room owner. |

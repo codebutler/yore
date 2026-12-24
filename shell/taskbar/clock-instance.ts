@@ -1,7 +1,16 @@
 // Shared taskbar clock; visibility and time scheduling belong to the host.
 import { now } from "../../sdk/std/time.ts";
 import { computed, signal } from "../../sdk/std/signal.ts";
-import { Box, accentColor as accent, foregroundColor as fg, Text } from "../../sdk/gui/toolkit.ts";
+import { openContextMenu } from "../../sdk/gui/menu.ts";
+import { environmentOf } from "../../sdk/gui/environment.ts";
+import { timeText } from "../../sdk/system/time-format.ts";
+import {
+  Box,
+  Menu,
+  accentColor as accent,
+  foregroundColor as fg,
+  Text,
+} from "../../sdk/gui/toolkit.ts";
 import type { Dispose } from "../../sdk/std/signal.ts";
 import { taskbarButton } from "./keyboard-button.ts";
 import type { UiScheduler } from "../../sdk/platform/ui-environment.ts";
@@ -13,18 +22,10 @@ export interface ClockDependencies {
   isNarrowViewport: () => boolean;
   onNarrowViewportChange: (callback: (matches: boolean) => void) => Dispose;
   scheduler: UiScheduler;
+  /** What opens the clock's settings; null on a desktop that has none. */
+  settings: () => (() => unknown) | null;
 }
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-
-function fmtTime(d: Date) {
-  let h = d.getHours();
-  const m = d.getMinutes();
-  const ampm = h >= 12 ? "PM" : "AM";
-  h = h % 12;
-  if (h === 0) h = 12;
-  const mm = m < 10 ? "0" + String(m) : String(m);
-  return String(h) + ":" + mm + " " + ampm;
-}
 
 function fmtDate(d: Date) {
   return String(MONTHS[d.getMonth()]) + " " + String(d.getDate()) + " " + String(d.getFullYear());
@@ -38,6 +39,7 @@ export function createClock({
   isNarrowViewport,
   onNarrowViewportChange,
   scheduler,
+  settings,
 }: ClockDependencies): Box {
   const mobile = isMobile();
   const narrowViewport = signal(isNarrowViewport());
@@ -74,11 +76,23 @@ export function createClock({
   );
   if (mobile) clock.lineHeight(1.05);
   clock.own(stopNarrowViewport);
+  clock.onRightClick((event) => {
+    const open = settings();
+    // The taskbar's own menu.
+    if (!open) return;
+    openContextMenu(
+      event.x,
+      event.y,
+      new Menu().add(new Menu("Date & Time Settings…").onClick(() => void open())),
+      environmentOf(clock),
+    );
+    return { type: "consume" };
+  });
 
   let timer: Dispose | null = null;
   const tick = () => {
     const d = new Date(now());
-    time.text(fmtTime(d));
+    time.text(timeText(d.getTime()));
     date.text(fmtDate(d));
   };
   const start = () => {

@@ -113,7 +113,7 @@ export async function startWebSession(
           event.identity
             ? failurePage(
                 "This page is not safe to open",
-                `Its server cannot show that it is who it says it is. ${event.why}`,
+                `Its server may not be the real one. ${event.why}`,
                 shownAddress(event.address),
               )
             : failurePage("This page did not load", event.why, shownAddress(event.address)),

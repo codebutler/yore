@@ -6,6 +6,7 @@ import {
 } from "../../sdk/system/files/internal/files-binding.ts";
 import { bindAppRuntime } from "../../sdk/system/apps.ts";
 import { createTreeStore, probesForChildren, type TreeNodeData } from "./places-tree.ts";
+import { bindFileServersHost, type FileServer } from "../../sdk/platform/file-servers.ts";
 import { propertyAt } from "../../sdk/std/record.ts";
 import { bindStorageHost, type KeyValueStorage } from "../../sdk/platform/storage-host.ts";
 
@@ -174,5 +175,54 @@ test("nothing below /Neighbors is listed to draw a triangle", async () => {
     store.destroy();
     unbindApps();
     unbindFs();
+  }
+});
+
+test("a server that is offline says so beside its name, and one that answers is gone to", async () => {
+  const server = (name: string, state: FileServer["state"]): FileServer => ({
+    id: `smb://nas/${name}`,
+    what: "server",
+    label: `${name} on nas`,
+    user: "",
+    state,
+    path: state === "off" ? null : `/${name} on nas`,
+  });
+  const servers = [server("papers", "lost"), server("photos", "on")];
+  const unbindServers = bindFileServersHost({
+    read: () => servers,
+    subscribe: () => () => {},
+    look: () => () => {},
+    folders: () => Promise.resolve([]),
+    connect: () => Promise.reject(new Error("nobody asked for that")),
+    lookForDevices: () => Promise.resolve(),
+    disconnect: () => Promise.resolve(),
+    forget: () => Promise.resolve(),
+  });
+  const entry = (path: string) => ({ id: path, path, name: path.slice(1), type: "folder" });
+  const unbindFs = bindFileSystem({
+    list: () => Promise.resolve([]),
+    stat: (path: string) => Promise.resolve(entry(path)),
+    listMounts: () => servers.map(({ path }) => ({ path })),
+    isEjectable: () => true,
+    watch: () => ({ cancel() {} }),
+    invalidate: () => {},
+  } as unknown as FileSystemHost);
+  const unbindApps = bindAppRuntime({
+    APPS: {},
+    iconForType: () => null,
+  } as unknown as Parameters<typeof bindAppRuntime>[0]);
+  const store = createTreeStore({ onChange: () => {} });
+  try {
+    await settle();
+    const row = (id: string) => store.roots().find((each) => each.id === id);
+    expect(row("/papers on nas")).toMatchObject({ label: "papers on nas", detail: "offline" });
+    expect(row("/photos on nas")?.detail).toBeUndefined();
+    // It is back, and nobody had asked it yet.
+    expect(await store.activate("/papers on nas")).toBe("/papers on nas");
+  } finally {
+    store.destroy();
+    unbindApps();
+    unbindFs();
+    unbindServers();
   }
 });

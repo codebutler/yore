@@ -121,7 +121,7 @@ async function startPlayer(): Promise<void> {
 const running = () => runtime.listRunningProcesses().map((process) => process.id);
 
 const PLAIN = "Remove Disk? Its files will be deleted. [Remove]";
-const RUNNING = "Remove Disk? Its files will be deleted. Player is running. [Shut Down & Remove]";
+const RUNNING = "Remove Disk? Its files will be deleted. Player is running. [Quit & Remove]";
 
 test("asks what runs at the moment of the click, not what the row showed", async () => {
   const [row] = await packages();
@@ -259,11 +259,12 @@ test("a program's removal asks only when something would be shut down", async ()
 test("says what goes when nothing runs, and what is lost when something does", () => {
   const disc = { title: "Omnia", kind: "disc", bytes: 0, use: null };
   expect(removalText(disc)).toEqual({
-    message: "Remove Omnia? Its disc image will be moved to the Trash.",
+    message: "Remove Omnia? It goes to the Trash.",
     okLabel: "Remove",
   });
-  expect(removalText({ ...disc, kind: "files" }).message).toBe(
-    "Remove Omnia? Its downloaded files will be deleted.",
+  expect(removalText({ ...disc, kind: "files" }).message).toBe("Remove Omnia?");
+  expect(removalText({ ...disc, bytes: 9 * 1024 * 1024 }).message).toMatch(
+    /^Remove Omnia \(9.* MB\)\? It goes to the Trash\.$/,
   );
   const use = { owner: "machines", title: "Machines", runs: ["A", "B", "C"] };
   expect(removalText({ ...disc, use })).toEqual({

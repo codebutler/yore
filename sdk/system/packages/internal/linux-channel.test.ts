@@ -217,7 +217,7 @@ test("resolveLinuxChannel keeps legacy pointers usable for MMU but rejects absen
       (reason: unknown) => reason,
     );
     expect(error).toBeInstanceOf(Error);
-    if (error instanceof Error) expect(error.message).toContain("has not been published");
+    if (error instanceof Error) expect(error.message).toContain("not published yet");
   }
   const mmu = await resolveLinuxChannel({
     mode: "mmu",

@@ -1,10 +1,16 @@
 // The way of a connection from a listening socket that was opened by somebody
 // else, through the thread that takes it, to one that reads and writes.
 import { dlopen } from "bun:ffi";
-import { expect, test } from "bun:test";
-import { readdirSync } from "node:fs";
-import { connect } from "node:net";
-import { type Connection, listenOn, type ListeningWorker, ownPlace } from "./listening.ts";
+import { expect, spyOn, test } from "bun:test";
+import { closeSync, fstatSync, openSync, readdirSync } from "node:fs";
+import { connect, Socket } from "node:net";
+import {
+  acceptNext,
+  type Connection,
+  listenOn,
+  type ListeningWorker,
+  ownPlace,
+} from "./listening.ts";
 
 const LOOPBACK = [127, 0, 0, 1];
 const [AF_INET, SOCK_STREAM, SHUT_RDWR] = [2, 1, 2];
@@ -75,6 +81,55 @@ test.skipIf(process.platform !== "linux")(
     }
   },
 );
+
+test.skipIf(process.platform !== "linux").each([
+  ["is closed", false],
+  ["is left alone where its number is another's by now", true],
+])("a connection that the runtime does not take %s", async (_what, isClosed) => {
+  const listening = openedElsewhere();
+  const worker: ListeningWorker = {
+    postMessage() {},
+    onmessage: null,
+    onerror: null,
+    terminate() {},
+  };
+  let taken = 0;
+  const stop = listenOn([listening.socket], worker, {
+    connection: () => void taken++,
+    datagram() {},
+    failed() {},
+  });
+  const client = connect(listening.port, "127.0.0.1");
+  client.on("error", () => {});
+  await new Promise((resolve) => client.once("connect", resolve));
+  const accepted = acceptNext(listening.socket);
+  if (!accepted) throw new Error("Nobody waits at the socket");
+  const { socket, from } = accepted;
+  const others: number[] = [];
+  const taking = spyOn(Socket.prototype, "connect").mockImplementation(() => {
+    if (isClosed) {
+      closeSync(socket);
+      // The lowest number that is free is given out next.
+      while (!others.includes(socket) && others.length < 64)
+        others.push(openSync("/dev/null", "r"));
+    }
+    throw new Error("It is not taken");
+  });
+  try {
+    worker.onmessage?.({ data: { type: "connection", socket, from } });
+    expect(taken).toBe(0);
+    if (isClosed) {
+      expect(others).toContain(socket);
+      expect(fstatSync(socket).isCharacterDevice()).toBe(true);
+    } else expect(() => fstatSync(socket)).toThrow();
+  } finally {
+    taking.mockRestore();
+    for (const other of others) closeSync(other);
+    client.destroy();
+    stop();
+    listening.close();
+  }
+});
 
 test.skipIf(process.platform !== "linux")(
   "who may not in is hung up on at once, and leaves nothing open",

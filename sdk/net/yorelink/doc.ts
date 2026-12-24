@@ -77,8 +77,8 @@ const CONNECT_TIMEOUT_MS = 8000;
 
 /** Why a host that is there is not taken for the one of the invite. */
 const HOST_PROBLEM = {
-  old: "The host needs a newer Yore. Ask them to update it, or to reload its page.",
-  failed: "The host could not be verified, so this session is read only.",
+  old: "The host needs a newer Yore.",
+  failed: "The host is unverified. You can only read.",
 } as const;
 
 /** A copy of `ydoc` that takes each change from somebody else first. */

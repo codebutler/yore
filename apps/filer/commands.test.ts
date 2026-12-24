@@ -56,6 +56,8 @@ function build(calls: string[]) {
     onUp: () => calls.push("up"),
     navState,
     onFindReveal() {},
+    lookInside: null,
+    onLookInside: () => Promise.resolve(false),
     onFindOpen() {},
     canRename,
     onRename: () => calls.push("rename"),

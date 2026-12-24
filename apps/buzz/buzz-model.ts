@@ -36,6 +36,7 @@ export function statusPhrase(next: string): string {
 }
 
 export { meetingText } from "../../sdk/system/meeting-text.ts";
+import { timeText } from "../../sdk/system/time-format.ts";
 
 // Receipt state → pixelarticons glyph class (bare name; the Glyph/Icon widget
 // prepends `px-`, so we return the suffix without the px- prefix).
@@ -185,5 +186,5 @@ export function messageTokens(text: string, selfName: string | null = null): Msg
 
 // Short clock label (HH:MM) for a message timestamp.
 export function clockLabel(ts: number): string {
-  return new Date(ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  return timeText(ts);
 }

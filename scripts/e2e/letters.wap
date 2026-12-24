@@ -1,0 +1,72 @@
+version: 14
+project:
+  name: Letters
+  description: A document in a form, for scripts/e2e/linux-desktop.ts.
+  defaultTarget: letters
+  app:
+    document:
+      form: f_letter
+      label: Letters
+      type: letter
+      content: text
+    entries:
+      - id: letters
+        label: Letters
+        kind: app
+        category: app
+        startup: f_letter
+windows:
+  - id: f_letter
+    window:
+      name: Letter
+      text: Letters
+      width: 480
+      height: 360
+      handlers:
+        Load: formLoad
+    controls:
+      - id: c_words
+        type: TextArea
+        name: words
+        x: 0
+        y: 0
+        width: 480
+        height: 360
+        tabIndex: 0
+        handlers:
+          Input: wordsInput
+        props:
+          heightSizing: fill
+          widthSizing: fill
+    commands: []
+    code: |
+      import "gui/document" for DocumentChange
+      import "gui/toolkit" for TextControlInputEvent, TextArea, Window, WindowLoadEvent
+
+      class Letter is Window {
+        formLoad(e as WindowLoadEvent) {
+          words.value = document.value
+          document.onChange {|change as DocumentChange|
+            if (!change.local) words.value = document.value
+          }
+          words.focus()
+        }
+        wordsInput(e as TextControlInputEvent(of TextArea)) {
+          document.set(words.value, "Typing")
+        }
+      }
+modules: []
+tests:
+  - id: t_letters
+    name: LetterTests
+    code: |
+      import "wren-testie/testie" for Testie, Expect
+      import "system/testing" for TestRun
+
+      Testie.test("Letters") {|it|
+        it.should("keep what is typed") {
+          var form = TestRun.start()
+          form.type("words", "Dear Ada")
+          Expect.value(form["words"].value).toEqual("Dear Ada")
+        }
+      }

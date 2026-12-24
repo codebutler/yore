@@ -65,8 +65,7 @@ export function decodeDocument(content: DocumentContent, body: string): JsonValu
  *  is an error, not an empty document that saves over it. */
 function bodyText(rec: { readonly body?: unknown; readonly size?: unknown }): string {
   if (typeof rec.body === "string") return rec.body;
-  if (typeof rec.size === "number" && rec.size > 0)
-    throw new Error("The file is not text, so it cannot be opened here.");
+  if (typeof rec.size === "number" && rec.size > 0) throw new Error("This file is not text.");
   return "";
 }
 

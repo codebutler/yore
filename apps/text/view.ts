@@ -153,7 +153,9 @@ function textView(window: Window, opts: TextViewOpts): TextViewHandle {
       if (!frame) {
         for (const child of previewPane.childNodes.slice()) child.dispose();
         markdown = null;
-        frame = new WebView().sandbox({}).grow().minW(0).background(bgWindow());
+        // No scripts; the desktop's origin, so that a pressed link is heard and
+        // opens as one in a Markdown preview does.
+        frame = new WebView().sandbox({ sameOrigin: true }).grow().minW(0).background(bgWindow());
         previewPane.replaceChildren([frame.pictureBar(), frame]);
       }
       frame.document(preview.html);

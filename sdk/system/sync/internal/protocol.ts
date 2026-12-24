@@ -34,6 +34,12 @@ export const STOPPED_RETRY_MAX_MS = 5 * 60_000;
  *  many files, when they are also this part of the folder. */
 export const MANY_DELETIONS = 20;
 export const MANY_DELETIONS_PART = 0.5;
+/** Deletions by one computer whose Yore does not ask are counted together this
+ *  long: little by little is many too. */
+export const HASTY_COUNT_MS = 60 * 60_000;
+/** A file such a computer made and deleted again within this time is no loss:
+ *  programs make files for a moment. */
+export const SHORT_LIVED_MS = 5 * 60_000;
 /** How many versions `SyncEntry.past` names. */
 export const PAST_MAX = 16;
 export const UPLOAD_SLOTS = 2;

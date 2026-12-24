@@ -20,6 +20,8 @@ export type PageToWorkerMsg =
   | { readonly type: "configure"; readonly config: SmbWorkerConfig }
   | { readonly type: "conn-open"; readonly connId: string; readonly directTcp: boolean }
   | { readonly type: "conn-data"; readonly connId: string; readonly data: Uint8Array }
+  /** So many bytes of the answers have gone out. */
+  | { readonly type: "conn-taken"; readonly connId: string; readonly bytes: number }
   | { readonly type: "conn-close"; readonly connId: string; readonly abortWrites: boolean }
   | {
       readonly type: "udp-137";
@@ -105,6 +107,8 @@ export type WorkerToPageMsg =
   | { readonly type: "ready" }
   | { readonly type: "conn-send"; readonly connId: string; readonly data: Uint8Array }
   | { readonly type: "conn-fatal"; readonly connId: string }
+  /** Nothing more is to be read of it, or it may be read again. */
+  | { readonly type: "conn-full"; readonly connId: string; readonly isFull: boolean }
   | { readonly type: "udp-137-reply"; readonly reqId: number; readonly data: Uint8Array | null }
   | {
       readonly type: "udp-138-reply";

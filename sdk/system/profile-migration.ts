@@ -82,15 +82,22 @@ export interface ProfileArchiveContents {
   readonly settings: number;
   /** Whom it calls buddies, as they are shown. */
   readonly buddies: readonly string[];
+  /** Who signed that all of it is as it was exported: this computer's user,
+   *  somebody else, or nobody, as in an archive of an older Yore. */
+  readonly signed: "user" | "other" | "nobody";
 }
 
 export interface ProfileImportChoices {
-  /** The passphrase of the archive's keys: it shows that the archive is the
-   *  user's own, if they are its user here or become it. Without it nothing
-   *  comes that speaks for other people (letters, contacts, chats). */
+  /** The passphrase of the archive's keys, to become who they belong to. What
+   *  speaks for other people (letters, contacts, chats) comes from an archive
+   *  that was signed by who the user is here, or becomes, or see `letters`. */
   readonly passphrase: string | null;
   /** Be who its keys belong to, on this computer. */
   readonly become: boolean;
+  /** Take its letters, contacts, calendars, chats and posts though nobody signed
+   *  it: the user is, or becomes, who its keys belong to, was told that nothing
+   *  proves it unchanged, and said so. An archive somebody else signed ignores it. */
+  readonly letters: boolean;
   /** Take its buddies though nothing shows that it is the user's: they were
    *  shown the names, and said so. */
   readonly buddies: boolean;

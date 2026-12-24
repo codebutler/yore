@@ -39,6 +39,9 @@ export const OPTIONAL_PACKAGES = {
   dosbox: { label: "DOSBox", files: ["/usr/bin/dosbox"] },
   // Unpacks what old Macs packed.
   unarchiver: { label: "The Unarchiver", files: ["/usr/bin/unar"] },
+  // The screen reader and a voice for it.
+  orca: { label: "Orca", files: ["/usr/bin/orca"] },
+  "espeak-ng": { label: "eSpeak NG", files: ["/usr/bin/espeak-ng"] },
   scummvm: { label: "ScummVM", files: ["/usr/bin/scummvm"] },
   // Intel and AMD have it in their distribution's repositories, ARM in Yore's.
   wine: { label: "Wine", files: ["/usr/bin/wine"] },

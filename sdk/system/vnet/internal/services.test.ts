@@ -748,4 +748,78 @@ describe("connSurface", () => {
     await new Promise((r) => setTimeout(r, 10));
     expect(closed).toBe(true);
   });
+
+  test("says when what was written has gone out", async () => {
+    let go = () => {};
+    const writable = new WritableStream<Uint8Array>({
+      write: () =>
+        new Promise<void>((resolve) => {
+          go = resolve;
+        }),
+    });
+    const surf = connSurface({ readable: new ReadableStream<Uint8Array>(), writable });
+    const gone: string[] = [];
+    surf.write(enc.encode("abc"), () => void gone.push("abc"));
+    surf.write(enc.encode("de"), () => void gone.push("de"));
+    const settle = () => new Promise((r) => setTimeout(r, 10));
+    await settle();
+    expect(gone).toEqual([]);
+    go();
+    await settle();
+    expect(gone).toEqual(["abc"]);
+    go();
+    await settle();
+    expect(gone).toEqual(["abc", "de"]);
+    surf.close();
+  });
+
+  test("closing while it is paused sends what is left and reads to the end", async () => {
+    let source: ReadableStreamDefaultController<Uint8Array> | undefined;
+    const readable = new ReadableStream<Uint8Array>({
+      start(c) {
+        source = c;
+      },
+    });
+    const wrote: string[] = [];
+    const writable = new WritableStream<Uint8Array>({
+      write: (b) => void wrote.push(new TextDecoder().decode(b)),
+      close: () => void wrote.push("end"),
+    });
+    const settle = () => new Promise((r) => setTimeout(r, 10));
+    const surf = connSurface({ readable, writable });
+    surf.pause();
+    surf.write(enc.encode("last"));
+    surf.close();
+    await settle();
+    expect(wrote).toEqual(["last", "end"]);
+    source?.enqueue(enc.encode("late"));
+    await settle();
+    // It was read: the stream has room again.
+    expect(source?.desiredSize).toBe(1);
+  });
+
+  test("reads nothing while it is paused, and goes on where it was", async () => {
+    let taken = 0;
+    const readable = new ReadableStream<Uint8Array>(
+      {
+        pull(c) {
+          c.enqueue(Uint8Array.of(++taken));
+        },
+      },
+      { highWaterMark: 0 },
+    );
+    const surf = connSurface({ readable, writable: new WritableStream<Uint8Array>() });
+    const got: number[] = [];
+    surf.onData(([n = 0]) => {
+      got.push(n);
+      if (n % 3 === 0) surf.pause();
+    });
+    const settle = () => new Promise((r) => setTimeout(r, 10));
+    await settle();
+    expect([got, taken]).toEqual([[1, 2, 3], 3]);
+    surf.resume();
+    await settle();
+    expect([got, taken]).toEqual([[1, 2, 3, 4, 5, 6], 6]);
+    surf.close();
+  });
 });

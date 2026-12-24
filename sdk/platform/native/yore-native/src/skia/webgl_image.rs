@@ -11,7 +11,8 @@ use std::ptr;
 use objc2::msg_send;
 use objc2::runtime::AnyObject;
 
-use crate::webgl::{YoreWebGLFrame, yw_error, yw_frame_release, yw_surface_take_frame};
+use crate::webgl::backend::{YoreWebGLFrame, yw_frame_release, yw_surface_take_frame};
+use crate::webgl::yw_error;
 
 use super::bridge::{
     last_error_already_set, main_autorelease, require, yore_skia_borrow_metal_texture,

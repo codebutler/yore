@@ -26,7 +26,7 @@ import type {
   CreatableFile,
 } from "./app-registry-types.ts";
 import type { WindowClosedSettlement } from "../../windows/internal/window-close-events.ts";
-import { windowDeparture } from "../../windows/internal/window-departures.ts";
+import { onWindowLeaving, windowDeparture } from "../../windows/internal/window-departures.ts";
 import { appsInCategory } from "./app-categories.ts";
 import { forgetStart } from "./start-window.ts";
 import { makeProgram, type Program } from "../../program/internal/program.ts";
@@ -365,6 +365,8 @@ export function createAppRuntime({
     teardowns: Set<() => unknown>;
     resourcesSettled: Promise<void> = Promise.resolve();
     quitting: Promise<void> | null;
+    /** The windows' closes that run: the app may end with any of them. */
+    readonly leaving = new Set<Promise<void>>();
     operationRevision: number;
     tearingDown: boolean;
     /** The app's program worker, when its manifest asks for one (#1973). */
@@ -740,6 +742,14 @@ export function createAppRuntime({
       },
       /** Whether `keepAlive` keeps it running now. */
       isKept: () => (processes.get(id)?.keepAlives.size ?? 0) > 0,
+      /** While it quits, or a window of it is closing, the end of that: the
+       *  app may be gone by then, or go on. Null when neither is so. */
+      ending(): Promise<void> | null {
+        const rec = processes.get(id);
+        if (!rec) return null;
+        const going = [...rec.leaving, ...(rec.quitting ? [rec.quitting] : [])];
+        return going.length ? Promise.all(going).then(() => {}) : null;
+      },
     };
   }
 
@@ -1768,6 +1778,22 @@ export function createAppRuntime({
     }, 0);
   });
 
+  // A close is the start of an app's end, as a quit is, and is noted as early:
+  // before the close action and the fade, which the event above comes after.
+  const unsubscribeWindowLeaving = onWindowLeaving((appWindow, over) => {
+    const rec = processes.get(appWindow.app() ?? "");
+    if (!rec?.windows.has(appWindow)) return;
+    // A turn longer: the last window's end is looked at then (above).
+    const noticed = over.then(
+      () =>
+        new Promise<void>((resolve) => {
+          scheduling.setTimeout(resolve, 0);
+        }),
+    );
+    rec.leaving.add(noticed);
+    void noticed.then(() => rec.leaving.delete(noticed));
+  });
+
   // ── Process + service listings ───────────────────────────────────────
 
   // Rows for the Monitor app's Processes tab. Sorted by label.
@@ -2243,6 +2269,7 @@ export function createAppRuntime({
       const failures: unknown[] = [];
       try {
         unsubscribeWindowClosed();
+        unsubscribeWindowLeaving();
       } catch (error) {
         failures.push(error);
       }

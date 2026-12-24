@@ -570,7 +570,7 @@ export function createMachines(context: AppFactoryContext) {
       const picked = galleryView.handle.engine.get();
       const backendId = picked && entry.engines.includes(picked) ? picked : entry.engines[0];
       if (!backendId) {
-        await alertDialog("No available emulator backend can run this machine profile.");
+        await alertDialog("This computer can’t run that machine.");
         return;
       }
       const rec = await createVm({
@@ -647,7 +647,8 @@ export function createMachines(context: AppFactoryContext) {
         // stack a second sheet on that same manager window — untested, and the
         // shell has no nested-sheet pattern.
         const ok = await confirmDialog(
-          "Changing hardware settings discards this machine's saved state (the hard disk is kept). Continue?",
+          "Change the hardware? The machine’s saved state will be lost. Its disk stays.",
+          { title: "Change Hardware", okLabel: "Change" },
         );
         if (!ok) return;
         await deleteSnapshot(vmId);
@@ -662,7 +663,8 @@ export function createMachines(context: AppFactoryContext) {
     async function resetDisk(): Promise<void> {
       // Screen modal — raised from inside the per-VM Settings sheet (see above).
       const ok = await confirmDialog(
-        "Reset this machine's hard disk to the pristine image and discard its saved state? Installed software and files inside the guest will be lost.",
+        "Erase this machine’s disk? Programs and files in the machine will be lost.",
+        { title: "Reset Disk", okLabel: "Erase" },
       );
       if (!ok) return;
       await deleteDiskOverlay(vmId);
@@ -773,10 +775,7 @@ export function createMachines(context: AppFactoryContext) {
           if (ctl.signal.aborted) return; // the close handler resolved it
           console.error("[machines] image download failed", err);
           const msg = (err as { message?: string } | undefined)?.message ?? String(err);
-          dlView.handle.setError(
-            `Download failed: ${msg}. Everything fetched so far is kept — ` +
-              `Download resumes from there.`,
-          );
+          dlView.handle.setError(`The download stopped: ${msg}. Click Download to continue.`);
         });
     }
     const result = await win.showDialog(
@@ -816,7 +815,8 @@ export function createMachines(context: AppFactoryContext) {
     async function remove(row: InstalledImageRow): Promise<void> {
       // Screen modal — raised from inside the Disk Images sheet (see above).
       const ok = await confirmDialog(
-        `Remove the downloaded image “${row.name}”? A machine that needs it will offer the download again.`,
+        `Remove “${row.name}”? A machine that needs it downloads it again.`,
+        { title: "Remove Image", okLabel: "Remove" },
       );
       if (!ok) return;
       await removeImage(row.dirPath);
@@ -867,10 +867,9 @@ export function createMachines(context: AppFactoryContext) {
     // wedge the VM forever. Same-tab re-entry is already caught by `running`.
     const lock = await acquireResourceLock(vmLockName(vmId));
     if (!lock) {
-      await alertDialog(
-        `"${vm.name}" is already running in another browser tab.\n\nPower it off there before starting it here.`,
-        { parent: findManagerWindow() },
-      );
+      await alertDialog(`“${vm.name}” is running in another tab. Turn it off there first.`, {
+        parent: findManagerWindow(),
+      });
       return;
     }
     const releaseLock = () => lock.release();
@@ -879,10 +878,9 @@ export function createMachines(context: AppFactoryContext) {
     const catalogProfile = backend.catalog().find((p: { id: string }) => p.id === vm.profileId);
     if (!catalogProfile) {
       await releaseLock();
-      await alertDialog(
-        `"${vm.name}" cannot be started here: ${backend.label} cannot run its system.`,
-        { parent: findManagerWindow() },
-      );
+      await alertDialog(`${backend.label} can’t run “${vm.name}”.`, {
+        parent: findManagerWindow(),
+      });
       return;
     }
     // Apply the VM's Settings overrides (keys declared by the backend's
@@ -1273,8 +1271,8 @@ export function createMachines(context: AppFactoryContext) {
     const id = view?.selectedId.get();
     if (!id || running.has(id)) return;
     const ok = await confirmDialog(
-      "Remove this virtual machine, its hard disk, and its saved state from Library/Machines?",
-      { parent: findManagerWindow() },
+      "Delete this machine? Its disk and everything on it will be lost.",
+      { parent: findManagerWindow(), title: "Delete Machine", okLabel: "Delete" },
     );
     if (!ok) return;
     await deleteVm(id);

@@ -109,7 +109,15 @@ export function createDoomDriver(
   let engineCanvas: DoomInputCanvas | null = null;
   let engineSession: DoomSession | null = null;
   let engineBoot: AbortController | null = null;
-  const engineError = new Text("").absolute().inset(0).z(1).p(24).display("none");
+  // Over the last picture, where one is left.
+  const engineError = new Text("")
+    .absolute()
+    .inset(0)
+    .z(1)
+    .p(24)
+    .background(hex("#000"))
+    .foreground(hex("#f4f4f4"))
+    .display("none");
   stage.child(engineError);
 
   let stageSize = { width: DOOM_FRAME_W, height: DOOM_FRAME_H };
@@ -486,11 +494,7 @@ export function createDoomDriver(
       }
       if (m.unproven) text += "  " + m.unproven;
       const row = new Box().text(text).padY(4).padX(8).align("left");
-      if (m.unproven)
-        row
-          .opacity(0.5)
-          .cursor("default")
-          .tooltip("The computer that hosts this match has not proven whose it is.");
+      if (m.unproven) row.opacity(0.5).cursor("default").tooltip("The host is unverified.");
       else
         row
           .cursor("pointer")

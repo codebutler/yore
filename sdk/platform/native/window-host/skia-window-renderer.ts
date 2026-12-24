@@ -35,6 +35,7 @@ import {
 import { WINDOW_TYPOGRAPHY } from "../../font-assets.ts";
 import { debugFlag } from "../../perf-debug.ts";
 import {
+  AT_SPI_ACCESSIBILITY,
   createNativeAccessibilityTree,
   type NativeAccessibleSource,
 } from "../accessibility-tree.ts";
@@ -200,6 +201,9 @@ export interface SkiaWindowRendererOptions {
   readonly keyboard: UiKeyboard;
   /** Whose editing keys text fields answer to ("mac" when absent). */
   readonly keyboardPlatform?: EditorKeyboardPlatform;
+  /** Screen readers hear of the windows over AT-SPI: a popup is a part of its
+   *  base window there, and is none of its own. */
+  readonly atSpi?: boolean;
   readonly clock: NonNullable<SkiaTarget["clock"]>;
   readonly assets: NonNullable<SkiaTarget["assets"]>;
   readonly palette: () => SkiaTarget["palette"];
@@ -377,7 +381,7 @@ interface PopupView {
   hidden: boolean;
   /** As `WindowView.refused`. */
   refused: boolean;
-  /** What VoiceOver reads of it, once it has a window. */
+  /** What VoiceOver reads of it, once it has a window; none over AT-SPI. */
   accessibility: ReturnType<typeof createNativeAccessibilityTree> | null;
 }
 
@@ -669,6 +673,8 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
       videoMedia: options.videoMedia,
       editingHost: {
         keyboardPlatform: options.keyboardPlatform ?? "mac",
+        // The window's, and its popups' with it.
+        place: win,
         readClipboard: () => os.readClipboardText(),
         writeClipboard: (value) => os.writeClipboardText(value),
         textInput: (rect, active = rect !== null) => {
@@ -776,11 +782,12 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
       sized: false,
       accessibility: createNativeAccessibilityTree(
         accessibleSource(
-          () => treesOf(current()),
+          () => (options.atSpi ? inputTreesOf(current()) : treesOf(current())),
           (tree) => (tree === current().tree ? "window" : "surface"),
           () => ({ left: 0, top: 0 }),
         ),
         os,
+        options.atSpi ? AT_SPI_ACCESSIBILITY : {},
       ),
       text: createNativeTextAccessibility(renderer, os),
       drop: options.fileDrop({
@@ -1001,14 +1008,15 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
     popup.refused = false;
     // The mouse is needed there: a window that holds it would keep it out.
     if (popup.takesKeyboard) popup.base.pointerLock.release();
-    popup.accessibility ??= createNativeAccessibilityTree(
-      accessibleSource(
-        () => (popup.tree && !popup.tree.stopped ? [popup.tree] : []),
-        () => "surface",
-        () => popup.origin,
-      ),
-      os,
-    );
+    if (!options.atSpi)
+      popup.accessibility ??= createNativeAccessibilityTree(
+        accessibleSource(
+          () => (popup.tree && !popup.tree.stopped ? [popup.tree] : []),
+          () => "surface",
+          () => popup.origin,
+        ),
+        os,
+      );
     applyTextInput(popup.base);
   }
 
@@ -1108,8 +1116,8 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
       popup.dirty = true;
     }
     popup.accessibility?.update();
-    popup.hidden = status.hidden;
-    if (!popup.dirty || status.hidden) return false;
+    popup.hidden = status.hidden || status.unseen === true;
+    if (!popup.dirty || popup.hidden) return false;
     if (status.inFlight >= 2) {
       backpressure++;
       return true;
@@ -1411,8 +1419,9 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
     // frames already waiting on the GPU: draw on a later pump (the native
     // host refuses a third, "presentation backpressure").
     const status = view.os.poll();
-    view.hidden = status.hidden;
-    if (status.hidden) return false;
+    // One whose last frame nobody has seen yet draws when that is shown.
+    view.hidden = status.hidden || status.unseen === true;
+    if (view.hidden) return false;
     if (view.stepping) {
       if (status.revision === view.stepping.revision && performance.now() < view.stepping.until)
         return true;

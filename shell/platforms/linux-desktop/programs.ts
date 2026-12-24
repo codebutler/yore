@@ -35,7 +35,10 @@ import {
   setDefaultApp,
   typeLabel,
 } from "../../../sdk/platform/native/linux/mime.ts";
-import type { AppManifest } from "../../../sdk/system/apps/internal/app-registry-types.ts";
+import type {
+  AppContextItem,
+  AppManifest,
+} from "../../../sdk/system/apps/internal/app-registry-types.ts";
 import type { FileKind } from "../../../sdk/platform/file-openers.ts";
 import { programName } from "../../../sdk/platform/native/linux/made-apps.ts";
 import { isNear } from "../../../sdk/platform/native/linux/near-files.ts";
@@ -57,6 +60,9 @@ export const DESKTOP_NAMES: readonly string[] = ["Yore"];
 /** That name in the names of its files (`yore-mimeapps.list`). */
 const SESSION = "yore";
 const RESCAN_MS = 300;
+/** How long after its file a program's icon may come (Flatpak links one after
+ *  the other). */
+const ICONS_MS = 4000;
 
 /** The desktop's id for the program of desktop file `id`. */
 export function programId(id: string): string {
@@ -216,6 +222,8 @@ export interface LinuxProgramsOptions {
   environment(): Record<string, string>;
   /** Lets the program started next bring its window forward. */
   activationToken(): string | Promise<string>;
+  /** What a program's own menu offers besides. */
+  rows?(entry: DesktopEntry): readonly AppContextItem[];
   register(id: string, manifest: AppManifest): void;
   unregister(id: string): void;
   /** The programs changed. */
@@ -255,7 +263,7 @@ export function scriptEntry(path: string): DesktopEntry {
     extra: { "X-Yore-Icon": "px-script" },
   });
   const entry = parseDesktopEntry(id, text);
-  if (!entry) throw new Error(`${path} is no script to run.`);
+  if (!entry) throw new Error(`“${path}” is not a script.`);
   return entry;
 }
 
@@ -323,11 +331,12 @@ export function startLinuxPrograms(options: LinuxProgramsOptions): LinuxPrograms
     const path = environment["PATH"] ?? "/usr/local/bin:/usr/bin";
     let [program = "", ...args] = command;
     const found = findExecutable(program, path);
-    if (!found) throw new Error(`“${entry.name}” is not installed: there is no ${program}.`);
+    if (!found) throw new Error(`Can’t open “${entry.name}”: ${program} is not installed.`);
     program = found;
     if (entry.terminal) {
       const terminal = TERMINALS.find(([name]) => name && findExecutable(name, path));
-      if (!terminal) throw new Error(`“${entry.name}” runs in a terminal, and none is installed.`);
+      if (!terminal)
+        throw new Error(`“${entry.name}” needs a terminal. Install one, then try again.`);
       args = [...terminal.slice(1), program, ...args];
       program = terminal[0] ?? "";
     }
@@ -394,7 +403,7 @@ export function startLinuxPrograms(options: LinuxProgramsOptions): LinuxPrograms
 
   async function start(id: string, target: LaunchTarget = {}, told = false): Promise<void> {
     const entry = entries.get(id);
-    if (!entry) throw new Error(`There is no program ${id}.`);
+    if (!entry) throw new Error(`The program ${id} is not installed.`);
     await run(entry, target, { told });
   }
 
@@ -404,7 +413,8 @@ export function startLinuxPrograms(options: LinuxProgramsOptions): LinuxPrograms
     { told = false, quiet = false }: RunHow = {},
   ): Promise<void> {
     const commands = launchCommands(entry, target);
-    if (!commands.length) throw new Error(`“${entry.name}” does not say how it is started.`);
+    if (!commands.length)
+      throw new Error(`Can’t open “${entry.name}”: its menu entry names no program.`);
     // One a script asks something shows no window, and a terminal's program
     // shows the terminal's.
     const seen = !told && !quiet && !entry.terminal;
@@ -454,13 +464,15 @@ export function startLinuxPrograms(options: LinuxProgramsOptions): LinuxPrograms
               if (!options.visual) throw new Error("Only the desktop shows a wallpaper.");
               return options.visual(visual, () => {
                 const [command] = launchCommands(entry);
-                if (!command) throw new Error(`“${entry.name}” does not say how it is started.`);
+                if (!command)
+                  throw new Error(`Can’t open “${entry.name}”: its menu entry names no program.`);
                 return spawnCommand(entry, command, { piped: true });
               });
             },
           }),
       };
     const made = madeProgram(entry);
+    const rows = [...(made ? [openInWrench(made)] : []), ...(options.rows?.(entry) ?? [])];
     return {
       label: entry.name,
       kind: "app",
@@ -475,7 +487,7 @@ export function startLinuxPrograms(options: LinuxProgramsOptions): LinuxPrograms
         : {}),
       startMenu: shownIn(entry, DESKTOP_NAMES),
       ...declaredBy(entry, id, options.neighbors),
-      ...(made ? { contextItems: () => [openInWrench(made)] } : {}),
+      ...(rows.length ? { contextItems: () => rows } : {}),
       ...(types.includes("inode/directory")
         ? { opens: ["folder"], fileIcon: "px-folder" }
         : { opens: [] }),
@@ -519,7 +531,7 @@ export function startLinuxPrograms(options: LinuxProgramsOptions): LinuxPrograms
   async function openAddress(url: string, otherwise?: string): Promise<void> {
     const scheme = url.slice(0, url.indexOf(":")).toLowerCase();
     const id = openersFor([`x-scheme-handler/${scheme}`])[0] ?? otherwise;
-    if (!id) throw new Error(`No program opens “${scheme}:” addresses.`);
+    if (!id) throw new Error(`No program can open “${scheme}:” links.`);
     await start(id, { urls: [url] });
   }
 
@@ -555,7 +567,11 @@ export function startLinuxPrograms(options: LinuxProgramsOptions): LinuxPrograms
   const rescan = () => {
     clearTimeout(timer);
     timer = setTimeout(() => {
-      if (!disposed) scan();
+      if (disposed) return;
+      scan();
+      timer = setTimeout(() => {
+        if (!disposed) options.changed?.();
+      }, ICONS_MS);
     }, RESCAN_MS);
   };
   /** The nearest folder there is to `root`: itself, or one it would be in. */
@@ -619,7 +635,7 @@ export function startLinuxPrograms(options: LinuxProgramsOptions): LinuxPrograms
         label: typeLabel(type, options.dataFolders),
         openWith(id) {
           const entry = entries.get(id);
-          if (!entry) throw new Error(`There is no program ${id}.`);
+          if (!entry) throw new Error(`The program ${id} is not installed.`);
           setDefaultApp({ desktop: SESSION, config, type, id: entry.id });
         },
       };
@@ -651,7 +667,7 @@ export function startLinuxPrograms(options: LinuxProgramsOptions): LinuxPrograms
         (await new Promise<boolean>((resolve) => {
           execFile(
             systemctl,
-            ["--user", "stop", "app-yore-*.scope"],
+            ["--user", "stop", "app-yore-*.scope", "app-yoreguest-*.scope"],
             { timeout: STOP_MS, env: options.environment() },
             (error) => {
               resolve(!error || error.killed === true);

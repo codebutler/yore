@@ -117,7 +117,7 @@ windows:
         parent: c_sessions
         slot: empty
         props:
-          text: Double-click a favorite, or connect to a host and port.
+          text: Not connected
           heightSizing: fill
           widthSizing: fill
       - id: c_statusBar
@@ -443,12 +443,12 @@ windows:
           var address = host.value.trim()
           var number = Num.fromString(port.value.trim())
           if (address == "" || address.contains(" ") || address.contains("://")) {
-            error.text = "Enter a hostname, without a URL scheme."
+            error.text = "Enter a host name, without telnet://."
             host.focus()
             return
           }
           if (number == null || !number.isInteger || number < 1 || number > 65535) {
-            error.text = "Port must be a whole number from 1 to 65535."
+            error.text = "Enter a port from 1 to 65535."
             port.focus()
             return
           }

@@ -34,6 +34,8 @@ export const shortcutGroups = (): readonly ShortcutGroup[] => [
       // linux-desktop/typing.ts and scale-keys.ts
       { keys: "Ctrl+Alt+Space", does: "Next keyboard layout" },
       { keys: "Ctrl+Alt+Plus / Minus", does: "Larger or smaller picture" },
+      // linux-desktop/screen.ts
+      { keys: "Super+Alt+S", does: "Screen reader on or off" },
     ],
   },
   {

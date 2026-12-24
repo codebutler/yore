@@ -11,6 +11,7 @@ import type { SyncVfs } from "../../../../system/kernel/internal/wasi/sync-vfs.t
 // entire file into a JavaScript buffer for every small read/write.
 
 import { YoreError } from "../../../../std/errors.ts";
+import { isJoinable, joinableBlob } from "../../../../std/joinable-blob.ts";
 import type * as VfsModule from "../../../../system/files.ts";
 import { moveOne, removeOne } from "../../../../system/emulated/internal/folder.ts";
 
@@ -53,6 +54,18 @@ export function createVfsAdapter(vfs: typeof VfsModule) {
       }),
     );
     return blob.size;
+  }
+
+  async function append(path: string, bytes: Uint8Array) {
+    if (!vfs.isWritablePath(path)) throw new YoreError(`Read-only path: ${path}`, "EROFS");
+    await track(async () => {
+      const writer = await vfs.openWrite(path, { append: true });
+      try {
+        await writer.write(bytes.slice());
+      } finally {
+        await writer.close();
+      }
+    });
   }
 
   // Seeded `file:`-backed records and inline `body:` notes carry no `size`,
@@ -106,7 +119,13 @@ export function createVfsAdapter(vfs: typeof VfsModule) {
     },
     async write(path: string, offset: number, bytes: Uint8Array) {
       if (path === DEV_NULL) return bytes.length;
-      const cur = await readBlobOrEmpty(path);
+      const there = await readBlobOrEmpty(path);
+      // A large file on the computer's disk is not read to add to its end.
+      if (offset === there.size && !isJoinable(there)) {
+        await append(path, bytes);
+        return bytes.length;
+      }
+      const cur = await joinableBlob(there);
       const end = offset + bytes.length;
       await writeBlob(
         path,
@@ -121,10 +140,11 @@ export function createVfsAdapter(vfs: typeof VfsModule) {
     },
     async truncate(path: string, size: number) {
       if (path === DEV_NULL) return;
-      const cur = await readBlobOrEmpty(path);
+      const there = await readBlobOrEmpty(path);
+      const cur = size > there.size ? await joinableBlob(there) : there;
       await writeBlob(
         path,
-        new Blob([cur.slice(0, size), new Uint8Array(Math.max(0, size - cur.size))]),
+        size > cur.size ? new Blob([cur, new Uint8Array(size - cur.size)]) : cur.slice(0, size),
       );
     },
     async mkdir(path: string) {

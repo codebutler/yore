@@ -163,9 +163,7 @@ function galleryView(window: Window, opts: GalleryViewOpts): GalleryViewControls
 
   // A disk from somebody else is the user's own choice: what it gets is said
   // before the machine is made.
-  const note = new Text(
-    "A machine on the network can read and change the files in your home folder. So can the programs on a disk you put in it.",
-  )
+  const note = new Text("A machine can read and change the files in your home folder.")
     .size(13)
     .lineHeight(1.3)
     .opacity(0.7)

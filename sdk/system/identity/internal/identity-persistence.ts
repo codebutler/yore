@@ -7,6 +7,12 @@ export interface IdentityPersistence {
   setIdentity(record: IdentityRecord): Promise<unknown>;
   readNeighborIdentity(): Promise<NetFsIdentity | null>;
   writeNeighborIdentity(record: NetFsIdentity): Promise<void>;
+  /** Stores what `change` makes of the record as it is stored now (null: there
+   *  is none), and resolves with it. Nobody else writes in between. Absent:
+   *  read, change and write. */
+  updateNeighborIdentity?(
+    change: (stored: NetFsIdentity | null) => NetFsIdentity,
+  ): Promise<NetFsIdentity>;
   /** Changes only the patch's fields (its prefs merged key by key) on the
    *  stored record, in one write: a store several processes share keeps
    *  another's change to a different field. Resolves with the stored record,

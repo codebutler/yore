@@ -209,7 +209,7 @@ async function answerUnagreed(
   await writeHttpResponse(
     writable,
     answer === "refused"
-      ? { status: 429, body: "You said no to this site a moment ago. Try again in five minutes." }
+      ? { status: 429, body: "You said no to this site. Try again in five minutes." }
       : { status: 204, statusText: "No Content", body: "" },
   );
 }
@@ -242,7 +242,7 @@ async function handleAppLink(
   if (!isPageNavigation(headers) || pageSite(headers["referer"], headers["host"], site) !== site) {
     await writeHttpResponse(writable, {
       status: 403,
-      body: "A link to an app opens only from the page it is on, in the same tab.",
+      body: "Open this link from its own page, in the same tab.",
     });
     return true;
   }
@@ -264,14 +264,14 @@ async function handleAppLink(
   if (address === null) {
     await writeHttpResponse(writable, {
       status: 414,
-      body: "This link to an app is too long to be shown whole, so it was not opened.",
+      body: "This link is too long to open.",
     });
     return true;
   }
   const { APPS } = await import("../../apps.ts");
   const app = APPS[appId]?.label || appId;
   const answer = await askForSite(site, {
-    title: "Open in app?",
+    title: "Open in App",
     message: `${sentence(await siteName(site, headers["referer"]))} wants to open ${app} with this address:\n\n${address}`,
     yes: `Open ${app}`,
   });
@@ -301,7 +301,7 @@ async function mayPost(
   if (from === null) {
     await writeHttpResponse(writable, {
       status: 403,
-      body: "This form does not come from a page of a Yore site, so it was not sent.",
+      body: "This form was not sent. It is not from a Yore site.",
     });
     return false;
   }
@@ -309,12 +309,12 @@ async function mayPost(
   if (shown === null) {
     await writeHttpResponse(writable, {
       status: 414,
-      body: "The address of this form is too long to be shown whole, so it was not sent.",
+      body: "This form was not sent. Its address is too long.",
     });
     return false;
   }
   const answer = await askForSite(from, {
-    title: "Send this form?",
+    title: "Send Form",
     message: `${sentence(await siteName(from, headers["referer"]))} wants to send a form to ${await siteName(key)}, to this address:\n\n${shown}\n\nIt will be signed as you.`,
     yes: "Send",
   });
@@ -501,7 +501,7 @@ export async function handleConnection(conn: ProxyConn): Promise<void> {
   if (neighbor && req.method === "POST") {
     await writeHttpResponse(conn.socket.writable, {
       status: 403,
-      body: "This site takes a form only through the sender's own Yore computer.",
+      body: "Open this site in Yore to send the form.",
     });
     return;
   }

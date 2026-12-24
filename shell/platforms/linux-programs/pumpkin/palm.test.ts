@@ -58,7 +58,7 @@ linux("only what is a Palm file is installed, and all of it or nothing", () =>
     const [vexed, notes] = [join(folder, "Vexed.prc"), join(folder, "notes.prc")];
     await writeFile(vexed, program());
     await writeFile(notes, "a text".repeat(40));
-    expect(install(folder, [vexed, notes])).rejects.toThrow("no Palm program");
+    expect(install(folder, [vexed, notes])).rejects.toThrow("not a Palm program");
     await install(folder, [vexed]);
     const [batch = "", ...rest] = await readdir(join(folder, "coming"));
     expect(rest).toEqual([]);

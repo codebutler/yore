@@ -34,7 +34,8 @@ A program that did not come with Yore is asked about before it first runs:
   network.
 - **Run with My Files** gives it your home folder, without what Yore keeps
   there for itself and without hidden files, whose names start with a dot, and
-  the network.
+  the network. A folder that is left out is empty for it, and nothing can be
+  saved there.
 
 Programs you start in the Browser have the Mac disk, and nothing else.
 **Settings ▸ Security** lists your answers.
@@ -45,6 +46,8 @@ Programs you start in the Browser have the Mac disk, and nothing else.
 |---|---|
 | `Alt` or `Super` | Command |
 | Right `Alt` | Option |
+
+Paste what you copied elsewhere with `Alt`+`V`, not from the Edit menu.
 
 If a program draws to the whole screen, or its windows look wrong, choose
 **Settings ▸ Window mode ▸ Single window**: the whole Mac is one window then.

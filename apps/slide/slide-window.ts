@@ -826,6 +826,8 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
     if (entry.stack.cards.length <= 1) return;
     return confirmDialog(`Delete card ${String(entry.stack.current + 1)}?`, {
       parent: entry.win,
+      title: "Delete Card",
+      okLabel: "Delete",
     }).then((ok) => {
       if (!ok || !canAuthor()) return;
       commitBeforeCardChange();

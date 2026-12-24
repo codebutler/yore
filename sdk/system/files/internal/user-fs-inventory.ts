@@ -193,7 +193,7 @@ export async function inventoryUserFs(storage: UserFsStorage): Promise<UserFsInv
           versionIds: current.versionIds,
         }) !== baseline
       )
-        throw new Error("VFS changed during transfer; close file-writing programs and retry");
+        throw new Error("Your files changed during the export. Close your apps and try again");
     },
   };
 }

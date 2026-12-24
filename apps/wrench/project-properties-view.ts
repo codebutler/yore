@@ -19,7 +19,6 @@ import {
   computed,
   dangerColor,
   each,
-  foregroundColor as fg,
   signal,
   transparentColor,
   type ReadSignal,
@@ -146,9 +145,6 @@ export function projectPropertiesBody(
   };
   const row = (label: string, control: Widget) =>
     new FormRow(label, control, { labelWidth: 110, labelAlign: "left", gap: 8, align: "center" });
-  const note = (text: string) =>
-    new Text(text).size(12).foreground(fg(0.6)).maxW(NOTE_WIDTH).preWrap();
-
   // ── General ──────────────────────────────────────────────────────────
   const name = new Input()
     .w(240)
@@ -187,14 +183,7 @@ export function projectPropertiesBody(
   const general = new Box()
     .flexCol()
     .gap(10)
-    .children([
-      row("Project Name", name),
-      row("Description", description),
-      checkTypes,
-      note(
-        "Each annotated parameter and result is tested as the program runs (as Contact, as List(of Item)): a value that does not fit stops it with a TypeError at that call. A made app never checks.",
-      ),
-    ]);
+    .children([row("Project Name", name), row("Description", description), checkTypes]);
 
   // ── Run targets and manifest ─────────────────────────────────────────
   const app = signal<AppSpec>(current.app);
@@ -606,13 +595,10 @@ export function projectPropertiesBody(
               r.matches.set([...r.matches.get(), { type: "", ext: "", under: "" }]);
               syncActions();
             }),
-            new Checkbox("Run in the background", r.background)
-              .m(0)
-              .tooltip("When the app is not running, run the action without showing its window")
-              .onChange((on) => {
-                r.background = on;
-                syncActions();
-              }),
+            new Checkbox("Run in the background", r.background).m(0).onChange((on) => {
+              r.background = on;
+              syncActions();
+            }),
           ]),
       ]),
   )
@@ -868,9 +854,6 @@ export function projectPropertiesBody(
     .flexCol()
     .gap(10)
     .children([
-      note(
-        "Verbs are what other programs may ask the app: Apps.tell(app, verb, args) runs its class Verbs's static method of that name, with args a Map. Events are topics it sends with Bus.emit.",
-      ),
       block(
         "Verbs",
         new Box()
@@ -897,14 +880,8 @@ export function projectPropertiesBody(
       entryTable,
       new Box()
         .p(10)
-        .children([
-          note(
-            mainReady
-              ? "Choose a form or Main.run() for each target, then set the target Start uses by default."
-              : "Choose a form for each target. To start from code, add a module with class Main and static run().",
-          ),
-          error(),
-        ]),
+        .bindVisible(computed(() => problem.get() !== null))
+        .children([error()]),
     ]);
   const manifestTab = new Box()
     .flexCol()
@@ -915,11 +892,7 @@ export function projectPropertiesBody(
       row("Opens types", opens),
       row("Opens files", exts),
       row("Open With only", withExts),
-      note(
-        "Double-clicking a file in Opens files opens it in the app. One in Open With only lists the app in Open With and leaves its default alone.",
-      ),
       row("URL scheme", scheme),
-      note("A URL like scheme:new reaches the app's Program.onUrl; with no scheme, none does."),
       new FormRow("New menu", new Box().flexCol().gap(6).children([createList, addCreate]), {
         labelWidth: 110,
         labelAlign: "left",
@@ -932,9 +905,6 @@ export function projectPropertiesBody(
         gap: 8,
         align: "start",
       }),
-      note(
-        "A file action is a row in matching files' right-click menu; Program.onFileAction hears it. Run in the background starts the app without its window: subscribe in a module, outside its classes, and the app ends when the handler is done.",
-      ),
       row("Disc packages", packages),
       new FormRow("Credits", new Box().flexCol().gap(8).children([creditList, addCredit]), {
         labelWidth: 110,
@@ -1081,10 +1051,7 @@ export function projectPropertiesBody(
       ),
     );
   // The YoreLink… command: a document shared live (G7.3).
-  const docShare = new Checkbox(
-    "Share documents live: YoreLink… in the title palette, and this.document.share()",
-    current.app.document?.share ?? false,
-  )
+  const docShare = new Checkbox("Share documents live", current.app.document?.share ?? false)
     .m(0)
     .bindEnabled(hasValue)
     .onChange((on) => {
@@ -1094,31 +1061,13 @@ export function projectPropertiesBody(
     .flexCol()
     .gap(10)
     .children([
-      note(
-        "A document app opens one window per file, each a copy of its document form. The desktop gives it drafts, Save…, rename, recent files and the close prompt. The form reads its file as this.document.",
-      ),
       row("Document window", docForm),
       row("Folder name", docLabel),
-      note(
-        "New files are drafts in Library/<name>/Drafts until Save… keeps them in Documents/<name>.",
-      ),
       row("File type", docType),
       row("File icon", docIcon),
       row("Content", docContentChoice),
-      note(
-        "this.document.value is the file's text, or a Map or List; this.document.set(value, label) replaces it as one Undo step and saves it.",
-      ),
-      note(
-        "An app that only shows files (a viewer) never makes or writes one: no drafts, Save… or Undo. Its files are the ones in Manifest ▸ Opens files and Open With only, the form reads this.document.path itself, and a launch with no file shows the Open dialog.",
-      ),
       row("Export", docExports),
       row("YoreLink", docShare),
-      note(
-        "Each format is a row of Export ▸ in the title palette. A class Exports answers it: static html(value) returns the file's text. A text document is its own plain text, Markdown and PDF.",
-      ),
-      note(
-        "A shared document's invite opens with the app's URL scheme (Manifest ▸ URL scheme). Everyone who opens it gets a window of the document form; theirs is read only until you are connected.",
-      ),
       new Text("")
         .size(12)
         .foreground(dangerColor())

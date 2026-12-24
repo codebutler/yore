@@ -22,11 +22,17 @@ import {
 import { readLoginLook } from "../../../sdk/platform/native/linux/login-look.ts";
 import { openLoginKeyboardList } from "../../../sdk/platform/native/linux/bluetooth-keyboards.ts";
 import type { LinuxDisplay } from "../../../sdk/platform/native/linux/display.ts";
+import { useComputerFormats } from "../../../sdk/platform/native/linux/formats.ts";
 import { cancelGreetd, connectGreetd } from "../../../sdk/platform/native/linux/greetd.ts";
 import type { LinuxKeyboard } from "../../../sdk/platform/native/linux/keyboard.ts";
 import { createNativePixelWorkerSurfaces } from "../../../sdk/platform/native/pixels/worker-surfaces.ts";
 import { bindPreferences } from "../../../sdk/platform/preferences.ts";
 import { bindStorageHost } from "../../../sdk/platform/storage-host.ts";
+import {
+  bindEditorWorkerFactories,
+  type EditorWorkerFactories,
+} from "../../../sdk/gui/internal/editor-worker-factories.ts";
+import { useComputerCalendar } from "../../../sdk/std/internal/calendar.ts";
 import { computed, signal } from "../../../sdk/std/signal.ts";
 import { COLOR_SCHEME_KEY } from "../../../sdk/system/appearance/internal/color-scheme-prefs.ts";
 import { installDesktopEnvironment } from "../../../sdk/system/environment/internal/ui-environment.ts";
@@ -41,11 +47,12 @@ import {
 import { listLayouts } from "../../../sdk/platform/native/linux/keyboard-layouts.ts";
 import { installLoginScreens } from "../../../shell/platforms/linux-greeter/screens.ts";
 import { openLoginView } from "../../../shell/platforms/linux-greeter/view.ts";
-import { listUsers } from "../../../shell/platforms/linux-greeter/users.ts";
+import { listUsers } from "../../../sdk/platform/native/linux/passwd.ts";
 import {
   presentLinuxSurface,
   type LinuxSurfaceSession,
 } from "../../../shell/platforms/linux-desktop/surface.ts";
+import { createLoginRest } from "../../../shell/platforms/linux-greeter/rest.ts";
 import { createStrangers } from "../../../shell/platforms/linux-desktop/strangers.ts";
 import type { AssetReader } from "../../../shell/platforms/macos-app/window.ts";
 import type { PackagedAppPlatform } from "../../../shell/platforms/macos-app/run.ts";
@@ -63,6 +70,8 @@ export interface LinuxLoginOptions {
   /** Null in a window of another session, as is its keyboard. */
   readonly display: LinuxDisplay | null;
   readonly keyboard: LinuxKeyboard | null;
+  /** A press in a text field asks one of them where its text runs. */
+  readonly workers: EditorWorkerFactories;
 }
 
 const BEAT_MS = 2000;
@@ -123,11 +132,19 @@ export async function runLinuxLogin(options: LinuxLoginOptions): Promise<Greeter
   try {
     const kept = join(folders.data, "yore-login");
     mkdirSync(kept, { recursive: true });
+    const stopEditors = bindEditorWorkerFactories(options.workers);
+    releases.push(() => {
+      stopEditors().catch((error: unknown) => {
+        console.error("[login] teardown:", error);
+      });
+    });
     const storage = createNativeStorage(kept);
     releases.push(() => {
       storage.dispose();
     });
     releases.push(bindStorageHost(storage));
+    releases.push(useComputerCalendar());
+    releases.push(useComputerFormats());
     const memory = join(folders.home, "choices.json");
     const look = readLoginLook(lastUid(memory));
     storage.local.set(COLOR_SCHEME_KEY, look);
@@ -160,6 +177,8 @@ export async function runLinuxLogin(options: LinuxLoginOptions): Promise<Greeter
         const end = (next: GreeterEnd) => {
           if (ended.signal.aborted) return;
           result.how = next;
+          // The desktop's first picture comes after this one.
+          if (next === "started") options.display?.stay();
           // The session waits for this process to be gone.
           setTimeout(() => {
             console.error("[login] it did not end");
@@ -242,6 +261,23 @@ export async function runLinuxLogin(options: LinuxLoginOptions): Promise<Greeter
             process.off(name, terminate);
           });
         }
+        const { display } = options;
+        const rest =
+          display &&
+          createLoginRest({
+            sleep: (dark) => {
+              display.sleep(dark);
+            },
+            isLit: () => surface.isLit(),
+          });
+        if (rest) {
+          const looking = setInterval(() => {
+            rest.look();
+          }, 1000);
+          stops.push(() => {
+            clearInterval(looking);
+          });
+        }
         const held = new Set<number>();
         const holds = (keys: ReadonlySet<number>) => [...keys].some((each) => held.has(each));
         const dispose = () => {
@@ -310,6 +346,7 @@ export async function runLinuxLogin(options: LinuxLoginOptions): Promise<Greeter
           flush() {},
           take(event) {
             if (strangers?.take(event)) return true;
+            if (rest?.take(event.values)) return true;
             const { values } = event;
             const kind = values[0];
             if (kind === KEY_DOWN || kind === KEY_UP)
@@ -322,6 +359,10 @@ export async function runLinuxLogin(options: LinuxLoginOptions): Promise<Greeter
           write() {},
           letGo() {},
           typing: () => false,
+          // Nobody uses it from elsewhere.
+          asksPermission: () => false,
+          takeQuestionAway: () => false,
+          readable: () => "all",
           key({ evdev, down }, route) {
             if (down) held.add(evdev);
             else held.delete(evdev);

@@ -37,6 +37,10 @@ record FileRecord {
   creator as String or Null
 }
 
+record ItemOptions {
+  id as String or Null
+}
+
 record ListOptions {
   hidden as Bool or Null
 }
@@ -67,6 +71,7 @@ record RenameOptions {
   name as String or Null
   parentId as String or Null
   overwrite as Bool or Null
+  acrossVolumes as Bool or Null
 }
 
 record RestoreOptions {
@@ -223,6 +228,10 @@ class Files {
   // the Trash is kinder: `moveToTrash`.
   static remove(path as String)
 
+  // Deletes the item at path for good, with its version history. Moving it to
+  // the Trash is kinder: `moveToTrash`.
+  static remove(path as String, item as ItemOptions)
+
   // The entry with id (it survives renames and moves), or null if it is gone.
   static statById(id as String) as FileEntry or Null
 
@@ -319,7 +328,7 @@ class Files {
   static beginSession(path as String, opts as SessionOptions) as FileSession
 
   // The path of a named folder on this computer's filesystem.
-  static folder(name as "home" or "documents" or "desktop" or "music" or "movies" or "pictures" or "games" or "trash" or "shared" or "site" or "sync") as String
+  static folder(name as "home" or "documents" or "desktop" or "downloads" or "music" or "movies" or "pictures" or "games" or "trash" or "shared" or "site" or "sync") as String
 
   // The folder where the app or service `id` keeps its own data.
   static appDataFolder(id as String) as String
@@ -347,6 +356,9 @@ class Files {
 
   // Moves the item at path to the Trash and returns its path there.
   static moveToTrash(path as String) as String
+
+  // Moves the item at path to the Trash and returns its path there.
+  static moveToTrash(path as String, item as ItemOptions) as String
 
   // Moves an item out of the Trash to where it was (beside it, if that name
   // is taken); returns its path.

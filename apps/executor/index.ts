@@ -117,11 +117,11 @@ async function bringFileToMac(
     // Screen modal on purpose: this runs on an open-file intent that can come
     // from Filer or the desktop, before Executor has a window of its own.
     const ok = await confirmDialog(
-      `${movable ? "Move" : "Copy"} “${displayName}” into the Mac and open it there? ` +
+      `${movable ? "Move" : "Copy"} “${displayName}” to the Mac disk to open it? ` +
         (diskImage
-          ? "The programs on it can use everything on the Mac disk, and nothing else of yours."
-          : "The programs you start in the Mac’s Browser can read and change it there."),
-      { title: "Executor", okLabel: movable ? "Move" : "Copy", cancelLabel: "Cancel" },
+          ? "Its programs can change everything on the Mac disk."
+          : "Mac programs can change it there."),
+      { title: "Open on the Mac", okLabel: movable ? "Move" : "Copy", cancelLabel: "Cancel" },
     );
     if (!ok) return { placed: false, startupApp: null };
 
@@ -185,10 +185,12 @@ async function switchDecorations(
   if (mode === current) return mode;
   if (opts?.hasRunningEngine) {
     // Raised from the hub window's Settings — a sheet on that window.
-    const ok = await confirmDialog(
-      "Switching the window mode restarts the Mac. Unsaved work in Mac programs will be lost. Restart now?",
-      { parent: opts.from ?? null, title: "Executor", okLabel: "Restart", cancelLabel: "Cancel" },
-    );
+    const ok = await confirmDialog("Restart the Mac? Unsaved work in Mac programs will be lost.", {
+      parent: opts.from ?? null,
+      title: "Restart Mac",
+      okLabel: "Restart",
+      cancelLabel: "Cancel",
+    });
     if (!ok) return current;
   }
   setExecutorDecorations(mode);

@@ -22,8 +22,11 @@ import {
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 import { APPS } from "../../sdk/system/apps.ts";
 import {
+  inOrder,
   loadDecisions,
-  setPermission as storeSetPermission,
+  loadPortalDecisions,
+  setPermission,
+  setProgramDecision,
   type AppDecision,
   type PermValue,
   type ProgramDecision,
@@ -44,10 +47,15 @@ export interface SecurityView {
 
 function securityView(cx: ViewCx): { root: Window } & Omit<SecurityView, "dispose"> {
   const perms = signal<AppDecision[]>([]);
-  const programs = signal<ProgramDecision[]>([]);
+  const kept = signal<ProgramDecision[]>([]);
+  const portalKept = signal<ProgramDecision[]>([]);
+  const programs = computed(() => inOrder([...kept.get(), ...portalKept.get()]));
   const activeTab = signal<SecurityTab>("permissions");
   const profileTab = buildProfileTransferTab(cx.window);
-  const historyTab = buildFileHistoryTab(cx.window);
+  const historyTab = buildFileHistoryTab(
+    cx.window,
+    computed(() => activeTab.get() === "history"),
+  );
 
   // ── shared recipes (the Sharing redesign's header/panel language) ──
   function iconTile(name: string, size: number, iconSize: number): Box {
@@ -61,9 +69,6 @@ function securityView(cx: ViewCx): { root: Window } & Omit<SecurityView, "dispos
       .border(accent(0.35))
       .child(new Icon(name).w(iconSize).h(iconSize).foreground(accent(0.9)));
   }
-
-  const hint = (text: string): Text =>
-    new Text().size(13).lineHeight(1.45).foreground(fg(0.55)).text(text);
 
   // Full-bleed panel: Panel window with the horizontal padding moved onto the
   // title/rows/footer, so row hover washes run edge to edge.
@@ -79,40 +84,45 @@ function securityView(cx: ViewCx): { root: Window } & Omit<SecurityView, "dispos
     await Promise.allSettled([
       loadDecisions().then((decisions) => {
         perms.set(decisions.apps);
-        programs.set(decisions.programs);
+        kept.set(decisions.programs);
+      }),
+      loadPortalDecisions().then((decisions) => {
+        portalKept.set(decisions);
       }),
       profileTab.refresh(),
       historyTab.refresh(),
     ]);
   }
 
-  async function setPermission(key: string, value: string): Promise<void> {
-    await storeSetPermission(key, value as PermValue | "ask");
-    await refresh();
+  /** (As it is, when it could not be saved.) */
+  async function shownAfter(saving: Promise<void>): Promise<void> {
+    try {
+      await saving;
+    } finally {
+      await refresh();
+    }
   }
 
-  const choice = (key: string, value: PermValue): Select =>
+  const choice = (
+    value: PermValue,
+    save: (value: PermValue | "ask") => Promise<void>,
+    onlyNever = false,
+  ): Select =>
     new Select([
-      { value: "always", label: "Always" },
+      ...(onlyNever ? [] : [{ value: "always", label: "Always" }]),
       { value: "never", label: "Never" },
       { value: "ask", label: "Ask" },
     ])
       .flexNone()
       .w(80)
       .value(value)
-      .onChange((v) => void setPermission(key, v));
+      .onChange((v) => void shownAfter(save(v as PermValue | "ask")));
 
   // ── header band ──
   const summaryLine = computed(() => {
-    const n = perms.get().length + programs.get().length;
     const pending = profileTab.pendingCount.get();
-    const base = !n
-      ? "No saved script decisions"
-      : n === 1
-        ? "1 saved script decision"
-        : `${String(n)} saved script decisions`;
-    if (!pending) return base;
-    return `${base} · ${String(pending)} folder grant${pending === 1 ? "" : "s"} awaiting reauthorization`;
+    if (!pending) return "";
+    return `${String(pending)} imported ${pending === 1 ? "folder" : "folders"} to choose again`;
   });
 
   const header = new Box()
@@ -127,7 +137,13 @@ function securityView(cx: ViewCx): { root: Window } & Omit<SecurityView, "dispos
         .minW(0)
         .child(new Text().style("bold").size(19).letterSpacing(0.04).text("Security"))
         .child(
-          new Text().style("inline").size(13).foreground(fg(0.6)).ellipsis().bindText(summaryLine),
+          new Text()
+            .style("inline")
+            .size(13)
+            .foreground(fg(0.6))
+            .ellipsis()
+            .bindText(summaryLine)
+            .bindVisible(computed(() => summaryLine.get() !== "")),
         ),
     );
 
@@ -140,7 +156,7 @@ function securityView(cx: ViewCx): { root: Window } & Omit<SecurityView, "dispos
     ),
     (perm) =>
       perm.key === " empty"
-        ? new EmptyState("No scripts have asked for permission.").padY(8)
+        ? new EmptyState("None yet").padY(8)
         : new Box()
             .flexRow()
             .gap(8)
@@ -162,22 +178,14 @@ function securityView(cx: ViewCx): { root: Window } & Omit<SecurityView, "dispos
                 .ellipsis()
                 .text(APP_META[perm.appId]?.label || perm.appId),
             )
-            .child(choice(perm.key, perm.value)),
+            .child(choice(perm.value, (value) => setPermission(perm.key, value))),
   )
     .flexCol()
     .gap(2)
     .maxH(220)
     .scrollY();
 
-  const permsPanel = flushPanel("Script Permissions")
-    .child(
-      hint(
-        "Apps that scripts have asked to control. The first control verb " +
-          "(launch, quit, tell…) prompts; Always / Never remember the answer, " +
-          "“Ask” forgets the saved choice.",
-      ).padX(10),
-    )
-    .child(permRows);
+  const permsPanel = flushPanel("Script Permissions").child(permRows);
 
   // ── what programs may do as the user (sign, mail, Nostr, chat, share) ──
   const EMPTY_PROGRAM: ProgramDecision = {
@@ -191,7 +199,7 @@ function securityView(cx: ViewCx): { root: Window } & Omit<SecurityView, "dispos
     computed(() => (programs.get().length ? programs.get() : [EMPTY_PROGRAM])),
     (grant) =>
       grant.key === " empty"
-        ? new EmptyState("No program has asked to act as you.").padY(8)
+        ? new EmptyState("None yet").padY(8)
         : new Box()
             .flexRow()
             .gap(8)
@@ -220,24 +228,16 @@ function securityView(cx: ViewCx): { root: Window } & Omit<SecurityView, "dispos
                     .text(grant.path ? `${grant.doing} · ${grant.path}` : grant.doing),
                 ),
             )
-            .child(choice(grant.key, grant.value)),
+            .child(
+              choice(grant.value, (value) => setProgramDecision(grant, value), grant.onlyNever),
+            ),
   )
     .flexCol()
     .gap(2)
     .maxH(220)
     .scrollY();
 
-  const programsPanel = flushPanel("Programs Acting as You")
-    .child(
-      hint(
-        "What programs may do as you: sign, send mail, post to Nostr, chat, " +
-          "share sessions. Each asks the first time; “Ask” makes it ask again. " +
-          "A program with no file yet asks every run. A script or app not written " +
-          "on this computer asks before it first runs, and so does a Windows or " +
-          "classic Mac program that did not come with Yore.",
-      ).padX(10),
-    )
-    .child(programRows);
+  const programsPanel = flushPanel("Programs Acting as You").child(programRows);
 
   const permissionsBody = new Box()
     .flexCol()

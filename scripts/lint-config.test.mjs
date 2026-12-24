@@ -1,9 +1,10 @@
 import { expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { copyFileSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdtempSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { lintParts } from "./lint.mjs";
 
 const oxlint = fileURLToPath(new URL("../node_modules/oxlint/bin/oxlint", import.meta.url));
 const config = fileURLToPath(new URL("../.oxlintrc.json", import.meta.url));
@@ -152,4 +153,32 @@ test("lint bans raw indexedDB in production apps/ files while allowing tests and
   const sdkFile = lint('export const has = typeof indexedDB === "object";\n', "sdk/platform/db.ts");
   expect(sdkFile.status).toBe(0);
   expect(sdkFile.codes).toEqual([]);
+});
+
+test("the lint parts hold every file that Oxlint takes from the whole tree, once", () => {
+  const files = (/** @type {string[]} */ paths) => {
+    const result = spawnSync(process.execPath, [oxlint, "--debug=files", ...paths], {
+      cwd: root,
+      encoding: "utf8",
+      maxBuffer: 64 * 1024 * 1024,
+    });
+    expect(result.status).toBe(0);
+    return result.stdout.split("\n").filter(Boolean);
+  };
+  const parts = lintParts(readdirSync(join(root, "sdk")));
+  const whole = files(["apps", "sdk", "shell", "scripts"]);
+  expect(whole.length).toBeGreaterThan(5_000);
+  expect(parts.flatMap(files).sort()).toEqual(whole.sort());
+  // Oxlint starts eight times, and the runner is shared.
+}, 60_000);
+
+test("a new folder in sdk/ is linted without being named", () => {
+  expect(lintParts(["gui", "platform", "new-folder", "wren"])).toEqual([
+    ["apps"],
+    ["sdk/platform"],
+    ["sdk/wren"],
+    ["sdk/gui", "sdk/new-folder"],
+    ["shell"],
+    ["scripts"],
+  ]);
 });

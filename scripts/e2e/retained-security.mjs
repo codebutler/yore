@@ -63,7 +63,7 @@ try {
   await choose(0, "Never", "ask", "Ask");
   await win.getByText("1 app under a saved script decision", { exact: true }).waitFor();
   await choose(0, "Never", "ask", "Ask");
-  await win.getByText("No scripts have asked for permission.", { exact: true }).waitFor();
+  await win.getByText("None yet", { exact: true }).first().waitFor();
 
   await win.locator(".yore-close").click();
   await win.waitFor({ state: "hidden" });

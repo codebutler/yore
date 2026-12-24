@@ -22,6 +22,8 @@ TimeoutStopSec=15
 # visitor's shell, in a scope of its own, would inherit one.)
 MemoryHigh=1G
 MemoryMax=1536M
+# (A file that takes all of it costs only the process that draws it.)
+OOMPolicy=continue
 TasksMax=256
 CPUWeight=50
 IOWeight=50

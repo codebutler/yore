@@ -1,8 +1,6 @@
 // Decodes the sound of a file with the system's FFmpeg: whatever that knows
 // (MP3, AAC, Vorbis, Opus, FLAC, WAV, …) becomes floats, interleaved, at the
-// file's own rate. libyore-media.so, called from TypeScript
-// (audio/decoder-linux.ts), on one thread at a time. A film's pictures are
-// film.c's.
+// file's own rate. A film's pictures are film.c's.
 #include <errno.h>
 #include <math.h>
 #include <stdint.h>
@@ -56,18 +54,6 @@ static int failed(const char *what, int code) {
 
 const char *yore_media_error(void) { return last_error; }
 
-void yore_media_close(struct yore_media *media) {
-  if (!media) return;
-  swr_free(&media->convert);
-  avcodec_free_context(&media->codec);
-  av_packet_free(&media->packet);
-  av_frame_free(&media->frame);
-  avformat_close_input(&media->file);
-  yore_input_close(&media->input);
-  free(media->samples);
-  free(media);
-}
-
 static int open_file(struct yore_media *media) {
   media->file = avformat_alloc_context();
   media->packet = av_packet_alloc();
@@ -103,28 +89,18 @@ static int open_file(struct yore_media *media) {
   return 0;
 }
 
-/// `file`: one that is open, where there are neither data nor a path.
-static struct yore_media *open_media(const uint8_t *data, size_t bytes, const char *path,
-                                     int file) {
+struct yore_media *yore_media_open(int file) {
   av_log_set_level(AV_LOG_QUIET);
   struct yore_media *media = calloc(1, sizeof *media);
-  if (!media) return NULL;
+  if (!media) {
+    failed("Open the sound", AVERROR(ENOMEM));
+    return NULL;
+  }
   media->wanted = -1;
-  int code = file >= 0 ? yore_input_take(&media->input, file)
-                       : yore_input_open(&media->input, data, bytes, path);
+  int code = yore_input_take(&media->input, file);
   if (code < 0) failed("Open the sound", code);
-  else if (open_file(media) == 0) return media;
-  yore_media_close(media);
-  return NULL;
+  return code < 0 || open_file(media) < 0 ? NULL : media;
 }
-
-struct yore_media *yore_media_open(const uint8_t *data, size_t bytes) {
-  return open_media(data, bytes, NULL, -1);
-}
-
-struct yore_media *yore_media_open_file(const char *path) { return open_media(NULL, 0, path, -1); }
-
-struct yore_media *yore_media_open_fd(int file) { return open_media(NULL, 0, NULL, file); }
 
 void yore_media_format(const struct yore_media *media, double *out) {
   const AVStream *stream = media->file->streams[media->stream];

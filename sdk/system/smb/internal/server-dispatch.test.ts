@@ -2,6 +2,7 @@
 import { describe, expect, test } from "bun:test";
 import { SmbConnectionMux } from "./server-dispatch.ts";
 import type { SmbServerBackend } from "./smb2.ts";
+import { createDirectSmbEngine } from "./worker-client.ts";
 
 // (No message gets as far as the shares.)
 const backend = { serverName: "YORE", workgroup: "WORKGROUP" } as SmbServerBackend;
@@ -125,4 +126,61 @@ test("the end lets go of what waits", async () => {
   await closed;
   expect(seen.looked).toBe(1);
   expect(isFull()).toBe(false);
+});
+
+test("a visitor who takes no answer is answered no more until they do", async () => {
+  const engine = createDirectSmbEngine(backend);
+  const seen = { answered: 0, isFull: false };
+  let waiting: (() => void)[] | null = [];
+  engine.openConn("1", false, {
+    send(bytes, taken) {
+      seen.answered += bytes.length;
+      if (waiting) waiting.push(taken);
+      else taken();
+    },
+    onFull: (now) => {
+      seen.isFull = now;
+    },
+    onFatal: () => {},
+  });
+  // Each asks for a name that is none, and is told so in five bytes.
+  const [most, asks] = [2 * 1024 * 1024, 64 * 1024];
+  const chunk = new Uint8Array(4 * asks);
+  for (let i = 0; i < chunk.length; i += 4) chunk[i] = 0x81;
+  let given = 0;
+  for (; !seen.isFull && given < 40; given++) {
+    engine.pushConnData("1", chunk);
+    await turn();
+  }
+  expect(seen.isFull).toBe(true);
+  expect(seen.answered).toBeGreaterThan(most);
+  expect(seen.answered).toBeLessThan(most + 10);
+
+  const held = waiting;
+  waiting = null;
+  for (const taken of held) taken();
+  await turn();
+  expect(seen.isFull).toBe(false);
+  expect(seen.answered).toBe(given * asks * 5);
+  await engine.shutdown();
+});
+
+test("one who leaves without having taken the answers keeps nobody waiting", async () => {
+  const engine = createDirectSmbEngine(backend);
+  let answered = 0;
+  engine.openConn("1", false, {
+    send: (bytes) => void (answered += bytes.length),
+    onFull: () => {},
+    onFatal: () => {},
+  });
+  const chunk = new Uint8Array(1024 * 1024);
+  for (let i = 0; i < chunk.length; i += 4) chunk[i] = 0x81;
+  for (let i = 0; i < 2; i++) {
+    engine.pushConnData("1", chunk);
+    await turn();
+  }
+  const before = answered;
+  expect(before).toBeLessThan((2 * chunk.length * 5) / 4);
+  await engine.shutdown();
+  expect(answered).toBe(before);
 });

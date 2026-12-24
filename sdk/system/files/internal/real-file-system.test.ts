@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import {
-  cp,
   mkdir,
   mkdtemp,
   readFile,
@@ -12,7 +11,9 @@ import {
   symlink,
 } from "node:fs/promises";
 import {
+  existsSync,
   mkdirSync,
+  realpathSync,
   renameSync,
   statSync,
   truncateSync,
@@ -21,7 +22,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { createRealFileSystem } from "./real-file-system.ts";
 import { bunRealFileOperations } from "../../../platform/native/real-files.ts";
 import { createFileBlobs } from "../../../platform/native/real-file-blobs.ts";
@@ -135,6 +136,54 @@ test("a reader of parts of a file never reads the whole", async () => {
   await source.close();
   expect(whole).not.toHaveBeenCalled();
   expect((await failure(() => fs.openReadSource(`${home}/none`)))?.code).toBe("ENOENT");
+});
+
+test("a neighbor's file is asked for its picture, by whatever link, and never read", async () => {
+  const neighbors = `${root}/neighbors`;
+  await mkdir(`${neighbors}/Bob/Work`, { recursive: true });
+  writeFileSync(`${neighbors}/Bob/Work/cat.jpg`, "x");
+  await symlink(`${neighbors}/Bob`, `${home}/Bob`);
+  writeFileSync(`${home}/own.jpg`, "x");
+  const asked: string[] = [];
+  const options = {
+    ops: testOps(root, home),
+    appDataRoot: appData,
+    closed: { yore: [] },
+    neighbors: () => neighbors,
+  };
+  const files = createRealFileSystem({
+    ...options,
+    neighborPicture: (path) => {
+      asked.push(path);
+      return Promise.resolve(new Blob(["small"]));
+    },
+  });
+  const ask = { type: "image", px: 32, signal: new AbortController().signal };
+  expect(await files.thumbnail?.(`${neighbors}/Bob/Work/cat.jpg`, ask)).toBeInstanceOf(Blob);
+  expect(await files.thumbnail?.(`${home}/Bob/Work/cat.jpg`, ask)).toBeInstanceOf(Blob);
+  expect(asked).toEqual([`${neighbors}/Bob/Work/cat.jpg`, `${neighbors}/Bob/Work/cat.jpg`]);
+  expect(await files.thumbnail?.(`${home}/Bob`, { ...ask, type: "folder" })).toBeNull();
+  // Undefined would have it read: right for the user's own, and only for those.
+  expect(await files.thumbnail?.(`${home}/own.jpg`, ask)).toBeUndefined();
+  const without = createRealFileSystem(options);
+  expect(await without.thumbnail?.(`${neighbors}/Bob/Work/cat.jpg`, ask)).toBeNull();
+  expect(asked).toHaveLength(2);
+});
+
+test("a file whose place cannot be told is not read for its picture either", async () => {
+  const ops: RealFileOperations = {
+    ...testOps(root, home),
+    realPath: () => Promise.reject(new Error("the neighbor does not answer")),
+  };
+  const files = createRealFileSystem({
+    ops,
+    appDataRoot: appData,
+    closed: { yore: [] },
+    neighbors: () => `${root}/far`,
+  });
+  const ask = { type: "image", px: 32, signal: new AbortController().signal };
+  expect(await files.thumbnail?.(`${home}/Bob/cat.jpg`, ask)).toBeNull();
+  expect(await files.readHead?.(`${home}/Bob/cat.jpg`, 10)).toBeNull();
 });
 
 test("a note record becomes a plain file", async () => {
@@ -385,15 +434,24 @@ test("a copied folder's links lead where they led, in the copy", async () => {
   expect(await fs.readText(`${docs}/F/sub/file`)).toBe("original");
 });
 
-test("a document moved to another volume is the same document there", async () => {
-  // `drive` stands for another volume.
+/** Files whose folder `drive` stands for another volume. `onCross` runs once an
+ *  item is known to go there or back, and before it is copied. */
+async function withDrive(onCross: () => void = () => {}) {
   const drive = join(root, "drive");
   await mkdir(drive);
-  const onDrive = (path: string) => path.startsWith(`${drive}/`);
+  const real = realpathSync.native(drive);
+  // (A way to it may lead through an open folder.)
+  const onDrive = (path: string) => {
+    const folder = realpathSync.native(dirname(path));
+    return folder === real || folder.startsWith(`${real}/`);
+  };
   const ops: RealFileOperations = {
     ...bunRealFileOperations(scanInodePath(root), {
       renameNew: (from, to) => {
-        if (onDrive(from) !== onDrive(to)) return "EXDEV";
+        if (onDrive(from) !== onDrive(to)) {
+          onCross();
+          return "EXDEV";
+        }
         if (statSync(to, { throwIfNoEntry: false })) return "EEXIST";
         renameSync(from, to);
         return null;
@@ -401,7 +459,14 @@ test("a document moved to another volume is the same document there", async () =
     }),
     homeDirectory: () => home,
   };
-  const files = createRealFileSystem({ ops, appDataRoot: appData, closed: { yore: [] } });
+  return {
+    drive,
+    files: createRealFileSystem({ ops, appDataRoot: appData, closed: { yore: [] } }),
+  };
+}
+
+test("a document moved to another volume is the same document there", async () => {
+  const { drive, files } = await withDrive();
   const folder = `${home}/Documents/F`;
   await files.mkdir(folder);
   const id = (await files.writeText(`${folder}/doc.txt`, "one")).id ?? "";
@@ -421,6 +486,87 @@ test("a document moved to another volume is the same document there", async () =
   expect((await files.statById(id))?.x).toBe(7);
   await files.writeById(id, { type: "note", body: "two" }, { base });
   expect(await readFile(`${drive}/F/doc.txt`, "utf8")).toBe("two");
+});
+
+test("what another program wrote while a document went to another volume is not written over", async () => {
+  let once: (() => void) | null = null;
+  const { drive, files } = await withDrive(() => {
+    const run = once;
+    once = null;
+    run?.();
+  });
+  const changes: string[] = [];
+  const stop = files.watch("/", (event) => {
+    if (event.kind === undefined && event.id) changes.push(event.id);
+  });
+  for (const [name, inFolder, atomic] of [
+    ["a", false, false],
+    ["b", true, false],
+    ["c", false, true],
+    ["d", true, true],
+  ] as const) {
+    const folder = `${home}/Documents/${name}`;
+    const doc = `${folder}/doc.txt`;
+    await files.mkdir(folder);
+    const id = (await files.writeText(doc, "opened")).id ?? "";
+    const base = (await files.statById(id)) ?? undefined;
+    changes.length = 0;
+    once = () => {
+      writeFileSync(atomic ? `${doc}.new` : doc, "THEIR NEW TEXT");
+      if (atomic) renameSync(`${doc}.new`, doc);
+    };
+    const [from, to] = inFolder ? [folder, `${drive}/${name}`] : [doc, `${drive}/${name}.txt`];
+    const refused = await failure(() => files.move(from, to, { acrossVolumes: true }));
+    expect([name, once]).toEqual([name, null]);
+    // Another file than the one that was to go stays where it is.
+    const stays = atomic && !inFolder;
+    expect([name, refused?.code]).toEqual([name, stays ? "EBUSY" : undefined]);
+    expect((await readdir(drive)).includes(basename(to))).toBe(!stays);
+    const now = stays ? doc : inFolder ? `${to}/doc.txt` : to;
+    expect([name, changes.includes(id)]).toEqual([name, !atomic]);
+    const save = await failure(() => files.writeById(id, { type: "note", body: "mine" }, { base }));
+    expect([name, save?.code]).toEqual([name, atomic ? "ENOENT" : "ECHANGED"]);
+    expect(await readFile(now, "utf8")).toBe("THEIR NEW TEXT");
+  }
+  stop();
+});
+
+test("a move takes the file that was meant, whenever another gets its name", async () => {
+  const [here, there] = [`${home}/Documents/here`, `${home}/Documents/there`];
+  for (let at = 1; at <= 12; at++) {
+    await mkdir(here);
+    await mkdir(there);
+    let looks = at;
+    const host = testOps(root, home);
+    const files = createRealFileSystem({
+      ops: {
+        ...host,
+        async stat(path) {
+          const found = await host.stat(path);
+          const isThere =
+            existsSync(path) && realpathSync.native(path) === realpathSync.native(there);
+          if (isThere && --looks === 0) {
+            writeFileSync(`${here}/new`, "theirs");
+            renameSync(`${here}/new`, `${here}/doc.txt`);
+          }
+          return found;
+        },
+      },
+      appDataRoot: appData,
+      closed: { yore: [] },
+    });
+    looks = Infinity;
+    const id = (await files.writeText(`${here}/doc.txt`, "one")).id ?? "";
+    const parentId = (await files.stat(there))?.id ?? "";
+    looks = at;
+    const refused = await failure(() => files.renameById(id, { parentId }));
+    if (refused) {
+      expect([at, await readdir(there)]).toEqual([at, []]);
+      expect(await readFile(`${here}/doc.txt`, "utf8")).toBe("theirs");
+    } else expect([at, await readFile(`${there}/doc.txt`, "utf8")]).toEqual([at, "one"]);
+    await rm(here, { recursive: true });
+    await rm(there, { recursive: true });
+  }
 });
 
 test("the host's word that the original is gone does not end a document on its way", async () => {
@@ -443,10 +589,11 @@ test("the host's word that the original is gone does not end a document on its w
       return () => {};
     },
     async move(from, to) {
-      await cp(from, to, { recursive: true });
+      const copies = await real.copy(from, to);
       await rm(from, { recursive: true });
       report(`${folder}/doc.txt`);
       await new Promise((done) => setTimeout(done, 10));
+      return copies;
     },
   };
   const files = createRealFileSystem({ ops, appDataRoot: appData, closed: { yore: [] } });
@@ -477,7 +624,15 @@ test("openWrite appends to the file", async () => {
 
 test("openWrite says when a folder did not take what was written", async () => {
   // A server that is full: closing the file fails, and nobody is told.
-  const ops = { ...testOps(root, home), append: () => Promise.resolve() };
+  const host = testOps(root, home);
+  const ops: RealFileOperations = {
+    ...host,
+    append: async (path) => {
+      const stat = await host.stat(path);
+      if (!stat) throw new Error(`${path} is not there`);
+      return stat;
+    },
+  };
   const files = createRealFileSystem({ ops, appDataRoot: appData, closed: { yore: [] } });
   const writer = await files.openWrite(`${home}/Documents/log.bin`);
   expect((await failure(() => writer.write(new Uint8Array([1, 2]))))?.code).toBe("EIO");
@@ -785,12 +940,13 @@ function racingOps(slowAfter: string) {
   let slowInode: number | null = null;
   const ops: RealFileOperations = {
     ...base,
-    async write(path, bytes) {
-      await base.write(path, bytes);
+    async write(path, bytes, holds) {
+      const made = await base.write(path, bytes, holds);
       if (text(bytes) === slowAfter) {
-        slowInode = (await base.stat(path))?.inode ?? null;
+        slowInode = made.stat.inode;
         written.resolve(null);
       }
+      return made;
     },
     async stat(path) {
       const info = await base.stat(path);
@@ -854,12 +1010,13 @@ test("a watcher report of a save, before the save finishes, adds no id and no ev
   let slowNextStat = false;
   const ops: RealFileOperations = {
     ...base,
-    async write(at, bytes) {
-      await base.write(at, bytes);
-      if (text(bytes) !== "two") return;
+    async write(at, bytes, holds) {
+      const made = await base.write(at, bytes, holds);
+      if (text(bytes) !== "two") return made;
       slowNextStat = true;
       // The host reports the rename at once (inotify does).
       setTimeout(() => reporters.get(docs)?.(at), 0);
+      return made;
     },
     async stat(at) {
       const info = await base.stat(at);
@@ -1686,11 +1843,13 @@ function fakeVolume(births = true) {
         }
       return null;
     },
-    write: async (path, bytes) => {
+    write: async (path, bytes, holds) => {
       const before = await realInode(path);
-      await base.write(path, bytes);
-      if (before !== undefined && before !== (await realInode(path))) reported.delete(before);
+      const made = await base.write(path, bytes, holds);
+      if (before !== undefined && before !== made.stat.inode) reported.delete(before);
+      return { ...made, stat: dress(made.stat) };
     },
+    append: async (path, bytes) => dress(await base.append(path, bytes)),
     remove: async (path) => {
       const before = await realInode(path);
       await base.remove(path);
@@ -2240,14 +2399,12 @@ test("a download is refused only when it does not fit, or nobody can say", async
   const GB = 1024 ** 3;
   const free = space(() => Promise.resolve(2 * GB));
   expect(await free.storageQuotaShortfall(GB)).toBe(null);
-  expect(await free.storageQuotaShortfall(2 * GB)).toContain(
-    "need 2.0 GB but only 1.8 GB is available",
-  );
+  expect(await free.storageQuotaShortfall(2 * GB)).toContain("2.0 GB needed, 1.8 GB free");
   expect(await space().storageQuotaShortfall(0)).toBe(null);
-  expect(await space().storageQuotaShortfall(1)).toContain("unknown on this host");
+  expect(await space().storageQuotaShortfall(1)).toContain("did not start");
   const failing = space(() => Promise.reject(new Error("gone")));
   const logged = spyOn(console, "error").mockImplementation(() => {});
-  expect(await failing.storageQuotaShortfall(1)).toContain("check failed");
+  expect(await failing.storageQuotaShortfall(1)).toContain("Try again");
   logged.mockRestore();
 });
 

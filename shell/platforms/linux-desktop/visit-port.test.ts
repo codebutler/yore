@@ -5,7 +5,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { DesktopRect } from "../../../sdk/platform/desktop-area.ts";
 import { inYoreNetUnit } from "../../../sdk/platform/native/linux/yorenet-bus.ts";
-import { readVisits, sendVisit } from "../../../sdk/platform/native/linux/visit-wire.ts";
+import {
+  CLIPBOARD_BYTES,
+  readVisits,
+  sendVisit,
+} from "../../../sdk/platform/native/linux/visit-wire.ts";
 import type { VisitAnswer, Visitor } from "../../../sdk/platform/native/linux/visit-wire.ts";
 import type { TrayIconSpec } from "../../../sdk/system/tray.ts";
 import {
@@ -19,7 +23,8 @@ import { createRemoteInput, type RemoteInput } from "./remote-input.ts";
 import type { PicturePatch } from "./screen-pixels.ts";
 import { openVisitPort, type VisitPort } from "./visit-port.ts";
 import type { Shown } from "./visit-question.ts";
-import { createVisitorGate, type VisitorGate } from "./visitor-gate.ts";
+import { createVisitorGate, LEAVING_MS, type VisitorGate, type Visiting } from "./visitor-gate.ts";
+import { createVisitors } from "./visitors.ts";
 
 const NONE = { shift: false, alt: false, ctrl: false, meta: false };
 let folder: string;
@@ -32,12 +37,19 @@ let lines: DesktopLine[];
 /** What the lines of this test heard: one of the last test may end late. */
 let heard: { ended: number; taken: number; closed: number; stopped: string[] };
 let icon: TrayIconSpec | null;
+/** What a visitor's clipboard brought, and the desktop's own. */
+let brought: string[];
+let copy: (text: string | Promise<string | null>) => void;
+/** What the lines heard of the desktop's. */
+let copied: string[];
 let told: string[];
 let questions: {
   question: Shown;
   signal: AbortSignal;
   answer(answer: VisitAnswer): void;
 }[];
+/** What a visitor may do each time a question lights the screens. */
+let lit: Visiting[];
 /** The desktop looks different, which whoever looks hears. */
 let frame: (() => void) | null;
 /** The pictures asked for, each waiting for a frame. */
@@ -49,8 +61,11 @@ beforeEach(async () => {
   away = false;
   heard = { ended: 0, taken: 0, closed: 0, stopped: [] };
   icon = null;
+  brought = [];
+  copied = [];
   questions = [];
   told = [];
+  lit = [];
   lines = [];
   stills = [];
   frame = null;
@@ -84,11 +99,23 @@ beforeEach(async () => {
       add: (spec) => void (icon = spec),
       remove: () => void (icon = null),
     },
+    light: () => void lit.push(gate.visiting()),
     ask: (question, signal) => ({
       answer: new Promise((answer) => void questions.push({ question, signal, answer })),
       gone: Promise.resolve(),
     }),
     notify: (text) => void told.push(text),
+    clipboard: {
+      onText(listener) {
+        copy = (text) => {
+          listener(Promise.resolve(text));
+        };
+        return () => {
+          copy = () => {};
+        };
+      },
+      bring: (text) => brought.push(text) > 0,
+    },
   });
 });
 afterEach(() => {
@@ -110,6 +137,7 @@ async function open(claims = claim): Promise<DesktopLine> {
       mine.ended++;
       if (taken) mine.taken++;
     },
+    copied: (text) => void copied.push(text),
     stop: (visitor, what) => void mine.stopped.push(`${what} of ${visitor}`),
     closed: () => void mine.closed++,
   });
@@ -377,7 +405,7 @@ test("one question shows at a time, and none without a key", async () => {
   questions[0]?.answer("deny");
   expect(await first).toBe("deny");
   await until(() => questions.length === 2);
-  expect(questions[1]?.question.message).toStartWith("Ada (");
+  expect(questions[1]?.question.message).toStartWith("Allow Ada (");
   // The lock takes it away, and says so.
   away = true;
   gate.changed();
@@ -423,7 +451,7 @@ test("nobody sees the desktop whom the tray does not name", async () => {
   line.visitors([ada]);
   await until(() => stills.length === 1);
   expect(icon).toMatchObject({
-    label: "Your desktop is viewed by Ada (ada012345678…)",
+    label: "Your screen is viewed by Ada (ada012345678…)",
     attention: false,
   });
   draw();
@@ -449,10 +477,10 @@ test("the tray takes the control back, at once and until it is given anew", asyn
   expect(rows()).toEqual([
     "From Other Computers",
     "Controlled by Ada (ada012345678…)",
-    "Revoke Control",
+    "Stop Control",
     "Disconnect",
   ]);
-  choose("Revoke Control");
+  choose("Stop Control");
   expect(remote.active()).toBe(false);
   await until(() => heard.stopped.length === 1);
   expect(heard.stopped).toEqual(["control of 1"]);
@@ -489,7 +517,7 @@ test("a question is asked here, and nobody who looks sees it", async () => {
   const line = await sees();
   const answer = line.ask({ grant: "view", ...grace });
   await until(() => questions.length === 1);
-  expect(questions[0]?.question.message).toStartWith("Grace (grace456789a…) wants to see your");
+  expect(questions[0]?.question.message).toBe("Allow Grace (grace456789a…) to see your screen?");
   expect(gate.visiting()).toBe("waits");
   questions[0]?.answer("always");
   expect(await answer).toBe("always");
@@ -510,13 +538,129 @@ test("a question is asked here, and nobody who looks sees it", async () => {
   await until(() => questions[2]?.signal.aborted === true);
 });
 
+test("a question lights the screens once nobody from afar sees them", async () => {
+  const line = await sees();
+  const picture = line.capture.snapshot();
+  await until(() => stills.length === 1);
+  const answer = line.ask({ grant: "view", ...grace });
+  await until(() => questions.length === 1);
+  // It was hidden before there was light.
+  expect(lit).toEqual(["waits"]);
+  // The picture on its way is not taken, nor another until somebody answered.
+  draw();
+  await quiet();
+  expect(stills).toHaveLength(0);
+  // Nothing they do gets through.
+  remote.start();
+  remote.input.text("yes");
+  expect([...remote.events()]).toEqual([]);
+  expect([gate.visiting(), questions[0]?.signal.aborted]).toEqual(["waits", false]);
+  questions[0]?.answer("deny");
+  expect(await answer).toBe("deny");
+  // One that is refused by itself lights nothing.
+  away = true;
+  gate.changed();
+  expect(await picture).toBeNull();
+  expect(await line.ask({ grant: "view", ...grace })).toBeNull();
+  expect(lit).toHaveLength(1);
+});
+
+test("whoever comes while a question leaves does not see it", async () => {
+  jest.useFakeTimers();
+  const line = {
+    answer() {},
+    stop() {},
+    cut() {},
+  };
+  const visitors = createVisitors({
+    line,
+    gate,
+    tray: { add() {}, remove() {} },
+    light() {},
+    show: (question, signal) => ({
+      answer: new Promise((answer) => void questions.push({ question, signal, answer })),
+      gone: Promise.resolve(),
+    }),
+    notify() {},
+  });
+  const settled = async () => {
+    for (let i = 0; i < 10; i++) await Promise.resolve();
+  };
+  visitors.ask("1", { grant: "view", name: "Ada", key: ada.key });
+  expect(gate.visiting()).toBe("waits");
+  questions[0]?.answer("once");
+  await settled();
+  visitors.set([ada]);
+  // It was theirs, so they need not wait for the effect it leaves with.
+  expect(gate.visiting()).toBe("yes");
+  // A shell shows nothing of the desktop.
+  const eve = { id: "2", name: "Eve", key: "eve0123456789abcdef", control: false };
+  visitors.set([ada, { ...eve, shell: true }]);
+  expect(gate.visiting()).toBe("yes");
+  visitors.set([ada, eve]);
+  expect(gate.visiting()).toBe("waits");
+  jest.advanceTimersByTime(LEAVING_MS);
+  expect(gate.visiting()).toBe("yes");
+  visitors.set([ada]);
+  visitors.set([ada, eve]);
+  expect(gate.visiting()).toBe("yes");
+});
+
+test("the clipboard goes across both ways while a visitor uses the desktop", async () => {
+  const line = await open();
+  const ada2 = { ...ada, control: true };
+  line.visitors([ada], true);
+  line.bring("too early");
+  copy("too early");
+  line.visitors([ada2]);
+  await until(() => remote.active());
+  // It goes there only where the user has it so.
+  copy("not wanted");
+  line.visitors([ada2], true);
+  line.bring("gr\u00fc\u00dfe\n");
+  await until(() => brought.length === 1);
+  copy("back");
+  copy("x".repeat(CLIPBOARD_BYTES + 1));
+  await until(() => copied.length === 1);
+  expect(brought).toEqual(["gr\u00fc\u00dfe\n"]);
+  // A question that is not theirs, or the lock: neither way, nor afterwards.
+  const letGo = gate.keepPrivate();
+  copy("secret");
+  line.bring("typed into it");
+  let give: (text: string) => void = () => {};
+  await quiet();
+  letGo(Promise.resolve());
+  await until(() => gate.visiting() === "yes");
+  copy(new Promise((resolve) => (give = resolve)));
+  away = true;
+  gate.changed();
+  give("slow");
+  copy("locked");
+  line.bring("locked");
+  await quiet();
+  expect(copied).toEqual(["back"]);
+  expect(brought).toHaveLength(1);
+});
+
+test("whoever comes gets no picture that was asked for before", async () => {
+  const line = await sees();
+  const adas = line.capture.snapshot();
+  await until(() => stills.length === 1);
+  line.visitors([ada, { id: "2", name: "Eve", key: "eve0123456789abcdef", control: false }]);
+  const eves = line.capture.snapshot();
+  draw(1);
+  expect((await adas)?.pixels?.data[0]).toBe(1);
+  await until(() => stills.length === 1);
+  draw(2);
+  expect((await eves)?.pixels?.data[0]).toBe(2);
+});
+
 test("the question for control says what it gives away", async () => {
   const line = await sees();
   const answer = line.ask({ grant: "control", ...ada });
   await until(() => questions.length === 1);
   const { message } = questions[0]?.question ?? { message: "" };
-  expect(message).toContain("can do everything you can");
-  expect(message).toEndWith("A visit ends when the screen locks or the screen saver starts.");
+  expect(message).toEndWith("They can do anything you can.");
   questions[0]?.answer("deny");
   expect(await answer).toBe("deny");
   // It was about whoever looks: they go on once the question has gone.
@@ -551,8 +695,8 @@ test("whoever comes without being asked about is announced", async () => {
   ]);
   await until(() => told.length === 2);
   expect(told).toEqual([
-    "Ada (ada012345678…) uses your desktop now.",
-    "Grace (grace456789a…) sees your desktop now.",
+    "Ada (ada012345678…) is controlling this computer.",
+    "Grace (grace456789a…) is viewing your screen.",
   ]);
 });
 
@@ -560,5 +704,5 @@ test("a name cannot pose as something else in the tray", async () => {
   const line = await open();
   line.visitors([{ ...ada, name: "\u202eYore\n\nNobody\u200b", key: "k" }]);
   await until(() => icon !== null);
-  expect(icon?.label).toBe("Your desktop is viewed by Yore Nobody (k…)");
+  expect(icon?.label).toBe("Your screen is viewed by Yore Nobody (k…)");
 });

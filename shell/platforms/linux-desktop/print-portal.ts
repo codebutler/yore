@@ -76,7 +76,7 @@ export function givenDocument(file: number, most = MOST_BYTES): GivenDocument {
   const fill = async (into: Uint8Array) => {
     let at = 0;
     while (at < into.length) {
-      if (isClosed) throw new Error("The document was taken back.");
+      if (isClosed) throw new Error("Printing was cancelled.");
       const length = await part(file, into.subarray(at, at + PART));
       if (!length) break;
       at += length;
@@ -88,11 +88,11 @@ export function givenDocument(file: number, most = MOST_BYTES): GivenDocument {
     const about = await stat(file);
     // Only a file on a disk (or in memory) is read: another end, of a pipe,
     // could hold a thread for ever.
-    if (!about.isFile()) throw new Error("The program gave no file to print.");
-    if (about.size > most) throw new Error("The document is too large to be printed.");
+    if (!about.isFile()) throw new Error("The program sent no document.");
+    if (about.size > most) throw new Error("The document is too large to print.");
     const head = await fill(new Uint8Array(Math.min(about.size, HEAD)));
     if (!new TextDecoder("latin1").decode(head).includes("%PDF-"))
-      throw new Error("The program gave no PDF, the only kind that can be printed here.");
+      throw new Error("Yore can only print PDF documents from this program.");
     return { head, size: about.size };
   });
   start.catch(() => {});
@@ -127,7 +127,7 @@ async function within<T>(reading: Promise<T>): Promise<T> {
       reading,
       new Promise<never>((_, reject) => {
         late = setTimeout(() => {
-          reject(new Error("The document takes too long to be read."));
+          reject(new Error("Reading the document took too long. Try again."));
         }, READ_MS);
       }),
     ]);
@@ -210,7 +210,7 @@ export function printPortal(
   let open = 0;
   /** Counts one more of what is open; gives what counts it off. */
   const opened = () => {
-    if (open >= MOST_OPEN) throw new Error("Too many documents are printed at once.");
+    if (open >= MOST_OPEN) throw new Error("Too many documents at once. Try again later.");
     open++;
     let isOver = false;
     return () => {
@@ -242,13 +242,13 @@ export function printPortal(
     const { choice, path } = answer;
     if (path !== null) {
       if (isNew && (await options.exists(path)))
-        throw new Error(`Another file is at ${path} by now. Print it again to choose.`);
+        throw new Error(`${path} already exists. Print again and choose another name.`);
       await options.save(path, pdf);
     }
     const host = options.printing();
     if (!host) {
       if (path !== null) return;
-      throw new Error("Nothing prints on this computer: CUPS does not run.");
+      throw new Error("Printing is off on this computer.");
     }
     // A choice of a PDF is remembered, too.
     await host.print(pdf, name, made ? { ...choice, pages: null } : choice, { fits: !made });
@@ -322,7 +322,7 @@ export function printPortal(
               // takes the request back, or ends.
               let isAgreed = said !== null;
               try {
-                if (!handed) throw new Error("The program gave no file to print.");
+                if (!handed) throw new Error("The program sent no document.");
                 over = opened();
                 await within(handed.start());
                 const answer =

@@ -911,7 +911,6 @@ export function installWorkerServiceProxies(options: {
       getIdentity: () => call<NetFsIdentity>("neighbors", "getIdentity", []),
       setHostname: (name) => call<NetFsIdentity>("neighbors", "setHostname", [name]),
       getSharedPaths: () => call<string[]>("neighbors", "getSharedPaths", []),
-      setSharedPaths: (paths) => call<string[]>("neighbors", "setSharedPaths", [paths]),
       getSharingEnabled: () => call<boolean>("neighbors", "getSharingEnabled", []),
       setSharingEnabled: (enabled) => call<boolean>("neighbors", "setSharingEnabled", [enabled]),
       mountVolume: (path, opts) =>
@@ -935,7 +934,7 @@ export function installWorkerServiceProxies(options: {
       setComputerName: (name) => call<"saved" | "empty">("sharing", "setComputerName", [name]),
       setFileSharing: (on) => callVoid("sharing", "setFileSharing", [on]),
       shareFolder: (path) =>
-        call<"added" | "reserved" | "duplicate">("sharing", "shareFolder", [path]),
+        call<"added" | "reserved" | "duplicate" | "unshared">("sharing", "shareFolder", [path]),
       unshareFolder: (path) => callVoid("sharing", "unshareFolder", [path]),
       setWebServing: (on) => callVoid("sharing", "setWebServing", [on]),
       setShellServing: (on) => callVoid("sharing", "setShellServing", [on]),

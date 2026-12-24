@@ -20,9 +20,7 @@ export const PLAY_BEAT_MS = 1500;
 /** The Directions panel's note while Play shows `year`: in place of the
  *  trip's edition note, which describes the trip's map, not this one. */
 export function playNote(year: number, historyOnly = false): string {
-  return historyOnly
-    ? `Showing ${String(year)} history — the trip keeps its own year.`
-    : `Driving the ${String(year)} map — the trip keeps its own year.`;
+  return historyOnly ? `Showing ${String(year)} history.` : `Driving the ${String(year)} map.`;
 }
 
 /** Whether an edition can take part in Play: installed and current, routable

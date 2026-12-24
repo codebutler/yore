@@ -334,7 +334,7 @@ function pageView(cx: ViewCx, opts: PageViewOpts): PageViewHandle {
 
   const banner = new Text()
     .statusRegion()
-    .text("Read only — this file lives on another machine.")
+    .text("Read only")
     .padX(10)
     .padY(4)
     .size(12)

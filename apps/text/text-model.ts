@@ -30,9 +30,9 @@ export const LIVE_MARKDOWN_PREVIEW_LIMIT_UNITS = 128 * 1024;
 export function markdownPreviewNotice(text: string): string | null {
   const bytes = new TextEncoder().encode(text);
   if (looksBinaryContent(bytes))
-    return "Markdown preview is off because this file appears to be binary. Use the eye button to show it anyway.";
+    return "This does not look like text. Click the eye to preview it anyway.";
   if (bytes.length > MARKDOWN_AUTO_PREVIEW_LIMIT_BYTES)
-    return "Markdown preview is off because this file is large. Use the eye button to show it anyway.";
+    return "This file is large. Click the eye to preview it.";
   return null;
 }
 

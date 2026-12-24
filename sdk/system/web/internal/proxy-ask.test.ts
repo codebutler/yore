@@ -205,7 +205,7 @@ test("only a page of the site itself, going there, may ask", async () => {
   ]) {
     const answer = await open("memo:a", ALICE, more);
     expect(answer).toStartWith("HTTP/1.1 403 ");
-    expect(answer).toContain("opens only from the page it is on, in the same tab");
+    expect(answer).toContain("Open this link from its own page, in the same tab");
   }
   // A web address with a link in it, which would open what is inside.
   for (const outer of ["http://a.example/", "https://yore.computer/", ""]) {
@@ -238,7 +238,7 @@ test("the address in a question hides nothing", () => {
 test("an address too long to be shown is refused, and not asked about", async () => {
   const link = await open(`memo:${"x".repeat(295)}&to=other`);
   expect(link).toStartWith("HTTP/1.1 414 ");
-  expect(link).toContain("too long to be shown whole");
+  expect(link).toContain("too long to open");
   const form = await post(BOB, origin(ALICE), `/book?a=${"x".repeat(300)}&sure=yes`);
   expect(form).toStartWith("HTTP/1.1 414 ");
   expect(questions).toEqual([]);

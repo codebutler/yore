@@ -16,7 +16,6 @@ import {
   ToolPalette,
   computed,
   dangerColor,
-  foregroundColor as fg,
   signal,
   type ReadSignal,
   type Widget,
@@ -89,7 +88,6 @@ export interface MakeAppBody {
 export function makeAppBody(
   initial: MakeAppChoice,
   opts: {
-    updating: boolean;
     validate: (name: string) => string | null;
     targets: readonly { id: string; label: string }[];
   },
@@ -122,15 +120,6 @@ export function makeAppBody(
       new Checkbox("Start menu", startMenu).m(0).onChange((on) => (startMenu = on)),
       new Checkbox("Desktop shortcut", desktop).m(0).onChange((on) => (desktop = on)),
     ]);
-  const note = new Text(
-    opts.updating
-      ? "Updates the installed copy. Your editable project stays in Home."
-      : "Installs a launchable copy. Your editable project stays in Home.",
-  )
-    .size(12)
-    .foreground(fg(0.6))
-    .maxW(440)
-    .preWrap();
   const error = new Text("")
     .size(12)
     .foreground(dangerColor())
@@ -159,7 +148,6 @@ export function makeAppBody(
       row("Name", new Box().flexCol().gap(4).children([nameField, error])),
       row("Icon", icons),
       row("Show in", where),
-      note,
     ]);
   return {
     body,

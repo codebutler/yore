@@ -818,8 +818,12 @@ export function createSqliteUserFsStorage({
   };
 
   // It reads the links once: they are not indexed by blob, so asking for each blob
-  // would read all of them each time.
+  // would read all of them each time. And it is done once, at the end of a
+  // transaction that let go of any: a folder is deleted a record at a time.
+  let blobsLetGo = false;
   const collectUnreferencedBlobs = (sql: SqliteDatabase) => {
+    if (!blobsLetGo) return;
+    blobsLetGo = false;
     sql.exec(`
       DELETE FROM blobs
       WHERE id NOT IN (SELECT blob_id FROM record_blobs)
@@ -1154,7 +1158,7 @@ export function createSqliteUserFsStorage({
             if (!linked.delete(blobId)) link.run(record.id, blobId);
           const unlink = sql.query("DELETE FROM record_blobs WHERE record_id = ? AND blob_id = ?");
           for (const blobId of linked) unlink.run(record.id, blobId);
-          if (linked.size > 0) collectUnreferencedBlobs(sql);
+          if (linked.size > 0) blobsLetGo = true;
           return record;
         });
       },
@@ -1162,7 +1166,7 @@ export function createSqliteUserFsStorage({
         return promiseFrom(() => {
           assertActive();
           sql.query("DELETE FROM records WHERE id = ?").run(id);
-          collectUnreferencedBlobs(sql);
+          blobsLetGo = true;
         });
       },
       addVersionSnapshot(input) {
@@ -1180,7 +1184,7 @@ export function createSqliteUserFsStorage({
           assertActive();
           validateSafeNonnegativeInteger(vid, "version id");
           sql.query("DELETE FROM versions WHERE vid = ?").run(vid);
-          collectUnreferencedBlobs(sql);
+          blobsLetGo = true;
         });
       },
       purgeVersions(recordId) {
@@ -1190,7 +1194,7 @@ export function createSqliteUserFsStorage({
           sql.query("DELETE FROM versions WHERE record_id = ?").run(recordId);
           sql.query("DELETE FROM sessions WHERE record_id = ?").run(recordId);
           sql.query("DELETE FROM version_state WHERE record_id = ?").run(recordId);
-          collectUnreferencedBlobs(sql);
+          blobsLetGo = true;
         });
       },
     };
@@ -1265,7 +1269,21 @@ export function createSqliteUserFsStorage({
         operation,
       ),
     write: (operation) =>
-      transact(queue, host, openDatabase, true, createWriteTransaction, operation),
+      transact(
+        queue,
+        host,
+        openDatabase,
+        true,
+        (sql, assertActive, persisted) => {
+          blobsLetGo = false; // by one that was taken back
+          return { sql, tx: createWriteTransaction(sql, assertActive, persisted) };
+        },
+        async ({ sql, tx }) => {
+          const result = await operation(tx);
+          collectUnreferencedBlobs(sql);
+          return result;
+        },
+      ),
     async importVersionSnapshot(input) {
       const prepared = await prepareInput({ snapshot: input.snapshot });
       const snapshot = prepared.snapshot as UserRecord;

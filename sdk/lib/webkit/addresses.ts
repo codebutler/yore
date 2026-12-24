@@ -20,6 +20,7 @@ import {
   vfsPathFromRequestPath,
 } from "../../system/web/internal/local-gateway-host.ts";
 import { systemWebPages } from "../../system/web/internal/system-pages.ts";
+import { resolveAlias, stat } from "../../system/files.ts";
 import { ensureNetworkForBrowse, hostnameFor, resolveHost } from "../../system/web.ts";
 import * as web from "../../system/web.ts";
 
@@ -180,6 +181,21 @@ export function mayReadFile(page: string, asked: string): boolean {
   return beside || asked.endsWith("/") || PARTS.test(path);
 }
 
+/** The request as one of the folder's, where its page is a folder that was
+ *  opened by its address without the slash: its page is in the folder, and what
+ *  is beside that is none of the page's (mayReadFile). */
+async function fromItsFolder(request: WebRequest): Promise<WebRequest> {
+  const page = fileAt(request.page);
+  if (request.next || page === null || page.endsWith("/")) return request;
+  const path = vfsPathFromRequestPath(page);
+  const entry =
+    (await resolveAlias(path).catch(() => null)) ?? (await stat(path).catch(() => null));
+  if (entry?.type !== "folder") return request;
+  const at = new URL(request.page);
+  at.pathname = `${page}/`;
+  return { ...request, page: at.href };
+}
+
 /** The status an address is refused with, whatever is there; null for one that
  *  is answered. */
 export function refused(request: WebRequest): number | null {
@@ -252,10 +268,11 @@ function withoutPolicy({ headers, ...answer }: WebAssetResponse): WebAssetRespon
 /** Answers what the engine asks for. `documents` gives pages their chrome;
  *  `read` reads a file that comes with the app. */
 export async function answerAddress(
-  request: WebRequest,
+  asking: WebRequest,
   documents: WebDocumentHost,
   read: (path: string) => Promise<Uint8Array>,
 ): Promise<WebAnswer> {
+  const request = leadsToFiles(asking.address) ? await fromItsFolder(asking) : asking;
   const status = refused(request);
   if (status) return text(status, status === 405 ? "Method Not Allowed" : "Forbidden");
   const at = new URL(request.address);

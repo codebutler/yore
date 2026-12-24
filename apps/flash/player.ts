@@ -85,7 +85,7 @@ export class FlashConsole extends Widget {
       (error: unknown) => {
         if (starting.signal.aborted) return;
         this.#starting = null;
-        const message = `Ruffle couldn’t play “${name}”: ${error instanceof Error ? error.message : String(error)}`;
+        const message = `Couldn’t play “${name}”: ${error instanceof Error ? error.message : String(error)}`;
         this.#report({ name, started: false, error: message }, message);
       },
     );

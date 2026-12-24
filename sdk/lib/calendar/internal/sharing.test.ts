@@ -29,7 +29,7 @@ test("a calendar that would lie in a shared folder says to stop sharing that fir
     String(await joinCalendarLink(link).catch((reason: unknown) => reason));
   try {
     const said = await refusal();
-    expect(said).toContain("Calendar's own folder is shared");
+    expect(said).toContain("Stop sharing Calendar’s own folder first");
     expect(said).toContain("Settings ▸ Sync ▸ Leave");
     // Any other failure is said as it is.
     error = new YoreError("no network", "OFFLINE");
@@ -41,9 +41,7 @@ test("a calendar that would lie in a shared folder says to stop sharing that fir
 
 test("an added calendar says so when nothing keeps it in step", () => {
   const release = bindShareKeeping({ keeps: false });
-  expect(joinedText("added")).toBe(
-    "Calendar added. Changes made by others do not arrive on this computer yet.",
-  );
+  expect(joinedText("added")).toBe("Calendar added. Changes by others don’t arrive here yet.");
   release();
   const kept = bindShareKeeping({ keeps: true });
   expect(joinedText("added")).toBe("Calendar added.");

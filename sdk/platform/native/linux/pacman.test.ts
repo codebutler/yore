@@ -1,7 +1,7 @@
 // The texts are pacman 7.1.0's own, recorded from a repository of made-up
 // packages with its input held open.
 import { expect, test } from "bun:test";
-import { followPacman, readChanges, signatureRefused, wasShown } from "./pacman.ts";
+import { cannotResume, followPacman, readChanges, signatureRefused, wasShown } from "./pacman.ts";
 
 const BEFORE = `:: Synchronizing package databases...
  yore downloading...
@@ -210,4 +210,15 @@ test("a signature that is not taken is told from a server that cannot be reached
   const from = "failed retrieving file 'yore.db.sig' from yore.computer : ";
   expect(signatureRefused(`${from}The requested URL returned error: 404`, "yore")).toBe(true);
   expect(signatureRefused(`${from}Could not resolve host: yore.computer`)).toBe(false);
+});
+
+test("a download no server goes on with is told from one that broke off", () => {
+  const from =
+    "error: failed retrieving file 'yore-desktop-1-1-any.pkg.tar.zst' from one.example : ";
+  const name = "yore-desktop-1-1-any.pkg.tar.zst";
+  const ranges = "HTTP server does not seem to support byte ranges. Cannot resume.";
+  expect(cannotResume(`${from}${ranges}\n${from}${ranges}\n`)).toEqual([name]);
+  expect(cannotResume(`${from}The requested URL returned error: 416\n`)).toEqual([name]);
+  expect(cannotResume(`${from}Connection timed out\n`)).toEqual([]);
+  expect(cannotResume(`failed retrieving file '../a.pkg.tar.zst' from x : ${ranges}`)).toEqual([]);
 });

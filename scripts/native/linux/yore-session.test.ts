@@ -50,6 +50,7 @@ function session(
   statuses: readonly number[],
   own: Readonly<Record<string, string>> = {},
   before = "",
+  beside = false,
 ) {
   const home = mkdtempSync(join(tmpdir(), "yore-login-"));
   made.push(home);
@@ -61,6 +62,9 @@ function session(
     `#!/bin/sh
 echo >> "${runs}"
 echo "$XKB_DEFAULT_LAYOUT/$XKB_DEFAULT_VARIANT" > "${home}/keyboard"
+echo "$LANG/$LC_TIME/$LC_NUMERIC" > "${home}/language"
+# With it, what outlives the login would count as one.
+! (: >&9) 2>/dev/null || echo "The desktop has number 9" >> "${home}/systemd/asked"
 set -- ${statuses.join(" ")}
 n=$(($(wc -l < "${runs}")))
 # One that is started without end is a failure of this test's.
@@ -86,12 +90,22 @@ exit "$1"
   }
   // The user's systemd, which writes down what it is asked.
   mkdirSync(join(home, "systemd"));
+  writeFileSync(join(home, "systemd/asked"), "");
   program("systemctl", `echo "$*" >> "${home}/systemd/asked"`);
   const manager = Bun.listen({
     unix: join(home, "systemd/private"),
     socket: { data() {} },
   });
-  const { status, stdout } = spawnSync("sh", [join(import.meta.dir, "session/yore-session")], {
+  const script = join(import.meta.dir, "session/yore-session");
+  const second = `held="$XDG_RUNTIME_DIR/yore/sessions"
+mkdir -p "\${held%/*}"
+flock -s -F "$held" sleep 60 &
+while flock -n -x "$held" true; do sleep 0.1; done
+sh "$1"
+status=$?
+kill $!
+exit $status`;
+  const { status, stdout } = spawnSync("sh", beside ? ["-c", second, "sh", script] : [script], {
     timeout: 20_000,
     env: {
       HOME: home,
@@ -106,11 +120,12 @@ exit "$1"
   });
   manager.stop(true);
   return {
-    asked: readFileSync(join(home, "systemd/asked"), "utf8").trim().split("\n"),
+    asked: readFileSync(join(home, "systemd/asked"), "utf8").split("\n").filter(Boolean),
     desktops: readFileSync(runs, "utf8").length,
     status,
     stdout,
     keyboard: readFileSync(join(home, "keyboard"), "utf8").trim(),
+    language: readFileSync(join(home, "language"), "utf8").trim(),
   };
 }
 
@@ -153,6 +168,22 @@ test("it types as the computer does, and else as the text console", () => {
   expect(typed("KEYMAP=sg\n", { YORE_LOGIN_KEYBOARD: "/nowhere" })).toBe("/");
 });
 
+test("it speaks the language of the computer now, not of when the login screen started", () => {
+  const folder = mkdtempSync(join(tmpdir(), "yore-locale-"));
+  made.push(folder);
+  const YORE_LOCALE = join(folder, "locale.conf");
+  const spoken = (says: string, own: Readonly<Record<string, string>> = {}) => {
+    writeFileSync(YORE_LOCALE, says);
+    const before = { LANG: "en_US.UTF-8", LC_NUMERIC: "en_US.UTF-8" };
+    return session([END_STATUS.logoff], { ...before, YORE_LOCALE, ...own }).language;
+  };
+  expect(spoken('LANG=de_DE.UTF-8\nLC_TIME="ca_ES.UTF-8@valencia"\n')).toBe(
+    "de_DE.UTF-8/ca_ES.UTF-8@valencia/",
+  );
+  expect(spoken("LANG=de_DE.UTF-8; reboot\n")).toBe("en_US.UTF-8//en_US.UTF-8");
+  expect(spoken("LANG=de_DE.UTF-8\n", { GDM_LANG: "x" })).toBe("en_US.UTF-8//en_US.UTF-8");
+});
+
 test("a desktop that keeps failing gives the login back, whoever restarts it", () => {
   expect(login([END_STATUS.fault])).toEqual({ desktops: 3, status: 1, stdout: "" });
 }, 90_000);
@@ -191,6 +222,8 @@ async function goingBack(options: {
     chmodSync(join(home, name), 0o755);
   };
   mkdirSync(join(home, "yore"));
+  // Of a desktop before this login, which nobody took away.
+  writeFileSync(join(home, "yore/locked"), "");
   writeFileSync(join(home, "version"), "2-1\n");
   writeFileSync(join(home, "replaced"), "1-1\n");
   writeFileSync(join(home, "yore-desktop-1-1-any.pkg.tar.zst"), "");
@@ -211,13 +244,12 @@ async function goingBack(options: {
 *Kind*) printf 's "go-back"\\ns "done"\\n' ;;
 esac`,
   );
-  const locked = join(home, "yore/locked");
   program(
     "yore-compositor",
-    `[ -e "${locked}" ] && lock=locked || lock=open
+    `read -r lock < "$YORE_SESSION/locked"
 read -r version < "${home}/version"
 echo "$version $lock" >> "${home}/desktops"
-${options.locks ? `touch "${locked}"` : ""}
+${options.locks ? 'echo locked > "$YORE_SESSION/locked"' : ""}
 [ "$version" = 1-1 ] || exit 70`,
   );
   chmodSync(join(home, "yore-session"), 0o755);
@@ -261,6 +293,48 @@ test("a locked desktop is locked again after a crash, and no way back opens it",
   }
 }, 90_000);
 
+test("a second login of the user leaves the first one's lock alone", () => {
+  const home = mkdtempSync(join(tmpdir(), "yore-login-"));
+  made.push(home);
+  const script = join(import.meta.dir, "session/yore-session");
+  const said = join(home, "said");
+  writeFileSync(said, "");
+  // The first one's desktop is locked, sees the second login come and go, and
+  // crashes. A session's number may be the same: one runs in the other's window.
+  writeFileSync(
+    join(home, "yore-compositor"),
+    `#!/bin/sh
+read -r lock < "$YORE_SESSION/locked"
+echo "\${SECOND:-first} $lock" >> "${said}"
+[ "$lock" = open ] || exit 0
+echo locked > "$YORE_SESSION/locked"
+[ -z "$SECOND" ] || exit 0
+SECOND=second sh "${script}"
+exit 70
+`,
+  );
+  chmodSync(join(home, "yore-compositor"), 0o755);
+  const { status } = spawnSync("sh", [script], {
+    timeout: 60_000,
+    env: {
+      HOME: home,
+      PATH: `${home}:/usr/bin:/bin`,
+      XDG_RUNTIME_DIR: home,
+      XDG_STATE_HOME: home,
+      XDG_SESSION_ID: "2",
+      DBUS_SESSION_BUS_ADDRESS: "unix:path=/nowhere",
+    },
+  });
+  expect(status).toBe(0);
+  expect(readFileSync(said, "utf8").trim().split("\n")).toEqual([
+    "first open",
+    "second open",
+    "first locked",
+  ]);
+  // Each takes what is its own along.
+  expect(readdirSync(join(home, "yore")).filter((name) => name.startsWith("session-"))).toEqual([]);
+}, 90_000);
+
 test("a login that ends with a fault ends what it began too, and the keyring", () => {
   for (const status of [END_STATUS.fault, END_STATUS.logoff]) {
     const { asked } = session([status]);
@@ -273,6 +347,17 @@ test("a login that ends with a fault ends what it began too, and the keyring", (
     expect(asked.at(-1)).toContain("--user unset-environment WAYLAND_DISPLAY");
   }
 }, 90_000);
+
+// macOS has no `flock`.
+test.skipIf(!Bun.which("flock"))(
+  "one that fails beside another of the user's leaves them their services",
+  () => {
+    const { asked, status } = session([END_STATUS.fault], {}, "", true);
+    expect(status).toBe(1);
+    expect(asked).toEqual([]);
+  },
+  90_000,
+);
 
 test("a login told to end leaves no program behind, which turning off would wait for", async () => {
   const home = mkdtempSync(join(tmpdir(), "yore-login-"));

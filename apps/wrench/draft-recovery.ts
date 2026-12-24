@@ -12,10 +12,10 @@ export function trashedDraftsNotice(messages: readonly string[]): string {
   const what =
     n === 1
       ? older
-        ? "A draft from an older version of Wrench couldn't be opened and was"
-        : "A draft couldn't be opened and was"
+        ? "A draft from an older version of Wrench couldn’t be opened. It is in the Trash."
+        : "A draft couldn’t be opened. It is in the Trash."
       : older
-        ? `${String(n)} drafts from an older version of Wrench couldn't be opened and were`
-        : `${String(n)} drafts couldn't be opened and were`;
-  return `${what} moved to the Trash.`;
+        ? `${String(n)} drafts from an older version of Wrench couldn’t be opened. They are in the Trash.`
+        : `${String(n)} drafts couldn’t be opened. They are in the Trash.`;
+  return what;
 }

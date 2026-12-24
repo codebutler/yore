@@ -119,12 +119,8 @@ export async function openWithDialog(
 
   const intro = new Text(
     ...(candidates.length
-      ? ["Choose an application to open ", run(entryName(entry)).bold(), " with:"]
-      : [
-          "There’s no app set to open ",
-          run(entryName(entry)).bold(),
-          ". Choose an application to open it with:",
-        ]),
+      ? ["Open ", run(entryName(entry)).bold(), " with:"]
+      : ["No app opens ", run(entryName(entry)).bold(), ". Open it with:"]),
   )
     .mB(10)
     .maxW(320)
@@ -136,7 +132,7 @@ export async function openWithDialog(
   const body = new Box().child(intro).child(list);
   if (kind)
     body.child(
-      new Checkbox(`Always use it for this kind of file (${kind.label})`)
+      new Checkbox(`Always for ${kind.label}`)
         .bindChecked(always)
         .onChange((on) => {
           always.set(on);
@@ -148,9 +144,7 @@ export async function openWithDialog(
   const selectedId = signal<string | null>(apps[0]?.id || null);
 
   if (!apps.length) {
-    list.child(
-      new Text("No applications can open this file.").style("inline").p(8).opacity(0.7).italic(),
-    );
+    list.child(new Text("No apps").style("inline").p(8).opacity(0.7).italic());
   }
 
   let acceptDialog = () => {};
@@ -207,7 +201,7 @@ export async function openWithDialog(
     }
     await openEntryWith(selected, entry, parent);
     if (unkept)
-      await alertDialog(`The program is not kept for the next time: ${unkept.message}`, {
+      await alertDialog(`Couldn’t remember this choice: ${unkept.message}`, {
         title: "Open With",
       });
   }

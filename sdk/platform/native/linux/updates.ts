@@ -26,14 +26,19 @@ import type {
   SystemUpdatesHost,
   SystemUpdatesState,
   UpdateRun,
+  WayBack,
 } from "../../system-updates.ts";
 import { DBusError, type DBusConnection } from "./dbus/connection.ts";
 import { askDesktop, desktopPid } from "./desktop-bus.ts";
 import {
+  earlierAddress,
+  hasPackage,
   installedVersion,
+  offeredPackage,
   passedOver,
   previousPackage,
   KEPT_FOLDER,
+  OFFER_FORMAT,
   YORE_PACKAGE,
 } from "./kept-packages.ts";
 import {
@@ -51,14 +56,26 @@ const HOUR_MS = 60 * 60_000;
 const DAY_MS = 24 * HOUR_MS;
 /** Packages come and go by the dozen: counted once they are done. */
 const SETTLE_MS = 2000;
+/** How long a server may take to say whether it has a file. */
+const ASK_MS = 15_000;
 /** A look at the servers that takes longer has hung, or was ended. */
 const CHECK_MS = 5 * 60_000;
 
 /** What a look found, as it is kept (`found.json`). */
-interface Found {
+export interface Found {
   readonly checked: number;
   readonly error: string;
   readonly waiting: readonly PackageChange[];
+  readonly wayBack: WayBack | null;
+}
+
+function readWayBack(value: unknown): WayBack | null {
+  if (typeof value !== "object" || value === null) return null;
+  const { version, from, older, size } = value as Readonly<Record<string, unknown>>;
+  if (typeof version !== "string" || typeof size !== "number") return null;
+  return from === "here" || from === "repository" || from === "nowhere"
+    ? { version, from, older: typeof older === "string" ? older : null, size }
+    : null;
 }
 
 export function readFound(text: string): Found | null {
@@ -69,12 +86,13 @@ export function readFound(text: string): Found | null {
     return null;
   }
   if (typeof value !== "object" || value === null) return null;
-  const { checked, error, waiting } = value as Readonly<Record<string, unknown>>;
+  const { checked, error, waiting, wayBack } = value as Readonly<Record<string, unknown>>;
   if (typeof checked !== "number" || typeof error !== "string" || !Array.isArray(waiting))
     return null;
   return {
     checked,
     error,
+    wayBack: readWayBack(wayBack),
     waiting: waiting.flatMap((each: unknown): PackageChange[] => {
       if (typeof each !== "object" || each === null) return [];
       const { name, version, from, size } = each as Readonly<Record<string, unknown>>;
@@ -88,6 +106,41 @@ export function readFound(text: string): Found | null {
         },
       ];
     }),
+  };
+}
+
+/** What a count that began when `known` was found leaves to keep: `next`, or null
+ *  when that is no news. It is "overtaken" when something else was found by its
+ *  end (`now`): that is newer, and is not written over. */
+export function counted(known: Found, now: Found | null, next: Found): Found | "overtaken" | null {
+  // (What is only read again from its file is another object, and no news.)
+  if (JSON.stringify(now) !== JSON.stringify(known)) return "overtaken";
+  const same = (["waiting", "wayBack"] as const).every(
+    (part) => JSON.stringify(next[part]) === JSON.stringify(known[part]),
+  );
+  return same ? null : next;
+}
+
+/** Runs `work` one at a time: wanted while it still runs, it calls `again` once,
+ *  at its end. */
+export function oneAtATime(work: () => Promise<void>, again: () => void): () => Promise<void> {
+  let running = false;
+  let wanted = false;
+  return async () => {
+    if (running) {
+      wanted = true;
+      return;
+    }
+    running = true;
+    try {
+      await work();
+    } finally {
+      running = false;
+      if (wanted) {
+        wanted = false;
+        again();
+      }
+    }
   };
 }
 
@@ -119,7 +172,7 @@ export function serviceError(error: unknown): Error {
     return error instanceof Error ? error : new Error(String(error));
   if (error.code.startsWith(UPDATES_ERROR)) return error;
   console.warn("[updates] the update service:", error.code, error.message);
-  return new Error("Yore's update service could not be reached. Nothing was changed.");
+  return new Error("Couldn't reach Yore's update service. Nothing was changed.");
 }
 
 interface Ran {
@@ -145,6 +198,21 @@ const run = (command: string, args: readonly string[]) =>
       // It asks nothing here, and must not wait for an answer.
     ).stdin?.end();
   });
+
+/** Whether the package at `address` can be had with its signature, and its size;
+ *  rejects when the server gave no answer to that. */
+export async function servedPackage(
+  address: string,
+  ask: (address: string) => Promise<Response> = (each) =>
+    fetch(each, { method: "HEAD", signal: AbortSignal.timeout(ASK_MS) }),
+): Promise<{ readonly size: number } | null> {
+  if (!/^https?:/.test(address)) return null;
+  const answers = await Promise.all([ask(address), ask(`${address}.sig`)]);
+  const broken = answers.find(({ status }) => status >= 500);
+  if (broken) throw new Error(`The server answered ${String(broken.status)}`);
+  if (!answers.every(({ ok }) => ok)) return null;
+  return { size: Number(answers[0].headers.get("content-length")) || 0 };
+}
 
 /** Null where there is no pacman. */
 export function linuxUpdates(options: {
@@ -183,6 +251,7 @@ export function linuxUpdates(options: {
       run: running,
       installed,
       previous,
+      wayBack: found?.wayBack?.version === installed ? found.wayBack : null,
       restart,
     };
     if (!ended) for (const listener of listeners) listener();
@@ -244,6 +313,39 @@ export function linuxUpdates(options: {
     });
   };
 
+  const caches = run("pacman-conf", ["CacheDir"]).then(({ out }) =>
+    out.split("\n").filter(Boolean),
+  );
+  /** What there will be to go back to after `waiting`. */
+  const wayBack = async (waiting: readonly PackageChange[]): Promise<WayBack | null> => {
+    const version = installed;
+    if (!version || !waiting.some(({ name }) => name === YORE_PACKAGE)) return null;
+    if (hasPackage(version, [KEPT_FOLDER, ...(await caches)]))
+      return { version, from: "here", older: null, size: 0 };
+    // (Of a package in its cache pacman would name that file.)
+    const own = ["--dbpath", folder, "--logfile", "/dev/null", "--cachedir", folder];
+    const { out } = await run("pacman", [
+      "-Sdd",
+      "--print",
+      "--print-format",
+      OFFER_FORMAT,
+      ...own,
+      YORE_PACKAGE,
+    ]);
+    const offered = offeredPackage(out);
+    const address = offered && earlierAddress(version, offered);
+    try {
+      const served = address ? await servedPackage(address) : null;
+      if (served) return { version, from: "repository", older: null, size: served.size };
+      // As it is once the update has replaced this one, which is not kept.
+      const older = previousPackage(version, KEPT_FOLDER, undefined, version);
+      return { version, from: "nowhere", older: older?.version ?? null, size: 0 };
+    } catch (error) {
+      console.warn("[updates] whether Yore can be had again is not known:", String(error));
+      return found?.wayBack?.version === version ? found.wayBack : null;
+    }
+  };
+
   const lookUp = async () => {
     mkdirSync(folder, { recursive: true });
     const local = join(folder, "local");
@@ -271,10 +373,12 @@ export function linuxUpdates(options: {
     ]);
     const error = synced.status === 0 ? "" : synced.err.trim().replaceAll("error: ", "");
     // With no answer from the servers, what was known before still waits.
+    const waiting = synced.status === 0 ? await count() : (found?.waiting ?? []);
     keep({
       checked: Date.now(),
       error: synced.status === 0 ? "" : error || "pacman could not be run",
-      waiting: synced.status === 0 ? await count() : (found?.waiting ?? []),
+      waiting,
+      wayBack: synced.status === 0 ? await wayBack(waiting) : (found?.wayBack ?? null),
     });
   };
   let looking: Promise<void> | null = null;
@@ -289,6 +393,7 @@ export function linuxUpdates(options: {
           checked: Date.now(),
           error: error instanceof Error ? error.message : String(error),
           waiting: found?.waiting ?? [],
+          wayBack: found?.wayBack ?? null,
         });
       } finally {
         looking = null;
@@ -301,17 +406,23 @@ export function linuxUpdates(options: {
     })());
 
   /** Packages were installed or removed, by whomever. */
-  const recount = async () => {
+  // (Two that wait for a slow server would overtake each other without end.)
+  const recount = oneAtATime(async () => {
     readKept();
-    if (found && !checking && existsSync(join(folder, "sync"))) {
+    const known = found;
+    if (known && !checking && existsSync(join(folder, "sync"))) {
       const waiting = await count();
-      if (JSON.stringify(waiting) !== JSON.stringify(found.waiting)) keep({ ...found, waiting });
+      // The server may take its time over this.
+      const next = counted(known, found, { ...known, waiting, wayBack: await wayBack(waiting) });
+      if (next === "overtaken") settle();
+      else if (next) keep(next);
     }
     await lookAtRestart();
-  };
+  }, settle);
   let settling: ReturnType<typeof setTimeout> | undefined;
-  const settle = () => {
+  function settle() {
     clearTimeout(settling);
+    if (ended) return;
     settling = setTimeout(() => {
       // Half an update is no state to count in: that its lock goes comes here too.
       const done = existsSync(join(DATABASE, "db.lck")) ? lookAtRestart() : recount();
@@ -319,7 +430,7 @@ export function linuxUpdates(options: {
         console.warn("[updates] what waits could not be counted:", String(error));
       });
     }, SETTLE_MS);
-  };
+  }
   const follow = (path: string, then: (name: string | null) => void) => {
     try {
       watchers.push(
@@ -359,7 +470,7 @@ export function linuxUpdates(options: {
           readKept();
           // Nothing it brought waits any more. What still does is counted next.
           if (found && now?.kind === "update" && now.outcome === "done")
-            found = { ...found, waiting: [] };
+            found = { ...found, waiting: [], wayBack: null };
         }
         changed();
         if (over) settle();
@@ -424,7 +535,7 @@ export function linuxUpdates(options: {
       }
     },
     async goBack() {
-      if (!previous) throw new Error("No earlier version of Yore is kept on this computer.");
+      if (!previous) throw new Error("No earlier version of Yore is available.");
       await ask((made) => made.start("go-back"));
     },
     answer: (question, answer) => ask((made) => made.answer(question, answer)),

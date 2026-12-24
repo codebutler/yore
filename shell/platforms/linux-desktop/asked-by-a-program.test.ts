@@ -1,15 +1,25 @@
 // What a program may ask the user at any moment: a key or a press that was
 // meant for something else agrees to none of it.
-import { afterEach, beforeEach, describe, expect, jest, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, jest, spyOn, test } from "bun:test";
 import { memoryWidgetState } from "../../../sdk/gui/internal/host-services.ts";
+import { windowSystem } from "../../../sdk/gui/internal/window-system.ts";
 import { recordingWindowEnvironment } from "../../../sdk/gui/test-environment.ts";
-import { Button, type Widget, Window } from "../../../sdk/gui/toolkit.ts";
+import { Button, Window } from "../../../sdk/gui/toolkit.ts";
+import type { WidgetNode } from "../../../sdk/gui/widget-kernel.ts";
+import type { KeyInput } from "../../../sdk/platform/keyboard.ts";
 import { bindStorageHost, type KeyValueStorage } from "../../../sdk/platform/storage-host.ts";
 import { bindAppRuntime } from "../../../sdk/system/apps.ts";
 import type { AppRuntime } from "../../../sdk/system/apps/internal/app-runtime.ts";
 import { askToAllow } from "../../../sdk/system/dialog/internal/ask-to-allow.ts";
 import { READ_MS } from "../../../sdk/system/dialog/internal/in-front.ts";
-import { installDesktopEnvironment } from "../../../sdk/system/environment/internal/ui-environment.ts";
+import {
+  asksPermission,
+  takeQuestionAway,
+} from "../../../sdk/system/dialog/internal/permission-questions.ts";
+import {
+  desktopEnvironment,
+  installDesktopEnvironment,
+} from "../../../sdk/system/environment/internal/ui-environment.ts";
 import { promptUplinkConsent } from "../../../sdk/system/vnet/internal/wan/consent.ts";
 import { loadWanPrefs, saveWanPrefs } from "../../../sdk/system/vnet/wan/config.ts";
 import { stat } from "node:fs/promises";
@@ -20,7 +30,7 @@ import { DesktopWindowSystem } from "../../../sdk/system/windows/internal/deskto
 import { createMountedWindowHost } from "../../../sdk/system/windows/internal/mounted-window-host.ts";
 import { environmentRootHost } from "../../../sdk/system/windows/internal/semantic-window-mounts.ts";
 import { bindWindowMounts, mountBuiltWindow } from "../../../sdk/system/windows/mount.ts";
-import { askWhat } from "./capture-view.ts";
+import { askWhat, askWhere } from "./capture-view.ts";
 
 let host: ReturnType<typeof recordingWindowEnvironment>;
 let system: DesktopWindowSystem;
@@ -48,7 +58,7 @@ const settle = async () => {
     host.scheduler.flush();
   }
 };
-const buttons = (node: Widget): Button[] => [
+const buttons = (node: WidgetNode): Button[] => [
   ...(node instanceof Button ? [node] : []),
   ...node.childNodes.flatMap(buttons),
 ];
@@ -115,8 +125,8 @@ describe.each<[string, string, unknown, unknown, () => Promise<unknown>]>([
     false,
     () =>
       askToAllow({
-        title: "Allow Taking Screenshots?",
-        body: "Cheese wants to take a picture at any time.",
+        title: "Screenshots",
+        body: "Allow Cheese to take screenshots?",
         agree: "Allow",
         refuse: "Don't Allow",
       }),
@@ -128,8 +138,8 @@ describe.each<[string, string, unknown, unknown, () => Promise<unknown>]>([
     null,
     () =>
       askWhat({
-        title: "Share the Screen",
-        message: "Meet wants to see your screen. What may it see?",
+        title: "Share Your Screen",
+        message: "What do you want to share with Meet?",
         okLabel: "Share",
         offered: [{ id: "screen", label: "Whole Screen", icon: "px-monitor", root: null }],
       }),
@@ -192,4 +202,78 @@ describe.each<[string, string, unknown, unknown, () => Promise<unknown>]>([
     await settle();
     expect(seen).toEqual({ answer: no });
   });
+});
+
+test("Never Allow is a no that is kept, and is offered only when it is given", async () => {
+  let chosen = 0;
+  const answered = askToAllow({
+    title: "Share Your Screen",
+    body: "Share your screen with Meet?",
+    agree: "Share",
+    refuse: "Cancel",
+    neverAgain: { note: "Refuses whatever Meet asks.", choose: () => void chosen++ },
+  });
+  await settle();
+  const found = mounted && buttons(mounted).find((each) => each.getText() === "Never Allow");
+  // It gives nothing away, so it need not wait.
+  found?.activate();
+  await settle();
+  expect(await answered).toBe(false);
+  expect(chosen).toBe(1);
+});
+
+test("a question that a visitor takes away has no answer, where whoever asked wants to know", async () => {
+  const question = {
+    title: "Camera",
+    body: "Meet wants it.",
+    agree: "Allow",
+    refuse: "Don't Allow",
+  };
+  const away = new AbortController();
+  let answer: unknown;
+  void askToAllow({
+    ...question,
+    signal: away.signal,
+    takenAway() {
+      away.abort();
+    },
+  }).then((said) => {
+    answer = said;
+  });
+  await settle();
+  const root = mounted && windowSystem(mounted).frameId();
+  if (!root) throw new Error("The question does not show");
+  expect(takeQuestionAway(root)).toBe(true);
+  await settle();
+  // Its window is gone once it has faded away.
+  host.scheduler.advance(1000);
+  await settle();
+  expect(asksPermission(root)).toBe(false);
+  expect(answer).toBeUndefined();
+
+  // To another the Escape goes as it is, and is a no.
+  void askToAllow(question);
+  await settle();
+  const other = windowSystem(mounted ?? new Window()).frameId();
+  expect(other).not.toBe(root);
+  expect([asksPermission(other), takeQuestionAway(other)]).toEqual([true, false]);
+});
+
+test("the screen can be locked while a program has the user pick a place on it", async () => {
+  const environment = desktopEnvironment();
+  let hear: ((key: KeyInput) => unknown) | undefined;
+  const push = spyOn(environment.services.keyboard, "push").mockImplementation((name, handler) => {
+    if (name === "screen-area") hear = handler as typeof hear;
+    return () => {};
+  });
+  const caller = new AbortController();
+  const picked = askWhere(environment, { point: true, signal: caller.signal });
+  const key = (name: string, meta = false) =>
+    hear?.({ kind: "down", key: name, meta, ctrl: false, alt: false, shift: false } as KeyInput);
+  expect(key("a")).toBe(true);
+  expect(key("l")).toBe(true);
+  expect(key("l", true)).toBe(false);
+  expect(key("Escape")).toBe(true);
+  expect(await picked).toBeNull();
+  push.mockRestore();
 });

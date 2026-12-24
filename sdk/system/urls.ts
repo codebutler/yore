@@ -192,7 +192,7 @@ async function route(raw: string, parsed: ParsedUrl): Promise<boolean> {
     // Screen modal: a yore: URL can be dispatched from anywhere (a link, a
     // script, the Run box) — there is no owning window.
     // The screen modal outlives this failed routing attempt.
-    void alertDialog(`No app handles “${parsed.scheme}:” URLs.`, { title: "Can’t open" });
+    void alertDialog(`No app opens “${parsed.scheme}:” links.`, { title: "Can’t Open Link" });
     return false;
   }
   const entry = propertyAt(APPS, appId);
@@ -233,12 +233,10 @@ async function route(raw: string, parsed: ParsedUrl): Promise<boolean> {
 async function offerVisual(id: string, kind: string, label: string): Promise<void> {
   const saver = kind === "saver";
   const yes = await confirmDialog(
-    saver
-      ? `Play the screen saver “${label}”?\n\nIt covers the screen until you press a key or click.`
-      : `Show the wallpaper “${label}”?\n\nIt takes the place of the one on the desktop now.`,
+    saver ? `Play the screen saver “${label}”?` : `Change your wallpaper to “${label}”?`,
     {
-      title: saver ? "Play Screen Saver?" : "Show Wallpaper?",
-      okLabel: saver ? "Preview" : "Show",
+      title: saver ? "Screen Saver" : "Change Wallpaper",
+      okLabel: saver ? "Play" : "Change",
       defaultButton: "cancel",
     },
   );
@@ -258,10 +256,11 @@ async function mayUnwrap(link: string, inner: string): Promise<boolean> {
   if (origin === YORE_ORIGIN || origin === new URL(portableLinkBase()).origin) return true;
   const appId = appForScheme(parseSchemeUrl(inner)?.scheme ?? "");
   const app = (appId && propertyAt(APPS, appId)?.label) || "an app";
-  return confirmDialog(
-    `Open this link in ${app}?\n\nIt names the website ${host}, and carries an address for ${app}. Only open it when you know who wrote it.`,
-    { title: "Open in App?", okLabel: "Open", defaultButton: "cancel" },
-  );
+  return confirmDialog(`Open this link in ${app}?\n\nIt looks like a link to ${host}.`, {
+    title: "Open in App",
+    okLabel: "Open",
+    defaultButton: "cancel",
+  });
 }
 
 // True when `raw` begins with a scheme this registry can route.

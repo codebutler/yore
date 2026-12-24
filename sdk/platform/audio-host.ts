@@ -22,6 +22,14 @@ export class NoSoundOutputError extends Error {
     this.name = "NoSoundOutputError";
   }
 }
+/** More was given to an output than it holds before it is heard. */
+export class SoundQueueFullError extends Error {
+  readonly code = "SOUND_QUEUE_FULL";
+  constructor() {
+    super("Native PCM queue exceeds two seconds");
+    this.name = "SoundQueueFullError";
+  }
+}
 export interface AudioHost {
   readonly analysis?: AudioAnalysisReader;
   ensure(): void;

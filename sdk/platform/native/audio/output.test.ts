@@ -1,7 +1,7 @@
 import { required as requireFixture } from "../../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { renderTone } from "../../tone-renderer.ts";
-import { NoSoundOutputError } from "../../audio-host.ts";
+import { NoSoundOutputError, SoundQueueFullError } from "../../audio-host.ts";
 import { createAudioOutput, type AudioDriver } from "./output.ts";
 
 function fixture() {
@@ -87,7 +87,7 @@ test("PCM bounds, malformed samples and queued format changes fail explicitly wi
   p.play(8000, [new Float32Array(16000)]);
   expect(() => {
     p.play(8000, [new Float32Array(1)]);
-  }).toThrow("queue");
+  }).toThrow(SoundQueueFullError);
   expect(() => {
     p.play(16000, [new Float32Array(1)]);
   }).toThrow("Drain");

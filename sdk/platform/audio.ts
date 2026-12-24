@@ -1,6 +1,11 @@
 // Portable audio operations. The selected native output owns PCM playback;
 // an explicitly bound graph host supplies the browser/graph-worker operations.
-import { audioHost, NoSoundOutputError, type PcmOutput } from "./audio-host.ts";
+import {
+  audioHost,
+  NoSoundOutputError,
+  SoundQueueFullError,
+  type PcmOutput,
+} from "./audio-host.ts";
 import { emitDesktopAudioPcm, hasDesktopAudioTapSubscribers } from "./desktop-audio-tap.ts";
 import {
   renderTone,
@@ -185,8 +190,9 @@ function lazyGraphOutput(stream: boolean, tap = true): PcmOutput {
   };
 }
 /** What an engine plays on a native output. A computer may have none, or get one
- *  later: a block that nothing can play is dropped. A closed output or a wrong
- *  format still throws. */
+ *  later: a block that nothing can play is dropped, and so is one that comes
+ *  while the output still has all it holds. A closed output or a wrong format
+ *  still throws. */
 function nativePcmOutput(target: PcmOutput, tap = true): PcmOutput {
   return {
     play(sampleRate, channels) {
@@ -194,7 +200,8 @@ function nativePcmOutput(target: PcmOutput, tap = true): PcmOutput {
       try {
         target.play(sampleRate, channels);
       } catch (error) {
-        if (!(error instanceof NoSoundOutputError)) throw error;
+        if (!(error instanceof NoSoundOutputError || error instanceof SoundQueueFullError))
+          throw error;
       }
     },
     ...(target.queuedFrames ? { queuedFrames: () => target.queuedFrames?.() ?? 0 } : {}),

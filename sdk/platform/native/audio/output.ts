@@ -1,6 +1,6 @@
 import { PcmProducer } from "./producer.ts";
 import { AudioHistory, nativeAudioAnalysis } from "./analysis.ts";
-import { NoSoundOutputError, type AudioHost } from "../../audio-host.ts";
+import { NoSoundOutputError, SoundQueueFullError, type AudioHost } from "../../audio-host.ts";
 import { systemSoundHost } from "../../system-sound.ts";
 import type { PcmClip } from "../../audio-host.ts";
 
@@ -253,7 +253,7 @@ export function createAudioOutput(driver: AudioDriver, now = () => performance.n
           owner.channels = channels.length;
         }
         if (queued + data.byteLength > rate * channels.length * 4 * queueSeconds)
-          throw new Error("Native PCM queue exceeds two seconds");
+          throw new SoundQueueFullError();
         driver.put(owner.handle, data);
         owner.history.write(data, rate, channels.length, queued / (4 * channels.length), now());
       },

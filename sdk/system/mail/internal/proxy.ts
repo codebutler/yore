@@ -5,6 +5,7 @@
 import type { ProxyConn, ProxyModule } from "../../vnet/internal/proxy/types.ts";
 import { splitPubkeyDnsLabels } from "../../vnet/internal/yore6-addr.ts";
 import { readLocalStorage } from "../../../platform/storage.ts";
+import { programFor } from "./kinds.ts";
 import type { MailProxyFacade, MailProxyPeer } from "./proxy-format.ts";
 import { handleSmtpConnection } from "./proxy-smtp.ts";
 import { handleImapConnection } from "./proxy-imap.ts";
@@ -42,8 +43,9 @@ async function loadFacade(): Promise<MailProxyFacade> {
     peers() {
       return mail.peers().map((p) => ({ pubkey: p.pubkey, screenName: p.screenName }));
     },
+    // What asks here is no program of Yore's: it gets no app's letters.
     list(folder) {
-      return mail.list(folder);
+      return mail.list(folder, { program: programFor({ app: "" }) });
     },
     markRead(id) {
       return mail.markRead(id);

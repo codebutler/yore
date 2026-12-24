@@ -1803,9 +1803,9 @@ export function installWorkerServiceProxies(options: {
   let cachedMailPeers: MailPeer[] = environment.mailPeers ? [...environment.mailPeers] : [];
   cleanups.push(
     setMailWorkerTransport({
-      list: (folder) => call<MailItem[]>("mail", "list", [folder]),
-      read: (id) => call<MailItem | null>("mail", "read", [id]),
-      proofFor: (id) => call<SignedProof | null>("mail", "proofFor", [id]),
+      list: (folder, reader) => call<MailItem[]>("mail", "list", [folder, reader]),
+      read: (id, reader) => call<MailItem | null>("mail", "read", [id, reader]),
+      proofFor: (id, reader) => call<SignedProof | null>("mail", "proofFor", [id, reader]),
       markRead: (id) => callVoid("mail", "markRead", [id]),
       moveToTrash: (id) => callVoid("mail", "moveToTrash", [id]),
       remove: (id) => callVoid("mail", "remove", [id]),

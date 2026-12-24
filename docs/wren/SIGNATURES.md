@@ -9142,7 +9142,7 @@ The user's mailbox: read the folders, write drafts, and send signed letters to o
 
 - `static list(_)` → `system/mail.Mail.list` — `list(folder as "Inbox" or "Outbox" or "Sent" or "Drafts") as List(of MailItem)`. The messages in `folder`, newest first.
 - `static read(_)` → `system/mail.Mail.read` — `read(id as String) as MailItem or Null`. The message with mailbox id `id`, or null when there is none.
-- `static proofFor(_)` → `system/mail.Mail.proofFor` — `proofFor(id as String) as SignedProof or Null`. The signed proof stored with a letter, if it has one. Drafts and the welcome letter are unsigned. The inspector verifies this again on open.
+- `static proofFor(_)` → `system/mail.Mail.proofFor` — `proofFor(id as String) as SignedProof or Null`. The signed proof stored with a letter, if it has one. Drafts and the welcome letter are unsigned. The inspector verifies this again on open. A proof has the letter's text in it, so a program that may not have the one (`bodyState` "withheld") is refused the other: `PERMISSION_DENIED`.
 - `static markRead(_)` → `system/mail.Mail.markRead` — `markRead(id as String)`. Marks the message `id` read (a message already read keeps its first time).
 - `static moveToTrash(_)` → `system/mail.Mail.moveToTrash` — `moveToTrash(id as String)`. Moves the message `id` to the Trash, where the user can still restore it.
 - `static remove(_)` → `system/mail.Mail.remove` — `remove(id as String)`. Deletes the message `id` for good (a draft thrown away).
@@ -9216,7 +9216,8 @@ A letter: who sent it to whom, its subject and body, and when.
 - `to` — `to as String`. The recipient's public key.
 - `toName` — `toName as String`. The recipient's name, as the sender knew it.
 - `subject` — `subject as String`. The subject line.
-- `body` — `body as String`. The body text.
+- `body` — `body as String`. The body text; empty unless `bodyState` is "open".
+- `bodyState` — `bodyState as "open" or "withheld" or "sealed"`. Whether `body` is the letter's text: "open"; "withheld" for a letter between apps (it has a `kind`), whose text only an app that declares the kind is given; "sealed" when it was sealed with another identity and cannot be opened here.
 - `sentAt` — `sentAt as Num`. When it was sent (a draft: when it was last saved), in milliseconds since 1970.
 - `readAt` — `readAt as Num or Null`. When it was first read here, or null while unread.
 - `kind` — `kind as String or Null`. What it is for a program that sent it (Calendar's "calendar-invite"), or null for a letter.

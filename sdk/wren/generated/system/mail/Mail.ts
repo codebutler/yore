@@ -15,7 +15,7 @@ export const Mail = defineService("Mail", {
   wire: "system/mail.Mail",
   description:
     "The user's mailbox: read the folders, write drafts, and send signed letters to other desktops.",
-  docs: 'A mail address is a public key (`Identity.me().pubkey`). A letter is\nsigned with the user\'s key and queued in the Outbox; it is delivered\nwhen the recipient\'s desktop is on YoreNet, then moves to Sent. The\nfirst time a program sends, the user is asked whether it may send mail\nas them (Always, Once or Never).\n\n```wren\nimport "system/mail" for Mail\nvar inbox = Mail.list("Inbox")\nSystem.print(inbox is List) //> true\n```',
+  docs: 'A mail address is a public key (`Identity.me().pubkey`). A letter is\nsigned with the user\'s key and queued in the Outbox; it is delivered\nwhen the recipient\'s desktop is on YoreNet, then moves to Sent. The\nfirst time a program sends, the user is asked whether it may send mail\nas them (Always, Once or Never).\n\nApps send each other letters too: a calendar\'s invitation has a `kind`.\nEvery program sees who sent one, when, and what kind it is, but its text\nis given only to an app that declares that kind (`bodyState`).\n\n```wren\nimport "system/mail" for Mail\nvar inbox = Mail.list("Inbox")\nSystem.print(inbox is List) //> true\n```',
   methods: {
     list: method(
       { folder: t.enum(["Inbox", "Outbox", "Sent", "Drafts"]) },
@@ -33,7 +33,7 @@ export const Mail = defineService("Mail", {
     proofFor: method(
       { id: t.string },
       t.optional(t.value(SignedProof)),
-      "The signed proof stored with a letter, if it has one. Drafts and the welcome letter are unsigned. The inspector verifies this again on open.",
+      'The signed proof stored with a letter, if it has one. Drafts and the welcome letter are unsigned. The inspector verifies this again on open. A proof has the letter\'s text in it, so a program that may not have the one (`bodyState` "withheld") is refused the other: `PERMISSION_DENIED`.',
     ),
     markRead: method(
       { id: t.string },
@@ -137,6 +137,7 @@ export const Mail = defineService("Mail", {
             toName: t.string,
             subject: t.string,
             body: t.string,
+            bodyState: t.enum(["open", "withheld", "sealed"]),
             sentAt: t.num,
             readAt: t.optional(t.num),
             kind: t.optional(t.string),
@@ -168,6 +169,7 @@ export const Mail = defineService("Mail", {
                 toName: t.string,
                 subject: t.string,
                 body: t.string,
+                bodyState: t.enum(["open", "withheld", "sealed"]),
                 sentAt: t.num,
                 readAt: t.optional(t.num),
                 kind: t.optional(t.string),
@@ -210,6 +212,7 @@ export const Mail = defineService("Mail", {
             toName: t.string,
             subject: t.string,
             body: t.string,
+            bodyState: t.enum(["open", "withheld", "sealed"]),
             sentAt: t.num,
             readAt: t.optional(t.num),
             kind: t.optional(t.string),

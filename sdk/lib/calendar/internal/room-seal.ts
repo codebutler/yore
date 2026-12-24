@@ -1,90 +1,33 @@
 // The password of an event's Buzz room, as the event's file has it: sealed
-// with a key made from the user's own identity. So whoever reads the file, or
-// gets a copy of it, has no password, while every desktop with that identity
-// has it. In memory an event has the password itself, and an invitation says
-// it to the people invited (a letter is sealed for each).
-//
-// The same password in the same event is always the same text: two desktops
-// that seal an older file each by themselves write the same file, and sync
-// sees no conflict. (It tells only that two texts are of one password.)
+// with a key made from the user's own identity (own-seal.ts). So whoever reads
+// the file, or gets a copy of it, has no password, while every desktop with
+// that identity has it. In memory an event has the password itself, and an
+// invitation says it to the people invited (a letter is sealed for each).
 
-import { bytesToHex, hexToBytes } from "../../../std/hex.ts";
 import { loadOrCreate } from "../../../system/identity/internal/keys.ts";
+import { openOwn, sealOwn } from "../../../system/identity/internal/own-seal.ts";
 import type { BuzzMeeting } from "./meeting.ts";
 
 const LABEL = "yore-calendar-room-v1";
-/** A nonce of 12 bytes, and at least the seal's 16. */
-const SEALED = /^(?:[0-9a-f]{2}){28,}$/;
 
-const bytes = (text: string) => new TextEncoder().encode(text);
-
-async function keysOf(identity: Uint8Array): Promise<{ seal: CryptoKey; nonce: CryptoKey }> {
-  const { subtle } = crypto;
-  const from = await subtle.importKey("raw", new Uint8Array(identity), "HKDF", false, [
-    "deriveBits",
-  ]);
-  const made = async (use: string) =>
-    subtle.deriveBits(
-      { name: "HKDF", hash: "SHA-256", salt: bytes(LABEL), info: bytes(use) },
-      from,
-      256,
-    );
-  return {
-    seal: await subtle.importKey("raw", await made("seal"), "AES-GCM", false, [
-      "encrypt",
-      "decrypt",
-    ]),
-    nonce: await subtle.importKey(
-      "raw",
-      await made("nonce"),
-      { name: "HMAC", hash: "SHA-256" },
-      false,
-      ["sign"],
-    ),
-  };
-}
-
-/** What a seal is of: the same one in another event opens nothing. */
-const whose = (event: string, room: string) => bytes(JSON.stringify([LABEL, event, room]));
-
-export async function sealPassword(
+export function sealPassword(
   identity: Uint8Array,
   event: string,
   room: string,
   password: string,
 ): Promise<string> {
-  const keys = await keysOf(identity);
-  const of = bytes(JSON.stringify([event, room, password]));
-  const iv = new Uint8Array(await crypto.subtle.sign("HMAC", keys.nonce, of)).slice(0, 12);
-  const sealed = await crypto.subtle.encrypt(
-    { name: "AES-GCM", iv, additionalData: whose(event, room) },
-    keys.seal,
-    bytes(password),
-  );
-  return bytesToHex(iv) + bytesToHex(new Uint8Array(sealed));
+  return sealOwn(identity, LABEL, [event, room], password);
 }
 
 /** The password, or null: it was sealed with another identity, or for another
  *  event. */
-export async function openPassword(
+export function openPassword(
   identity: Uint8Array,
   event: string,
   room: string,
   sealed: string,
 ): Promise<string | null> {
-  if (!SEALED.test(sealed)) return null;
-  const all = hexToBytes(sealed);
-  const keys = await keysOf(identity);
-  try {
-    const password = await crypto.subtle.decrypt(
-      { name: "AES-GCM", iv: all.slice(0, 12), additionalData: whose(event, room) },
-      keys.seal,
-      all.slice(12),
-    );
-    return new TextDecoder().decode(password);
-  } catch {
-    return null;
-  }
+  return openOwn(identity, LABEL, [event, room], sealed);
 }
 
 interface WithRoom {

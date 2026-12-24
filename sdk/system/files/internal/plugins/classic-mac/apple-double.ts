@@ -24,10 +24,7 @@ export function appleDouble(fork: MacFork): Uint8Array<ArrayBuffer> {
   view.setUint32(0, MAGIC);
   view.setUint32(4, NEWEST);
   view.setUint16(24, 2);
-  const entries = [
-    ...[FINDER_INFO, header, info],
-    ...[RESOURCE_FORK, header + info, fork.rsrc.length],
-  ];
+  const entries = [FINDER_INFO, header, info, RESOURCE_FORK, header + info, fork.rsrc.length];
   for (const [at, value] of entries.entries()) view.setUint32(HEADER + 4 * at, value);
   for (const [at, code] of [fork.macType, fork.macCreator].entries())
     for (let n = 0; n < 4; n++) bytes[header + 4 * at + n] = code.charCodeAt(n) || 0x20;

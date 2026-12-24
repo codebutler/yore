@@ -1066,9 +1066,7 @@ export async function startNativeDesktop(options: {
         },
       }),
     );
-    cleanups.push(
-      bindDesktopImageDecoder(nativeDesktopImageDecoder(renderer.native.kit)),
-    );
+    cleanups.push(bindDesktopImageDecoder(nativeDesktopImageDecoder(renderer.native.kit)));
     const [{ createSdlAudio }, { bindAudioHost }] = await Promise.all([
       import("../../sdk/platform/native/audio/sdl.ts"),
       import("../../sdk/platform/audio-host.ts"),

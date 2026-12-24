@@ -3,6 +3,8 @@ import { milkdropEngine } from "../../../sdk/lib/milkdrop/internal/engine.ts";
 
 const bindMilkdrop = (): (() => void) =>
   milkdropEngine.bind(() =>
-    import("../../../sdk/lib/milkdrop/internal/web-session.ts").then((module) => module.webMilkdrop),
+    import("../../../sdk/lib/milkdrop/internal/web-session.ts").then(
+      (module) => module.webMilkdrop,
+    ),
   );
 export default bindMilkdrop;

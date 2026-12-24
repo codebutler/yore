@@ -68,14 +68,14 @@ const WAYLAND = "wayland-0";
 
 /** What of the system's settings a program looks at to draw and to run. */
 const SETTINGS = [
-  ...["fonts", "ld.so.cache", "ld.so.conf", "ld.so.conf.d", "localtime", "locale.conf"],
-  ...["glvnd", "vulkan", "drirc", "egl", "alternatives"],
-];
+  ["fonts", "ld.so.cache", "ld.so.conf", "ld.so.conf.d", "localtime", "locale.conf"],
+  ["glvnd", "vulkan", "drirc", "egl", "alternatives"],
+].flat();
 /** The graphics card, and the kernel's help for Wine. */
 const DEVICES = [
-  ...["dri", "nvidia0", "nvidiactl", "nvidia-modeset", "nvidia-uvm", "nvidia-uvm-tools"],
-  ...["mali0", "ntsync"],
-];
+  ["dri", "nvidia0", "nvidiactl", "nvidia-modeset", "nvidia-uvm", "nvidia-uvm-tools"],
+  ["mali0", "ntsync"],
+].flat();
 
 /** What the system knows of its devices: which of them are controllers. */
 const UDEV = "/run/udev/data";
@@ -136,23 +136,23 @@ export function openSandbox(
     });
     const filter = give(handed(systemCallFilter(machine, { traces })));
     const args = [
-      ...["--unshare-user", "--disable-userns", "--unshare-pid", "--unshare-ipc", "--unshare-net"],
-      ...["--unshare-uts", "--hostname", "computer", "--unshare-cgroup-try", "--new-session"],
-      ...["--ro-bind", "/usr", "/usr"],
-      ...["/bin", "/sbin", "/lib", "/lib64"].flatMap(systemFolder),
-      ...SETTINGS.flatMap((name) => ["--ro-bind-try", `/etc/${name}`, `/etc/${name}`]),
-      ...["--ro-bind-try", "/var/cache/fontconfig", "/var/cache/fontconfig"],
-      ...["--proc", "/proc", "--dev", "/dev", "--tmpfs", "/dev/shm"],
-      ...["--perms", "1777", "--tmpfs", "/tmp"],
-      ...DEVICES.flatMap((name) => ["--dev-bind-try", `/dev/${name}`, `/dev/${name}`]),
+      ["--unshare-user", "--disable-userns", "--unshare-pid", "--unshare-ipc", "--unshare-net"],
+      ["--unshare-uts", "--hostname", "computer", "--unshare-cgroup-try", "--new-session"],
+      ["--ro-bind", "/usr", "/usr"],
+      ["/bin", "/sbin", "/lib", "/lib64"].flatMap(systemFolder),
+      SETTINGS.flatMap((name) => ["--ro-bind-try", `/etc/${name}`, `/etc/${name}`]),
+      ["--ro-bind-try", "/var/cache/fontconfig", "/var/cache/fontconfig"],
+      ["--proc", "/proc", "--dev", "/dev", "--tmpfs", "/dev/shm"],
+      ["--perms", "1777", "--tmpfs", "/tmp"],
+      DEVICES.flatMap((name) => ["--dev-bind-try", `/dev/${name}`, `/dev/${name}`]),
       // The driver finds the card in these.
-      ...["/sys/dev", "/sys/devices", "/sys/class", "/sys/bus"].flatMap((path) => [
+      ["/sys/dev", "/sys/devices", "/sys/class", "/sys/bus"].flatMap((path) => [
         "--ro-bind-try",
         path,
         path,
       ]),
-      ...["--perms", "0700", "--tmpfs", HOME, "--perms", "0700", "--tmpfs", RUNTIME],
-    ];
+      ["--perms", "0700", "--tmpfs", HOME, "--perms", "0700", "--tmpfs", RUNTIME],
+    ].flat();
     for (const { base, changes, work, to } of options.layers ?? [])
       args.push("--overlay-src", base, "--overlay", changes, work, to);
     if (options.controllers)

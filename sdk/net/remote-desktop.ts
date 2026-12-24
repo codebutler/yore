@@ -73,7 +73,11 @@ import {
   type Request,
   type SessionBinding,
 } from "./remote-desktop/internal/protocol.ts";
-export type { DisplayResizeResult, HostCaps, HostWaits } from "./remote-desktop/internal/protocol.ts";
+export type {
+  DisplayResizeResult,
+  HostCaps,
+  HostWaits,
+} from "./remote-desktop/internal/protocol.ts";
 
 export interface RemoteAudioFrame {
   readonly sampleRate: number;

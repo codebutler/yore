@@ -13,19 +13,22 @@ afterAll(() => {
 });
 
 /** A GIF of one pixel: red for half a second, then blue. */
-const picture = (color: number) => [
-  ...[0x21, 0xf9, 4, 0, 50, 0, 0, 0],
-  ...[0x2c, 0, 0, 0, 0, 1, 0, 1, 0, 0],
-  ...[2, 2, color ? 0x4c : 0x44, 1, 0],
-];
-const TWO_PICTURES = new Uint8Array([
-  ...new TextEncoder().encode("GIF89a"),
-  ...[1, 0, 1, 0, 0x80, 0, 0],
-  ...[255, 0, 0, 0, 0, 255],
-  ...picture(0),
-  ...picture(1),
-  0x3b,
-]);
+const picture = (color: number) =>
+  [
+    [0x21, 0xf9, 4, 0, 50, 0, 0, 0],
+    [0x2c, 0, 0, 0, 0, 1, 0, 1, 0, 0],
+    [2, 2, color ? 0x4c : 0x44, 1, 0],
+  ].flat();
+const TWO_PICTURES = new Uint8Array(
+  [
+    new TextEncoder().encode("GIF89a"),
+    [1, 0, 1, 0, 0x80, 0, 0],
+    [255, 0, 0, 0, 0, 255],
+    picture(0),
+    picture(1),
+    0x3b,
+  ].flat(),
+);
 const RED = [255, 0, 0, 255];
 const BLUE = [0, 0, 255, 255];
 

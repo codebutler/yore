@@ -73,10 +73,8 @@ test("remote input rejects malformed values before renderer admission", () => {
   ).toEqual(base);
   expect(parseRemoteInput({ ...base, frame: 0 }, base.sid)).toBeNull();
   const text = (type: "text" | "preedit", value: string) =>
-    parseRemoteInput(
-      { ...base, type, sample: { text: value, start: 0, length: 0 } },
-      base.sid,
-    )?.sample;
+    parseRemoteInput({ ...base, type, sample: { text: value, start: 0, length: 0 } }, base.sid)
+      ?.sample;
   // A NUL ends a string of the system's; it is no text.
   expect(text("text", "a\0b\u001b\n\té")).toEqual({ text: "ab\n\té" });
   expect([text("text", "\0"), text("preedit", "a\0")]).toEqual([undefined, undefined]);

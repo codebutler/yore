@@ -81,7 +81,10 @@ export function nativeProfile(profile: Profile): NativeProfile | null {
   if ((kernel && !bzimage) || (c["initrd"] && !initrd)) return null;
   const memory = typeof c["memory_size"] === "number" ? c["memory_size"] : 64 * MB;
   return {
-    ...{ id, name, description, icon },
+    id,
+    name,
+    description,
+    icon,
     config: {
       processor: "x86_64",
       age: TOO_FAST.has(id) ? "emulated" : "old",

@@ -142,7 +142,7 @@ export interface Datagram {
   readonly from: Place;
   /** Which of our ports it came to. */
   readonly port: number;
-  reply(bytes: Uint8Array): void;
+  readonly reply: (bytes: Uint8Array) => void;
 }
 
 export type ListeningNews =

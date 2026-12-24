@@ -86,7 +86,12 @@ export class DesktopTileEncoder {
         : new Uint8ClampedArray(pixels.data);
     return this.#request(
       "tiles",
-      (id) => ({ id, pixels: { width: pixels.width, height: pixels.height, data }, compress, parts }),
+      (id) => ({
+        id,
+        pixels: { width: pixels.width, height: pixels.height, data },
+        compress,
+        parts,
+      }),
       [data.buffer as ArrayBuffer],
     );
   }

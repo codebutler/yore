@@ -5,7 +5,11 @@ import { startEngine } from "../../../../sdk/platform/native/linux/engine/proces
 
 const bindMilkdrop = (): (() => void) =>
   milkdropEngine.bind(async () => {
-    const { linuxMilkdrop } = await import("../../../../sdk/lib/milkdrop/internal/linux-session.ts");
-    return linuxMilkdrop({ start: startEngine, engines: join(dirname(process.execPath), "engines") });
+    const { linuxMilkdrop } =
+      await import("../../../../sdk/lib/milkdrop/internal/linux-session.ts");
+    return linuxMilkdrop({
+      start: startEngine,
+      engines: join(dirname(process.execPath), "engines"),
+    });
   });
 export default bindMilkdrop;

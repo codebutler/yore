@@ -45,7 +45,9 @@ test("the pointer says which buttons are held, as a browser does, and whether it
   say(3, { 2: 200, 3: 50, 4: 4 });
   say(2, { 2: 201, 3: 50, 5: 8 | 16 });
   expect(
-    heard.flatMap((each) => (each.type === "pointer" ? [[each.sample.button, each.sample.buttons]] : [])),
+    heard.flatMap((each) =>
+      each.type === "pointer" ? [[each.sample.button, each.sample.buttons]] : [],
+    ),
   ).toEqual([
     [3, 10],
     [-1, 24],

@@ -258,7 +258,7 @@ export function create() {
     if (all.length !== known.length) {
       const there = await Promise.all(
         all.map(
-          (it) => learned.includes(it) || isRunning(it.id) || stat(it.path).catch(() => null),
+          async (it) => learned.includes(it) || isRunning(it.id) || stat(it.path).catch(() => null),
         ),
       );
       known = all.filter((_, index) => there[index]).slice(-MOST_KNOWN);

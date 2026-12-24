@@ -89,8 +89,13 @@ export function startScript(id: string, values: ShelfItem["values"]): string {
       : { mode: 0, width: screen?.width, height: screen?.height };
   const all = {
     ...start,
-    ...{ xfactor: scale, yfactor: scale, software: true, fullrefresh: true },
-    ...{ density: 144, hdepth: 16, depth: 16 },
+    xfactor: scale,
+    yfactor: scale,
+    software: true,
+    fullrefresh: true,
+    density: 144,
+    hdepth: 16,
+    depth: 16,
   };
   return `function cleanup_callback()
   if pumpkin then
@@ -225,8 +230,16 @@ export async function palmStart({ item, names, data, starters }: PalmOptions): P
       environment: { LD_LIBRARY_PATH: `${ENGINE}/bin` },
     },
     command: [
-      ...["bash", "-c", INSTALL, "install"],
-      ...[`${ENGINE}/pumpkin`, "-d", "1", "-s", "libscriptlua", `${ROOM}/pumpkin.lua`],
+      "bash",
+      "-c",
+      INSTALL,
+      "install",
+      `${ENGINE}/pumpkin`,
+      "-d",
+      "1",
+      "-s",
+      "libscriptlua",
+      `${ROOM}/pumpkin.lua`,
     ],
     async over(started) {
       if (!started) return;

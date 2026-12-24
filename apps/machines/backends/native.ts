@@ -68,7 +68,13 @@ function specOf(config: NativeConfig, vmId: string, saved: boolean): MachineSpec
     : config.bzimage && installedImagePath(config.bzimage.url);
   const disk = diskOf(config, vmDiskPath(vmId));
   return {
-    ...{ id: vmId, folder: vmDir(vmId), processor, age, localTime, tablet, helpers },
+    id: vmId,
+    folder: vmDir(vmId),
+    processor,
+    age,
+    localTime,
+    tablet,
+    helpers,
     memory: config.memory_size,
     ...(disk ? { disk } : {}),
     ...(kernel
@@ -263,8 +269,12 @@ export const nativeBackend: Backend = {
           lastText = text;
           lifetime.own(writeSystemClipboardRaw(text));
         },
-        monitor: monitor.deliver,
-        helper: helper.deliver,
+        monitor: (bytes) => {
+          monitor.deliver(bytes);
+        },
+        helper: (bytes) => {
+          helper.deliver(bytes);
+        },
         ended(error) {
           over = error === null ? { reason: "shut down" } : { reason: error, error: true };
           onPowerOff?.(over);
@@ -297,7 +307,9 @@ export const nativeBackend: Backend = {
     const handle: VmHandle = {
       display: screen,
       devices,
-      onActivity: activity.onActivity,
+      onActivity: (cb) => {
+        activity.onActivity(cb);
+      },
       onPowerOff(cb) {
         onPowerOff = cb;
         if (over) cb(over);

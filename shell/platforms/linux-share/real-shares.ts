@@ -545,8 +545,10 @@ export function realShares(options: RealSharesOptions): SmbServerBackend {
           const names = open.left.splice(0, most);
           const infos = await inside(open, (path, own) =>
             Promise.all(
-              names.map((name) =>
-                name === "." || name === ".." ? own : lstat(`${path}/${name}`).catch(() => null),
+              names.map(async (name) =>
+                name === "." || name === ".."
+                  ? own
+                  : await lstat(`${path}/${name}`).catch(() => null),
               ),
             ),
           );

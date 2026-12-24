@@ -88,7 +88,7 @@ function follow(
         if (!path.startsWith(join(root, "dev"))) return new Promise(() => {});
         return { ino: (await stat(path)).ino, dev: 5 };
       },
-      readers: async (pid) => readers(pid),
+      readers: (pid) => Promise.resolve(readers(pid)),
       nameOf: (app) => (app === "org.example.Studio" ? "Studio" : app),
       same: (one, other) => shared.includes(one.pid) && shared.includes(other.pid),
       roots: {

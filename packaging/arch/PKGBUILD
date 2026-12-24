@@ -29,6 +29,8 @@ depends=(
   fakeroot
   fuse3
   glibc
+  # WebKit plays through it: without it a page that plays a sound is lost.
+  gst-plugins-good
   ipp-usb
   libEGL.so
   libGLESv2.so
@@ -82,7 +84,6 @@ makedepends=(
 # What an app offers to install (sdk/platform/optional-packages.ts) is here too.
 optdepends=(
   'gst-libav: more kinds of video in web pages'
-  'gst-plugins-good: sound and video in web pages'
   'xwayland-satellite: X11 programs'
   'xorg-xwayland: X11 programs'
   'networkmanager: Wi-Fi in the taskbar'

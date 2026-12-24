@@ -23,7 +23,10 @@ test("what QEMU cannot read is not offered", () => {
 
 test("each system gets the hardware it knows", () => {
   expect(byId("windows98-boot")?.config).toMatchObject({
-    ...{ age: "emulated", card: "pcnet", localTime: true, tablet: true },
+    age: "emulated",
+    card: "pcnet",
+    localTime: true,
+    tablet: true,
   });
   expect(byId("windowsxp")?.config).toMatchObject({ age: "old", card: "pcnet", tablet: false });
   // It started from a state of v86's; here from the disk that belongs to it.
@@ -34,14 +37,20 @@ test("each system gets the hardware it knows", () => {
 
 test("a file in parts is fetched in parts, another whole", () => {
   const whole = nativeProfile({
-    ...{ id: "a", name: "A", description: "", icon: "px-monitor" },
+    id: "a",
+    name: "A",
+    description: "",
+    icon: "px-monitor",
     config: { fda: { url: "//example.org/a.img", size: 10 } },
   });
   expect(whole && nativeAssets(whole.config)).toEqual([
     { url: "https://example.org/a.img", size: 10, chunkSize: 10, whole: true, name: "a.img" },
   ]);
   const parts = nativeProfile({
-    ...{ id: "b", name: "B", description: "", icon: "px-monitor" },
+    id: "b",
+    name: "B",
+    description: "",
+    icon: "px-monitor",
     config: {
       hda: { url: "https://example.org/b/.img", size: 10, use_parts: true, fixed_chunk_size: 4 },
     },

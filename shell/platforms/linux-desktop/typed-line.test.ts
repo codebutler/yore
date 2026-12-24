@@ -27,7 +27,7 @@ function after(line: TypedLine, ...keys: string[]): string {
     line = next;
   }
   const { characters, anchor, caret } = line;
-  const marks = [...characters.map((each, at) => (at === caret ? `|${each}` : each))];
+  const marks = characters.map((each, at) => (at === caret ? `|${each}` : each));
   if (caret === characters.length) marks.push("|");
   if (anchor !== caret) marks[anchor] = `[${marks[anchor] ?? ""}`;
   return marks.join("");

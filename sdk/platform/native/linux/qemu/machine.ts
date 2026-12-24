@@ -33,9 +33,9 @@ import type { SocketRole, WireNews, WireStart } from "./wire-worker.ts";
 export interface MachineHostOptions {
   readonly network: MachineNetwork;
   /** The thread that hears one QEMU (wire-worker.ts). */
-  worker(): OwnedWorker;
+  readonly worker: () => OwnedWorker;
   /** The thread that hears one port of the network (frames-worker.ts). */
-  frames(): OwnedWorker;
+  readonly frames: () => OwnedWorker;
 }
 
 const ROOT = "/org/qemu/Display1";
@@ -87,7 +87,7 @@ function run(program: string, args: readonly string[]): Promise<void> {
   return new Promise((resolve, reject) => {
     const child = spawn(program, args, { stdio: ["ignore", "ignore", "pipe"] });
     let said = "";
-    child.stderr?.on("data", (bytes: Uint8Array) => {
+    child.stderr.on("data", (bytes: Uint8Array) => {
       said += new TextDecoder().decode(bytes);
     });
     child.once("error", reject);
@@ -189,7 +189,7 @@ async function startMachine(
 
   const control = createControl(writeTo("control"));
   const peer = createPeer(writeTo("bus"));
-  const admitted = Promise.withResolvers<void>();
+  const admitted = Promise.withResolvers<null>();
   admitted.promise.catch(() => {});
 
   // ── QEMU ──────────────────────────────────────────────────────────────────
@@ -223,7 +223,7 @@ async function startMachine(
     },
   );
   let said = "";
-  child.stderr?.on("data", (bytes: Uint8Array) => {
+  child.stderr.on("data", (bytes: Uint8Array) => {
     const line = new TextDecoder().decode(bytes);
     said = (said + line).slice(-2000);
     console.warn("[qemu]", line.trimEnd());
@@ -250,7 +250,7 @@ async function startMachine(
         else events.helper(data.bytes);
         break;
       case "admitted":
-        admitted.resolve();
+        admitted.resolve(null);
         break;
       case "message":
         peer.hear(data.bytes);
@@ -286,7 +286,7 @@ async function startMachine(
   const finished = gone.then((status) => {
     const error = new Error(said.trim() || `QEMU ended with ${String(status)}`);
     over = true;
-    for (const role of [...theirs.keys()]) handOver(role);
+    for (const role of theirs.keys()) handOver(role);
     // The thread that listens ends with its sockets, and says so.
     for (const file of ours.values()) hangUp(file);
     control.close(error);

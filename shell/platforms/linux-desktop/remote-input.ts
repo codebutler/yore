@@ -45,8 +45,8 @@ export const isComposed = ({ values }: Pick<NativeSkiaEvent, "values">): boolean
  *  which goes by the key. Alt is one too, but for the signs a Mac or AltGr
  *  makes with it (`@`, `[`); a Mac's other ones are its Alt+letters. */
 const signOf = ({ key, modifiers }: Pick<DesktopKeySample, "key" | "modifiers">): string => {
-  if (Array.from(key).length !== 1 || modifiers?.ctrl || modifiers?.meta) return "";
-  return !modifiers?.alt || /[!-/:-@[-`{-~]/.test(key) ? key : "";
+  if (Array.from(key).length !== 1 || modifiers.ctrl || modifiers.meta) return "";
+  return !modifiers.alt || /[!-/:-@[-`{-~]/.test(key) ? key : "";
 };
 
 /** The size of the desktop as a visitor is told it, and gives places in: whole

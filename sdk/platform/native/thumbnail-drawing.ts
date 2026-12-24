@@ -102,12 +102,7 @@ function drawFilm(kit: SkiaApi, picture: FilmPicture, size: number): CanvasPixel
         for (const top of [0, height - band]) {
           fill(kit, canvas, THUMBNAIL_COLORS.film, kit.XYWHRect(0, top, width, band));
           for (const x of xs)
-            fill(
-              kit,
-              canvas,
-              THUMBNAIL_COLORS.sprocket,
-              kit.XYWHRect(x, top + inset, hole, hole),
-            );
+            fill(kit, canvas, THUMBNAIL_COLORS.sprocket, kit.XYWHRect(x, top + inset, hole, hole));
         }
       },
       false,

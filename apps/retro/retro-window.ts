@@ -368,7 +368,10 @@ export function createRetroDriver(view: RetroView): RetroDriver {
     } else {
       const sys = systemDefinition(game.system);
       if (!sys) throw new Error("Retro running system is unavailable");
-      const bits = [displayRomName(game.name), session ? `${sys.label} (${session.core})` : sys.label];
+      const bits = [
+        displayRomName(game.name),
+        session ? `${sys.label} (${session.core})` : sys.label,
+      ];
       if (game.paused) bits.push("Paused");
       if (game.muted) bits.push("Muted");
       view.handle.setStatus(bits.join(" — "));

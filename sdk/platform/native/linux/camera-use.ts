@@ -451,10 +451,10 @@ export function followCameraUse(
           return Date.now() - since < unreadMs ? [] : [UNNAMED];
         }
         return Promise.all(
-          readers.map((reader) => {
+          readers.map(async (reader) => {
             if (!reader) return UNNAMED;
             if ("app" in reader) return nameOf(reader.app);
-            return processLabel(reader.pid, known, roots.proc);
+            return await processLabel(reader.pid, known, roots.proc);
           }),
         );
       }),

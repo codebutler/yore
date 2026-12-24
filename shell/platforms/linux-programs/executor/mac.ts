@@ -175,15 +175,16 @@ export async function macCommand(options: MacOptions): Promise<MacCommand> {
   const engine = (
     at: { disk: string; sound: string; looks: string; empty: string },
     program: string | null,
-  ) => [
-    ...["bash", "-c", FURNISH, "furnish"],
-    ...[`${at.disk}/${SYSTEM}`, at.looks, browser ? "" : at.empty],
-    ENGINE,
-    ...options.args,
-    ...["--nodrivesearch", `--name=${name}`, `--app-id=${id}`],
-    ...(options.sound ? ["--sound-output", at.sound] : ["--nosound"]),
-    ...(program === null ? [] : [`${at.disk}/${program}`]),
-  ];
+  ) =>
+    [
+      ["bash", "-c", FURNISH, "furnish"],
+      [`${at.disk}/${SYSTEM}`, at.looks, browser ? "" : at.empty],
+      ENGINE,
+      options.args,
+      ["--nodrivesearch", `--name=${name}`, `--app-id=${id}`],
+      options.sound ? ["--sound-output", at.sound] : ["--nosound"],
+      program === null ? [] : [`${at.disk}/${program}`],
+    ].flat();
   const played = (command: readonly string[]) =>
     options.sound ? heard(sound, name, command, MAC_SOUND) : [...command];
   const program = browser ? null : basename(start.path);
@@ -269,22 +270,24 @@ export async function macCommand(options: MacOptions): Promise<MacCommand> {
       .map(async (it) => ({ it, empty: await cover(it) })),
   );
   return {
-    command: played([
-      ...["bwrap", "--dev-bind", "/", "/", "--tmpfs", ROOM],
-      ...["--bind", home, `${room.disk}/Home`],
-      // Links in the home folder lead to where they are, not to the disk.
-      ...covers.flatMap(({ it, empty }) => {
-        const there = inHome(it, home, []);
-        const places = [it, ...(there ? [`${room.disk}/${there}`] : [])];
-        return empty.flatMap((covered) => places.flatMap(covered));
-      }),
-      ...["--bind", system, `${room.disk}/${SYSTEM}`, "--bind", settings, `${ROOM}/settings`],
-      ...["--ro-bind", options.looks, room.looks, "--ro-bind", empty, room.empty],
-      ...(known === null ? ["--bind-fd", "3", `${room.disk}/${on}`] : []),
-      ...(options.sound ? ["--bind", sound, room.sound] : []),
-      ...["--chdir", "/", "--"],
-      ...engine(room, `${on}/${program ?? ""}`),
-    ]),
+    command: played(
+      [
+        ["bwrap", "--dev-bind", "/", "/", "--tmpfs", ROOM],
+        ["--bind", home, `${room.disk}/Home`],
+        // Links in the home folder lead to where they are, not to the disk.
+        covers.flatMap(({ it, empty }) => {
+          const there = inHome(it, home, []);
+          const places = [it, ...(there ? [`${room.disk}/${there}`] : [])];
+          return empty.flatMap((covered) => places.flatMap(covered));
+        }),
+        ["--bind", system, `${room.disk}/${SYSTEM}`, "--bind", settings, `${ROOM}/settings`],
+        ["--ro-bind", options.looks, room.looks, "--ro-bind", empty, room.empty],
+        known === null ? ["--bind-fd", "3", `${room.disk}/${on}`] : [],
+        options.sound ? ["--bind", sound, room.sound] : [],
+        ["--chdir", "/", "--"],
+        engine(room, `${on}/${program ?? ""}`),
+      ].flat(),
+    ),
     environment: {
       ...sessionEnvironment(),
       ...soundEnvironment(),

@@ -32,7 +32,7 @@ async function served(trusted = true) {
   return {
     client,
     server,
-    set(count: number) {
+    set: (count: number) => {
       state = { count };
       server.changed();
     },
@@ -57,18 +57,18 @@ test("it asks for what the service does, and gets its errors with their codes", 
   const { client } = await served();
   expect(await client.ask<number>("add", 4)).toBe(5);
   expect(await client.ask("nothing")).toBeUndefined();
-  await expect(client.ask("refuse")).rejects.toMatchObject({
+  expect(client.ask("refuse")).rejects.toMatchObject({
     message: "The folder is taken",
     code: "EEXIST",
   });
   // Only what is offered, and nothing every object has.
   for (const member of ["other", "toString", "constructor"])
-    await expect(client.ask(member)).rejects.toThrow("Test has no");
+    expect(client.ask(member)).rejects.toThrow("Test has no");
 });
 
 test("a program that is not Yore's learns nothing", async () => {
   const { client } = await served(false);
-  await expect(client.ask("add", 1)).rejects.toThrow();
+  expect(client.ask("add", 1)).rejects.toThrow();
   client.read();
   await Bun.sleep(20);
   expect(client.read()).toBeNull();

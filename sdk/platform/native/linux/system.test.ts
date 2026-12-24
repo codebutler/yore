@@ -146,8 +146,10 @@ test("an icon is found in the user's theme, those it builds on, then anywhere", 
     put("share/pixmaps/old.png");
     put("own/tray.png");
     const icons = createIconTheme({ dataFolders: [join(home, "share")], home, theme: "Mine" });
-    const found = (name: string, size: number, folder?: string) =>
-      icons.find(name, size, folder)?.slice(home.length + 1) ?? null;
+    const found = (name: string, size: number, folder?: string) => {
+      const file = icons.find(name, size, folder);
+      return typeof file === "string" ? file.slice(home.length + 1) : null;
+    };
     expect(found("mail", 32)).toBe("share/icons/Mine/16/apps/mail.png");
     expect(found("web", 32)).toBe("share/icons/Base/scalable/apps/web.svg");
     expect(found("old", 32)).toBe("share/pixmaps/old.png");

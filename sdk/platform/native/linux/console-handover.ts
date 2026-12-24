@@ -26,11 +26,11 @@ const loginOf = (proc: string, pid: string): string =>
   /\/session-([^/]+)\.scope/.exec(read(join(proc, pid, "cgroup")))?.[1] ?? "";
 
 /** The console of a login, "0" or "" for one that has none (over ssh). */
-const consoleOf = (login: string): string =>
-  spawnSync("loginctl", ["show-session", login, "--property=VTNr", "--value"], {
-    encoding: "utf8",
-    timeout: 2000,
-  }).stdout?.trim() ?? "";
+const consoleOf = (login: string): string => {
+  const words = ["show-session", login, "--property=VTNr", "--value"];
+  const { error, stdout } = spawnSync("loginctl", words, { encoding: "utf8", timeout: 2000 });
+  return error ? "" : stdout.trim();
+};
 
 /** Waits, though not for ever, while a desktop of another login is still on
  *  this one's console. */

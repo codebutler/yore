@@ -329,10 +329,10 @@ export interface VmHandle {
   /** optional human-monitor / debug console byte channel (see header) */
   monitor?: SerialChannel | null;
   /** optional: hot-insert a CD image (takes buffer ownership; see header) */
-  insertCd?(image: ArrayBuffer): Promise<void>;
+  readonly insertCd?: (image: ArrayBuffer) => Promise<void>;
   /** optional: the same with an image that is a file of the computer's, by
    *  its path (see header) */
-  insertCdFile?(path: string): Promise<void>;
+  readonly insertCdFile?: (path: string) => Promise<void>;
   /** optional: eject the CD (see header) */
   ejectCd?(): Promise<void>;
   /** optional: notified once when the guest powers the machine off by

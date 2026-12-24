@@ -111,8 +111,8 @@ export function nativeStateKinds(bytes: Uint8Array): Map<string, number> {
 }
 
 interface Waiting<T> {
-  resolve(value: T): void;
-  reject(error: Error): void;
+  readonly resolve: (value: T) => void;
+  readonly reject: (error: Error) => void;
 }
 
 function start(

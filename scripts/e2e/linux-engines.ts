@@ -135,11 +135,7 @@ async function consoles(): Promise<void> {
   const word = (value: number) => new Uint8Array(Uint32Array.of(value).buffer);
   const START = 1 << 9;
   for (const [core, file] of GAMES) {
-    const seen = run(
-      "libretro",
-      [`/usr/lib/libretro/${core}_libretro.so`, file, "/nowhere"],
-      core,
-    );
+    const seen = run("libretro", [`/usr/lib/libretro/${core}_libretro.so`, file, "/nowhere"], core);
     seen.engine.say(1, new Uint8Array(readFileSync(`roms/${file}`)));
     await sleep(5000);
     const { pictures, sound, rate } = seen;
@@ -232,8 +228,9 @@ async function doom(): Promise<void> {
   players.push(start("guest", "-connect", "1", "-wss", "ws://router/"));
   const heard = [0, 0];
   let going = true;
+  const goesOn = () => going;
   const route = (async () => {
-    while (going) {
+    while (goesOn()) {
       players.forEach(({ engine, own }, from) => {
         for (const [kind, bytes] of own.splice(0)) {
           if (kind === 0) engine.say(0);
@@ -297,43 +294,50 @@ function cartridge(
     const [name, ...numbers] = step;
     if (typeof name !== "string") return [...(step as readonly number[])];
     return [
-      ...(numbers as number[]).flatMap(number),
-      ...[0x10, ...leb(imports.findIndex(([each]) => each === name))],
-    ];
+      (numbers as number[]).flatMap(number),
+      [0x10, ...leb(imports.findIndex(([each]) => each === name))],
+    ].flat();
   });
   const body = [0, ...code, 0x0b];
-  return Uint8Array.from([
-    ...[0, 97, 115, 109, 1, 0, 0, 0],
-    ...section(
-      1,
-      vector([
-        [0x60, 0, 0],
-        ...imports.map(([, takes]) => [0x60, ...vector(Array(takes).fill([0x7f])), 0]),
-      ]),
-    ),
-    ...section(
-      2,
-      vector([
-        ...imports.map(([name], at) => [...letters("env"), ...letters(name), 0, ...leb(at + 1)]),
-        [...letters("env"), ...letters("memory"), 2, 0, 1],
-      ]),
-    ),
-    ...section(3, vector([[0]])),
-    ...(more.table ? section(4, vector([[0x70, 0, ...leb(more.table)]])) : []),
-    // A variable of its own, which counts its turns.
-    ...section(6, vector([[0x7f, 1, ...number(0), 0x0b]])),
-    ...section(
-      7,
-      vector([
-        [...letters("update"), 0, ...leb(imports.length)],
-        [...letters("turns"), 3, 0],
-      ]),
-    ),
-    ...section(10, vector([[...leb(body.length), ...body]])),
-    ...(more.data
-      ? section(11, vector([[0, ...number(more.data[0]), 0x0b, ...vector(more.data[1].map((byte) => [byte]))]]))
-      : []),
-  ]);
+  return Uint8Array.from(
+    [
+      [0, 97, 115, 109, 1, 0, 0, 0],
+      section(
+        1,
+        vector([
+          [0x60, 0, 0],
+          ...imports.map(([, takes]) => [0x60, ...vector(Array(takes).fill([0x7f])), 0]),
+        ]),
+      ),
+      section(
+        2,
+        vector([
+          ...imports.map(([name], at) => [...letters("env"), ...letters(name), 0, ...leb(at + 1)]),
+          [...letters("env"), ...letters("memory"), 2, 0, 1],
+        ]),
+      ),
+      section(3, vector([[0]])),
+      more.table ? section(4, vector([[0x70, 0, ...leb(more.table)]])) : [],
+      // A variable of its own, which counts its turns.
+      section(6, vector([[0x7f, 1, ...number(0), 0x0b]])),
+      section(
+        7,
+        vector([
+          [...letters("update"), 0, ...leb(imports.length)],
+          [...letters("turns"), 3, 0],
+        ]),
+      ),
+      section(10, vector([[...leb(body.length), ...body]])),
+      more.data
+        ? section(
+            11,
+            vector([
+              [0, ...number(more.data[0]), 0x0b, ...vector(more.data[1].map((byte) => [byte]))],
+            ]),
+          )
+        : [],
+    ].flat(),
+  );
 }
 
 async function wasm4(): Promise<void> {
@@ -374,8 +378,9 @@ async function wasm4(): Promise<void> {
       ["hline", -5, 80, 400],
       ["vline", 50, 70, 1000],
       colors(0x4320),
-      ...Array.from({ length: 16 }, (_, at) =>
-        ["blit", 0x6000, -4 + (at % 8) * 21, 50 + (at >> 3) * 20, 8, 16, at] as const,
+      ...Array.from(
+        { length: 16 },
+        (_, at) => ["blit", 0x6000, -4 + (at % 8) * 21, 50 + (at >> 3) * 20, 8, 16, at] as const,
       ),
       ["blitSub", 0x6000, 10, 110, 5, 7, 3, 2, 16, 1],
       ["blitSub", 0x6000, 150, 153, 12, 16, 1, 0, 16, 10],
@@ -422,7 +427,11 @@ async function wasm4(): Promise<void> {
   await seen.engine.end();
 
   const strangers: [string, Uint8Array, RegExp][] = [
-    ["reads beyond its memory", cartridge([["blit", 6]], [["blit", 65530, 0, 0, 8, 160, 0]]), /bounds/],
+    [
+      "reads beyond its memory",
+      cartridge([["blit", 6]], [["blit", 65530, 0, 0, 8, 160, 0]]),
+      /bounds/,
+    ],
     ["asks for what no console has", cartridge([["fetch", 1]], [["fetch", 0]]), /fetch/],
     ["asks for a great table", cartridge([], [], { table: 50_000_000 }), /table/],
     ["is no cartridge", Uint8Array.of(1, 2, 3, 4), /./],
@@ -487,24 +496,24 @@ function movie(): Uint8Array {
     return [0x83, ...two(body.length), ...body];
   };
   const begins = [
-    ...[...push("kept", "kept", 1, "SharedObject"), GET, ...push("getLocal"), CALL, SET],
-    ...[...data, ...push("times"), ...data, ...push("times"), MEMBER, ...push(1), ADD, SET_MEMBER],
-    ...[...push(0, "kept"), GET, ...push("flush"), CALL, POP],
-    ...[...push("box"), GET, ...push("_x"), ...data, ...push("times"), MEMBER],
-    ...[...push(80), TIMES, SET_MEMBER],
-    ...open("file:///etc/passwd", "_level5"),
-    ...open("http://127.0.0.1/", "_blank"),
+    [...push("kept", "kept", 1, "SharedObject"), GET, ...push("getLocal"), CALL, SET],
+    [...data, ...push("times"), ...data, ...push("times"), MEMBER, ...push(1), ADD, SET_MEMBER],
+    [...push(0, "kept"), GET, ...push("flush"), CALL, POP],
+    [...push("box"), GET, ...push("_x"), ...data, ...push("times"), MEMBER],
+    [...push(80), TIMES, SET_MEMBER],
+    open("file:///etc/passwd", "_level5"),
+    open("http://127.0.0.1/", "_blank"),
     0,
-  ];
+  ].flat();
   const down = [
-    ...[...push("box"), GET, ...push("_y", "box"), GET, ...push("_y"), MEMBER],
-    ...[...push(5), ADD, SET_MEMBER],
-  ];
+    [...push("box"), GET, ...push("_y", "box"), GET, ...push("_y"), MEMBER],
+    [...push(5), ADD, SET_MEMBER],
+  ].flat();
   const listens = [
-    ...[...push(39, 1, "Key"), GET, ...push("isDown"), CALL, NOT],
-    ...[0x9d, 2, 0, ...two(down.length), ...down],
+    [...push(39, 1, "Key"), GET, ...push("isDown"), CALL, NOT],
+    [0x9d, 2, 0, ...two(down.length), ...down],
     0,
-  ];
+  ].flat();
   const again = [0x81, 2, 0, 1, 0, 0x06, 0];
   const edge = (across: number, along: number) =>
     [
@@ -515,36 +524,50 @@ function movie(): Uint8Array {
       [across || along, 12],
     ] as const;
   const box = [
-    ...[...two(1), ...place(100, 100), 1, 0, ...YELLOW, 0, 0x10],
-    ...bits(
-      ...([[5, 6], [1, 5], [0, 1], [0, 1], [1, 1]] as const),
+    [...two(1), ...place(100, 100), 1, 0, ...YELLOW, 0, 0x10],
+    bits(
+      ...([
+        [5, 6],
+        [1, 5],
+        [0, 1],
+        [0, 1],
+        [1, 1],
+      ] as const),
       ...[edge(2000, 0), edge(0, 2000), edge(-2000, 0), edge(0, -2000)].flat(),
       [0, 6],
     ),
-  ];
+  ].flat();
   const samples = Array.from({ length: 22050 }, (_, at) => two(at % 100 < 50 ? 8000 : -8000));
   const show = tag(1);
   const body = [
-    ...place(400, 300),
-    ...[0, 30, ...two(3)],
-    ...tag(9, ...BLUE),
-    ...tag(2, ...box),
+    place(400, 300),
+    [0, 30, ...two(3)],
+    tag(9, ...BLUE),
+    tag(2, ...box),
     // In a clip, which a script can name.
-    ...tag(39, ...two(2), ...two(1), ...tag(26, 2, ...two(1), ...two(1)), ...show, ...tag(0)),
-    ...tag(26, 0x26, ...two(1), ...two(2), ...bits([0, 2], [11, 5], [0, 11], [1000, 11]), ...ended("box")),
-    ...tag(14, ...two(3), 0x3e, ...four(samples.length), ...samples.flat()),
-    ...tag(15, ...two(3), 0),
-    ...[...tag(12, ...begins), ...show],
-    ...[...tag(12, ...listens), ...show],
-    ...[...tag(12, ...again), ...show],
-    ...tag(0),
-  ];
+    tag(39, ...two(2), ...two(1), ...tag(26, 2, ...two(1), ...two(1)), ...show, ...tag(0)),
+    tag(
+      26,
+      0x26,
+      ...two(1),
+      ...two(2),
+      ...bits([0, 2], [11, 5], [0, 11], [1000, 11]),
+      ...ended("box"),
+    ),
+    tag(14, ...two(3), 0x3e, ...four(samples.length), ...samples.flat()),
+    tag(15, ...two(3), 0),
+    [...tag(12, ...begins), ...show],
+    [...tag(12, ...listens), ...show],
+    [...tag(12, ...again), ...show],
+    tag(0),
+  ].flat();
   return Uint8Array.from([...Buffer.from("FWS"), 6, ...four(body.length + 8), ...body]);
 }
 
 async function flash(): Promise<void> {
   const RIGHT = 79;
-  const named = (name: string) => Uint8Array.from([...four(Buffer.byteLength(name)), ...Buffer.from(name)]);
+  const named = (name: string) =>
+    Uint8Array.from([...four(Buffer.byteLength(name)), ...Buffer.from(name)]);
   const start = (bytes: Uint8Array, kept?: Uint8Array) => {
     const seen = run("flash", ["1"], "Flash");
     seen.engine.size(800, 600);
@@ -562,7 +585,8 @@ async function flash(): Promise<void> {
     await sleep(150);
     const { shot } = seen;
     if (!shot) return "nothing";
-    const from = (Math.round((y * shot.height) / 300) * shot.width + Math.round((x * shot.width) / 400)) * 4;
+    const from =
+      (Math.round((y * shot.height) / 300) * shot.width + Math.round((x * shot.width) / 400)) * 4;
     return shot.data.slice(from, from + 3).join();
   };
   const seen = start(movie());

@@ -1,17 +1,18 @@
 import { expect, test } from "bun:test";
 import { parseShortcut } from "./shortcuts.ts";
 
-const words = (text: string) => [...text].flatMap((char) => [char.charCodeAt(0), 0]);
+const bytes = (text: string) => [...new TextEncoder().encode(text)];
+const words = (text: string) => bytes(text).flatMap((byte) => [byte, 0]);
 const u32 = (value: number) => [0, 8, 16, 24].map((shift) => (value >>> shift) & 0xff);
 
 /** A shortcut as Wine's IShellLink writes one. */
 function shortcut(target: string, icon: string): Uint8Array {
-  const header = new Array<number>(0x4c).fill(0);
+  const header = Array.from({ length: 0x4c }, () => 0);
   header.splice(0, 4, ...u32(0x4c));
   // An id list, link info, a folder, an icon; in Unicode.
   header.splice(20, 4, ...u32(0x01 | 0x02 | 0x10 | 0x40 | 0x80));
   const ids = [4, 0, 9, 9, 0, 0];
-  const base = [...[...target].map((char) => char.charCodeAt(0)), 0];
+  const base = [...bytes(target), 0];
   const info = [...u32(0x1c + base.length + 1), ...u32(0x1c), ...u32(1), ...u32(0x1c)];
   info.push(...u32(0x1c), ...u32(0), ...u32(0x1c + base.length), ...base, 0);
   const text = (value: string) => [value.length, 0, ...words(value)];

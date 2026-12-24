@@ -34,7 +34,7 @@ test("the user's folders are shown, and nothing hidden, whatever leads to it", a
       [join(home, "Library"), join(home, ".local/share/yore")],
       [disk],
     );
-    expect(shown.toSorted((a, b) => (a.to < b.to ? -1 : 1))).toEqual([
+    expect([...shown].sort((a, b) => (a.to < b.to ? -1 : 1))).toEqual([
       { from: join(disk, "games"), to: join(home, "Disk") },
       { from: join(home, "Games"), to: join(home, "Games") },
     ]);
@@ -47,9 +47,18 @@ test("the user's folders are shown, and nothing hidden, whatever leads to it", a
     // What ScummVM may have been made to write down.
     await symlink(join(home, ".ssh"), join(disk, "keys"));
     for (const place of [
-      ...[join(home, ".ssh"), `${home}/Games/../.ssh`, join(disk, "keys"), home],
-      ...[join(disk, "x/.ssh"), join(disk, "x/bob/.config/keys"), disk, folder],
-      ...["/", "/etc", "gone", "."],
+      join(home, ".ssh"),
+      `${home}/Games/../.ssh`,
+      join(disk, "keys"),
+      home,
+      join(disk, "x/.ssh"),
+      join(disk, "x/bob/.config/keys"),
+      disk,
+      folder,
+      "/",
+      "/etc",
+      "gone",
+      ".",
     ])
       expect(await besides(place)).toBeNull();
   } finally {

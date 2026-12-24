@@ -9,7 +9,7 @@ import type { OptionalPackageName } from "../../system/optional-packages.ts";
 export interface Engine<Start> {
   readonly start: Start;
   /** The packages that something named `what` (a core) needs. */
-  packages?(what: string): readonly OptionalPackageName[];
+  readonly packages?: (what: string) => readonly OptionalPackageName[];
 }
 
 export interface EngineSlot<Start> {

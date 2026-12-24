@@ -33,7 +33,7 @@ export interface EngineView {
   /** Where a point of the canvas is in the picture, from 0 to 1. */
   place(x: number, y: number): { x: number; y: number };
   /** Ends the engine; resolves once it has. */
-  dispose(): Promise<void>;
+  readonly dispose: () => Promise<void>;
 }
 
 /** The largest place of a shape in a canvas. */
@@ -97,7 +97,7 @@ export function bindEnginePads(engine: Pick<EngineProcess, "pads">): {
 
 /** What an engine plays, as it says it. */
 export function createEngineSound(): {
-  play(rate: number, channels: number, samples: Int16Array<ArrayBuffer>): void;
+  readonly play: (rate: number, channels: number, samples: Int16Array<ArrayBuffer>) => void;
   mute(muted: boolean): void;
   close(): void;
 } {

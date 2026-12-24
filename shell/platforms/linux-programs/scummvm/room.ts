@@ -18,7 +18,7 @@ export interface Room {
   /** The folder a game is in, for one that is nowhere in `shown`. Null: it is
    *  not there, or not to be shown. ScummVM writes these places itself, so one
    *  may name a folder that nobody chose. */
-  besides(place: string): Promise<SandboxFolder[] | null>;
+  readonly besides: (place: string) => Promise<SandboxFolder[] | null>;
 }
 
 /** What is shown, as the home folder is at this moment. `hidden`: Yore's

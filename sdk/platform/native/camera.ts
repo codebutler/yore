@@ -51,7 +51,7 @@ const segmentSymbols = {
   ys_camera_mask: { args: ["u32", "buffer", "buffer_length"], returns: "u32" },
 } as const;
 
-const { dlopen } = runtimeFFI as {
+const ffi = runtimeFFI as {
   dlopen(path: string, descriptors: typeof symbols): { symbols: CameraSymbols };
   dlopen(path: string, descriptors: typeof segmentSymbols): { symbols: SegmentSymbols };
 };
@@ -67,8 +67,8 @@ export function createNativeCameraHost(
     readonly segments?: boolean;
   } = {},
 ): CameraHost {
-  const s = dlopen(library, symbols).symbols;
-  const people = options.segments === false ? null : dlopen(library, segmentSymbols).symbols;
+  const s = ffi.dlopen(library, symbols).symbols;
+  const people = options.segments === false ? null : ffi.dlopen(library, segmentSymbols).symbols;
   const failure = () => String(s.ys_error());
 
   /** Copies a Bytes handle's contents out and releases it. */

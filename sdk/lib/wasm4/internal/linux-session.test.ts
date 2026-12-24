@@ -21,9 +21,6 @@ test("a state is the same to Wasmtime's console and a browser's", () => {
 
 test("a state of another size is refused", () => {
   expect(() =>
-    writeNativeState(
-      { memory: new Uint8Array(1), globals: {}, disk: new Uint8Array() },
-      new Map(),
-    ),
+    writeNativeState({ memory: new Uint8Array(1), globals: {}, disk: new Uint8Array() }, new Map()),
   ).toThrow("Invalid");
 });

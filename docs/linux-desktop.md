@@ -743,7 +743,8 @@ links to Yore's own pages that the user presses, and the page's console.
   other files' pages share what they keep.
 - *Downloads.* One goes where the user says, over no file they did not agree to
   replace. One that replaces is made beside the file, as `name.part`, and takes
-  its place when it is complete; the old file goes to the Trash.
+  its place when it is complete; the old file goes to the Trash. Closing the app
+  leaves nothing of a download that is not complete (`yore_web_end`).
 - *Scripts in pages* (`<?wren ?>`) run on no platform in a page outside the
   user's own site: any other opens as it is, a download as well.
 - *Left to WebKit's sandbox.* The app holds a request against where it or the

@@ -69,6 +69,9 @@ async function start(
     replace: async (made, path) =>
       (await import("../../../../sdk/lib/webkit/downloads.ts")).replaceByDownload(made, path),
   });
+  process.once("exit", () => {
+    engine.end();
+  });
   const theme = () => {
     const { colorScheme, reducedMotion } = preferences().read();
     engine.theme(colorScheme === "dark", reducedMotion);

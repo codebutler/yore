@@ -50,12 +50,23 @@ export function heard(
 ): string[] {
   const script = [
     "sound=$1 name=$2; shift 2",
-    // Open at both ends, it waits for nobody.
-    'exec {pipe}<>"$sound"',
-    `pacat --raw --format=${format} --rate=${String(rate)} --channels=${String(channels)} \\`,
-    '  --latency-msec=60 --client-name="$name" --stream-name="$name" "$sound" >/dev/null 2>&1 &',
+    // A pipe that nobody empties fills, and the program then stands still. So
+    // without a player, or without a sound server, what is played is dropped
+    // until there is one. The player reads a name as UTF-8 only where that is
+    // the character set.
+    "play() {",
+    "  while :; do",
+    `    LC_ALL=C.UTF-8 pacat --raw --format=${format} --rate=${String(rate)} --channels=${String(channels)} \\`,
+    '      --latency-msec=60 --client-name="$name" --stream-name="$name"',
+    "    timeout 2 cat",
+    '  done <&"$played" >/dev/null 2>&1',
+    "}",
+    // Open at both ends, it waits for nobody; and once the program and this
+    // shell are gone, the player comes to its end.
+    'exec {pipe}<>"$sound" {played}<"$sound"',
+    "play {pipe}>&- &",
     "player=$!",
-    '"$@" {pipe}>&-',
+    '"$@" {pipe}>&- {played}<&-',
     "ended=$?",
     'kill "$player" 2>/dev/null',
     'exit "$ended"',

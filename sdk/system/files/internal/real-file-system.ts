@@ -2274,10 +2274,16 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
           size = end;
         });
       },
-      // Each write is already on disk: there is nothing buffered to flush.
+      // Each write is with the system already: there is nothing buffered here.
       flush() {
         guard();
         return Promise.resolve();
+      },
+      async sync() {
+        guard();
+        await inOrder(order, [path], async () => {
+          if (last) await ops.sync?.(path, its());
+        });
       },
       close() {
         // A file written a part at a time is no version until it is whole.

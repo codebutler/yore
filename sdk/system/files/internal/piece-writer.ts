@@ -225,6 +225,7 @@ export async function writeThrough(
       guard();
       await inTurn(() => Promise.resolve()); // each piece is kept already
     },
+    sync: () => writer.flush(), // (the rest is the other computer's)
     close() {
       return (closing ??= inTurn(async () => {
         if (to) changed(await to.finish());

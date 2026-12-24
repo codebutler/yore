@@ -22,6 +22,8 @@ interface FileWriter {
   truncate(size: number): Promise<void>;
   writeAt?(offset: number, data: Blob | BufferSource): Promise<void>;
   flush(): Promise<void>;
+  /** Waits until what is written is on the disk itself. */
+  sync?(): Promise<void>;
   close(): Promise<void>;
 }
 
@@ -135,6 +137,8 @@ function writer(
 ): VfsWriter & {
   readonly over: boolean;
   writeAt(offset: number, bytes: Uint8Array): Promise<void>;
+  /** What the guest wrote is handed on, but may not be on the disk yet. */
+  save(): Promise<void>;
 } {
   const size = () => file.size;
   /** A write failed: the guest knows that the file is not whole. */
@@ -160,7 +164,13 @@ function writer(
       if (!file.writeAt) throw new YoreError(`${path} can only grow`, "ENOTSUP");
       await file.writeAt(offset, unshared(bytes));
     },
-    flush: () => save(() => file.flush()),
+    save: () => save(() => file.flush()),
+    // The guest's fsync.
+    flush: () =>
+      save(async () => {
+        await file.flush();
+        await file.sync?.();
+      }),
     close: () => save(() => file.close()),
   };
 }

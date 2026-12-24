@@ -40,7 +40,12 @@ export function diskOf(files: Map<string, string>) {
         write: (bytes: Uint8Array) => writeAt(read().length, bytes),
         writeAt,
         truncate: (size: number) => act(`cut ${String(size)}`, () => read().slice(0, size)),
-        flush: () => Promise.resolve(),
+        flush: () => {
+          if (failure) return Promise.reject(failure);
+          done.push("sync");
+          return Promise.resolve();
+        },
+        save: () => Promise.resolve(),
         close() {
           done.push("close");
           return Promise.resolve();

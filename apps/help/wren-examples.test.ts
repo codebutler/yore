@@ -356,6 +356,7 @@ function fakeDesktop() {
             size = enc.encode(body).length;
           },
           flush: () => {},
+          sync: () => {},
           close: () => void put(path, { type: "note", body }),
           abort: () => {},
         },

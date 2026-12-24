@@ -513,6 +513,12 @@ test("a file is written over in place, and past its end with zeros between", asy
   expect(await readFile(path, "utf8")).toBe("012abc6789\0\0z");
   expect(told?.size).toBe(13);
   expect((await stat(path)).ino).toBe(before.ino);
+  await ops().sync?.(path);
+  expect(await readFile(path, "utf8")).toBe("012abc6789\0\0z");
+  const unsynced = await ops()
+    .sync?.(join(root, "none.img"))
+    .catch((error: unknown) => String(error));
+  expect(unsynced).toContain("ENOENT");
   const none = await ops()
     .writeAt?.(join(root, "none.img"), 0, bytes("a"))
     .catch((error: unknown) => String(error));

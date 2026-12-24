@@ -641,6 +641,7 @@ test("openWrite writes at an offset, in the file as it is", async () => {
   expect(await writer.writeAt(-1, new Uint8Array(1)).catch((e: unknown) => e)).toBeInstanceOf(
     RangeError,
   );
+  await writer.sync();
   await writer.close();
   expect(await readFile(path, "utf8")).toBe("01ab456789\0cd");
   expect((await fs.stat(path))?.id).toBe(id);

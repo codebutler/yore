@@ -46,6 +46,8 @@ interface MetaOverride {
  *  nothing to try again. */
 type Writer = VfsWriter & {
   readonly over?: boolean;
+  /** Hands on what was written, without the wait of `flush` for the disk. */
+  save?(): Promise<void>;
   /** Absent: the file can only grow. */
   writeAt?(offset: number, bytes: Uint8Array): Promise<void>;
 };
@@ -230,7 +232,7 @@ export function serveFsOverPort(
     if (!s.path || s.lost) return;
     if (s.writer) {
       await through(s, async (writer) => {
-        if (s.dirty) await writer.flush();
+        if (s.dirty) await (writer.save ? writer.save() : writer.flush());
         if (!closeWriter) return;
         await writer.close();
         s.writer = undefined;
@@ -245,6 +247,30 @@ export function serveFsOverPort(
     s.dirty = false;
   }
   const opening = { mime: "application/octet-stream", versioning: false, deferPersistence: true };
+  /** The files written through a writer that may not be on the disk itself yet. */
+  const unsynced = new Set<string>();
+  /** What a guest's fsync waits for. */
+  async function sync(s: State): Promise<void> {
+    if (s.lost) fail("EIO");
+    if (!s.writer) await flush(s, false); // (written whole, it is on the disk then)
+    const path = s.path;
+    if (!path || !vfs.openWrite || !unsynced.has(path)) return;
+    unsynced.delete(path); // (what is written while this waits is owed anew)
+    try {
+      if (s.writer) await through(s, (writer) => writer.flush());
+      else {
+        const writer = await vfs.openWrite(path, { ...opening, append: true });
+        try {
+          await writer.flush();
+        } finally {
+          await writer.close();
+        }
+      }
+    } catch (error) {
+      unsynced.add(path);
+      throw error;
+    }
+  }
   /** Changes a file too large to be put together anew where it is, and says
    *  whether it did. */
   async function changeInPlace(
@@ -261,6 +287,7 @@ export function serveFsOverPort(
     }
     await through(s, async (writer) => {
       if (!isInPlaceWriter(writer)) fail("EFBIG");
+      if (s.path) unsynced.add(s.path); // (also when only a part is taken)
       await act(writer);
       s.size = writer.size;
     });
@@ -279,6 +306,7 @@ export function serveFsOverPort(
         else await writer.close();
       }
       if (s.writer) {
+        unsynced.add(s.path);
         await through(s, (writer) => writer.write(data));
         s.size += data.length;
         s.stale = true;
@@ -384,7 +412,7 @@ export function serveFsOverPort(
           return;
         }
         case "sync":
-          await flush(s, false);
+          await sync(s);
           return;
         case "close": {
           const lastRef = s.refs <= 1;
@@ -520,6 +548,7 @@ export function serveFsOverPort(
         }
         await vfs.remove(path);
         meta.delete(path);
+        unsynced.delete(path);
         const removed = live.get(path);
         if (removed) {
           removed.path = null;
@@ -545,6 +574,12 @@ export function serveFsOverPort(
           live.delete(to);
         }
         meta.delete(to);
+        unsynced.delete(to);
+        for (const name of [...unsynced])
+          if (name === path || name.startsWith(path + "/")) {
+            unsynced.delete(name);
+            unsynced.add(to + name.slice(path.length));
+          }
         const originalMeta = new Map(meta);
         for (const [name, entry] of originalMeta)
           if (name === path || name.startsWith(path + "/")) {

@@ -195,11 +195,13 @@ function createMemoryVfs() {
           persist();
           return Promise.resolve();
         },
+        writeAt: () => Promise.reject(new Error("not used here")),
         flush() {
           guard();
           persist();
           return Promise.resolve();
         },
+        sync: () => Promise.resolve(),
         close() {
           if (closed) return Promise.resolve();
           closed = true;

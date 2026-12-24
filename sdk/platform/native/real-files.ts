@@ -554,6 +554,15 @@ export function bunRealFileOperations(
       }
       return closedAt(path, made);
     },
+    async sync(path) {
+      const file = await openToChange(path);
+      try {
+        await file.sync(); // (also what was written through another handle)
+      } finally {
+        await file.close();
+      }
+      await folderOnDisk(dirname(path)); // a new file's name
+    },
     async space(path) {
       for (let at = path; ; at = dirname(at)) {
         try {

@@ -56,6 +56,12 @@ export interface FileWriter {
   writeAt(offset: number, data: BufferSource | Blob): Promise<void>;
   /** Persist buffered mutations, if any. */
   flush(): Promise<void>;
+  /**
+   * Wait until all that was written is on the disk itself, so that a power cut
+   * does not lose it. Fails when that cannot be done. It takes time: call it
+   * where the program must be certain, not after every write.
+   */
+  sync(): Promise<void>;
   /** Finish the writer. Further write/truncate reject. */
   close(): Promise<void>;
   /**
@@ -369,6 +375,7 @@ export async function createWriter(
       guard();
       if (!once) await persistIfDirty();
     },
+    sync: () => writer.flush(), // what is stored is as safe as it gets there
     async close() {
       if (closed) return;
       closed = true;

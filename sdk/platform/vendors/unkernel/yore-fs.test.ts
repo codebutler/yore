@@ -567,7 +567,14 @@ test("a file too large to be held in memory is changed where it is", async () =>
     expect(new TextDecoder().decode(await f.read(0, 100))).toBe("abXY4");
     disk.fail(Object.assign(new Error("full"), { code: "ENOSPC" }));
     expect(await Promise.resolve(f.write(1, enc.encode("c"))).catch(code)).toBe("ENOSPC");
+    // Its fsync waits for the disk, hears what goes wrong there, and may ask again.
+    expect(await Promise.resolve(f.fsync()).catch(code)).toBe("ENOSPC");
     disk.fail(null);
+    expect(disk.done).not.toContain("sync");
+    await f.fsync();
+    expect(disk.done.filter((what) => what === "sync")).toHaveLength(1);
+    await f.fsync(); // nothing was written since
+    expect(disk.done.filter((what) => what === "sync")).toHaveLength(1);
     await f.close();
     expect(files.get("/big")).toBe("abXY4");
     expect(disk.done.filter((what) => what === "open")).toHaveLength(1);

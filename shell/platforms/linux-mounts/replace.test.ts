@@ -89,6 +89,17 @@ test("what is not seen to be as it was is not deleted", async () => {
   expect(files.get(told[0] ?? "")).toBe("changed");
 });
 
+test("one that is deleted, though the answer was lost, is not told", async () => {
+  const { files, told, replace } = setup((step, all) => {
+    if (!step.startsWith("remove")) return;
+    all.delete(step.slice("remove ".length));
+    throw new YoreError("The server isn’t responding", "ETIMEDOUT");
+  });
+  expect(await replace()).toBeNull();
+  expect([...files]).toEqual([["/f/a.txt", "newer"]]);
+  expect(told).toEqual([]);
+});
+
 test("the other name shows the first one, and fits", () => {
   expect(asideOf("Letter.txt")).toMatch(/^Letter\.[0-9a-f]{8}\.txt$/);
   expect(asideOf("Notes")).toMatch(/^Notes\.[0-9a-f]{8}$/);

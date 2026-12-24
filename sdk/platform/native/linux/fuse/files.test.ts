@@ -375,6 +375,13 @@ test("an editor saves by way of a hidden file on a server that does not list tho
   expect([held("/b"), held("/.b")]).toEqual(["same", "size"]);
 });
 
+test("a rename may take longer than one question", async () => {
+  const { before, errorOf, held } = setup({ "/.part": "newer", "/a": "old" });
+  before.hook = (what) => (what.startsWith("rename") ? Bun.sleep(100) : Promise.resolve());
+  expect(await errorOf(OP.RENAME, 1n, 1n, ".part\0a\0")).toBe(0);
+  expect(held("/a")).toBe("newer");
+});
+
 test("a file that is changed while it is looked at is not taken for two", async () => {
   const { said, before, files, errorOf } = setup({ "/Strasse": "s" }, { isLoose: true });
   before.hook = (what) => {

@@ -89,7 +89,7 @@ export interface Limits {
   readonly answer: number;
   /** The same for a whole folder's listing. */
   readonly list: number;
-  /** The same for what changes a file's bytes. Longer than `answer` only for
+  /** The same for what changes a file's bytes or name. Longer than `answer` only for
    *  one that has to send all of the file, and ends by itself when the other
    *  side says nothing. */
   readonly change: number;
@@ -635,7 +635,10 @@ export function createFileServer(
     if (there && !(before && (await areTwo([from, before], [to, there], stopped))))
       throw new YoreError(to, "EEXIST");
     try {
-      await ask(stopped, (signal) => volume.rename(from, to, replace, signal));
+      // (It may take several requests, each with a limit of its own.)
+      await ask(stopped, (signal) => volume.rename(from, to, replace, signal), {
+        within: limits.change,
+      });
     } finally {
       changed();
     }

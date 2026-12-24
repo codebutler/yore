@@ -55,6 +55,11 @@ export async function replaceInSteps(
   const at = to.lastIndexOf("/") + 1;
   const aside = to.slice(0, at) + asideOf(to.slice(at));
 
+  /** The user hears the other name, unless there is surely nothing under it. */
+  const sayWhere = async () => {
+    const is = await look(aside).catch(() => "unknown");
+    if (is) say(to, aside);
+  };
   /** What was set aside has its name again, or the user hears the other one. */
   const putBack = async () => {
     try {
@@ -64,9 +69,8 @@ export async function replaceInSteps(
     } catch (error) {
       console.warn("[yore-mounts] a file keeps another name:", aside, String(error));
     }
-    // It may never have come to that.
-    const is = await look(aside).catch(() => "unknown");
-    if (is) say(to, aside);
+    // (It may never have come to that.)
+    await sayWhere();
   };
 
   try {
@@ -97,6 +101,7 @@ export async function replaceInSteps(
     await remove(aside, there.kind);
   } catch (error) {
     console.warn("[yore-mounts] a file that was replaced stays:", aside, String(error));
-    say(to, aside);
+    // (Only the answer may be what was lost.)
+    await sayWhere();
   }
 }

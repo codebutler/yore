@@ -28,6 +28,7 @@ import {
   type RealFileAttributes,
   type RealMoveOptions,
 } from "../real-files.ts";
+import { isRespelled } from "../respelled.ts";
 import { anotherByNow, sameInode, withFolder } from "./open-folders.ts";
 import { copyYoreAttributes } from "./real-file-attribute-copy.ts";
 import { volumeKind, type VolumeKind } from "./volume-kind.ts";
@@ -85,30 +86,32 @@ async function itemAt(path: string): Promise<Stats | null> {
   }
 }
 
-/** Whether, in a folder with these `names`, `to` can only mean `from`: it is
- *  none of them, and `from` alone is spelled like it but for capitals. */
-export function isOnlyRespelled(from: string, to: string, names: readonly string[]): boolean {
-  const plain = (name: string) => name.normalize("NFC").toLowerCase();
-  const alike = names.filter((name) => plain(name) === plain(to));
-  return !names.includes(to) && alike.length === 1 && alike[0] === from;
-}
-
 /** Whether `to` is `from` itself, found under another spelling of its name (a
  *  volume that does not tell capitals apart). Two hard links are two items. */
 async function isRespelling(from: string, to: string): Promise<boolean> {
   const [a, b] = [await itemAt(from), await itemAt(to)];
-  if (a === null || b === null) return false;
-  const names = await readdir(dirname(to));
-  if (sameInode(a, b)) return !names.includes(basename(to));
-  // A server's folder may number an item by how it was asked for. Whether the
-  // two are one is not certain then, and a rename would replace the other.
-  if (dirname(from) === dirname(to) && isOnlyRespelled(basename(from), basename(to), names))
-    throw new YoreError(
-      "Only the capitals would change, which doesn’t work in this folder. Choose another name first.",
-      "EEXIST",
-    );
-  return false;
+  if (a === null || b === null || !sameInode(a, b)) return false;
+  // (Where nobody may list it, the name is taken, as far as can be told.)
+  const names = await readdir(dirname(to)).catch(() => null);
+  return names !== null && !names.includes(basename(to));
 }
+
+/** Whether `to` may be `from` itself though the two have two numbers, as in the
+ *  folder of a server (see `isRespelled`). Null: the folder can't be listed. */
+async function mayBeItself(from: string, to: string): Promise<boolean | null> {
+  const [old, now] = [basename(from), basename(to)];
+  if (dirname(from) !== dirname(to) || !isRespelled(old, now)) return false;
+  if (!(await itemAt(from)) || !(await itemAt(to))) return false;
+  const names = await readdir(dirname(to)).catch(() => null);
+  return names && !(names.includes(old) && names.includes(now));
+}
+
+const onlyRespelled = () =>
+  new YoreError(
+    "Only the capitals would change, which doesn’t work in this folder. Choose another name first.",
+    // (Not EEXIST: that is another item, which may be replaced.)
+    "ENOTSUP",
+  );
 
 /** What a volume says that has no such rename. */
 const NOT_KNOWN = new Set(["EINVAL", "ENOSYS", "ENOTSUP"]);
@@ -139,6 +142,7 @@ export async function renameToNew(
     }
     return;
   }
+  if (await mayBeItself(from, to)) throw onlyRespelled();
   if (!NOT_KNOWN.has(refused)) throw taken(to);
   // The name is claimed with an empty item, which cannot be made over
   // another, and that is what the rename replaces.
@@ -647,8 +651,12 @@ export async function moveRealItem(
     return;
   }
   try {
-    if (options.overwrite) await rename(from, to);
-    else await renameToNew(from, to, tools.renameNew);
+    if (options.overwrite) {
+      // (Before it is asked for: a server might replace the item with itself.)
+      if (!(await isRespelling(from, to)) && (await mayBeItself(from, to)) !== false)
+        throw onlyRespelled();
+      await rename(from, to);
+    } else await renameToNew(from, to, tools.renameNew);
   } catch (error) {
     if (codeOf(error) !== "EXDEV" || !options.acrossVolumes) throw error;
     await moveAcross(from, to, options.overwrite === true, tools);

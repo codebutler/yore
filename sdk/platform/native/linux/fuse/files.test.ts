@@ -26,7 +26,7 @@ function body(...fields: (bigint | number | string)[]): Uint8Array {
 type Held = { bytes: Uint8Array | null; at: number };
 
 /** Files in memory, and a kernel that asks for them. */
-function setup(begin: Record<string, string | null> = {}) {
+function setup(begin: Record<string, string | null> = {}, { ignoresCapitals = false } = {}) {
   const files = new Map<string, Held>([["/", { bytes: null, at: 0 }]]);
   for (const [path, held] of Object.entries(begin))
     files.set(path, { bytes: held === null ? null : utf8.encode(held), at: 1_700_000_000_250 });
@@ -48,7 +48,11 @@ function setup(begin: Record<string, string | null> = {}) {
   const volume: FileVolume = {
     async stat(path, signal) {
       await step(`stat ${path}`, signal);
-      const held = files.get(path);
+      const held =
+        files.get(path) ??
+        (ignoresCapitals
+          ? [...files].find(([each]) => each.toLowerCase() === path.toLowerCase())?.[1]
+          : undefined);
       return held ? facts(held) : null;
     },
     async list(path, signal) {
@@ -298,6 +302,32 @@ test("a renamed folder's files are found, and an open one stays itself", async (
   await read(e, old, 0, 1);
   // Not over one, when it must not be.
   expect(await errorOf(OP.RENAME2, 1n, 1n, 1, 0, "e\0x\0")).toBe(17);
+});
+
+test("no server is asked to give an item another spelling of its own name", async () => {
+  const EEXIST = 17;
+  const begin = { "/Notes": "n", "/Plans": null, "/Plans/a": "a" };
+  const { said, errorOf, files, walk } = setup(begin, { ignoresCapitals: true });
+  const plans = await walk("/Plans");
+  for (const names of ["Notes\0notes\0", "NOTES\0Notes\0", "Plans\0plans\0"]) {
+    // Told to replace (`mv`, a save), and told not to (Filer).
+    expect(await errorOf(OP.RENAME, 1n, 1n, names)).toBe(EEXIST);
+    expect(await errorOf(OP.RENAME2, 1n, 1n, 0, 0, names)).toBe(EEXIST);
+    expect(await errorOf(OP.RENAME2, 1n, 1n, 1, 0, names)).toBe(EEXIST);
+  }
+  // By another spelling of the folder it is in, too.
+  const same = await walk("/plans");
+  expect(await errorOf(OP.RENAME, plans, same, "a\0a\0")).toBe(EEXIST);
+  expect(said.filter((each) => /^(rename|remove|rmdir)/.test(each))).toEqual([]);
+  expect([...files.keys()]).toEqual(["/", ...Object.keys(begin)]);
+});
+
+test("a server that tells capitals apart has two items, and one replaces the other", async () => {
+  const { errorOf, files, held } = setup({ "/Notes": "new", "/notes": "old", "/Plan": "p" });
+  expect(await errorOf(OP.RENAME, 1n, 1n, "Notes\0notes\0")).toBe(0);
+  expect(held("/notes")).toBe("new");
+  expect(await errorOf(OP.RENAME, 1n, 1n, "Plan\0plan\0")).toBe(0);
+  expect([...files.keys()].sort()).toEqual(["/", "/notes", "/plan"]);
 });
 
 test("a file is deleted, and a folder that holds something is not", async () => {

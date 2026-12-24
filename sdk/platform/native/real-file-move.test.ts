@@ -31,7 +31,6 @@ import {
 import {
   copyOpenFile,
   copyRealItem,
-  isOnlyRespelled,
   modeOfCopy,
   modeOfMoved,
   openAsSeen,
@@ -139,6 +138,21 @@ for (const [name, renameNew] of [
       await link(at("a"), at("b"));
       expect(await code(ops.move(at("a"), at("b")))).toBe("EEXIST");
       expect(await names()).toEqual(["a", "b"]);
+    });
+
+    test("a name that is taken says so in a folder that nobody may list", async () => {
+      // (The system's own user may list every folder.)
+      if (process.getuid?.() === 0) return;
+      await mkdir(at("shut"));
+      await writeFile(at("shut", "a"), "a");
+      await writeFile(at("shut", "b"), "b");
+      await chmod(at("shut"), 0o300);
+      try {
+        expect(await code(ops.move(at("shut", "a"), at("shut", "b")))).toBe("EEXIST");
+      } finally {
+        await chmod(at("shut"), 0o700);
+      }
+      expect(await names(at("shut"))).toEqual(["a", "b"]);
     });
 
     test("says what is not there", async () => {
@@ -367,14 +381,6 @@ describe("copy", () => {
     expect(await text(at("other"))).toBe("other");
     expect(await code(ops.copy(at("f"), at("f", "in")))).toBe("EINVAL");
   });
-});
-
-test("a name is another spelling of the item only where nothing else can be meant", () => {
-  expect(isOnlyRespelled("Notes.txt", "notes.txt", ["Notes.txt", "other"])).toBe(true);
-  // It is an item of its own, or there is a third; or the name differs.
-  expect(isOnlyRespelled("Notes.txt", "notes.txt", ["Notes.txt", "notes.txt"])).toBe(false);
-  expect(isOnlyRespelled("Notes.txt", "notes.txt", ["Notes.txt", "NOTES.txt"])).toBe(false);
-  expect(isOnlyRespelled("Notes.txt", "note.txt", ["Notes.txt"])).toBe(false);
 });
 
 test("what is not whole yet says at its end which file it is", async () => {

@@ -11,6 +11,7 @@
 //   stranger's word: a name that is no name is not shown, and a link leads
 //   nowhere outside its own folder.
 import { YoreError } from "../../../../std/errors.ts";
+import { isRespelled } from "../../../respelled.ts";
 import {
   answerBytes,
   cString,
@@ -600,8 +601,24 @@ export function createFileServer(
       await ask(stopped, async (signal) => volume.setModified?.(node.path, at, signal));
   }
 
+  /** Whether `to` may be `from` itself in another spelling: something answers to
+   *  it, and the two are not both listed. */
+  async function isItself(from: string, to: string, stopped: AbortSignal): Promise<boolean> {
+    if (!isRespelled(from, to) || !(await ask(stopped, (signal) => volume.stat(to, signal))))
+      return false;
+    const [old, now] = [from.split("/"), to.split("/")];
+    const at = now.findIndex((name, i) => name !== old[i]);
+    const folder = now.slice(0, at).join("/") || "/";
+    const listing = await ask(stopped, (signal) => volume.list(folder, signal), {
+      within: limits.list,
+    });
+    return ![old[at], now[at]].every((name) => listing.some((each) => each.name === name));
+  }
+
   async function rename(from: string, to: string, replace: boolean, stopped: AbortSignal) {
     await Promise.all([closed(from), closed(to)]);
+    // No server is asked for that, whoever wants it: it could lose the file.
+    if (await isItself(from, to, stopped)) throw new YoreError(to, "EEXIST");
     try {
       await ask(stopped, (signal) => volume.rename(from, to, replace, signal));
     } finally {

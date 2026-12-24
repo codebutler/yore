@@ -50,6 +50,24 @@ test("a document is moved over another only when the user says so, and that one 
   expect(asked).toHaveLength(2);
 });
 
+test("a document under another spelling of its name is never replaced or put in the Trash", async () => {
+  const only = "Only the capitals would change.";
+  for (const [to, code] of [
+    ["/a/Doc", "ENOTSUP"],
+    ["/A/doc", "EEXIST"],
+  ] as const) {
+    const files = fakeFiles({ "/a/doc": "mine" });
+    const move = () => Promise.reject(new YoreError(only, code));
+    const never = () => Promise.reject(new Error("nobody should be asked"));
+    const failed = await moveDocumentFile({ ...files, move }, "/a/doc", to, never).catch(
+      (error: unknown) => error,
+    );
+    expect(failed).toMatchObject({ code });
+    if (code === "ENOTSUP") expect(fileFailureReason(failed)).toBe(only);
+    expect(Object.fromEntries(files.at)).toEqual({ "/a/doc": "mine" });
+  }
+});
+
 test("what was to be replaced comes back when the move fails after all", async () => {
   const files = fakeFiles({ "/a/doc": "mine", "/b/doc": "other" });
   const yes = () => {

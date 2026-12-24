@@ -1,10 +1,7 @@
 #include "input.h"
 
 #include <errno.h>
-#include <fcntl.h>
 #include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -16,18 +13,13 @@
 
 static int read_bytes(void *of, uint8_t *into, int room) {
   struct yore_input *input = of;
-  if (input->stop && atomic_load(input->stop)) return AVERROR_EXIT;
   int64_t left = input->bytes - input->at;
   if (left <= 0) return AVERROR_EOF;
   ssize_t count = left < room ? (ssize_t)left : room;
-  if (input->data) {
-    memcpy(into, input->data + input->at, (size_t)count);
-  } else {
-    do count = pread(input->file, into, (size_t)count, input->at);
-    while (count < 0 && errno == EINTR);
-    if (count < 0) return AVERROR(errno);
-    if (count == 0) return AVERROR_EOF; // It is shorter than it was.
-  }
+  do count = pread(input->file, into, (size_t)count, input->at);
+  while (count < 0 && errno == EINTR);
+  if (count < 0) return AVERROR(errno);
+  if (count == 0) return AVERROR_EOF; // It is shorter than it was.
   input->at += count;
   return (int)count;
 }
@@ -46,7 +38,7 @@ static int64_t seek_bytes(void *of, int64_t to, int whence) {
 int yore_input_take(struct yore_input *input, int file) {
   input->file = file;
   struct stat info;
-  if (file < 0 || fstat(file, &info) < 0) return AVERROR(errno);
+  if (fstat(file, &info) < 0) return AVERROR(errno);
   if (!S_ISREG(info.st_mode)) return AVERROR(EINVAL);
   input->bytes = info.st_size;
   return 0;
@@ -70,35 +62,12 @@ int yore_input_look(AVFormatContext *file) {
   return code;
 }
 
-int yore_input_open(struct yore_input *input, const uint8_t *data, size_t bytes, const char *path) {
-  input->file = -1;
-  if (path) return yore_input_take(input, open(path, O_RDONLY | O_CLOEXEC | O_NONBLOCK));
-  input->data = malloc(bytes ? bytes : 1);
-  if (!input->data) return AVERROR(ENOMEM);
-  memcpy(input->data, data, bytes);
-  input->bytes = (int64_t)bytes;
-  return 0;
-}
-
 int yore_input_give(struct yore_input *input, AVFormatContext *file) {
   uint8_t *buffer = av_malloc(IO_BYTES);
   if (!buffer) return AVERROR(ENOMEM);
-  input->io = avio_alloc_context(buffer, IO_BYTES, 0, input, read_bytes, NULL, seek_bytes);
-  if (!input->io) {
-    av_free(buffer);
-    return AVERROR(ENOMEM);
-  }
-  file->pb = input->io;
+  file->pb = avio_alloc_context(buffer, IO_BYTES, 0, input, read_bytes, NULL, seek_bytes);
+  if (!file->pb) return AVERROR(ENOMEM);
   file->flags |= AVFMT_FLAG_CUSTOM_IO;
   file->protocol_whitelist = av_strdup("none");
   return file->protocol_whitelist ? 0 : AVERROR(ENOMEM);
-}
-
-void yore_input_close(struct yore_input *input) {
-  if (input->io) av_freep(&input->io->buffer);
-  avio_context_free(&input->io);
-  free(input->data);
-  input->data = NULL;
-  if (input->file >= 0) close(input->file);
-  input->file = -1;
 }

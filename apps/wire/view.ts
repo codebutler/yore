@@ -42,6 +42,7 @@ import { openBrowse } from "./browse-window.ts";
 import { countLabel, fmtBytes, fmtSpeed, fmtTime, statusLabel } from "./wire-model.ts";
 import type { ContactRow, LobbyLine, SearchRow, TransferRow, WireStore } from "./store.ts";
 import { folder } from "../../sdk/system/files.ts";
+import { timeText } from "../../sdk/system/time-format.ts";
 
 const TABS = [
   { value: "search", label: "Search" },
@@ -587,7 +588,7 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
         .bindText(
           computed(() => {
             const s = store.libraryStats();
-            const when = s.lastScan ? new Date(s.lastScan).toLocaleTimeString() : "never";
+            const when = s.lastScan ? timeText(s.lastScan, { seconds: true }) : "never";
             return `Last scan: ${when}${s.scanning ? " · scanning…" : ""}`;
           }),
         ),

@@ -1,5 +1,5 @@
 import { fixturePromise } from "../std/testing/promise.ts";
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
 import { Command } from "../gui/commands.ts";
 import { recordingEnvironment } from "../gui/test-environment.ts";
 import { Canvas, type Widget, Window } from "../gui/toolkit.ts";
@@ -270,6 +270,8 @@ async function controlled(toolbar: boolean) {
   const key = "d".repeat(64);
   const remote: RemoteHost = { name: "Office", pubkey: key, peerId: "peer", lastSeen: Date.now() };
   let onGrant: ((control: boolean) => void) | undefined;
+  let extensions: RemoteDesktopConnectionExtensions | undefined;
+  const dismissed: number[] = [];
   const sent: string[] = [];
   const statuses: string[] = [];
   const directory = {
@@ -282,7 +284,11 @@ async function controlled(toolbar: boolean) {
       frame: (f: RemoteFrame) => void,
       _close: unknown,
       grant: (control: boolean) => void,
+      _invite: unknown,
+      _signal: AbortSignal,
+      ext?: RemoteDesktopConnectionExtensions,
     ) {
+      extensions = ext;
       onGrant = grant;
       frame({
         pixels: { width: 10, height: 10, data: new Uint8ClampedArray(400) },
@@ -294,6 +300,7 @@ async function controlled(toolbar: boolean) {
         close() {},
         releaseControl() {},
         key: (sample: DesktopKeySample) => sent.push(`${sample.kind} ${sample.key}`),
+        dismiss: (question: number) => dismissed.push(question) > 0,
       } as unknown as RemoteDesktopConnection);
     },
   } as unknown as RemoteDesktopDirectory;
@@ -365,6 +372,9 @@ async function controlled(toolbar: boolean) {
       mounted.inputs.observeFocus({ id: canvas, focused: true });
     },
     grant: (control: boolean) => onGrant?.(control),
+    waits: (question: number | null) =>
+      extensions?.onWaits?.({ waits: true, question, refused: false }),
+    dismissed,
     focused: () => host.renderer.focusRequests.at(-1)?.id ?? null,
     dispose() {
       host.environment.dispose();
@@ -455,6 +465,24 @@ test("Ctrl+Alt+Home leaves the picture where no toolbar shows", async () => {
     s.press("a");
     expect([s.sent, s.desktop]).toEqual([[], ["a"]]);
   } finally {
+    s.dispose();
+  }
+});
+
+test("Escape cancels the host's question from its notice, once it could be read", async () => {
+  const s = await controlled(true);
+  let now = 5000;
+  const clock = spyOn(performance, "now").mockImplementation(() => now);
+  try {
+    s.focus();
+    s.waits(7);
+    s.press("Escape");
+    expect(s.dismissed).toEqual([]);
+    now += 1000;
+    s.press("Escape");
+    expect([s.dismissed, s.sent]).toEqual([[7], []]);
+  } finally {
+    clock.mockRestore();
     s.dispose();
   }
 });

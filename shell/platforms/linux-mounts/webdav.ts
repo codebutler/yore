@@ -16,7 +16,8 @@ import type {
 import { YoreError } from "../../../sdk/std/errors.ts";
 import { plainName } from "../../../sdk/std/plain-name.ts";
 import type { RemoteFolder } from "./servers.ts";
-import { stageFiles, writeAll, type KeepUnsent } from "./staged.ts";
+import { writeAll } from "../../../sdk/platform/native/write-all.ts";
+import { stageFiles, type KeepUnsent } from "./staged.ts";
 import {
   changeTime,
   PROPFIND,
@@ -518,8 +519,13 @@ export function openWebFolder(
       await client.tell({ method: "DELETE", path: `${written(parts)}/`, signal });
     },
     async remove(path, signal) {
+      const parts = partsAt(path);
+      // DELETE takes a folder with all that is in it, and one may have come
+      // into the file's place since it was looked at.
+      if ((await stat(parts, signal))?.isFolder)
+        throw new YoreError("This is a folder now", "EISDIR");
       await staged.keep(path);
-      await client.tell({ method: "DELETE", path: written(partsAt(path)), signal });
+      await client.tell({ method: "DELETE", path: written(parts), signal });
       staged.lost(path);
     },
     async rename(from, to, replace, signal) {

@@ -16,6 +16,7 @@ import type {
   PrintingState,
   PrintJob,
 } from "../../../printing.ts";
+import { askDirectly } from "../direct-http.ts";
 import type { DBusConnection } from "../dbus/connection.ts";
 import { hearPrinters, type HeardPrinter } from "./avahi.ts";
 import {
@@ -79,20 +80,11 @@ class Refused extends Error {
   }
 }
 
-/** An answer's bytes, up to a length. */
-async function bytesOf(answer: Response, most: number): Promise<Uint8Array> {
-  const reader = answer.body?.getReader();
-  const parts: Uint8Array[] = [];
-  let length = 0;
-  for (;;) {
-    const part = await reader?.read();
-    if (!part || part.done) return Buffer.concat(parts);
-    length += part.value.length;
-    parts.push(part.value);
-    if (length <= most) continue;
-    reader?.cancel().catch(() => {});
-    throw new Error("It says more than a printer has to say.");
-  }
+async function atSocket(socket: string, init: RequestInit) {
+  // Bun's fetch also takes a socket's path.
+  const options: RequestInit & { unix: string } = { ...init, unix: socket };
+  const answer = await fetch("http://localhost/", options);
+  return { ok: answer.ok, status: answer.status, bytes: await answer.bytes() };
 }
 
 async function ask(
@@ -100,25 +92,25 @@ async function ask(
   request: IppRequest,
   { user = "", timeout = ANSWER_MS }: { user?: string; timeout?: number } = {},
 ): Promise<IppAnswer> {
-  const url = "uri" in where ? where.uri.replace(/^ipp/, "http") : "http://localhost/";
-  // Bun's fetch also takes a socket's path, and how a server is trusted.
-  const options: RequestInit & { unix?: string; tls: { rejectUnauthorized: boolean } } = {
-    method: "POST",
-    body: encodeRequest(request),
-    headers: {
-      "Content-Type": "application/ipp",
-      // CUPS sees at its socket who asks: this only says that it may look.
-      ...(user && { Authorization: `PeerCred ${user}` }),
-    },
-    // Whoever has a printer's name on the network does not send this computer
-    // on to another address.
-    ...("socket" in where ? { unix: where.socket } : { redirect: "error" }),
-    // A printer vouches for itself: nobody else does. CUPS takes it so, too.
-    tls: { rejectUnauthorized: false },
-    signal: AbortSignal.timeout(timeout),
+  const body = encodeRequest(request);
+  const headers = {
+    "Content-Type": "application/ipp",
+    // CUPS sees at its socket who asks: this only says that it may look.
+    ...(user && { Authorization: `PeerCred ${user}` }),
   };
-  const answer = await fetch(url, options);
-  const bytes = await bytesOf(answer, "uri" in where ? MOST_ANSWER : Infinity);
+  const signal = AbortSignal.timeout(timeout);
+  const answer =
+    "uri" in where
+      ? await askDirectly(where.uri.replace(/^ipp/, "http"), {
+          method: "POST",
+          body,
+          headers,
+          signal,
+          most: MOST_ANSWER,
+          // A printer vouches for itself: nobody else does. CUPS takes it so, too.
+          anyCertificate: true,
+        })
+      : await atSocket(where.socket, { method: "POST", body, headers, signal });
   if (!answer.ok)
     throw new Refused(
       answer.status,
@@ -126,7 +118,7 @@ async function ask(
         ? "You are not allowed to do this."
         : `It answered with an error (${String(answer.status)}).`,
     );
-  const said = decodeAnswer(bytes);
+  const said = decodeAnswer(answer.bytes);
   if (said.status >= 0x0400)
     throw new Refused(said.status, said.message || `It answered ${said.status.toString(16)}.`);
   return said;

@@ -88,7 +88,7 @@ export interface StandaloneRoot {
   /** Where the named folders are, and the Trash's own operations. */
   readonly files?: Pick<
     RealFileSystemOptions,
-    "folders" | "trash" | "launcher" | "shortcut" | "neighbors" | "yoreFolders"
+    "folders" | "trash" | "launcher" | "shortcut" | "neighbors" | "neighborPicture" | "yoreFolders"
   >;
   /** Opens a web address (the OS's own opener when absent). */
   openWeb?(url: string): Promise<void>;
@@ -238,6 +238,7 @@ export async function presentPackage(
           : {}),
         keyboardPlatform: root.isApple ? "mac" : "other",
         sharesFiles: !root.isApple,
+        atSpi: !root.isApple,
         playsMedia: !root.isApple,
         ...(root.osFrameGestures === undefined ? {} : { osFrameGestures: root.osFrameGestures }),
         ...(root.seeThroughPopups ? { seeThroughPopups: true } : {}),

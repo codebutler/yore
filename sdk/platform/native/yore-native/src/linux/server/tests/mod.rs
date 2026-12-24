@@ -383,6 +383,20 @@ fn a_panels_menu_stays_whatever_window_is_active() {
     assert_eq!(typed_in(&server), Some(window));
     panel.wire.talk(&mut server);
     assert!(panel.was_ended(menu));
+    // So does the lock, and behind it no other gets the keyboard.
+    server.state.activate(Some(number));
+    let (_, menu, _) = panel.menu(&mut server, 0);
+    server.state.shut(true);
+    assert_eq!(typed_in(&server), None);
+    panel.wire.talk(&mut server);
+    assert!(panel.was_ended(menu));
+    let (_, menu, _) = panel.menu(&mut server, 0);
+    assert_eq!(typed_in(&server), None);
+    panel.wire.talk(&mut server);
+    assert!(panel.was_ended(menu));
+    server.state.shut(false);
+    server.state.activate(Some(window));
+    assert_eq!(typed_in(&server), Some(window));
 }
 
 impl Program {

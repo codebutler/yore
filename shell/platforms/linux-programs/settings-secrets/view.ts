@@ -38,12 +38,12 @@ import {
   promptDialog,
 } from "../../../../sdk/system/dialog.ts";
 import { detailsOf, nameOf, type SecretsStore } from "./store.ts";
+import { dateTimeText } from "../../../../sdk/system/time-format.ts";
 
 /** How long a shown password stays while the user is elsewhere: long enough to
  *  type it there. */
 const AWAY_MS = 15_000;
 const DOTS = "•".repeat(12);
-const day = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
 
 export function buildSecretsView(win: Window, store: SecretsStore): { dispose(): void } {
   const { dispose } = mountView(win, (cx) => secretsView(cx, store));
@@ -395,7 +395,7 @@ function secretsView(cx: ViewCx, store: SecretsStore): { root: Window } {
         .child(new Text(name).maxW(180).wrapAnywhere())
         .child(new Text(value).minW(0).wrapAnywhere().selectable());
     for (const [name, value] of detailsOf(item)) line(name, value);
-    if (item.modified) line("Saved", day.format(item.modified * 1000));
+    if (item.modified) line("Saved", dateTimeText(item.modified * 1000));
     const small = (label: string) => new Button(label).minW(0).flexNone();
     return new Box()
       .flexCol()

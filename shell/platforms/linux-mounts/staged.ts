@@ -21,7 +21,7 @@ import {
 } from "node:fs/promises";
 import { join, parse } from "node:path";
 import type { OpenedFile } from "../../../sdk/platform/native/linux/fuse/files.ts";
-import { YoreError } from "../../../sdk/std/errors.ts";
+import { writeAll } from "../../../sdk/platform/native/write-all.ts";
 
 /** All who have one file open have the same. */
 interface Held {
@@ -63,15 +63,6 @@ export type KeepUnsent = (path: string, name: string, error: unknown) => Promise
 
 const asError = (error: unknown): Error =>
   error instanceof Error ? error : new Error(String(error));
-
-/** Writes all of `bytes`: a disk that is nearly full takes a part. */
-export async function writeAll(file: FileHandle, bytes: Uint8Array, at: number): Promise<void> {
-  for (let done = 0; done < bytes.length; ) {
-    const { bytesWritten } = await file.write(bytes, done, bytes.length - done, at + done);
-    if (!bytesWritten) throw new YoreError("This computer's disk is full", "ENOSPC");
-    done += bytesWritten;
-  }
-}
 
 /** Puts the file `from`, which nobody writes to any more, into `folder` too, as
  *  `name` or the next name that is free there; resolves with its path. All of

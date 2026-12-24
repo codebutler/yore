@@ -17,6 +17,8 @@ import { openDrives } from "../../../sdk/platform/native/linux/drives.ts";
 import { bindDriveHost } from "../../../sdk/platform/drives.ts";
 import { bindFileServersHost } from "../../../sdk/platform/file-servers.ts";
 import { linuxFileServers } from "../../../sdk/platform/native/linux/file-servers-bus.ts";
+import { linuxTextIndex } from "../../../sdk/platform/native/linux/text-index-bus.ts";
+import { bindTextIndexHost } from "../../../sdk/platform/text-index.ts";
 import { announceDrives, announceServers } from "../../../sdk/system/files/internal/drives.ts";
 import { bindGamepadHost } from "../../../sdk/platform/gamepads.ts";
 import { clearNativeGamepads, nativeGamepadHost } from "../../../sdk/platform/native/gamepads.ts";
@@ -44,9 +46,12 @@ import { dirname, join } from "node:path";
 import { createNativeServiceStorage } from "../../../scripts/native/profile-records.ts";
 import { providePickerBrowseView } from "../../../sdk/system/dialog/internal/file-picker-browse.ts";
 import { yoreFilePanelHost } from "../../../sdk/system/dialog/internal/file-picker.ts";
+import { useComputerFormats } from "../../../sdk/platform/native/linux/formats.ts";
 import { useComputerCalendar } from "../../../sdk/std/internal/calendar.ts";
 import { bindPrivateContentHost } from "../../../sdk/platform/private-content.ts";
 import { linuxPrivateContent } from "./private-content.ts";
+import { bindPermissionQuestionHost } from "../../../sdk/platform/permission-questions.ts";
+import { linuxPermissionQuestions } from "./permission-questions.ts";
 import { bindProcessHost } from "../../../sdk/platform/processes.ts";
 import { bindPtyHost } from "../../../sdk/platform/pty.ts";
 import { propertyAt } from "../../../sdk/std/record.ts";
@@ -88,12 +93,13 @@ import { bindRemoteAppsHost } from "../../../sdk/platform/remote-apps.ts";
 import { linuxRemoteApps } from "../../../sdk/platform/native/linux/scripting-bus.ts";
 import { provideOpenWithChooser } from "../../../sdk/system/files/internal/open-with-chooser.ts";
 import {
-  linuxClosedFolders,
   linuxNamedFolders,
   linuxYoreFolders,
+  linuxClosedFolders,
   mountedNeighbors,
   neighborsFolder,
 } from "./folders.ts";
+import { neighborPictures } from "./neighbor-pictures.ts";
 import { linuxNetwork } from "./network.ts";
 import { onRunKey } from "../../run-key.ts";
 import { answerScripts } from "./scripts.ts";
@@ -360,8 +366,14 @@ export function bindLinuxAppSeams(options: {
     systemBus: system,
     config: options.folders.config,
   });
+  const textIndex = linuxTextIndex({
+    bus: sessionBus,
+    config: options.folders.config,
+    home: options.folders.home,
+  });
   const releases = [
     useComputerCalendar(),
+    useComputerFormats(),
     setNotifyWorkerTransport(busNotices(sessionBus, options.app)),
     showStatusIcons(sessionBusAddress, options.app.id),
     () => {
@@ -385,6 +397,10 @@ export function bindLinuxAppSeams(options: {
     announceServers(servers),
     () => {
       servers.dispose();
+    },
+    bindSeam("bindTextIndexHost", () => bindTextIndexHost(textIndex)),
+    () => {
+      textIndex.dispose();
     },
     bindSeam("bindSystemNetworkHost", () => bindSystemNetworkHost(network)),
     () => {
@@ -433,6 +449,9 @@ export function bindLinuxAppSeams(options: {
     bindSeam("bindPrivateContentHost", () =>
       bindPrivateContentHost(linuxPrivateContent(sessionBus)),
     ),
+    bindSeam("bindPermissionQuestionHost", () =>
+      bindPermissionQuestionHost(linuxPermissionQuestions(sessionBus)),
+    ),
     bindSeam("bindPtyHost", () => bindPtyHost(linuxPtyHost)),
     bindSeam("bindDesktopEffectsHost", () =>
       bindDesktopEffectsHost(() =>
@@ -478,6 +497,7 @@ export function linuxAppRoot(
   const own = linuxYoreFolders(folders);
   let running: { readonly id: string; readonly program: string } | null = null;
   let programs: LinuxPrograms | null = null;
+  const pictures = neighborPictures();
   const trash = createXdgTrash({
     home: join(folders.data, "Trash"),
     uid,
@@ -490,7 +510,7 @@ export function linuxAppRoot(
     closed: linuxClosedFolders(folders),
     bind: (app) => {
       running = { id: app.id, program: program ?? app.id };
-      return bindLinuxAppSeams({
+      const release = bindLinuxAppSeams({
         app: { ...app, id: running.program },
         folders,
         records: own.records,
@@ -499,6 +519,10 @@ export function linuxAppRoot(
           programs = known;
         },
       });
+      return () => {
+        release();
+        pictures.close();
+      };
     },
     present: {
       platformName: "linux-app",
@@ -528,6 +552,7 @@ export function linuxAppRoot(
       files: {
         folders: linuxNamedFolders(folders),
         neighbors: () => mountedNeighbors(folders),
+        neighborPicture: pictures.get,
         yoreFolders: [join(folders.data, "yore"), own.settings],
         trash,
         launcher: (path) =>

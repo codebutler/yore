@@ -1,20 +1,20 @@
 // The lock screen. While it is up every press and key is its own: the
 // surface's loop asks `take` before anything else hears an event
 // (surface.ts), so whatever the interface above does, no program and no part
-// of the desktop gets one. What is on the screens is under a surface over
-// them all.
+// of the desktop gets one: a kind of event it does not know neither. What is
+// on the screens is under a surface over them all, and a screen reader is told
+// of that surface only (`root`).
 //
-// It fails closed: a file says the screen is locked, and a desktop that
-// starts and finds it (yore-session starts it again after a crash) is locked
-// before it shows anything. Only a new login removes it.
-import { mkdirSync, rmSync, existsSync, writeFileSync } from "node:fs";
-import { dirname } from "node:path";
+// It fails closed: a mark says whether the screen is locked (own-login.ts), and
+// a desktop that starts again after a crash (yore-session starts it) is locked
+// before it shows anything, unless the mark says that it was open.
 import { latinKey } from "../../../sdk/platform/native/latin-keys.ts";
 import { nativeShortcutModifiers } from "../../../sdk/platform/native/native-sdl-shortcut-key.ts";
 import type { NativeSkiaEvent } from "../../../sdk/platform/native/skia/objects.ts";
 import type { KeyInput } from "../../../sdk/platform/keyboard.ts";
 import { EMPTY_LINE, editLine, selectAll, selected, typeInto } from "./typed-line.ts";
 import type { Typing } from "./typing.ts";
+import type { LockMark } from "./own-login.ts";
 import { LOCK_STATE, type LockControl, type LockScreen, type LockState } from "./lock-state.ts";
 
 const KEY_DOWN = 6;
@@ -23,6 +23,14 @@ const TEXT = 8;
 const PRESS = 3;
 const RELEASE = 4;
 const FINGER = 39;
+/** A screen reader presses something, or gives it the focus. */
+const READER_PRESS = 20;
+const READER_FOCUS = 21;
+/** What the desktop hears of the computer while it is locked too: that its
+ *  window is closed (1, 37; one in another session has one), that the seat is
+ *  another session's or its own again, that the screens changed, and of a
+ *  keyboard that nobody has said yes to (strangers.ts), which types nothing. */
+const OF_THE_COMPUTER = new Set([1, 10, 11, 12, 37, 41]);
 /** SDL's codes of keys. */
 const ENTER = new Set([13, 0x40000058]);
 const TAB = 9;
@@ -62,6 +70,8 @@ export interface LockHelp {
 
 export interface ScreenLock {
   locked(): boolean;
+  /** The lock screen's root while it is up. */
+  root(): number | null;
   lock(): void;
   /** Only for one the system itself has let in (`loginctl unlock-session`). */
   unlock(): void;
@@ -82,8 +92,9 @@ export const isLockKey = (key: KeyInput): boolean =>
   key.key.toLowerCase() === "l";
 
 export function createScreenLock(options: {
-  /** The file that says the screen is locked. */
-  readonly marker: string;
+  /** Told before anything else that the screen is locked, and of a password
+   *  before the screen opens. */
+  readonly mark: Pick<LockMark, "set">;
   /** Puts the lock screen up, over everything. */
   readonly open: () => LockScreen;
   /** Whether `password` is the user's, or why it could not be asked. Empty,
@@ -158,12 +169,7 @@ export function createScreenLock(options: {
     if (!locked) return;
     line = EMPTY_LINE;
     giveUp();
-    // The file first: one that stays would lock a desktop started later.
-    try {
-      rmSync(options.marker, { force: true });
-    } catch (error) {
-      console.warn("[lock] the next desktop starts locked:", error);
-    }
+    options.mark.set(false);
     locked = false;
     screen?.close();
     screen = null;
@@ -271,6 +277,14 @@ export function createScreenLock(options: {
     }
   };
 
+  /** A screen reader's press or focus is for the lock screen, or for nobody. */
+  const read = (isPress: boolean, root: number, widget: number) => {
+    const control = root === screen?.root ? screen.control(widget) : null;
+    if (!control) return;
+    show({ focus: control });
+    if (isPress) press(control);
+  };
+
   /** A finger put down here is the lock's until it is lifted; one that was
    *  down before moves nothing more, and its window hears it go. */
   const finger = (phase: number, id: number): boolean => {
@@ -284,17 +298,11 @@ export function createScreenLock(options: {
 
   return {
     locked: () => locked,
+    root: () => screen?.root ?? null,
     lock() {
       if (locked) return;
       locked = true;
-      // Whatever comes of the file, the screen is locked: without it only a
-      // desktop that starts again after a crash would not know.
-      try {
-        mkdirSync(dirname(options.marker), { recursive: true, mode: 0o700 });
-        writeFileSync(options.marker, "");
-      } catch (error) {
-        console.warn("[lock] nothing says the screen is locked:", error);
-      }
+      options.mark.set(true);
       line = EMPTY_LINE;
       state = LOCK_STATE;
       screen = options.open();
@@ -326,7 +334,9 @@ export function createScreenLock(options: {
       }
       if (!locked) return false;
       if (kind === KEY_UP || kind === RELEASE) return false;
-      if (kind < 2 || kind > 9) return false;
+      if (OF_THE_COMPUTER.has(kind)) return false;
+      if (kind === READER_PRESS || kind === READER_FOCUS)
+        read(kind === READER_PRESS, values[1] ?? 0, values[2] ?? 0);
       if (kind === PRESS) {
         buttons.add(button);
         if (button === PRIMARY) point(x, y, true);
@@ -366,12 +376,9 @@ export function createScreenLock(options: {
     },
     dispose() {
       giveUp();
-      // Still locked: the file stays for the desktop that starts next.
+      // Still locked: the mark stays for the desktop that starts next.
       screen?.close();
       screen = null;
     },
   };
 }
-
-/** Whether a desktop before this one was locked when it ended. */
-export const wasLocked = (marker: string) => existsSync(marker);

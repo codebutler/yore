@@ -23,6 +23,8 @@ export function scopeArguments(
   description: string,
   command: readonly string[],
   systemd: number,
+  /** What the scope holds the program to (`MemoryMax=…`). */
+  properties: readonly string[] = [],
 ): string[] {
   return [
     "--user",
@@ -34,6 +36,7 @@ export function scopeArguments(
     ...(systemd >= 254 ? ["--expand-environment=no"] : []),
     "--slice=app.slice",
     `--unit=${unit}`,
+    ...properties.map((property) => `--property=${property}`),
     `--description=${description}`,
     "--",
     ...command,

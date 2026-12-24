@@ -173,3 +173,30 @@ export function openSandbox(
     throw error;
   }
 }
+
+/** `command` in a sandbox with nothing in it but the computer's programs: for a
+ *  process that works out an answer from what it is told, and has no use for a
+ *  file, a device, the network or another process. It ends with this one. */
+export function openBareSandbox(
+  command: readonly string[],
+  machine = process.arch as Machine,
+): Sandbox {
+  const files = [handed(systemCallFilter(machine))];
+  const args = [
+    ["--unshare-user", "--disable-userns", "--unshare-pid", "--unshare-ipc", "--unshare-net"],
+    ["--unshare-uts", "--unshare-cgroup-try", "--new-session", "--die-with-parent"],
+    ["--ro-bind", "/usr", "/usr"],
+    ["/bin", "/sbin", "/lib", "/lib64"].flatMap(systemFolder),
+    ["--ro-bind-try", "/etc/ld.so.cache", "/etc/ld.so.cache"],
+    ["--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp"],
+    ["--clearenv", "--setenv", "HOME", "/tmp", "--setenv", "PATH", "/usr/bin"],
+    ["--remount-ro", "/", "--chdir", "/", "--seccomp", "3"],
+  ].flat();
+  return {
+    command: ["bwrap", ...args, "--", ...command],
+    files,
+    close() {
+      for (const file of files.splice(0)) closeSync(file);
+    },
+  };
+}

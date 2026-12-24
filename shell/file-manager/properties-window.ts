@@ -210,7 +210,7 @@ async function buildBody(
   if (entry.appId) addRow(tk, list, "App", entry.appId);
   if (entry.year) addRow(tk, list, "Year", String(entry.year));
   if (entry.modifiedAt) {
-    addRow(tk, list, "Modified", new Date(entry.modifiedAt).toLocaleString());
+    addRow(tk, list, "Modified", dateTimeText(entry.modifiedAt));
   }
   root.child(list);
 
@@ -405,3 +405,4 @@ export async function showProperties(entry: PropsEntry) {
 }
 
 import * as browserVfs from "../../sdk/system/files.ts";
+import { dateTimeText } from "../../sdk/system/time-format.ts";

@@ -1,5 +1,6 @@
 import type { ClientDecoration, WindowFramePacer } from "../../renderer/window-frame-contract.ts";
 import type { CoveredSide, WindowGroupPlace } from "../../window-group.ts";
+import type { WidgetId } from "../../renderer/widget-id-contract.ts";
 import type { CanvasWorkerTransfer, CanvasPixels } from "../../renderer/canvas-values-contract.ts";
 import type {
   WindowContentSizeLimits,
@@ -154,6 +155,8 @@ export interface WaylandWindowHost {
    * surface's frame callbacks for that itself.
    */
   readonly isPresented: (window: WaylandWindow) => boolean;
+  /** What the desktop knows the window by, where input goes. */
+  readonly rootOf: (window: WaylandWindow) => WidgetId;
   /** Whether the window, its frame included, is the one seen at a point. */
   readonly isFrontmostAt: (window: WaylandWindow, x: number, y: number) => boolean;
   /** Calls `fn` whenever `isPresented(window)` may have changed. Returns a stop. */
@@ -187,10 +190,12 @@ export interface WaylandWindowHost {
   /** A popup over every window; `stack` orders popups among themselves. */
   readonly mountPopup: (options: { readonly stack: number }) => WaylandPopupView;
   /** A surface of its own at `z` of the desktop's stack, outside any window;
-   *  the pointer goes through one that takes no `input`. */
+   *  the pointer goes through one that takes no `input`. Nothing shows through
+   *  one that `covers`: what is under it is not drawn. */
   readonly mountLayer: (options: {
     readonly z: number;
     readonly input: boolean;
+    readonly covers?: boolean;
   }) => WaylandPopupView;
   readonly maximize: (window: WaylandWindow) => void;
   readonly unmaximize: (window: WaylandWindow) => void;

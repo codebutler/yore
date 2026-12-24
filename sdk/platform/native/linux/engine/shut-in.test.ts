@@ -30,7 +30,7 @@ describe.skipIf(!here)("an engine that is shut in", () => {
             "-Werror",
             "-o",
             program(abi),
-            ...(abi === undefined ? [] : [`-DENGINE_TEST_ABI=${String(abi)}`]),
+            ...(abi === undefined ? [] : [`-DSHUT_IN_TEST_ABI=${String(abi)}`]),
             source("engine.c"),
             source("shut-in-check.c"),
           ],

@@ -11,8 +11,9 @@
 #                           it, with yrtc_shown_certificate)
 #   build-natives.sh cast   libyore-cast.so: the PipeWire stream a shared
 #                           screen or window is (pipewire/cast.c)
-#   build-natives.sh media  libyore-media.so and yore-media: sound files and
-#                           films, decoded by the system's FFmpeg (ffmpeg/)
+#   build-natives.sh media  yore-media: sound files, films and the pictures of
+#                           other programs, decoded by the system's FFmpeg
+#                           (ffmpeg/)
 #   build-natives.sh web    libyore-web.so: web pages, by the system's WPE
 #                           WebKit (webkit/web.c), and the module its processes
 #                           load (webkit/process.c), in web/
@@ -20,6 +21,9 @@
 #                           console (engine/libretro.c), Doom (engine/doom),
 #                           WASM-4 on Wasmtime (engine/wasm4.c), Ruffle
 #                           (engine/flash) and projectM (engine/milkdrop.c)
+#   build-natives.sh llama  llama/: llama.cpp's server, which runs the language
+#                           models Butler talks to, and one library per kind of
+#                           processor, chosen as it starts
 set -euo pipefail
 here="$(cd "$(dirname "$0")/../../.." && pwd)"
 cache="${YORE_LINUX_CACHE:-/b}"
@@ -70,6 +74,7 @@ ffi() {
     -DSK_GANESH -DSK_GL -DSK_UNICODE_ICU_IMPLEMENTATION -I"$skia" \
     "$here/sdk/platform/native/skia/bindings.cc" "$here/sdk/platform/native/skia/svg.cc" \
     "$here/sdk/platform/native/linux/wayland/client-drag.cc" \
+    "$here/sdk/platform/native/linux/wayland/client-frames.cc" \
     -Wl,--whole-archive "$CARGO_TARGET_DIR/release/libyore_native.a" -Wl,--no-whole-archive \
     -Wl,--start-group "$out"/*.a -Wl,--end-group \
     -L"$native/lib" -lSDL3 -lwayland-client -linput -ludev -lseat -lgbm -lxkbcommon -lEGL -lGLESv2 -lfontconfig -lpthread -ldl -lm \
@@ -132,15 +137,9 @@ cast() {
 
 media() {
   # shellcheck disable=SC2046 # pkg-config's words are arguments
-  cc -std=gnu17 -O2 -Wall -Wextra -Werror -fPIC -fvisibility=hidden -shared \
-    -Wl,--no-undefined -Wl,-soname,libyore-media.so -o "$native/lib/libyore-media.so.tmp" \
-    "$here"/sdk/platform/native/linux/ffmpeg/{media,film,input}.c \
-    $(pkg-config --cflags --libs libavformat libavcodec libavutil libswresample libswscale) -lpthread -lm
-  mv "$native/lib/libyore-media.so.tmp" "$native/lib/libyore-media.so"
-  # shellcheck disable=SC2046 # pkg-config's words are arguments
   cc -std=gnu17 -O2 -Wall -Wextra -Werror -D_GNU_SOURCE -fPIE -pie -fstack-protector-strong \
     -Wl,-z,relro,-z,now -Wl,--no-undefined -o "$native/lib/yore-media.tmp" \
-    "$here"/sdk/platform/native/linux/ffmpeg/{apart,media,film,input}.c \
+    "$here"/sdk/platform/native/linux/ffmpeg/{apart,media,film,picture,input}.c \
     $(pkg-config --cflags --libs libavformat libavcodec libavutil libswresample libswscale) -lpthread -lm
   mv "$native/lib/yore-media.tmp" "$native/lib/yore-media"
 }
@@ -298,7 +297,41 @@ flash() {
   mv "$2/flash.tmp" "$2/flash"
 }
 
+# No SSL, no web page and no way to start programs: it reads a model file and
+# answers on one socket (sdk/platform/native/linux/language-models/). Nothing
+# outside the processors' libraries is compiled for more than the oldest
+# processor (armv8.0, x86-64), so the package runs on every one.
+llama() {
+  local revision=7b923e60af99239b876f33c192b736623ab573cf # v1.2.0
+  local archive="$cache/dl/llama.cpp-$revision.tar.gz" source="$native/src/llama.cpp-$revision"
+  local build="$native/llama-build" out="$native/lib/llama"
+  mkdir -p "$cache/dl" "$native/src"
+  [ -f "$archive" ] || curl -fsSL "https://codeload.github.com/ggml-org/llama.cpp/tar.gz/$revision" -o "$archive"
+  echo "f9de435f3b356d0be32198a3db551c100dcf2f6a4c85afb9c0f69a986a422fc0  $archive" | sha256sum -c -
+  [ -d "$source" ] || { tar -xzf "$archive" -C "$native/src"; }
+  # Neither the source's folder nor a git around it goes into the program.
+  local paths="-ffile-prefix-map=$source=llama.cpp -ffile-prefix-map=$build=llama.cpp/build"
+  cmake -S "$source" -B "$build" -G Ninja -DCMAKE_BUILD_TYPE=Release \
+    "-DCMAKE_C_FLAGS=$paths" "-DCMAKE_CXX_FLAGS=$paths" -DCMAKE_DISABLE_FIND_PACKAGE_Git=ON \
+    -DCMAKE_BUILD_WITH_INSTALL_RPATH=ON '-DCMAKE_INSTALL_RPATH=$ORIGIN' \
+    -DBUILD_SHARED_LIBS=ON -DGGML_BACKEND_DL=ON -DGGML_CPU_ALL_VARIANTS=ON -DGGML_NATIVE=OFF \
+    -DGGML_OPENMP=OFF -DLLAMA_OPENSSL=OFF -DLLAMA_SUBPROCESS=OFF -DLLAMA_BUILD_UI=OFF \
+    -DLLAMA_USE_PREBUILT_UI=OFF -DLLAMA_BUILD_APP=OFF -DLLAMA_BUILD_TESTS=OFF \
+    -DLLAMA_BUILD_EXAMPLES=OFF -DLLAMA_BUILD_SERVER=ON
+  ninja -C "$build" -j "$jobs" llama-server
+  rm -rf "$out.new"
+  mkdir -p "$out.new"
+  install -m 755 "$build/bin/llama-server" "$build"/bin/libggml-cpu-*.so "$out.new/"
+  # What the server links to, each under the name it asks for.
+  (cd "$build/bin" && LD_LIBRARY_PATH=. ldd llama-server | awk '$3 ~ /^\.\// { print $1 }') |
+    while read -r name; do install -m 755 "$build/bin/$name" "$out.new/$name"; done
+  install -m 644 "$source/LICENSE" "$out.new/LICENSE"
+  rm -rf "$out"
+  mv "$out.new" "$out"
+  ls -la "$out"
+}
+
 for step in "$@"; do
-  case "$step" in sdl | yoga | ffi | rtc | cast | media | web | engines) "$step" ;; *) echo "unknown step: $step" >&2; exit 2 ;; esac
+  case "$step" in sdl | yoga | ffi | rtc | cast | media | web | engines | llama) "$step" ;; *) echo "unknown step: $step" >&2; exit 2 ;; esac
 done
 ls -la "$native/lib"

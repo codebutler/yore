@@ -32,7 +32,10 @@ import {
   type LoginSession,
 } from "../../../sdk/platform/native/linux/login-session.ts";
 import { serveDesktop, type DesktopScreen, type DesktopVisits } from "./desktop-service.ts";
-import { createMediaKeys, PLAY_KEYS } from "./media-keys.ts";
+import { PLAY_KEYS } from "./media-keys.ts";
+import { picturesAtOnce } from "./pictures.ts";
+import { followPlayers, type Players } from "./players.ts";
+import { showPlaying } from "./playing-tray.ts";
 import { serveScreenSaver, type StayAwake } from "./stay-awake.ts";
 import type { Computer } from "./computer.ts";
 import type { ScreenLock } from "./lock.ts";
@@ -52,6 +55,7 @@ import { bindSystemUpdatesHost } from "../../../sdk/platform/system-updates.ts";
 import { linuxUpdates } from "../../../sdk/platform/native/linux/updates.ts";
 import type { CanvasPixels } from "../../../sdk/gui/toolkit.ts";
 import { openApp } from "../../../sdk/system/apps.ts";
+import type { GlyphSpec } from "../../../sdk/system/icons.ts";
 import { getMasterVolume, isMuted, setMasterVolume, setMuted } from "../../../sdk/system/audio.ts";
 import { dispatchUrl } from "../../../sdk/system/urls.ts";
 import { bindSeam } from "../seams.ts";
@@ -64,6 +68,7 @@ import { createNoticeLog } from "./notice-log.ts";
 import { serveNotifications } from "./notifications.ts";
 import { servePortal, type PortalOptions } from "./portal.ts";
 import { serveStatusItems, themePicture } from "./status-items.ts";
+import { runScreenReader, type ScreenReaderOptions } from "./screen-reader.ts";
 import { showLayout, showListening, showQuiet, showWatching } from "./settings-tray.ts";
 import { printPortal, type PrintPortalOptions } from "./print-portal.ts";
 import { showPrinting, tellFailedPrint, tellNotPrinted } from "./print-tray.ts";
@@ -142,6 +147,8 @@ export interface BusServicesOptions {
   readonly takesPowerKey: boolean;
   /** A program's name, by the id it gives the portal. */
   nameOf(app: string): string;
+  /** Its icon, by that id; null for a program that is not installed. */
+  iconOf(app: string): GlyphSpec | null;
   /** That of a process the desktop started; null for any other. */
   programOf(pid: number): string | null;
   /** Starts the desktop again, once the user's programs have closed. */
@@ -152,6 +159,8 @@ export interface BusServicesOptions {
   readonly config: string;
   /** Where the user's programs keep their data. */
   readonly dataFolder: string;
+  /** A screen reader runs on this desktop, not on the one it is a window of. */
+  readonly reader: ScreenReaderOptions | null;
   readonly keyring: Pick<KeyringSession, "runtime" | "atLogin" | "checkLogin">;
   /** Resolves when what is on the screens now has been shown. */
   shown(): Promise<void>;
@@ -237,12 +246,22 @@ export function startBusServices(options: BusServicesOptions): BusServices {
       for (const each of stops) each();
     };
   });
+  const atOnce = picturesAtOnce();
+  const namedPicture = (program: string, name: string, size: number, folder = "") =>
+    atOnce(program, async () => {
+      const found = await options.icons.read(program, name, size, folder);
+      return found && themePicture(found.file, found.bytes, (bytes) => options.decode(bytes, size));
+    });
   start("notifications", session, (bus) =>
     serveNotifications(bus, {
       activationToken: () => options.activationToken(),
       nameOf: (program) => options.nameOf(program),
       shows: (program, urgent) => showsNotice(noticeSettings(), program, urgent),
       log: notices,
+      pictures: {
+        ofProgram: (entry) => options.iconOf(entry),
+        named: namedPicture,
+      },
     }),
   );
   /** The computer's printers, while they are followed. */
@@ -275,18 +294,14 @@ export function startBusServices(options: BusServicesOptions): BusServices {
   start("screen saver", session, (bus) => serveScreenSaver(bus, options.screen));
   start("tray", session, (bus) =>
     serveStatusItems(bus, {
-      async icon(name, folder, program) {
-        const found = await options.icons.read(program, name, TRAY_PICTURE, folder);
-        return (
-          found &&
-          themePicture(found.file, found.bytes, (bytes) => options.decode(bytes, TRAY_PICTURE))
-        );
-      },
+      icon: (name, folder, program) => namedPicture(program, name, TRAY_PICTURE, folder),
       gone: (program) => {
         options.icons.forget(program);
       },
     }),
   );
+  const { reader } = options;
+  if (reader) start("screen reader", session, (bus) => runScreenReader(bus, reader));
   const turns = createTurns();
   start("keyring", session, (bus) =>
     serveKeyring(bus, {
@@ -585,14 +600,20 @@ export function startBusServices(options: BusServicesOptions): BusServices {
       },
     ],
   ]);
-  let play: Promise<(member: string) => Promise<void>> | null = null;
+  let players: Players | null = null;
+  start("players", session, (bus) => {
+    const following = followPlayers(bus);
+    players = following;
+    showPlaying(following, ended.signal);
+    return () => {
+      following.dispose();
+    };
+  });
   for (const [evdev, member] of PLAY_KEYS)
     keys.set(evdev, () => {
-      (play ??= session.then(createMediaKeys))
-        .then((ask) => ask(member))
-        .catch((error: unknown) => {
-          console.warn("[linux-desktop] the player was not asked:", String(error));
-        });
+      players?.tell(member).catch((error: unknown) => {
+        console.warn("[linux-desktop] the player was not asked:", String(error));
+      });
     });
   return {
     isOnBattery: () => onBattery,

@@ -3,8 +3,10 @@
 // each on the desktop.
 import { Box, Text } from "../../../sdk/gui/toolkit.ts";
 import { computed, effect, root, type ReadSignal } from "../../../sdk/std/signal.ts";
-import { customDialog } from "../../../sdk/system/dialog.ts";
-import { bringDialogForward } from "../../../sdk/system/dialog/internal/open-dialog.ts";
+import {
+  bringDialogForward,
+  permissionDialog,
+} from "../../../sdk/system/dialog/internal/open-dialog.ts";
 import type { Stranger, Strangers } from "./strangers.ts";
 
 const USE = "use";
@@ -91,7 +93,7 @@ export function askAboutStrangers(strangers: Strangers, settleMs = SETTLE_MS): (
       const does = isKeyboard
         ? "It could type like the keyboard you have."
         : "It could point and press like the mouse you have.";
-      const dialog = customDialog({
+      const dialog = permissionDialog({
         title: `New Bluetooth ${isKeyboard ? "Keyboard" : "Device"}`,
         body: new Box()
           .flexCol()

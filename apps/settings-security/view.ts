@@ -22,8 +22,11 @@ import {
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 import { APPS } from "../../sdk/system/apps.ts";
 import {
+  inOrder,
   loadDecisions,
-  setPermission as storeSetPermission,
+  loadPortalDecisions,
+  setPermission,
+  setProgramDecision,
   type AppDecision,
   type PermValue,
   type ProgramDecision,
@@ -44,7 +47,9 @@ export interface SecurityView {
 
 function securityView(cx: ViewCx): { root: Window } & Omit<SecurityView, "dispose"> {
   const perms = signal<AppDecision[]>([]);
-  const programs = signal<ProgramDecision[]>([]);
+  const kept = signal<ProgramDecision[]>([]);
+  const portalKept = signal<ProgramDecision[]>([]);
+  const programs = computed(() => inOrder([...kept.get(), ...portalKept.get()]));
   const activeTab = signal<SecurityTab>("permissions");
   const profileTab = buildProfileTransferTab(cx.window);
   const historyTab = buildFileHistoryTab(cx.window);
@@ -79,28 +84,39 @@ function securityView(cx: ViewCx): { root: Window } & Omit<SecurityView, "dispos
     await Promise.allSettled([
       loadDecisions().then((decisions) => {
         perms.set(decisions.apps);
-        programs.set(decisions.programs);
+        kept.set(decisions.programs);
+      }),
+      loadPortalDecisions().then((decisions) => {
+        portalKept.set(decisions);
       }),
       profileTab.refresh(),
       historyTab.refresh(),
     ]);
   }
 
-  async function setPermission(key: string, value: string): Promise<void> {
-    await storeSetPermission(key, value as PermValue | "ask");
-    await refresh();
+  /** (As it is, when it could not be saved.) */
+  async function shownAfter(saving: Promise<void>): Promise<void> {
+    try {
+      await saving;
+    } finally {
+      await refresh();
+    }
   }
 
-  const choice = (key: string, value: PermValue): Select =>
+  const choice = (
+    value: PermValue,
+    save: (value: PermValue | "ask") => Promise<void>,
+    onlyNever = false,
+  ): Select =>
     new Select([
-      { value: "always", label: "Always" },
+      ...(onlyNever ? [] : [{ value: "always", label: "Always" }]),
       { value: "never", label: "Never" },
       { value: "ask", label: "Ask" },
     ])
       .flexNone()
       .w(80)
       .value(value)
-      .onChange((v) => void setPermission(key, v));
+      .onChange((v) => void shownAfter(save(v as PermValue | "ask")));
 
   // ── header band ──
   const summaryLine = computed(() => {
@@ -162,7 +178,7 @@ function securityView(cx: ViewCx): { root: Window } & Omit<SecurityView, "dispos
                 .ellipsis()
                 .text(APP_META[perm.appId]?.label || perm.appId),
             )
-            .child(choice(perm.key, perm.value)),
+            .child(choice(perm.value, (value) => setPermission(perm.key, value))),
   )
     .flexCol()
     .gap(2)
@@ -220,7 +236,9 @@ function securityView(cx: ViewCx): { root: Window } & Omit<SecurityView, "dispos
                     .text(grant.path ? `${grant.doing} · ${grant.path}` : grant.doing),
                 ),
             )
-            .child(choice(grant.key, grant.value)),
+            .child(
+              choice(grant.value, (value) => setProgramDecision(grant, value), grant.onlyNever),
+            ),
   )
     .flexCol()
     .gap(2)

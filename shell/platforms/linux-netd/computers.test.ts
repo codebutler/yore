@@ -1,4 +1,11 @@
 import { expect, test } from "bun:test";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createNativeServiceStorage } from "../../../scripts/native/profile-records.ts";
+import { bindServiceStorageHost } from "../../../sdk/platform/service-storage-host.ts";
+import { removeBuddy, setBuddy } from "../../../sdk/net/chat/internal/storage.ts";
+import { knownPeople } from "../../../sdk/system/neighbors/internal/strangers.ts";
 import { computersOf, type Rosters } from "./computers.ts";
 
 const ada = { pubkey: "a".repeat(64), name: "Ada" };
@@ -69,4 +76,37 @@ test("one with the name of a computer the user knows, and another key, is told f
     ["c", false, "Ada·aaaa"],
     ["a", true, null],
   ]);
+});
+
+test("whom Buzz has on its Buddy List is known here, as the list is now", async () => {
+  const folder = mkdtempSync(join(tmpdir(), "yore-buddies-"));
+  // Buzz is another process, with the same records.
+  const [buzz, here] = [createNativeServiceStorage(folder), createNativeServiceStorage(folder)];
+  const inBuzz = async (work: () => Promise<void>) => {
+    const unbind = bindServiceStorageHost(buzz);
+    await work().finally(unbind);
+  };
+  const known = async () => {
+    const unbind = bindServiceStorageHost(here);
+    return knownPeople().finally(unbind);
+  };
+  const buddy = (screenName: string, blocked: boolean) => ({
+    screenName,
+    blocked,
+    addedTs: 1,
+    notes: "",
+  });
+  try {
+    expect(await known()).toEqual([]);
+    await inBuzz(async () => {
+      await setBuddy(ada.pubkey, buddy("Ada", false));
+      await setBuddy("c".repeat(64), buddy("Mallory", true));
+    });
+    expect(await known()).toEqual([ada]);
+    await inBuzz(() => removeBuddy(ada.pubkey));
+    expect(await known()).toEqual([]);
+  } finally {
+    await Promise.all([buzz.dispose(), here.dispose()]);
+    rmSync(folder, { recursive: true, force: true });
+  }
 });

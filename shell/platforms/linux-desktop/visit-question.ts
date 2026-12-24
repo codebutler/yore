@@ -5,11 +5,16 @@
 import { Text } from "../../../sdk/gui/toolkit.ts";
 import type { VisitAnswer } from "../../../sdk/platform/native/linux/visit-wire.ts";
 import { customDialog } from "../../../sdk/system/dialog.ts";
+import { NEVER_AGAIN, type NeverAgain } from "../../../sdk/system/dialog/internal/ask-to-allow.ts";
 
 /** A question as the user reads it. */
 export interface Shown {
   readonly title: string;
   readonly message: string;
+  /** What may be remembered; both when it is not said. */
+  readonly lasting?: { readonly always: boolean; readonly block: boolean };
+  /** For a program that was refused before. */
+  readonly neverAgain?: NeverAgain | undefined;
 }
 
 const ALWAYS = "Always Allow";
@@ -24,8 +29,12 @@ export interface AskedVisit {
   readonly gone: Promise<void>;
 }
 
-export function askAboutVisit({ title, message }: Shown, signal: AbortSignal): AskedVisit {
-  const body = new Text(message).preWrap().maxW(452);
+export function askAboutVisit(
+  { title, message, lasting = { always: true, block: true }, neverAgain }: Shown,
+  signal: AbortSignal,
+): AskedVisit {
+  const said = neverAgain ? `${message}\n\n${neverAgain.note}` : message;
+  const body = new Text(said).preWrap().maxW(452);
   const gone = new Promise<void>((resolve) => {
     body.own(resolve);
   });
@@ -36,16 +45,20 @@ export function askAboutVisit({ title, message }: Shown, signal: AbortSignal): A
     okLabel: "Deny",
     cancel: false,
     extraButtons: [
-      { label: "Block", value: "block", leading: true },
-      { label: ALWAYS, value: "always" },
+      ...(neverAgain ? [NEVER_AGAIN] : []),
+      ...(lasting.block ? [{ label: "Block", value: "block", leading: true }] : []),
+      ...(lasting.always ? [{ label: ALWAYS, value: "always" }] : []),
       { label: ONCE, value: "once" },
     ],
-    agree: [ALWAYS, ONCE],
+    agree: lasting.always ? [ALWAYS, ONCE] : [ONCE],
     modal: false,
     signal,
   });
   return {
-    answer: dialog.result().then((answer) => (isAnswer(answer) ? answer : "deny")),
+    answer: dialog.result().then((answer) => {
+      if (answer === NEVER_AGAIN.value) neverAgain?.choose();
+      return isAnswer(answer) ? answer : "deny";
+    }),
     gone,
   };
 }

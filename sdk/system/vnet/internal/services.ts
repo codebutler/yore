@@ -552,6 +552,11 @@ export function connSurface(conn: TcpConn) {
   /** @type {(() => void) | null} */
   let onClose: (() => void) | null = null;
   let closed = false;
+  /** Set while nothing is to be read. */
+  let held: { readonly over: Promise<void>; readonly end: () => void } | null = null;
+  const mayRead = async () => {
+    while (held) await held.over;
+  };
   const fireClose = () => {
     if (closed) return;
     closed = true;
@@ -561,6 +566,7 @@ export function connSurface(conn: TcpConn) {
     const reader = conn.readable.getReader();
     try {
       for (;;) {
+        await mayRead();
         const { value, done } = await reader.read();
         if (done) break;
         if (value.length)
@@ -576,7 +582,22 @@ export function connSurface(conn: TcpConn) {
   })().catch((error: unknown) => {
     console.warn("vnet: connection close callback failed:", error);
   });
+  const resume = () => {
+    held?.end();
+    held = null;
+  };
   return {
+    /** Reads nothing more, so that the sender has to wait, until `resume`.
+     *  What is being read already still comes. */
+    pause() {
+      if (closed || held) return;
+      let end = () => {};
+      const over = new Promise<void>((resolve) => {
+        end = resolve;
+      });
+      held = { over, end };
+    },
+    resume,
     /** @param {(b: Uint8Array) => void} cb */
     onData(cb: (b: Uint8Array) => void) {
       onData = cb;
@@ -602,6 +623,7 @@ export function connSurface(conn: TcpConn) {
     },
     close() {
       fireClose();
+      resume();
       writer.close().catch(() => {});
       conn.readable.cancel().catch(() => {});
     },

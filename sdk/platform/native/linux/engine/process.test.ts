@@ -32,12 +32,12 @@ test("an engine that says more than there is memory for is not heard out", () =>
 
 test("an engine that ends is named, with the last it said", () => {
   const end = { said: "", code: null, signal: "SIGSEGV" };
-  expect(engineTrouble("Snes9x", end, [])).toBe("Snes9x crashed (SIGSEGV)");
-  expect(engineTrouble("Snes9x", end, ["a", "out of tiles"])).toBe(
+  expect(engineTrouble("Snes9x", end, null)).toBe("Snes9x crashed (SIGSEGV)");
+  expect(engineTrouble("Snes9x", end, "out of tiles")).toBe(
     "Snes9x crashed (SIGSEGV): out of tiles",
   );
-  expect(engineTrouble("Snes9x", { said: "", code: 3, signal: null }, [])).toBe(
+  expect(engineTrouble("Snes9x", { said: "", code: 3, signal: null }, null)).toBe(
     "Snes9x ended by itself (3)",
   );
-  expect(engineTrouble("Snes9x", { ...end, said: "no such game" }, ["a"])).toBe("no such game");
+  expect(engineTrouble("Snes9x", { ...end, said: "no such game" }, "a")).toBe("no such game");
 });

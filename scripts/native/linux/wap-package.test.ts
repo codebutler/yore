@@ -9,6 +9,7 @@ import { bindStorageHost, type KeyValueStorage } from "../../../sdk/platform/sto
 import * as permissions from "../../../sdk/system/scripting/internal/permissions.ts";
 import {
   noteAppMade,
+  noteScriptEdited,
   type FileProgram,
 } from "../../../sdk/system/scripting/internal/script-run.ts";
 import * as apps from "../../../sdk/system/apps.ts";
@@ -83,7 +84,8 @@ test("an app made here starts with no question, and a stranger's is asked about"
         libraries,
         source: "",
       });
-    await noteAppMade("my-calc", body, libraries);
+    await noteScriptEdited("project", "", body);
+    await noteAppMade("my-calc", body, libraries, { text: body });
     const { path } = await install(body);
     await start(path);
     expect(asked).toEqual([]);

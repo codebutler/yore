@@ -109,7 +109,15 @@ export function createDoomDriver(
   let engineCanvas: DoomInputCanvas | null = null;
   let engineSession: DoomSession | null = null;
   let engineBoot: AbortController | null = null;
-  const engineError = new Text("").absolute().inset(0).z(1).p(24).display("none");
+  // Over the last picture, where one is left.
+  const engineError = new Text("")
+    .absolute()
+    .inset(0)
+    .z(1)
+    .p(24)
+    .background(hex("#000"))
+    .foreground(hex("#f4f4f4"))
+    .display("none");
   stage.child(engineError);
 
   let stageSize = { width: DOOM_FRAME_W, height: DOOM_FRAME_H };

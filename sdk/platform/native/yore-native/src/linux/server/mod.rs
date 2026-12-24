@@ -213,6 +213,8 @@ mod command {
     pub const ZONED: i32 = 25;
     /// The desktop's frame around a window: top, bottom, left, right.
     pub const FRAMED: i32 = 26;
+    /// The screen is locked, or open again.
+    pub const SHUT: i32 = 27;
 }
 
 struct Event {
@@ -326,6 +328,8 @@ pub struct State {
     grabs: Vec<u32>,
     /// The surface with the keyboard when no popup holds it.
     active: Option<u32>,
+    /// The screen is locked: nobody has the keyboard, nor gets it.
+    shut: bool,
     /// The last presses and keys sent to clients: what a request made in
     /// answer to the user's input names.
     input: VecDeque<(Serial, u32)>,
@@ -396,6 +400,15 @@ thread_local! {
 /// `ys_wl_dispatch`; none while there is no server.
 pub fn descriptor() -> Option<RawFd> {
     SERVER.with_borrow(|server| server.as_ref().map(|server| server.events.as_raw_fd()))
+}
+
+/// Whether a program has the keyboard, and not the desktop itself.
+pub fn has_keyboard() -> bool {
+    SERVER.with_borrow(|server| {
+        server
+            .as_ref()
+            .is_some_and(|server| server.state.keyboard.current_focus().is_some())
+    })
 }
 
 fn output_mode(width: i32, height: i32, scale: f64) -> (Mode, Scale) {
@@ -514,6 +527,7 @@ impl Server {
             next_picture: 1,
             grabs: Vec::new(),
             active: None,
+            shut: false,
             input: VecDeque::new(),
             last_input: None,
             pressed: HashMap::new(),
@@ -768,6 +782,16 @@ impl State {
                 && Some(state.opened_from(menu)) != id
                 && !client.is_some_and(|client| state.has_panel(client))
         });
+    }
+
+    /// Takes the keyboard from everyone, a panel's menu too, until the screen
+    /// is open again and the desktop says who is to have it.
+    fn shut(&mut self, shut: bool) {
+        self.shut = shut;
+        if shut {
+            self.activate(None);
+            self.end_grabs(|_, _| true);
+        }
     }
 
     fn sent_input(&mut self, serial: Serial, to: Option<WlSurface>) {
@@ -1191,6 +1215,7 @@ impl State {
             command::LET_GO => self.let_go(),
             command::ACTIVATE => self.activate(Some(id)),
             command::DEACTIVATE => self.activate(None),
+            command::SHUT => self.shut(a != 0.0),
             command::SIZE => self.resize(id, (a as i32, b as i32), c != 0.0),
             command::CLOSE => self.close(id),
             command::FRAME => self.presented(id),
@@ -1345,22 +1370,32 @@ pub extern "C" fn ys_wl_command(op: c_int, id: u32, a: f64, b: f64, c: f64, d: f
     })
 }
 
-/// The surface's pictures, lowest first: 12 numbers each (the picture, 1 when
-/// it is opaque, its size in pixels, the part of it shown, and where on the
-/// surface). Returns how many there are.
+/// The surface's pictures, lowest first: 16 numbers each (the picture, 1 when
+/// it is opaque, its size in pixels, the part of it shown, where on the
+/// surface, and the part that changed since they were last taken). `take`
+/// takes them, when there is room for all. Returns how many there are.
 ///
 /// # Safety
 /// `out` must be valid for `bytes` bytes.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ys_wl_layers(id: u32, out: *mut f64, bytes: usize) -> c_int {
+pub unsafe extern "C" fn ys_wl_layers(
+    id: u32,
+    take: c_int,
+    out: *mut f64,
+    bytes: usize,
+) -> c_int {
     main_boundary(-1, || {
         with_server(|server| {
             let state = &mut server.state;
             let Some(shown) = state.shown.get(&id) else {
                 return Ok(0);
             };
-            let layers = surfaces::layers(&shown.surface.clone(), state);
+            let surface = shown.surface.clone();
+            let layers = surfaces::layers(&surface, state);
             let room = bytes / (Layer::VALUES * size_of::<f64>());
+            if take != 0 && layers.len() <= room {
+                surfaces::taken(&surface);
+            }
             for (index, layer) in layers.iter().take(room).enumerate() {
                 let values = layer.values();
                 unsafe {
@@ -1389,6 +1424,14 @@ pub extern "C" fn ys_wl_image(host: u32, picture: u32, opaque: c_int) -> u32 {
                 .ok_or_else(|| "the client picture is gone".to_string())?;
             super::shared::image_of(host, picture, opaque)
         })
+    })
+}
+
+/// Whether the processor draws in place of a GPU.
+#[unsafe(no_mangle)]
+pub extern "C" fn ys_wl_software() -> c_int {
+    main_boundary(-1, || {
+        with_server(|_| Ok(c_int::from(super::gl::is_software())))
     })
 }
 

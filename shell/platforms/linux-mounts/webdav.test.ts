@@ -110,6 +110,16 @@ test("a folder is deleted only when the server says clearly that nothing is in i
   expect(asked).toContain("DELETE /dav/old/");
 });
 
+test("a folder that came into a file's place is not deleted with all that is in it", async () => {
+  const { volume, asked } = await serve({
+    "PROPFIND0 /dav/a": said(about("/dav/a", 3)),
+    "PROPFIND0 /dav/b": said(about("/dav/b/", null)),
+  });
+  expect(volume.remove("/b", signal)).rejects.toMatchObject({ code: "EISDIR" });
+  await volume.remove("/a", signal);
+  expect(asked.filter((each) => each.startsWith("DELETE"))).toEqual(["DELETE /dav/a"]);
+});
+
 test("only a server that says there is nothing has a new file made", async () => {
   const refused = `<response><href>/dav/a</href><status>HTTP/1.1 403 Forbidden</status></response>`;
   const { volume, asked } = await serve({

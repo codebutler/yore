@@ -33,6 +33,7 @@ import {
   Text,
   warningColor as warn,
 } from "../../sdk/gui/toolkit.ts";
+import { dateTimeText } from "../../sdk/system/time-format.ts";
 
 type Win = Awaited<ReturnType<typeof mountWindow>>;
 
@@ -172,7 +173,7 @@ export function renderSyncStatusBody(
       const unproven = (s.unproven ?? []).map(({ hostname, why }) => `${hostname}: ${why}`);
 
       const metaParts: string[] = [];
-      if (s.lastSyncAt) metaParts.push(`Last sync: ${new Date(s.lastSyncAt).toLocaleString()}`);
+      if (s.lastSyncAt) metaParts.push(`Last sync: ${dateTimeText(s.lastSyncAt)}`);
       if ((s.ignoreRuleCount ?? 0) > 0) {
         const count = s.ignoreRuleCount ?? 0;
         metaParts.push(`.syncignore: ${String(count)} rule${count === 1 ? "" : "s"}`);

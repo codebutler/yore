@@ -728,7 +728,10 @@ cases["save"] = async () => {
   });
   holds("but where the user says so", await save(path, ["replace"]), "small");
   holds("once there is all of it", replaced, ["small.txt.part"]);
-  const beside = () => readdirSync(kept).filter((name) => name.startsWith("small.txt"));
+  const beside = () =>
+    readdirSync(kept)
+      .filter((name) => name.startsWith("small.txt"))
+      .sort();
   holds("and nothing is left beside it", beside(), ["small.txt"]);
   writeFileSync(path, "mine");
   holds("one that breaks off replaces nothing", await save(path, ["replace"], "/broken"), "mine");
@@ -753,6 +756,22 @@ cases["save"] = async () => {
   holds("the old file stays meanwhile", readFileSync(path, "utf8"), "mine");
   await wait(2000);
   holds("a download outlives its page", readFileSync(path).length, 50 * 4096);
+  // The app ends before they are there.
+  writeFileSync(path, "mine");
+  const last = await new Tab().to(`${WEB}/`);
+  const fresh = join(kept, "small.txt-new");
+  for (const [to, ...how] of [[path, "replace"], [fresh]] as const) {
+    const asked = last.heard("asked").length;
+    last.page.download(`${WEB}/slow`);
+    await until(() => last.heard("asked").length > asked);
+    const one = last.heard("asked").at(-1);
+    if (one?.type === "asked") last.page.answer(one.question, true, to, ...how);
+  }
+  await wait(300);
+  holds("there is something of both", beside().length > 2, true);
+  engine.end();
+  holds("nothing stays of a download when the app ends", beside(), ["small.txt", "small.txt.part"]);
+  holds("and the old file does", readFileSync(path, "utf8"), "mine");
 };
 cases["private"] = async () => {
   const one = await new Tab({ private: true, content: true }).to(`${WEB}/one`);

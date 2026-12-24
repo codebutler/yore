@@ -7,6 +7,7 @@ import { byteSize } from "../../sdk/std/number-format.ts";
 import {
   Box,
   Button,
+  Checkbox,
   Frame,
   Icon,
   Notice,
@@ -17,6 +18,7 @@ import {
   foregroundColor as fg,
   type Window,
 } from "../../sdk/gui/toolkit.ts";
+import { fileContents, type TextIndexState } from "../../sdk/system/files/contents.ts";
 import { alertDialog, confirmDialog, saveFileDialog } from "../../sdk/system/dialog.ts";
 import {
   clearAllHistory,
@@ -54,6 +56,55 @@ export function fileLine({ versions, named, bytes, state }: HistoryFile): string
   const names = named ? `, ${String(named)} named` : "";
   const away = state === "away" ? "disk not connected · " : "";
   return `${away}${count(versions, "version")}${names} · ${byteSize(bytes)}`;
+}
+
+/** "12,340 files, 81 MB; 200 still to read". */
+export function wordsLine({ isOn, files, left, bytes, waits }: TextIndexState): string {
+  if (!isOn) return "Off: nothing is kept.";
+  if (files === null) return "";
+  const all = `${files.toLocaleString("en")} ${files === 1 ? "file" : "files"}, ${byteSize(bytes)}`;
+  if (waits === "stuck") return `${all}; new and changed files cannot be read now`;
+  return left ? `${all}; ${left.toLocaleString("en")} still to read` : all;
+}
+
+/** Whether Find may look inside files, and what is kept for it. */
+function wordsPanel(window: Window): Frame | null {
+  const contents = fileContents();
+  if (!contents) return null;
+  const state = signal(contents.read());
+  window.own(
+    contents.subscribe(() => {
+      state.set(contents.read());
+    }),
+  );
+  const check = new Checkbox("Find looks inside files")
+    .bindChecked(computed(() => state.get().isOn))
+    .onChange((on) => {
+      contents
+        .switchOn(on)
+        .catch((error: unknown) =>
+          alertDialog(messageOf(error), { parent: window, title: "Find Looks Inside Files" }),
+        )
+        .finally(() => {
+          state.set(contents.read());
+          check.checked(state.get().isOn);
+        });
+    });
+  const panel = new Frame("Words in Files").look("panel").padX(0).padB(8).gap(8);
+  panel.titleWidget?.padX(10);
+  return panel
+    .child(
+      new Text(
+        "A list of the words in the texts and documents of your own folder, on this computer " +
+          "alone. Hidden folders and the Library are left out. Switching it off deletes the list.",
+      )
+        .size(13)
+        .lineHeight(1.45)
+        .padX(10)
+        .foreground(fg(0.55)),
+    )
+    .child(new Box().padX(10).child(check))
+    .child(new Text().padX(10).bindText(computed(() => wordsLine(state.get()))));
 }
 
 export function buildFileHistoryTab(window: Window): FileHistoryTab {
@@ -207,6 +258,7 @@ export function buildFileHistoryTab(window: Window): FileHistoryTab {
     );
 
   const files = () => usage.get()?.files ?? [];
+  const words = wordsPanel(window);
   return {
     widget: new Box()
       .flexCol()
@@ -216,6 +268,7 @@ export function buildFileHistoryTab(window: Window): FileHistoryTab {
       .minH(0)
       .scrollY()
       .child(panel)
+      .children(words ? [words] : [])
       .child(
         list(
           "Files That Are Gone",

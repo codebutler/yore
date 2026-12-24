@@ -2,7 +2,7 @@
 // idle, and one that has played for a minute locks the screen behind it. A
 // locked screen shows a saver too, over the password; the first touch takes
 // that away and is spent on it. Later the screen goes off (rest.ts); what
-// lights it again is spent on that.
+// lights it again is spent on that. No saver starts on a screen that is off.
 import type { NativeSkiaEvent } from "../../../sdk/platform/native/skia/objects.ts";
 import { screensaverActive } from "../../../sdk/system/screensaver/internal/active.ts";
 import {
@@ -12,28 +12,45 @@ import {
   limitSaverWait,
   previewSaver,
 } from "../../../sdk/system/screensaver/internal/policy.ts";
+import { screenReaderOn, setScreenReader } from "../../../sdk/system/screen-reader.ts";
+import { latinKey } from "../../../sdk/platform/native/latin-keys.ts";
 import { POWER_KEY } from "../../../sdk/platform/native/linux/power-key.ts";
+import { nativeShortcutModifiers } from "../../../sdk/platform/native/native-sdl-shortcut-key.ts";
+import type { KeyMonitor } from "./key-monitor.ts";
 import type { ScreenHolder } from "../../../sdk/platform/screen-holders.ts";
 import type { DesktopScreen } from "./desktop-service.ts";
 import type { ScreenLock } from "./lock.ts";
 import type { ObservedInput } from "../observed-input.ts";
+import { isOfReader } from "./reader.ts";
+import type { SentEvent } from "./remote-input.ts";
 import { createRest, type RestOptions } from "./rest.ts";
 import type { StayAwake } from "./stay-awake.ts";
+import { createTouches, FINGER } from "./touches.ts";
 
 const LOCK_AFTER_MS = 60_000;
 /** How soon a saver covers a locked screen. */
 const LOCKED_WAIT_SEC = 30;
-/** How far the pointer goes before it was the user and not the table. */
-const NUDGE = 5;
 /** How often clients that wait for idleness are told of activity. */
 const TELL_MS = 500;
 const LOOK_MS = 1000;
+/** Where a US keyboard has the S. */
+const KEY_S = 22;
+/** Super+Alt+S, wherever the layout has the S: other desktops' too. */
+const isReaderToggle = (values: NativeSkiaEvent["values"]): boolean => {
+  const { shift, ctrl, alt, meta } = nativeShortcutModifiers(values[8] ?? 0);
+  if (!alt || !meta || ctrl || shift) return false;
+  const code = values[6] ?? 0;
+  const key = values[7] ?? 0;
+  return (
+    code <= 0x10ffff &&
+    latinKey(String.fromCodePoint(code), key, key === KEY_S ? "KeyS" : "").toLowerCase() === "s"
+  );
+};
+
 /** How long after it slept the power key may be the one that woke it. */
 const WOKEN_MS = 2000;
 /** The longest logind waits for the programs before it sleeps, and then some. */
 const FALLING_ASLEEP_MS = 30_000;
-/** The event of a finger: slot 4 is 1 as it comes down, 5 which it is. */
-const FINGER = 39;
 
 export interface ScreenOptions {
   readonly lock: Pick<ScreenLock, "locked" | "lock" | "take">;
@@ -51,20 +68,32 @@ export interface ScreenOptions {
     keyTaken(evdev: number, down: boolean, time: number): void;
     /** What they hold, they let go of. */
     letGo(): void;
+    /** Nobody has the keyboard until it opens again. */
+    lockChanged(locked: boolean): void;
   };
   /** The computer's screens and sleep, where they are this desktop's. */
   readonly rest?: Omit<RestOptions, "isHeld" | "lock" | "now">;
+  /** The desktop turned the screens off, or they are lit again. */
+  readonly darkChanged?: () => void;
+  /** The screen reader's keys, where one runs on this desktop: Super+Alt+S
+   *  switches it there. */
+  readonly readerKeys?: Pick<KeyMonitor, "take">;
   /** The power key was pressed, over a locked screen or the desktop. */
   readonly power?: (locked: boolean) => void;
   readonly now?: () => number;
 }
 
+/** One of the window's, or what somebody or something sent. */
+type ScreenEvent = Pick<SentEvent, "values" | "text" | "person">;
+
 export interface Screen extends DesktopScreen, StayAwake {
   /** Takes an event of the window's, or leaves it to the desktop. */
-  take(event: Pick<NativeSkiaEvent, "values" | "text">): boolean;
+  take(event: ScreenEvent): boolean;
   lockChanged(locked: boolean): void;
   /** Somebody is there, though the window heard no key or press of theirs. */
   here(): void;
+  /** Whether the desktop has the screens off, for want of a user. */
+  isDark(): boolean;
   /** The computer is about to sleep. */
   sleeping(): void;
   /** The computer slept and is awake again: as if somebody touched it. */
@@ -76,7 +105,7 @@ export function createScreen(options: ScreenOptions): Screen {
   const { lock, observed, clients } = options;
   const now = options.now ?? (() => performance.now());
   let toldAt = -Infinity;
-  let travelled = 0;
+  const touches = createTouches();
   /** The text of a key that only took the saver away. */
   let spent = false;
   /** The keys that went down since the screen was locked, or unlocked. */
@@ -100,9 +129,28 @@ export function createScreen(options: ScreenOptions): Screen {
   let releaseSaver: (() => void) | null = null;
   let lockTimer: ReturnType<typeof setTimeout> | undefined;
 
+  let releaseDark: (() => void) | null = null;
+  /** No saver starts while nobody can see it. */
+  const heedDark = () => {
+    const isDark = rest?.isDark() ?? false;
+    if (isDark === (releaseDark !== null)) return;
+    if (isDark) releaseDark = holdSaver();
+    else {
+      releaseDark?.();
+      releaseDark = null;
+    }
+    options.darkChanged?.();
+  };
+  /** True when all it did was light the screens. */
+  const touch = () => {
+    const lit = rest?.touched() ?? false;
+    heedDark();
+    return lit;
+  };
+
   const here = () => {
     clients.activeNow();
-    rest?.touched();
+    touch();
     observed.touched();
   };
   const hold = (by: ScreenHolder) => {
@@ -125,7 +173,7 @@ export function createScreen(options: ScreenOptions): Screen {
 
   const unfollow = screensaverActive.on((playing) => {
     clearTimeout(lockTimer);
-    travelled = 0;
+    touches.forget();
     if (playing) clients.freePointer();
     if (playing && !lock.locked() && getConfig().locks)
       lockTimer = setTimeout(() => {
@@ -141,6 +189,7 @@ export function createScreen(options: ScreenOptions): Screen {
       asked = null;
     }
     rest?.look();
+    heedDark();
   }, LOOK_MS);
   const rest = options.rest
     ? createRest({
@@ -153,22 +202,17 @@ export function createScreen(options: ScreenOptions): Screen {
       })
     : null;
 
-  /** Whether the event is the user's doing. */
-  const touches = (values: NativeSkiaEvent["values"]): boolean => {
-    const kind = values[0] ?? 0;
-    if (kind === 3 || kind === 5 || kind === 6) return true;
-    if (kind === FINGER) return values[4] === 1;
-    if (kind !== 2) return false;
-    travelled += Math.abs(values[6] ?? 0) + Math.abs(values[7] ?? 0);
-    if (travelled < NUDGE) return false;
-    travelled = 0;
-    return true;
-  };
-
   const isTaken: Screen["take"] = (event) => {
     const { values } = event;
     const kind = values[0] ?? 0;
-    const touched = touches(values);
+    // Nobody asks for what is under a saver, or on a dark screen: not to light
+    // it either.
+    if (isOfReader(kind) && (screensaverActive.get() || options.rest?.isLit() === false))
+      return true;
+    // What a program sends is nobody at the computer: the screen saver, the
+    // lock and the dark come all the same.
+    const byProgram = event.person === false;
+    const touched = !byProgram && touches.is(values);
     if (touched && now() - toldAt > TELL_MS) {
       toldAt = now();
       clients.activeNow();
@@ -191,7 +235,7 @@ export function createScreen(options: ScreenOptions): Screen {
       return true;
     }
     // A saver under a dark screen goes too, below.
-    if (touched && rest?.touched() && !screensaverActive.get()) {
+    if (touched && touch() && !screensaverActive.get()) {
       observed.touched();
       spent = kind === 6;
       if (kind === 6) spentKey = values[13] ?? -1;
@@ -215,8 +259,22 @@ export function createScreen(options: ScreenOptions): Screen {
       if (kind === 6 && !values[9] && now() >= wokenUntil) options.power?.(lock.locked());
       return true;
     }
+    // It is read to at the lock and over a saver too, and hears what goes up
+    // whatever covers the screen by then.
+    if (options.readerKeys && (kind === 7 || !screensaverActive.get())) {
+      const toggles = kind === 6 && isReaderToggle(values);
+      if (toggles) {
+        spentKey = values[13] ?? -1;
+        setScreenReader(!screenReaderOn());
+      }
+      if (toggles || options.readerKeys.take(event)) {
+        observed.touched();
+        spent = kind === 6;
+        return true;
+      }
+    }
     if (!lock.locked()) {
-      observed.event(event);
+      observed.event(event, byProgram);
       return lock.take(event);
     }
     if (touched) {
@@ -235,6 +293,7 @@ export function createScreen(options: ScreenOptions): Screen {
 
   return {
     hold,
+    isDark: () => rest?.isDark() ?? false,
     holders: () => [...holds],
     onHolders(changed) {
       listeners.add(changed);
@@ -259,8 +318,10 @@ export function createScreen(options: ScreenOptions): Screen {
         if (!stale) pressed.add(evdev);
       } else if (kind === 7) pressed.delete(evdev);
       if (stale && (kind === 6 || kind === 8)) return true;
-      const taken = isTaken(event);
-      if (taken && (kind === 6 || kind === 7) && !repeat && evdev > 0)
+      // The reader's own key changed nothing here, so it does for nobody.
+      const forReader = (kind === 6 || kind === 7) && event.values[5] === 1;
+      const taken = isTaken(event) || forReader;
+      if (taken && !forReader && (kind === 6 || kind === 7) && !repeat && evdev > 0)
         clients.keyTaken(evdev, kind === 6, time);
       return taken;
     },
@@ -270,6 +331,7 @@ export function createScreen(options: ScreenOptions): Screen {
         clients.freePointer();
         clients.letGo();
       }
+      clients.lockChanged(locked);
       limitSaverWait(locked ? LOCKED_WAIT_SEC : null);
     },
     here,
@@ -286,6 +348,7 @@ export function createScreen(options: ScreenOptions): Screen {
       clearTimeout(lockTimer);
       unfollow();
       asked?.();
+      releaseDark?.();
       limitSaverWait(null);
     },
   };

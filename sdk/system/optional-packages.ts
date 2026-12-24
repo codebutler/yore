@@ -69,6 +69,11 @@ export function installQuestion(
   return `${text}\n\n${from}: ${String(count)} package${count === 1 ? "" : "s"}, ${size} to download.`;
 }
 
+/** What the user is told of `labels` that no repository of this computer has. */
+export function notPublished(labels: readonly string[], purpose: string): string {
+  return `${notInstalled(labels)}. ${purpose}\n\nNot published for this kind of computer yet: the software repositories it uses do not have ${labels.length === 1 ? "it" : "them"}.`;
+}
+
 const PHASES: Readonly<Record<UpdateRun["phase"], string>> = {
   preparing: "Preparing…",
   downloading: "Downloading…",
@@ -118,8 +123,9 @@ export async function wantPackages(
     }
     if (plan.state === "unavailable") {
       await alertDialog(
-        `${notInstalled(plan.names.map(labelOf))}. ${purpose}\n\nThe software repositories of this computer have none for its kind of processor.`,
-        dialog,
+        notPublished(plan.names.map(labelOf), purpose),
+        // It offers nothing to install.
+        { ...dialog, title: what },
       );
       return false;
     }

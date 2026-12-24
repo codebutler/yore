@@ -1,12 +1,34 @@
 // What a player's address is on a native host: the file it names, where that is
 // known, and bytes otherwise. A film on the web is put into a file first: there
-// is no telling how large it is.
+// is no telling how large it is, and so there is a limit.
 import { openAsBlob } from "node:fs";
-import { mkdtemp, open, rm } from "node:fs/promises";
+import { mkdtemp, open, rm, statfs } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { byteSize } from "../../std/number-format.ts";
 import { blobFile, createBlobAddress, fileBlobAt, noteBlobFile } from "../blob-files.ts";
 import type { LoadedFilm } from "./film.ts";
+
+/** A film of the web is no larger: a long one in high definition fits. */
+const MOST_WEB_BYTES = 4e9;
+
+/** How much of a film `folder` may take, and what is said of one that is larger.
+ *  Half of the room there is stays for everything else. */
+async function roomIn(folder: string, most: number): Promise<{ bytes: number; refusal: string }> {
+  const { bavail, bsize } = await statfs(folder);
+  const half = Math.floor((bavail * bsize) / 2);
+  return half < most
+    ? {
+        bytes: half,
+        refusal: "There is too little room on the disk to play this film from the web",
+      }
+    : {
+        bytes: most,
+        refusal:
+          `This film is larger than ${byteSize(most)}, the most that is played from the web. ` +
+          "Download it, and play the file",
+      };
+}
 
 async function reply(address: string, signal: AbortSignal): Promise<Response> {
   const response = await fetch(address, { signal });
@@ -19,6 +41,7 @@ async function reply(address: string, signal: AbortSignal): Promise<Response> {
 export function filmLoader(
   read: (path: string, signal: AbortSignal) => Promise<Uint8Array>,
   folder = tmpdir(),
+  most = MOST_WEB_BYTES,
 ): (address: string, signal: AbortSignal) => Promise<LoadedFilm> {
   const nothing = () => Promise.resolve();
   return async (address, signal) => {
@@ -38,11 +61,21 @@ export function filmLoader(
     const forget = () => rm(own, { recursive: true, force: true });
     try {
       const path = join(own, "film");
-      const { body } = await reply(address, signal);
+      const { body, headers } = await reply(address, signal);
+      const room = await roomIn(own, most);
+      if (Number(headers.get("content-length") ?? 0) > room.bytes) {
+        await body?.cancel();
+        throw new Error(room.refusal);
+      }
+      let bytes = 0;
       const into = await open(path, "wx", 0o600);
       try {
-        for await (const part of (body ?? []) as AsyncIterable<Uint8Array>)
+        for await (const part of (body ?? []) as AsyncIterable<Uint8Array>) {
+          // (What was said of its length need not be true, or anything at all.)
+          bytes += part.length;
+          if (bytes > room.bytes) throw new Error(room.refusal);
           await into.writeFile(part);
+        }
       } finally {
         await into.close();
       }

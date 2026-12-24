@@ -275,6 +275,7 @@ export const symbols = {
   ys_host_resize: { args: ["u32", "i32", "i32"], returns: "i32" },
   ys_host_text_accessibility: { args: ["u32", "buffer", "buffer_length"], returns: "i32" },
   ys_host_accessibility_tree: { args: ["u32", "buffer", "buffer_length"], returns: "i32" },
+  ys_host_accessibility_wanted: { args: ["u32"], returns: "i32" },
   ys_host_accessibility_frames: { args: ["u32", "ptr"], returns: "i32" },
   ys_host_text_geometry: { args: ["u32", "ptr"], returns: "i32" },
   ys_host_text_input_active: { args: ["u32"], returns: "i32" },

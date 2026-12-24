@@ -776,9 +776,6 @@ export function createVfsInstance(options: VfsInstanceOptions) {
       throw new YoreError("There is not enough room on this computer", "ENOSPC");
   }
 
-  // Keep this much headroom under the host's available capacity. IDB and
-  // SQLite carry overhead, and filling a volume would break other apps.
-
   /** Quota guard for large downloads. Unknown capacity is an explicit refusal:
    * a multi-GB write must not treat a failed estimate as proof it will fit. */
   async function storageQuotaShortfall(bytesNeeded: number): Promise<string | null> {

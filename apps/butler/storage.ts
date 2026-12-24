@@ -3,10 +3,8 @@
 // typedef + makeFreshChat factory live here so index.js can stay
 // type-annotated without an inline schema declaration.
 
-import { DEFAULT_MODEL_ID } from "./models.ts";
-
 export type ChatMessage = {
-  role: "user" | "assistant" | "tool";
+  role: "user" | "assistant";
   content: string;
   name?: string;
   ts: number;
@@ -22,8 +20,8 @@ export type Chat = {
   updatedAt: number;
 };
 
-/** Fresh chat with no messages. */
-export function makeFreshChat({ model = DEFAULT_MODEL_ID } = {}) {
+/** Fresh chat with no messages. A `model` of "" is the engine's own choice. */
+export function makeFreshChat({ model = "" } = {}) {
   // The fallback intentionally supports hosts without randomUUID. Retain the
   // native crypto receiver when the capability is available.
   const idSource: { randomUUID?(): string } = crypto;

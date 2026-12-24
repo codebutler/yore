@@ -12,6 +12,7 @@ Keep a folder identical across peers on **YoreNet** — Dropbox-style, no centra
 ## What Sync does not do by itself
 
 - **It does not take a missing folder for a deletion.** When the folder is empty, not there, or on a drive that is not plugged in, or when half of its files (and at least 20) are gone at once, Sync stops and tells nobody. The Sync icon says so; its window asks whether to get the files back or to delete them on the other computers too.
+- **It does not take many deletions of an older Yore unasked.** A Yore that does not ask on its own side is asked about here: when it deletes that many files, at once or bit by bit within an hour, the rest stays until you say so.
 - **It does not delete for good.** What was deleted on another computer goes into the Trash here, and a file that was changed here stays.
 - **It does not skip a file in silence.** Files that cannot be read, and files over 64 MB, are named in the Sync Status window.
 

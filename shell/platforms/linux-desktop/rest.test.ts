@@ -52,9 +52,12 @@ beforeEach(() => {
 test("the screen goes off after ten minutes, and what lights it does nothing else", () => {
   pass(599);
   expect(done).toEqual([]);
+  expect(rest.isDark()).toBe(false);
   pass(1);
   expect(done).toEqual(["off"]);
+  expect(rest.isDark()).toBe(true);
   expect(rest.touched()).toBe(true);
+  expect(rest.isDark()).toBe(false);
   expect(rest.touched()).toBe(false);
   pass(599);
   expect(done).toEqual(["off", "on"]);

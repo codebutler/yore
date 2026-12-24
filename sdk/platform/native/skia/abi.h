@@ -665,6 +665,10 @@ YORE_EXPORT int ys_host_text_input(uint32_t h, int enabled, const double *rect, 
 
 YORE_EXPORT int ys_host_text_accessibility(uint32_t h, const uint8_t *json, size_t count) YORE_NOEXCEPT;
 YORE_EXPORT int ys_host_accessibility_tree(uint32_t h, const uint8_t *json, size_t count) YORE_NOEXCEPT;
+/* Whether anything reads the window's tree: 0 while nothing does, else a
+   number that is another one each time a reader begins, who has seen none of
+   it. Where the system does not say (macOS) it is 1. */
+YORE_EXPORT int ys_host_accessibility_wanted(uint32_t h) YORE_NOEXCEPT;
 typedef int (*YoreAccessibleFrame)(double root, double widget, double *out);
 YORE_EXPORT int ys_host_accessibility_frames(uint32_t h, YoreAccessibleFrame query) YORE_NOEXCEPT;
 typedef int (*YoreTextGeometry)(double kind, double token, double revision, double first, double second, double *result);

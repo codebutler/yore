@@ -304,7 +304,13 @@ export async function answerQuestion(about: WebQuestion, by: AskedBy): Promise<W
       const allow = "Allow";
       const answer = await messageDialog(
         `${siteName(by.address)} asks to use your ${about.what}.`,
-        { title: "Allow?", buttons: ["Don’t Allow", allow], parent, signal },
+        {
+          title: "Allow?",
+          buttons: ["Don’t Allow", allow],
+          agree: [allow],
+          parent,
+          signal,
+        },
       );
       return [answer === allow];
     }

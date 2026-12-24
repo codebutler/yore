@@ -1,0 +1,4 @@
+[D-BUS Service]
+Name=computer.yore.Search
+Exec=/usr/bin/yore-search
+SystemdService=yore-search.service

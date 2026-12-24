@@ -1,5 +1,5 @@
 // Decoding in a process of its own: `yore-media` (ffmpeg/apart.c), one for each
-// film and each sound. What is in a file may bring a decoder down, or make it do
+// film and each sound (and one for pictures, `pictures-apart.ts`). What is in a file may bring a decoder down, or make it do
 // something else; it must not be the desktop that falls, or that does it. The
 // kernel lets that process read the file and talk to this one, no more.
 //
@@ -9,7 +9,7 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { constants } from "node:fs";
 import { mkdtemp, open, rm, type FileHandle } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import type { createAudioDecoder } from "../audio/decoder-client.ts";
+import type { AudioDecoder } from "../audio/decoder-client.ts";
 import type { AudioFormat } from "../audio/decoder-protocol.ts";
 import type { AwaitedFilm, FilmFormat, FilmPicture, FilmSource } from "../film.ts";
 
@@ -31,9 +31,9 @@ const SEEK = 2;
 const FIT = 3;
 const READ = 4;
 const OPEN = 1;
-const PICTURE = 2;
+export const PICTURE = 2;
 const OVER = 3;
-const FAILED = 4;
+export const FAILED = 4;
 const SOUND = 5;
 const DONE = 6;
 
@@ -108,14 +108,17 @@ export function answerReader(
 
 interface Apart {
   ask(what: number, a?: number, b?: number, c?: number): void;
+  /** The bytes that follow a question. */
+  send(bytes: Uint8Array): void;
   close(): void;
 }
 
-/** Starts a helper for `source`. `failed` is called once at most, and not after
- *  `close`. What is asked before it runs waits for it. */
-function decodeApart(
-  work: "film" | "sound",
-  source: FilmSource,
+/** Starts a helper, for `source` where all it is asked is about one. `failed` is
+ *  called once at most, and not after `close`. What is asked before it runs waits
+ *  for it. */
+export function decodeApart(
+  work: "film" | "sound" | "pictures",
+  source: FilmSource | null,
   { helper = [mediaHelper()], folder = "/var/tmp" }: ApartOptions,
   room: (what: number, values: Float64Array, bytes: number) => Uint8Array<ArrayBuffer>,
   heard: (answer: Answer) => void,
@@ -145,13 +148,15 @@ function decodeApart(
     },
   );
   const start = async () => {
-    const file = await openSource(source, folder);
+    const file = source === null ? null : await openSource(source, folder);
     try {
       if (over) return;
       const [program, ...words] = helper;
+      // (The kernel ends it with the thread that starts it, which has to be one
+      // that stays: the program's own, no worker's.)
       const started = spawn(program, [...words, work], {
         env: {},
-        stdio: ["pipe", "pipe", "ignore", file.fd],
+        stdio: ["pipe", "pipe", "ignore", ...(file ? [file.fd] : [])],
       });
       child = started;
       started.on("error", fail);
@@ -173,22 +178,25 @@ function decodeApart(
       for (const question of waiting) stdin.write(question);
       waiting = [];
     } finally {
-      await file.close();
+      await file?.close();
     }
   };
   start().catch(fail);
+  const send = (bytes: Uint8Array) => {
+    if (over) return;
+    if (child?.stdin) child.stdin.write(bytes);
+    else waiting.push(bytes);
+  };
   return {
     ask(what, a = 0, b = 0, c = 0) {
-      if (over) return;
-      const question = new Uint8Array(new Float64Array([what, a, b, c]).buffer);
-      if (child?.stdin) child.stdin.write(question);
-      else waiting.push(question);
+      send(new Uint8Array(new Float64Array([what, a, b, c]).buffer));
     },
+    send,
     close,
   };
 }
 
-const words = (bytes: Uint8Array): string => new TextDecoder().decode(bytes);
+export const answerWords = (bytes: Uint8Array): string => new TextDecoder().decode(bytes);
 
 // ── A film ─────────────────────────────────────────────────────────────────
 
@@ -265,7 +273,7 @@ export function openApartFilm(source: FilmSource, options: ApartOptions = {}): A
       } else if (what === OVER) {
         ended = values[0] ?? 0;
       } else if (what === FAILED) {
-        throw new Error(words(bytes));
+        throw new Error(answerWords(bytes));
       }
       tell();
     },
@@ -373,7 +381,7 @@ const MOST_CHANNELS = 8;
 export function openApartSound(
   source: ArrayBuffer | string,
   options: ApartOptions = {},
-): ReturnType<typeof createAudioDecoder> {
+): AudioDecoder {
   let failure: Error | null = null;
   let closed = false;
   let channels = 0;
@@ -404,7 +412,7 @@ export function openApartSound(
     (heard) => {
       const next = pending.shift();
       if (!next) throw new Error("The decoder says what nobody asked for");
-      if (heard.what === FAILED) next.reject(new Error(words(heard.bytes)));
+      if (heard.what === FAILED) next.reject(new Error(answerWords(heard.bytes)));
       else next.resolve(heard);
     },
     fail,

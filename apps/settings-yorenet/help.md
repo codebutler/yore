@@ -28,6 +28,33 @@ of your background services going or none, so any others you have set up (with
 locked when you log out. If your home folder is
 locked until then, nothing can go on before your first login.
 
+### The icons in the tray
+
+**Sharing** (the share icon) is there while File Sharing, the Web Site, Remote
+Shell or Remote Desktop is on. Point at it to read which are on and who is
+connected. It takes on a colour while somebody is, and for half a minute after
+somebody came for a file or a page. (On Linux it counts only those who came for
+files or pages.) A click opens its menu:
+
+- **File Sharing**, **Web Site**, **Remote Shell** and **Remote Desktop**: a
+  check mark says that it is on, and a click turns it on or off. Under the
+  first two you read who is browsing or visiting.
+- **Sharing Settings…** opens these settings.
+
+With none of the four on, the icon is gone; turn them on here.
+
+In YoreOS, whoever sees your desktop or has a shell is in this menu too, with
+**Revoke Control**, **Stop Sharing Screen** and **Disconnect**. On Linux they
+are not in it: they have an icon of their own, a red screen, which is there only
+during a visit. Its menu,
+**From Other Computers**, names each of them, with **Revoke Control** for one
+who uses your desktop and **Disconnect** to end the visit.
+
+**YoreNet** (the modem) is in the tray of YoreOS, not yet on Linux. Its colour
+says whether you are offline, connecting or online. A click opens or closes the
+Status window; a right click has **Connect…** or **Disconnect**, and
+**Status…**.
+
 ### TURN relay
 
 If a direct connection cannot reach another desktop, enter a TURN URL,
@@ -89,6 +116,10 @@ its name; somebody you blocked counts as not known. Anybody else can send files
 of up to 1 MB, and all of them together 100 MB. Deleting files they sent (and
 emptying the Trash) makes room again, and so does turning File Sharing off and
 on.
+
+A script or an app that did not come with Yore can turn file sharing, the web
+site and the remote shell off, once you have said it may change what this
+computer shares. It can never turn one on: that is only done here.
 
 ### Other computers and machines (Yore on Linux)
 
@@ -269,4 +300,8 @@ or takes the control back. A key or a click of yours takes the control back too.
   password you type into another program's window or a web page is not hidden:
   the desktop cannot tell it from any other text.
 - With several monitors a visitor sees the main one.
-- The clipboard and sound do not go across.
+- **Clipboard sync** is off until you choose a direction. Text (up to 64 KB)
+  then goes across, only to and from whoever uses the desktop, not to those who
+  look, and not while the screen is locked or a password is asked for. What a
+  password manager marks as a password stays here.
+- Sound does not go across.

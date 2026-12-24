@@ -28,6 +28,7 @@ import {
   type RealMoveOptions,
 } from "../real-files.ts";
 import { copyYoreAttributes } from "./real-file-attribute-copy.ts";
+import { writeAll } from "./write-all.ts";
 
 /** Renames `from` to `to` in one step, only where `to` is no item yet. Answers
  *  the errno name of a failure (`EEXIST`), null once it is done. */
@@ -206,12 +207,6 @@ function pathOfOpen(file: FileHandle, info: Stats): string | null {
   return null;
 }
 
-async function writeAll(file: FileHandle, bytes: Uint8Array, at: number): Promise<void> {
-  let done = 0;
-  while (done < bytes.length)
-    done += (await file.write(bytes, done, bytes.length - done, at + done)).bytesWritten;
-}
-
 /** Copies an open file to the new file `at`: as the system does it, which may
  *  share the bytes on the disk, and byte by byte where that cannot be had. */
 export async function copyOpenFile(
@@ -342,6 +337,30 @@ export async function rewriteInPlace(
       throw error;
     }
     await letGo();
+  } finally {
+    await file.close();
+  }
+}
+
+/** Writes what `from` holds into the empty file at `path` (`was`), a piece at a
+ *  time. It is empty again when that fails. */
+export async function fillEmpty(path: string, was: Stats, from: FileHandle): Promise<void> {
+  const file = await openAsSeen(path, was, constants.O_RDWR);
+  try {
+    if ((await file.stat()).size) throw new YoreError(`EBUSY: ${path} is not empty`, "EBUSY");
+    try {
+      const piece = new Uint8Array(1024 * 1024);
+      for (let at = 0; ; ) {
+        const { bytesRead } = await from.read(piece, 0, piece.length, at);
+        if (!bytesRead) break;
+        await writeAll(file, piece.subarray(0, bytesRead), at);
+        at += bytesRead;
+      }
+      await handleOnDisk(file);
+    } catch (error) {
+      await file.truncate(0).catch(() => undefined);
+      throw error;
+    }
   } finally {
     await file.close();
   }

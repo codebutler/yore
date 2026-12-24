@@ -27,12 +27,16 @@ const { makeProgram } = await import("../../../system/program/internal/program.t
 const me = { pubkey: "a".repeat(64), name: "Ada" };
 const stranger = () => makeProgram({ title: "Script", path: "", end() {} });
 
-test("publishing asks an unshipped program before it touches File Sharing", async () => {
-  asked.length = 0;
-  const book = bookFor(memoryCalendar(() => 0, me).core, undefined, stranger());
-  expect(await book.publish("mine", false, false).catch((e: unknown) => e)).toBeInstanceOf(Error);
-  expect(asked).toEqual(["Change Network Settings"]);
-  book.close();
+test("publishing asks an unshipped program, which cannot turn File Sharing on by it", async () => {
+  const { core } = memoryCalendar(() => 0, me);
+  for (const fileSharing of [false, true]) {
+    asked.length = 0;
+    const publishState = () => ({ ...core.publishState(), fileSharing });
+    const book = bookFor({ ...core, publishState }, undefined, stranger());
+    expect(await book.publish("mine", false, false).catch((e: unknown) => e)).toBeInstanceOf(Error);
+    expect(asked).toEqual(fileSharing ? ["Change Network Settings"] : []);
+    book.close();
+  }
 });
 
 test("sharing, joining, stopping and leaving ask an unshipped program to pair folders", async () => {

@@ -1,6 +1,7 @@
 // The listening sockets systemd hands a service (socket activation). The runtime
 // cannot listen on a socket that is open already, so a thread waits for what
 // comes and takes it; what it took goes on in this one.
+import { fstatSync } from "node:fs";
 import { Socket, type TcpSocketConnectOpts } from "node:net";
 // @ts-expect-error -- bun:ffi is provided only by the pinned native runtime.
 import * as runtimeFFI from "bun:ffi";
@@ -107,6 +108,17 @@ export function acceptNext(socket: number): { socket: number; from: Place } | nu
   return { socket: taken, from: readPlace(address) ?? { address: "", port: 0 } };
 }
 
+/** What `socket` is the number of. The number itself is given out again as soon
+ *  as it is closed; null for one that is. */
+function openAs(socket: number): string | null {
+  try {
+    const { dev, ino } = fstatSync(socket);
+    return `${String(dev)} ${String(ino)}`;
+  } catch {
+    return null;
+  }
+}
+
 const packet = new Uint8Array(65536);
 /** Takes the next datagram that waits; null when none does. */
 export function receiveNext(socket: number): { bytes: Uint8Array; from: Place } | null {
@@ -210,6 +222,7 @@ export function listenOn(
       c().close(data.socket);
       return;
     }
+    const was = openAs(data.socket);
     // (`new Socket({ fd })` stays closed in the runtime we have, 1.4.5.)
     const taken: { fd: number } & Partial<TcpSocketConnectOpts> = { fd: data.socket };
     const socket = new Socket();
@@ -224,7 +237,8 @@ export function listenOn(
     } catch (error) {
       // One connection that cannot be taken is no reason to end for the others.
       console.warn("[listening] a connection was not taken:", error);
-      c().close(data.socket);
+      // The runtime may have closed it, and the number be somebody else's now.
+      if (was !== null && openAs(data.socket) === was) c().close(data.socket);
       return;
     }
     heard.connection({ socket, from, to });

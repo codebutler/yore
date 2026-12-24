@@ -29,7 +29,9 @@ import {
   type KeyboardSettings,
 } from "../../../../sdk/system/input.ts";
 import { note, PANEL_WIDTH, range, row, rows } from "../panel-parts.ts";
+import { programKeys } from "./program-keys.ts";
 import { shortcutGroups } from "./shortcuts.ts";
+import { shortcutRow } from "./shortcut-row.ts";
 
 const idOf = ({ layout, variant }: KeyboardLayoutId) => `${layout}/${variant}`;
 
@@ -206,15 +208,9 @@ function keyboardView(cx: ViewCx): { root: Window } {
     .scrollY();
   for (const group of shortcutGroups()) {
     keys.child(new Text(group.label).style("section").padY(6));
-    for (const { keys: chord, does } of group.rows)
-      keys.child(
-        new Box()
-          .flexRow()
-          .gap(8)
-          .child(new Text(does).size(16).grow().minW(0))
-          .child(new Text(chord).size(16).flexNone().padR(8)),
-      );
+    for (const { keys: chord, does } of group.rows) keys.child(shortcutRow(does, chord));
   }
+  keys.child(programKeys());
 
   const tab = signal<"typing" | "keys">("typing");
   const tabs = new TabbedPane(

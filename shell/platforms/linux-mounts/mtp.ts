@@ -13,7 +13,8 @@ import { YoreError } from "../../../sdk/std/errors.ts";
 import { plainName } from "../../../sdk/std/plain-name.ts";
 import { MtpClient, OP, type MtpObject, type MtpStorage, type Pipes } from "./mtp-client.ts";
 import type { RemoteFolder } from "./servers.ts";
-import { stageFiles, writeAll, type KeepUnsent } from "./staged.ts";
+import { writeAll } from "../../../sdk/platform/native/write-all.ts";
+import { stageFiles, type KeepUnsent } from "./staged.ts";
 
 /** Sending and fetching whole files; the client ends one that stands still. */
 const WHOLE_MS = 60 * 60_000;

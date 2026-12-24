@@ -10,7 +10,9 @@ import { basename, join } from "node:path";
 import { refused } from "../../sdk/lib/webkit/addresses.ts";
 import { heldPage } from "../../sdk/gui/internal/web-page.ts";
 import { failurePage, RELOAD } from "../../sdk/lib/webkit/failure-page.ts";
-import { contentBridge, pagePolicy } from "../../sdk/lib/webkit/web-content.ts";
+import { bridged } from "../../sdk/lib/gecko/web-content-policy.ts";
+import { contentBridge, pagePolicy, sandboxPolicy } from "../../sdk/lib/webkit/web-content.ts";
+import type { WebViewSandbox } from "../../sdk/platform/renderer/types.ts";
 import {
   startWebEngine,
   type WebAnswer,
@@ -885,6 +887,32 @@ cases["origin"] = async () => {
     holds("and its links are the app's", told, ['[{"type":"link","href":"place"}]']);
     tab.close();
   }
+};
+cases["places"] = async () => {
+  // A link to a place in the page, over all of what is seen of it.
+  const page = (more = "") =>
+    `<style>* { margin: 0 }</style><a href="#there" style="position:fixed;inset:0">x</a>` +
+    `<p style="height:2000px"></p><h1 id="there">There</h1><p style="height:2000px"></p>${more}`;
+  const pressed = async (sandbox: WebViewSandbox, html: string) => {
+    const { policy, noScripts } = sandboxPolicy(sandbox);
+    const bridge = bridged(sandbox) ? contentBridge(sandbox) : "";
+    const tab = new Tab({ private: true, content: true, noScripts, policy, bridge });
+    await tab.shows(html, bridge ? "https://document.invalid/" : "");
+    await tab.press();
+    await wait(500);
+    const went = await tab.page.evaluate("String(Math.round(scrollY))", true).catch(String);
+    const told = tab.heard("message").length;
+    tab.close();
+    return [went, told];
+  };
+  const within = { scripts: true };
+  holds("a link to a place goes there, and is told", await pressed(within, page()), ["2000", 1]);
+  holds("without scripts too", await pressed({ sameOrigin: true }, page()), ["2000", 1]);
+  holds("and where the app is told nothing", await pressed({}, page()), ["2000", 0]);
+  const elsewhere = `<base href="${WEB}/else/">${page()}`;
+  holds("a base changes nothing of it", await pressed(within, elsewhere), ["2000", 1]);
+  const answer = page(`<script>document.links[0].onclick = () => false</script>`);
+  holds("one the page answers itself stays", await pressed(within, answer), ["0", 1]);
 };
 // The last: what its page began goes on for a while.
 cases["race"] = async () => {

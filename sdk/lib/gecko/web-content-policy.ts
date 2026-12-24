@@ -73,19 +73,41 @@ export function sourcePlan(
 }
 
 /** Installs the page side of the bridge; `forms` reports submissions. Each
- *  load is a new document, so it is installed after every load. */
+ *  load is a new document, so it is installed after every load.
+ *
+ *  A link is followed as in the browser's frame (`reportNavigation` in
+ *  web-view-navigation.ts, which the test holds this to). It is caught before
+ *  the page can keep it from the app. One to a place in the page is the page's
+ *  own to answer first, and is scrolled to when the page did not. */
 export function bridgeScript(forms: boolean, report = true): string {
   return `(() => {
   if (window.__yoreBridge) return "";
   const queue = (window.__yoreBridge = []);
   window.__yoreHostSends = 0;
+  const links = "a[href], area[href], svg a, math[*|href], math [*|href]";
+  const linkOf = (event) => event.composedPath().find((on) => typeof on.matches === "function" && on.matches(links));
+  const hrefOf = (link) => link.getAttribute("href") ?? link.getAttribute("xlink:href");
+  const goWithin = (fragment) => {
+    let name = fragment;
+    try { name = decodeURIComponent(fragment); } catch {}
+    const place = document.getElementById(name) ?? document.getElementsByName(name)[0];
+    if (place) window.scrollBy(0, place.getBoundingClientRect().top);
+    else if (!name || name === "top") window.scrollTo(0, 0);
+  };
   document.addEventListener("click", (event) => {
-    const a = event.target && event.target.closest ? event.target.closest("a[href], area[href], svg a, math[*|href], math [*|href]") : null;
-    if (!a) return;
-    event.preventDefault();
-    const href = a.getAttribute("href") || a.getAttribute("xlink:href");
+    const link = linkOf(event);
+    if (!link) return;
+    const href = hrefOf(link);
+    if (!href?.startsWith("#")) event.preventDefault();
     if (href && ${String(report)}) queue.push({ type: "link", href });
   }, true);
+  document.addEventListener("click", (event) => {
+    const link = linkOf(event);
+    const href = link && hrefOf(link);
+    if (!href?.startsWith("#")) return;
+    if (!event.defaultPrevented) goWithin(href.slice(1));
+    event.preventDefault();
+  });
   ${
     forms
       ? `document.addEventListener("submit", (event) => {

@@ -47,6 +47,21 @@ export interface MoveTools {
 }
 
 const codeOf = (error: unknown): unknown => (error as { code?: unknown } | null)?.code;
+
+/** Makes a link. A disk that has none (FAT, some servers) says EPERM, which
+ *  sounds as if the user may not. */
+export async function makeLink(
+  path: string,
+  target: string,
+  make: (target: string, path: string) => Promise<void> = symlink,
+): Promise<void> {
+  try {
+    await make(target, path);
+  } catch (error) {
+    if (!["EPERM", "ENOTSUP", "EOPNOTSUPP", "ENOSYS"].includes(String(codeOf(error)))) throw error;
+    throw new YoreError("This disk can’t hold links.", "ENOTSUP", { cause: error });
+  }
+}
 const messageOf = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);
 
@@ -481,7 +496,7 @@ async function copyItem(
     const was = await lstat(path);
     const items: Copied[] = [];
     if (was.isSymbolicLink()) {
-      await symlink(copiedLink(await readlink(path), dirname(real), root), at);
+      await makeLink(at, copiedLink(await readlink(path), dirname(real), root));
     } else if (was.isDirectory()) {
       await mkdir(at, 0o700);
       // (Both stay the same two folders, whatever their names lead to later.)

@@ -31,6 +31,7 @@ import {
 import {
   copyOpenFile,
   copyRealItem,
+  makeLink,
   modeOfCopy,
   modeOfMoved,
   moveRealItem,
@@ -58,6 +59,21 @@ afterEach(async () => {
 const operations = (renameNew: RenameNew | null, attributes: RealFileAttributes | null = null) =>
   bunRealFileOperations(() => Promise.resolve(null), { renameNew, attributes });
 const at = (...names: string[]) => join(root, ...names);
+
+test("a disk that has no links says so, and another failure stays what it is", async () => {
+  const refused = (code: string) =>
+    makeLink(at("link"), at("a"), () =>
+      Promise.reject(Object.assign(new Error(`${code}: symlink`), { code })),
+    ).then(
+      () => null,
+      (error: unknown) => (error as Error).message,
+    );
+  expect(await refused("EPERM")).toBe("This disk can’t hold links.");
+  expect(await refused("EOPNOTSUPP")).toBe("This disk can’t hold links.");
+  expect(await refused("EACCES")).toBe("EACCES: symlink");
+  await makeLink(at("link"), at("a"));
+  expect(await readlink(at("link"))).toBe(at("a"));
+});
 const text = (path: string) => readFile(path, "utf8");
 const code = (call: Promise<unknown>) =>
   call.then(

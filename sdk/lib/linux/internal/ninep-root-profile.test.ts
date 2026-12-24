@@ -420,7 +420,7 @@ describe("where a system comes from", () => {
     expect(await profile(second.root)).toBeNull();
     // A guest that finds no system asks for it, and that is no shell.
     expect(await second.root.readlink("/etc/profile").catch(() => null)).toBeNull();
-    expect((await second.session.stats()).shells).toBe(0);
+    expect((await second.session.stats()).server.shells).toBe(0);
     await guestLinks(second.root);
     await second.root.symlink("/etc/profile", "/etc/static/profile");
     // What a login shell does first, whatever prompt its user has.

@@ -1,4 +1,5 @@
 import { afterEach, expect, mock, spyOn, test } from "bun:test";
+import { DrawingOverrun } from "../../../sdk/platform/thumbnails.ts";
 import type { openBareSandbox } from "../../../sdk/platform/native/linux/programs/bubblewrap.ts";
 import { bindFileSystem } from "../../../sdk/system/files/internal/files-binding.ts";
 import { createPictureMaker } from "./picture-maker.ts";
@@ -11,7 +12,7 @@ afterEach(() => {
 
 /** Another program in the place of `yore-netd draw`, with no sandbox: what it
  *  does with what it was given. */
-function maker(program: string) {
+function maker(program: string, now?: () => number) {
   const files: Record<string, Uint8Array<ArrayBuffer>> = {
     "/cat": Uint8Array.of(0x89, 0x50, 0x4e, 0x47, 0),
     "/film": new TextEncoder().encode("\0\0\0\x20ftypisom"),
@@ -27,7 +28,7 @@ function maker(program: string) {
     started++;
     return { command, files: [], close() {} };
   };
-  const pictures = createPictureMaker([process.execPath, "-e", program], open);
+  const pictures = createPictureMaker([process.execPath, "-e", program], open, now);
   releases.push(() => {
     pictures.dispose();
   });
@@ -42,6 +43,12 @@ function maker(program: string) {
   };
 }
 
+const failure = (work: Promise<unknown>) =>
+  work.then(
+    () => null,
+    (error: unknown) => error,
+  );
+
 const HEARS = `
   const say = (bytes) => new Promise((done) => process.stdout.write(Uint8Array.from(bytes), done));
   await say([1]);
@@ -54,11 +61,11 @@ const HEARS = `
 
 test("each file is drawn by a process of its own, which is given its bytes", async () => {
   const pictures = maker(
-    `${HEARS} await say(Buffer.from([kind, page, px, rest.join("|").length].join()));`,
+    `${HEARS} await say([0xff, 0xd8, 0xff, ...Buffer.from([kind, page, px, rest.join("|").length].join())]);`,
   );
   const said = async (path: string) => {
     const picture = await pictures.make(path);
-    return picture && new TextDecoder().decode(picture);
+    return picture && new TextDecoder().decode(picture.subarray(3));
   };
   expect(await said("/cat")).toBe("image,false,32,5");
   expect(await said("/words")).toBe("text,false,32,5");
@@ -72,19 +79,31 @@ test("each file is drawn by a process of its own, which is given its bytes", asy
 test("a file with no picture has none, and one that breaks its process costs only itself", async () => {
   const pictures = maker(`${HEARS} if (kind === "image") process.kill(process.pid, "SIGSEGV");`);
   expect(await pictures.make("/words")).toBeNull();
-  expect(await pictures.make("/cat").catch(() => "failed")).toBe("failed");
+  // It would again.
+  expect(await failure(pictures.make("/cat"))).toBeInstanceOf(DrawingOverrun);
   expect(await pictures.make("/words")).toBeNull();
   expect(pictures.source()).not.toBe("none");
 });
 
-test("one that says more than a picture is not heard out", async () => {
-  const pictures = maker(`${HEARS} for (;;) await say(Buffer.alloc(65536));`);
-  expect(await pictures.make("/cat").catch((error: unknown) => String(error))).toMatch(/too much/);
+test("one that says more than a picture, or something else, is not heard out", async () => {
+  const much = await failure(
+    maker(`${HEARS} for (;;) await say(Buffer.alloc(65536));`).make("/cat"),
+  );
+  expect(much).toBeInstanceOf(DrawingOverrun);
+  expect(String(much)).toContain("too much");
+  releases.shift()?.();
+  const other = await failure(maker(`${HEARS} await say(Buffer.from("<svg>"));`).make("/cat"));
+  expect(other).toBeInstanceOf(DrawingOverrun);
 });
 
-test("where no such process can be started, neighbors hear that nobody draws", async () => {
+test("where no such process can be started, neighbors hear that nobody draws, for a while", async () => {
   spyOn(console, "warn").mockImplementation(() => {});
-  const pictures = maker("process.exit(1)");
-  expect(await pictures.make("/cat").catch(() => "failed")).toBe("failed");
+  let now = 0;
+  const pictures = maker('console.error("no namespaces"); process.exit(1)', () => now);
+  const why = await failure(pictures.make("/cat"));
+  expect(String(why)).toContain("no namespaces");
+  expect(why).not.toBeInstanceOf(DrawingOverrun);
   expect(pictures.source()).toBe("none");
+  now = 6 * 60_000;
+  expect(pictures.source()).not.toBe("none");
 });

@@ -962,15 +962,19 @@ QEMU's packages are optional; without them the app says which to install.
 ### Shared folders
 
 Settings ▸ YoreNet ▸ File Sharing lists the folders this computer shares. Neighbors
-get them over YoreNet; two switches below give the same folders to others, over
-SMB, from Yore's own server (`yore-share`, no Samba):
+get them over YoreNet.
 
 Neighbors also get small pictures of the files in them. `yore-netd` draws none
 itself: each is drawn by a process of its own (`yore-netd draw`,
 `linux-netd/drawer.ts`), which is given the file's bytes and has nothing else, no
 file, no network and no other process (bubblewrap), and is ended after 15 seconds.
 Not of films, and of no picture or PDF over 20 MB. Where no such sandbox can be
-started, neighbors hear that this computer makes none.
+started, neighbors hear that this computer makes none, and it is tried again
+after five minutes. A file that breaks its process has no picture until it changes,
+as one that takes too long.
+
+Two switches give the same folders to others, over SMB, from Yore's own server
+(`yore-share`, no Samba):
 
 - **Computers on this network** (Windows, macOS, Linux): SMB 2.0.2 to 3.1.1, never
   SMB1. Nobody is a guest: there is one name and one password, chosen there, of

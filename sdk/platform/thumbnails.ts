@@ -38,10 +38,11 @@ export type ThumbnailSource =
 /** How long one drawing may take. A file can be made to take for ever. */
 export const DRAWING_LIMIT_MS = 15_000;
 
-/** A drawing was ended because it took too long. It would again. */
+/** A drawing was ended because it took too long, or the file broke what drew
+ *  it. It would again. */
 export class DrawingOverrun extends Error {
-  constructor() {
-    super("The drawing took too long and was ended");
+  constructor(message = "The drawing took too long and was ended") {
+    super(message);
     this.name = "DrawingOverrun";
   }
 }

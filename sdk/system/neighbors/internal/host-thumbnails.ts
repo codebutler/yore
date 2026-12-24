@@ -28,7 +28,7 @@ export interface HostFile {
 /** Draws a file as a THUMBNAIL_TYPE picture that fits a `px` square, at most
  *  MAX_THUMBNAIL_BYTES long, or null when it has none. It limits what it
  *  reads and unpacks: the file may be one a neighbor left here. Fails with a
- *  DrawingOverrun when that took too long. */
+ *  DrawingOverrun when that took too long, or broke what drew it. */
 export type ThumbnailMaker = (file: HostFile, px: number) => Promise<Uint8Array | null>;
 
 /** Who draws: "later" while that is not settled (a desktop that starts),
@@ -219,7 +219,7 @@ export class ThumbnailHost {
         made = { picture: fits ? bytesToBase64(bytes) : null };
       } catch (error) {
         console.warn("[net-fs/host] no thumbnail:", error);
-        // It would take too long again: that file has none.
+        // It would again: that file has none.
         const overran = error instanceof DrawingOverrun;
         if (overran) this.#rest(request.who);
         made = overran ? { picture: null } : { failedAt: this.#now() };

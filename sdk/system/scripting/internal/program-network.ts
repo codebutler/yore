@@ -56,5 +56,5 @@ export async function checkMayUseNetwork(program: Program | undefined): Promise<
   const source = spec.source?.();
   const answered = (await loadPermissions()).some(({ appId }) => appId === key);
   if (!answered && source && (await needsNoQuestion(program, source))) return;
-  await checkProgramMay(program, "internet", key);
+  await checkProgramMay(program, "internet", { key });
 }

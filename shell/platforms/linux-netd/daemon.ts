@@ -52,7 +52,12 @@ import {
   networkState,
   peerStats,
 } from "../../../sdk/system/yorenet.ts";
-import { linuxNamedFolders, linuxYoreFolders, neighborsFolder } from "../linux-app/folders.ts";
+import {
+  linuxClosedFolders,
+  linuxNamedFolders,
+  linuxYoreFolders,
+  neighborsFolder,
+} from "../linux-app/folders.ts";
 import { linuxNetwork } from "../linux-app/network.ts";
 import { busNotices } from "../linux-app/notices.ts";
 import { createNativeServiceStorage } from "../../../scripts/native/profile-records.ts";
@@ -205,6 +210,7 @@ export async function runYoreNetDaemon(options: {
       ops,
       appDataRoot: own.appData,
       folders: linuxNamedFolders(folders),
+      closed: linuxClosedFolders(folders),
     });
     push(bindSeam("bindFileSystem", () => bindFileSystem(real)));
     // What was deleted on another computer goes to the Trash here.

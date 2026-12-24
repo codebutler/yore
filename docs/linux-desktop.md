@@ -95,6 +95,23 @@ Wrench app that was not made on this computer asks once before it first runs
 (`script-run.ts`, `wap-package.ts`). The answer is for its exact text; Settings ▸
 Security lists it. What was made here is one of the settings all programs share.
 
+**What a program may open.** `Files` leads to the real files here, so
+`kept-files.ts` stands before every one of them, and judges by the place a path
+really leads to. Yore's settings, key, records, kept versions and sockets
+(`linuxClosedFolders`, `shell/platforms/linux-app/folders.ts`) are open to no
+one through it. The hidden files at the top of the home folder, `~/.config` and
+`~/.local/share` wherever they are set to, and the units systemd reads in the
+runtime folder ask once for a program that did not come with Yore. The program
+stays with the work it began through every wait (`calling.ts`), so a document,
+an archive or a mount opened for it asks too. What this does not stop: another
+app that a script was allowed to control opens files as itself, and between the
+look at a path and the opening of it somebody else could change a link.
+
+**Letting others in.** A program that did not come with Yore can turn file
+sharing, the web site and the remote shell off, not on (`letting-in.ts`). Remote
+desktop and the lists of trusted computers have no face to scripts at all; the
+switch is a setting, in files no program can open.
+
 **Frames.** A Yore app draws its own frame; the desktop draws the same frame,
 from the same code, around any program that lets it (`xdg-decoration`). Which
 is decided by what the program says over the protocol and by its buffer, never

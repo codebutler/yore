@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { bindFilePanelHost } from "../../../platform/file-panels.ts";
 import { bunRealFileOperations } from "../../../platform/native/real-files.ts";
 import type { FileSystemHost } from "./files-binding.ts";
-import { keptPlace } from "./kept-files.ts";
+import { placeHolds, placeKind } from "./kept-files.ts";
 import { createRealFileSystem } from "./real-file-system.ts";
 
 let root = "";
@@ -52,22 +52,63 @@ async function refused(call: () => Promise<unknown>): Promise<void> {
   expect(code).toBe("EACCES");
 }
 
-test("which places are Yore's own", () => {
-  const at = "/Users/me/Library/Application Support/Yore";
-  expect(keptPlace(at, `${at}/identity.sqlite3`)).toBe("kept");
-  expect(keptPlace(at, `${at}/SETTINGS.SQLITE3-WAL`)).toBe("kept");
-  expect(keptPlace(at.toLowerCase(), `${at}/profiles/x/settings.sqlite3`)).toBe("kept");
-  expect(keptPlace(at, `${at}/Profiles`)).toBe("kept");
-  expect(keptPlace(at, at)).toBe("holds");
-  expect(keptPlace(at, "/Users/me/Library")).toBe("holds");
-  expect(keptPlace(at, "/")).toBe("holds");
-  expect(keptPlace(at, `${at}/text`)).toBeNull();
-  // An app's own database in its own folder is the app's.
-  expect(keptPlace(at, `${at}/mail/mail.sqlite3`)).toBeNull();
-  expect(keptPlace(at, `${at}2/identity.sqlite3`)).toBeNull();
-  expect(keptPlace(at, "/Users/me/identity.sqlite3")).toBeNull();
+test("which places are Yore's own, and which are asked about", () => {
+  const home = "/home/me";
+  const at = `${home}/.local/share/yore/apps`;
+  const linux = {
+    home,
+    appDataRoot: at,
+    yore: [`${home}/.local/share/yore`, `${home}/.config/yore`, "/run/user/1000/yore"],
+    asked: [`${home}/Settings`, "/run/user/1000/systemd"],
+    open: [`${home}/.local/share/Trash/files`, "/run/user/1000/yore/neighbors"],
+  };
+  const of = (place: string) => placeKind(linux, place);
+  for (const kept of [
+    `${at}/identity.sqlite3`,
+    `${at}/SETTINGS.SQLITE3-WAL`,
+    `${at}/profiles/x/settings.sqlite3`,
+    `${at}/History/versions.sqlite3`,
+    `${home}/.config/yore/settings.sqlite3`,
+    `${home}/.local/share/yore/services/peers`,
+    "/run/user/1000/yore/visit.sock",
+    "/proc/41/environ",
+    "/proc/41/root/home/me/a",
+  ])
+    expect([kept, of(kept)]).toEqual([kept, "kept"]);
+  for (const hidden of [
+    `${home}/.bashrc`,
+    `${home}/.ssh`,
+    `${home}/.ssh/id_ed25519`,
+    `${home}/.config/autostart/x.desktop`,
+    `${home}/.local/share/applications/x.desktop`,
+    `${home}/Settings/autostart/x.desktop`,
+    "/run/user/1000/systemd/user/x.service",
+  ])
+    expect([hidden, of(hidden)]).toEqual([hidden, "hidden"]);
+  for (const other of [
+    home,
+    "/",
+    "/proc/cpuinfo",
+    `${home}/Documents/.git/config`,
+    `${at}/text/draft.txt`,
+    // An app's own database in its own folder is the app's.
+    `${at}/mail/mail.sqlite3`,
+    `${home}/.local/share/Trash/files/a.txt`,
+    "/run/user/1000/yore/neighbors/Desk/a.txt",
+    "/home/me2/.bashrc",
+  ])
+    expect([other, of(other)]).toEqual([other, null]);
+  const mac = { home: "/Users/me", appDataRoot: "/Users/me/Library/Application Support/Yore" };
+  expect(placeKind(mac, "/Users/me/Library/LaunchAgents/x.plist")).toBe("hidden");
+  expect(placeKind(mac, `${mac.appDataRoot}/files.sqlite3`)).toBe("kept");
+  expect(placeKind(mac, `${mac.appDataRoot}/text`)).toBeNull();
+  expect(placeHolds(mac, "/Users/me/Library")).toBe("kept");
+  expect(placeHolds(linux, "/")).toBe("kept");
+  expect(placeHolds({ home, appDataRoot: "/data/yore" }, "/home")).toBe("hidden");
+  expect(placeHolds(mac, "/Users/me/Documents")).toBeNull();
   // An accent written as one character or as two is the same name.
-  expect(keptPlace("/Users/ren\u00e9/Yore", "/Users/rene\u0301/Yore/files.sqlite3")).toBe("kept");
+  const accent = { home: "/Users/ren\u00e9", appDataRoot: "/Users/ren\u00e9/Yore" };
+  expect(placeKind(accent, "/Users/rene\u0301/Yore/files.sqlite3")).toBe("kept");
 });
 
 test("Yore's own files are neither read nor written, however they are named", async () => {

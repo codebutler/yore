@@ -48,10 +48,11 @@ import type {
   WriteOptions,
 } from "../../files.ts";
 import type { FileEntry, FileRecord, WriteRecord } from "./entries.ts";
+import type { Program } from "../../program/internal/program.ts";
 import type { FileSystemHost } from "./files-binding.ts";
 import { vfsWatch, type WatchOptions } from "./file-watch.ts";
 import { asBlob, type FileWriter, type OpenWriteOpts } from "./open-write.ts";
-import { keepYoreFiles } from "./kept-files.ts";
+import { keepYoreFiles, type KeptPlaces } from "./kept-files.ts";
 import { mimeForName } from "./mime.ts";
 import { driveHost } from "../../../platform/drives.ts";
 import { fileServersHost } from "../../../platform/file-servers.ts";
@@ -109,6 +110,9 @@ export interface RealFileSystemOptions {
   /** Folders with Yore's own things, beside the app data: the settings, the
    *  services' records. */
   readonly yoreFolders?: readonly string[];
+  /** What else this host has that a program may not reach, or is asked about
+   *  (kept-files.ts). */
+  readonly closed?: Pick<KeptPlaces, "yore" | "asked" | "open">;
 }
 
 export type RealLauncher = {
@@ -431,7 +435,15 @@ export function createRealFileSystem(options: RealFileSystemOptions): FileSystem
 
 function realFiles(options: RealFileSystemOptions): FileSystemHost {
   const { appDataRoot } = options;
-  const guard = keepYoreFiles(options.ops, appDataRoot);
+  const guard = keepYoreFiles(options.ops, {
+    appDataRoot,
+    yore: [...(options.yoreFolders ?? []), ...(options.closed?.yore ?? [])],
+    asked: options.closed?.asked ?? [],
+    open: [
+      ...(options.folders?.trash === undefined ? [] : [options.folders.trash]),
+      ...(options.closed?.open ?? []),
+    ],
+  });
   const { ops } = guard;
   const store = options.records ?? createMemoryRealFileRecords();
   // Identity is best effort: records that cannot be read or written (a busy,
@@ -1253,7 +1265,7 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
   ): Promise<Whereabouts> {
     const listed = (folder: string) => {
       let items = lists.get(folder);
-      if (!items) lists.set(folder, (items = ops.list(folder).catch(() => [])));
+      if (!items) lists.set(folder, (items = guard.look.list(folder).catch(() => [])));
       return items;
     };
     const known = gone.has(id) ? null : (records.byId(id) ?? inodeOfId(id));
@@ -1284,7 +1296,7 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
   }
 
   const versioned: VersionedFiles = {
-    ops,
+    ops: guard.look,
     idAt(path, stat) {
       // Another program of Yore's may have recorded whose it is since.
       unclaimed.delete(path);
@@ -1347,6 +1359,8 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
   async function historyOf(id: string, use: "make" | "read" = "read") {
     const past = historyHere();
     const path = await requirePath(id);
+    // An earlier version says no less than the file.
+    await guard.open(path);
     const stat = await ops.stat(path);
     if (stat && (await past.keeps(path, stat))) return past;
     if (use === "read" && (await past.versions(id)).length) return past;
@@ -2399,6 +2413,8 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     appDataFolder,
     appDataRoot: () => appDataRoot,
     yoreFolders: options.yoreFolders ?? [],
+    mayReach: (path: string) => guard.whole(normalize(path)),
+    picked: (program: Program, paths: readonly string[]) => guard.picked(program, paths),
     listVersions: async (path: string) => listVersionsById(await idOf(path)),
     listVersionsById,
     readVersionById,

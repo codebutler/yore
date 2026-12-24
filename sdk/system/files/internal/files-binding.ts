@@ -2,6 +2,8 @@ import type { FileChange } from "../../files.ts";
 import type { RealSpace } from "../../../platform/real-files.ts";
 import type { AppVfs, VfsInstance } from "./vfs-instance.ts";
 import { YoreError } from "../../../std/errors.ts";
+import { callingProgram, forDesktop } from "../../program/internal/calling.ts";
+import type { Program } from "../../program/internal/program.ts";
 
 type FileOperations = Omit<VfsInstance, "dispose">;
 /** App policy and history are shared. Mount admission belongs to the host composition. */
@@ -14,6 +16,9 @@ export type FileSystemHost = AppVfs &
     readonly yoreFolders?: readonly string[];
     /** The space of the disk `path` is on. */
     readonly spaceAt?: (path: string) => Promise<RealSpace | null>;
+    /** See `checkMayReach` and `userPicked`. */
+    readonly mayReach?: (path: string) => Promise<void>;
+    readonly picked?: (program: Program, paths: readonly string[]) => Promise<void>;
     /** See `lastingId`. */
     readonly lastingId?: (path: string) => Promise<string | null>;
   };
@@ -38,6 +43,22 @@ export function boundFileSystem(): AppVfs {
  *  data. None in Yore's own files. */
 export function yoreFolders(): readonly string[] {
   return current?.yoreFolders ?? [];
+}
+/** Rejects when the program at work may not have all that is at `path`, as a
+ *  copy of it would: before a service takes it from there by itself (a folder
+ *  is shared, or synced). */
+export async function checkMayReach(path: string): Promise<void> {
+  await current?.mayReach?.(path);
+}
+/** Asks the user for files with `pick`, and lets the program at work open what
+ *  they picked. The dialog's own look at the disk is theirs, not its. */
+export async function userPicked<T extends readonly string[] | null>(
+  pick: () => Promise<T>,
+): Promise<T> {
+  const program = callingProgram();
+  const paths = await forDesktop(pick);
+  if (program && paths?.length) await current?.picked?.(program, paths);
+  return paths;
 }
 /** Whether `path` is in the folder `root` once every symbolic link on the way
  *  is followed. One that is not there yet is where its folder is. */

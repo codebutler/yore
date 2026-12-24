@@ -1,0 +1,213 @@
+import { afterAll, afterEach, beforeAll, beforeEach, expect, mock, test } from "bun:test";
+import { mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createWorkContext } from "../../../platform/native/work-context.ts";
+import { bunRealFileOperations } from "../../../platform/native/real-files.ts";
+import { bindCallingContext, callingProgram, forProgram } from "../../program/internal/calling.ts";
+import { makeProgram, type Program } from "../../program/internal/program.ts";
+import { bindFileSystem, checkMayReach, userPicked, type FileSystemHost } from "./files-binding.ts";
+
+/** What the question's button gives, and each question asked. */
+let answer: unknown = false;
+const asked: { title: string; program: Program | null }[] = [];
+const real = await import("../../dialog/internal/open-dialog.ts");
+await mock.module("../../dialog/internal/open-dialog.ts", () => ({
+  ...real,
+  openDialog: (options: { title: string }) => {
+    asked.push({ title: options.title, program: callingProgram() });
+    return Promise.resolve(answer);
+  },
+}));
+const permissions = await import("../../scripting/internal/permissions.ts");
+const { createRealFileSystem } = await import("./real-file-system.ts");
+
+const saved = new Map<string, "always" | "never">();
+const releases: (() => void)[] = [];
+let root = "";
+let home = "";
+let files: FileSystemHost;
+let releaseFiles: () => void;
+
+beforeAll(() => {
+  releases.push(
+    bindCallingContext(createWorkContext()),
+    permissions.setPermissionsWorkerTransport({
+      loadPermissions: () =>
+        Promise.resolve([...saved].map(([appId, value]) => ({ appId, value }))),
+      setPermission: (appId, value) => {
+        if (value === "ask") saved.delete(appId);
+        else saved.set(appId, value);
+        return Promise.resolve();
+      },
+    }),
+  );
+});
+afterAll(() => {
+  for (const release of releases) release();
+});
+
+beforeEach(async () => {
+  root = await realpath(await mkdtemp(join(tmpdir(), "yore-hidden-files-")));
+  home = join(root, "home");
+  await mkdir(join(home, "Documents"), { recursive: true });
+  await mkdir(join(home, ".ssh"));
+  await writeFile(join(home, ".ssh", "id"), "a key");
+  await writeFile(join(home, ".bashrc"), "one");
+  await writeFile(join(home, "Documents", "letter.txt"), "a letter");
+  files = createRealFileSystem({
+    ops: { ...bunRealFileOperations(() => Promise.resolve(null)), homeDirectory: () => home },
+    appDataRoot: join(home, ".local/share/yore/apps"),
+  });
+  releaseFiles = bindFileSystem(files);
+  saved.clear();
+  asked.length = 0;
+  answer = false;
+});
+afterEach(async () => {
+  releaseFiles();
+  await rm(root, { recursive: true, force: true });
+});
+
+const script = (more: { shipped?: boolean; trusted?: boolean } = {}) =>
+  makeProgram({ title: "Script", path: "/work", end() {}, ...more });
+const denied = { code: "PERMISSION_DENIED" };
+
+test("a program is asked before it reads, writes or makes a hidden file, in every way", async () => {
+  const program = script();
+  const documents = join(home, "Documents");
+  await symlink(home, join(documents, "home"));
+  await symlink(join(home, ".new"), join(documents, "new"));
+  const bashrc = join(home, ".bashrc");
+  const ways: [string, () => Promise<unknown>][] = [
+    ["read", () => files.readText(bashrc)],
+    ["read bytes", () => files.readBlob(bashrc)],
+    ["read by address", () => files.readURL(bashrc)],
+    ["by a folder with ..", () => files.readText(`${documents}/../.bashrc`)],
+    ["through a link", () => files.readText(join(documents, "home", ".bashrc"))],
+    ["list", () => files.list(join(home, ".ssh"))],
+    ["write", () => files.writeText(bashrc, "mine")],
+    ["make", () => files.writeText(join(home, ".profile"), "mine")],
+    ["make through a link", () => files.writeText(join(documents, "new"), "mine")],
+    ["make a folder", () => files.mkdir(join(home, ".config", "autostart"))],
+    [
+      "append",
+      async () => (await files.openWrite(bashrc, { append: true })).write(new Uint8Array([1])),
+    ],
+    ["move there", () => files.move(join(documents, "letter.txt"), join(home, ".profile"))],
+    ["move from there", () => files.move(join(home, ".ssh"), join(documents, "ssh"))],
+    ["copy there", () => files.copy(join(documents, "letter.txt"), join(home, ".profile"))],
+    ["copy from there", () => files.copy(join(home, ".ssh"), join(documents, "ssh"))],
+    ["remove", () => files.remove(bashrc)],
+    ["a link to it", () => files.mkAlias(join(documents, "keys"), join(home, ".ssh"))],
+    ["give it to a service", () => checkMayReach(join(home, ".ssh"))],
+  ];
+  for (const [way, go] of ways) {
+    asked.length = 0;
+    await expect(forProgram(program, go)).rejects.toMatchObject(denied);
+    expect([way, asked.map(({ title }) => title)]).toEqual([way, ["Open Hidden Files"]]);
+  }
+  expect(await readFile(bashrc, "utf8")).toBe("one");
+  expect(await readFile(join(home, ".ssh", "id"), "utf8")).toBe("a key");
+  expect((await files.list(documents)).map(({ name }) => name).sort()).toEqual([
+    "home",
+    "letter.txt",
+  ]);
+  // The home folder has Yore's own files in it too: no link to it, and no question.
+  asked.length = 0;
+  await expect(
+    forProgram(program, () => files.mkAlias(join(documents, "h"), home)),
+  ).rejects.toMatchObject({ code: "EACCES" });
+  expect(asked).toEqual([]);
+});
+
+test("the question is asked once, by the desktop, and the answer kept for this alone", async () => {
+  const program = script();
+  answer = true;
+  expect(await forProgram(program, () => files.readText(join(home, ".bashrc")))).toBe("one");
+  expect(await forProgram(program, () => files.readText(join(home, ".ssh", "id")))).toBe("a key");
+  expect(asked).toEqual([{ title: "Open Hidden Files", program: null }]);
+  expect([...saved]).toEqual([["hidden-files:/work/Script", "always"]]);
+  // A yes to anything else is none to this.
+  saved.clear();
+  saved.set("network:/work/Script", "always");
+  answer = false;
+  await expect(
+    forProgram(script(), () => files.readText(join(home, ".bashrc"))),
+  ).rejects.toMatchObject(denied);
+});
+
+test("Yore's own programs, and the desktop, are not asked", async () => {
+  const read = () => files.readText(join(home, ".bashrc"));
+  expect(await read()).toBe("one");
+  expect(await forProgram(script({ shipped: true }), read)).toBe("one");
+  expect(await forProgram(script({ trusted: true }), read)).toBe("one");
+  expect(asked).toEqual([]);
+});
+
+test("a program is not asked about what is not hidden, nor for seeing that they are there", async () => {
+  const program = script();
+  const names = await forProgram(program, () => files.list(home));
+  expect(names.map(({ name }) => name)).toContain(".ssh");
+  expect(await forProgram(program, () => files.exists(join(home, ".ssh")))).toBe(true);
+  const letter = join(home, "Documents", "letter.txt");
+  expect(await forProgram(program, () => files.readText(letter))).toBe("a letter");
+  // A hidden file further down is of that folder's.
+  await forProgram(program, () => files.writeText(join(home, "Documents", ".draft"), "x"));
+  // The program's own folder.
+  const own = files.appDataFolder("script");
+  await forProgram(program, async () => {
+    await files.mkdir(own);
+    await files.writeText(join(own, "a.txt"), "mine");
+  });
+  expect(asked).toEqual([]);
+});
+
+test("a file the user picked is not asked about, and only that one", async () => {
+  const program = script();
+  await forProgram(program, async () => {
+    const paths = await userPicked(() => {
+      // The dialog's own look round is the user's.
+      expect(callingProgram()).toBeNull();
+      return Promise.resolve([join(home, ".bashrc")]);
+    });
+    expect(await files.readText(paths[0] ?? "")).toBe("one");
+    await files.writeText(paths[0] ?? "", "two");
+  });
+  expect(asked).toEqual([]);
+  await expect(
+    forProgram(program, () => files.readText(join(home, ".ssh", "id"))),
+  ).rejects.toMatchObject(denied);
+  // Another program has not been given it.
+  await expect(
+    forProgram(script(), () => files.readText(join(home, ".bashrc"))),
+  ).rejects.toMatchObject(denied);
+});
+
+test("a picked folder counts with what is in it", async () => {
+  const program = script();
+  const folder = join(home, ".ssh");
+  await forProgram(program, () => userPicked(() => Promise.resolve([folder])));
+  expect(await forProgram(program, () => files.readText(join(folder, "id")))).toBe("a key");
+  expect(asked).toEqual([]);
+  // Who picks the home folder has not picked what is hidden in it.
+  await forProgram(program, () => userPicked(() => Promise.resolve([home])));
+  await expect(
+    forProgram(program, () => files.readText(join(home, ".bashrc"))),
+  ).rejects.toMatchObject(denied);
+});
+
+test("the program stays with what it began, across waits and timers", async () => {
+  const program = script();
+  const later = forProgram(
+    program,
+    () =>
+      new Promise((resolve, reject) => {
+        setTimeout(() => {
+          files.readText(join(home, ".bashrc")).then(resolve, reject);
+        }, 1);
+      }),
+  );
+  await expect(later).rejects.toMatchObject(denied);
+  expect(callingProgram()).toBeNull();
+});

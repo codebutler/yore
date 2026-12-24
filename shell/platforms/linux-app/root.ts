@@ -90,6 +90,7 @@ import { provideOpenWithChooser } from "../../../sdk/system/files/internal/open-
 import {
   linuxNamedFolders,
   linuxYoreFolders,
+  linuxClosedFolders,
   mountedNeighbors,
   neighborsFolder,
 } from "./folders.ts";
@@ -527,6 +528,7 @@ export function linuxAppRoot(
         folders: linuxNamedFolders(folders),
         neighbors: () => mountedNeighbors(folders),
         yoreFolders: [join(folders.data, "yore"), own.settings],
+        closed: linuxClosedFolders(folders),
         trash,
         launcher: (path) =>
           launcherAt(

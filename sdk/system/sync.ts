@@ -29,6 +29,7 @@
 
 import type { Program } from "./program/internal/program.ts";
 import { syncWorkerTransport } from "./sync/internal/transport.ts";
+import { checkMayReach } from "./files/internal/files-binding.ts";
 import { checkProgramMay } from "./scripting/internal/permissions.ts";
 import { parseSyncJoinParams } from "./sync/invite.ts";
 import {
@@ -206,6 +207,7 @@ export async function createShare(name: string, options: SyncOptions = {}): Prom
     return remote.createShare(name, options);
   }
   await checkProgramMay(options.program, "sync");
+  if (options.localRoot) await checkMayReach(options.localRoot);
   const { sharesMod, keysMod } = await loadSyncInternals();
   return share(
     await sharesMod.createShare({
@@ -236,6 +238,7 @@ export async function joinShare(invite: string, options: SyncOptions = {}): Prom
   }
   if (!params) throw new Error("Sync.joinShare: that is not a sync invite.");
   await checkProgramMay(options.program, "sync");
+  if (options.localRoot) await checkMayReach(options.localRoot);
   const { sharesMod, keysMod } = await loadSyncInternals();
   return share(
     await sharesMod.joinShare({
@@ -382,6 +385,7 @@ export async function joinFromDevice(
     return remote.joinFromDevice(deviceId, roomId, options);
   }
   await checkProgramMay(options.program, "sync");
+  if (options.localRoot) await checkMayReach(options.localRoot);
   const { sharesMod, keysMod } = await loadSyncInternals();
   return share(
     await sharesMod.joinShareFromDevice(

@@ -1243,6 +1243,19 @@ export const SEAMS = [
     adapters: [LINUX_DESKTOP],
   },
   {
+    seam: "bindCallingContext",
+    module: "sdk/system/program/internal/calling.ts",
+    // Where files are the computer's own, the file system asks which program
+    // opens one (kept-files.ts). Yore's own files start nothing.
+    owner: {
+      yoreos: "unavailable",
+      "macos-app": "platform",
+      "ios-app": "platform",
+      "linux-app": "platform",
+    },
+    unbound: "nobody asks there: no file of Yore's own starts a program or holds a key",
+  },
+  {
     seam: "bindSerializationHost",
     module: "sdk/platform/serialization.ts",
     owner: {

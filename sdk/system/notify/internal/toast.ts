@@ -14,6 +14,7 @@ import {
 } from "../../../gui/toolkit.ts";
 import { Surface } from "../../../gui/floating.ts";
 import type { GlyphSpec } from "../../../platform/renderer/glyph-contract.ts";
+import { Z_LAYERS } from "../../../platform/z-bands.ts";
 
 let container: Surface | null = null;
 let toastCount = 0;
@@ -25,7 +26,7 @@ function ensureContainer(): Surface {
     .fixed()
     .right(12)
     .bottom(44)
-    .z(9000)
+    .z(Z_LAYERS.notification)
     .flexCol()
     .gap(8)
     .items("end")

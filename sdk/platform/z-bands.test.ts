@@ -13,6 +13,7 @@ test("the bands stack in the documented order", () => {
     "alwaysOnTop",
     "dockGuide",
     "modal",
+    "notification",
     "taskbar",
     "vignette",
     "presentation",

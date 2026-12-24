@@ -27,7 +27,10 @@ export const hostLive = new Map<
     /** Whose computer it is: proven, and to stay so. */
     pubkey: string;
     push(b: Uint8Array): void;
+    /** The caller is gone, or no longer proven: nothing is sent to it. */
     hangup(): void;
+    /** Ends it from here, and tells the caller. */
+    end(): void;
     resize(cols: number, rows: number): void;
   }
 >();
@@ -50,6 +53,8 @@ export const clientLive = new Map<
     hangup(why?: string): void;
   }
 >();
+
+const ENDED = "The connection to that computer has ended.";
 
 type IsProven = (peerId: string, pubkey: string) => boolean;
 
@@ -101,8 +106,7 @@ export function hangUpUnproven(peerId: string): void {
     row.peerId === peerId && !isProven(peerId, row.pubkey);
   for (const row of hostLive.values()) if (over(row)) row.hangup();
   for (const row of hostAsking) if (over(row)) row.withdraw();
-  for (const row of clientLive.values())
-    if (over(row)) row.hangup("The connection to that computer has ended.");
+  for (const row of clientLive.values()) if (over(row)) row.hangup(ENDED);
 }
 
 export function onOffer(handler: OfferHandler): () => void {
@@ -169,7 +173,7 @@ export function wireP2pRecv(actions: ShellActions, proven: IsProven) {
     const host = hostLive.get(payload.sid);
     if (host && fromBoundPeer(host, peerId, "hangup")) host.hangup();
     const client = clientLive.get(payload.sid);
-    if (client && fromBoundPeer(client, peerId, "hangup")) client.hangup();
+    if (client && fromBoundPeer(client, peerId, "hangup")) client.hangup(ENDED);
   });
 }
 

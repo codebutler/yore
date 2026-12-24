@@ -28,6 +28,7 @@ let asked: string[];
 let answer: (signal?: AbortSignal) => Promise<"allow" | "deny">;
 let decisions: { to: unknown; decision: DecidePayload }[];
 let output: unknown[];
+let hungUp: unknown[];
 let ended: ByteSurface[];
 let shell: ByteSurface | null;
 let serving = true;
@@ -45,7 +46,7 @@ const actions = {
   sendDecide: (decision: DecidePayload, to: unknown) => void decisions.push({ to, decision }),
   sendData: (bytes: Uint8Array, to: unknown) =>
     void output.push([new TextDecoder().decode(bytes), to]),
-  sendHangup() {},
+  sendHangup: ({ sid }: { sid: string }, to: unknown) => void hungUp.push([sid, to]),
 } as unknown as ShellActions;
 const isKey = (peerId: string, pubkey: string) => proven.get(peerId) === pubkey;
 
@@ -83,10 +84,13 @@ const { wireP2pRecv, hangUpUnproven, hostAsking } = await import("./p2p-wire.ts"
 const host = await import("./p2p-host.ts");
 
 wireP2pRecv(actions, isKey);
-host.start(({ pubkey, signal }) => {
-  asked.push(pubkey);
-  return answer(signal);
-});
+const start = () => {
+  host.start(({ pubkey, signal }) => {
+    asked.push(pubkey);
+    return answer(signal);
+  });
+};
+start();
 afterAll(() => {
   host.stop();
   mock.restore();
@@ -98,6 +102,7 @@ beforeEach(() => {
   serving = true;
   decisions = [];
   output = [];
+  hungUp = [];
   shell = null;
   ended = [];
   opening = () => {};
@@ -242,4 +247,18 @@ test("a shell takes and gives nothing once the proof has ended, and closes", asy
   expect(output).toEqual([["files", "alice"]]);
   hangUpUnproven("alice");
   expect(closed).toBe(true);
+});
+
+test("whoever has a shell is told when no more are given; one who is gone is not", async () => {
+  const sid = required((await call("alice"))?.sid, "a session");
+  host.stop();
+  expect(hungUp).toEqual([[sid, "alice"]]);
+  expect(ended).toHaveLength(1);
+  start();
+
+  await call("alice");
+  proven.delete("alice");
+  hangUpUnproven("alice");
+  expect(hungUp).toHaveLength(1);
+  expect(ended).toHaveLength(2);
 });

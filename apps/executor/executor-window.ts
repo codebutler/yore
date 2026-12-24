@@ -55,11 +55,15 @@ import {
 import { createMacTcpServicer, type MacTcpServicer } from "./mactcp-servicer.ts";
 import { getSharedNetProvider } from "../../sdk/system/kernel/wasi.ts";
 import { DATA_OFFSET } from "../../sdk/system/kernel/futex.ts";
+import { confirmDialog } from "../../sdk/system/dialog.ts";
+import { notify } from "../../sdk/system/notify.ts";
+import { quotedName } from "../../sdk/std/shown-name.ts";
 import { copyText, getClipboardText } from "../../sdk/system/clipboard.ts";
 import { MAC_ROOT, type MacStart } from "./may-start.ts";
 import {
   OwnClipboard,
   programView,
+  throwAway,
   refuseNetwork,
   type KeyPress,
 } from "../../sdk/system/emulated.ts";
@@ -337,7 +341,7 @@ export function createExecutorDriver(
   // Created BEFORE the worker spawns, so the mounts are serviceable the
   // moment main()'s MacVolumes scan touches them.
   function startMacServicer(vfs: VfsModule): SharedArrayBuffer {
-    const all = vfs as unknown as SubscribableMacVfs & MacVfsApi;
+    const all = { ...vfs, throwAway } as unknown as SubscribableMacVfs & MacVfsApi;
     const initial: MacMount[] = start.mounts(all);
     if (nativeProfileDir)
       initial.push({
@@ -349,6 +353,22 @@ export function createExecutorDriver(
     macServicer = createMacVolumeServicer(all, {
       mounts: initial,
       dataBytes: YORE_VFS_DATA_BYTES,
+      storage: {
+        onFull: () =>
+          void notify("Some changes were not saved. Delete files to make room.", {
+            title: "Storage Full",
+            timeout: 0,
+          }),
+        onUnsaved: ([name = "", ...others], isFull) =>
+          confirmDialog(
+            `The changes to ${quotedName(name) || "a file"}${others.length ? ` and ${others.length} more` : ""} were not saved.${isFull ? " Delete files to make room." : ""}`,
+            {
+              title: isFull ? "Storage Full" : "Not Saved",
+              okLabel: "Try Again",
+              cancelLabel: "Don’t Save",
+            },
+          ),
+      },
     });
     return macServicer.sab;
   }

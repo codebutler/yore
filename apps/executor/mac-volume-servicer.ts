@@ -33,7 +33,7 @@ import {
   TURN_WORKER,
 } from "../../sdk/system/kernel/futex.ts";
 import { VfsError } from "../../sdk/system/kernel/wasi.ts";
-import { macVolumeBacking, type MacVfsApi } from "./mac-volume-backing.ts";
+import { macVolumeBacking, type MacStorage, type MacVfsApi } from "./mac-volume-backing.ts";
 
 /** Minimal Atomics.waitAsync typing (lib.dom doesn't yet declare it everywhere).
  * Returns a synchronous "not-equal" or an async Promise resolving on notify. */
@@ -102,6 +102,8 @@ export interface MacVolumeServicerOptions {
   /** Start the internal waitAsync drain loop (default true). Pass false to drive
    * `serviceOnce()` yourself — tests do this to run without waitAsync. */
   autoDrain?: boolean;
+  /** Told when the storage is full, and asked before anything is given up. */
+  storage?: Pick<MacStorage, "onFull" | "onUnsaved">;
 }
 
 export function createMacVolumeServicer(
@@ -124,6 +126,8 @@ export function createMacVolumeServicer(
     unsub: () => void;
   }
   const mounts: Live[] = [];
+  // One for all: a file may be copied from one mount to another and then deleted.
+  const storage: MacStorage = { ...opts.storage };
   const findMount = (p: string): Live | undefined => {
     let best: Live | undefined;
     for (const m of mounts)
@@ -138,7 +142,7 @@ export function createMacVolumeServicer(
 
   function addMount(spec: MacMount): void {
     if (mounts.some((m) => m.prefix === spec.prefix)) return;
-    const backing = macVolumeBacking(spec.files, spec.rootDir);
+    const backing = macVolumeBacking(spec.files, spec.rootDir, storage);
     const unsub =
       vfs.subscribe?.(spec.rootDir === "/" ? "/" : spec.rootDir + "/", (e) => {
         if (e.path) backing.invalidatePath(e.path);
@@ -246,7 +250,7 @@ export function createMacVolumeServicer(
       } catch {
         /* a non-shared buffer (some test paths) can't be notified — fine */
       }
-      await Promise.all(all.map((m) => m.backing.settle()));
+      for (const m of all) await m.backing.settle(); // each may ask something
     },
   };
 }

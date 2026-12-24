@@ -307,6 +307,37 @@ export async function runYoreNetDaemon(options: {
     push(bindSeam("bindNetworkHost", () => bindNetworkHost(linuxNetwork(peerConnection))));
     push(bindSeam("bindPeerConnectionProvider", () => bindPeerConnectionProvider(peerConnection)));
 
+    // Before anything of an earlier run is cleared away: one that is started by
+    // hand beside the session's ends here.
+    const connecting = Promise.withResolvers<ReturnType<typeof stayConnected>>();
+    const served = await serveYoreNet(bus, {
+      read: () => {
+        const { peerCount, roomCount, txBytes, rxBytes } = peerStats.get();
+        return {
+          state: networkState.get(),
+          error: getLastError()?.message ?? "",
+          relays: getRelayCount(),
+          peerCount,
+          roomCount,
+          txBytes,
+          rxBytes,
+        };
+      },
+      connect: async () => (await connecting.promise).connect(),
+      disconnect: async () => (await connecting.promise).disconnect(),
+    });
+    if (!served) throw new Error("Another yore-netd runs in this session");
+    push(() => {
+      served.stop();
+    });
+    const changed = () => {
+      served.changed();
+    };
+    const quiet = [networkState.on(changed), peerStats.on(changed)];
+    push(() => {
+      for (const stop of quiet) stop();
+    });
+
     // Nothing here draws: neighbors keep their glyphs for this computer's files.
     push(useThumbnailMaker(() => "none"));
     // The site has its name from here, so also when no file is shared.
@@ -323,36 +354,9 @@ export async function runYoreNetDaemon(options: {
         : () => {};
     push(unpublish);
     const connection = stayConnected(away);
+    connecting.resolve(connection);
     push(() => {
       connection.stop();
-    });
-
-    const served = await serveYoreNet(bus, {
-      read: () => {
-        const { peerCount, roomCount, txBytes, rxBytes } = peerStats.get();
-        return {
-          state: networkState.get(),
-          error: getLastError()?.message ?? "",
-          relays: getRelayCount(),
-          peerCount,
-          roomCount,
-          txBytes,
-          rxBytes,
-        };
-      },
-      connect: () => connection.connect(),
-      disconnect: () => connection.disconnect(),
-    });
-    if (!served) throw new Error("Another yore-netd runs in this session");
-    push(() => {
-      served.stop();
-    });
-    const changed = () => {
-      served.changed();
-    };
-    const quiet = [networkState.on(changed), peerStats.on(changed)];
-    push(() => {
-      for (const stop of quiet) stop();
     });
     const runtime = process.env["XDG_RUNTIME_DIR"];
     const desktop = runtime && whole ? await startRemoteDesktop({ runtime, bus }) : null;

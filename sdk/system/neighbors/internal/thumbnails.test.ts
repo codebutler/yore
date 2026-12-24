@@ -151,6 +151,7 @@ beforeAll(async () => {
     if (!(await stat(home + name))) await mkdir(home + name);
   undo.push(
     bindThumbnailEngine({
+      movies: true,
       async render(source, px, options) {
         drawn.push(source);
         trusted.push(!options?.untrusted);

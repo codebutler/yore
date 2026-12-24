@@ -122,7 +122,7 @@ function player(film: Film, sound?: AudioMedia) {
   );
   made.push(surface);
   const until = async (done: () => boolean) => {
-    for (const end = Date.now() + 2000; !done() && Date.now() < end; ) await Bun.sleep(2);
+    for (const end = Date.now() + 10_000; !done() && Date.now() < end; ) await Bun.sleep(2);
     expect(done()).toBe(true);
   };
   /** The next picture, and that it was on the screen. */

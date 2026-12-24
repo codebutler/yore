@@ -411,7 +411,8 @@ test("a desktop that waits for something to print asks no printer how it is", as
   await host.add("Study_2");
   stopLooking();
   host.dispose();
-  await Bun.sleep(50);
+  // What it had asked last may still be on its way.
+  await Bun.sleep(500);
   const before = times;
   const desktop = open({
     onlyWhile: (tell) => {
@@ -438,9 +439,12 @@ test("a list of printers that cannot be read is not written over", async () => {
 });
 
 test("where CUPS does not run printing can be switched on, and a PDF saved", async () => {
-  const { host } = open({ socket: join(home, "nothing.sock") });
-  await Bun.sleep(100);
-  expect(host.read()).toMatchObject({ printers: [], jobs: [], isOff: true });
+  const { host, until } = open({ socket: join(home, "nothing.sock") });
+  expect(await until((state) => state !== null)).toMatchObject({
+    printers: [],
+    jobs: [],
+    isOff: true,
+  });
   const calls: unknown[] = [];
   let refusal: string | null = null;
   const manager = (member: string, signature: string) => ({

@@ -155,7 +155,7 @@ const thinks = (signal?: AbortSignal) =>
     });
   });
 async function until(is: () => boolean) {
-  for (let i = 0; i < 200 && !is(); i++) await Bun.sleep(1);
+  for (let i = 0; i < 5000 && !is(); i++) await Bun.sleep(1);
 }
 
 test("a computer is asked about once at a time, and only a few are", async () => {

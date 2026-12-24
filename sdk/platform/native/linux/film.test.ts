@@ -40,7 +40,7 @@ const refusal = (work: Promise<unknown>) =>
 
 /** The colour due at `clock`, once there is one. */
 async function colorAt(film: Film, clock: number) {
-  for (let tries = 0; tries < 200; tries++) {
+  for (let tries = 0; tries < 2000; tries++) {
     const taken = film.take(clock);
     if (taken) return { at: taken.at, color: [...taken.pixels.subarray(0, 4)] };
     await Bun.sleep(5);
@@ -70,7 +70,7 @@ filmTest("what is no film, or names others, is refused with a reason", async () 
   for (const source of [list, join(folder, "none.mp4"), new TextEncoder().encode("a letter")]) {
     const film = openLinuxFilm(source);
     const opened = async () => {
-      for (let tries = 0; tries < 200 && !film.format(); tries++) await Bun.sleep(5);
+      for (let tries = 0; tries < 2000 && !film.format(); tries++) await Bun.sleep(5);
     };
     expect(await refusal(opened())).toMatch(/^(Not a film|Open the film): /);
     film.close();

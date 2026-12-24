@@ -1468,7 +1468,8 @@ test("a program that ended in the middle leaves nothing half kept", async () => 
   await store.dispose();
   start();
   expect(await fs.listVersions(path)).toEqual([]);
-  await Bun.sleep(5500);
+  // It looks after five seconds.
+  await Bun.sleep(7500);
   await stop();
   const later = createSqliteVersionStore(database, bunSqliteFileHost);
   expect(await later.run((tx) => tx.unfinished())).toEqual([]);

@@ -475,6 +475,14 @@ test("openWrite appends to the file", async () => {
   expect([...(await readFile(path))]).toEqual([1, 2, 3, 4]);
 });
 
+test("openWrite says when a folder did not take what was written", async () => {
+  // A server that is full: closing the file fails, and nobody is told.
+  const ops = { ...testOps(root, home), append: () => Promise.resolve() };
+  const files = createRealFileSystem({ ops, appDataRoot: appData, closed: { yore: [] } });
+  const writer = await files.openWrite(`${home}/Documents/log.bin`);
+  expect((await failure(() => writer.write(new Uint8Array([1, 2]))))?.code).toBe("EIO");
+});
+
 test("mutations made through the backend notify its watchers", async () => {
   const docs = `${home}/Documents`;
   const events: { path: string; kind?: string; id?: string; to?: string }[] = [];

@@ -1182,7 +1182,8 @@ export function createRealFileVersions(options: RealFileHistoryOptions): RealFil
     const clone = before?.content?.clone;
     if (clone === undefined && !before?.unkept) return;
     // The clones there were are of a file that is another now, and hold more.
-    let isLost = !kept;
+    // (Of one that could not be cloned the ledger made no version to lose.)
+    let isLost = !kept || before?.unkept === true;
     if (clone === undefined || !taken.has(clone)) {
       const count = async () => (await store.run((tx) => tx.versionMeta(id))).length;
       const had = await count();

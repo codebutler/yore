@@ -34,32 +34,42 @@ greetd_without_yore() {
   rest="$blank(#.*)?"
   word=$(another_session '')
   session=$(another_session ' ')
+  # A login without a password, which nothing would follow.
+  asks=
+  if command -v agreety >/dev/null; then
+    asks="/^$blank\\[default_session\\]/,/^$blank\\[/s,^($command)[\"']$gone[\"']($rest)\$,\\1\"agreety --cmd $word\"\\3,"
+  fi
   # greetd reads the first of the two that is there.
   for conf in greetd.conf config.toml; do
     conf=${YORE_GREETD_CONFIG:-/etc/greetd}/$conf
     [ -f "$conf" ] || continue
     # In turn: the service; a command without quotes of its own, which may get
-    # some; the word alone, in whatever quotes; and a login without a password,
-    # which nothing would follow.
-    if sed -E \
+    # some; and the word alone, in whatever quotes. The new file has the old one's
+    # rights, and takes its place once it is whole; where a link leads elsewhere,
+    # there.
+    file=$(readlink -f "$conf") && new=$file.yore-goes || continue
+    if cp -p "$file" "$new" && sed -E \
       -e "s,^(${blank}service$blank=$blank)[\"']yore-login[\"']($rest)\$,\\1\"greetd\"\\2," \
       -e "s,^($command\"$plain$told)$gone(( $plain)?\"$rest)\$,\\1'$session'\\5," \
       -e "s,^($command'$plain$told)$gone(( $plain)?'$rest)\$,\\1\"$session\"\\5," \
       -e "s,^($command[\"'][^#]*$told)$gone([\"' ]|\\\\\"),\\1$word\\5," \
       -e "s,^($command[\"'][^#]*$told\\\\?[\"'])$gone(\\\\?[\"']),\\1$word\\5," \
-      -e "/^$blank\\[default_session\\]/,/^$blank\\[/s,^($command)[\"']$gone[\"']($rest)\$,\\1\"agreety --cmd $word\"\\3," \
-      "$conf" >"$conf.yore-goes" && ! cmp -s "$conf" "$conf.yore-goes"; then
+      -e "$asks" \
+      "$file" >"$new" && ! cmp -s "$file" "$new"; then
       kept=$conf.before-yore-went
       n=2
       while [ -e "$kept" ]; do kept=$conf.before-yore-went.$n n=$((n + 1)); done
-      if cp -p "$conf" "$kept"; then
-        cat "$conf.yore-goes" >"$conf"
+      if ! cp -p "$file" "$kept"; then
+        rm -f "$kept"
+      elif mv -f "$new" "$file"; then
         echo "$conf named what goes with Yore. These lines are new, and the file before is $kept:"
         diff "$kept" "$conf" | grep '^>'
       fi
     fi
-    rm -f "$conf.yore-goes"
-    if left=$(grep -nE "^[^#]*yore-(session|login)([^A-Za-z0-9_-]|\$)" "$conf"); then
+    rm -f "$new"
+    # (One in the comment at the end of a line is named too: a # may as well be in
+    # the command.)
+    if left=$(grep -nE "^$blank[^#[:space:]].*yore-(session|login)([^A-Za-z0-9_-]|\$)" "$conf"); then
       echo "$conf still names what goes with Yore. Put \"greetd\" there for yore-login, and another command for yore-session, or a login may start nothing:"
       echo "$left"
     fi

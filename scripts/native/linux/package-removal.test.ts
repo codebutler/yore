@@ -4,7 +4,18 @@
 // prompt without a word.
 import { expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -16,12 +27,22 @@ const KEPT = ".before-yore-went";
  *  start: greetd's configuration, what pacman says, and the files that it kept. */
 function removed(
   config: string,
-  { name = "config.toml", sessions = [] as string[], kept = [] as string[] } = {},
+  {
+    name = "config.toml",
+    sessions = [] as string[],
+    kept = [] as string[],
+    agreety = true,
+    link = false,
+  } = {},
 ) {
   const folder = mkdtempSync(join(tmpdir(), "yore-removal-"));
   try {
     const path = join(folder, name);
-    writeFileSync(path, config);
+    const own = join(folder, "own.toml");
+    writeFileSync(link ? own : path, config, { mode: 0o640 });
+    if (link) symlinkSync(own, path);
+    mkdirSync(join(folder, "bin"));
+    if (agreety) writeFileSync(join(folder, "bin/agreety"), "", { mode: 0o755 });
     for (const end of kept) writeFileSync(path + end, "from before");
     mkdirSync(join(folder, "sessions"));
     for (const [i, exec] of ["yore-session", ...sessions].entries())
@@ -31,12 +52,15 @@ function removed(
       );
     const { status, stdout } = spawnSync("sh", ["-c", '. "$1"; pre_remove', "sh", SCRIPT], {
       env: {
-        PATH: "/usr/bin:/bin",
+        PATH: `${join(folder, "bin")}:/usr/bin:/bin`,
         YORE_GREETD_CONFIG: folder,
         YORE_SESSIONS: join(folder, "sessions"),
       },
     });
     expect(status).toBe(0);
+    expect(lstatSync(path).isSymbolicLink()).toBe(link);
+    expect(statSync(path).mode & 0o777).toBe(0o640);
+    expect(readdirSync(folder).filter((file) => file.endsWith(".yore-goes"))).toEqual([]);
     const read = (file: string) => (existsSync(file) ? readFileSync(file, "utf8") : null);
     return {
       config: readFileSync(path, "utf8"),
@@ -102,12 +126,18 @@ test("a login without a password becomes one with it", () => {
     expect(after(`[default_session]\ncommand = ${line} # me\nuser = "me"\n`)).toBe(
       '[default_session]\ncommand = "agreety --cmd bash" # me\nuser = "me"\n',
     );
+  // Without agreety there is nothing to name, and the user hears of the line.
+  const config = '[default_session]\ncommand = "yore-session"\n';
+  const { config: left, said } = removed(config, { agreety: false });
+  expect(left).toBe(config);
+  expect(said).toContain('2:command = "yore-session"');
 });
 
 test("a line of another form stays, and pacman says which", () => {
   for (const line of [
     `command = "tuigreet --cmd 'yore-session --debug'"`,
     'command = "sh -c yore-session"',
+    `command = "tuigreet --greeting 'No. #1' --cmd yore-session"`,
     'environments = ["yore-session"]',
   ]) {
     const { config, said, kept } = removed(`[default_session]\n${line}\n`);
@@ -121,6 +151,12 @@ test("a line of another form stays, and pacman says which", () => {
   expect(after(`${once}[default_session]\ncommand = "yore-session"\n`)).toBe(
     `${once}[default_session]\ncommand = "agreety --cmd bash"\n`,
   );
+});
+
+test("a configuration that is a link stays one, and what it leads to is changed", () => {
+  const { config, kept } = removed('service = "yore-login"\n', { link: true });
+  expect(config).toBe('service = "greetd"\n');
+  expect(kept[0]).toBe('service = "yore-login"\n');
 });
 
 test("the file from before is kept, and those of earlier times too", () => {

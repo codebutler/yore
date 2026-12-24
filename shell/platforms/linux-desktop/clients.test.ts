@@ -467,10 +467,57 @@ test("a window that asked for the front before it was made comes forward once it
   const { calls, say, appear, make } = rig();
   appear(1);
   // A program asks right after its first picture; its window is still made.
-  say({ type: "focus-requested", id: 1 });
+  say({ type: "focus-requested", id: 1, earned: true });
   expect(calls).toEqual([]);
   await make();
   expect(calls).toEqual(["active wayland-1", "keyboard 1"]);
+});
+
+/** Three windows of program 7, used in the order 2, 3, 1; the user is in 4. */
+async function severalWindows() {
+  const d = rig();
+  for (const id of [1, 2, 3]) {
+    d.appear(id, 7);
+    await d.make();
+  }
+  d.appear(4, 8);
+  await d.make();
+  for (const id of [2, 3, 1, 4]) {
+    d.windowOf(id).activate();
+    await Bun.sleep(2);
+  }
+  d.calls.length = 0;
+  const asks = (id: number) => {
+    d.say({ type: "focus-requested", id, earned: false });
+  };
+  const forward = () => d.calls.filter((call) => call.startsWith("active "));
+  return { ...d, asks, forward };
+}
+
+test("a program that is let forward comes with the window it asks for", async () => {
+  const { clients, asks, forward } = await severalWindows();
+  // It has no right to it by itself.
+  asks(2);
+  expect(forward()).toEqual([]);
+  clients.raise(7);
+  expect(forward()).toEqual(["active wayland-2"]);
+  // It may ask after the word, too, and no other window comes before.
+  clients.raise(7);
+  asks(3);
+  expect(forward()).toEqual(["active wayland-2", "active wayland-3"]);
+  await Bun.sleep(700);
+  expect(forward()).toHaveLength(2);
+  // Another program has nothing of it.
+  asks(4);
+  expect(forward()).toHaveLength(2);
+});
+
+test("a program that is let forward and asks for no window comes with its last used one", async () => {
+  const { clients, forward } = await severalWindows();
+  clients.raise(7);
+  expect(forward()).toEqual([]);
+  await Bun.sleep(700);
+  expect(forward()).toEqual(["active wayland-1"]);
 });
 
 test("what a program asked of its window meanwhile is done in the order it asked", async () => {
@@ -506,7 +553,7 @@ test("a program's next window has the keyboard when its last one had it", async 
   await make();
   // The user is in another program.
   expect(calls.filter((call) => call.startsWith("keyboard"))).toEqual([]);
-  say({ type: "focus-requested", id: 1 });
+  say({ type: "focus-requested", id: 1, earned: true });
   calls.length = 0;
   appear(3);
   await make();
@@ -517,7 +564,7 @@ test("behind the lock no program has the keyboard, and then the right one", asyn
   const { calls, clients, say, appear, make } = rig();
   appear(1);
   await make();
-  say({ type: "focus-requested", id: 1 });
+  say({ type: "focus-requested", id: 1, earned: true });
   calls.length = 0;
   clients.lockChanged(true);
   expect(calls).toEqual(["keyboard nobody's"]);
@@ -618,7 +665,7 @@ test("the main window comes to the front after the picture shown while a program
     d.pressOn(1);
     await Bun.sleep(2);
     d.appear(2, 2);
-    d.say({ type: "focus-requested", id: 2 });
+    d.say({ type: "focus-requested", id: 2, earned: true });
     await d.make();
     await Bun.sleep(2);
     // It goes by itself.
@@ -688,7 +735,7 @@ test("an X11 window is of the program the user started, and has the keyboard if 
     const { calls, say, appear, draw, make, clients, apps, starts } = rig();
     appear(1);
     await make();
-    say({ type: "focus-requested", id: 1 });
+    say({ type: "focus-requested", id: 1, earned: true });
     clients.press(() => {});
     await Bun.sleep(2);
     if (starting) starts.push({ id: "tux", label: "Tux", at: performance.now() });
@@ -773,7 +820,7 @@ test("a dialog has the keyboard when its window had it, and only then", async ()
   // The user is in another program: its dialog takes nothing from them.
   await dialog(2);
   expect(calls).toEqual(["wayland-2 belongs to wayland-1"]);
-  say({ type: "focus-requested", id: 1 });
+  say({ type: "focus-requested", id: 1, earned: true });
   calls.length = 0;
   await dialog(3);
   expect(calls).toEqual(["wayland-3 belongs to wayland-1", "active wayland-3", "keyboard 3"]);
@@ -932,7 +979,7 @@ test("a dialog of a window out of sight leaves the keyboard where the user types
   const { calls, say, appear, draw, make, away } = rig();
   for (const id of [1, 2]) appear(id);
   await make();
-  say({ type: "focus-requested", id: 2 });
+  say({ type: "focus-requested", id: 2, earned: true });
   const come = async (id: number) => {
     calls.length = 0;
     say({ type: "created", id, client: 1, pid: 1 }, child(id, 1));
@@ -965,7 +1012,7 @@ test("a Yore app's sheet hangs from its window, which has the keyboard back when
   const { calls, say, appear, dialog, make } = rig();
   appear(1);
   await make();
-  say({ type: "focus-requested", id: 1 });
+  say({ type: "focus-requested", id: 1, earned: true });
   calls.length = 0;
   dialog(2, 1);
   expect(calls).toEqual(["wayland-2 is a sheet on wayland-1 under 20"]);
@@ -984,7 +1031,7 @@ test("a sheet that goes behind another program's window takes no keyboard", asyn
   await make();
   appear(3);
   await make();
-  say({ type: "focus-requested", id: 3 });
+  say({ type: "focus-requested", id: 3, earned: true });
   await make();
   calls.length = 0;
   say({ type: "destroyed", id: 2 });
@@ -1008,12 +1055,12 @@ test("a window that waits for its modal dialog hands it the keyboard", async () 
   dialog(2, 1, true, "org.gimp.GIMP");
   await make();
   calls.length = 0;
-  say({ type: "focus-requested", id: 1 });
+  say({ type: "focus-requested", id: 1, earned: true });
   await make();
   expect(calls.slice(-2)).toEqual(["active wayland-2", "keyboard 2"]);
   // Gone, or no longer modal: the window has it.
   say({ type: "modal", id: 2, on: false });
-  say({ type: "focus-requested", id: 1 });
+  say({ type: "focus-requested", id: 1, earned: true });
   await make();
   expect(calls.at(-1)).toBe("keyboard 1");
 });
@@ -1040,7 +1087,7 @@ test("a sheet its program keeps when the window goes is a window of its own", as
   expect(calls).toEqual(["close wayland-2", "close wayland-1"]);
   await make();
   expect(calls.filter((call) => call.includes("sheet"))).toEqual([]);
-  say({ type: "focus-requested", id: 2 });
+  say({ type: "focus-requested", id: 2, earned: true });
   expect(calls.at(-1)).toBe("keyboard 2");
 });
 
@@ -1245,7 +1292,7 @@ test("a window that comes forward on its own may not hold the pointer, one the u
   d.said();
   // A program, or its other window, puts itself in front again.
   d.windowOf(1).activate();
-  d.say({ type: "focus-requested", id: 2 });
+  d.say({ type: "focus-requested", id: 2, earned: true });
   d.asks(2);
   expect(d.said()).toEqual(["0 may hold"]);
   // The taskbar, and a chord that switches windows.
@@ -1346,7 +1393,7 @@ test("a program asked for on a window's behalf opens over it, while it is asked"
   await make();
   // There is no such window to open over.
   clients.openOver(7, "program")();
-  say({ type: "focus-requested", id: 1 });
+  say({ type: "focus-requested", id: 1, earned: true });
   calls.length = 0;
   const release = clients.openOver(1, "program");
   appear(2, 2);
@@ -1413,7 +1460,7 @@ test("a launcher has the keyboard while it is up, and gives it back to the windo
   const { calls, say, appear, draw, make } = rig();
   appear(1);
   await make();
-  say({ type: "focus-requested", id: 1 });
+  say({ type: "focus-requested", id: 1, earned: true });
   calls.length = 0;
   say({
     type: "layer",
@@ -1556,17 +1603,17 @@ test("a full-screen window covers the taskbar while it is the active one", async
   const { calls, say, appear, make } = rig();
   appear(1);
   await make();
-  say({ type: "focus-requested", id: 1 });
+  say({ type: "focus-requested", id: 1, earned: true });
   calls.length = 0;
   say({ type: "fullscreen", id: 1, on: true });
   const told = () => calls.splice(0).filter((call) => call.endsWith("the taskbar"));
   expect(told()).toEqual(["covers the taskbar"]);
   appear(2, 2);
   await make();
-  say({ type: "focus-requested", id: 2 });
+  say({ type: "focus-requested", id: 2, earned: true });
   await make();
   expect(told()).toEqual(["shows the taskbar"]);
-  say({ type: "focus-requested", id: 1 });
+  say({ type: "focus-requested", id: 1, earned: true });
   expect(told()).toEqual(["covers the taskbar"]);
   say({ type: "destroyed", id: 1 });
   await make();

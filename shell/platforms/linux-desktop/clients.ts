@@ -196,6 +196,9 @@ interface Toplevel extends WaylandReframeRecord<WaylandWindow> {
   closing?: number;
   /** When it last came to the front (`performance.now()`). */
   fronted?: number;
+  /** When its program last asked for it to come forward and might not have it
+   *  (`performance.now()`). */
+  wished?: number;
   /** Its parent waits for it. */
   modal: boolean;
   /** The window it is a sheet on; 0: it is a window of its own. */
@@ -319,6 +322,12 @@ export function pathsOf(list: string): string[] {
 
 /** How long a program brought forward may take to open its window. */
 const RAISE_MS = 10_000;
+/** How long before the word that it may come forward a program may have said
+ *  which window it would have there. */
+const WISH_MS = 2000;
+/** How long a program brought forward may take to say which window that is, or
+ *  to open one, before its last used one comes. */
+const CHOICE_MS = 500;
 
 /** A window its program named one of a group. */
 interface Grouped {
@@ -401,7 +410,8 @@ export interface LinuxClients {
   askingPermission(pid: number): () => void;
   /** Whether `root` is a window of such a program. */
   asksPermission(root: WidgetId): boolean;
-  /** Brings process `pid`'s last window forward, and one it opens soon. */
+  /** Lets process `pid` bring a window of its own forward: the one it asks
+   *  for, or one it opens soon. Its last used one comes when it does neither. */
   raise(pid: number): void;
   dispose(): void;
 }
@@ -441,6 +451,9 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
   } | null = null;
   /** The program that may bring its next window forward. */
   let granted: { readonly pid: number; readonly until: number } | null = null;
+  const isGranted = (pid: number) => granted?.pid === pid && performance.now() < granted.until;
+  /** Until the program brought forward last has chosen its window. */
+  let choosing: ReturnType<typeof setTimeout> | undefined;
   let pressed = 0;
   /** Something is dragged between programs, wherever the pointer goes:
    *  `files` it may leave here, `own` those of the desktop. */
@@ -1101,6 +1114,7 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     const active = (on: boolean) => {
       if (on) {
         top.fronted = performance.now();
+        delete top.wished;
         if (byUser) turnedTo(top.id);
         // The keyboard is no use to it: the dialog has it.
         const dialog = waitsFor(top)?.win;
@@ -1186,7 +1200,7 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
           [...toplevels.values()].some(
             (each) => each.pid === top.pid && each.win && host.frameState(each.win).active,
           ))) ||
-      (granted?.pid === top.pid && performance.now() < granted.until) ||
+      isGranted(top.pid) ||
       (age !== null && age < performance.now() - lastInput) ||
       (start && !parent && start.at > lastInput)
     )
@@ -1730,7 +1744,8 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
         zone(top, event);
         return;
       case "focus-requested":
-        top.win?.activate();
+        if (event.earned || isGranted(top.pid)) top.win?.activate();
+        else top.wished = performance.now();
         return;
       case "move":
       case "resize": {
@@ -2043,12 +2058,26 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
       ),
     raise(pid) {
       if (pid <= 0) return;
-      granted = { pid, until: performance.now() + RAISE_MS };
-      const own = [...toplevels.values()].filter((top) => top.pid === pid && top.win);
-      own.at(-1)?.win?.activate();
+      const now = performance.now();
+      granted = { pid, until: now + RAISE_MS };
+      clearTimeout(choosing);
+      const latest = (of: (top: Toplevel) => number) =>
+        [...toplevels.values()]
+          .filter((top) => top.pid === pid && top.win)
+          .reduce<Toplevel | null>((best, top) => (best && of(best) > of(top) ? best : top), null);
+      const wished = latest((top) => top.wished ?? 0);
+      if (wished?.wished !== undefined && now - wished.wished < WISH_MS) {
+        wished.win?.activate();
+        return;
+      }
+      choosing = setTimeout(() => {
+        const used = latest((top) => top.fronted ?? 0);
+        if ((used?.fronted ?? 0) < now) used?.win?.activate();
+      }, CHOICE_MS);
     },
     dispose() {
       disposed = true;
+      clearTimeout(choosing);
       if (holding) options.holdPointer(null);
       for (const id of [...popups.keys(), ...toplevels.keys(), ...layers.keys()]) destroy(id);
     },

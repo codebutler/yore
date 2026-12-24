@@ -87,7 +87,9 @@ export type WaylandServerEvent =
     } & WaylandSize)
   | { readonly type: "title"; readonly id: number; readonly title: string }
   | { readonly type: "app-id"; readonly id: number; readonly appId: string }
-  | { readonly type: "focus-requested"; readonly id: number }
+  /** `earned`: in answer to what the user did in the program, or with a token
+   *  of who started it. Otherwise it only says which window it would have there. */
+  | { readonly type: "focus-requested"; readonly id: number; readonly earned: boolean }
   | { readonly type: "decoration"; readonly id: number; readonly client: boolean }
   | { readonly type: "move"; readonly id: number }
   | { readonly type: "resize"; readonly id: number; readonly edges: number }
@@ -369,7 +371,7 @@ export function decodeWaylandEvent(
     case 4:
       return { type: "app-id", id, appId: string() };
     case 5:
-      return { type: "focus-requested", id };
+      return { type: "focus-requested", id, earned: v(4) !== 0 };
     case 6:
       return { type: "decoration", id, client: v(4) !== 0 };
     case 7:

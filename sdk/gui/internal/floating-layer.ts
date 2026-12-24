@@ -15,7 +15,11 @@
 // the next one.
 
 import { flagLog } from "../../platform/perf-debug.ts";
-import { desktopWorkArea, type DesktopRect } from "../../platform/desktop-area.ts";
+import {
+  desktopWorkArea,
+  taskbarIsCovered,
+  type DesktopRect,
+} from "../../platform/desktop-area.ts";
 import { primaryScreen, screenOf, screens } from "../../platform/screens.ts";
 import type { FloatingArea, UiEnvironment } from "../../platform/ui-environment.ts";
 import type { WidgetNode } from "../widget-kernel.ts";
@@ -347,6 +351,8 @@ export function taskbarEdgeAt(
 ): EdgeAnchor | null {
   const { geometry } = environment.services;
   if (geometry.floatingArea?.(root)) return null;
+  // What lies over the taskbar was pressed, not the taskbar.
+  if (taskbarIsCovered()) return null;
   const rect = boundsRect(at);
   return onTaskbarEdge(screenAt(rect, geometry.read()), desktopWorkArea(rect), at);
 }

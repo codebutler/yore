@@ -64,6 +64,7 @@ import { readBlob, write as vfsWrite } from "../../sdk/system/files.ts";
 import * as vfs from "../../sdk/system/files.ts";
 import { createSab, createServicer } from "../../sdk/system/kernel/futex.ts";
 import { vfsSyncBacking } from "../../sdk/lib/wasm-fs.ts";
+import { lastSaves } from "./last-saves.ts";
 import type { UplinkRequest } from "./worker/uplink.ts";
 import { copyText, getClipboardText } from "../../sdk/system/clipboard.ts";
 import {
@@ -262,6 +263,7 @@ export function createWineWorkerDriver(
   // always present. A `go` message names which drive's SAB has the pending op.
   let servicer: { service: () => Promise<void> } | null = null;
   let hostServicer: { service: () => Promise<void> } | null = null;
+  let serving = 0; // requests of its drives that are being answered
   // Unsubscribe the servicers' read-caches from external VFS changes (a file
   // edited in another app) — called at teardown so the closures don't leak.
   let unsubExeCache: vfs.FileWatch | null = null;
@@ -1300,7 +1302,11 @@ export function createWineWorkerDriver(
         // progress, so reset the watchdog beat so a slow op never looks like a
         // hang. Stays wired after teardown so the shutdown flush drains.
         lastBeat = performance.now();
-        void (m.drive === "z" ? hostServicer : servicer)?.service();
+        serving++;
+        void Promise.resolve((m.drive === "z" ? hostServicer : servicer)?.service()).finally(() => {
+          serving--;
+          lastBeat = performance.now();
+        });
         break;
       case "uplink-open":
       case "uplink-data":
@@ -1626,12 +1632,23 @@ export function createWineWorkerDriver(
     if (worker && !exited) {
       // Graceful: let the worker flush any still-open files through the
       // write-through servicer (its "go" wakes keep dispatching — onmessage
-      // stays wired) and reply shutdown-done; terminate after
-      // SHUTDOWN_GRACE_MS either way.
+      // stays wired) and reply shutdown-done. One that says nothing for
+      // SHUTDOWN_GRACE_MS hangs; one that is still saving gets longer.
       post({ type: "shutdown" });
-      shutdownTimer = setTimeout(() => {
+      const askedAt = performance.now();
+      const check = (): void => {
+        const next = lastSaves(performance.now(), askedAt, lastBeat, serving);
+        if (next === "wait") {
+          shutdownTimer = setTimeout(check, SHUTDOWN_GRACE_MS / 3);
+          return;
+        }
         finishShutdown();
-      }, SHUTDOWN_GRACE_MS);
+        if (next === "cut-off")
+          void alertDialog(`${exeName} did not finish saving.\n\nCheck the files it had open.`, {
+            title: "Changes Not Saved",
+          });
+      };
+      shutdownTimer = setTimeout(check, SHUTDOWN_GRACE_MS);
     } else {
       finishShutdown();
     }

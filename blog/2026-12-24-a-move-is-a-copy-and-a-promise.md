@@ -78,10 +78,17 @@ place, the move fails and the original stays. A folder is listed to its last
 corner before the shell may touch it. A file moved while it is open is saved
 under its new name.
 
-One case looks odd on purpose. C:\WINDOWS and C:\TEMP exist only while the
-program runs. A file moved there from Z: is moved as far as the program can
-tell, and still on the desktop afterwards. A leftover file is a nuisance; the
-other choice was a file that disappears with the window.
+C:\WINDOWS, C:\TEMP and C:\Program Files exist only while the program runs. The
+first version let a file move there and quietly left the original on the
+desktop. That held for one file and not for a folder, which went to
+C:\Program Files and was gone when the program ended. Now one rule covers every
+move: what the desktop has does not go to a place that ends with the program.
+The move is refused, which is the honest answer and also the shorter code.
+
+The last of it was about time. A program that has a file open works on its own
+copy, and a save writes all of it. If the file had been edited on the desktop in
+between, the older copy won. The first change to a file now begins by reading it
+again.
 
 Below the adapter was one more. A write into the middle of a file reads the
 file, changes a part and writes it back. If the read failed, for any reason,
@@ -99,8 +106,8 @@ cannot be saved is named in a message to the person at the desk.
 
 The engine's `MoveFile` replaces a file that has the new name, where Windows
 refuses. That belongs in the engine and comes separately. Moving a whole folder
-with `MoveFile` is still refused, a new file on Z: gets its name in lower case,
-and a file that a program read once is not read again if it changes later.
+with `MoveFile` is still refused, and a new file on Z: gets its name in lower
+case.
 
 The faults had one shape: an operation in two steps, where the second step
 destroys something and does not ask how the first one went. It is worth

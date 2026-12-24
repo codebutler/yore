@@ -536,10 +536,14 @@ test("a file that cannot be written at its new place stays where it is", () => {
   expect(host.store.get("Home/Pictures/Photo.bmp")).toEqual(PHOTO);
 });
 
-test("a file moved to a folder that is not kept stays on the desktop", () => {
+test("a file is not moved to a folder that is not kept", () => {
   const { vfs, host } = liveDrives();
   const photo = "Z:\\Home\\Pictures\\Photo.bmp";
-  expect(vfs.moveFile(photo, "C:\\WINDOWS\\TEMP\\p.bmp")).toBe(true);
+  expect(vfs.moveFile(photo, "C:\\WINDOWS\\TEMP\\p.bmp")).toBe(false);
+  expect(vfs.copyFile(photo, "C:\\WINDOWS\\TEMP\\p.bmp")).toBe(true);
+  expect(vfs.files.has("c:\\windows\\temp\\p.bmp")).toBe(true);
+  // What is not on the desktop anyway moves as it likes.
+  expect(vfs.moveFile("C:\\WINDOWS\\TEMP\\p.bmp", "C:\\WINDOWS\\p.bmp")).toBe(true);
   expect(host.store.get("Home/Pictures/Photo.bmp")).toEqual(PHOTO);
 });
 
@@ -622,6 +626,28 @@ test("a folder the shell moves to the other drive arrives there whole", () => {
   expect(filesOf(host)).toEqual(["home/pictures/photo.bmp"]);
 });
 
+test("the shell moves no folder to where nothing is kept", () => {
+  const { vfs, exe, host } = liveDrives((desktop) => {
+    desktop.host.seedFile("Home/Pictures/2024/Lake.bmp", PHOTO);
+  });
+  const files = filesOf(host);
+  for (const to of ["C:\\Program Files\\Pics", "C:\\WINDOWS\\TEMP\\Pics"]) {
+    expect(vfs.shellFileOperation(MOVE, ["Z:\\Home\\Pictures"], [to], 0)).not.toBe(0);
+    expect(filesOf(host)).toEqual(files);
+  }
+  expect(exe.store.size).toBe(0);
+});
+
+test("without a folder for C: nothing moves there", () => {
+  const vfs = loadVirtualFs();
+  const host = makeClient();
+  host.seedFile("Home/Pictures/Photo.bmp", PHOTO);
+  wrapLiveFs(vfs, { host });
+  expect(vfs.shellFileOperation(MOVE, ["Z:\\Home\\Pictures"], ["C:\\Pics"], 0)).not.toBe(0);
+  expect(vfs.moveFile("Z:\\Home\\Pictures\\Photo.bmp", "C:\\photo.bmp")).toBe(false);
+  expect(host.store.get("Home/Pictures/Photo.bmp")).toEqual(PHOTO);
+});
+
 test("a folder the shell renames keeps what is in it", () => {
   const { vfs, host } = liveDrives();
   host.seedFile("Home/Pictures/2024/Lake.bmp", PHOTO); // in a folder never listed
@@ -700,6 +726,57 @@ test("C: a file moves as the desktop has it now", () => {
   expect(vfs.moveFile("C:\\notes.txt", "Z:\\Home\\notes.txt")).toBe(true);
   expect(host.store.get("Home/notes.txt")).toEqual(PHOTO);
   expect(exe.store.has("notes.txt")).toBe(false);
+});
+
+test("a file that is open to read moves as the desktop has it now", () => {
+  const { vfs, exe, host } = liveDrives();
+  const photo = "Z:\\Home\\Pictures\\Photo.bmp";
+  expect(vfs.createFileResult(photo, 0x80000000, 3).handle).not.toBe(0);
+  const newer = new Uint8Array([9, 9, 9, 9]);
+  host.seedFile("Home/Pictures/Photo.bmp", newer);
+  expect(vfs.moveFile(photo, "C:\\photo.bmp")).toBe(true);
+  expect(exe.store.get("photo.bmp")).toEqual(newer);
+});
+
+test("a file changed on the desktop is read again when it is opened again", () => {
+  const { vfs, host } = liveDrives();
+  const photo = "Z:\\Home\\Pictures\\Photo.bmp";
+  vfs.closeHandle(vfs.createFileResult(photo, 0x80000000, 3).handle);
+  host.seedFile("Home/Pictures/Photo.bmp", new Uint8Array([9, 9, 9, 9]));
+  const { handle } = vfs.createFileResult(photo, READ_WRITE, 3);
+  vfs.writeFile(handle, new Uint8Array([8]), 1);
+  expect(vfs.closeHandle(handle)).toBe(true);
+  expect(host.store.get("Home/Pictures/Photo.bmp")).toEqual(new Uint8Array([8, 9, 9, 9]));
+});
+
+test("a write goes into the file as the desktop has it, not as it was opened", () => {
+  const { vfs, exe, host } = liveDrives((desktop) => {
+    desktop.exe.seedFile("notes.txt", PHOTO);
+  });
+  vfs.files.set("c:\\notes.txt", { data: PHOTO.slice(), attrs: 0x20 }); // given at the start
+  const newer = new Uint8Array([9, 9, 9, 9]);
+  const opened: Array<[string, typeof exe, string]> = [
+    ["Z:\\Home\\Pictures\\Photo.bmp", host, "Home/Pictures/Photo.bmp"],
+    ["C:\\notes.txt", exe, "notes.txt"],
+  ];
+  for (const [path, drive, rel] of opened) {
+    const { handle } = vfs.createFileResult(path, READ_WRITE, 3);
+    drive.seedFile(rel, newer);
+    vfs.writeFile(handle, new Uint8Array([8]), 1);
+    vfs.writeFile(handle, new Uint8Array([7]), 1);
+    expect(vfs.closeHandle(handle)).toBe(true);
+    expect(drive.store.get(rel)).toEqual(new Uint8Array([8, 7, 9, 9]));
+  }
+});
+
+test("a file that cannot be read again is not written over", () => {
+  const { vfs, host } = liveDrives();
+  const { handle } = vfs.createFileResult("Z:\\Home\\Pictures\\Photo.bmp", READ_WRITE, 3);
+  host.broken = "read";
+  expect(vfs.writeFile(handle, new Uint8Array([8]), 1).ok).toBe(false);
+  expect(vfs.setEndOfFileResult(handle)).not.toBe(0);
+  vfs.closeHandle(handle);
+  expect(host.store.get("Home/Pictures/Photo.bmp")).toEqual(PHOTO);
 });
 
 test("a file moved while it is open is written at its new place", () => {

@@ -67,6 +67,7 @@ export interface LiveGuestFs extends GuestFs {
   _shellExpandSource(p: string, filesOnly: boolean): string[] | null;
   _shellCopyPath(src: string, dst: string, recursive: boolean): number;
   _shellDeletePath(p: string, recursive: boolean): number;
+  _shellMovePath(src: string, dst: string, recursive: boolean): number;
   _resolvePath(p: string): string;
   _parentDir(p: string): string;
   _fileName(p: string): string;
@@ -85,6 +86,7 @@ export interface LiveFsHandle {
 const EMPTY = new Uint8Array(0);
 const FILE_ATTR = 0x20; // FILE_ATTRIBUTE_ARCHIVE (what VirtualFS uses for real files)
 const DRIVE_FIXED = 3; // GetDriveType
+const WRITES = 0x50000006; // GENERIC_ALL, GENERIC_WRITE, FILE_APPEND_DATA, FILE_WRITE_DATA
 // CreateFile's dispositions
 const CREATE_NEW = 1;
 const CREATE_ALWAYS = 2;
@@ -162,7 +164,6 @@ export function wrapLiveFs(
 
   const isHostPath = (norm: string): boolean => norm === "z:" || norm.startsWith("z:\\");
   const isKnown = (norm: string): boolean => vfs.files.has(norm) || vfs.dirs.has(norm);
-  const isUnread = (norm: string): boolean => stubs.has(norm) && vfs.files.has(norm);
   // The lowercase "/"-separated path within its drive; null for what the guest
   // alone has.
   const relOf = (norm: string): string | null =>
@@ -255,14 +256,10 @@ export function wrapLiveFs(
     if (there) vfs.dirs.add(norm);
   };
 
-  // Before a file is copied or moved off: the Map's bytes count only where the
-  // guest has it open, or has written to it.
+  // Before a file is opened, copied or moved off: the Map's bytes count only
+  // where the guest has written to them. (Open handles see the new ones.)
   const refresh = (norm: string): void => {
-    if (!isUnread(norm)) {
-      if (dirty.has(norm)) return;
-      for (const h of vfs.handles.values()) if (h.path === norm && !h.closed) return;
-    }
-    fetchFile(norm);
+    if (!dirty.has(norm)) fetchFile(norm);
   };
 
   // Make known to the guest what is at a path: a folder, a Z:\ file by its name,
@@ -344,16 +341,18 @@ export function wrapLiveFs(
   vfs.createFileResult = (path, access, creation) => {
     const norm = resolve(path);
     // An open of a file that is there needs its bytes in the Map, for the
-    // vendored read path (readFile / MapViewOfFile) to see them. On C:\ a file
-    // the guest was not given stays unknown to a plain open, as games probe for
-    // a great many; OPEN_ALWAYS would empty it.
-    const opens = isHostPath(norm)
-      ? creation === OPEN_EXISTING || creation === OPEN_ALWAYS || creation === TRUNCATE_EXISTING
-      : creation === OPEN_ALWAYS;
-    if (opens && (isUnread(norm) || !isKnown(norm))) {
+    // vendored read path (readFile / MapViewOfFile) to see them, and the bytes
+    // of now, as a program saves what it read. On C:\ games open and probe for a
+    // great many files, so there a plain open to read makes do with what the
+    // guest was given; OPEN_ALWAYS would empty one that it was not.
+    const opens =
+      creation === OPEN_EXISTING || creation === OPEN_ALWAYS || creation === TRUNCATE_EXISTING;
+    const reads =
+      isHostPath(norm) || (isKnown(norm) ? (access & WRITES) !== 0 : creation === OPEN_ALWAYS);
+    if (opens && reads) {
       // Opened all the same it would read as empty, and be saved as that.
       const read = safe("read", () => {
-        fetchFile(norm);
+        refresh(norm);
       });
       if (!read) return { handle: 0, error: ERROR_READ_FAULT };
     }
@@ -380,8 +379,19 @@ export function wrapLiveFs(
     return result;
   };
 
+  // A save writes the whole file, so the first change to an open one is made to
+  // the bytes the desktop has now, not to those of when it was opened.
+  const renewed = (h: number): boolean => {
+    const fh = vfs.handles.get(h >>> 0);
+    if (!fh || fh.closed || !vfs.files.has(fh.path)) return true; // (the engine answers)
+    return safe("read", () => {
+      refresh(fh.path);
+    });
+  };
+
   const oWrite = vfs.writeFile.bind(vfs);
   vfs.writeFile = (h, d, n) => {
+    if (!renewed(h)) return { ok: false, bytesWritten: 0, error: ERROR_READ_FAULT };
     const r = oWrite(h, d, n);
     if (r.ok) {
       const fh = vfs.handles.get(h >>> 0);
@@ -392,6 +402,7 @@ export function wrapLiveFs(
 
   const oSetEnd = vfs.setEndOfFileResult.bind(vfs);
   vfs.setEndOfFileResult = (h) => {
+    if (!renewed(h)) return ERROR_READ_FAULT;
     const error = oSetEnd(h);
     const fh = error ? null : vfs.handles.get(h >>> 0);
     if (fh) dirty.add(fh.path);
@@ -412,6 +423,12 @@ export function wrapLiveFs(
     const saved = flushed(h);
     return oClose(h) && saved;
   };
+
+  // One rule for every move: what the desktop has does not go to where nothing is
+  // kept (C:\WINDOWS, C:\TEMP, or C:\ as a whole when the program has no folder
+  // to write to). It would end with the program, so the move is refused.
+  const wouldEnd = (from: string, to: string): boolean =>
+    route(from) !== null && route(to) === null && look(from) !== null;
 
   // The desktop's file goes only where the guest's delete is one of a file:
   // `remove` takes a folder too, with all that is in it.
@@ -438,6 +455,7 @@ export function wrapLiveFs(
     if (from === to) return oMove(src, dst); // another case, which is not kept
     return attempt("move", () => {
       lookIn(from);
+      if (wouldEnd(from, to)) return false;
       const rFrom = route(from);
       const rTo = route(to);
       const there = rTo?.client.stat(rTo.rel);
@@ -466,9 +484,10 @@ export function wrapLiveFs(
         );
         if (!written) return false;
         dirty.delete(from);
-        // What moves to where nothing is kept (C:\WINDOWS, C:\TEMP) stays here too.
-        if (rFrom && rTo && rFrom.client.stat(rFrom.rel)?.type === "file")
-          safe("remove", () => rFrom.client.remove(rFrom.rel));
+        if (rFrom && rTo)
+          safe("remove", () => {
+            if (rFrom.client.stat(rFrom.rel)?.type === "file") rFrom.client.remove(rFrom.rel);
+          });
       }
       // What an open handle writes from now on belongs to the new name.
       for (const h of vfs.handles.values()) if (h.path === from && !h.closed) h.path = to;
@@ -606,6 +625,18 @@ export function wrapLiveFs(
       return all;
     });
     return removed ? 0 : DE_FAILED;
+  };
+  // A folder is moved by a copy and a delete, so all that is in it is asked for
+  // before the first of them.
+  const oShellMove = vfs._shellMovePath.bind(vfs);
+  vfs._shellMovePath = (src, dst, recursive) => {
+    const kept = attempt("move", () => {
+      const from = resolve(src).replace(/\\$/, "");
+      const to = resolve(dst).replace(/\\$/, "");
+      const { files, dirs } = vfs._shellPathChildren(from);
+      return ![from, ...dirs, ...files].some((p) => wouldEnd(p, to + p.slice(from.length)));
+    });
+    return kept ? oShellMove(src, dst, recursive) : DE_FAILED;
   };
 
   // Register the Z: drive: its root, so paths under it resolve, and its

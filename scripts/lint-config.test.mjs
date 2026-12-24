@@ -169,7 +169,8 @@ test("the lint parts hold every file that Oxlint takes from the whole tree, once
   const whole = files(["apps", "sdk", "shell", "scripts"]);
   expect(whole.length).toBeGreaterThan(5_000);
   expect(parts.flatMap(files).sort()).toEqual(whole.sort());
-});
+  // Oxlint starts eight times, and the runner is shared.
+}, 60_000);
 
 test("a new folder in sdk/ is linted without being named", () => {
   expect(lintParts(["gui", "platform", "new-folder", "wren"])).toEqual([

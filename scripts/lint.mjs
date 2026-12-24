@@ -7,8 +7,8 @@
 // 4500 MiB; GOMEMLIMIT is a target for Go's collector, not a cap.
 // Each part is a process of its own, so its memory goes back before the next
 // one starts: the largest peaks at 2.7 GB. A part says which files are
-// reported on, never which types they see: a file is still checked in the
-// program of its own tsconfig, with everything it imports.
+// reported on. apps, sdk, shell and scripts have a tsconfig each, and a file is
+// still checked in the program of its own one, with everything it imports.
 //
 // Every part runs, whatever the ones before it found, and the worst exit code
 // counts. Arguments go to each part as they are (`--fix`, `--config …`).

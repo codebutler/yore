@@ -2193,6 +2193,65 @@ test("what is typed while the key that closes a popup is handled goes to its win
   }
 });
 
+test("what is typed as a dialog closes goes to the window under it", async () => {
+  const escape = { 6: 27, 7: 41, 8: 0, 9: 0, 13: 0, 14: 0 };
+  const b = { 6: 98, 7: 5, 8: 0, 9: 0, 13: 0, 14: 0 };
+  type Sent = readonly (readonly [kind: number, fields: Record<number, number>, text?: string])[];
+  const typedB: Sent = [
+    [7, escape],
+    [6, b],
+    [8, {}, "b"],
+    [7, b],
+  ];
+  // While the dialog leaves; just before its window closes, after the app read
+  // what waited for it last; and text without a key, once Escape's release went
+  // with the window.
+  for (const [leaving, late, after, text] of [
+    [typedB, [], [], "b"],
+    [[], typedB, [], "b"],
+    [[], [], [[8, {}, "é"]], "é"],
+  ] as readonly (readonly [Sent, Sent, Sent, string])[]) {
+    let modal: FakeOsWindow | undefined;
+    const s = standalone({
+      wrapRender: (render) => ({
+        ...render,
+        release(win) {
+          if (modal && win.label() === "Modal")
+            for (const [kind, fields, typed] of late) s.native.push(modal, kind, fields, typed);
+          render.release(win);
+        },
+      }),
+    });
+    try {
+      const field = new Input();
+      const { os } = await placedAt(s, "Alpha", 600, 300, { body: field });
+      s.native.focus(os);
+      field.focus();
+      await s.settle();
+      const answered = alertDialog("Wait.", { title: "Modal" });
+      for (let i = 0; i < 6; i++) await s.settle(100);
+      modal = s.native.windows.find((each) => each.title === "Modal");
+      if (!modal) throw new Error("no modal window");
+      const win = s.host.windows().find((each) => each.label() === "Modal");
+      if (!win) throw new Error("no modal");
+      s.native.push(modal, 6, escape);
+      s.host.pump();
+      for (let i = 0; i < 200 && !s.system.isTransientLeaving(win); i++) await Promise.resolve();
+      expect(s.system.isTransientLeaving(win)).toBe(true);
+      for (const [kind, fields, typed] of leaving) s.native.push(modal, kind, fields, typed);
+      s.host.pump();
+      for (let i = 0; i < 8; i++) await s.settle(100);
+      await answered;
+      expect(modal.disposed).toBe(true);
+      for (const [kind, fields, typed] of after) s.native.push(os, kind, fields, typed);
+      await s.settle(100);
+      expect(field.getValue()).toBe(text);
+    } finally {
+      s.dispose();
+    }
+  }
+});
+
 test("suggestions for a field take the pointer and leave it the keyboard", async () => {
   const s = standalone();
   try {

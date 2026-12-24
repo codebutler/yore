@@ -67,7 +67,10 @@ export const MARKDOWN_CSS = `
   li { margin: 0 0 4px; }
   a { color: rgb(var(--c-accent)); }
   strong { color: rgb(var(--c-fg)); font-weight: 600; }
-  img { max-width: 100%; height: auto; margin: 0 2px; }
+  img { max-width: 100%; margin: 0 2px; }
+  /* One that names only its height keeps it. */
+  img[width], img:not([height]) { height: auto; }
+  img[height]:not([width]) { object-fit: contain; }
   img[src$=".png"], img[src$=".webp"] { border-radius: 2px; }
   code {
     font-family: var(--font-mono);
@@ -122,7 +125,6 @@ export const MARKDOWN_CSS = `
 // `.blog-tags`/`.blog-tag`); it must not inline its own look.
 export const ARTICLE_CSS = `
   .md-doc img {
-    height: auto;
     max-width: 100%;
     width: auto;
     display: block;

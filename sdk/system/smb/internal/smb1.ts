@@ -1053,10 +1053,14 @@ export class Smb1ServerConnection {
       }
 
       case SMB1_CMD.FLUSH: {
-        const fid =
-          words.length < 2 ? 0 : new DataView(words.buffer, words.byteOffset).getUint16(0, true);
-        const open = this.#opens.get(fid)?.hostHandleId ?? null;
-        if (open !== null) await this.#backend.flush?.(open);
+        if (words.length < 2) throw new SmbStatusError(NTSTATUS.INVALID_PARAMETER, "short flush");
+        const fid = new DataView(words.buffer, words.byteOffset).getUint16(0, true);
+        // [MS-CIFS] 2.2.4.6: FID 0xFFFF is every file the client has open.
+        const opens = fid === 0xffff ? [...this.#opens.values()] : [this.#opens.get(fid)];
+        for (const open of opens) {
+          if (!open) throw new SmbStatusError(NTSTATUS.INVALID_HANDLE, "bad fid");
+          if (open.hostHandleId !== null) await this.#backend.flush(open.hostHandleId);
+        }
         return { status: NTSTATUS.SUCCESS, words: new Uint8Array(0), data: new Uint8Array(0) };
       }
 

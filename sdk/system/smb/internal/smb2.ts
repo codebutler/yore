@@ -1403,8 +1403,8 @@ export interface SmbServerBackend {
   ): Promise<{ readonly totalBytes: number; readonly freeBytes: number }>;
   /** Locks parts of a file for one that has it open, and lets go of them. */
   lock?(handleId: number, parts: readonly SmbLock[]): Promise<void>;
-  /** Everything written is on the disk after this. */
-  flush?(handleId: number): Promise<void>;
+  /** Put what was written so far into the file; fails when that can't be done. */
+  flush(handleId: number): Promise<void>;
   closeHandle(handleId: number, abort?: boolean): Promise<SmbFileStat | null>;
   closeSession(ownerSession: string, abortWrites: boolean): Promise<void>;
 }
@@ -1954,14 +1954,16 @@ export class Smb2ServerConnection {
           return await this.#handleClose(body, ctx.compoundFileId, makeReply);
 
         case SMB2_CMD.FLUSH: {
-          if (body.length >= 24) {
-            const open = this.#resolveOpen(
-              new DataView(body.buffer, body.byteOffset),
-              8,
-              ctx.compoundFileId,
-            );
-            if (open.hostHandleId !== null) await this.#backend.flush?.(open.hostHandleId);
+          // [MS-SMB2] 2.2.17: StructureSize 24, two reserved fields, FileId at 8.
+          if (body.length < 24) {
+            throw new SmbStatusError(NTSTATUS.INVALID_PARAMETER, "truncated flush");
           }
+          const open = this.#resolveOpen(
+            new DataView(body.buffer, body.byteOffset),
+            8,
+            ctx.compoundFileId,
+          );
+          if (open.hostHandleId !== null) await this.#backend.flush(open.hostHandleId);
           const resp = new Uint8Array(4);
           new DataView(resp.buffer).setUint16(0, 4, true);
           return makeReply(NTSTATUS.SUCCESS, resp);

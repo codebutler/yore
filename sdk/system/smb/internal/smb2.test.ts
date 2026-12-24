@@ -190,6 +190,7 @@ function makeBackend(): {
     statHandle: (h) => host.statHandle(h),
     queryDirectory: (h, pat, o) => host.queryDirectory(h, pat, o),
     fsSpace: (_srv, name) => host.fsSpace(name),
+    flush: (h) => host.flush(h),
     closeHandle: (h, a) => host.closeHandle(h, a),
     closeSession: (k) => host.closeSessionHandles(k),
   };

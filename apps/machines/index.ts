@@ -72,6 +72,8 @@ import {
 import { listProxyDnsZones } from "../../sdk/system/vnet/proxy.ts";
 import { getIdentity } from "../../sdk/system/neighbors/identity.ts";
 import { onPageHide } from "../../sdk/system/lifecycle.ts";
+import { storeMacWrites } from "../../sdk/system/appletalk.ts";
+import { storeSmbWrites } from "../../sdk/system/smb.ts";
 import { vmGuestUrl, pickGuestIp6, type VmNetInfo } from "./net-info.ts";
 import { findManagerWindow, bootGuestScreen } from "./screen-host.ts";
 import { formatBootProgress, type BootProgress } from "./boot-progress.ts";
@@ -102,6 +104,9 @@ const QGA_SHUTDOWN_GRACE_MS = 8000;
 // How long the qemu-ga probe (guest-sync-delimited) waits before concluding
 // no agent is running and falling back to the hard stop.
 const QGA_PROBE_TIMEOUT_MS = 1500;
+// How long a machine's teardown waits for what it wrote to the shared folders
+// to be in the user's files.
+const SHARED_FILES_MS = 5000;
 // Periodic CBHD overlay flush while a VM is running. Dirties live in the
 // emulator worker until saveDisk() — without a cadence (and a pagehide flush),
 // a browser reload of pc drops every guest write and the next Start boots the
@@ -122,6 +127,17 @@ function observeMachinesFailure(completion: Promise<unknown>, label: string): vo
       // A failed diagnostic sink must not create a detached rejection.
     }
   });
+}
+
+/** Waits until what machines wrote to the shared folders is in the user's
+ *  files, for a while at most: the file servers go on by themselves. */
+async function sharedFilesStored(): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<void>((resolve) => {
+    timer = setTimeout(resolve, SHARED_FILES_MS);
+  });
+  await Promise.race([Promise.allSettled([storeMacWrites(), storeSmbWrites()]), late]);
+  clearTimeout(timer);
 }
 
 export function createMachines(context: AppFactoryContext) {
@@ -272,6 +288,9 @@ export function createMachines(context: AppFactoryContext) {
       } catch (err) {
         console.error("[machines] destroy failed", err);
       }
+      // Off now, so it writes no more.
+      await sharedFilesStored();
+      teardownDbg(id, "shared files stored", ms());
       try {
         await opts.lock?.release();
         teardownDbg(id, "lock released", ms());

@@ -239,9 +239,17 @@ function createWorkerDesktopServices(): DesktopBootService {
             const { confirmMacWritesStop } = await import("../sdk/system/appletalk.ts");
             return confirmMacWritesStop(action as string);
           },
+          "appletalk.storeWrites": async () => {
+            const { storeMacWrites } = await import("../sdk/system/appletalk.ts");
+            await storeMacWrites();
+          },
           "smb.confirmWritesStop": async (action) => {
             const { confirmSmbWritesStop } = await import("../sdk/system/smb.ts");
             return confirmSmbWritesStop(action as string);
+          },
+          "smb.storeWrites": async () => {
+            const { storeSmbWrites } = await import("../sdk/system/smb.ts");
+            await storeSmbWrites();
           },
           "yorenet.ensureOnline": async () => {
             const yorenet = await ensureYorenet();

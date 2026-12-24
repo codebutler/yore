@@ -2,6 +2,7 @@
 
 export interface AppleTalkWorkerTransport {
   confirmMacWritesStop(action: string): Promise<boolean>;
+  storeMacWrites(): Promise<void>;
 }
 
 let transport: AppleTalkWorkerTransport | null = null;

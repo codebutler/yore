@@ -218,7 +218,7 @@ export function realShares(options: RealSharesOptions): SmbServerBackend {
     if (parsed.stream !== null)
       throw refuse(NTSTATUS.OBJECT_NAME_NOT_FOUND, "files have no streams here");
     let path = share.path;
-    let info: Stats | null = await lstat(path);
+    let info: Stats | null = await at(share, path, infoOf);
     if (!info.isDirectory()) throw refuse(NTSTATUS.OBJECT_PATH_NOT_FOUND, "the folder is gone");
     for (const part of parsed.segments) {
       if (!info) throw refuse(NTSTATUS.OBJECT_PATH_NOT_FOUND, "no such folder");
@@ -254,8 +254,12 @@ export function realShares(options: RealSharesOptions): SmbServerBackend {
   const leadsOut = () => refuse(NTSTATUS.ACCESS_DENIED, "it leads out of the folder");
   const at = <T>(share: RealShare, path: string, work: (path: string) => Promise<T>): Promise<T> =>
     within(share.path, path, leadsOut, work);
-  const reach = (share: RealShare, path: string, flags: number): Promise<FileHandle> =>
-    openWithin(share.path, path, flags, leadsOut);
+  const reach = (
+    share: RealShare,
+    path: string,
+    flags: number,
+    before?: () => void,
+  ): Promise<FileHandle> => openWithin(share.path, path, flags, leadsOut, before);
   const infoOf = (path: string): Promise<Stats> => lstat(path);
 
   /** What is in an open folder, if it is still the one that was opened. */
@@ -405,7 +409,11 @@ export function realShares(options: RealSharesOptions): SmbServerBackend {
           if (!isFolder && asFolder) throw refuse(NTSTATUS.NOT_A_DIRECTORY, "it is no folder");
           turn.next();
           if (isFolder) {
-            if (isNew) await at(share, path, (by) => mkdir(by));
+            if (isNew)
+              await at(share, path, (by) => {
+                turn.next();
+                return mkdir(by);
+              });
             else if (empties) throw refuse(NTSTATUS.OBJECT_NAME_COLLISION, "it is a folder");
             const now = info ?? (await at(share, path, infoOf));
             turn.next();
@@ -427,7 +435,10 @@ export function realShares(options: RealSharesOptions): SmbServerBackend {
           }
 
           let file: FileHandle | null = null;
-          if (isNew) file = await reach(share, path, O_RDWR | O_CREAT | O_EXCL);
+          if (isNew)
+            file = await reach(share, path, O_RDWR | O_CREAT | O_EXCL, () => {
+              turn.next();
+            });
           else if (does & WRITE)
             file = await reach(share, path, O_RDWR).catch((error: unknown) => {
               if (!most || wanted & WRITES || empties || code(error) !== "EACCES") throw error;
@@ -510,11 +521,15 @@ export function realShares(options: RealSharesOptions): SmbServerBackend {
         await open.file.truncate(size);
       }),
     setMtime: (id, time) =>
-      onOpen(id, CHANGES, async () => {
+      onOpen(id, CHANGES, async (_, turn) => {
         const open = changing(id);
         const when = time / 1000;
         if (open.file) await open.file.utimes(when, when);
-        else await at(open.share, open.path, (path) => lutimes(path, when, when));
+        else
+          await at(open.share, open.path, (path) => {
+            turn.next();
+            return lutimes(path, when, when);
+          });
       }),
     flush: (id) =>
       onOpen(id, STORES, async (open) => {

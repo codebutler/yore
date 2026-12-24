@@ -19,7 +19,10 @@ import {
   getSharingEnabledSync,
   setSharingEnabled,
   sharingEnabledProp,
+  tellOfStoppedShares,
 } from "../identity.ts";
+import { stoppedShareWords } from "../../sharing/internal/reserved.ts";
+import { notify } from "../../notify.ts";
 import { on as busOn } from "../../bus.ts";
 import * as lobby from "./lobby.ts";
 import { TOPIC_ROSTER_CHANGED } from "./lobby.ts";
@@ -31,6 +34,7 @@ let booted = false;
 let _unsubLobby: (() => unknown) | null = null;
 let _unsubNetwork: (() => unknown) | null = null;
 let _unsubEnabled: (() => unknown) | null = null;
+let _unsubStopped: (() => unknown) | null = null;
 let pendingEnsure: Promise<void> | null = null;
 
 // ── Lobby lifetime = a reason set, not the Sharing switch (plan L7) ─────────
@@ -100,6 +104,10 @@ export async function start() {
     console.warn("[net-fs] unfinished copies were not cleared away:", e);
   });
   await startNeighbors();
+  _unsubStopped = tellOfStoppedShares((path) => {
+    const { title, text } = stoppedShareWords(path);
+    notify(text, { title, timeout: 0 });
+  });
 }
 
 let files = true;
@@ -209,8 +217,8 @@ function stopLobby() {
 export function stop() {
   if (!booted) return;
   booted = false;
-  for (const off of [_unsubLobby, _unsubNetwork, _unsubEnabled]) off?.();
-  _unsubLobby = _unsubNetwork = _unsubEnabled = null;
+  for (const off of [_unsubLobby, _unsubNetwork, _unsubEnabled, _unsubStopped]) off?.();
+  _unsubLobby = _unsubNetwork = _unsubEnabled = _unsubStopped = null;
   lobbyReasons.clear();
   if (lobby.isStarted()) stopLobby();
   servicesChanged = () => {};

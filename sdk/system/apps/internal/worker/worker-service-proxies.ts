@@ -133,6 +133,7 @@ import { setSmbWorkerTransport } from "../../../smb/internal/transport.ts";
 import { setYoreNetWorkerTransport } from "../../../yorenet/internal/transport.ts";
 import { setNostrWorkerTransport } from "../../../nostr/internal/transport.ts";
 import { setNeighborsWorkerTransport } from "../../../neighbors/internal/transport.ts";
+import type { ShareAnswer } from "../../../sharing.ts";
 import { setSharingWorkerTransport } from "../../../sharing/internal/transport.ts";
 import { setShellServerWorkerTransport } from "../../../shell-server/internal/transport.ts";
 import {
@@ -935,8 +936,7 @@ export function installWorkerServiceProxies(options: {
       computerName: () => call<string>("sharing", "computerName", []),
       setComputerName: (name) => call<"saved" | "empty">("sharing", "setComputerName", [name]),
       setFileSharing: (on) => callVoid("sharing", "setFileSharing", [on]),
-      shareFolder: (path) =>
-        call<"added" | "reserved" | "duplicate" | "unshared">("sharing", "shareFolder", [path]),
+      shareFolder: (path) => call<ShareAnswer>("sharing", "shareFolder", [path]),
       unshareFolder: (path) => callVoid("sharing", "unshareFolder", [path]),
       setWebServing: (on) => callVoid("sharing", "setWebServing", [on]),
       setShellServing: (on) => callVoid("sharing", "setShellServing", [on]),

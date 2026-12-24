@@ -11,7 +11,8 @@
 //   long, or after `stuckMs` when the folder is stuck. It never begins.
 // - After a call that changes something was given up, no other begins to change
 //   anything there until it has ended: so what is late can't land on top of
-//   something newer. (Reading goes on, in the places that are left.)
+//   something newer. (Reading goes on, in the places that are left. It does not
+//   make the changes wait longer.)
 // - What lets go of a file (`stays`) is done in any case, however late.
 //
 // A server that holds what is written, and stores it later, needs an order:
@@ -211,7 +212,10 @@ export class FolderCalls {
     call.rest();
     folder.under.delete(call);
     folder.tell();
-    for (const each of folder.waiting) if (!each.isLate) each.wait(this.#times.silentMs);
+    // (Others that go on do not help one that waits for a change to end.)
+    const isHeld = this.#mayChange(folder.path);
+    for (const each of folder.waiting)
+      if (!each.isLate && !(isHeld && each.kind.changes)) each.wait(this.#times.silentMs);
     if (!folder.under.size && !folder.waiting.length) this.#folders.delete(folder.path);
     this.#begin();
   }

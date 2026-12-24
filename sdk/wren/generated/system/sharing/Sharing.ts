@@ -38,7 +38,7 @@ export const Sharing = defineService("Sharing", {
     isReserved: method(
       { path: t.string },
       t.bool,
-      "Whether the folder `path`, from the root or from the home folder, may never be shared (the Trash, the Desktop, the programs' data folders, the home folder that holds them).",
+      "Whether the folder `path`, from the root or from the home folder, may never be shared (the Trash, the Desktop, a hidden folder, the programs' data folders, the home folder that holds them).",
     ),
     computerName: method({}, t.string, "This desktop's name as its neighbors see it."),
     setComputerName: method(
@@ -57,10 +57,10 @@ export const Sharing = defineService("Sharing", {
     ),
     shareFolder: method(
       { path: t.string },
-      t.enum(["added", "reserved", "duplicate", "unshared"]),
-      'Shares the folder `path` with neighbors: "added", "reserved" (one that may never be shared), "duplicate" or "unshared" (somebody stopped sharing it before its disk had answered).',
+      t.enum(["added", "reserved", "hidden", "inside", "holds", "duplicate", "unshared"]),
+      'Shares the folder `path` with neighbors: "added", or why not.',
       {
-        docs: '`path` names a folder in the home folder, from the root (`Files.folder("pictures")`)\nor from the home folder (`/Pictures`, as `sharedFolders` lists it).\nA program is asked once whether it may change what this desktop shares.',
+        docs: 'It is "reserved" (one that may never be shared), "hidden" (it is in a folder\nwhose name starts with a dot, where programs keep passwords and keys),\n"inside" (in a folder that is shared already), "holds" (a folder in it is\nshared already), "duplicate", or "unshared" (somebody stopped sharing it\nbefore its disk had answered).\n\n`path` names a folder in the home folder, from the root (`Files.folder("pictures")`)\nor from the home folder (`/Pictures`, as `sharedFolders` lists it).\nA program is asked once whether it may change what this desktop shares.',
       },
     ),
     unshareFolder: method(

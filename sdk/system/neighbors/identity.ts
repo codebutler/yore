@@ -25,12 +25,10 @@ import {
   assertIdentityPersistenceRevision,
 } from "../identity/internal/identity-persistence.ts";
 import { hasRealFiles } from "../../platform/real-files.ts";
-import { YoreError } from "../../std/errors.ts";
 import { appDataFolder, folder } from "../files.ts";
-import { checkMayGive } from "../files/internal/files-binding.ts";
-import { forDesktop } from "../program/internal/calling.ts";
 import { neighborsWorkerTransport } from "./internal/transport.ts";
-import { sharedPathIn } from "../sharing/internal/reserved.ts";
+import { isHiddenIn, sharedPathIn } from "../sharing/internal/reserved.ts";
+import { whereItLeads } from "../sharing/internal/where-it-leads.ts";
 
 /** What a computer shares before its user has said anything. Yore's own
  *  files in a browser hold what was put there to be found, so sharing is on;
@@ -57,6 +55,9 @@ export const silentPathsProp = busProperty<string[]>("yore.netfs.silent-paths", 
 /** Those of the shared folders in which the machines on the Yore LAN may change
  *  and delete what is there. In the others they only add files. */
 export const changeablePathsProp = busProperty<string[]>("yore.netfs.changeable-paths", []);
+/** The folders that were shared and are not any more because they are hidden
+ *  ones, until the user is told (`tellOfStoppedShares`). */
+const stoppedPathsProp = busProperty<string[]>("yore.netfs.stopped-paths", []);
 export const TOPIC_HOSTNAME = "yore.netfs.hostname";
 /** The computer name, once the record has loaded ("" before). */
 export const hostnameProp = busProperty(TOPIC_HOSTNAME, "");
@@ -68,6 +69,8 @@ export interface NetFsIdentity {
   sharingEnabled: boolean;
   /** Of `sharedPaths`, those in which machines may change files. None: absent. */
   changeablePaths?: string[];
+  /** Hidden folders that were on the list, which the user is still to be told. */
+  stopped?: string[];
   createdTs?: number;
 }
 
@@ -84,10 +87,18 @@ let asked = 0;
 /** By folder, when it was last taken off the list. */
 const withdrawn = new Map<string, number>();
 /** Whether a folder may be shared, as its disk said last. One whose disk has
- *  said nothing yet is not shared, and stays stored. */
+ *  said nothing yet, or could not say, is not shared, and stays stored. */
 const given = new Map<string, boolean>();
+/** Those of them that lead to a hidden folder, whatever they are called. */
+const leadToHidden = new Set<string>();
 /** Who is asked now: a disk that is silent is not asked again and again. */
-const asking = new Map<string, Promise<boolean>>();
+const asking = new Map<string, Promise<boolean | null>>();
+/** Asks those again that could not say: soon, then less and less often. */
+let again: ReturnType<typeof setTimeout> | undefined;
+let pause = 0;
+const [AGAIN_MS, MOST_AGAIN_MS] = [1000, 60_000];
+/** How often it is asked whether what is served may still be. */
+const LOOK_AGAIN_MS = 60_000;
 /** How long a start waits for the disks of what is shared. */
 const LOAD_MS = 1000;
 function syncIdentityLifetime(): void {
@@ -98,14 +109,17 @@ function syncIdentityLifetime(): void {
   sharedPathsProp.set([DEFAULT_SHARED]);
   silentPathsProp.set([]);
   changeablePathsProp.set([]);
+  stoppedPathsProp.set([]);
   sharingEnabledProp.set(!hasRealFiles());
   hostnameProp.set("");
   stopFollowing?.();
   stopFollowing = null;
+  clearTimeout(again);
   heard++;
   turn = Promise.resolve();
   withdrawn.clear();
   given.clear();
+  leadToHidden.clear();
   asking.clear();
 }
 
@@ -127,6 +141,7 @@ function adopt(rec: NetFsIdentity, stored: NetFsIdentity): void {
     silentPathsProp,
     stored.sharedPaths.filter((path) => !given.has(path)),
   );
+  say(stoppedPathsProp, stored.stopped ?? []);
   rec.sharedPaths = paths;
   rec.sharingEnabled = stored.sharingEnabled;
   sharingEnabledProp.set(rec.sharingEnabled);
@@ -138,12 +153,26 @@ function adopt(rec: NetFsIdentity, stored: NetFsIdentity): void {
 function take(rec: NetFsIdentity, stored: NetFsIdentity): void {
   const mine = ++heard;
   const revision = cacheRevision;
-  const adoptNewest = () => {
-    if (mine === heard && cached === rec && identityPersistenceRevision() === revision)
-      adopt(rec, stored);
+  const isNewest = () =>
+    mine === heard && cached === rec && identityPersistenceRevision() === revision;
+  if (!isNewest()) return;
+  adopt(rec, stored);
+  clearTimeout(again);
+  again = undefined;
+  pause = AGAIN_MS;
+  const askEach = () => {
+    again = undefined;
+    for (const path of stored.sharedPaths) if (!given.has(path)) void ask(path).then(heardOf);
   };
-  adoptNewest();
-  for (const path of stored.sharedPaths) void ask(path).then(adoptNewest);
+  const heardOf = (isAllowed: boolean | null) => {
+    if (!isNewest()) return;
+    adopt(rec, stored);
+    if (isAllowed === false) dropNow(rec);
+    if (isAllowed !== null || again !== undefined) return;
+    again = setTimeout(askEach, pause);
+    pause = Math.min(pause * 2, MOST_AGAIN_MS);
+  };
+  for (const path of stored.sharedPaths) void ask(path).then(heardOf);
 }
 
 /** Hears another process (Settings, where each app is one) change what this
@@ -170,7 +199,7 @@ function change(rec: NetFsIdentity, update: (now: NetFsIdentity) => void): Promi
   const done = turn.then(async () => {
     const changed = await updateRecord((stored) => {
       const now = stored ?? { ...rec };
-      now.sharedPaths = notRefused(now.sharedPaths);
+      dropRefused(now, now.sharedPaths);
       update(now);
       return now;
     });
@@ -178,6 +207,14 @@ function change(rec: NetFsIdentity, update: (now: NetFsIdentity) => void): Promi
   });
   turn = done.catch(() => {});
   return done;
+}
+
+/** Takes off the stored list what its disk has refused, for good, and leaves
+ *  there what the user is to be told of it. */
+function dropNow(rec: NetFsIdentity): void {
+  change(rec, () => {}).catch((error: unknown) => {
+    console.warn("[net-fs] could not take a refused folder off the list:", error);
+  });
 }
 
 async function readRecord(): Promise<NetFsIdentity | null> {
@@ -208,15 +245,14 @@ async function updateRecord(
 function whole(stored: NetFsIdentity | null, pubkey: string): NetFsIdentity {
   const first = firstShares();
   if (!stored) return { pubkey, hostname: randomHostname(), ...first, createdTs: Date.now() };
-  return {
+  const rec: NetFsIdentity = {
     ...stored,
     pubkey,
-    sharedPaths: notRefused(
-      Array.isArray(stored.sharedPaths) ? stored.sharedPaths : first.sharedPaths,
-    ),
     sharingEnabled:
       typeof stored.sharingEnabled === "boolean" ? stored.sharingEnabled : first.sharingEnabled,
   };
+  dropRefused(rec, Array.isArray(stored.sharedPaths) ? stored.sharedPaths : first.sharedPaths);
+  return rec;
 }
 
 // The machine's pubkey — the system identity's Nostr x-only key (64-hex).
@@ -305,13 +341,15 @@ export function getSharedPathsSync() {
 export async function addSharedPath(
   path: string,
   check: () => Promise<void> = () => Promise.resolve(),
-): Promise<"added" | "reserved" | "unshared"> {
+): Promise<"added" | "reserved" | "hidden" | "unshared"> {
   syncIdentityLifetime();
   const mine = ++asked;
   const rec = cached ?? (await getIdentity());
   await check();
   const [shared] = shareable([path]);
-  if (shared === undefined || !(await ask(shared))) return "reserved";
+  if (shared === undefined) return isHiddenIn(path, { folder }) ? "hidden" : "reserved";
+  // (One that cannot say yet is on the list, and is served once it has.)
+  if ((await ask(shared)) === false) return leadToHidden.has(shared) ? "hidden" : "reserved";
   const isWanted = () => (withdrawn.get(shared) ?? 0) < mine;
   await change(rec, (now) => {
     if (isWanted() && !now.sharedPaths.includes(shared)) now.sharedPaths.push(shared);
@@ -395,12 +433,78 @@ function shareable(paths: readonly unknown[]): string[] {
 const notRefused = (paths: readonly unknown[]): string[] =>
   shareable(paths).filter((path) => given.get(path) !== false);
 
-/** Asks the disk of the shared folder `path`; never fails. */
-function ask(path: string): Promise<boolean> {
+/** Leaves on `rec` what of `paths` may be shared. A hidden folder that was is one
+ *  the user has to hear of: others were let in there. */
+function dropRefused(rec: NetFsIdentity, paths: readonly string[]): void {
+  rec.sharedPaths = notRefused(paths);
+  const hidden = paths.filter(
+    (path) => typeof path === "string" && (isHiddenIn(path, { folder }) || leadToHidden.has(path)),
+  );
+  if (hidden.length) rec.stopped = [...new Set([...(rec.stopped ?? []), ...hidden])];
+  // (Shared again later, one is as at first.)
+  for (const path of rec.changeablePaths ?? [])
+    if (!rec.sharedPaths.includes(path)) setChangeable(rec, path, false);
+}
+
+/** Asks the disk of every folder that is served whether it may still be: a link
+ *  in it may have been changed. One that may not be leaves the list. */
+function lookAgain(): void {
+  const rec = cached;
+  if (!rec || !sharingEnabledProp.get()) return;
+  for (const path of sharedPathsProp.get()) {
+    // (A disk that is silent since the last time is not asked a second time.)
+    if (asking.has(path)) continue;
+    void ask(path).then((isAllowed) => {
+      if (!isAllowed && cached === rec) dropNow(rec);
+    });
+  }
+}
+
+/** Has `tell` say, once for each, which hidden folders are not shared any more:
+ *  those that were when this began, and those a link leads to since, which are
+ *  looked for every `every` ms. For the one process that serves the list. */
+export function tellOfStoppedShares(
+  tell: (path: string) => void,
+  every = LOOK_AGAIN_MS,
+): () => void {
+  const told = new Set<string>();
+  const looking = setInterval(lookAgain, every);
+  const stop = stoppedPathsProp.on((paths) => {
+    const news = paths.filter((path) => !told.has(path));
+    const rec = cached;
+    if (!news.length || !rec) return;
+    for (const path of news) {
+      told.add(path);
+      tell(path);
+    }
+    change(rec, (now) => {
+      const left = (now.stopped ?? []).filter((path) => !told.has(path));
+      if (left.length) now.stopped = left;
+      else delete now.stopped;
+    }).then(
+      () => {
+        // Shared once more and stopped once more, it is said once more.
+        for (const path of news) told.delete(path);
+      },
+      (error: unknown) => {
+        console.warn("[net-fs] a stopped share may be told of again:", error);
+      },
+    );
+  });
+  return () => {
+    clearInterval(looking);
+    stop();
+  };
+}
+
+/** Asks the disk of the shared folder `path`; null when it cannot say. Never
+ *  fails. */
+function ask(path: string): Promise<boolean | null> {
   const pending = asking.get(path);
   if (pending) return pending;
   const answer = isGiven(path).then((isAllowed) => {
-    given.set(path, isAllowed);
+    if (isAllowed === null) given.delete(path);
+    else given.set(path, isAllowed);
     asking.delete(path);
     return isAllowed;
   });
@@ -420,13 +524,9 @@ async function answersOf(paths: readonly string[]): Promise<void> {
 }
 
 /** Whether what is really at the shared folder `path` may be shared, whoever
- *  put it on the list: it may be a link to Yore's own. An error of its disk
- *  refuses nothing. */
-async function isGiven(path: string): Promise<boolean> {
-  try {
-    await forDesktop(() => checkMayGive(folder("home") + path));
-    return true;
-  } catch (error) {
-    return !(error instanceof YoreError && error.code === "EACCES");
-  }
+ *  put it on the list: it may be a link to Yore's own, or to a hidden folder. */
+async function isGiven(path: string): Promise<boolean | null> {
+  const lead = await whereItLeads(folder("home") + path);
+  leadToHidden[lead === "hidden" ? "add" : "delete"](path);
+  return lead === null ? null : lead === "given";
 }

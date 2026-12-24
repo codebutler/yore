@@ -2,7 +2,9 @@
 // was not given, wherever it stands and whenever it was put there.
 import { constants, realpathSync, type Stats } from "node:fs";
 import { open, readlink, realpath, type FileHandle } from "node:fs/promises";
+import { homedir } from "node:os";
 import { named } from "../../../sdk/platform/native/open-folders.ts";
+import { isHiddenBelow } from "../../../sdk/system/sharing/internal/reserved.ts";
 
 const { O_NOFOLLOW, O_NONBLOCK, O_DIRECTORY } = constants;
 /** To hold a folder, whether or not it may be listed. (Node has no name for it.) */
@@ -13,17 +15,22 @@ export const folderOf = (path: string) => path.slice(0, path.lastIndexOf("/"));
 /** Which file it is, whatever its name. */
 export const keyOf = (info: Stats) => `${String(info.dev)}:${String(info.ino)}`;
 
-/** Where a shared folder really is; null when it is gone. */
+/** Whether a folder that is really at `path` may be shared: not the whole disk,
+ *  nor a hidden folder. The link it was shared by may lead there since. */
+const mayBeShared = (path: string, home: string) => path !== "/" && !isHiddenBelow(path, home);
+
+/** Where a shared folder really is; null when it is gone, or may not be shared. */
 export function realFolder<T extends { readonly path: string }>(folder: T): T | null {
   try {
     const path = realpathSync(folder.path);
-    return path === "/" ? null : { ...folder, path };
+    return mayBeShared(path, realpathSync(homedir())) ? { ...folder, path } : null;
   } catch {
     return null;
   }
 }
 
-/** Where shared folders really are, found out without waiting for a disk. */
+/** Where shared folders really are, found out without waiting for a disk. One
+ *  that may not be shared is as if it were gone. */
 export class RealFolders {
   readonly #known = new Map<string, string>();
   /** The paths that are being looked up, and whether to look again after that. */
@@ -54,10 +61,13 @@ export class RealFolders {
     let real: string | null = null;
     do {
       this.#asked.set(path, false);
-      real = await realpath(path).catch(() => null);
+      real = await Promise.all([realpath(path), realpath(homedir())]).then(
+        ([there, home]) => (mayBeShared(there, home) ? there : null),
+        () => null,
+      );
     } while (this.#asked.get(path));
     this.#asked.delete(path);
-    if (real === null || real === "/") this.#known.delete(path);
+    if (real === null) this.#known.delete(path);
     else this.#known.set(path, real);
     this.changed();
   }
@@ -73,7 +83,10 @@ export async function within<T>(
   refuse: () => Error,
   work: (path: string) => Promise<T>,
 ): Promise<T> {
-  if (path === root) return work(path);
+  if (path === root) {
+    if ((await realpath(root)) !== root) throw refuse();
+    return work(path);
+  }
   const folder = folderOf(path);
   const held = await open(folder, O_PATH | O_DIRECTORY | O_NOFOLLOW);
   const through = `/proc/self/fd/${String(held.fd)}`;
@@ -87,11 +100,16 @@ export async function within<T>(
   }
 }
 
-/** Opens what is at `path`, itself no link either. */
+/** Opens what is at `path`, itself no link either; `before` is asked just before
+ *  that, when the folder it is in is open. */
 export const openWithin = (
   root: string,
   path: string,
   flags: number,
   refuse: () => Error,
+  before: () => void = () => {},
 ): Promise<FileHandle> =>
-  within(root, path, refuse, (by) => open(by, flags | O_NOFOLLOW | O_NONBLOCK, 0o666));
+  within(root, path, refuse, (by) => {
+    before();
+    return open(by, flags | O_NOFOLLOW | O_NONBLOCK, 0o666);
+  });

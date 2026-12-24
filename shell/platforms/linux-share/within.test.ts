@@ -29,3 +29,18 @@ test("a shared folder is known once it is found, by where it really is", async (
   await places.look(given.map(({ path }) => path));
   expect(places.of(given)).toEqual([]);
 });
+
+test("a shared folder that leads to a hidden one is as if it were gone", async () => {
+  mkdirSync(join(root, ".keys/Papers"), { recursive: true });
+  symlinkSync(join(root, ".keys/Papers"), join(root, "taken"));
+  const places = new RealFolders(() => {});
+  const given = ["way", "taken", ".keys"].map((name) => ({ path: join(root, name) }));
+  await places.look(given.map(({ path }) => path));
+  expect(places.of(given)).toEqual([{ path: join(root, "Papers") }]);
+
+  // The link leads elsewhere by the next look.
+  rmSync(join(root, "way"));
+  symlinkSync(join(root, ".keys"), join(root, "way"));
+  await places.look(given.map(({ path }) => path));
+  expect(places.of(given)).toEqual([]);
+});

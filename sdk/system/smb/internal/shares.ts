@@ -303,6 +303,9 @@ export interface ShareHostOptions {
   readonly vfs: ShareVfs;
   readonly shares: readonly ShareSpec[];
   readonly isShared: (path: string) => boolean;
+  /** Whether what the shared folder at this path leads to now may be given to
+   *  others (asked at each use). Absent: it always may. */
+  readonly mayServe?: ((path: string) => Promise<boolean>) | undefined;
   readonly log?: (line: string) => void;
   readonly warn?: (line: string) => void;
   /** Tells the user of a file that was not stored, or not finished. */
@@ -320,6 +323,7 @@ export class ShareHost {
   readonly #shares = new Map<string, ShareSpec>();
   readonly #shareList: readonly ShareSpec[];
   readonly #isShared: (path: string) => boolean;
+  readonly #mayServe: (path: string) => Promise<boolean>;
   readonly #log?: (line: string) => void;
   readonly #warn?: (line: string) => void;
   readonly #makeRoom?: () => Promise<void>;
@@ -345,6 +349,7 @@ export class ShareHost {
     this.#vfs = opts.vfs;
     this.#shareList = opts.shares;
     this.#isShared = opts.isShared;
+    this.#mayServe = opts.mayServe ?? (() => Promise.resolve(true));
     this.#log = opts.log;
     this.#warn = opts.warn;
     this.#makeRoom = opts.makeRoom;
@@ -484,6 +489,7 @@ export class ShareHost {
     if (!this.#isShared(share.path)) {
       throw new SmbStatusError(NTSTATUS.NETWORK_NAME_DELETED, "share no longer active");
     }
+    if (!(await this.#mayServe(share.path))) return null;
     let curPath = share.path;
     const rootEntry = await this.#vfs.stat(curPath);
     if (!rootEntry || rootEntry.type !== "folder" || rootEntry.hidden) return null;
@@ -512,6 +518,8 @@ export class ShareHost {
     if (!taken && !this.#isShared(handle.share.path)) {
       throw new SmbStatusError(NTSTATUS.NETWORK_NAME_DELETED, "share stopped");
     }
+    if (!(await this.#mayServe(handle.share.path)))
+      throw new SmbStatusError(NTSTATUS.OBJECT_NAME_NOT_FOUND, "root leads elsewhere");
     if (!handle.vfsId) {
       const st = await this.#vfs.stat(handle.share.path);
       if (!st || st.hidden) throw new SmbStatusError(NTSTATUS.OBJECT_NAME_NOT_FOUND, "root gone");
@@ -606,9 +614,9 @@ export class ShareHost {
     const mayChange =
       isDropped || isMarked(entry) || this.#changesIn(share).mayChange(entry.path ?? "");
     const readOnly = share.readOnly || (!isDir && !mayChange);
-    const attributes = isDir
-      ? FILE_ATTR.DIRECTORY
-      : (readOnly ? FILE_ATTR.READONLY : 0) | FILE_ATTR.ARCHIVE;
+    const attributes =
+      (isDir ? FILE_ATTR.DIRECTORY : (readOnly ? FILE_ATTR.READONLY : 0) | FILE_ATTR.ARCHIVE) |
+      (entry.name?.startsWith(".") ? FILE_ATTR.HIDDEN : 0);
     return {
       name: entry.name ?? "",
       isDir,

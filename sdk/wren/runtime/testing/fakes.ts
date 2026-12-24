@@ -1224,7 +1224,7 @@ export function createFakes(opts: FakeOptions = {}): Fakes {
       },
       sharedFolders: () => sharing.sharedFolders.get(),
       async shareFolder(path) {
-        if (sharing.shareFolder(path) === "reserved")
+        if (!["added", "duplicate"].includes(sharing.shareFolder(path)))
           throw new Error(`Fake.sharing.shareFolder: ${path} cannot be shared.`);
         await settle("Fake.sharing.shareFolder");
       },

@@ -2,6 +2,7 @@
 // (sdk/system/vnet.ts), sharing settings, VFS, Filer ▸ Neighbors, and YoreNet
 // Peer Gateway. Loaded lazily by startSmb() (sdk/system/smb.ts) — never at boot.
 
+import { mayServe } from "../../sharing/internal/where-it-leads.ts";
 import { onPageHide } from "../../../platform/lifecycle.ts";
 import { on as busOn } from "../../bus.ts";
 import * as files from "../../files.ts";
@@ -141,6 +142,7 @@ export async function wireSmb(setStatus: (status: SmbStatus) => void): Promise<S
       },
     },
     vfs,
+    mayServe,
     spawnEngine: async (backend, onCrash) => {
       try {
         return await spawnSmbWorkerEngine(backend, onCrash);

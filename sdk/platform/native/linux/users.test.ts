@@ -38,14 +38,17 @@ test("what passwd says is told as a sentence", () => {
   );
 });
 
+const text = (input: string | Uint8Array) =>
+  typeof input === "string" ? input : new TextDecoder().decode(input);
+
 test("a password is never in a command line, and a closed question is no error", async () => {
-  const asked: { args: readonly string[]; input: unknown }[] = [];
+  const asked: { args: readonly string[]; input: string; typed: unknown }[] = [];
   let answer = { status: 0, out: "", errors: "" };
   const users = computerUsers({
     open: () => Promise.reject<DBusConnection>(new Error("no bus")),
     programs: "/usr/lib/yore",
     run(_command, args, input) {
-      asked.push({ args, input });
+      asked.push({ args, input: input === undefined ? "" : text(input), typed: input });
       return Promise.resolve(answer);
     },
   });
@@ -53,6 +56,8 @@ test("a password is never in a command line, and a closed question is no error",
   expect(await users.add(ada)).toBe(true);
   expect(asked[0]?.args.slice(1)).toEqual(["/usr/lib/yore/yore-users", "add", "ada", "no", "Ada"]);
   expect(asked[0]?.input).toBe("geheim\n");
+  // Nor does what was handed over stay in memory.
+  expect(asked[0]?.typed).toEqual(new Uint8Array(7));
 
   answer = { status: 0, out: "12 3400 /home/ada b\n", errors: "" };
   expect(await users.filesOf("ada")).toEqual({ files: 12, bytes: 3400, folder: "/home/ada b" });

@@ -78,6 +78,25 @@ test("what was given up begins nothing more, and nothing is changed before it ha
   expect(said).toEqual(["the old one lands", "the newer one"]);
 });
 
+test("a change that waits for another to end is refused in time, though others read on", async () => {
+  const calls = new FolderCalls({ times: TIMES });
+  const disk = held();
+  const hanging = why(calls.run(USB, { changes: true }, () => disk.promise));
+  expect(await hanging).toBeInstanceOf(FolderSilent);
+  let isAnswered = false;
+  const blocked = why(calls.run(USB, { changes: true }, nothing)).then((error) => {
+    isAnswered = true;
+    return error;
+  });
+  for (let i = 0; i < 100 && !isAnswered; i++) {
+    await calls.run(USB, {}, nothing);
+    await later(5);
+  }
+  expect(isAnswered).toBe(true);
+  expect(await blocked).toBeInstanceOf(FolderSilent);
+  disk.end();
+});
+
 test("a call that goes on is not given up, nor one that may take long", async () => {
   const calls = new FolderCalls({ times: TIMES });
   const parts = calls.run(USB, {}, async (turn) => {

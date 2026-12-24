@@ -27,6 +27,7 @@ import {
 } from "../../../sdk/system/smb/internal/smb2.ts";
 import { NTSTATUS } from "../../../sdk/system/smb/internal/types.ts";
 import { realShares, type RealShare } from "./real-shares.ts";
+import { realFolder } from "./within.ts";
 
 // (Files are reached through /proc.)
 const test = anywhere.skipIf(process.platform !== "linux");
@@ -134,6 +135,27 @@ test("a wrong password, a guest and somebody unknown stay out", async () => {
   expect(await isRefused(enter({ ...ADA, user: "Bob" }))).toBe(true);
   expect(await isRefused(enter({ kind: "guest" }))).toBe(true);
   expect(wrong.length).toBeGreaterThanOrEqual(2);
+});
+
+test("a folder is not shared where a link leads to a hidden one, now or later", async () => {
+  mkdirSync(join(root, ".keys/Papers"), { recursive: true });
+  writeFileSync(join(root, ".keys/Papers/id"), "secret");
+  symlinkSync(join(root, "Papers"), join(root, "given"));
+  symlinkSync(join(root, ".keys/Papers"), join(root, "taken"));
+  expect(realFolder({ path: join(root, "given") })).toEqual({ path: join(root, "Papers") });
+  expect(realFolder({ path: join(root, "taken") })).toBeNull();
+  expect(realFolder({ path: join(root, ".keys") })).toBeNull();
+
+  // The folder it is in becomes a link while it is shared.
+  mkdirSync(join(root, "Work"));
+  renameSync(join(root, "Papers"), join(root, "Work/Papers"));
+  shares = [{ name: "Papers", path: join(root, "Work/Papers"), change: true }];
+  const papers = await (await enter(ADA)).connectShare("Papers");
+  expect((await papers.listDir("")).map(({ name }) => name)).toContain("note.txt");
+  renameSync(join(root, "Work"), join(root, "Old Work"));
+  symlinkSync(join(root, ".keys"), join(root, "Work"));
+  expect(await isRefused(papers.listDir(""))).toBe(true);
+  expect(await isRefused(papers.readAll("id"))).toBe(true);
 });
 
 test("links are neither shown nor followed", async () => {

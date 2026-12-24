@@ -306,6 +306,20 @@ describe("drop box", () => {
     expect(
       requiredFixtureValue(desktop.info[8], "Expected fixture value in volumes.test.ts") & 0x40,
     ).toBe(0x40);
+    // So is a file of the user's with a dot at its start.
+    vfs.records.set("/Home/Shared/.env", {
+      ...requiredFixtureValue(
+        vfs.records.get("/Home/Shared/Read Me.txt"),
+        "Expected fixture value in volumes.test.ts",
+      ),
+      id: "dot",
+      name: ".env",
+      path: "/Home/Shared/.env",
+    });
+    const isInvisible = async (name: string) =>
+      ((await list()).find((e) => e.name === name)?.info[8] ?? 0) & 0x40;
+    expect(await isInvisible(".env")).toBe(0x40);
+    expect(await isInvisible("Read Me.txt")).toBe(0);
     // Not the Mac's: acknowledged (the Finder gives up a copy otherwise),
     // nothing kept.
     const before = {
@@ -468,6 +482,28 @@ describe("one call at a time", () => {
 });
 
 describe("authorization is decided at use time", () => {
+  test("a folder that leads elsewhere now is not served", async () => {
+    let isGiven = true;
+    const host = new VolumeHost({
+      vfs: memoryVfs({ "/Home/Shared/a.txt": "a" }),
+      volumes: volumeSpecs(["/Shared"], () => true, "/Home"),
+      mayServe: () => Promise.resolve(isGiven),
+    });
+    let id = 1;
+    const open = async () =>
+      decodeRecord(
+        await host.handle({
+          id: id++,
+          op: OP.forkOpen,
+          status: 0,
+          payload: new RecordWriter().u16(1).u32(2).str("a.txt").u8(0).u16(1).done(),
+        }),
+      ).status;
+    expect(await open()).toBe(0);
+    isGiven = false;
+    expect(await open()).toBe(AFP.objectNotFound);
+  });
+
   async function prepared() {
     const share = { live: true };
     const h = setup(undefined, share);

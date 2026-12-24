@@ -220,7 +220,11 @@ test("sharing is turned off, and a folder unshared, though a shared disk never a
   try {
     // The first thing this process does with it.
     await setSharingEnabled(false);
-    expect(store.neighbor()).toMatchObject(shares(["/slow", "/Music"], false));
+    // (Its load wrote the computer's key into it.)
+    expect(store.neighbor()).toMatchObject({
+      sharedPaths: ["/slow", "/Music"],
+      sharingEnabled: false,
+    });
     // Nobody knows whether it may be shared, so it is not.
     expect(getSharedPathsSync()).toEqual(["/Music"]);
     await removeSharedPath("/Music");

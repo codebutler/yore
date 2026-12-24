@@ -1081,10 +1081,11 @@ function refillLevel(ctrl: LevelCtrl, items: MenuItem[], openedAt: number): void
   }
 }
 
-/** What a level opens at, in the desktop's coordinates: the screen that shows
- *  it is the menu's. */
+/** What a level's menu was opened at, in the desktop's coordinates: it says
+ *  where all its levels may lie (`floatingArea`). */
 function levelAnchor(opts: MountOpts): Bounds | null {
-  if (opts.attachTo) return opts.attachTo.parentCtrl.surface.measureLayout();
+  const parent = opts.attachTo?.parentCtrl;
+  if (parent) return parent.rootOpts ? levelAnchor(parent.rootOpts) : null;
   if (opts.root?.mode === "point") {
     const { x, y } = opts.root;
     return { left: x, right: x, top: y, bottom: y };

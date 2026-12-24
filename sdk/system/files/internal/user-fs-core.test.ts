@@ -430,12 +430,13 @@ describe("what belongs to no folder any more", () => {
     // A synced folder's record holds its key, and is told by its name.
     await put("share", "sync", { name: "share.json" });
     await put("staging", "sync", folder);
-    // The files of the engine's profile are told by how they are written.
+    // The files of the engine's profile are told by how they are written, and
+    // most of them got their name after that.
     await put("deep", "profile", folder);
     await put("beside", "profile");
     await put("cookies", "deep", {
-      name: "cookies",
-      origName: "cookies",
+      name: "cookies.sqlite",
+      origName: "cookies.sqlite.tmp",
       mime: "application/octet-stream",
       versioning: false,
     });
@@ -457,6 +458,8 @@ describe("what belongs to no folder any more", () => {
     ]);
     const letter = await fs.read("/Trash/Left/letters/letter.txt");
     expect(letter).toMatchObject({ id: "letter", modifiedAt: 7, body: "1234567890" });
+    // The Trash is closed to programs from elsewhere where an item says this.
+    expect(await fs.read("/Trash/Left/lost.txt")).toMatchObject({ leftOver: true });
     expect(await fs.pathFor(kept.id)).toBe("/Documents/kept");
   });
 

@@ -51,12 +51,19 @@ function hasName({ name }: RecordHeader): boolean {
 /** What Sync names its records: they hold the keys of the synced folders. */
 const SYNC_RECORDS: ReadonlySet<string> = new Set(["share.json", "device.json"]);
 
-/** Whether a file is as Surf's engine writes its profile, with what the user is
- *  logged in to (sdk/lib/gecko/session.ts): there is no path to tell it by. */
-export const isEngineFile = (record: UserRecord) =>
-  record.versioning === false &&
-  record.origName === record.name &&
-  record.mime === "application/octet-stream";
+/** Whether a file may be of the profile of Surf's engine, with what the user is
+ *  logged in to (sdk/lib/gecko/session.ts). There is no path to tell it by, and
+ *  its names say nothing: the engine writes a file under another name first. So
+ *  a large file that was written in parts can be taken for one too. */
+export const mayBeEngines = (record: UserRecord) =>
+  record.versioning === false && record.mime === "application/octet-stream";
+
+/** Says of an item that it was left over. In the Trash it is closed to programs
+ *  that did not come with Yore (closed-records.ts), should it be a record that
+ *  was not known for one. */
+export const LEFT_OVER = { leftOver: true } as const;
+export const wasLeftOver = (item: object) =>
+  (item as { readonly leftOver?: unknown }).leftOver === true;
 
 /** The items that are left over, by the headers of every record. Those that were
  *  in one folder are together in one list: where one is Yore's own, all are. */

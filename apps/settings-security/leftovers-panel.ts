@@ -54,14 +54,21 @@ export function leftoverLine(item: Leftover, date: (ms: number) => string): stri
   return `folder with ${filesText(item.files)} · ${byteSize(item.bytes)} · ${last}`;
 }
 
+/** Where they went: “Left over from deleted folders” in the Trash. */
+export const wentLine = (path: string) =>
+  `They are in the Trash now, in the folder “${path.slice(path.lastIndexOf("/") + 1)}”.`;
+
 export function buildLeftoversPanel(window: Window): LeftoversPanel {
   const items = signal<readonly Leftover[]>([]);
   const failure = signal<string | null>(null);
+  /** The folder in the Trash where they were put last. */
+  const went = signal<string | null>(null);
   const isOpen = signal(false);
   const shown = signal(SHOWN);
   const busy = signal(false);
 
   async function look(): Promise<void> {
+    went.set(null);
     try {
       items.set((await leftovers()) ?? []);
       failure.set(null);
@@ -84,6 +91,14 @@ export function buildLeftoversPanel(window: Window): LeftoversPanel {
   }
 
   const ids = () => items.get().map(({ id }) => id);
+
+  async function trash(): Promise<void> {
+    let folder: string | null = null;
+    await change("Put in the Trash", async () => {
+      folder = await trashLeftovers(ids());
+    });
+    went.set(folder);
+  }
 
   async function remove(): Promise<void> {
     const these = ids();
@@ -125,7 +140,15 @@ export function buildLeftoversPanel(window: Window): LeftoversPanel {
   const widget = new Frame("Left Over from Deleted Folders").look("panel").padX(0).padB(8).gap(8);
   widget.titleWidget?.padX(10);
   widget
-    .bindVisible(computed(() => items.get().length > 0 || failure.get() !== null))
+    .bindVisible(
+      computed(() => items.get().length > 0 || failure.get() !== null || went.get() !== null),
+    )
+    .child(
+      new Text()
+        .padX(10)
+        .bindText(computed(() => wentLine(went.get() ?? "")))
+        .bindVisible(computed(() => went.get() !== null)),
+    )
     .child(
       new Notice()
         .mL(10)
@@ -196,11 +219,7 @@ export function buildLeftoversPanel(window: Window): LeftoversPanel {
             .flexRow()
             .gap(8)
             .padX(10)
-            .child(
-              button("Put in the Trash").onClick(
-                () => void change("Put in the Trash", () => trashLeftovers(ids())),
-              ),
-            )
+            .child(button("Put in the Trash").onClick(() => void trash()))
             .child(button("Delete…").onClick(() => void remove())),
         ),
     );

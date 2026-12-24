@@ -3,7 +3,7 @@ import { promiseFrom } from "../../../std/promise.ts";
 import type { FileContentHost, FileContentUrl } from "../../../platform/file-content.ts";
 import { FileSession, createFileSession } from "./file-session.ts";
 import type { Window } from "../../../gui/toolkit.ts";
-import type { Leftover } from "./leftovers.ts";
+import { LEFT_OVER, type Leftover } from "./leftovers.ts";
 import type { HistoryUsage, WriteCtx, SessionInfo, SessionParticipant } from "./file-records.ts";
 import type {
   MountInfo,
@@ -1703,15 +1703,24 @@ export function createVfsInstance(options: VfsInstanceOptions) {
     const fs = homeFs();
     if (!fs?.adoptLeftovers || ids.length === 0) return null;
     const made = `${TRASH}/${await uniqueName(TRASH, "Left over from deleted folders")}`;
-    await mkdir(made);
-    try {
-      await fs.adoptLeftovers(ids, made.slice("/Home".length));
-    } finally {
+    await write(made, { type: "folder", ...LEFT_OVER });
+    /** Whether anything went in; the folder goes again if nothing did. */
+    const settle = async () => {
       const { length } = await list(made, { hidden: true });
       if (length === 0) await remove(made);
       else notifyChange(made);
+      return length > 0;
+    };
+    try {
+      await fs.adoptLeftovers(ids, made.slice("/Home".length));
+    } catch (error) {
+      // What stopped it is what the user is told.
+      await settle().catch((after: unknown) => {
+        console.warn("[vfs] leftovers:", after);
+      });
+      throw error;
     }
-    return (await stat(made)) ? made : null;
+    return (await settle()) ? made : null;
   }
 
   async function deleteLeftovers(ids: readonly string[]): Promise<void> {

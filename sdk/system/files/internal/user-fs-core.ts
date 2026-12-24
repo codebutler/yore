@@ -13,7 +13,7 @@ import {
 } from "./version-ledger.ts";
 import type { HistoryFile, WriteCtx, SessionInfo } from "./file-records.ts";
 import { usageOf } from "./history-usage.ts";
-import { isEngineFile, isLeftOver, leftoverGroups, type Leftover } from "./leftovers.ts";
+import { LEFT_OVER, isLeftOver, leftoverGroups, mayBeEngines, type Leftover } from "./leftovers.ts";
 import type { SessionRow } from "./versions-policy.ts";
 import { YoreError } from "../../../std/errors.ts";
 import { contentChanged, payloadSize } from "./versions-policy.ts";
@@ -212,7 +212,7 @@ export function createUserFs({
       throw new YoreError(`EISDIR: ${existing.name || "/"} is a folder`, "EISDIR");
   }
 
-  /** The records' sizes, or null where one is Yore's own. */
+  /** The records' sizes, or null where one may be Yore's own. */
   async function sizesOf(ids: readonly string[]) {
     const sizes = new Map<string, number>();
     for (let at = 0; at < ids.length; at += SIZES_AT_ONCE) {
@@ -220,7 +220,7 @@ export function createUserFs({
         for (const id of ids.slice(at, at + SIZES_AT_ONCE)) {
           const record = await tx.getRecord(id);
           if (!record) continue;
-          if (isEngineFile(record)) return false;
+          if (mayBeEngines(record)) return false;
           sizes.set(id, payloadSize(record));
         }
         return true;
@@ -614,7 +614,7 @@ export function createUserFs({
         for (let n = 2; await tx.getChild(folder.id, name); n++)
           name = `${stem} (${String(n)})${ending}`;
         // Its date, its versions and its sessions stay as they are.
-        await tx.putRecord({ ...record, parentId: folder.id, name });
+        await tx.putRecord({ ...record, ...LEFT_OVER, parentId: folder.id, name });
       });
     },
 

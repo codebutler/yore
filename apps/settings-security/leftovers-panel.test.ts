@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { Leftover } from "../../sdk/system/files/leftovers.ts";
-import { leftoverLine, leftoversLine } from "./leftovers-panel.ts";
+import { leftoverLine, leftoversLine, wentLine } from "./leftovers-panel.ts";
 
 const film: Leftover = {
   id: "1",
@@ -31,4 +31,10 @@ test("an item says its size and its date, and a folder what is in it", () => {
   expect(leftoverLine(film, date)).toBe("1.2 GB · day 5");
   expect(leftoverLine(letters, date)).toBe("folder with 1,213 files · 100 MB · day 7");
   expect(leftoverLine(empty, date)).toBe("empty folder · day 7");
+});
+
+test("the panel says where they went", () => {
+  expect(wentLine("/Home/Trash/Left over (2)")).toBe(
+    "They are in the Trash now, in the folder “Left over (2)”.",
+  );
 });

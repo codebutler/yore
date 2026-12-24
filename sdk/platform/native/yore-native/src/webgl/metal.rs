@@ -276,6 +276,13 @@ pub struct YoreWebGLFrame {
     pub opaque: u8,
 }
 
+/// Take a surface's newest published frame for `skia::webgl_image`.
+/// Returns 1 when a frame is written into `out`, 0 when nothing new arrived,
+/// or -1 on error (see `yw_error()`). Caller must release `out->handle` via
+/// `yw_frame_release` whenever this returns 1.
+///
+/// # Safety
+/// If non-null, `out` must be valid for writes of `YoreWebGLFrame`.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn yw_surface_take_frame(surface: u32, out: *mut YoreWebGLFrame) -> i32 {
     boundary(-1, || {
@@ -301,6 +308,11 @@ pub unsafe extern "C" fn yw_surface_take_frame(surface: u32, out: *mut YoreWebGL
     })
 }
 
+/// Release a frame handle returned by `yw_surface_take_frame`.
+///
+/// # Safety
+/// `handle` must be null or a pointer previously returned in `YoreWebGLFrame::handle`
+/// and not yet released.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn yw_frame_release(handle: *mut c_void) {
     let _ = std::panic::catch_unwind(|| {

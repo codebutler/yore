@@ -1582,13 +1582,6 @@ pub extern "C" fn yw_live() -> u32 {
     .unwrap_or(0)
 }
 
-/// Take a surface's newest published frame for `skia::webgl_image`.
-/// Returns 1 when a frame is written into `out`, 0 when nothing new arrived,
-/// or -1 on error (see `yw_error()`). Caller must release `out->handle` via
-/// `yw_frame_release` whenever this returns 1.
-///
-/// # Safety
-/// If non-null, `out` must be valid for writes of `YoreWebGLFrame`.
 /// The surface's newest frame, once; None when nothing new was committed.
 pub fn take_frame(surface: u32) -> Result<Option<Frame>, String> {
     let mut reg = REGISTRY.lock().unwrap_or_else(|e| e.into_inner());

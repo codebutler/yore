@@ -14,12 +14,18 @@ export interface WebGLDriver {
   /** Loads ANGLE; throws with the reason where it cannot run. */
   start(): void;
   /** The surface's newest frame, as an image of the native library; null when
-   *  there is nothing newer. */
+   *  there is nothing newer; throws with the reason where it cannot be shown. */
   picture(surface: number): number | null;
 }
 
+/** Text of the library: an object, which is no empty string even when it is "". */
+interface NativeText {
+  toString(): string;
+}
+
 interface DriverSymbols {
-  yw_error(): string;
+  ys_error(): NativeText;
+  yw_error(): NativeText;
   yw_in_software(): number;
   yw_ready(directory: Uint8Array): number;
   yw_surface_picture(surface: number): number;
@@ -27,6 +33,7 @@ interface DriverSymbols {
 
 export function openWebGLDriver(library: string, angleDirectory: string): WebGLDriver {
   const { symbols: s } = runtimeFFI.dlopen(library, {
+    ys_error: { args: [], returns: "cstring" },
     yw_error: { args: [], returns: "cstring" },
     yw_in_software: { args: [], returns: "i32" },
     yw_ready: { args: ["cstring"], returns: "i32" },
@@ -36,12 +43,14 @@ export function openWebGLDriver(library: string, angleDirectory: string): WebGLD
     inSoftware: () => s.yw_in_software() !== 0,
     start() {
       if (!s.yw_ready(new TextEncoder().encode(`${angleDirectory}\0`)))
-        throw new Error(s.yw_error() || "ANGLE did not start");
+        throw new Error(String(s.yw_error()) || "ANGLE did not start");
     },
     picture(surface) {
       const image = s.yw_surface_picture(surface);
       if (image) return image;
-      const error = s.yw_error();
+      // The picture belongs to the app's Skia, and so does its error: yw_error
+      // has only what ANGLE's side said.
+      const error = String(s.ys_error());
       if (error) throw new Error(error);
       return null;
     },
@@ -76,6 +85,22 @@ export function linuxWebGLSurfaces({
 }: LinuxWebGLOptions): SkiaWorkerSurfaces {
   let loaded: WebGLDriver | null = null;
   let started: NativeWorkerSurfaces | "refused" | null = null;
+  /** Why the last frame could not be shown: said once, not for every frame. */
+  let failing = "";
+  /** The newest frame; one that cannot be shown leaves the last one there, and
+   *  the canvas goes on. */
+  const picture = (from: WebGLDriver, surface: number): number | null => {
+    try {
+      const image = from.picture(surface);
+      if (image !== null) failing = "";
+      return image;
+    } catch (error) {
+      const why = error instanceof Error ? error.message : String(error);
+      if (why !== failing) console.warn("[webgl] a frame could not be shown:", why);
+      failing = why;
+      return null;
+    }
+  };
   const webgl = (): NativeWorkerSurfaces | null => {
     if (started === null) {
       const from = (loaded ??= driver());
@@ -86,7 +111,7 @@ export function linuxWebGLSurfaces({
           angleDirectory,
           window: {
             importWorkerSurface(surface) {
-              const image = from.picture(surface);
+              const image = picture(from, surface);
               return image === null ? null : adopt(image);
             },
           },

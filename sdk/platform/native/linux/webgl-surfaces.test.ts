@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
 import type { SkiaImage } from "../../renderer/skia-api.ts";
 import type { SkiaWorkerSurfaces } from "../../renderer/skia-renderer.ts";
 import type { NativeWorkerSurfaces } from "../webgl/worker-surfaces.ts";
@@ -20,7 +20,8 @@ function computer({ software = false, refuses = false, tryCard = true } = {}) {
     live: () => 0,
     dispose() {},
   });
-  const pictures: number[] = [];
+  /** An image, or why there is none. */
+  const pictures: (number | string)[] = [];
   let take: (surface: number) => SkiaImage | null = () => null;
   const driver: WebGLDriver = {
     inSoftware: () => software,
@@ -28,7 +29,11 @@ function computer({ software = false, refuses = false, tryCard = true } = {}) {
       done.push("ANGLE");
       if (refuses) throw new Error("no display");
     },
-    picture: () => pictures.shift() ?? null,
+    picture() {
+      const next = pictures.shift() ?? null;
+      if (typeof next === "string") throw new Error(next);
+      return next;
+    },
   };
   const adopted: number[] = [];
   const made = linuxWebGLSurfaces({
@@ -96,4 +101,23 @@ test("a frame is adopted once, and none is no image", () => {
   expect(take(1)).not.toBeNull();
   expect(take(1)).toBeNull();
   expect(adopted).toEqual([7]);
+});
+
+test("a frame that cannot be shown is said once, and the canvas goes on", () => {
+  const { open, pictures, adopted, take } = computer();
+  open("webgl");
+  const warned = spyOn(console, "warn").mockImplementation(() => {});
+  try {
+    pictures.push("no texture", "no texture", 8, "no texture");
+    expect(take(1)).toBeNull();
+    expect(take(1)).toBeNull();
+    expect(warned).toHaveBeenCalledTimes(1);
+    expect(warned.mock.calls[0]?.join(" ")).toContain("no texture");
+    expect(take(1)).not.toBeNull();
+    expect(adopted).toEqual([8]);
+    expect(take(1)).toBeNull();
+    expect(warned).toHaveBeenCalledTimes(2);
+  } finally {
+    warned.mockRestore();
+  }
 });

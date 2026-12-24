@@ -1774,8 +1774,10 @@ it) is no engine: a worker of the app draws it on the processor
 `YORE_WEBGL_CARD=1 yore-viewer teapot.obj` tries what nobody has seen on a real
 graphics card yet: the solids are drawn with WebGL there, and frames go to the window
 through the card's memory, without a copy. Off by default until somebody has.
-Measured in a container without a card: 4.5 ms a frame and 18 % of a core at
-480x372, 12 ms and 28 % at 1278x725.
+A frame that cannot be shown says why on a `[webgl]` line.
+
+The solids drawn by the processor, as they are now, in a container: 4.5 ms a frame
+and 18 % of a core at 480x372, 12 ms and 28 % at 1278x725.
 
 ## Build
 

@@ -5,6 +5,7 @@ import { mock } from "bun:test";
 import { bindFileSystem } from "../../files/internal/files-binding.ts";
 import { CHUNK_SIZE, PROTOCOL_VERSION, TOMBSTONE_TTL_MS } from "./protocol.ts";
 
+/** @import { FileSystemHost } from "../../files/internal/files-binding.ts" */
 /** @import { ShareRecord } from "./store.ts" */
 /** @import { SyncEntry, NeedPayload } from "./protocol.ts" */
 /** @import { ShareRoomHooks, ShareRoom } from "./lobby.ts" */
@@ -287,9 +288,7 @@ await mock.module("../../neighbors/identity.ts", () => ({
 // What asks for the files bound (a folder's lasting id, the room on its disk)
 // gets these.
 bindFileSystem(
-  /** @type {import("../../files/internal/files-binding.ts").FileSystemHost} */ (
-    /** @type {unknown} */ (await import("../../files.ts"))
-  ),
+  /** @type {FileSystemHost} */ (/** @type {unknown} */ (await import("../../files.ts"))),
 );
 
 const { reloadShare, startAllSessions, stopAllSessions, stopSession, syncTimes } =

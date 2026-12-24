@@ -119,11 +119,12 @@ export function openWordsDb(path: string): WordsDb {
     );
     db.query("INSERT OR IGNORE INTO erase (id, since) VALUES (1, ?)").run(Date.now());
   };
-  const together = (work: () => void) => {
+  const together = <T>(work: () => T): T => {
     db.run("BEGIN");
     try {
-      work();
+      const done = work();
       db.run("COMMIT");
+      return done;
     } catch (error) {
       db.run("ROLLBACK");
       throw error;
@@ -179,19 +180,20 @@ export function openWordsDb(path: string): WordsDb {
     erase() {
       // The first makes one of all parts, the next ones go on with that; one that
       // changed next to nothing had nothing to do (SQLite's FTS5, "merge").
-      let isDone = false;
       // (One change: a merge that has begun and is not known to have is worse than none.)
-      together(() => {
+      const isDone = together(() => {
         const isUnderWay = db.query("SELECT 1 FROM erase WHERE begun = 1").get() !== null;
         const before = changes();
         db.query("INSERT INTO words (words, rank) VALUES ('merge', ?)").run(
           isUnderWay ? ERASED_AT_ONCE : -ERASED_AT_ONCE,
         );
-        isDone = changes() - before < 2;
-        if (isDone) {
+        if (changes() - before < 2) {
           db.query("DELETE FROM erase WHERE meanwhile IS NULL").run();
           db.query("UPDATE erase SET since = meanwhile, begun = 0, meanwhile = NULL").run();
-        } else if (!isUnderWay) db.query("UPDATE erase SET begun = 1").run();
+          return true;
+        }
+        if (!isUnderWay) db.query("UPDATE erase SET begun = 1").run();
+        return false;
       });
       if (!isDone) return true;
       // The journal has the old pages, too.

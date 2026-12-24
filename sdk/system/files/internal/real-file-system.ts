@@ -61,6 +61,7 @@ import { createFileSession, type FileSession } from "./file-session.ts";
 import {
   beforeHistoryCloses,
   NOT_KEPT,
+  offerVersionedFiles,
   realFileHistory,
   type FileMoment,
   type FolderLists,
@@ -1328,6 +1329,7 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
       if (path !== undefined) notify(path, { id, bookkeeping: true });
     },
   };
+  offerVersionedFiles(versioned);
   const history = () => realFileHistory(versioned);
   const windowSessions = createWindowSessions();
 

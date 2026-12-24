@@ -113,6 +113,7 @@ import {
 } from "../../neighbors/internal/held-writes.ts";
 import {
   dataSize,
+  isWithin,
   MachineChanges,
   withBytes,
   type ChangeableFolders,
@@ -565,6 +566,10 @@ export class VolumeHost {
         write: (path, record) => this.#vfs.write(path, record),
         removeById: (id) => this.#vfs.removeById(id),
         renameById: (id, to) => this.#vfs.renameById(id, to),
+        isInShare: async (path) => {
+          const root = options.volumes.find((each) => isWithin(path, each.path))?.path;
+          return root !== undefined && (await this.#mayServe(root, path));
+        },
         isMachines: (entry, path) => this.#isAsStored(entry, path),
         isOpen: (id) => [...this.#forks.values()].some(({ node }) => node.vfsId === id),
       },
@@ -1631,6 +1636,7 @@ export class VolumeHost {
       !(await this.#keepOld(fork))
     )
       fail(AFP.accessDenied, `the old contents of ${path} can't be kept`);
+    await this.#changes.mustBeInShare(path);
     if (fork.rsrc) {
       before = record ? rsrcSize(record) : 0;
       const forks: Record<string, Blob> = {};

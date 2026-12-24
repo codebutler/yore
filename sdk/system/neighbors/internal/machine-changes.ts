@@ -63,6 +63,8 @@ export interface MachineServer {
   write(path: string, record: MachineRecord): Promise<FileEntry>;
   removeById(id: string): Promise<unknown>;
   renameById(id: string, to: { name: string }): Promise<FileEntry>;
+  /** Whether `path` is in a shared folder, also once links on the way are followed. */
+  isInShare(path: string): Promise<boolean>;
   /** Whether the file is as a machine left it. */
   isMachines(entry: FileEntry, path: string): Promise<boolean>;
   /** Whether a machine has the file open (other than for the call that goes on). */
@@ -128,6 +130,12 @@ export class MachineChanges {
     return this.#folders?.holdsShare(path) ?? true;
   }
 
+  /** Fails for a path that leads out of the shared folder now. To be asked right
+   *  before each change: a folder on the way may have become a link since. */
+  async mustBeInShare(...paths: string[]): Promise<void> {
+    for (const path of paths) if (!(await this.#server.isInShare(path))) throw notThere(path);
+  }
+
   /** A user's file has been written to, and `entry` is it now. */
   left(entry: FileEntry): void {
     if (!entry.id) return;
@@ -150,6 +158,7 @@ export class MachineChanges {
 
   /** Makes a file for a machine at `path`, where none is. */
   async create(path: string, record: MachineRecord): Promise<FileEntry> {
+    await this.mustBeInShare(path);
     const entry = this.#kept
       ? ((await this.#do((kept) => kept.write(path, record))) as FileEntry)
       : await this.#server.write(path, record);
@@ -162,11 +171,13 @@ export class MachineChanges {
   /** Deletes the file `entry`, which is at `path` now. */
   async remove(path: string, entry: FileEntry): Promise<void> {
     if (!this.#kept) {
+      await this.mustBeInShare(path);
       await this.#server.removeById(entry.id ?? "");
       return;
     }
     await this.#mustBe(path, entry);
     await this.#remember(path, entry);
+    await this.mustBeInShare(path);
     await this.#do((kept) => kept.remove(path));
     await this.#mark();
   }
@@ -180,6 +191,7 @@ export class MachineChanges {
     over: FileEntry | null = null,
   ): Promise<FileEntry> {
     if (!this.#kept) {
+      await this.mustBeInShare(from, to);
       if (over?.id) await this.#server.removeById(over.id);
       return this.#server.renameById(entry.id ?? "", { name: nameOf(to) });
     }
@@ -188,6 +200,7 @@ export class MachineChanges {
       await this.#mustBe(to, over);
       await this.#remember(to, over);
     }
+    await this.mustBeInShare(from, to);
     await this.#do((kept) => kept.move(from, to, { overwrite: over !== null }));
     await this.#mark();
     const now = (await this.#folders?.files.stat(to)) as FileEntry | null;
@@ -196,12 +209,14 @@ export class MachineChanges {
   }
 
   async makeFolder(path: string): Promise<FileEntry> {
+    await this.mustBeInShare(path);
     return (await this.#folders?.files.mkdir(path)) as FileEntry;
   }
 
   /** Deletes a folder with nothing in it, also nothing the machine can't see. */
   async removeFolder(path: string, entry: FileEntry): Promise<void> {
     await this.#mustBe(path, entry);
+    await this.mustBeInShare(path);
     if (this.#folders) await removeOne(this.#folders.files, path);
   }
 

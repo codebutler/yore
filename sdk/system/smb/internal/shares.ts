@@ -40,6 +40,7 @@ import {
 } from "../../neighbors/internal/held-writes.ts";
 import {
   dataSize,
+  isWithin,
   MachineChanges,
   withBytes,
   type MachineRecord,
@@ -341,6 +342,10 @@ export class ShareHost {
         write: (path, record) => this.#vfs.write(path, record),
         removeById: (id) => this.#vfs.removeById(id),
         renameById: (id, to) => this.#vfs.renameById(id, to),
+        isInShare: async (path) => {
+          const share = this.#shareList.find((each) => isWithin(path, each.path));
+          return !!share && (await this.#mayServe(share.path, path));
+        },
         isMachines: (entry, path) => this.#isMachines(entry, path),
         isOpen: (id) => this.#isOpen(id),
       },
@@ -1227,6 +1232,7 @@ export class ShareHost {
       throw new SmbStatusError(NTSTATUS.ACCESS_DENIED, `${path}: its old contents can't be kept`);
     const has =
       id === h.vfsId && !isUsers ? await this.#machines.with(before, id, "data", h.buffer) : null;
+    await this.#changes.mustBeInShare(path);
     const written = await this.#vfs.writeById(
       id,
       {

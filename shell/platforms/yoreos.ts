@@ -3,7 +3,6 @@ import type { DesktopPresentation } from "./desktop-presentation.ts";
 export { PLAIN_DESKTOP_PRESENTATION, type DesktopPresentation } from "./desktop-presentation.ts";
 import { bindFilePanelHost, type FilePanelHost } from "../../sdk/platform/file-panels.ts";
 import { bindSeam } from "./seams.ts";
-import { bindWebEngines } from "./engines/all.ts";
 import { shellViewport } from "../../sdk/platform/viewport.ts";
 import { installWindowStack } from "../../sdk/platform/window-stack.ts";
 import {
@@ -87,6 +86,10 @@ export interface DesktopRuntimeOptions {
   readonly backgroundServices: DesktopBackgroundServices;
   readonly services: UiHostServices;
   readonly bundledWaps: readonly BundledWap[];
+  /** Binds the engines of the apps this desktop runs itself (`bindWebEngines`,
+   *  engines/all.ts); the returned function lets them go. A desktop that runs
+   *  none of those apps binds none, and carries none. */
+  readonly bindEngines: () => () => void;
   /** Registers where the apps come from; the returned function removes them.
    *  The desktop's providers (installed files, droplets) when none is given. */
   readonly appProviders?: () => () => void;
@@ -161,7 +164,7 @@ export async function createDesktopRuntime(options: DesktopRuntimeOptions) {
     // Shared folders are followed in the background, whichever app joined them.
     cleanup.unshift(bindSeam("bindShareKeeping", () => bindShareKeeping({ keeps: true })));
     cleanup.unshift(installLinkOpener());
-    cleanup.unshift(bindWebEngines());
+    cleanup.unshift(options.bindEngines());
     const releaseViewport = shellViewport.install({
       read: () => options.environment.services.geometry.read(),
       subscribe: (listener) => options.environment.services.geometry.subscribe(listener),

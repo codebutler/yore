@@ -1320,6 +1320,7 @@ export async function startNativeDesktop(options: {
       { desktopHostServices },
       { DESKTOP_BACKGROUND_SERVICES },
       { DESKTOP_BOOT_SERVICES },
+      { bindWebEngines },
       { endSession },
       { nativeFaultHost },
     ] = await Promise.all([
@@ -1328,6 +1329,7 @@ export async function startNativeDesktop(options: {
       import("../../shell/desktop-host-services.ts"),
       import("../../shell/background-services.ts"),
       import("../../shell/boot-services-full.ts"),
+      import("../../shell/platforms/engines/all.ts"),
       import("../../sdk/platform/session.ts"),
       import("./faults.ts"),
     ]);
@@ -1336,6 +1338,7 @@ export async function startNativeDesktop(options: {
       backgroundServices: DESKTOP_BACKGROUND_SERVICES,
       services: desktopHostServices(),
       bundledWaps: SHIPPED_WRAP_PROJECTS,
+      bindEngines: bindWebEngines,
       environment: renderer.host.environment,
       vfs,
       platform: {

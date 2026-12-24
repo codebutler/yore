@@ -23,6 +23,7 @@ function loadVirtualFs(): LiveGuestFs {
 
 // ── The desktop ──────────────────────────────────────────────────────────────
 // Case-sensitive ("Documents" against the guest's "documents"), in memory.
+type Broken = "read" | "write" | "sync" | "list" | "remove" | undefined;
 function makeClient(capacity = 1024): DriveClient & {
   store: Map<string, Uint8Array>;
   dirSet: Set<string>;
@@ -31,10 +32,11 @@ function makeClient(capacity = 1024): DriveClient & {
   reads: number;
   writeCount: number;
   truncateCount: number;
-  /** What fails from now on. */
-  broken?: "read" | "write" | "list" | "remove" | undefined;
+  /** What fails from now on. `sync`: the disk is full when the file is saved. */
+  broken?: Broken;
 } {
   const store = new Map<string, Uint8Array>(); // real-case rel → bytes
+  const held = new Map<string, Uint8Array>(); // written, and not saved yet
   const dirSet = new Set<string>();
   const relOf = (p: string): string => p.replace(/^\/+/, "");
   const parentOf = (rel: string): string => {
@@ -49,7 +51,7 @@ function makeClient(capacity = 1024): DriveClient & {
     reads: 0,
     writeCount: 0,
     truncateCount: 0,
-    broken: undefined as "read" | "write" | "list" | "remove" | undefined,
+    broken: undefined as Broken,
     seedFile(rel: string, bytes: Uint8Array) {
       store.set(rel, bytes);
       for (let p = parentOf(rel); p; p = parentOf(p)) dirSet.add(p);
@@ -60,7 +62,7 @@ function makeClient(capacity = 1024): DriveClient & {
     stat(rel: string) {
       const r = relOf(rel);
       if (r === "" || dirSet.has(r)) return { type: "dir" as const, size: 0 };
-      const b = store.get(r);
+      const b = held.get(r) ?? store.get(r);
       return b ? { type: "file" as const, size: b.length } : null;
     },
     list(rel: string) {
@@ -84,20 +86,28 @@ function makeClient(capacity = 1024): DriveClient & {
       if (self.broken === "write") throw new Error("EROFS");
       self.writeCount++;
       const r = relOf(rel);
-      const existing = store.get(r) ?? new Uint8Array(0);
+      const existing = held.get(r) ?? store.get(r) ?? new Uint8Array(0);
       const out = new Uint8Array(Math.max(existing.length, offset + bytes.length));
       out.set(existing);
       out.set(bytes, offset);
-      store.set(r, out);
-      for (let p = parentOf(r); p; p = parentOf(p)) dirSet.add(p);
+      held.set(r, out);
+    },
+    sync() {
+      const files = [...held];
+      held.clear();
+      if (self.broken === "sync") throw new Error("ENOSPC");
+      for (const [r, bytes] of files) {
+        store.set(r, bytes);
+        for (let p = parentOf(r); p; p = parentOf(p)) dirSet.add(p);
+      }
     },
     truncate(rel: string, size: number) {
       self.truncateCount++;
       const r = relOf(rel);
-      const existing = store.get(r) ?? new Uint8Array(0);
+      const existing = held.get(r) ?? store.get(r) ?? new Uint8Array(0);
       const out = new Uint8Array(size);
       out.set(existing.subarray(0, Math.min(existing.length, size)));
-      store.set(r, out);
+      held.set(r, out);
     },
     remove(rel: string) {
       if (self.broken === "remove") throw new Error("EIO");
@@ -166,6 +176,29 @@ test("large writes are chunked under capacity", () => {
     ),
   ).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
   expect(client.writeCount).toBe(3); // ceil(10/4)
+});
+
+// A save of several rounds that fails leaves what was there, whole or absent,
+// so that a second try at the same name is not refused because of the first.
+test("a large save that fails leaves the old file, and no new one", () => {
+  const vfs = loadVirtualFs();
+  const client = makeClient(4);
+  client.seedFile("old.bin", new Uint8Array(9).fill(1));
+  const live = wrapLiveFs(vfs, { exe: client });
+  client.broken = "sync";
+  for (const name of ["old.bin", "new.bin"]) {
+    const h = vfs.createFile(`c:\\${name}`, READ_WRITE, 2);
+    vfs.writeFile(h, new Uint8Array(10).fill(2), 10);
+    vfs.closeHandle(h);
+  }
+  expect(client.store.get("old.bin")).toEqual(new Uint8Array(9).fill(1));
+  expect(client.store.has("new.bin")).toBe(false);
+  expect(live.flush()).toHaveLength(2);
+
+  client.broken = undefined;
+  expect(live.flush()).toEqual([]);
+  expect(client.store.get("old.bin")).toEqual(new Uint8Array(10).fill(2));
+  expect(client.store.get("new.bin")).toEqual(new Uint8Array(10).fill(2));
 });
 
 // A shrinking overwrite truncates so no stale tail survives.

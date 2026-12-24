@@ -46,6 +46,8 @@ export interface DriveClient {
   remove(rel: string): unknown;
   mkdir(rel: string): unknown;
   move(src: string, dst: string): unknown;
+  /** Saves what `write` and `truncate` made of a file, all of it or nothing. */
+  sync(): unknown;
 }
 
 /** GuestFs plus the members the live adapter wraps beyond the outbound-mirror
@@ -220,11 +222,9 @@ export function wrapLiveFs(
     return true;
   };
 
-  // Replace the whole on-disk file with the entry's current bytes. Chunked to
-  // stay under the client's per-round capacity; the trailing truncate only runs
-  // when the file actually shrank (the backing write is a read-modify-write, so
-  // a shrink would leave a stale tail) — so a new / same-size / grown save is a
-  // single write (one version snapshot), not two.
+  // Replace the whole on-disk file with the entry's current bytes. They go over
+  // in rounds of the client's capacity, and `sync` saves them in one write: when
+  // that fails, or the program is ended before it, the desktop has the old file.
   // False when it could not be written: it then stays dirty, and is tried again
   // at the next close and at the end.
   const flushPath = (norm: string): boolean => {
@@ -249,6 +249,7 @@ export function wrapLiveFs(
       // (Asked again, as a size noted down before may have been an old one.)
       if (there && (r.client.stat(r.rel)?.size ?? 0) > data.length)
         r.client.truncate(r.rel, data.length);
+      r.client.sync();
       note(norm, data);
     });
     if (!written) dirty.add(norm);

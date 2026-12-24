@@ -1400,7 +1400,9 @@ export function createWineWorkerDriver(
       let sab: SharedArrayBuffer | undefined;
       if (input.mirrorDir) {
         sab = createSab();
-        const backing = vfsSyncBacking(programView(vfs, input.mirrorDir), input.mirrorDir);
+        const backing = vfsSyncBacking(programView(vfs, input.mirrorDir), input.mirrorDir, {
+          deferred: true,
+        });
         servicer = createServicer(sab, backing);
         // Evict the read-cache when the exe folder changes under us (another app
         // editing the same file); the guest's own writes stay self-consistent.
@@ -1416,7 +1418,9 @@ export function createWineWorkerDriver(
       let hostSab: SharedArrayBuffer | undefined;
       if (access === "files") {
         hostSab = createSab();
-        const hostBacking = vfsSyncBacking(programView(vfs, vfs.folder("home")), "/");
+        const hostBacking = vfsSyncBacking(programView(vfs, vfs.folder("home")), "/", {
+          deferred: true,
+        });
         hostServicer = createServicer(hostSab, hostBacking);
         unsubHostCache = vfs.watch("/", (e) => {
           if (e.path) hostBacking.invalidatePath(e.path);

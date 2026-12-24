@@ -354,3 +354,43 @@ test("write leaves a file it cannot read as it is, and makes one that is not the
   await backing.write("new.dat", 0, new Uint8Array([1]));
   expect(nodes.has("/g/new.dat")).toBe(true);
 });
+
+test("deferred: a file written in rounds is saved whole by sync, or not at all", async () => {
+  const { api, nodes } = fakeVfs({ "/Home/f": "old bytes" });
+  let writes = 0;
+  let full = true;
+  const fs = vfsSyncBacking(
+    {
+      ...api,
+      write(path, record) {
+        writes++;
+        return full ? Promise.reject(new YoreError("no room", "ENOSPC")) : api.write(path, record);
+      },
+    },
+    "/Home",
+    { deferred: true },
+  );
+  const enc = new TextEncoder();
+  const onDisk = () => {
+    const node = nodes.get("/Home/f");
+    return node?.type === "file" ? str(node.bytes) : null;
+  };
+  const save = async () => {
+    await fs.write("/f", 0, enc.encode("new "));
+    await fs.write("/f", 4, enc.encode("one"));
+    expect(await fs.stat("/f")).toMatchObject({ size: 9 });
+    await fs.truncate("/f", 7);
+    expect(onDisk()).toBe("old bytes");
+    await fs.sync?.();
+  };
+  expect(await save().catch((e: unknown) => e)).toBeInstanceOf(VfsError);
+  expect(onDisk()).toBe("old bytes");
+  expect(str(await fs.read("/f", 0, Infinity))).toBe("old bytes");
+  await fs.sync?.(); // nothing is left of the one that failed
+  expect(writes).toBe(1);
+
+  full = false;
+  await save();
+  expect(onDisk()).toBe("new one");
+  expect(writes).toBe(2);
+});

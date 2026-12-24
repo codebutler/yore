@@ -3,6 +3,7 @@ import {
   compactRichTree,
   decodeRichTextDocument,
   encodeRichTextDocument,
+  wholeRichText,
 } from "../../sdk/gui/rich-text-codec.ts";
 import type { PageCheckpoint } from "./share-binding.ts";
 
@@ -21,7 +22,7 @@ export async function loadPageDocument(
 ): Promise<string> {
   const decoded = decodeRichTextDocument(body, policy);
   if (decoded.source === "legacy-html") await surface.loadHtml(body);
-  else await surface.loadTree(compactRichTree(decoded.root).root);
+  else await surface.loadTree(compactRichTree(decoded.root));
   return checkpointPageDocument(surface, policy);
 }
 
@@ -30,24 +31,32 @@ export async function checkpointPageDocument(
   surface: Pick<PageDocumentSurface, "checkpointTree">,
   policy: RichTextHtmlPolicy,
 ): Promise<string> {
-  return encodeRichTextDocument(compactRichTree(await surface.checkpointTree()).root, policy);
+  return encodeRichTextDocument(compactRichTree(await surface.checkpointTree()), policy);
 }
 
-/** What a shared document sends of itself: like the file, in as few nodes and
- * levels as it can, and the HTML of just that tree. The HTML goes alone where
- * the tree is still too large to be written. */
+/** What a shared document sends of itself. The HTML goes as the editor has it:
+ * the others edit that text too, so one written anew here would replace what
+ * they are writing. Only a document too large for that is sent like the file,
+ * in as few nodes and levels as it can, and without its tree where even that is
+ * too large. */
 export async function checkpointPagePeerSnapshot(
   surface: { checkpointDocument(): Promise<{ html: string; tree: RichTextTreeNode }> },
   policy: RichTextHtmlPolicy,
 ): Promise<PageCheckpoint> {
   const { html, tree } = await surface.checkpointDocument();
-  const { root, sameHtml } = compactRichTree(tree);
-  let treeBody: string;
+  const whole = encodeIfItFits(wholeRichText(tree), policy);
+  if (whole !== null) return { html, treeBody: whole };
+  const treeBody = encodeIfItFits(compactRichTree(tree), policy);
+  if (treeBody === null) return { html };
+  return { html: decodeRichTextDocument(treeBody, policy).html, treeBody };
+}
+
+/** The written tree, null where it is too large to be written. */
+function encodeIfItFits(root: RichTextTreeNode, policy: RichTextHtmlPolicy): string | null {
   try {
-    treeBody = encodeRichTextDocument(root, policy);
+    return encodeRichTextDocument(root, policy);
   } catch (error) {
-    if (error instanceof Error && "code" in error && error.code === "EFBIG") return { html };
+    if (error instanceof Error && "code" in error && error.code === "EFBIG") return null;
     throw error;
   }
-  return { html: sameHtml ? html : decodeRichTextDocument(treeBody, policy).html, treeBody };
 }

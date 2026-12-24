@@ -160,6 +160,20 @@ test("text typed in bold, however long, is written and sent as one bold text", a
   expect(admittedPagePeerTree({ ...sent, treeBody: sent.treeBody }, flat, policy)).not.toBeNull();
 });
 
+test("spans in spans that fit are sent as they are, so that nothing the others type is replaced", async () => {
+  const { html, root } = parseRichHtml(
+    nested(100, () => "font-weight:bold"),
+    policy,
+  );
+  const sent = await checkpointPagePeerSnapshot(
+    { checkpointDocument: () => fixturePromise(() => ({ html, tree: root })) },
+    policy,
+  );
+  expect(sent.html).toBe(html);
+  if (sent.treeBody === undefined) throw new Error("The tree was not sent");
+  expect(admittedPagePeerTree({ ...sent, treeBody: sent.treeBody }, html, policy)).not.toBeNull();
+});
+
 test("a document that is still too deep fails to be written, and is sent as HTML alone", async () => {
   const { html, root } = parseRichHtml(
     nested(400, (at) => `font-size:${String(10 + (at % 2))}px`),

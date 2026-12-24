@@ -13,7 +13,7 @@ import { admitRichHtmlTree, parseRichHtml } from "../platform/renderer/rich-text
 import { wordProcessorPolicy } from "../platform/renderer/rich-text-policy.ts";
 
 export { richOuterHtml } from "../platform/renderer/rich-text-html.ts";
-export { compactRichTree } from "../platform/renderer/rich-text-compact.ts";
+export { compactRichTree, wholeRichText } from "../platform/renderer/rich-text-compact.ts";
 
 /** Public document policy for Page and other word-processing consumers. */
 export const richTextDocumentPolicy = wordProcessorPolicy;

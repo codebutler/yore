@@ -14,7 +14,7 @@ const LOOKS = new Set(["font-weight", "font-style", ...METRICS, "color"]);
 /** Values that depend on the element around, so that they mean something else
  * inside another span of the same kind, or without it. */
 const RELATIVE =
-  /^(?:inherit|initial|unset|revert|revert-layer|currentcolor|bolder|lighter|larger|smaller)$|%|\d(?:em|ex|ch|cap|ic|lh)\b/i;
+  /^(?:inherit|initial|unset|revert|revert-layer|bolder|lighter|larger|smaller)$|\bcurrentcolor\b|%|\d(?:em|ex|ch|cap|ic|lh)\b/i;
 const NO_LOOK: Look = new Map();
 /** Marks that change nothing a look says. */
 const PLAIN_MARKS = new Set(["U", "S", "STRIKE"]);
@@ -60,11 +60,7 @@ const sameLook = (a: Look, b: Look): boolean =>
   a.size === b.size && [...a].every(([name, value]) => b.get(name) === value);
 
 /** The look known to be in effect inside `node`, where `around` is around it. */
-function lookInside(
-  node: RichTextTreeNode,
-  around: Look,
-  styles: Map<string, Look | null>,
-): Look {
+function lookInside(node: RichTextTreeNode, around: Look, styles: Map<string, Look | null>): Look {
   if (PLAIN_MARKS.has(node.tagName ?? "") && !Object.keys(node.attributes).length) return around;
   const own = lookOf(node, styles);
   return own ? together(around, own) : NO_LOOK;
@@ -125,6 +121,16 @@ function wholeText(nodes: readonly RichTextTreeNode[]): readonly RichTextTreeNod
   return whole;
 }
 
+/** The same document, and the same HTML, with each run of text in one node. */
+export function wholeRichText(node: RichTextTreeNode): RichTextTreeNode {
+  if (isRichEmbed(node)) return node;
+  return {
+    ...node,
+    childNodes: wholeText(node.childNodes.map(wholeRichText)),
+    ...(node.templateContent ? { templateContent: wholeRichText(node.templateContent) } : {}),
+  };
+}
+
 /** The same document in fewer nodes and levels, as it is written: each run of
  * text is one node, and a SPAN that changes nothing goes. The editor may hold
  * text in several nodes; an earlier one held every typed letter in its own, and
@@ -133,24 +139,16 @@ function wholeText(nodes: readonly RichTextTreeNode[]): readonly RichTextTreeNod
  *
  * A SPAN inside another is taken out of it, with both looks, where the two set
  * the same line. One that says more than a look (a direction, a class) stays as
- * it is, and so does everything that is no SPAN. `sameHtml` tells whether only
- * the division of text changed. */
-export function compactRichTree(root: RichTextTreeNode): {
-  readonly root: RichTextTreeNode;
-  readonly sameHtml: boolean;
-} {
+ * it is, and so does everything that is no SPAN. */
+export function compactRichTree(root: RichTextTreeNode): RichTextTreeNode {
   const styles = new Map<string, Look | null>();
-  let sameHtml = true;
   const fold = (node: RichTextTreeNode, around: Look): readonly RichTextTreeNode[] => {
     if (node.nodeType !== 1 && node.nodeType !== 11) return [node];
     if (isRichEmbed(node)) return [node];
     const own = lookOf(node, styles);
     const inside = lookInside(node, around, styles);
     const children = wholeText(node.childNodes.flatMap((child) => fold(child, inside)));
-    if (own && (children.length || !own.size) && sameLook(inside, around)) {
-      sameHtml = false;
-      return children;
-    }
+    if (own && (children.length || !own.size) && sameLook(inside, around)) return children;
     if (!own)
       return [
         {
@@ -174,7 +172,6 @@ export function compactRichTree(root: RichTextTreeNode): {
         run.push(child);
         continue;
       }
-      sameHtml = false;
       // A SPAN taken out of the last one may say what this one does.
       if (sameLook(next, inside)) run.push(...child.childNodes);
       else {
@@ -185,5 +182,5 @@ export function compactRichTree(root: RichTextTreeNode): {
     endRun();
     return parts.length ? parts : [{ ...node, childNodes: [] }];
   };
-  return { root: fold(root, NO_LOOK)[0] ?? root, sameHtml };
+  return fold(root, NO_LOOK)[0] ?? root;
 }

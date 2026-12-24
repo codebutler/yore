@@ -8,18 +8,17 @@ const policy = wordProcessorPolicy(() => false);
 const parse = (html: string) => parseRichHtml(html, policy).root;
 const htmlOf = (root: RichTextTreeNode) =>
   parseRichHtml(root.childNodes.map(richOuterHtml).join(""), policy).html;
-const compact = (html: string) => htmlOf(compactRichTree(parse(html)).root);
+const compact = (html: string) => htmlOf(compactRichTree(parse(html)));
 const depth = (node: RichTextTreeNode): number => 1 + Math.max(0, ...node.childNodes.map(depth));
 const bold = 'style="font-weight:bold"';
 const normal = 'style="font-weight:normal"';
 
 test("a span inside one of the same look goes, and its text joins", () => {
-  const { root, sameHtml } = compactRichTree(
+  const root = compactRichTree(
     parse(`<p>a<span ${bold}>w<span ${bold}>x<span ${bold}>y</span></span></span>b</p>`),
   );
   expect(htmlOf(root)).toBe(`<p>a<span ${bold}>wxy</span>b</p>`);
   expect(root.childNodes[0]?.childNodes[1]?.childNodes).toHaveLength(1);
-  expect(sameHtml).toBe(false);
 });
 
 test("a look that is switched on and off is spans in a row, the inner one winning", () => {
@@ -33,16 +32,16 @@ test("a look that is switched on and off is spans in a row, the inner one winnin
   let deep = "";
   for (let level = 0; level < 600; level++)
     deep = `<span ${level % 2 ? bold : normal}>a${deep}</span>`;
-  expect(depth(compactRichTree(parse(`<p>${deep}</p>`)).root)).toBe(4);
+  expect(depth(compactRichTree(parse(`<p>${deep}</p>`)))).toBe(4);
 });
 
 test("either way of saying a colour replaces the other", () => {
-  const theme = "data-yore-text-color='{\"token\":\"accent\",\"opacity\":1}'";
+  const theme = 'data-yore-text-color=\'{"token":"accent","opacity":1}\'';
   const colors = compactRichTree(
     parse(
       `<p><span style="color:red">x<span ${theme}>y<span style="color:red">z</span></span></span></p>`,
     ),
-  ).root.childNodes[0]?.childNodes.map((node) => Object.keys(node.attributes));
+  ).childNodes[0]?.childNodes.map((node) => Object.keys(node.attributes));
   expect(colors).toEqual([["style"], ["data-yore-text-color"], ["style"]]);
 });
 
@@ -73,13 +72,15 @@ for (const [what, html] of [
     "a background, which would be painted twice",
     '<p><span style="background-color:rgba(255,0,0,.5)">x<span style="background-color:rgba(255,0,0,.5)">y</span></span></p>',
   ],
+  [
+    "a colour mixed with the one around",
+    '<p><span style="color:color-mix(in srgb, currentcolor, red)">x<span style="color:color-mix(in srgb, currentcolor, red)">y</span></span></p>',
+  ],
   ["an inherited look", `<p><span ${bold}>x<span style="font-weight:inherit">y</span></span></p>`],
   ["an empty styled span", `<p><span ${bold}></span></p>`],
 ] as const)
   test(`${what} stays as it is`, () => {
-    const { root, sameHtml } = compactRichTree(parse(html));
-    expect(htmlOf(root)).toBe(parseRichHtml(html, policy).html);
-    expect(sameHtml).toBe(true);
+    expect(compact(html)).toBe(parseRichHtml(html, policy).html);
   });
 
 test("a look is in effect only where the caret's own text has all of it", () => {
@@ -88,7 +89,7 @@ test("a look is in effect only where the caret's own text has all of it", () => 
   expect(richLookInEffect(root, inside, { style: "font-weight: bold" })).toBe(true);
   expect(richLookInEffect(root, inside, { style: "font-weight: normal" })).toBe(false);
   expect(richLookInEffect(root, inside, { style: "color: red" })).toBe(false);
-  expect(
-    richLookInEffect(root, { path: [0, 1], offset: 0 }, { style: "font-weight: bold" }),
-  ).toBe(false);
+  expect(richLookInEffect(root, { path: [0, 1], offset: 0 }, { style: "font-weight: bold" })).toBe(
+    false,
+  );
 });

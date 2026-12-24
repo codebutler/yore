@@ -101,6 +101,7 @@ import {
   mountedNeighbors,
   neighborsFolder,
 } from "./folders.ts";
+import { neighborPictures } from "./neighbor-pictures.ts";
 import { linuxNetwork } from "./network.ts";
 import { onRunKey } from "../../run-key.ts";
 import { answerScripts } from "./scripts.ts";
@@ -498,6 +499,7 @@ export function linuxAppRoot(
   const own = linuxYoreFolders(folders);
   let running: { readonly id: string; readonly program: string } | null = null;
   let programs: LinuxPrograms | null = null;
+  const pictures = neighborPictures();
   const trash = createXdgTrash({
     home: join(folders.data, "Trash"),
     uid,
@@ -510,7 +512,7 @@ export function linuxAppRoot(
     closed: linuxClosedFolders(folders),
     bind: (app) => {
       running = { id: app.id, program: program ?? app.id };
-      return bindLinuxAppSeams({
+      const release = bindLinuxAppSeams({
         app: { ...app, id: running.program },
         folders,
         records: own.records,
@@ -519,6 +521,10 @@ export function linuxAppRoot(
           programs = known;
         },
       });
+      return () => {
+        release();
+        pictures.close();
+      };
     },
     present: {
       platformName: "linux-app",
@@ -548,6 +554,7 @@ export function linuxAppRoot(
       files: {
         folders: linuxNamedFolders(folders),
         neighbors: () => mountedNeighbors(folders),
+        neighborPicture: pictures.get,
         yoreFolders: [join(folders.data, "yore"), own.settings],
         folderKind: (path) => folderKind(path, linuxUserPlaces(folders)),
         trash,

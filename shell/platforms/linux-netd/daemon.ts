@@ -79,9 +79,11 @@ import { busNotices } from "../linux-app/notices.ts";
 import { createNativeServiceStorage } from "../../../scripts/native/profile-records.ts";
 import { followOtherProcesses, openSharedYoreStore } from "../macos-app/shared-store.ts";
 import { bindSeam } from "../seams.ts";
+import { startPicturesService } from "./pictures-service.ts";
 import { startSyncService } from "./sync.ts";
 import { startRemoteDesktop } from "./remote-desktop.ts";
 import { publishSharing, withdrawShares } from "./shared-folders.ts";
+import { createPictureMaker } from "./picture-maker.ts";
 import { startAgain } from "./starting-again.ts";
 import { neighborFolders, neighborsVolume, type NeighborFiles } from "./volume.ts";
 
@@ -150,6 +152,7 @@ const files: NeighborFiles = {
     (await client.readPart(pubkey, path, at, count))?.bytes ?? null,
   write: client.write,
   openPut: client.openPut,
+  thumbnail: client.thumbnail,
 };
 
 /** Keeps the computer connected as the user has it set, or `always`: from the
@@ -249,6 +252,8 @@ export async function runYoreNetDaemon(options: {
   readonly rtc: string;
   /** What reads the mount's requests (fuse/reader.c). */
   readonly fuse: string;
+  /** What starts it, which also draws files for neighbors (drawer.ts). */
+  readonly program: string;
   /** Nobody is logged in: the synced folders and the web site go on, and
    *  nothing else does. */
   readonly away: boolean;
@@ -371,8 +376,11 @@ export async function runYoreNetDaemon(options: {
       for (const stop of quiet) stop();
     });
 
-    // Nothing here draws: neighbors keep their glyphs for this computer's files.
-    push(useThumbnailMaker(() => "none"));
+    const pictures = createPictureMaker([options.program, "draw"]);
+    push(() => {
+      pictures.dispose();
+    });
+    push(useThumbnailMaker(pictures.source));
     // The site has its name from here, so also when no file is shared.
     await neighbors.startNeighbors({ files: whole });
     push(neighbors.stop);
@@ -442,6 +450,8 @@ export async function runYoreNetDaemon(options: {
     if (!folder) throw new Error("XDG_RUNTIME_DIR is not set: there is no session");
     const { startComputersService } = await import("./computers.ts");
     push(startComputersService(bus, { root: folder, folders: () => neighborFolders(files) }));
+    const volume = neighborsVolume(files);
+    push(startPicturesService(bus, { root: folder, picture: volume.picture }));
     // What one that was killed left behind. (Nothing is mounted: it says so.)
     spawnSync("fusermount3", ["-u", "-z", "-q", "--", folder], { stdio: "ignore" });
     mkdirSync(folder, { recursive: true, mode: 0o700 });
@@ -459,7 +469,7 @@ export async function runYoreNetDaemon(options: {
       folder,
       "yore-neighbors",
       (host) =>
-        createFuseServer(neighborsVolume(files), {
+        createFuseServer(volume, {
           ...host,
           unsent,
           scratch: join(folders.cache, "yore/to-neighbors"),
@@ -499,6 +509,7 @@ export async function main(folders: XdgFolders, lib: string): Promise<void> {
       folders,
       rtc: join(lib, "libyore-rtc.so"),
       fuse: join(lib, "libyore-fuse.so"),
+      program: join(lib, "../../bin/yore-netd"),
       away: process.argv.includes("--away"),
       ended: ended.signal,
     });

@@ -251,6 +251,17 @@ class MemoryDocVfs {
         this.byId.set(id, updated);
         return Promise.resolve({ ...updated });
       },
+      move: (from: string, to: string) => {
+        const found = this.entries.get(from);
+        const code = !found ? "ENOENT" : this.entries.has(to) ? "EEXIST" : null;
+        if (!found || code)
+          return Promise.reject(Object.assign(new Error(`${String(code)}: ${to}`), { code }));
+        const moved = { ...found, path: to, name: to.slice(to.lastIndexOf("/") + 1) };
+        this.entries.delete(from);
+        this.entries.set(to, moved);
+        this.byId.set(moved.id, moved);
+        return Promise.resolve({ ...moved });
+      },
       remove: (path: string) => {
         const found = this.entries.get(path);
         if (found) {

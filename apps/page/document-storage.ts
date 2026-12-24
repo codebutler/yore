@@ -1,10 +1,41 @@
 import type { RichTextHtmlPolicy, RichTextTreeNode } from "../../sdk/gui/rich-text-codec.ts";
-import { decodeRichTextDocument, encodeRichTextDocument } from "../../sdk/gui/rich-text-codec.ts";
+import {
+  decodeRichTextDocument,
+  encodeRichTextDocument,
+  RICH_TEXT_TREE_HEADER,
+} from "../../sdk/gui/rich-text-codec.ts";
+import { escapeHtml } from "../../sdk/lib/markdown.ts";
 
 interface PageDocumentSurface {
   loadHtml(html: string): Promise<string>;
   loadTree(root: RichTextTreeNode): Promise<string>;
   checkpointTree(): Promise<RichTextTreeNode>;
+}
+
+/** What a Page document from before the tree begins with. */
+const PAGE_MARKUP = /^\s*<(p|div|h[1-6]|ul|ol|blockquote)\b/i;
+
+/** What Page starts a document of its own with for a file that is not a Page
+ *  document, null for one that is: Page never writes its format into another
+ *  program's file. A real disk has no word for a Page document but what is in
+ *  it, so there a name that says something else decides. */
+export function importedBody(
+  record: { type?: unknown; mime?: unknown; body: string },
+  policy: RichTextHtmlPolicy,
+): string | null {
+  const { type, mime, body } = record;
+  if (type === "page" || body.startsWith(RICH_TEXT_TREE_HEADER)) return null;
+  const isNamed = type !== "file" || (!!mime && mime !== "application/octet-stream");
+  if (!isNamed && (!body || PAGE_MARKUP.test(body))) return null;
+  const html =
+    mime === "text/html"
+      ? body
+      : body
+          .split(/\r\n|\r|\n/)
+          .map((line) => `<p>${escapeHtml(line) || "<br>"}</p>`)
+          .join("");
+  // As the tree, so that nothing takes the copy for such a file again.
+  return encodeRichTextDocument(decodeRichTextDocument(html, policy).root, policy);
 }
 
 /** Establish the persisted comparison from the tree the editor actually

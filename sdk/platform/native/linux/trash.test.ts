@@ -147,6 +147,24 @@ test("a link is trashed itself, not what it leads to", async () => {
   expect(await readFile(join(root, "docs/real.txt"), "utf8")).toBe("kept");
 });
 
+test("what is in the Trash stays as it is there, whatever leads to it", async () => {
+  const path = join(root, "docs/a.txt");
+  await writeFile(path, "x");
+  const trashed = await trash.trash(path);
+  await symlink(dirname(trashed), join(root, "bin"));
+  const again = join(root, "bin/a.txt");
+  expect(await trash.trash(again)).toBe(trashed);
+  expect(await readdir(join(home, "files"))).toEqual(["a.txt"]);
+  expect(await readdir(join(home, "info"))).toEqual(["a.txt.trashinfo"]);
+  expect(await trash.cameFrom(again)).toBe(path);
+
+  const photo = join(root, "usb/photos/b.png");
+  await writeFile(photo, "x");
+  const there = await trash.trash(photo);
+  await symlink(dirname(there), join(root, "usb/bin"));
+  expect(await trash.trash(join(root, "usb/bin/b.png"))).toBe(there);
+});
+
 test("an item on another volume goes to that volume's trash, with a path inside it", async () => {
   await writeFile(join(root, "usb/photos/p.png"), "x");
   const own = join(root, `usb/.Trash-${String(uid)}`);

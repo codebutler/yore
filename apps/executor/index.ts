@@ -190,6 +190,7 @@ async function switchDecorations(
       title: "Restart Mac",
       okLabel: "Restart",
       cancelLabel: "Cancel",
+      defaultButton: "cancel",
     });
     if (!ok) return current;
   }

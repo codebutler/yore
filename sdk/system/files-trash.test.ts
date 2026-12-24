@@ -34,6 +34,7 @@ try {
   assert.equal(inTrash, trash + "/a.txt");
   assert.equal((await files.stat(inTrash))?.id, written.id);
   assert.equal(await files.stat(original), null);
+  assert.equal(await files.moveToTrash(inTrash), inTrash, "it is there already");
   const restored = await files.restoreFromTrash(inTrash);
   assert.equal(restored, original);
   assert.equal(await files.readText(original), "hello");

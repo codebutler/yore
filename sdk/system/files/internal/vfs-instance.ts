@@ -70,6 +70,7 @@ import {
   type PieceWriter,
 } from "./piece-writer.ts";
 import { beginCopy } from "./unfinished-copies.ts";
+import { isInTrash } from "./trash-path.ts";
 export type { OpenWriteOpts, FileWriter } from "./open-write.ts";
 export {
   recordParts,
@@ -1831,6 +1832,7 @@ export function createVfsInstance(options: VfsInstanceOptions) {
     was = normalize(was);
     const rec = await read(path);
     requireItem(item.id, rec, path);
+    if (isInTrash(path, TRASH)) return path;
     const base = basename(was);
     const name = await uniqueName(TRASH, base);
     const dst = TRASH + "/" + name;

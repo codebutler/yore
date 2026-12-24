@@ -29,6 +29,8 @@ export function parentOf(path: string): string {
 
 export function pathLabel(path: string): string {
   if (path === "/") return "Yore Computer";
+  // (Its folder on a disk is called `files`, or `.Trash`.)
+  if (path === folder("trash")) return "Trash";
   const i = path.lastIndexOf("/");
   return i < 0 ? path : path.slice(i + 1) || "/";
 }
@@ -71,6 +73,15 @@ export function saveIconSize(px: number): void {
   storage.setNumber(ICON_SIZE_KEY, px);
 }
 
+/** Where the folder `id` is shown: the Trash in its own place, whatever link
+ *  led there, so that what is in it is known to be in the Trash. */
+export async function shownPath(path: string, id: string): Promise<string> {
+  const trash = folder("trash");
+  if (path === trash) return path;
+  const stat = await vfsStat(trash).catch(() => null);
+  return stat?.id === id ? trash : path;
+}
+
 // ── Navigation (per window) ──────────────────────────────────────────────
 // History tracks inode ids (survives renames); current path is derived.
 
@@ -103,6 +114,11 @@ export interface NavHooks {
 
 /** How long a folder may take to answer before the window says so. */
 const WAIT_MS = 1000;
+
+async function folderAt(path: string): Promise<{ id: string; path: string } | null> {
+  const id = (await vfsStat(path))?.id;
+  return id == null ? null : { id, path: await shownPath(path, id) };
+}
 
 export function createNav(
   startId: string,
@@ -137,11 +153,11 @@ export function createNav(
   }
 
   async function navigate(path: string, opts: { replace?: boolean; fromBack?: boolean } = {}) {
-    const p = normalizePath(path);
+    const asked = normalizePath(path);
     const move = opts.replace ? moves : ++moves;
-    const stat = await arrive(move, p, vfsStat(p));
-    if (!stat || stat.id == null) return;
-    const id: string = stat.id;
+    const found = await arrive(move, asked, folderAt(asked));
+    if (!found) return;
+    const { id, path: p } = found;
     const changed = id !== curId;
     if (opts.replace) {
       history[index] = id;
@@ -157,7 +173,11 @@ export function createNav(
   async function goTo(at: number) {
     index = at;
     const id = historyIdAt(index);
-    const p = await arrive(++moves, "", pathFor(id));
+    const p = await arrive(
+      ++moves,
+      "",
+      pathFor(id).then((path) => path && shownPath(path, id)),
+    );
     if (!p) return;
     curId = id;
     curPath = p;

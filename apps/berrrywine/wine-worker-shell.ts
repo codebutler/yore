@@ -976,6 +976,7 @@ export function createWineWorkerDriver(
           title: "Berrrywine",
           okLabel: "End Program",
           cancelLabel: "Wait",
+          defaultButton: "cancel",
         },
       );
       if (exited || tornDown) return; // resolved itself / closed while asking

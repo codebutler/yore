@@ -187,6 +187,7 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
         title: "Unsaved Changes",
         okLabel: "Close Without Saving",
         cancelLabel: "Cancel",
+        defaultButton: "cancel",
       },
     );
   }

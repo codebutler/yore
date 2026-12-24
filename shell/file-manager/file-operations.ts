@@ -1,6 +1,6 @@
 // File-management policy shared by desktop icons and every Filer view.
 import { boundFileSystem, listForView } from "../../sdk/system/files/internal/files-binding.ts";
-import { confirmDialog, type DialogParent } from "../../sdk/system/dialog.ts";
+import { confirmDialog, progressDialog, type DialogParent } from "../../sdk/system/dialog.ts";
 import { errorText } from "../../sdk/std/errors.ts";
 import { notify } from "../../sdk/system/notify.ts";
 import type { FileEntry } from "../../sdk/system/files.ts";
@@ -42,6 +42,31 @@ export async function reportFileOperation<T>(
   }
 }
 
+/** How long a copy may take before the user sees that it runs. */
+const QUIET_MS = 1000;
+
+/** Runs a copy or a move, with a window that says so once it takes its time.
+ *  Nothing can stop one yet: the window's button only hides it. */
+export async function showWork<T>(
+  says: { readonly title: string; readonly message: string },
+  work: () => Promise<T>,
+  quietMs = QUIET_MS,
+): Promise<T> {
+  let close = () => {};
+  const timer = setTimeout(() => {
+    const shown = progressDialog({ ...says, cancelLabel: "Hide" });
+    close = () => {
+      shown.close();
+    };
+  }, quietMs);
+  try {
+    return await work();
+  } finally {
+    clearTimeout(timer);
+    close();
+  }
+}
+
 export async function renameFile(
   id: string,
   name: string,
@@ -69,7 +94,8 @@ export function duplicateFile(path: string, files: AppVfs = boundFileSystem()): 
         dot > 0 ? `${basename.slice(0, dot)} copy${basename.slice(dot)}` : `${basename} copy`;
       const name = await files.uniqueName(parent, base);
       const staging = `${parent === "/" ? "" : parent}/.duplicate-${crypto.randomUUID()}`;
-      const copy = await files.copy(path, staging);
+      const says = { title: "Duplicate", message: `Copying “${basename}”…` };
+      const copy = await showWork(says, () => files.copy(path, staging));
       try {
         const id = copy.id;
         if (id === undefined) throw new Error("Duplicated staging entry has no file id");

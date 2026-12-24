@@ -182,6 +182,7 @@ export function create() {
         parent: win,
         title: "Close Terminal",
         okLabel: "Close",
+        ...(busy ? { defaultButton: "cancel" } : {}),
       });
     });
     // TOPIC_BEFORE_CLOSE fires while the window is still in the DOM — SIGHUP

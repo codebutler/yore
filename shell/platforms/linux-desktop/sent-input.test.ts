@@ -14,10 +14,16 @@ function desktop() {
   let keyboard: WidgetId | null = EDITOR;
   let asked = true;
   let known = true;
+  let leavable = false;
+  const left: WidgetId[] = [];
   const reaches = createSentInput({
     rootAt: (x) => (!known ? undefined : x < 100 ? QUESTION : x < 200 ? EDITOR : null),
     keyboardRoot: () => keyboard,
     asks: (root) => asked && root === QUESTION,
+    takeAway(root) {
+      if (leavable) left.push(root);
+      return leavable;
+    },
   });
   const event = (kind: number, slots: Record<number, number> = {}, person = false) => {
     const values = new Float64Array(20);
@@ -37,6 +43,11 @@ function desktop() {
     },
     answered() {
       asked = false;
+    },
+    left,
+    /** The question knows being taken away from a no. */
+    leavable() {
+      leavable = true;
     },
     known(now: boolean) {
       known = now;
@@ -97,6 +108,22 @@ test("a person's own Escape takes a question away, and a program's does not", ()
   expect(it.escape(true, { modifiers: 1 })).toBe(false);
   expect(it.key(KEY_UP, ESCAPE)).toBe(false);
   expect(it.escape(false)).toBe(false);
+  expect(it.key(KEY_UP, ESCAPE)).toBe(false);
+});
+
+test("where a no would be kept, their Escape is none", () => {
+  const it = desktop();
+  it.leavable();
+  // An editor hears it as ever.
+  expect(it.escape(true)).toBe(true);
+  expect(it.key(KEY_UP, ESCAPE)).toBe(true);
+  it.keyboard(QUESTION);
+  expect(it.escape(false)).toBe(false);
+  expect(it.left).toEqual([]);
+  expect(it.escape(true)).toBe(false);
+  expect(it.left).toEqual([QUESTION]);
+  // The question is gone, and what is under it did not hear it go down.
+  it.keyboard(EDITOR);
   expect(it.key(KEY_UP, ESCAPE)).toBe(false);
 });
 

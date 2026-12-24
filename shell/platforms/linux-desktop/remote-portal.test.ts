@@ -10,7 +10,7 @@ import { createPortalSessions } from "./portal-session.ts";
 import { createProgramQuestions } from "./program-questions.ts";
 import { createProgramControl, type ProgramControl } from "./remote-portal.ts";
 import type { Shown } from "./visit-question.ts";
-import { createVisitorGate, type VisitorGate } from "./visitor-gate.ts";
+import { createProgramGate, createVisitorGate, type VisitorGate } from "./visitor-gate.ts";
 
 const PATH = "/org/freedesktop/portal/desktop";
 const PORTAL = "org.freedesktop.impl.portal.RemoteDesktop";
@@ -18,6 +18,8 @@ const [A, Q, SHIFT, CONTROL, HOME] = [30, 16, 42, 29, 102];
 const [LOWER_A, UPPER_A, AE] = [0x61, 0x41, 0xe4];
 
 let away: boolean;
+let dark: boolean;
+let darkChanged: () => void;
 let visited: boolean;
 let gate: VisitorGate;
 let control: ProgramControl;
@@ -54,7 +56,7 @@ const cast: PortalCast = {
 };
 
 beforeEach(async () => {
-  away = visited = sees = false;
+  away = dark = visited = sees = false;
   answer = "once";
   answers = () => Promise.resolve(answer);
   asked = [];
@@ -65,6 +67,8 @@ beforeEach(async () => {
   sharedAgain = [];
   shownId = "screen:A";
   gate = createVisitorGate({ away: () => away });
+  const programs = createProgramGate(gate, () => dark);
+  darkChanged = programs.changed;
   const all = createMemoryBus();
   const desktop = all.connect();
   portal = all.connect();
@@ -72,7 +76,7 @@ beforeEach(async () => {
   await desktop.own("yore");
   await portal.own("org.freedesktop.portal.Desktop");
   control = createProgramControl({
-    gate,
+    gate: programs,
     keyboard: {
       // Shift types a capital, and there is no key for any other sign.
       types: (evdev, held) => ({
@@ -246,6 +250,26 @@ test("the lock ends it, and a password question makes it wait", async () => {
   visited = true;
   expect((await begin("helper", "/u")).status).toBe(1);
   expect(asked).toHaveLength(1);
+});
+
+test("the dark ends it, and none begins there, while someone who looks from afar stays", async () => {
+  const visits: string[] = [];
+  gate.onChange((visiting) => void visits.push(visiting));
+  await begin("helper", "/s");
+  // (Its question kept them away for a moment.)
+  visits.length = 0;
+  dark = true;
+  darkChanged();
+  expect(tray.at(-1)).toBe("no program-control");
+  await Promise.resolve();
+  expect(closed).toEqual(["/s"]);
+  expect((await begin("helper", "/t")).status).toBe(1);
+  expect(asked).toHaveLength(1);
+  expect(visits).not.toContain("no");
+  expect(gate.visiting()).not.toBe("no");
+  dark = false;
+  darkChanged();
+  expect((await begin("helper", "/u")).status).toBe(0);
 });
 
 test("what the user does lets go of what the program holds, and ends nothing", async () => {

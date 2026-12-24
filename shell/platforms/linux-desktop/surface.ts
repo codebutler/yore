@@ -102,6 +102,8 @@ export interface LinuxSurfaceSession {
   /** Whether what `root` shows gives a permission: no visitor answers it, and
    *  no program. */
   asksPermission(root: WidgetId): boolean;
+  /** A visitor takes that away: false when it is to hear their Escape. */
+  takeQuestionAway(root: WidgetId): boolean;
   /** What clients were told of the turn's input goes out. */
   flush(): void;
   /** Hands on a key or a press, `route` being the desktop's own handling. */
@@ -541,6 +543,7 @@ export async function presentLinuxSurface(options: LinuxSurfaceOptions): Promise
         return lead && windowSystem(running.windows.inputWindow(lead)).frameId();
       },
       asks: (root) => running.asksPermission(root),
+      takeAway: (root) => running.takeQuestionAway(root),
     });
     /** `sign` is what a visitor's key types on their keyboard. */
     const dispatch = (event: SentEvent, sign = "") => {

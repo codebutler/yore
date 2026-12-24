@@ -73,6 +73,8 @@ export interface ScreenOptions {
   };
   /** The computer's screens and sleep, where they are this desktop's. */
   readonly rest?: Omit<RestOptions, "isHeld" | "lock" | "now">;
+  /** The desktop turned the screens off, or they are lit again. */
+  readonly darkChanged?: () => void;
   /** The screen reader's keys, where one runs on this desktop: Super+Alt+S
    *  switches it there. */
   readonly readerKeys?: Pick<KeyMonitor, "take">;
@@ -90,6 +92,8 @@ export interface Screen extends DesktopScreen, StayAwake {
   lockChanged(locked: boolean): void;
   /** Somebody is there, though the window heard no key or press of theirs. */
   here(): void;
+  /** Whether the desktop has the screens off, for want of a user. */
+  isDark(): boolean;
   /** The computer is about to sleep. */
   sleeping(): void;
   /** The computer slept and is awake again: as if somebody touched it. */
@@ -128,11 +132,14 @@ export function createScreen(options: ScreenOptions): Screen {
   let releaseDark: (() => void) | null = null;
   /** No saver starts while nobody can see it. */
   const heedDark = () => {
-    if (rest?.isDark()) releaseDark ??= holdSaver();
+    const isDark = rest?.isDark() ?? false;
+    if (isDark === (releaseDark !== null)) return;
+    if (isDark) releaseDark = holdSaver();
     else {
       releaseDark?.();
       releaseDark = null;
     }
+    options.darkChanged?.();
   };
   /** True when all it did was light the screens. */
   const touch = () => {
@@ -286,6 +293,7 @@ export function createScreen(options: ScreenOptions): Screen {
 
   return {
     hold,
+    isDark: () => rest?.isDark() ?? false,
     holders: () => [...holds],
     onHolders(changed) {
       listeners.add(changed);

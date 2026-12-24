@@ -1,7 +1,8 @@
 // What other programs ask the user, counted by program and in one place: the
 // portal lets each ask as often as it likes, and nobody may be asked until they
 // give in. One question of a program at a time; after a no the next offers not
-// to be asked again; and after some in a row the user is left alone for a while.
+// to be asked again; and after some in a row the user is left alone for a while,
+// and is offered it again then.
 import type { NeverAgain } from "../../../sdk/system/dialog/internal/ask-to-allow.ts";
 
 /** This many refusals in a row, and the program is refused unasked … */
@@ -79,7 +80,8 @@ export function createProgramQuestions(options: {
   const spared = async (app: string, count: Count) => {
     await count.keeping;
     if (count.never || (app && (await saved.never(app)))) return true;
-    if (now() - count.at >= WHILE_MS) count.noes = 0;
+    // They still said no: the next has the way out.
+    if (now() - count.at >= WHILE_MS) count.noes = Math.min(count.noes, 1);
     return count.noes >= MANY;
   };
 

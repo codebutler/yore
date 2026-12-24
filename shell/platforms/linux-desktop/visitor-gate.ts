@@ -32,12 +32,33 @@ export interface VisitorGate {
  *  the longest of the window effects, which may wait a second to begin. */
 export const LEAVING_MS = 3000;
 
+/** Hears that it changed. One that fails keeps it from no other. */
+function createListeners() {
+  const listeners = new Set<(visiting: Visiting) => void>();
+  return {
+    tell(now: Visiting) {
+      for (const listener of Array.from(listeners))
+        try {
+          listener(now);
+        } catch (error) {
+          console.error("[linux-desktop] a visit was not told of a change:", error);
+        }
+    },
+    onChange(listener: (visiting: Visiting) => void) {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+  };
+}
+
 export function createVisitorGate(options: {
   /** Whether the screen is locked, a saver covers it, or another session
    *  has it. */
   away(): boolean;
 }): VisitorGate {
-  const listeners = new Set<(visiting: Visiting) => void>();
+  const listeners = createListeners();
   /** What shows, and what takes it away. */
   const showing = new Set<{ readonly cancel: (() => void) | undefined }>();
   let leaving = 0;
@@ -56,12 +77,7 @@ export function createVisitorGate(options: {
     if (now === told && of === toldOf) return;
     told = now;
     toldOf = of;
-    for (const listener of Array.from(listeners))
-      try {
-        listener(now);
-      } catch (error) {
-        console.error("[linux-desktop] a visit was not told of a change:", error);
-      }
+    listeners.tell(now);
   };
   return {
     visiting,
@@ -94,11 +110,33 @@ export function createVisitorGate(options: {
         void gone?.then(leave, leave);
       };
     },
-    onChange(listener) {
-      listeners.add(listener);
-      return () => {
-        listeners.delete(listener);
-      };
-    },
+    onChange: (listener) => listeners.onChange(listener),
+  };
+}
+
+/** The gate of a program that uses the desktop: the visitors', and it is shut
+ *  while the desktop has the screens off. A person who looks from elsewhere
+ *  lights them by what they do; what a program does is no sign of anybody, and
+ *  nobody would see it. `changed` is for what `isDark` says; it lives as long as
+ *  the visitors' does. */
+export function createProgramGate(
+  gate: Pick<VisitorGate, "visiting" | "onChange" | "keepPrivate">,
+  isDark: () => boolean,
+): Pick<VisitorGate, "visiting" | "onChange" | "keepPrivate" | "changed"> {
+  const listeners = createListeners();
+  const visiting = (): Visiting => (isDark() ? "no" : gate.visiting());
+  let told = visiting();
+  const changed = () => {
+    const now = visiting();
+    if (now === told) return;
+    told = now;
+    listeners.tell(now);
+  };
+  gate.onChange(changed);
+  return {
+    visiting,
+    changed,
+    onChange: (listener) => listeners.onChange(listener),
+    keepPrivate: (cancel) => gate.keepPrivate(cancel),
   };
 }

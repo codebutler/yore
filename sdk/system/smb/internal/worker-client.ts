@@ -20,13 +20,18 @@ import type {
   WorkerToPageMsg,
 } from "./worker-protocol.ts";
 
+/** What the engine has to say of one connection. */
+export interface SmbConnHandlers {
+  readonly send: (bytes: Uint8Array) => void;
+  /** So much waits to be answered that no more should be read, or it may be
+   *  read again. */
+  readonly onFull: (isFull: boolean) => void;
+  readonly onFatal: () => void;
+}
+
 export interface SmbEngineClient {
   configure(config: SmbWorkerConfig): void;
-  openConn(
-    connId: string,
-    directTcp: boolean,
-    handlers: { readonly send: (bytes: Uint8Array) => void; readonly onFatal: () => void },
-  ): void;
+  openConn(connId: string, directTcp: boolean, handlers: SmbConnHandlers): void;
   pushConnData(connId: string, data: Uint8Array): void;
   closeConn(connId: string, abortWrites: boolean): void;
   handleNbns(data: Uint8Array): Promise<Uint8Array | null>;
@@ -115,6 +120,7 @@ export function createDirectSmbEngine(backend: SmbServerBackend): SmbEngineClien
         connId,
         serversForBrowser: () => cfg.browserServers,
         send: handlers.send,
+        onFull: handlers.onFull,
         onFatal: handlers.onFatal,
       });
       conns.set(connId, mux);
@@ -165,10 +171,7 @@ export async function spawnSmbWorkerEngine(
   }
 
   const worker = new Worker(new URL("./worker.ts", import.meta.url), { type: "module" });
-  const connHandlers = new Map<
-    string,
-    { readonly send: (bytes: Uint8Array) => void; readonly onFatal: () => void }
-  >();
+  const connHandlers = new Map<string, SmbConnHandlers>();
   let nextReqId = 1;
   const nbnsPending = new Map<number, (reply: Uint8Array | null) => void>();
   const browsePending = new Map<
@@ -213,6 +216,9 @@ export async function spawnSmbWorkerEngine(
         break;
       case "conn-send":
         connHandlers.get(msg.connId)?.send(msg.data);
+        break;
+      case "conn-full":
+        connHandlers.get(msg.connId)?.onFull(msg.isFull);
         break;
       case "conn-fatal":
         connHandlers.get(msg.connId)?.onFatal();

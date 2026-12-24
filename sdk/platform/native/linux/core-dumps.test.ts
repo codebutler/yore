@@ -21,6 +21,27 @@ test("private memory is left out until the last hold ends", () => {
   rmSync(folder, { recursive: true });
 });
 
+test("a question that is called off holds nothing on", () => {
+  const folder = mkdtempSync(join(tmpdir(), "yore-dumps-"));
+  const filter = join(folder, "coredump_filter");
+  writeFileSync(filter, "00000033\n");
+  const now = () => readFileSync(filter, "utf8");
+  const hold = createDumpGuard(filter);
+  const question = new AbortController();
+  const release = hold(question.signal);
+  expect(now()).toBe("0x12");
+  question.abort();
+  expect(now()).toBe("0x00000033");
+  // One that was let go of already takes nothing from another.
+  const other = hold();
+  release();
+  hold(question.signal)();
+  expect(now()).toBe("0x12");
+  other();
+  expect(now()).toBe("0x00000033");
+  rmSync(folder, { recursive: true });
+});
+
 test("a computer without it goes on", () => {
   createDumpGuard("/nowhere/coredump_filter")()();
 });

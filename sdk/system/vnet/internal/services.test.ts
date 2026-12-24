@@ -702,4 +702,29 @@ describe("connSurface", () => {
     await new Promise((r) => setTimeout(r, 10));
     expect(closed).toBe(true);
   });
+
+  test("reads nothing while it is paused, and goes on where it was", async () => {
+    let taken = 0;
+    const readable = new ReadableStream<Uint8Array>(
+      {
+        pull(c) {
+          c.enqueue(Uint8Array.of(++taken));
+        },
+      },
+      { highWaterMark: 0 },
+    );
+    const surf = connSurface({ readable, writable: new WritableStream<Uint8Array>() });
+    const got: number[] = [];
+    surf.onData(([n = 0]) => {
+      got.push(n);
+      if (n % 3 === 0) surf.pause();
+    });
+    const settle = () => new Promise((r) => setTimeout(r, 10));
+    await settle();
+    expect([got, taken]).toEqual([[1, 2, 3], 3]);
+    surf.resume();
+    await settle();
+    expect([got, taken]).toEqual([[1, 2, 3, 4, 5, 6], 6]);
+    surf.close();
+  });
 });

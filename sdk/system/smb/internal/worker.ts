@@ -122,6 +122,9 @@ scope.addEventListener("message", (ev) => {
         send(bytes) {
           scope.postMessage({ type: "conn-send", connId: msg.connId, data: bytes });
         },
+        onFull(isFull) {
+          scope.postMessage({ type: "conn-full", connId: msg.connId, isFull });
+        },
         onFatal() {
           scope.postMessage({ type: "conn-fatal", connId: msg.connId });
         },

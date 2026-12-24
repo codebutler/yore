@@ -6,6 +6,7 @@ import type { UiEnvironment, UiMount } from "../../platform/ui-environment.ts";
 import type { Rect, WidgetEvent, TooltipHoverObservation } from "../../platform/renderer/types.ts";
 import { Z_LAYERS } from "../../platform/z-bands.ts";
 import { floatingArea } from "./floating-layer.ts";
+import { openedBy } from "./opened-by.ts";
 
 const controllers = new WeakMap<UiEnvironment, TooltipController>();
 const px = (value: number) => ({ unit: "px" as const, value });
@@ -125,6 +126,7 @@ class TooltipController {
       const surface = tooltipSurface(text, viewport.width, () => {
         this.hide();
       });
+      openedBy(surface, target, Z_LAYERS.tooltip);
       const mount = this.environment.mount(surface);
       this.#mount = mount;
       try {

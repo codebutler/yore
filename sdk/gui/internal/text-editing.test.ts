@@ -200,6 +200,30 @@ test("diagnostic hover reports overlapping messages without debugger tips and tr
   session.dispose();
 });
 
+test("a press of either button takes the data tip away", () => {
+  const session = new TextEditingSession("value");
+  const codeState = requiredFixtureValue(
+    widgetKernel(
+      new CodeEditor()
+        .dataTips(true)
+        .dataTip({ line: 1, col: 1, text: "42" })
+        .diagnostics([{ line: 1, col: 1, endCol: 6, severity: "error", message: "Unknown" }]),
+    ).state.content.codeEditor,
+    "a press of either button takes the data tip away requires a code editor's state",
+  );
+  const apply = (input: EditingInput) => session.apply({ input }, false, { code: true, codeState });
+  for (const phase of ["down", "context"] as const) {
+    const shown = apply({ type: "hover", offset: 2 });
+    expect(shown.hover).not.toBeNull();
+    expect(shown.dataTip).not.toBeNull();
+    const after = apply({ type: "pointer", phase, offset: 2, extend: false, add: false });
+    expect(after.hover).toBeNull();
+    expect(after.dataTip).toBeNull();
+    apply({ type: "pointer", phase: "up", offset: 2, extend: false, add: false });
+  }
+  session.dispose();
+});
+
 test("execution navigation is retained once per authored change without moving selection or history", () => {
   const session = new TextEditingSession("one\r\ntwo\r\nthree");
   let codeState = requiredFixtureValue(

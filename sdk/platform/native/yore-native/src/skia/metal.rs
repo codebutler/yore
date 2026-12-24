@@ -1132,9 +1132,11 @@ impl MetalApp {
         super::native_loop::note_input();
     }
 
-    fn purge_window_events(&self, window_handle: u32) {
-        let target = window_handle as f64;
-        self.events.borrow_mut().retain(|e| e.values[15] != target);
+    /// The window `gone` closed; `heir` is the one a popup belonged to.
+    fn purge_window_events(&self, gone: u32, heir: Option<u32>) {
+        self.events
+            .borrow_mut()
+            .retain_mut(|e| super::closed_popup::stays(&mut e.values, gone, heir));
     }
 
     /// The run loop timer that ends a hold nothing presented for.
@@ -1953,6 +1955,7 @@ pub(crate) struct MetalHost {
     test_hooks: bool,
     sdl_id: Cell<SDL_WindowID>,
     parent_host: RefCell<Option<Weak<MetalHost>>>,
+    popup: bool,
     children: RefCell<Vec<Weak<MetalHost>>>,
     closed: Cell<bool>,
     /// The animation of its frame AppKit is running for `animate_frame`
@@ -2210,12 +2213,16 @@ impl MetalHost {
             for child in children {
                 close_child(&child);
             }
+            let mut heir = None;
             if let Some(parent) = self
                 .parent_host
                 .borrow_mut()
                 .take()
                 .and_then(|w| w.upgrade())
             {
+                if self.popup && !parent.closed.get() {
+                    heir = Some(parent.handle.get());
+                }
                 parent.children.borrow_mut().retain(|w| {
                     w.upgrade()
                         .map(|c| !ptr::eq(Rc::as_ptr(&c), self))
@@ -2228,7 +2235,7 @@ impl MetalHost {
             }
             let h = self.handle.get();
             if h != 0 {
-                self.app.purge_window_events(h);
+                self.app.purge_window_events(h, heir);
                 unsafe { yore_skia_host_detach_ctx(h) };
             }
             let ax_tree = self.accessibility_tree.replace(0);
@@ -2663,6 +2670,7 @@ fn make_window(
         test_hooks: app.test_hooks,
         sdl_id: Cell::new(0),
         parent_host: RefCell::new(None),
+        popup,
         children: RefCell::new(Vec::new()),
         closed: Cell::new(false),
         animation: Cell::new(0),

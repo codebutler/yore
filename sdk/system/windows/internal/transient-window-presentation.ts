@@ -8,8 +8,10 @@
 // Surface + window-effects peer below that every other host uses.
 
 import { widgetKernel } from "../../../gui/internal/widget-kernel-access.ts";
+import { systemLayer } from "../../../gui/internal/system-layer.ts";
 import { windowSystem as frameSystem } from "../../../gui/internal/widgets/window.ts";
 import { captureFocus, restoreFocus } from "../../../gui/internal/focus-restore.ts";
+import { closeAllMenus } from "../../../gui/internal/menu-engine.ts";
 import { windowEffects } from "../../../platform/renderer/window-effects.ts";
 import { SheetOwnerRetired } from "./window-presentation-contract.ts";
 import { fxEnabled } from "../../appearance/internal/window-effects.ts";
@@ -402,7 +404,7 @@ function retainedPresentation(
     ));
   return {
     backdrop(rect) {
-      dim.left(rect.left).top(rect.top).w(rect.width).h(rect.height).z(rect.zIndex);
+      systemLayer(dim, rect.zIndex).left(rect.left).top(rect.top).w(rect.width).h(rect.height);
     },
     async appear(motion) {
       if (motion) {
@@ -458,6 +460,8 @@ export async function presentTransientWindow(
     }
   };
   frameSystem(win).setPresentation(parent ? "sheet" : "modal");
+  // An open menu has every key: the dialog could not be typed into.
+  closeAllMenus(environment);
   // Focus goes back where it was when the transient closes. Taken first:
   // admission moves the input lead, and a host's block may blur the owner.
   let focus = captureFocus(environment);

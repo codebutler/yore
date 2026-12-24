@@ -1334,9 +1334,10 @@ export class DesktopWindowSystem {
       if (each && this.#isRegistered(each)) each.setGeometry({ zIndex: this.#nextZ(each) });
   }
 
-  /** A question lies over every window, wherever its parent is. */
+  /** A question lies over every window, wherever its parent is, and the one that
+   *  can be answered over everything a program can show. */
   #questionZ(win: Window): number {
-    return WINDOW_Z.question + (win === this.#frontQuestion ? 50 : 1);
+    return win === this.#frontQuestion ? WINDOW_Z.asked + 1 : WINDOW_Z.question + 1;
   }
 
   /** A sheet lies on its parent. */
@@ -1360,6 +1361,7 @@ export class DesktopWindowSystem {
         }
         return this.#sheetZ(win, parentZ);
       }
+      if (win === this.#frontQuestion) return this.#questionZ(win);
       return (
         WINDOW_Z.dialog +
         this.#transients.filter((item) => item.parent === null).indexOf(transient) * 4 +

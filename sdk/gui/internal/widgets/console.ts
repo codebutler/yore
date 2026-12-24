@@ -238,6 +238,7 @@ export class Console extends Widget {
       y,
       new Menu().add(new Menu("Copy All Output").onClick(() => void this.copyOutput())),
       this.requireEnvironment(),
+      this,
     );
   }
 

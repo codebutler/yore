@@ -592,6 +592,7 @@ export class Button extends Widget {
       {
         anchor,
         items: menu,
+        opener: this,
         onClose: () => {
           if (request !== this.#request) return;
           this.#handle = null;

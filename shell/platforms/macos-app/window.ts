@@ -579,6 +579,8 @@ export interface StandaloneAppSpec {
    *  a popup no shadow, so its own is drawn (Wayland). macOS's popups are
    *  opaque and have the system's. */
   readonly seeThroughPopups?: boolean;
+  /** `SkiaWindowRendererOptions.atSpi`. */
+  readonly atSpi?: boolean;
   /** The app's files are the machine's own, at their own paths (Linux): what
    *  is dragged between programs is the files, not copies of them. */
   readonly sharesFiles?: boolean;
@@ -649,6 +651,7 @@ export async function runStandaloneApp(
   const workerSurfaces =
     spec.pictures?.over(pixels, (handle) => native.adoptImage(handle)) ?? pixels;
   const render = createSkiaWindowRenderer({
+    ...(spec.atSpi ? { atSpi: true } : {}),
     kit: native.kit,
     workerSurfaces,
     ...(spec.playsMedia

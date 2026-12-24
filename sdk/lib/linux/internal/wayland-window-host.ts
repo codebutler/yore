@@ -363,6 +363,7 @@ export function onRolledUpChange(win: Window, fn: () => void): () => void {
 export const waylandWindowHost: WaylandWindowHost = {
   presentationFrame: (callback) => desktopEnvironment().services.scheduler.frame(callback),
   isPresented: (frame) => windowPresented(windowOf(frame)),
+  rootOf: (frame) => windowSystem(windowOf(frame)).frameId(),
   isFrontmostAt: (frame, x, y) =>
     frontmostWindowAt(x, y) === String(windowSystem(windowOf(frame)).frameId()),
   onPresentationChange(frame, fn) {

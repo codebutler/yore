@@ -98,7 +98,8 @@ export interface DBusConnection {
   call(call: DBusCall): Promise<readonly DBusValue[]>;
   /** Hears the signals that match; returns its stop. */
   subscribe(match: DBusMatch, listener: (message: DBusMessage) => void): () => void;
-  emit(path: string, iface: string, member: string, answer?: DBusAnswer): void;
+  /** `to`: the one connection that hears it; else everybody who listens. */
+  emit(path: string, iface: string, member: string, answer?: DBusAnswer, to?: string): void;
   /** Answers calls to `path`; returns its stop. */
   serve(path: string, interfaces: readonly DBusInterface[]): () => void;
   /** Takes a well-known name. False when another program has it. */
@@ -508,8 +509,9 @@ export async function connectDBus(
         if (!closed) bus("RemoveMatch", "s", [wanted]).catch(() => {});
       };
     },
-    emit(path, iface, member, body = { signature: "", body: [] }) {
-      if (!closed) send({ type: MESSAGE.signal, path, interface: iface, member, ...body });
+    emit(path, iface, member, body = { signature: "", body: [] }, to) {
+      const whom = to === undefined ? {} : { destination: to };
+      if (!closed) send({ type: MESSAGE.signal, path, interface: iface, member, ...whom, ...body });
     },
     serve(path, interfaces) {
       if (objects.has(path)) throw new Error(`${path} is already served`);

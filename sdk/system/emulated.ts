@@ -370,6 +370,7 @@ async function askAccess({
       ),
     // Nothing is chosen: an Enter typed as it appears answers nothing.
     defaultButton: "none",
+    grants: true,
     okLabel: "Run",
     extraButtons: [{ label: "Run with My Files", value: "files" }],
   });

@@ -43,8 +43,13 @@ export const LOCK_STATE: LockState = {
 };
 
 export interface LockScreen {
+  /** The number of what is on the screens, which is all that a screen reader
+   *  is told of. */
+  readonly root: number;
   show(state: LockState): void;
   /** What is at a point of the desktop. */
   at(x: number, y: number): LockControl | null;
+  /** Which of them one of its widgets is, by its number. */
+  control(widget: number): LockControl | null;
   close(): void;
 }

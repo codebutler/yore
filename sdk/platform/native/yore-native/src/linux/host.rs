@@ -21,6 +21,7 @@ use std::os::fd::RawFd;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::ptr;
 use std::rc::{Rc, Weak};
+use std::sync::Arc;
 
 use crate::input::{
     yore_input_normalize_sdl_modifiers, yore_input_normalize_sdl_pinch, yore_input_sdl_key_location,
@@ -28,6 +29,7 @@ use crate::input::{
 use crate::skia::bridge::*;
 use crate::skia::sdl::*;
 
+use super::accessibility::{Reader, Signal};
 use super::display;
 use super::gl::{self, Output};
 use super::wake::{FdWake, Wake};
@@ -134,6 +136,9 @@ struct LinuxApp {
     gamepads: RefCell<HashMap<SDL_JoystickID, *mut SDL_Gamepad>>,
     /// The idle wait, while the caller's loop has one (`ys_loop_install`).
     wake: RefCell<Option<FdWake>>,
+    /// A screen reader began or ended, or asked for something; or a window has
+    /// something to tell one.
+    reader: Arc<Signal>,
 }
 
 thread_local! {
@@ -189,6 +194,8 @@ struct LinuxHost {
     unseen: RefCell<Option<Unseen>>,
     hit_regions: RefCell<Vec<HitRegion>>,
     text_input_traits: Cell<c_int>,
+    /// What a screen reader is told of it; a popup's is its window's.
+    reader: RefCell<Option<Reader>>,
     state: RefCell<HostState>,
 }
 
@@ -312,10 +319,67 @@ impl LinuxApp {
             event.values[1] = now_ms();
             self.push_event(event)?;
         }
+        self.hear_readers()?;
         if let Some(wake) = &*self.wake.borrow() {
             wake.arm();
         }
         Ok(())
+    }
+
+    /// Tells the screen reader what the windows published, and takes what it
+    /// asks for.
+    fn hear_readers(&self) -> Result<(), String> {
+        self.reader.take();
+        let hosts: Vec<_> = self
+            .windows
+            .borrow()
+            .values()
+            .filter_map(Weak::upgrade)
+            .collect();
+        if hosts.iter().all(|host| host.reader.borrow().is_none()) {
+            return Ok(());
+        }
+        let desktop = super::server::descriptor().is_some();
+        let keyboard = self.keyboard_window();
+        for host in hosts {
+            let requests = {
+                let mut reader = host.reader.borrow_mut();
+                let Some(reader) = reader.as_mut() else {
+                    continue;
+                };
+                let focused = if desktop {
+                    (self.owns_display || keyboard == Some(host.handle.get()))
+                        && !super::server::has_keyboard()
+                } else {
+                    keyboard == Some(host.handle.get())
+                };
+                reader.tell(focused, desktop);
+                reader.requests()
+            };
+            for request in requests {
+                let mut event = Event::new();
+                event.values[..5].copy_from_slice(&request.values);
+                event.values[12] = request.text.len() as f64;
+                event.values[15] = f64::from(host.handle.get());
+                event.text = request.text.into_bytes();
+                self.push_event(event)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// The window with the keyboard: a menu's is the one it opened from.
+    fn keyboard_window(&self) -> Option<u32> {
+        let window = unsafe { SDL_GetKeyboardFocus() };
+        if window.is_null() {
+            return None;
+        }
+        let mut host = self.lookup(unsafe { SDL_GetWindowID(window) })?;
+        while host.popup {
+            let parent = host.parent.borrow().upgrade()?;
+            host = parent;
+        }
+        Some(host.handle.get())
     }
 
     /// The seat's own events, to the one window that covers its screens.
@@ -375,11 +439,12 @@ impl LinuxApp {
         } else {
             (None, self.wayland_display().ok())
         };
-        let fds: Vec<_> = own.into_iter().chain(super::server::descriptor()).collect();
+        let mut fds: Vec<_> = own.into_iter().chain(super::server::descriptor()).collect();
         require(
             !fds.is_empty() || display.is_some(),
             "nothing to wait on: not a Wayland session",
         )?;
+        fds.push(self.reader.descriptor());
         Ok((fds, display))
     }
 
@@ -811,6 +876,7 @@ impl LinuxHost {
             return;
         }
         drop(self.unseen.take());
+        self.reader.take();
         let window = self.window.replace(ptr::null_mut());
         // The output's texture goes with the context current, on the anchor.
         let _ = self.app.make_current(self.app.anchor.get());
@@ -977,6 +1043,7 @@ fn make_app(fail_stage: c_int, system_requests: bool) -> Result<Rc<LinuxApp>, St
         cursors: RefCell::new(CursorState::default()),
         gamepads: RefCell::new(HashMap::new()),
         wake: RefCell::new(None),
+        reader: Signal::new()?,
     });
     if owns_display {
         app.make_current(ptr::null_mut())?;
@@ -1058,6 +1125,7 @@ fn make_window(
         unseen: RefCell::new(None),
         hit_regions: RefCell::new(Vec::new()),
         text_input_traits: Cell::new(0),
+        reader: RefCell::new(None),
         state: RefCell::new(HostState::default()),
     });
     if let Some(p) = parent
@@ -2383,15 +2451,56 @@ pub unsafe extern "C" fn ys_host_trash(
     boundary(-1, || elsewhere("Moving to the Trash"))
 }
 
-/// Accessibility (AT-SPI) is not built yet: the trees are taken and dropped.
+/// Where characters are drawn is not told: a reader reads without it, a
+/// magnifier cannot follow the caret.
 #[unsafe(no_mangle)]
 pub extern "C" fn ys_host_text_geometry(h: u32, _callback: *const c_void) -> c_int {
     main_boundary(-1, || get_host(h).map(|_| 1))
 }
 
+/// The window has a tree to tell, or none any more. Its elements' places are in
+/// the tree: they are not asked for one by one.
 #[unsafe(no_mangle)]
-pub extern "C" fn ys_host_accessibility_frames(h: u32, _callback: *const c_void) -> c_int {
-    main_boundary(-1, || get_host(h).map(|_| 1))
+pub extern "C" fn ys_host_accessibility_frames(h: u32, callback: *const c_void) -> c_int {
+    main_boundary(-1, || {
+        let host = get_host(h)?;
+        let mut reader = host.reader.borrow_mut();
+        if callback.is_null() {
+            reader.take();
+        } else if reader.is_none() {
+            *reader = Some(Reader::new(&host.app.reader));
+        }
+        Ok(1)
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn ys_host_accessibility_wanted(h: u32) -> c_int {
+    main_boundary(-1, || {
+        let host = get_host(h)?;
+        let reader = host.reader.borrow();
+        Ok(reader.as_ref().map_or(0, Reader::wanted))
+    })
+}
+
+fn to_reader(
+    h: u32,
+    bytes: *const u8,
+    count: usize,
+    publish: impl FnOnce(&mut Reader, &[u8]) -> Result<(), String>,
+) -> c_int {
+    main_boundary(-1, || {
+        require(!bytes.is_null() || count == 0, "missing accessible text")?;
+        let json = if count == 0 {
+            &[][..]
+        } else {
+            unsafe { std::slice::from_raw_parts(bytes, count) }
+        };
+        if let Some(reader) = get_host(h)?.reader.borrow_mut().as_mut() {
+            publish(reader, json)?;
+        }
+        Ok(1)
+    })
 }
 
 /// # Safety
@@ -2399,10 +2508,10 @@ pub extern "C" fn ys_host_accessibility_frames(h: u32, _callback: *const c_void)
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn ys_host_accessibility_tree(
     h: u32,
-    _bytes: *const u8,
-    _count: usize,
+    bytes: *const u8,
+    count: usize,
 ) -> c_int {
-    main_boundary(-1, || get_host(h).map(|_| 1))
+    to_reader(h, bytes, count, Reader::publish_tree)
 }
 
 /// # Safety
@@ -2410,10 +2519,10 @@ pub unsafe extern "C" fn ys_host_accessibility_tree(
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn ys_host_text_accessibility(
     h: u32,
-    _bytes: *const u8,
-    _count: usize,
+    bytes: *const u8,
+    count: usize,
 ) -> c_int {
-    main_boundary(-1, || get_host(h).map(|_| 1))
+    to_reader(h, bytes, count, Reader::publish_text)
 }
 
 // ---------------------------------------------------------------------------

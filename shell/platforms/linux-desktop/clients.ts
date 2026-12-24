@@ -50,6 +50,7 @@ import type {
 import type { CoveredSide, WindowGroupPlace } from "../../../sdk/platform/window-group.ts";
 import type { ClientSurfaces } from "../../../sdk/platform/native/linux/wayland/surfaces.ts";
 import { Z_LAYERS } from "../../../sdk/platform/z-bands.ts";
+import type { WidgetId } from "../../../sdk/platform/renderer/widget-id-contract.ts";
 import type { WindowResizeEdge } from "../../../sdk/platform/renderer/window-resize.ts";
 import { fitWindowToWorkArea } from "../../../sdk/system/windows/internal/window-placement.ts";
 import { FramePace } from "./pace.ts";
@@ -343,6 +344,9 @@ export interface LinuxClients {
   release(at: { readonly x: number; readonly y: number }, route: () => void): void;
   /** What is dragged goes nowhere. */
   letGo(): void;
+  /** While the screen is locked no program has the keyboard, so none is what a
+   *  screen reader reads as the window in use. Then it is given back. */
+  lockChanged(locked: boolean): void;
   /** Writes text no key makes where the program that has the keyboard takes
    *  it; one that has not said that it has a text field gets none. */
   write(text: string): void;
@@ -393,6 +397,10 @@ export interface LinuxClients {
   displayChanged(): void;
   /** The program of a window that shows and asks for the screen to stay on. */
   keepsAwake(): ScreenHolder | null;
+  /** Until released, a window of process `pid` asks for a permission. */
+  askingPermission(pid: number): () => void;
+  /** Whether `root` is a window of such a program. */
+  asksPermission(root: WidgetId): boolean;
   /** Brings process `pid`'s last window forward, and one it opens soon. */
   raise(pid: number): void;
   dispose(): void;
@@ -410,6 +418,8 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
   const layers = new Map<number, Layer>();
   /** Yore's own programs that show no window, by process. */
   const pictures = new Map<number, OwnLayer>();
+  /** The programs that ask for a permission in a window of their own. */
+  const permissions = new Set<{ readonly pid: number }>();
   /** The room panels keep now. */
   let kept: readonly { readonly edge: Edge; readonly size: number }[] = [];
   let struts: (() => void)[] = [];
@@ -450,6 +460,7 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
   let mayHold = 0;
   /** Whose surface has the keyboard. */
   let keyboardOf: number | null = null;
+  let isLocked = false;
   /** The held keys whose sign was written, and to whom: nobody was told of the
    *  key. */
   const signs = new Map<number, number | null>();
@@ -1275,7 +1286,7 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
 
   function giveKeyboard(id: number | null) {
     keyboardOf = id;
-    server.activate(id);
+    if (!isLocked) server.activate(id);
   }
 
   /** The keyboard with no window active: the panel's that has it, else the
@@ -1897,6 +1908,12 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
       const icon = popups.get(dragIcon);
       if (icon) place(icon);
     },
+    lockChanged(locked) {
+      if (locked === isLocked) return;
+      isLocked = locked;
+      server.shut(locked);
+      if (!locked) server.activate(keyboardOf);
+    },
     freePointer,
     covers: (x, y) => programAt(x, y) !== 0,
     dragging: () => dragging !== null,
@@ -2008,6 +2025,21 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
       }
       return null;
     },
+    askingPermission(pid) {
+      const one = { pid };
+      permissions.add(one);
+      return () => {
+        permissions.delete(one);
+      };
+    },
+    asksPermission: (root) =>
+      permissions.size > 0 &&
+      [...toplevels.values()].some(
+        (top) =>
+          top.win &&
+          host.rootOf(top.win) === root &&
+          [...permissions].some(({ pid }) => pid === top.pid),
+      ),
     raise(pid) {
       if (pid <= 0) return;
       granted = { pid, until: performance.now() + RAISE_MS };

@@ -777,6 +777,11 @@ pub fn keyboard_layout(index: Option<u32>) -> Option<u32> {
     with(|display| display.state.input.layout(index))
 }
 
+/// Has the keys with these symbols be a screen reader's.
+pub fn give_reader(symbols: Vec<u32>) -> bool {
+    with(|display| display.state.input.give_reader(symbols)).is_some()
+}
+
 /// The card the desktop draws with, as programs open it.
 pub fn device() -> Option<libc::dev_t> {
     with(|display| {
@@ -890,7 +895,8 @@ pub extern "C" fn ys_display_place_pointer(x: f64, y: f64) -> c_int {
         required(|display| {
             let state = &mut display.state;
             let places = state.places();
-            if !places.is_empty() {
+            // The next move of a mouse goes on from here: from nowhere, for good.
+            if !places.is_empty() && x.is_finite() && y.is_finite() {
                 state.input.go(&places, (x, y));
                 state.point();
             }

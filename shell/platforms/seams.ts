@@ -440,6 +440,19 @@ export const SEAMS = [
     unbound: PROBED,
   },
   {
+    seam: "bindPermissionQuestionHost",
+    module: "sdk/platform/permission-questions.ts",
+    // A program of its own, on a desktop that others may use. The desktop
+    // itself knows its own questions.
+    owner: {
+      yoreos: "unavailable",
+      "macos-app": "unavailable",
+      "ios-app": "unavailable",
+      "linux-app": "platform",
+    },
+    unbound: PROBED,
+  },
+  {
     seam: "bindPrivateContentHost",
     module: "sdk/platform/private-content.ts",
     // The Linux desktop's, which others may look at, and its apps'.

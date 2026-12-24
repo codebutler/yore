@@ -22,8 +22,9 @@ test("the tree is rebuilt only when its revision changes, so idle does no work",
         published.push(json);
       },
       accessibilityTreeFrames: () => {},
+      accessibilityWanted: () => 1,
     },
-    100,
+    { quietMs: 100 },
   );
   tree.update(0);
   expect(builds).toBe(1);
@@ -48,6 +49,37 @@ test("the tree is rebuilt only when its revision changes, so idle does no work",
   tree.dispose();
 });
 
+test("half a character and a place that is none do not spoil the tree", () => {
+  const published: string[] = [];
+  const node = (id: number, name: string): AccessibleNode => ({
+    id: id as WidgetId,
+    role: "button",
+    name,
+    children: [],
+  });
+  const tree = createNativeAccessibilityTree(
+    {
+      roots: () => [{ rootId: 1, role: "window", nodes: [node(2, "Mute\ud83d"), node(3, "😀")] }],
+      revision: () => "a",
+      frame: (_, widget) => ({ left: widget === 2 ? NaN : 1, top: 2, width: 3, height: 4 }),
+      action: () => {},
+    },
+    {
+      accessibilityTree: (json: string) => void published.push(json),
+      accessibilityTreeFrames: () => {},
+      accessibilityWanted: () => 1,
+    },
+  );
+  tree.update(0);
+  const [root] = JSON.parse(published[0] ?? "[]") as { nodes: Record<string, unknown>[] }[];
+  expect(root?.nodes).toMatchObject([
+    { id: 2, name: "Mute\ufffd" },
+    { id: 3, name: "😀", frame: [1, 2, 3, 4] },
+  ]);
+  expect(root?.nodes[0]).not.toHaveProperty("frame");
+  tree.dispose();
+});
+
 test("a tree that changes every frame is built once a second, then when it stops", () => {
   let revision = 0;
   let builds = 0;
@@ -61,9 +93,12 @@ test("a tree that changes every frame is built once a second, then when it stops
       frame: () => null,
       action: () => {},
     },
-    { accessibilityTree: () => {}, accessibilityTreeFrames: () => {} },
-    100,
-    1000,
+    {
+      accessibilityTree: () => {},
+      accessibilityTreeFrames: () => {},
+      accessibilityWanted: () => 1,
+    },
+    { quietMs: 100, longestWaitMs: 1000 },
   );
   tree.update(0);
   expect(builds).toBe(1);
@@ -106,6 +141,7 @@ test("each node carries its frame, so the native side answers without JavaScript
         published.push(json);
       },
       accessibilityTreeFrames: () => {},
+      accessibilityWanted: () => 1,
     },
   );
   tree.update(0);

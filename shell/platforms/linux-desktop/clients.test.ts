@@ -1,6 +1,7 @@
 import { expect, spyOn, test } from "bun:test";
 import { ARRIVE_MS, LATE_MS, STALL_MS } from "./pace.ts";
 import type { WindowFramePacer } from "../../../sdk/platform/renderer/window-frame-contract.ts";
+import type { WidgetId } from "../../../sdk/platform/renderer/widget-id-contract.ts";
 import type {
   WaylandKeySample,
   WaylandMountedWindow,
@@ -161,6 +162,7 @@ function rig() {
       dispatch: () => 0,
       events: () => queue.splice(0),
       activate: (id) => calls.push(`keyboard ${String(id)}`),
+      shut: (on) => calls.push(on ? "keyboard nobody's" : "open"),
       state(id, now) {
         told.push(`${String(id)} ${now.maximized ? "maximized" : "plain"}`);
         if (now.suspended) unseen.add(id);
@@ -230,6 +232,7 @@ function rig() {
           });
         }),
       isPresented: (window) => !away.has(name(window)),
+      rootOf: (window) => Number(name(window).slice("wayland-".length)) as WidgetId,
       setAttention: (window, on) => calls.push(`${name(window)} ${on ? "asks" : "is quiet"}`),
       isFrontmostAt: (_window, x, y) => x < 100 && y < 120,
       isResizing: (window) => resizing.has(name(window)),
@@ -501,6 +504,22 @@ test("a program's next window has the keyboard when its last one had it", async 
   appear(3);
   await make();
   expect(calls).toContain("keyboard 3");
+});
+
+test("behind the lock no program has the keyboard, and then the right one", async () => {
+  const { calls, clients, say, appear, make } = rig();
+  appear(1);
+  await make();
+  say({ type: "focus-requested", id: 1 });
+  calls.length = 0;
+  clients.lockChanged(true);
+  expect(calls).toEqual(["keyboard nobody's"]);
+  // One that opens meanwhile has to wait for it.
+  appear(3);
+  await make();
+  expect(calls.filter((call) => call.startsWith("keyboard"))).toEqual(["keyboard nobody's"]);
+  clients.lockChanged(false);
+  expect(calls.at(-1)).toBe("keyboard 3");
 });
 
 test("the next window of a program whose question was answered comes to the front", async () => {
@@ -1749,6 +1768,24 @@ test("a popup that cannot be placed costs itself, never the desktop or its windo
   // The rest goes on.
   say({ type: "maximize", id: 1, on: true });
   expect(calls).toContain("maximize wayland-1");
+});
+
+test("while a program asks for a permission its windows are known by it", async () => {
+  const { clients, appear, make } = rig();
+  appear(1, 1);
+  appear(2, 2);
+  appear(3, 2);
+  await make();
+  const asks = () => [1, 2, 3].filter((root) => clients.asksPermission(root as WidgetId));
+  expect(asks()).toEqual([]);
+  const answered = clients.askingPermission(2);
+  const again = clients.askingPermission(2);
+  expect(asks()).toEqual([2, 3]);
+  answered();
+  answered();
+  expect(asks()).toEqual([2, 3]);
+  again();
+  expect(asks()).toEqual([]);
 });
 
 test("a window something goes wrong with keeps showing", async () => {

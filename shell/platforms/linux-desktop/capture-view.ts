@@ -16,7 +16,8 @@ import type { DesktopRect } from "../../../sdk/platform/desktop-area.ts";
 import type { UiEnvironment } from "../../../sdk/platform/ui-environment.ts";
 import type { WidgetId } from "../../../sdk/platform/renderer/widget-id-contract.ts";
 import { Z_LAYERS } from "../../../sdk/platform/z-bands.ts";
-import { customDialog } from "../../../sdk/system/dialog.ts";
+import { permissionDialog } from "../../../sdk/system/dialog/internal/open-dialog.ts";
+import { markPermission } from "../../../sdk/system/dialog/internal/permission-questions.ts";
 
 /** Something there can be a picture of, as the user picks it. */
 export interface Offered {
@@ -75,7 +76,7 @@ export async function askWhat(options: {
     .gap(10)
     .child(new Text(options.message).w(LIST_WIDTH + GAP + PREVIEW_WIDTH))
     .child(new Box().flexRow().gap(GAP).items("start").child(list).child(frame));
-  const dialog = customDialog({
+  const dialog = permissionDialog({
     title: options.title,
     body,
     okLabel: options.okLabel,
@@ -145,6 +146,8 @@ export function askWhere(
         end(picked.width >= 2 && picked.height >= 2 ? picked : null);
       }
     });
+    // A program is given what is picked; the user's own picture is anybody's.
+    if (calledOff) void markPermission(cover, cover.id);
     cover.open(environment);
     calledOff?.addEventListener("abort", withdraw);
   });

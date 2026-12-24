@@ -1,8 +1,9 @@
 // The lock screen. While it is up every press and key is its own: the
 // surface's loop asks `take` before anything else hears an event
 // (surface.ts), so whatever the interface above does, no program and no part
-// of the desktop gets one. What is on the screens is under a surface over
-// them all.
+// of the desktop gets one: a kind of event it does not know neither. What is
+// on the screens is under a surface over them all, and a screen reader is told
+// of that surface only (`root`).
 //
 // It fails closed: a mark says whether the screen is locked (own-login.ts), and
 // a desktop that starts again after a crash (yore-session starts it) is locked
@@ -22,6 +23,14 @@ const TEXT = 8;
 const PRESS = 3;
 const RELEASE = 4;
 const FINGER = 39;
+/** A screen reader presses something, or gives it the focus. */
+const READER_PRESS = 20;
+const READER_FOCUS = 21;
+/** What the desktop hears of the computer while it is locked too: that its
+ *  window is closed (1, 37; one in another session has one), that the seat is
+ *  another session's or its own again, that the screens changed, and of a
+ *  keyboard that nobody has said yes to (strangers.ts), which types nothing. */
+const OF_THE_COMPUTER = new Set([1, 10, 11, 12, 37, 41]);
 /** SDL's codes of keys. */
 const ENTER = new Set([13, 0x40000058]);
 const TAB = 9;
@@ -61,6 +70,8 @@ export interface LockHelp {
 
 export interface ScreenLock {
   locked(): boolean;
+  /** The lock screen's root while it is up. */
+  root(): number | null;
   lock(): void;
   /** Only for one the system itself has let in (`loginctl unlock-session`). */
   unlock(): void;
@@ -266,6 +277,14 @@ export function createScreenLock(options: {
     }
   };
 
+  /** A screen reader's press or focus is for the lock screen, or for nobody. */
+  const read = (isPress: boolean, root: number, widget: number) => {
+    const control = root === screen?.root ? screen.control(widget) : null;
+    if (!control) return;
+    show({ focus: control });
+    if (isPress) press(control);
+  };
+
   /** A finger put down here is the lock's until it is lifted; one that was
    *  down before moves nothing more, and its window hears it go. */
   const finger = (phase: number, id: number): boolean => {
@@ -279,6 +298,7 @@ export function createScreenLock(options: {
 
   return {
     locked: () => locked,
+    root: () => screen?.root ?? null,
     lock() {
       if (locked) return;
       locked = true;
@@ -314,7 +334,9 @@ export function createScreenLock(options: {
       }
       if (!locked) return false;
       if (kind === KEY_UP || kind === RELEASE) return false;
-      if (kind < 2 || kind > 9) return false;
+      if (OF_THE_COMPUTER.has(kind)) return false;
+      if (kind === READER_PRESS || kind === READER_FOCUS)
+        read(kind === READER_PRESS, values[1] ?? 0, values[2] ?? 0);
       if (kind === PRESS) {
         buttons.add(button);
         if (button === PRIMARY) point(x, y, true);

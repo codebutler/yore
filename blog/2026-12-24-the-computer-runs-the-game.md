@@ -120,19 +120,43 @@ On Linux the engine wants the whole image as a file: 4.8 GB. The server has it i
 nothing new to publish. The app fetches the pieces one after another and
 puts them together, and a download that stops goes on where it was.
 
+## The first compile
+
+The two new front ends were written before anything had compiled them. When they
+finally were, in a small Linux with a desktop that has no screen, the errors came
+in the order one would guess: first the compiler's, then the ones only a running
+program has.
+
+The best one was in the numbers. The old Mac calculates with 80 bits, and so does
+an Intel processor, so Executor copied the ten bytes from one to the other. On an
+ARM processor under Linux, the type of the same name has 128 bits. The ten bytes
+were still copied, and every calculation that went through them was wrong. No
+window was missing and nothing crashed. One old test of the engine's failed, and it
+was right. WebAssembly has the 128 bits as well, so the browser's Executor has
+most likely been calculating that way all along.
+
+Pumpkin's was quicker to see. The Palm's desktop came up, and the handheld crashed
+at once. PumpkinOS can show one program behind a handheld's screen or several, and
+we had asked for several, as in the browser. That way of starting draws before
+there is a program to draw for and follows an empty pointer. In WebAssembly,
+address zero is memory like any other, so there it had always worked. On Linux it is
+the end. A handheld ran one program at a time anyway, and now this one does too.
+
+After that there were pictures to look at: a letter typed in TeachText, a Mac
+terminal talking to a server, TextEdit of Mac OS X with a sentence copied in from
+Linux, and Vexed on both Palms.
+
 ## What nobody has seen yet
 
-This is an unfinished story, and it would be dishonest to end it with a
-screenshot. When this was written the code was there, most of it reviewed, and
-Pumpkin's package had been built. The new front ends of the two Mac engines
-were still waiting for their first compile, and none of these games had been
-started on a Linux machine from its shelf.
+All of that was in the small Linux, the engines by themselves. When this was
+written, no game had been started from its shelf on a whole Yore desktop, in the
+sandbox described above.
 
 Some things are known to be missing. The system's DOSBox is an old one, without
 saved states and without the smooth scaling of the browser's. Nothing in a sandbox
-has the network, so no two Doom players meet over IPX. Champagne has no sound,
-and only text can be copied between a Mac OS X program and the rest of the
-desktop.
+has the network but a Mac program that was given the user's folders, so no two Doom
+players meet over IPX. Champagne has no sound, and only text can be copied between a
+Mac OS X program and the rest of the desktop.
 
 ## What to keep
 
@@ -142,5 +166,8 @@ desktop.
   nothing if the program helps to write it.
 - **Do the work inside.** Where it was possible to let the sandboxed side copy a
   file, a whole class of questions went away.
+- **What works in WebAssembly may only be tolerated there.** Address zero can be
+  read, and a wrong number format looks like any other. A second home for an old
+  engine finds what the first one forgave.
 - **An app can be a shelf.** Once the game does not live in the app's window,
   the app becomes smaller, and the game becomes an ordinary citizen of the desktop.

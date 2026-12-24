@@ -71,7 +71,7 @@ function computer(
   tool("chpasswd", `cat >"${root}/password"`);
   tool("passwd", 'echo "$2 P"');
   tool("getent", `grep "^$2:" "${root}/etc/$1"`);
-  tool("pgrep", "exit 1");
+  tool("sleep");
   tool("loginctl", `[ "$1" != list-sessions ] || echo "${options.sessions ?? ""}"`);
   // Whoever runs the test owns the files.
   tool("stat", `echo ${String(GRACE)}`);
@@ -103,6 +103,21 @@ test("nobody is removed who is there, asks, or is the last administrator", () =>
   for (const name of ["greeter", "root", "nobody-knows", "../ada", "ada:x", ""])
     expect(run(["remove", name, "delete"]).status).toBe(3);
   expect(told() + here.told()).not.toContain("userdel");
+});
+
+test("nobody is removed while a program of theirs runs", () => {
+  const { root, run, told } = computer();
+  const runs = (uids: string) => {
+    mkdirSync(join(root, "proc/71"), { recursive: true });
+    writeFileSync(join(root, "proc/71/status"), `Name:\tsh\nUid:\t${uids}\nGid:\t1\t1\t1\t1\n`);
+  };
+  // One that became somebody else, and can become her again.
+  runs(`5\t5\t${String(GRACE)}\t5`);
+  expect(run(["remove", "grace", "delete"]).said).toContain("still run");
+  expect(told()).not.toContain("userdel");
+  // A longer number is somebody else's.
+  runs(`${String(GRACE)}0\t2${String(GRACE)}\t5\t5`);
+  expect(run(["remove", "grace", "delete"]).status).toBe(0);
 });
 
 test("what somebody writes about themselves is not read as where their files are", () => {

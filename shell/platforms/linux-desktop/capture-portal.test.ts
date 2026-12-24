@@ -10,12 +10,14 @@ import {
 } from "../../../sdk/platform/native/linux/dbus/wire.ts";
 import { capturePortal, type CapturePortalOptions } from "./capture-portal.ts";
 import { createPortalSessions } from "./portal-session.ts";
+import type { ProgramQuestions } from "./program-questions.ts";
 
 type Share = CapturePortalOptions["capture"]["share"];
 
 function setUp(
   options: Partial<CapturePortalOptions["capture"]> = {},
   confirm?: CapturePortalOptions["confirm"],
+  questions: ProgramQuestions = { ask: (_program, _signal, question) => question() },
 ) {
   const served = new Map<string, readonly DBusInterface[]>();
   const told: string[] = [];
@@ -36,6 +38,7 @@ function setUp(
       ...options,
     },
     nameOf: (app) => app || "Another program",
+    questions,
     confirm:
       confirm ??
       (({ signal: _signal, ...asked }) => {
@@ -70,7 +73,7 @@ test("what the user picks is shared, until either side ends it", async () => {
       });
     },
   });
-  expect((await call("/", "CreateSession", ["/r/1", "/s", "", NONE]))?.[0]).toBe(0);
+  expect((await call("/", "CreateSession", ["/r/1", "/s", "meet", NONE]))?.[0]).toBe(0);
   const sources = new Map([
     ["types", new Variant("u", 2)],
     ["cursor_mode", new Variant("u", 2)],
@@ -85,7 +88,8 @@ test("what the user picks is shared, until either side ends it", async () => {
   expect(node).toBe(57);
   expect(about?.get("size")?.value).toEqual([300, 200]);
   expect(about?.get("source_type")?.value).toBe(2);
-  expect(asked[0]).toMatchObject({ app: "meet", screens: false, windows: true, pointer: true });
+  const program = { app: "meet", name: "meet" };
+  expect(asked[0]).toMatchObject({ program, screens: false, windows: true, pointer: true });
   expect(served.has("/r/3")).toBe(false);
   // A session starts once.
   expect((await call("/", "Start", ["/r/4", "/s", "meet", "", NONE]))?.[0]).toBe(2);
@@ -127,6 +131,15 @@ test("pictures, colours and questions are answered", async () => {
       refuse: "Don't Allow",
     },
   ]);
+});
+
+test("a user who is left alone gave no answer that the portal could keep", async () => {
+  const { call, confirmed, served } = setUp({}, undefined, { ask: () => Promise.resolve(null) });
+  await expect(
+    call("/", "AccessDialog", ["/r/1", "cheese", "", "Use the camera?", "", "", NONE]),
+  ).rejects.toThrow("not asked now");
+  expect(confirmed).toEqual([]);
+  expect(served.has("/r/1")).toBe(false);
 });
 
 test("a caller that closes its request takes away what the user is asked", async () => {

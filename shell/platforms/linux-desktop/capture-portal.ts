@@ -14,10 +14,12 @@ import {
   DONE,
   FAILED,
   NOTHING,
+  refused,
   runRequest,
   type PortalAnswer,
 } from "./portal-request.ts";
 import type { PortalSession, PortalSessions } from "./portal-session.ts";
+import type { AskingProgram, ProgramQuestions } from "./program-questions.ts";
 
 const SCREENS = 1;
 const WINDOWS = 2;
@@ -27,6 +29,7 @@ const POINTER_DRAWN = 2;
 export interface CapturePortalOptions {
   readonly capture: Pick<Capture, "picture" | "color" | "share">;
   readonly sessions: PortalSessions;
+  readonly questions: ProgramQuestions;
   /** What the user knows program `app` as. */
   nameOf(app: string): string;
   confirm(asked: AskedToAllow & { readonly signal: AbortSignal }): Promise<boolean>;
@@ -63,6 +66,7 @@ export function capturePortal(
   options: CapturePortalOptions,
 ): { readonly interfaces: readonly DBusInterface[]; readonly cast: PortalCast } {
   const { sessions } = options;
+  const programOf = (app: string): AskingProgram => ({ app, name: options.nameOf(app) });
   const wanted = new WeakMap<PortalSession, Wanted>();
   const started = new WeakSet<PortalSession>();
 
@@ -79,7 +83,7 @@ export function capturePortal(
         pointer: POINTER_HIDDEN,
       };
       const share = await options.capture.share({
-        app: name,
+        program: { app: session.app, name },
         screens: (types & SCREENS) !== 0,
         windows: (types & WINDOWS) !== 0,
         pointer: pointer === POINTER_DRAWN,
@@ -136,12 +140,15 @@ export function capturePortal(
         Start: {
           in: "oossa{sv}",
           out: "ua{sv}",
-          call([handle, path, app]) {
+          call([handle, path]) {
             const session = sessions.get(text(path));
             if (!session || started.has(session)) return [FAILED, NOTHING];
             started.add(session);
             return run(handle, async (closed) => {
-              const shown = await cast.start(session, { name: options.nameOf(text(app)), closed });
+              const shown = await cast.start(session, {
+                name: options.nameOf(session.app),
+                closed,
+              });
               if (!shown) return [CANCELLED, NOTHING];
               return [
                 DONE,
@@ -168,7 +175,7 @@ export function capturePortal(
               const path = await options.capture.picture({
                 signal,
                 choose: properties(given)["interactive"] === true,
-                app: options.nameOf(text(app)),
+                program: programOf(text(app)),
               });
               if (path === null) return [CANCELLED, NOTHING];
               const uri = `file://${path.split("/").map(encodeURIComponent).join("/")}`;
@@ -178,9 +185,9 @@ export function capturePortal(
         PickColor: {
           in: "ossa{sv}",
           out: "ua{sv}",
-          call: ([handle]) =>
+          call: ([handle, app]) =>
             run(handle, async (signal) => {
-              const color = await options.capture.color({ signal });
+              const color = await options.capture.color({ program: programOf(text(app)), signal });
               return color
                 ? [DONE, new Map([["color", new Variant("(ddd)", [...color])]])]
                 : [CANCELLED, NOTHING];
@@ -194,18 +201,23 @@ export function capturePortal(
         AccessDialog: {
           in: "osssssa{sv}",
           out: "ua{sv}",
-          call: ([handle, , , title, subtitle, body, given]) =>
+          call: ([handle, app, , title, subtitle, body, given]) =>
             run(handle, async (signal) => {
               const asked = properties(given);
               const label = (name: string, otherwise: string) =>
                 text(asked[name]).replaceAll(/_(.)/g, "$1") || otherwise;
-              const yes = await options.confirm({
-                title: text(title),
-                body: [text(subtitle), text(body)].filter(Boolean).join("\n\n"),
-                agree: label("grant_label", "Allow"),
-                refuse: label("deny_label", "Don't Allow"),
-                signal,
-              });
+              // (Not offered here not to be asked again: the portal keeps a no.)
+              const yes = await options.questions.ask(programOf(text(app)), signal, () =>
+                options.confirm({
+                  title: text(title),
+                  body: [text(subtitle), text(body)].filter(Boolean).join("\n\n"),
+                  agree: label("grant_label", "Allow"),
+                  refuse: label("deny_label", "Don't Allow"),
+                  signal,
+                }),
+              );
+              // As an answer it would be kept as the user's own no.
+              if (yes === null) throw refused("The user is not asked now");
               return [yes ? DONE : CANCELLED, NOTHING];
             }),
         },

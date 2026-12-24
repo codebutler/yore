@@ -91,9 +91,9 @@ function securityView(cx: ViewCx): { root: Window } & Omit<SecurityView, "dispos
     await refresh();
   }
 
-  const choice = (key: string, value: PermValue): Select =>
+  const choice = (key: string, value: PermValue, onlyNever = false): Select =>
     new Select([
-      { value: "always", label: "Always" },
+      ...(onlyNever ? [] : [{ value: "always", label: "Always" }]),
       { value: "never", label: "Never" },
       { value: "ask", label: "Ask" },
     ])
@@ -220,7 +220,7 @@ function securityView(cx: ViewCx): { root: Window } & Omit<SecurityView, "dispos
                     .text(grant.path ? `${grant.doing} · ${grant.path}` : grant.doing),
                 ),
             )
-            .child(choice(grant.key, grant.value)),
+            .child(choice(grant.key, grant.value, grant.onlyNever)),
   )
     .flexCol()
     .gap(2)

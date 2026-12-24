@@ -74,6 +74,7 @@ function setUp(answer: string | null) {
       return Promise.resolve(answer);
     },
     askWhere: () => Promise.resolve(null),
+    questions: { ask: (_program, _signal, question) => question() },
     openFile() {},
     tray: {
       add() {
@@ -87,7 +88,7 @@ function setUp(answer: string | null) {
   const capture = createCapture(options);
   const share = (signal = new AbortController().signal) =>
     capture.share({
-      app: "Meet",
+      program: { app: "meet", name: "Meet" },
       screens: false,
       windows: true,
       pointer: false,
@@ -139,7 +140,9 @@ test("nothing is shared that was not picked, nor while the screen is locked", as
   locked.now.locked = true;
   expect(await locked.share()).toBeNull();
   expect(locked.now.offered).toEqual([]);
-  expect(await locked.capture.picture({ choose: false, app: "x" })).toBeNull();
+  const by = { program: { app: "x", name: "X" }, signal: new AbortController().signal };
+  expect(await locked.capture.picture({ choose: false, ...by })).toBeNull();
+  expect(await locked.capture.color(by)).toBeNull();
   const heard: (CastPixels | null)[] = [];
   const area = { left: 0, top: 0, width: 2, height: 2 };
   for (const changed of [true, false])

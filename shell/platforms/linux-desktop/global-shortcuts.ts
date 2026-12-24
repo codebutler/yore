@@ -10,6 +10,7 @@ import { list, properties, text } from "../../../sdk/platform/native/linux/dbus/
 import { Variant, type DBusValue } from "../../../sdk/platform/native/linux/dbus/wire.ts";
 import { plainText } from "../../../sdk/platform/native/linux/plain-text.ts";
 import type { NativeSkiaEvent } from "../../../sdk/platform/native/skia/objects.ts";
+import type { NeverAgain } from "../../../sdk/system/dialog/internal/ask-to-allow.ts";
 import {
   onShortcutProgramsChange,
   setShortcutProgram,
@@ -25,6 +26,7 @@ import {
   type PortalAnswer,
 } from "./portal-request.ts";
 import { createPortalSessions } from "./portal-session.ts";
+import type { ProgramQuestions } from "./program-questions.ts";
 import { chordOf, chordOfTrigger, chordText, whyNot } from "./shortcut-chords.ts";
 
 const PORTAL = "org.freedesktop.impl.portal.GlobalShortcuts";
@@ -41,6 +43,7 @@ export interface ShortcutQuestion {
   whyNot(keys: string): string | null;
   /** The next keys pressed, which do nothing else. Rejects at `signal`. */
   next(signal: AbortSignal): Promise<string>;
+  readonly neverAgain?: NeverAgain | undefined;
 }
 
 interface Session {
@@ -75,6 +78,8 @@ export function createGlobalShortcuts(options: {
   nameOf(app: string): string;
   /** Whether the user can be asked something: the screen is not locked. */
   mayAsk(): boolean;
+  /** When a program may have the user asked. */
+  readonly questions: ProgramQuestions;
   /** Whether what is typed now is nobody's to hear. */
   isSecret(): boolean;
   /** The user's keys for the program; null when it may have none. */
@@ -120,22 +125,37 @@ export function createGlobalShortcuts(options: {
         return options.nameOf("");
     return null;
   };
-  /** Asks one question after the other. */
-  const ask = (
+  const ask = async (
     session: Session,
     shortcuts: readonly ProgramShortcut[],
     closed: AbortSignal,
   ): Promise<readonly ProgramShortcut[] | null> => {
     const signal = AbortSignal.any([closed, session.ended]);
-    const mine = last.then(() => {
+    const name = options.nameOf(session.app);
+    const given = await options.questions.ask({ app: session.app, name }, signal, (neverAgain) =>
+      inTurn(session, name, shortcuts, signal, neverAgain),
+    );
+    return given || null;
+  };
+  /** Asks one question after the other, whichever program's: one of them waits
+   *  for the next keys. */
+  const inTurn = (
+    session: Session,
+    name: string,
+    shortcuts: readonly ProgramShortcut[],
+    signal: AbortSignal,
+    neverAgain: NeverAgain | undefined,
+  ): Promise<readonly ProgramShortcut[] | false | null> => {
+    const mine = last.then(async () => {
       if (signal.aborted || !options.mayAsk()) return null;
       const refusal = (keys: string) => {
         const other = usedBy(keys, session);
         return whyNot(keys) ?? (other === null ? null : `${chordText(keys)} is ${other}’s.`);
       };
-      return options.ask(
+      const given = await options.ask(
         {
-          name: options.nameOf(session.app),
+          name,
+          neverAgain,
           shortcuts: shortcuts.map((each) =>
             each.keys && refusal(each.keys) ? { ...each, keys: "" } : each,
           ),
@@ -155,6 +175,7 @@ export function createGlobalShortcuts(options: {
         },
         signal,
       );
+      return given ?? false;
     });
     // One that is taken away is never answered; the next still has its turn.
     last = Promise.race([

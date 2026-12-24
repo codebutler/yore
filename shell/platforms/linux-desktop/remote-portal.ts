@@ -22,6 +22,7 @@ import {
 import { Variant, type DBusValue } from "../../../sdk/platform/native/linux/dbus/wire.ts";
 import type { LinuxKeyboard } from "../../../sdk/platform/native/linux/keyboard.ts";
 import type { NativeSkiaEvent } from "../../../sdk/platform/native/skia/objects.ts";
+import type { NeverAgain } from "../../../sdk/system/dialog/internal/ask-to-allow.ts";
 import type { TrayIconSpec } from "../../../sdk/system/tray.ts";
 import type { PortalCast } from "./capture-portal.ts";
 import type { Share } from "./capture.ts";
@@ -30,11 +31,13 @@ import {
   DONE,
   FAILED,
   NOTHING,
+  refused,
   runRequest,
   type PortalAnswer,
 } from "./portal-request.ts";
 import { FRONTEND, type PortalSession, type PortalSessions } from "./portal-session.ts";
 import { areaOf, createProgramInput } from "./program-input.ts";
+import type { ProgramQuestions } from "./program-questions.ts";
 import { createRemoteInput, type VisitorInput } from "./remote-input.ts";
 import { chordOf } from "./shortcut-chords.ts";
 import type { AskedVisit, Shown } from "./visit-question.ts";
@@ -142,6 +145,8 @@ export function createProgramControl(options: {
    *  user who sits here. */
   visited(): boolean;
   ask(question: Shown, signal: AbortSignal): AskedVisit;
+  /** When a program may have the user asked. */
+  readonly questions: ProgramQuestions;
   /** What the user allowed for good, by the digest of the program's secret;
    *  Settings may have made a "never" of it, or have forgotten it (null). */
   readonly saved: {
@@ -209,8 +214,16 @@ export function createProgramControl(options: {
     });
   }
 
-  /** The user's answer; null when nobody could be asked. */
-  async function ask(session: Session, name: string, sees: boolean, over: AbortSignal) {
+  /** The user's answer; false for a no, null when nobody could be asked. */
+  async function ask(
+    session: Session,
+    name: string,
+    sees: boolean,
+    over: AbortSignal,
+    neverAgain: NeverAgain | undefined,
+  ) {
+    // It may have waited for another question of the program's.
+    if (options.visited() || gate.visiting() === "no") return null;
     const away = new AbortController();
     const signal = AbortSignal.any([over, away.signal]);
     // Whoever sees the desktop from elsewhere does not see this, nor answer it;
@@ -236,6 +249,7 @@ export function createProgramControl(options: {
             : []),
         ].join("\n\n"),
         lasting: { always: lasts, block: false },
+        neverAgain,
       },
       signal,
     );
@@ -245,7 +259,8 @@ export function createProgramControl(options: {
       });
     });
     try {
-      return await Promise.race([answer, taken]);
+      const said = await Promise.race([answer, taken]);
+      return said === "once" || said === "always" ? said : false;
     } finally {
       letGo(gone);
     }
@@ -266,8 +281,12 @@ export function createProgramControl(options: {
       saved === "always" &&
       (session.devices & ~before.devices) === 0 &&
       (!sees || before.seen !== "");
-    const answer = known ? "always" : await ask(session, name, sees, signal);
-    if (answer !== "once" && answer !== "always") return null;
+    const answer = known
+      ? "always"
+      : await options.questions.ask({ app: opened.app, name }, signal, (neverAgain) =>
+          ask(session, name, sees, signal, neverAgain),
+        );
+    if (!answer) return null;
     const shown = sees
       ? await cast.start(opened, { name, closed, ...(known ? { again: before.seen } : {}) })
       : null;
@@ -327,8 +346,6 @@ export function createProgramControl(options: {
     },
     portal(bus, { sessions, cast }) {
       const known = new Map<string, Session>();
-      const refused = (why: string) =>
-        new DBusError("org.freedesktop.DBus.Error.AccessDenied", why);
       const of = (path: DBusValue | undefined, by: string | undefined) => {
         const session = known.get(text(path));
         return session && session.by === by ? session : null;

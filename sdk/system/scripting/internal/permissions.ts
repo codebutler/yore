@@ -387,6 +387,16 @@ export function controlKey(digest: string, name: string): string {
   return `control:${digest}/${name}`;
 }
 
+/** What a saved "never" about a program of the computer's keeps it from, as
+ *  Settings words it. */
+export const ASKING_DOING = "ask to see or use your desktop";
+
+/** The saved-decision key for a program that asks the user too often: the name
+ *  the portal has for it, and what the user calls it. Only "never" is kept. */
+export function askingKey(app: string, name: string): string {
+  return `asking:${app}/${name}`;
+}
+
 /** Who a saved decision is about: an app scripts control, a program acting as
  *  the user, a script that may run, or an emulated program that may. */
 export type SavedDecisionSubject =
@@ -398,6 +408,7 @@ export type SavedDecisionSubject =
       readonly name: string;
     }
   | { readonly kind: "app"; readonly appId: string }
+  | { readonly kind: "asking"; readonly app: string; readonly name: string }
   | {
       readonly kind: "program";
       readonly action: ProgramAction;
@@ -419,6 +430,8 @@ export function decisionSubject(key: string): SavedDecisionSubject {
       digest: emulated[2] ?? "",
       name: emulated[3] ?? "",
     };
+  const asking = /^asking:([^/]+)\/([^]*)$/.exec(key);
+  if (asking) return { kind: "asking", app: asking[1] ?? "", name: asking[2] ?? "" };
   const colon = key.indexOf(":");
   const action = colon > 0 ? key.slice(0, colon) : "";
   if (!isProgramAction(action)) return { kind: "app", appId: key };
@@ -447,6 +460,13 @@ let permissionsTransport: PermissionsWorkerTransport | null = null;
 export async function savedControl(digest: string): Promise<SavedPermission | null> {
   const all = await loadPermissions();
   return all.find(({ appId }) => appId.startsWith(controlKey(digest, "")))?.value ?? null;
+}
+
+/** Whether the user does not want to be asked by this program, whatever it is
+ *  called now. */
+export async function mayNotAsk(app: string): Promise<boolean> {
+  const all = await loadPermissions();
+  return all.some(({ appId, value }) => value === "never" && appId.startsWith(askingKey(app, "")));
 }
 
 /** Install the remote permissions transport for an isolated app worker realm. */

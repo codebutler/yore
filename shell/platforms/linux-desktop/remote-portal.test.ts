@@ -7,6 +7,7 @@ import type { VisitAnswer } from "../../../sdk/platform/native/linux/visit-wire.
 import type { PortalCast } from "./capture-portal.ts";
 import type { Share } from "./capture.ts";
 import { createPortalSessions } from "./portal-session.ts";
+import { createProgramQuestions } from "./program-questions.ts";
 import { createProgramControl, type ProgramControl } from "./remote-portal.ts";
 import type { Shown } from "./visit-question.ts";
 import { createVisitorGate, type VisitorGate } from "./visitor-gate.ts";
@@ -99,6 +100,9 @@ beforeEach(async () => {
       asked.push(question);
       return { answer: answers(), gone: Promise.resolve() };
     },
+    questions: createProgramQuestions({
+      saved: { never: () => Promise.resolve(false), refuse: () => Promise.resolve() },
+    }),
     saved: {
       get: (digest) => Promise.resolve(saved.get(digest) ?? null),
       allow(digest) {
@@ -206,6 +210,13 @@ test("a no is a no, and only the portal can ask", async () => {
   expect(
     await refusal(call("NotifyPointerMotion", "oa{sv}dd", ["/u", new Map(), 1, 1], stranger)),
   ).not.toBe("");
+});
+
+test("one that is refused again and again is refused unasked", async () => {
+  answer = "deny";
+  for (let turn = 0; turn < 5; turn++)
+    expect((await begin("helper", `/s${String(turn)}`)).status).toBe(1);
+  expect(asked.map(({ neverAgain }) => neverAgain !== undefined)).toEqual([false, true, true]);
 });
 
 test("the lock ends it, and a password question makes it wait", async () => {

@@ -4,6 +4,7 @@
 // write, so the scripting service owns both halves.
 
 import {
+  ASKING_DOING,
   EMULATED_DOING,
   PROGRAM_ACTIONS,
   SCRIPT_RUN_DOING,
@@ -32,6 +33,8 @@ export interface ProgramDecision {
   /** What it may do ("send mail as you"). */
   readonly doing: string;
   readonly value: SavedPermission;
+  /** It is only kept that it may not: there is no Always. */
+  readonly onlyNever?: true;
 }
 
 /** Every saved decision, split into app control and programs acting as the user
@@ -54,6 +57,15 @@ export async function loadDecisions(): Promise<{
         path: "",
         doing: EMULATED_DOING[subject.access],
         value,
+      });
+    else if (subject.kind === "asking")
+      programs.push({
+        key,
+        title: subject.name,
+        path: subject.app,
+        doing: ASKING_DOING,
+        value,
+        onlyNever: true,
       });
     else
       programs.push({

@@ -9,6 +9,7 @@ import {
   type GlobalShortcuts,
   type ShortcutQuestion,
 } from "./global-shortcuts.ts";
+import { createProgramQuestions } from "./program-questions.ts";
 import { chordOf, chordOfTrigger, whyNot } from "./shortcut-chords.ts";
 
 const PATH = "/org/freedesktop/portal/desktop";
@@ -56,6 +57,9 @@ beforeEach(async () => {
   shortcuts = createGlobalShortcuts({
     nameOf: (app) => app || "Another program",
     mayAsk: () => !locked,
+    questions: createProgramQuestions({
+      saved: { never: () => Promise.resolve(false), refuse: () => Promise.resolve() },
+    }),
     isSecret: () => secret,
     ask(question) {
       asked.push(question);

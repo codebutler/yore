@@ -149,7 +149,9 @@ import { bindDesktopApps } from "../../../shell/platforms/linux-desktop/remote-a
 import { showLogOffDialog } from "../../../shell/boot-session.ts";
 import { scaleStep, stepScale } from "../../../shell/platforms/linux-desktop/scale-keys.ts";
 import {
+  askingKey,
   controlKey,
+  mayNotAsk,
   savedControl,
   setPermission,
 } from "../../../sdk/system/scripting/internal/permissions.ts";
@@ -169,6 +171,7 @@ import {
   createRemoteInput,
   together,
 } from "../../../shell/platforms/linux-desktop/remote-input.ts";
+import { createProgramQuestions } from "../../../shell/platforms/linux-desktop/program-questions.ts";
 import { createProgramControl } from "../../../shell/platforms/linux-desktop/remote-portal.ts";
 import {
   openVisitPort,
@@ -1162,6 +1165,12 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
               port.dispose();
             });
           };
+          const questions = createProgramQuestions({
+            saved: {
+              never: mayNotAsk,
+              refuse: ({ app, name }) => setPermission(askingKey(app, name), "never"),
+            },
+          });
           const capture = createCapture({
             pixels,
             folder: join(folders.user.pictures, "Screenshots"),
@@ -1184,6 +1193,7 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
               const win = activeSemanticWindow();
               return win ? captureWindow(win) : null;
             },
+            questions,
             locked: () => lock.locked(),
             openCast: (size, fps) =>
               openPipeWireCast(join(dirname(process.execPath), "libyore-cast.so"), size, fps),
@@ -1205,6 +1215,7 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
             (app ? installed().identify(app, 0).label : "") || "Another program";
           const shortcuts = createGlobalShortcuts({
             nameOf,
+            questions,
             mayAsk: () => !lock.locked(),
             isSecret,
             ask: askForShortcuts,
@@ -1224,6 +1235,7 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
             nameOf,
             visited: () => visitor.active(),
             ask: askAboutVisit,
+            questions,
             saved: {
               get: savedControl,
               allow: (digest, name) => setPermission(controlKey(digest, name), "always"),
@@ -1259,6 +1271,7 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
                   const { interfaces, cast } = capturePortal(bus, {
                     capture,
                     sessions,
+                    questions,
                     nameOf,
                     confirm: askToAllow,
                   });

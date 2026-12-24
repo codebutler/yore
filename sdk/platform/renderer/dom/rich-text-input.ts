@@ -50,6 +50,13 @@ function requiredAt<T>(values: readonly T[], index: number, label: string): T {
   return value;
 }
 
+/** Input that belongs to a composition, never a change of its own. */
+const COMPOSITION_INPUT: ReadonlySet<string> = new Set([
+  "insertCompositionText",
+  "insertFromComposition",
+  "deleteCompositionText",
+]);
+
 /** Browser text/IME transport. The textarea holds only the in-flight OS input,
  * never the rich document. Its worker owner supplies history and formatting. */
 export class RichTextInputReceiver {
@@ -346,7 +353,10 @@ export class RichTextInputReceiver {
       (event) => {
         if (this.#composing || event.isComposing) return;
         // Uncancelable input completes in the receiver, never in the rich view.
+        // compositionend sent a composition's text; Firefox reports it once more
+        // after that event, too late for #committed.
         if (
+          !COMPOSITION_INPUT.has(event.inputType) &&
           !(
             this.#committed !== null &&
             event.data === this.#committed &&

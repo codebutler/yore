@@ -42,6 +42,18 @@ what the person who looks after the server says. Yore sends no password to a web
 folder whose address begins with `http`, because others could read it on the way.
 A password is kept only if you tick **Keep the password in Secrets**.
 
+If Yore says that the key of a server you know has changed, somebody may have
+put another computer in its place, or the server was set up again. Ask whoever
+looks after it. When the change is right, take the old key away in Terminal, and
+connect again:
+
+```sh
+ssh-keygen -R the-servers-address
+```
+
+A server on a port of its own is `"[the-servers-address]:2222"` there, with its
+port.
+
 A phone or a camera on a USB cable stands in Places while it is plugged in. Unlock
 a phone first; an Android phone also asks what the cable is for: choose **File
 transfer**. You can copy files off it and on to it. What was on it already is not

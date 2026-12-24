@@ -36,24 +36,24 @@ export function sshFailure(said: string): YoreError {
   const has = (word: RegExp) => word.test(said);
   if (has(/HOST IDENTIFICATION HAS CHANGED/))
     return new YoreError(
-      "The server's key is another one than the last time. Somebody may be in its place, or it was set up anew. If you know why, remove its old key with “ssh-keygen -R” and try again",
+      "This may not be the server you know: its key has changed. If you know why, Filer's Help says how to connect again",
       "EPROTO",
     );
   if (has(/Permission denied|Too many authentication failures/))
-    return new YoreError("The server wants another name or password", "EACCES");
+    return new YoreError("The server refused the name or password", "EACCES");
   if (has(/Could not resolve hostname/))
-    return new YoreError("There is no computer of this name here", "ENOTFOUND");
+    return new YoreError("No computer with this name was found. Check the name", "ENOTFOUND");
   if (has(/Connection refused/))
-    return new YoreError("The computer is there, but shares no files this way", "ECONNREFUSED");
+    return new YoreError("This computer doesn't share files this way", "ECONNREFUSED");
   if (has(/timed out|No route to host|Network is unreachable/))
-    return new YoreError("The computer does not answer", "EHOSTUNREACH");
+    return new YoreError("The computer isn't responding", "EHOSTUNREACH");
   if (has(/Connection (?:reset|closed) by/))
     return new YoreError(
-      "The server closed the connection. Some do for a while after a wrong password: try again in some minutes",
+      "The server closed the connection. Try again in a few minutes",
       "ENOTCONN",
     );
   if (has(/subsystem request failed/i))
-    return new YoreError("The server offers no files over SSH", "ENOTSUP");
+    return new YoreError("This server doesn't share files over SSH", "ENOTSUP");
   const last = said.trim().split("\n").at(-1) ?? "";
   return new YoreError(last || "The connection was lost", "ENOTCONN");
 }
@@ -190,7 +190,7 @@ export async function connectSsh(server: SshServer, folder: string): Promise<Byt
     void asks.write("\n").catch(() => {});
   };
   const late = setTimeout(() => {
-    refusal ??= new YoreError("The computer does not answer", "ETIMEDOUT");
+    refusal ??= new YoreError("The computer isn't responding", "ETIMEDOUT");
     child.kill();
   }, BEGIN_MS);
   const stream: ByteStream = {
@@ -230,8 +230,8 @@ export async function connectSsh(server: SshServer, folder: string): Promise<Byt
         const name = plainName(wanted.name);
         refusal ??= new YoreError(
           wanted.wants === "key"
-            ? `The way there leads over “${name}”, where this computer never was. Connect to it once with ssh in Terminal`
-            : `“${name}”, on the way there, asks for a password of its own. Yore gives yours to ${host} alone; set up a key for the other one`,
+            ? `The way there goes through “${name}”. Connect to it once with ssh in Terminal, then try again`
+            : `“${name}”, on the way to ${host}, needs its own password. Set up an SSH key for it`,
           "EPROTO",
         );
         // (Nobody waits for an answer then, and ssh ends by itself.)

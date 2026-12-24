@@ -67,21 +67,14 @@ function unreachable(error: Error & { code?: string }): YoreError {
   const { code = "", message } = error;
   const as = (words: string, now: string) => new YoreError(words, now, { cause: error });
   if (code === "ERR_TLS_CERT_ALTNAME_INVALID")
-    return as(
-      "The server's certificate is for another name than this address. Connect to the name that is in it",
-      "EPROTO",
-    );
+    return as("Can't verify this server: its certificate is for another address", "EPROTO");
   if (/CERT|SELF_SIGNED|UNABLE_TO|ERR_TLS/.test(code) || /certificate/i.test(message))
-    return as(
-      "The server cannot prove that it is the right one: nobody this computer trusts has signed its certificate",
-      "EPROTO",
-    );
+    return as("Can't verify this server: its certificate is not trusted", "EPROTO");
   if (code === "ENOTFOUND" || code === "EAI_AGAIN")
-    return as("There is no computer of this name here", "ENOTFOUND");
-  if (code === "ECONNREFUSED")
-    return as("The computer is there, but shares no files this way", code);
+    return as("No computer with this name was found. Check the name", "ENOTFOUND");
+  if (code === "ECONNREFUSED") return as("This computer doesn't share files this way", code);
   if (code === "EHOSTUNREACH" || code === "ENETUNREACH" || code === "ETIMEDOUT")
-    return as("The computer does not answer", "EHOSTUNREACH");
+    return as("The computer isn't responding", "EHOSTUNREACH");
   if (code === "ECONNRESET" || code === "EPIPE" || message === "aborted")
     return as("The connection was lost", "ENOTCONN");
   return as(message || "The connection was lost", "ENOTCONN");
@@ -198,7 +191,7 @@ function webClient(server: WebServer) {
         answer.resume();
         const next = new URL(to, origin + path);
         if (next.origin !== new URL(origin).origin || moved >= MOST_MOVED)
-          throw new YoreError(`The server has it elsewhere, at ${next.origin}`, "EIO");
+          throw new YoreError(`This has moved. Connect to ${next.origin}`, "EIO");
         path = next.pathname + next.search;
       }
     },
@@ -265,12 +258,12 @@ async function find(
   if (status === 401) {
     const wants = answer.headers["www-authenticate"] ?? "";
     if (wants && !/\bbasic\b/i.test(wants))
-      throw new YoreError("The server asks for a password in a way Yore does not know", "ENOTSUP");
-    throw refusal(status, "The server wants another name or password");
+      throw new YoreError("Yore doesn't support this server's way to log in", "ENOTSUP");
+    throw refusal(status, "The server refused the name or password");
   }
   if (status === 405 || status === 501 || isGood(status))
     throw new YoreError(
-      "It has web pages at this address, and no files. If you know which folder they are in, add it to the address",
+      "This address is a website, not a file server. Add the files' folder to the address",
       "ENOTSUP",
     );
   throw refusal(status);
@@ -279,7 +272,7 @@ async function find(
 const guard = ({ secure, login }: WebServer) => {
   if (!secure && login?.password)
     throw new YoreError(
-      "Its address begins with http, not https: everybody on the way could read your password",
+      "Others could read your password on this connection. Use an https address",
       "EPROTO",
     );
 };
@@ -341,10 +334,7 @@ export function openWebFolder(
     );
   };
   const notEmpty = () =>
-    new YoreError(
-      "The folder is not empty, or the server does not say clearly that it is. It would delete all that is in it",
-      "ENOTEMPTY",
-    );
+    new YoreError("The folder may not be empty. Delete its files first", "ENOTEMPTY");
   const list = async (parts: readonly string[], signal?: AbortSignal) => {
     const all = await find(client, parts, 1, signal);
     if (!all) throw refusal(404);
@@ -560,7 +550,7 @@ export function openWebFolder(
       // It calls all that is in it by that other name, too.
       if (!isSame(namesIn(found.href, client.origin), top))
         throw new YoreError(
-          `The server calls this folder “${plainName(found.href)}”. Connect to that address instead`,
+          `This folder has another address. Connect to “${plainName(found.href)}”`,
           "ENOTSUP",
         );
     },

@@ -1282,7 +1282,8 @@ minutes and nobody is asked. All programs the portal knows no name of count as
 one, and their Don't Ask Again holds until the user logs off.
 
 Refused so is an error on the bus and no answer: the portal keeps any answer to
-a question of its own but yes as a no for good.
+a question of its own but yes as a no for good. So is one the program took away
+before the user answered, and one that failed (`isKept` in `portal-request.ts`).
 
 Only the portal is heard (`fromPortal` in `portal-session.ts`): another program
 on the bus could name whichever one it liked. A question can be agreed to only

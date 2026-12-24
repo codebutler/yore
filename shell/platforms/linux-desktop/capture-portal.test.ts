@@ -164,6 +164,13 @@ test("a user who is left alone gave no answer that the portal could keep", () =>
   expect(served.has("/r/1")).toBe(false);
 });
 
+test("what goes wrong with a question is no answer that the portal could keep", () => {
+  const { call } = setUp({}, undefined, { ask: () => Promise.reject(new Error("a full disk")) });
+  expect(
+    call("/", "AccessDialog", ["/r/1", "cheese", "", "Use the camera?", "", "", NONE]),
+  ).rejects.toThrow("not asked");
+});
+
 test("a caller that closes its request takes away what the user is asked", async () => {
   const signals: AbortSignal[] = [];
   /** A question that is taken away never answers. */
@@ -175,7 +182,6 @@ test("a caller that closes its request takes away what the user is asked", async
   for (const [member, args] of [
     ["Screenshot", ["/r/1", "", "", NONE]],
     ["PickColor", ["/r/1", "", "", NONE]],
-    ["AccessDialog", ["/r/1", "", "", "Use the camera?", "", "", NONE]],
   ] as const) {
     const answer = call("/", member, args);
     await Bun.sleep(0);
@@ -184,4 +190,15 @@ test("a caller that closes its request takes away what the user is asked", async
     expect((await Promise.race([answer, Bun.sleep(500)]))?.[0]).toBe(1);
     expect(served.has("/r/1")).toBe(false);
   }
+  // The portal would keep an answer to this one as the user's.
+  const answer = call("/", "AccessDialog", ["/r/1", "", "", "Use the camera?", "", "", NONE]);
+  const failure = Promise.resolve(answer).then(
+    () => "",
+    (error: unknown) => String(error),
+  );
+  await Bun.sleep(0);
+  await call("/r/1", "Close", []);
+  expect(signals.at(-1)?.aborted).toBe(true);
+  expect(await failure).toContain("taken back");
+  expect(served.has("/r/1")).toBe(false);
 });

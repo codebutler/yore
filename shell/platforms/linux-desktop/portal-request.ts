@@ -20,18 +20,22 @@ export const refused = (why: string): DBusError =>
   new DBusError("org.freedesktop.DBus.Error.AccessDenied", why);
 
 /** Runs `work` until it answers or is closed; `what` failed is said in the
- *  log. A `DBusError` is the caller's answer. */
+ *  log. A `DBusError` is the caller's answer. `isKept`: the portal remembers any
+ *  answer as the user's own, so all but theirs is an error, of which it
+ *  remembers nothing. */
 export async function runRequest(
   bus: DBusConnection,
   handle: DBusValue | undefined,
   what: string,
   work: (closed: AbortSignal) => Promise<PortalAnswer>,
+  { isKept = false }: { readonly isKept?: boolean } = {},
 ): Promise<readonly DBusValue[]> {
   const closed = new AbortController();
   // What is taken away need not answer.
-  const withdrawn = new Promise<PortalAnswer>((resolve) => {
+  const withdrawn = new Promise<PortalAnswer>((resolve, reject) => {
     closed.signal.addEventListener("abort", () => {
-      resolve([CANCELLED, NOTHING]);
+      if (isKept) reject(refused("It was taken back before the user answered"));
+      else resolve([CANCELLED, NOTHING]);
     });
   });
   const stop = bus.serve(text(handle), [
@@ -54,6 +58,7 @@ export async function runRequest(
   } catch (error) {
     if (error instanceof DBusError) throw error;
     console.warn(`[portal] ${what}:`, String(error));
+    if (isKept) throw new DBusError("org.freedesktop.DBus.Error.Failed", "The user was not asked");
     return [FAILED, NOTHING];
   } finally {
     stop();

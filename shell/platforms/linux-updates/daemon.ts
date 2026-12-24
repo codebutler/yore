@@ -203,6 +203,8 @@ export async function runUpdatesDaemon(options: {
   /** Callers whose user is being asked for a password. */
   let asking = 0;
   let stopped: Stopped | null = null;
+  /** Asked again after each wait: it can change meanwhile. */
+  const isStopped = () => stopped !== null;
   /** A question was answered with no: pacman ends without another word. */
   let declined = false;
   let done = () => {};
@@ -321,7 +323,7 @@ export async function runUpdatesDaemon(options: {
     if (past || missing) {
       ended = await pacman("-Sy");
       if (ended.status === 0) {
-        if (stopped) return { ...ended, status: 130 };
+        if (isStopped()) return { ...ended, status: 130 };
         // (Of a package in its cache pacman would name that file.)
         const own = ["--print-format", OFFER_FORMAT, "--cachedir", runtime];
         const offered = offeredPackage(
@@ -334,7 +336,7 @@ export async function runUpdatesDaemon(options: {
         if (missing && comes && newerVersion(offered.version, missing)) {
           const address = earlierAddress(missing, offered);
           const has = address !== null && (await keepAgain(missing, address));
-          if (stopped) return { ...ended, status: 130 };
+          if (isStopped()) return { ...ended, status: 130 };
           // The update may be one that matters: it goes on without.
           const older = previousPackage(missing, kept);
           if (!has)

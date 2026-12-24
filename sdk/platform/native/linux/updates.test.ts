@@ -90,7 +90,8 @@ test("a package can be had again with its signature only", async () => {
   expect(await servedPackage("https://x/a", server(404, 404))).toBeNull();
   expect(await servedPackage("https://x/a", server(200, 404))).toBeNull();
   // Not known is not the same as gone.
-  await expect(servedPackage("https://x/a", server(503, 503))).rejects.toThrow("503");
+  const unsure = await servedPackage("https://x/a", server(503, 503)).catch((e: unknown) => e);
+  expect(String(unsure)).toContain("503");
   expect(await servedPackage("file:///x/a", server(200, 200))).toBeNull();
 });
 

@@ -2865,13 +2865,15 @@ export class WidgetNode {
       attempt(() => {
         child.dispose();
       });
+      // One that threw before it left would be asked again for ever.
+      if (this.childNodes[0] === child) this.childNodes.shift();
     }
-    this.#cancelMountedActions?.();
+    attempt(() => this.#cancelMountedActions?.());
     this.#cancelMountedActions = null;
     this.#mountedActions = [];
     this._environmentHooks = null;
     this._absentHooks = null;
-    this.#webAnswer?.();
+    attempt(() => this.#webAnswer?.());
     this.#webAnswer = null;
     this.#handlers.clear();
     this.#declaredInteractions.clear();

@@ -177,7 +177,8 @@ export interface AppWorkerOptions {
   readonly onDeath: (error: Error) => void;
   readonly budgetMs?: number;
   /** How long an open menu waits for the worker's answer to a key or an
-   *  outside press before the desktop closes it. */
+   *  outside press before the desktop closes it. For half as long after that
+   *  the keys are still the menu's. */
   readonly menuAnswerMs?: number;
   /** What a stall shows; the default is the Wait / Quit App sheet. */
   readonly onNotResponding?: (control: { quit(): void; wait(): void }) => void;
@@ -444,6 +445,24 @@ export function spawnAppWorker(
       /* Overlay mount may already be disposed. */
     }
   };
+  let releaseLateKeys: (() => void) | null = null;
+  /** A menu closed by itself: what the user presses in the next moment was
+   *  meant for it, and must not reach the text of the window behind it. Only
+   *  while that window is in front: typing in another is free at once. */
+  const keepLateKeys = (win: Window | null): void => {
+    releaseLateKeys?.();
+    const env = resolveDesktopEnv();
+    if (!win?.isActive() || !shadowsByWindow.has(win) || !env || env.disposed) return;
+    const release = env.services.keyboard.push("worker-menu-closed", () => win.isActive(), {
+      keys: "all",
+    });
+    const timer = setTimeout(() => releaseLateKeys?.(), menuAnswer / 2);
+    releaseLateKeys = () => {
+      releaseLateKeys = null;
+      clearTimeout(timer);
+      release();
+    };
+  };
   /** Closes the worker's menus from this side, whether or not it is
    *  answering. What it still says about them names overlays that are gone;
    *  `close-menus` has it close its own once it runs again. */
@@ -451,6 +470,8 @@ export function spawnAppWorker(
     if (!keyboardGrabDispose || keyboardGrabKeys !== "all") return;
     dbg("menu closed by the desktop", why);
     releaseGrab();
+    // What the worker answers from here on is about a menu that is gone.
+    unanswered.clear();
     for (const ref of Array.from(overlayMounts.keys())) {
       const root = shadows.get(ref)?.rootNode;
       if (root && widgetKernel(root).state.semantics.role === "menu") disposeOverlay(ref);
@@ -464,7 +485,9 @@ export function spawnAppWorker(
   };
   const watchFront = (win: Window): void => {
     win.onActiveChange((active) => {
-      if (!active && win === menuWindow) closeMenus("another window");
+      if (active) return;
+      releaseLateKeys?.();
+      if (win === menuWindow) closeMenus("another window");
     });
   };
   /** Closes the menu once its oldest unanswered key or press is too old. */
@@ -480,8 +503,11 @@ export function spawnAppWorker(
         if (sent === undefined) return;
         // This thread was busy itself: the answer may be waiting behind it.
         if (wallMs() - due > menuAnswer / 10) watchMenu(menuAnswer / 10);
-        else if (wallMs() - sent >= menuAnswer) closeMenus("no answer");
-        else watchMenu();
+        else if (wallMs() - sent >= menuAnswer) {
+          const win = menuWindow ?? activeNow();
+          closeMenus("no answer");
+          keepLateKeys(win);
+        } else watchMenu();
       },
       Math.max(0, due - wallMs()),
     );
@@ -493,6 +519,7 @@ export function spawnAppWorker(
   /** A key for the worker's open overlay; false leaves it to the others. */
   const overlayKey = (sample: KeyInput): boolean => {
     const everyKey = keyboardGrabKeys === "all";
+    const oldest = unanswered.values().next().value;
     if (!everyKey && !(keyboardGrabKeys as ReadonlySet<string>).has(sample.key)) return false;
     if (everyKey) {
       const active = activeNow();
@@ -506,14 +533,15 @@ export function spawnAppWorker(
       }
     } else {
       // A worker that does not answer keeps no key from the others.
-      const oldest = unanswered.values().next().value;
       if (oldest !== undefined && wallMs() - oldest >= menuAnswer) return false;
     }
     post(
       {
         kind: "keyboard-event",
-        // Too late, a key would act on a menu this side has closed.
-        ...(everyKey ? { until: wallMs() + menuAnswer * 0.75 } : {}),
+        // Too late, a key would act on a menu this side has closed. Every key
+        // that waits has the first one's limit: none runs without those
+        // before it.
+        ...(everyKey ? { until: (oldest ?? wallMs()) + menuAnswer * 0.75 } : {}),
         sample: {
           key: sample.key,
           code: sample.code,
@@ -610,6 +638,7 @@ export function spawnAppWorker(
   };
   const releaseOverlaysAndGrabs = (): void => {
     releaseGrab();
+    releaseLateKeys?.();
     unanswered.clear();
     viewportUnsub?.();
     viewportUnsub = null;
@@ -1616,7 +1645,7 @@ export function spawnAppWorker(
         return;
       case "ack": {
         if (message.flushMs !== undefined) sample(stats.workerFlushes, message.flushMs);
-        unanswered.delete(message.handled);
+        if (unanswered.delete(message.handled) && message.late) keepLateKeys(activeNow());
         const sent = sentEvents.get(message.handled);
         if (sent !== undefined) {
           sentEvents.delete(message.handled);
@@ -1675,6 +1704,7 @@ export function spawnAppWorker(
           return;
         }
         releaseGrab();
+        releaseLateKeys?.();
         keyboardGrabKeys = keys;
         keyboardGrabDispose = env.services.keyboard.push(
           "worker-overlay",

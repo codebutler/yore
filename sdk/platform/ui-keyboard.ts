@@ -77,6 +77,10 @@ const disposition = (suppressed: boolean, stopped: boolean): KeyDispatchResult =
     propagation: stopped ? "stop" : "continue",
   });
 
+/** Keys that type nothing themselves: one held down says nothing about the
+ *  text that comes meanwhile. */
+const MODIFIER_KEYS = new Set(["Shift", "Control", "Alt", "Meta", "AltGraph", "CapsLock"]);
+
 const ignored = (): KeyDispatchResult => disposition(false, false);
 
 const aggregate = (primary: unknown, cleanup: readonly unknown[], message: string): never => {
@@ -176,7 +180,9 @@ export class UiKeyboard {
     key: string,
     registration: Registration,
     result: KeyDispatchResult,
+    name: string,
   ): void {
+    if (MODIFIER_KEYS.has(name)) return;
     if (result.nativeDefault === "suppress" && !this.#taken.has(source))
       this.#taken.set(source, { key, by: registration.text });
   }
@@ -364,7 +370,7 @@ export class UiKeyboard {
 
         record.state = "live";
         this.#deliverRecord(record, state.sample, false);
-        this.#noteTaken(source, key, registration, state.result());
+        this.#noteTaken(source, key, registration, state.result(), event.key);
         // Initial invalidation closes this captured chain. It must not discover a lower shortcut.
         if (recordState() !== "live" || !this.#current(sequence) || state.stopped()) break;
       }
@@ -390,7 +396,7 @@ export class UiKeyboard {
         if (!this.#current(sequence)) break;
         if (record.state !== "live") continue;
         this.#deliverRecord(record, state.sample, false);
-        this.#noteTaken(source, key, record.registration, state.result());
+        this.#noteTaken(source, key, record.registration, state.result(), event.key);
         if (!this.#current(sequence) || state.stopped()) break;
       }
       return state.result();

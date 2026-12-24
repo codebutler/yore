@@ -1840,8 +1840,13 @@ function handleMessage(message: MainMessage): void {
     case "keyboard-event": {
       const kb = workerKeyboard;
       const started = wallMs();
+      const late = message.until !== undefined && started > message.until;
       try {
-        if (kb && !(message.until !== undefined && started > message.until))
+        // Too late for this key is too late for the menu: the keys behind it
+        // would act on a row the user had already moved from.
+        if (late) {
+          if (workerEnvironment) closeAllMenus(workerEnvironment);
+        } else if (kb)
           deliverWorkerInput(
             () => {
               kb.dispatch({
@@ -1860,7 +1865,12 @@ function handleMessage(message: MainMessage): void {
         for (const overlay of overlays.values()) overlay.flush();
       } finally {
         // Main waits for this: a menu that answers no key is closed there.
-        post({ kind: "ack", handled: message.seq, ran: [started, wallMs()] });
+        post({
+          kind: "ack",
+          handled: message.seq,
+          ran: [started, wallMs()],
+          ...(late ? { late } : {}),
+        });
       }
       return;
     }

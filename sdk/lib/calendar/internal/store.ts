@@ -47,6 +47,7 @@ import { safeSubscriptionFolderName } from "./publication-guards.ts";
 import { canCommitSubscription } from "./subscription-refresh-guards.ts";
 import { now } from "../../../std/time.ts";
 import type { BuzzMeeting } from "./meeting.ts";
+import { tellsPassword, withRoomOpened, withRoomSealed } from "./room-seal.ts";
 
 const ROOT_ICON = appFolderIcon("px-calendar-2");
 export const TOPIC_EVENTS_CHANGED = "yore.calendar.events.changed";
@@ -122,12 +123,12 @@ async function ensureRoot(): Promise<void> {
   }
 }
 
-function recordFor(event: CalendarEventRecord) {
+async function recordFor(event: CalendarEventRecord) {
   return {
     type: "event",
     creator: "calendar",
     name: event.title || "(untitled)",
-    body: serializeEvent(event),
+    body: serializeEvent(await withRoomSealed(event)),
   };
 }
 
@@ -228,7 +229,7 @@ export async function loadAll(): Promise<CalendarEventRecord[]> {
       if (!entry.path) return;
       const parsed = eventFromText(await readText(entry.path).catch(() => ""));
       if (!parsed) return;
-      const event = parsed as unknown as CalendarEventRecord;
+      const event = await withRoomOpened(parsed as unknown as CalendarEventRecord);
       const slots = next.get(event.id) || [];
       slots.push({ inodeId: entry.id, path: entry.path, calendarId, event });
       next.set(event.id, slots);
@@ -448,11 +449,11 @@ export async function createEvent(
     event.attendees = stampInvitationSequence([], event.attendees, event.sequence ?? 0);
   const name = fileNameFor(event.title, id, calendarId !== MINE);
   const path = await uniquePath(`${folder.path}/${name}`);
-  const entry = await vfsWrite(path, recordFor(event));
+  const entry = await vfsWrite(path, await recordFor(event));
   const inodeId = entry.id;
   if (inodeId === undefined) throw new Error("Calendar write returned no inode id");
   cache.set(id, [{ inodeId, path, calendarId, event }]);
-  busEmit(TOPIC_EVENTS_CHANGED, { kind: "create", id, event });
+  busEmit(TOPIC_EVENTS_CHANGED, { kind: "create", id });
   return getEvent(id);
 }
 
@@ -478,7 +479,7 @@ async function writeChange(
       slot = found;
       continue;
     }
-    const current = stored as unknown as CalendarEventRecord;
+    const current = await withRoomOpened(stored as unknown as CalendarEventRecord);
     const change = rebaseEventChange(read, partial, current);
     if (change.sequence !== undefined && change.sequence < (current.sequence ?? 0)) {
       await reloadEvents();
@@ -506,7 +507,7 @@ async function writeChange(
     }
     next.updatedAt = Date.now();
     try {
-      await writeById(slot.inodeId, recordFor(next), {
+      await writeById(slot.inodeId, await recordFor(next), {
         base: { modifiedAt: Number(file.modifiedAt), size: file.size },
       });
       return { slot, next };
@@ -529,8 +530,30 @@ export async function updateEvent(
   for (const each of new Set([slot, ...(cache.get(id) ?? [])]))
     if (each.inodeId === slot.inodeId) each.event = next ?? each.event;
   if (!next) return getEvent(id);
-  busEmit(TOPIC_EVENTS_CHANGED, { kind: "update", id, event: next });
+  busEmit(TOPIC_EVENTS_CHANGED, { kind: "update", id });
   return getEvent(id);
+}
+
+/** Seals the room passwords that older files of My Calendar say outright
+ *  (room-seal.ts). A shared calendar's files are not this desktop's alone. One
+ *  that changes meanwhile is left for the next start; the versions kept of a
+ *  file stay as they are. */
+export async function sealOlderRooms(): Promise<void> {
+  for (const slot of [...cache.values()].flat()) {
+    if (slot.calendarId !== MINE || !slot.event.meeting) continue;
+    try {
+      const file = await statById(slot.inodeId);
+      const stored = file?.path ? eventFromText(await readText(file.path)) : null;
+      if (!file || !stored) continue;
+      const event = stored as unknown as CalendarEventRecord;
+      if (event.id !== slot.event.id || !tellsPassword(event)) continue;
+      await writeById(slot.inodeId, await recordFor(event), {
+        base: { modifiedAt: Number(file.modifiedAt), size: file.size },
+      });
+    } catch (error) {
+      traceCalendar("room not sealed", slot.path, String(error));
+    }
+  }
 }
 
 export async function deleteEvent(id: string): Promise<void> {

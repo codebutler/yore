@@ -5694,6 +5694,8 @@ resources:
       - **Join Room** opens the room in Buzz before or during the meeting. The
         five-minute notice also has **Join**. Member names appear in Buzz after you
         join; private room names are not announced in public presence.
+      - The event's own file keeps the password sealed for you: a copy of the file,
+        or a program that reads it, does not have it. The invitation in Mail does.
       - YorePost seals the invitation. The room password hides the room itself,
         including its members and activity, and protects live lines, topic, presence,
         and history replies. The room name alone no longer leads to the room.

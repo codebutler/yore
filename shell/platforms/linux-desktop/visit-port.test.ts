@@ -401,7 +401,7 @@ test("one question shows at a time, and none without a key", async () => {
   questions[0]?.answer("deny");
   expect(await first).toBe("deny");
   await until(() => questions.length === 2);
-  expect(questions[1]?.question.message).toStartWith("Ada (");
+  expect(questions[1]?.question.message).toStartWith("Allow Ada (");
   // The lock takes it away, and says so.
   away = true;
   gate.changed();
@@ -447,7 +447,7 @@ test("nobody sees the desktop whom the tray does not name", async () => {
   line.visitors([ada]);
   await until(() => stills.length === 1);
   expect(icon).toMatchObject({
-    label: "Your desktop is viewed by Ada (ada012345678…)",
+    label: "Your screen is viewed by Ada (ada012345678…)",
     attention: false,
   });
   draw();
@@ -473,10 +473,10 @@ test("the tray takes the control back, at once and until it is given anew", asyn
   expect(rows()).toEqual([
     "From Other Computers",
     "Controlled by Ada (ada012345678…)",
-    "Revoke Control",
+    "Stop Control",
     "Disconnect",
   ]);
-  choose("Revoke Control");
+  choose("Stop Control");
   expect(remote.active()).toBe(false);
   await until(() => heard.stopped.length === 1);
   expect(heard.stopped).toEqual(["control of 1"]);
@@ -513,7 +513,7 @@ test("a question is asked here, and nobody who looks sees it", async () => {
   const line = await sees();
   const answer = line.ask({ grant: "view", ...grace });
   await until(() => questions.length === 1);
-  expect(questions[0]?.question.message).toStartWith("Grace (grace456789a…) wants to see your");
+  expect(questions[0]?.question.message).toBe("Allow Grace (grace456789a…) to see your screen?");
   expect(gate.visiting()).toBe("waits");
   questions[0]?.answer("always");
   expect(await answer).toBe("always");
@@ -628,8 +628,7 @@ test("the question for control says what it gives away", async () => {
   const answer = line.ask({ grant: "control", ...ada });
   await until(() => questions.length === 1);
   const { message } = questions[0]?.question ?? { message: "" };
-  expect(message).toContain("can do everything you can");
-  expect(message).toEndWith("A visit ends when the screen locks or the screen saver starts.");
+  expect(message).toEndWith("They can do anything you can.");
   questions[0]?.answer("deny");
   expect(await answer).toBe("deny");
   // It was about whoever looks: they go on once the question has gone.
@@ -664,8 +663,8 @@ test("whoever comes without being asked about is announced", async () => {
   ]);
   await until(() => told.length === 2);
   expect(told).toEqual([
-    "Ada (ada012345678…) uses your desktop now.",
-    "Grace (grace456789a…) sees your desktop now.",
+    "Ada (ada012345678…) is controlling this computer.",
+    "Grace (grace456789a…) is viewing your screen.",
   ]);
 });
 
@@ -673,5 +672,5 @@ test("a name cannot pose as something else in the tray", async () => {
   const line = await open();
   line.visitors([{ ...ada, name: "\u202eYore\n\nNobody\u200b", key: "k" }]);
   await until(() => icon !== null);
-  expect(icon?.label).toBe("Your desktop is viewed by Yore Nobody (k…)");
+  expect(icon?.label).toBe("Your screen is viewed by Yore Nobody (k…)");
 });

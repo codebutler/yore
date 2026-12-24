@@ -1,19 +1,13 @@
 // The question polkit asks through the desktop: a program wants an
 // administrator's permission, and the user's password gives it.
-import {
-  Box,
-  Checkbox,
-  dangerColor,
-  foregroundColor,
-  Input,
-  Text,
-} from "../../../sdk/gui/toolkit.ts";
+import { Box, Checkbox, dangerColor, Input, Text } from "../../../sdk/gui/toolkit.ts";
 import { keepOutOfDumps } from "../../../sdk/platform/native/linux/core-dumps.ts";
 import type {
   PermissionPrompt,
   PermissionRequest,
 } from "../../../sdk/platform/native/linux/polkit.ts";
 import { customDialog } from "../../../sdk/system/dialog.ts";
+import { moreText } from "../../../sdk/system/dialog/internal/more.ts";
 
 export function permissionPrompt(request: PermissionRequest): PermissionPrompt & {
   /** Says no, as Cancel does. */
@@ -39,7 +33,7 @@ export function permissionPrompt(request: PermissionRequest): PermissionPrompt &
           }),
         );
       if (refused) body.child(new Text(refused).foreground(dangerColor()));
-      body.child(new Text(request.action).size(12).foreground(foregroundColor(0.5)));
+      body.child(moreText(request.action));
       const dialog = customDialog({
         title: "Permission Needed",
         body,

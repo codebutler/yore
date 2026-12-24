@@ -148,11 +148,11 @@ export async function changeKeyringPassword(
     });
     const which =
       opens === from
-        ? "The old one still opens the keyring."
+        ? "The password wasn’t changed. Use the old one."
         : opens
-          ? "The new one opens the keyring all the same, and the old one does not."
-          : "It is not known which one opens the keyring now: try the old one, then the new one.";
-    return { opens, problem: `The password could not be changed. ${which} ${reasonOf(error)}` };
+          ? "The password was changed, with an error. Use the new one."
+          : "The password may not have changed. Try the old one first, then the new one.";
+    return { opens, problem: `${which} ${reasonOf(error)}` };
   }
 }
 

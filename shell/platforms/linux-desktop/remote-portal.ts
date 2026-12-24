@@ -36,7 +36,6 @@ import { createRemoteInput, type VisitorInput } from "./remote-input.ts";
 import { chordOf } from "./shortcut-chords.ts";
 import type { AskedVisit, Shown } from "./visit-question.ts";
 import type { VisitorGate } from "./visitor-gate.ts";
-import { WHAT_THEY_CAN } from "./visitors.ts";
 
 const PORTAL = "org.freedesktop.impl.portal.RemoteDesktop";
 const [KEYBOARD, POINTER, TOUCH] = [1, 2, 4];
@@ -117,16 +116,6 @@ function remembered(value: DBusValue | undefined): Remembered | null {
   if (!text(secret)) return null;
   return { secret: text(secret), devices: number(devices), seen: lastingId(text(seen)) };
 }
-
-const wordsFor = (devices: number): string =>
-  [
-    devices & POINTER && "mouse",
-    devices & KEYBOARD && "keyboard",
-    devices & TOUCH && "touch screen",
-  ]
-    .filter((each): each is string => typeof each === "string")
-    .join(", ")
-    .replace(/, ([^,]*)$/, " and $1");
 
 export function createProgramControl(options: {
   readonly gate: Pick<VisitorGate, "visiting" | "onChange" | "keepPrivate">;
@@ -219,11 +208,11 @@ export function createProgramControl(options: {
     options.tray.add({
       id: ICON,
       icon: "px-mouse",
-      label: `${name} uses your ${wordsFor(session.devices)}`,
+      label: `${name} is controlling this computer. Press Ctrl+Alt+Home to stop.`,
       color: Color.danger,
       attention: true,
-      menu: new Menu(`${name} uses your ${wordsFor(session.devices)}`).add(
-        new Menu("Stop It").onClick(() => {
+      menu: new Menu(`${name} is controlling this computer`).add(
+        new Menu("Stop Control").onClick(() => {
           session.opened.close();
         }),
       ),
@@ -250,21 +239,11 @@ export function createProgramControl(options: {
     const lasts = canLast(session);
     const { answer, gone } = options.ask(
       {
-        title: "Use Your Desktop",
-        message: [
-          `${name} wants to use your ${wordsFor(session.devices)}.`,
-          `Whoever uses them ${WHAT_THEY_CAN}`,
-          ...(sees ? ["What it may see of the screen is asked next."] : []),
-          "It ends when the screen locks or goes dark or the screen saver starts, with Ctrl+Alt+Home, or from its icon in the tray.",
-          ...(lasts
-            ? [
-                `Always Allow lets it in from now on without asking. When nobody is here, it can begin only until the screen saver starts or the screen goes dark or locks.${
-                  sees ? " If it sees a window and not a whole screen, it asks each time." : ""
-                }`,
-              ]
-            : []),
-        ].join("\n\n"),
+        title: "Remote Control",
+        message: `Allow ${name} to control this computer?\n\nIt can do anything you can.`,
         lasting: { always: lasts, block: false },
+        // (One window is another one the next time.)
+        always: sees ? "Asks again only if you share a single window." : "It won't ask again.",
         neverAgain,
       },
       signal,
@@ -327,7 +306,7 @@ export function createProgramControl(options: {
       if (over()) return null;
     }
     if (shown) session.streams.set(shown.share.node, shown.share);
-    if (known) options.notify(`${name} uses your ${wordsFor(session.devices)} now.`);
+    if (known) options.notify(`${name} is controlling this computer. Press Ctrl+Alt+Home to stop.`);
     begin(session, name);
     return { streams: shown?.streams ?? null, lasting };
   }

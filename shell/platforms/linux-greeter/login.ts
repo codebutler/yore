@@ -125,17 +125,15 @@ export function createLogin(options: {
     if (mine !== turn) return;
     const { user } = state.get();
     // greetd's own words are PAM's name for the error, or may even hold what
-    // was typed.
-    const why = error.refused
-      ? "You could not be logged in."
-      : "The login service could not do that.";
+    // was typed; they do not tell a wrong password from a locked account.
     // Asked again at once; one that failed with nothing asked would only fail
     // again, for ever.
-    if (user !== null && answered && error.refused) begin(user, say(why, true));
+    if (user !== null && answered && error.refused)
+      begin(user, say("Login failed. Check your password and try again.", true));
     else {
       turn++;
-      const others = "OK tries again. Ctrl+Alt+Backspace gives a login in text.";
-      state.set({ ...NOBODY, messages: say(`${why} ${others}`, true) });
+      const next = "Press OK to try again, or Ctrl+Alt+Backspace for a text login.";
+      state.set({ ...NOBODY, messages: say(`Login failed. ${next}`, true) });
       end().catch(fail);
     }
   };

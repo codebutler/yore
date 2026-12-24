@@ -47,7 +47,7 @@ In YoreOS, whoever sees your desktop or has a shell is in this menu too, with
 **Revoke Control**, **Stop Sharing Screen** and **Disconnect**. On Linux they
 are not in it: they have an icon of their own, a red screen, which is there only
 during a visit. Its menu,
-**From Other Computers**, names each of them, with **Revoke Control** for one
+**From Other Computers**, names each of them, with **Stop Control** for one
 who uses your desktop and **Disconnect** to end the visit.
 
 **YoreNet** (the modem) is in the tray of YoreOS, not yet on Linux. Its colour
@@ -305,3 +305,9 @@ or takes the control back. A key or a click of yours takes the control back too.
   look, and not while the screen is locked or a password is asked for. What a
   password manager marks as a password stays here.
 - Sound does not go across.
+- **A program on this computer** can ask for your mouse and keyboard, too. It can
+  then do everything you can. It ends when the screen locks or goes dark, when
+  the screen saver starts, with **Ctrl+Alt+Home**, or from its icon in the tray.
+  After **Always Allow** it begins without asking, but not while the screen is
+  locked or dark or the screen saver runs. If it also sees a single window and
+  not a whole screen, it asks each time.

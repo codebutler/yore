@@ -20,8 +20,8 @@ import { whileLocked } from "./keyring-login.ts";
 
 const UNLOCK: SecretQuestion = {
   kind: "password",
-  title: "Unlock Your Passwords",
-  message: "They are locked",
+  title: "Unlock Saved Passwords",
+  message: "Enter your login password.",
   description: "",
   warning: "",
   choosing: false,

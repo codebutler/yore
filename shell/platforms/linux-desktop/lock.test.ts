@@ -318,7 +318,7 @@ test("its buttons are the pointer's, a finger's and Tab's, and Space is no lette
   mouse(4, 10);
   expect(slept).toBe(1);
   await settle();
-  expect(it.shown.at(-1)?.message).toBe("The computer did not go to sleep. Not now.");
+  expect(it.shown.at(-1)?.message).toBe("Couldn't go to sleep. Not now.");
   it.event(39, { 2: 20, 4: 1, 5: 7 });
   it.event(39, { 2: 20, 4: 3, 5: 7 });
   await settle();

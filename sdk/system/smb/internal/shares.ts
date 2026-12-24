@@ -825,7 +825,7 @@ export class ShareHost {
         "drop box: new files may only be placed directly inside the shared folder",
       );
     }
-    const leaf = parsed.segments[0] ?? "";
+    const leaf = parsed.segments.at(-1) ?? "";
     if (!isValidGuestCreateName(leaf)) {
       throw new SmbStatusError(NTSTATUS.ACCESS_DENIED, `invalid guest filename ${leaf}`);
     }

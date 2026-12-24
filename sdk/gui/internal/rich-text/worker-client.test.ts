@@ -257,7 +257,8 @@ test("queued typing uses the preceding caret while delayed replacement retains i
     expect(results.map((result) => result.state.selection.focus)).toEqual([1, 8, 10]);
     expect(await paste).toBe("Rich editing command has a stale base revision");
     const undone = await client.input({ type: "undo" });
-    expect(undone.current.html).toBe("<p><b>א👩🏽‍💻</b></p>");
+    // Letters typed in one go are one step.
+    expect(undone.current.html).toBe("<p><b>old</b></p>");
     expect((await client.input({ type: "redo" })).current.html).toBe(results[2].current.html);
   } finally {
     await client.dispose();

@@ -358,7 +358,7 @@ describe("sharing (G7.3)", () => {
     peerOpen.document.set("eggs, milk");
     await settle();
     const sharedAtWrite: boolean[] = [];
-    const write = files.deps.writeById;
+    const write = files.deps.writeById.bind(files.deps);
     files.deps.writeById = async (id, rec, opts) => {
       sharedAtWrite.push(hostOpen.session() !== null);
       // Somebody types on while the file is written.

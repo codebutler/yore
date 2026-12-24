@@ -608,7 +608,14 @@ export function create() {
     let failed = false;
     let primary: unknown;
     try {
-      retirement.own(saveForQuit(windows, slideDocumentCfg).finally(() => _share?.stopActive()));
+      const lastSaves = async () => {
+        try {
+          await saveForQuit(windows, slideDocumentCfg);
+        } finally {
+          await _share?.stopActive();
+        }
+      };
+      retirement.own(lastSaves());
       for (const win of windows) ownScripts(getWindowInstance(win, slideWindowInstanceKey));
       try {
         beforeCloseUnsub?.();

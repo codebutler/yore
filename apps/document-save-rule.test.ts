@@ -39,9 +39,9 @@ const sharing = configs.filter(({ app }) =>
 );
 
 test("every app that shares its documents ends the sharing before the last save", () => {
-  expect(sharing.map((config) => config.app)).toEqual(
-    expect.arrayContaining(["brush", "burst", "page", "sheet", "slide", "text", "wrench"]),
-  );
+  const apps = sharing.map((config) => config.app);
+  for (const app of ["brush", "burst", "page", "sheet", "slide", "text", "wrench"])
+    expect(apps).toContain(app);
   const without = sharing
     .filter(({ text }) => !/^ {4}stopSharing: /m.test(text))
     .map((config) => config.app);

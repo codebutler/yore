@@ -972,7 +972,7 @@ export function create() {
       const settled = Promise.all(
         liveTexts()
           .filter((win) => win.isClosed())
-          .map((win) => flushSave(entryOf(win))),
+          .map(async (win) => flushSave(entryOf(win))),
       );
       await Promise.all([saveForQuit(liveTexts(), textDocumentCfg), settled]);
     } finally {

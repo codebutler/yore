@@ -163,6 +163,14 @@ function flushEntry(entry: BurstEntry): void {
   else observeBurstFailure(saving, "[burst] detached save failed:");
 }
 
+function stopEntrySharing(entry: BurstEntry): void {
+  const owner = mountedEnvironmentOf(entry.win);
+  const stopping = entry.shareMod?.stopSharing(entry);
+  if (!stopping) return;
+  if (owner) owner.retirement.own(stopping);
+  else observeBurstFailure(stopping, "[burst] leaving session failed:");
+}
+
 export function create() {
   const burstDocumentCfg: DocumentCfg = {
     app: "burst",
@@ -269,7 +277,9 @@ export function create() {
         role: "host",
         link,
         parentWin: entry.win,
-        onStop: () => entry.shareMod?.stopSharing(entry),
+        onStop: () => {
+          stopEntrySharing(entry);
+        },
       });
       await entry.shareInfo.open();
     }
@@ -353,7 +363,9 @@ export function create() {
             secret: descriptor.secret,
             hostPubkey: descriptor.hostPubkey,
           }),
-          onStop: () => entry.shareMod?.stopSharing(entry),
+          onStop: () => {
+            stopEntrySharing(entry);
+          },
         });
         await mod.startPeer(asShareEntry(entry), descriptor, {
           onStatus: (s: BurstShareStatus) => {
@@ -386,7 +398,7 @@ export function create() {
     beforeCloseUnsub = onAppWindowClose("burst", (win) => {
       const entry = getWindowInstance(win, burstWindowInstanceKey);
       if (!entry) return;
-      if (entry.share && entry.shareMod) entry.shareMod.stopSharing(entry);
+      if (entry.share) stopEntrySharing(entry);
       flushEntry(entry);
       entry.unfollow?.();
       if (entry.saveTimer) {

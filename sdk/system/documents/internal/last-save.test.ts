@@ -4,9 +4,10 @@ import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { Window } from "../../../gui/internal/widgets/window.ts";
 import { hasEndedSharing, lastSave, noteFailedSave, noteSave, saveForQuit } from "./last-save.ts";
 
-let quiet: ReturnType<typeof spyOn>;
+const quieten = () => spyOn(console, "error").mockImplementation(() => {});
+let quiet: ReturnType<typeof quieten>;
 beforeEach(() => {
-  quiet = spyOn(console, "error").mockImplementation(() => {});
+  quiet = quieten();
 });
 afterEach(() => {
   quiet.mockRestore();

@@ -66,7 +66,7 @@ export function sharedPart(target: CanvasDrawing, board: BoardSize): StrokeTarge
         painter.restore();
       });
     },
-    readPixels: (x = 0, y = 0, w = width, h = height) => target.readPixels(x, y, w, h),
+    readPixels: (x, y, w, h) => target.readPixels(x, y, w ?? width, h ?? height),
     writePixels: (pixels) => {
       target.writePixels(pixels);
     },

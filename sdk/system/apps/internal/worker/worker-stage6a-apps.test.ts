@@ -1123,7 +1123,7 @@ test("apps/sheet runs in a real worker: formulas, writable DocumentCfg, history/
 test("a worker app's last save ends the sharing, and the desktop knows it before the save fails", async () => {
   const vfs = new MemoryDocVfs();
   const desktop = createDesktop(vfs);
-  const unbindStorage = bindTestStorage();
+  const unbindStorage = bindTestStorage(new Map());
   const unbindFs = bindFileSystem(vfs.asAppVfs() as unknown as FileSystemHost);
   const handle = spawnAppWorker({
     app: "shared-documents-fixture",
@@ -1137,10 +1137,10 @@ test("a worker app's last save ends the sharing, and the desktop knows it before
   });
   try {
     await handle.ready;
-    const app = required(handle.module.create?.(), "fixture create") as Record<
-      string,
-      (...args: unknown[]) => unknown
-    >;
+    const app = required(handle.module.create?.(desktop.context), "fixture create") as unknown as {
+      show(): Promise<void>;
+      left(): Promise<string[]>;
+    };
     await app.show();
     await until(() => desktop.mountedWindows.length === 2, 10_000, "both windows");
     const documentOf = (name: string) => {

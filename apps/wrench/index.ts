@@ -2795,9 +2795,14 @@ export function create() {
     let failed = false;
     let primary: unknown;
     try {
-      retirement.own(
-        saveForQuit(liveWindows(), wrenchDocumentCfg).finally(() => shareMod?.stopActive()),
-      );
+      const lastSaves = async () => {
+        try {
+          await saveForQuit(liveWindows(), wrenchDocumentCfg);
+        } finally {
+          await shareMod?.stopActive();
+        }
+      };
+      retirement.own(lastSaves());
       for (const win of liveWindows()) {
         const entry = entryOf(win);
         if (!entry) continue;

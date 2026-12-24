@@ -161,9 +161,10 @@ test("a save that fails for the first time as its window closes keeps the window
     expect(failure).toMatchObject({ message: "no space" });
     expect(asked).toEqual([]);
     expect(notices).toEqual(["shown"]);
-    // The next close asks.
+    // The next close asks, and says what the export is.
     answer = "Cancel";
     expect(await mayClose()).toBe(false);
+    expect(asked[0]?.message).toEndWith("This makes a Web Page, not a Notes document.");
     // Given up, a save that fails again does not hold the window.
     answer = "Close Without Saving";
     expect(await mayClose()).toBe(true);

@@ -7,6 +7,7 @@ Yore imagines another way personal computing could have turned out. It is not no
 - Use history for *divergence points* ("what if X had gone further / merged with Y"), not as a catalogue of dead tools to revive.
 - A modern feature behind a CRT filter fails this test. So does a pixel-perfect copy of a 1995 app.
 - When two designs are otherwise equal, pick the one a visitor from our timeline would find most surprising yet most obviously right.
+- The strangeness is in what things do and how they look, never in the words. Text in the interface is plain and modern (`.claude/rules/copy.md`).
 
 ## Workflow
 - **Verify visually before reporting done.** Reload the running agent-browser session and reproduce the original failure case. Type-clean and lint-clean ≠ feature works. When Eric says "still broken", the previous fix didn't land or didn't address the case — re-reproduce, don't re-theorize.

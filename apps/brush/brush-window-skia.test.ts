@@ -18,6 +18,7 @@ import {
   fillBrushSurface,
   pickBrushColor,
   readBrushPixels,
+  type StrokeEnvelope,
 } from "./strokes.ts";
 import {
   createBrushDriver,
@@ -567,7 +568,7 @@ test("the production Brush driver draws every tool on the CPU CanvasKit host", a
   let sharedWrites = 0;
   writeHandler = () => fixturePromise(() => ({ write: ++sharedWrites }));
   const edits = spyOn(entry, "markEdited");
-  entry.share = {} as BrushShareState;
+  entry.share = { board: { finish: () => {} } } as unknown as BrushShareState;
   entry.isPeer = false;
   driver.scheduleSave();
   await driver.flushSave();
@@ -753,6 +754,8 @@ async function openedBrush(file: Blob | null) {
   await driver.ready;
   const drawing = () => requiredFixtureValue(entry.baseSurface, "the window's picture");
   const sent: BrushDraft[] = [];
+  const strokes: StrokeEnvelope[] = [];
+  const board = driver.shareBoard(() => strokes);
   const session = {
     broadcastStroke: (_entry, stroke) => fixturePromise(() => void sent.push(stroke)),
     broadcastCursor: () => {},
@@ -771,12 +774,24 @@ async function openedBrush(file: Blob | null) {
     },
     /** In a session from now on: what is drawn here is added to `sent`. */
     share() {
-      entry.share = {} as BrushShareState;
+      entry.share = { board } as unknown as BrushShareState;
       entry.shareMod = session;
     },
     sent,
-    /** Draws with the pointer, in the picture's coordinates. */
-    drag(tool: string, from: readonly [number, number], to: readonly [number, number]) {
+    /** A stroke comes to the end of the shared list. */
+    drawShared(stroke: StrokeEnvelope) {
+      strokes.push(stroke);
+      board.update();
+      board.finish();
+    },
+    /** Draws with the pointer, in the picture's coordinates; `meanwhile`
+     *  happens before it is let go. */
+    drag(
+      tool: string,
+      from: readonly [number, number],
+      to: readonly [number, number],
+      meanwhile = () => {},
+    ) {
       driver.setTool(tool);
       const { renderer, win } = window;
       win.reveal(false);
@@ -794,7 +809,8 @@ async function openedBrush(file: Blob | null) {
         ["down", from, 1],
         ["move", to, 1],
         ["up", to, 0],
-      ] as const)
+      ] as const) {
+        if (type === "up") meanwhile();
         renderer.pointer(tree, {
           type,
           x: left + x,
@@ -803,6 +819,7 @@ async function openedBrush(file: Blob | null) {
           button: 0,
           buttons,
         });
+      }
     },
     stop: async () => {
       driver.onShareStop(session);
@@ -845,20 +862,20 @@ test("a shared picture larger than the board keeps its size and what is outside 
     await guest.driver.prepCanvas();
     const board = host.driver.boardSnapshot();
     expect(board.end).toEqual({ x: 800, y: 500 });
-    guest.driver.drawShared({ tool: "image", color: "#ffffff", size: 1, ...board });
+    guest.drawShared({ tool: "image", color: "#ffffff", size: 1, ...board });
     expect(guest.driver.canvasSize()).toEqual({ width: 800, height: 500 });
     expect(guest.colorAt(799, 499)).toBe("#336699");
 
     // What the guest does stays on the board: a fill, a line past its edge and
     // a clear.
-    host.driver.drawShared(guestStroke("fill", { x: 5, y: 5 }, "#00aa00"));
+    host.drawShared(guestStroke("fill", { x: 5, y: 5 }, "#00aa00"));
     expect(host.colorAt(799, 499)).toBe("#00aa00");
     expect(host.colorAt(800, 499)).toBe("#336699");
     expect(host.colorAt(799, 500)).toBe("#336699");
-    host.driver.drawShared(guestStroke("line", { x: 5, y: 100 }));
+    host.drawShared(guestStroke("line", { x: 5, y: 100 }));
     expect(host.colorAt(799, 100)).toBe("#cc0000");
     expect(host.colorAt(800, 100)).toBe("#336699");
-    host.driver.drawShared(guestStroke("clear", { x: 0, y: 0 }, "#eeeeee"));
+    host.drawShared(guestStroke("clear", { x: 0, y: 0 }, "#eeeeee"));
     expect(host.colorAt(400, 100)).toBe("#eeeeee");
     expect(host.colorAt(900, 100)).toBe("#336699");
     expect(host.colorAt(995, 695)).toBe("#112233");
@@ -893,12 +910,12 @@ test("a shared picture smaller than the board keeps its size, and the guest's bo
     expect(guest.driver.canvasSize()).toEqual({ width: 800, height: 500 });
     const board = host.driver.boardSnapshot();
     expect(board.end).toEqual({ x: 60, y: 40 });
-    guest.driver.drawShared({ tool: "image", color: "#ffffff", size: 1, ...board });
+    guest.drawShared({ tool: "image", color: "#ffffff", size: 1, ...board });
     expect(guest.driver.canvasSize()).toEqual({ width: 60, height: 40 });
     expect(guest.colorAt(0, 0)).toBe("#336699");
     expect(guest.colorAt(59, 39)).toBe("#112233");
 
-    host.driver.drawShared(guestStroke("line", { x: 5, y: 20 }));
+    host.drawShared(guestStroke("line", { x: 5, y: 20 }));
     await host.stop();
     const saved = await openedBrush(host.file());
     try {
@@ -920,7 +937,7 @@ test("the eraser and Clear leave the same picture with everybody in the session"
   try {
     await host.driver.prepCanvas();
     await guest.driver.prepCanvas();
-    guest.driver.drawShared({
+    guest.drawShared({
       tool: "image",
       color: "#ffffff",
       size: 1,
@@ -938,12 +955,14 @@ test("the eraser and Clear leave the same picture with everybody in the session"
       one.drag("eraser", [20, 20], [60, 20]);
       expect(one.colorAt(40, 20)).toBe(background);
       expect(one.colorAt(40, 60)).not.toBe(background);
-      for (const stroke of one.sent.splice(0)) other.driver.drawShared(stroke);
+      for (const stroke of one.sent.splice(0))
+        for (const each of [one, other]) each.drawShared(stroke);
       expect(shownBy(other.driver)).toEqual(shownBy(one.driver));
 
       one.driver.clearAll();
       expect(one.colorAt(195, 145)).toBe(background);
-      for (const stroke of one.sent.splice(0)) other.driver.drawShared(stroke);
+      for (const stroke of one.sent.splice(0))
+        for (const each of [one, other]) each.drawShared(stroke);
       expect(shownBy(other.driver)).toEqual(shownBy(one.driver));
     }
   } finally {
@@ -952,12 +971,32 @@ test("the eraser and Clear leave the same picture with everybody in the session"
   }
 });
 
+test("a stroke under way is not in the picture that others draw in", async () => {
+  const host = await openedBrush(pictureFile(200, 150, "#336699"));
+  try {
+    await host.driver.prepCanvas();
+    host.share();
+    host.driver.setFg("#aa0000");
+    host.driver.setSize(5);
+    host.drag("brush", [20, 20], [60, 20], () => {
+      expect(host.colorAt(40, 20)).toBe("#336699");
+      host.drawShared(guestStroke("clear", { x: 0, y: 0 }, "#eeeeee"));
+    });
+    // The other's Clear came first: all of the stroke is there.
+    for (const x of [20, 40, 60]) expect(host.colorAt(x, 20)).toBe("#aa0000");
+    expect(host.colorAt(40, 60)).toBe("#eeeeee");
+    expect(host.sent.map(({ tool, points }) => [tool, points?.length])).toEqual([["brush", 2]]);
+  } finally {
+    host.dispose();
+  }
+});
+
 test("a board size that is none leaves the guest with the largest board", async () => {
   const guest = await openedBrush(null);
   try {
     await guest.driver.prepCanvas();
     for (const end of [undefined, { x: 5000, y: 5000 }, { x: 0, y: -1 }, { x: 1.5, y: NaN }]) {
-      guest.driver.drawShared({ tool: "image", color: "#ffffff", size: 1, end });
+      guest.drawShared({ tool: "image", color: "#ffffff", size: 1, end });
       expect(guest.driver.canvasSize()).toEqual({ width: 800, height: 500 });
     }
   } finally {

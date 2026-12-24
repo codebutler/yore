@@ -6,7 +6,8 @@ import { promiseFrom } from "../../sdk/std/promise.ts";
 // as they're drawn (broadcastStroke, called directly by brush-window.ts /
 // index.ts whenever a stroke finishes — Brush never uses doc-collab's
 // generic pushLocal/seed). Late joiners replay the full stroke history
-// because it's all sitting in the CRDT already.
+// because it's all sitting in the CRDT already. Everybody draws in the order
+// of that list: shared-board.ts.
 //
 // Stroke envelopes are NOT signed (matches the "trust within a room"
 // posture used for v1 of the Whiteboard) — they carry `fromPubkey` and
@@ -26,9 +27,10 @@ import {
   type VectorCanvasNode,
   type VectorCanvasState,
 } from "../../sdk/gui/toolkit.ts";
-import type { BrushDraft, BrushEntry } from "./brush-window.ts";
+import type { BrushDraft, BrushDriver, BrushEntry } from "./brush-window.ts";
 import { createYoreLink } from "../../sdk/net/yorelink/collab.ts";
 import { newStrokeId, type StrokeEnvelope } from "./strokes.ts";
+import { strokeOf, strokesIn, type SharedBoard } from "./shared-board.ts";
 import { currentIdentity } from "../../sdk/system/identity.ts";
 import { cursorColorForPubkey } from "../../sdk/system/appearance.ts";
 import { brushCursorState } from "./cursor-state.ts";
@@ -41,6 +43,7 @@ export interface BrushShareState {
   ydoc: Y.Doc;
   yArr: Y.Array<StrokeEnvelope>;
   awareness: awarenessProtocol.Awareness;
+  board: SharedBoard;
   lastCursorSentAt: number;
   cancelFrame: (() => void) | null;
   trace: (...values: unknown[]) => void;
@@ -57,63 +60,66 @@ const collab = createYoreLink<BrushShareEntry>({
   scheme: "brush",
   createBinding({ ydoc, awareness, entry, trace }) {
     const yArr = ydoc.getArray<StrokeEnvelope>("strokes");
-    entry.share = { ydoc, yArr, awareness, lastCursorSentAt: 0, cancelFrame: null, trace };
+    const board = brushDriver(entry).shareBoard(() => strokesIn(yArr.toArray()));
+    entry.share = { ydoc, yArr, awareness, board, lastCursorSentAt: 0, cancelFrame: null, trace };
 
-    // Subscribe to remote-origin Y.Array inserts BEFORE joining so the sync
-    // handshake's initial backfill draws every historical stroke. Walk the
-    // delta: for each `insert` op, iterate the items and draw them.
-    const onRemote = (event: Y.YArrayEvent<StrokeEnvelope>, transaction: { origin: string }) => {
-      if (transaction.origin === "local") return;
-      const delta = event.changes.delta;
-      for (const op of delta) {
-        if (op.insert != null) {
-          const items = (Array.isArray(op.insert) ? op.insert : [op.insert]) as StrokeEnvelope[];
-          for (const stroke of items) {
-            trace("apply", { origin: "remote", strokeId: stroke.strokeId });
-            try {
-              entry.driver?.drawShared(stroke);
-              entry.driver?.remoteDrawn();
-            } catch (error) {
-              console.error("[brush] shared stroke replay failed:", error);
-            }
-          }
-        }
-        // retain / delete ops aren't expected (strokes are append-only).
-      }
+    // Observed BEFORE joining, so that the sync handshake's initial backfill
+    // draws every historical stroke. The list is append-only, but what others
+    // drew at the same time as this side can come in before this side's.
+    const onStrokes = (_event: unknown, transaction: { origin: unknown }) => {
+      trace("apply", {
+        origin: transaction.origin === "local" ? "local" : "remote",
+        strokes: yArr.length,
+      });
+      board.update();
     };
 
     return {
       observe() {
-        yArr.observe(onRemote);
+        yArr.observe(onStrokes);
       },
       unobserve() {
         try {
-          yArr.unobserve(onRemote);
-        } catch {}
-        entry.share = null;
+          yArr.unobserve(onStrokes);
+          // What came in is in the picture that stays.
+          board.finish();
+        } finally {
+          board.stop();
+          entry.share = null;
+        }
       },
     };
   },
 });
 
+function brushDriver(entry: BrushShareEntry): BrushDriver {
+  if (!entry.driver) throw new Error("A Brush window is shared once it can draw");
+  return entry.driver;
+}
+
 export const { isSharing, startHost, startPeer, stopSharing } = collab;
 
 // Build the envelope for a local stroke just finished by the user and push
-// it to peers via Y.Array. The transact origin 'local' prevents the
-// binding's own observer from double-painting strokes that the local
-// pointer handler already drew.
+// it to peers via Y.Array. The window shows it already; the board draws it once
+// more in its place in the list, which changes nothing when it is the last.
 export function broadcastStroke(entry: BrushShareEntry, stroke: BrushDraft): Promise<void> {
   return promiseFrom(() => {
     const share = shareState(entry);
     if (!isSharing(entry) || !share) return;
     const id = currentIdentity();
-    const enriched: StrokeEnvelope = {
-      ...stroke,
-      strokeId: stroke.strokeId || newStrokeId(),
-      fromPubkey: id?.pubkey,
-      fromName: id?.screenName ?? undefined,
-      ts: Date.now(),
-    };
+    const enriched = strokeOf(
+      String(share.ydoc.clientID),
+      {
+        ...stroke,
+        strokeId: stroke.strokeId || newStrokeId(),
+        fromPubkey: id?.pubkey,
+        fromName: id?.screenName ?? undefined,
+        ts: Date.now(),
+      },
+      strokesIn(share.yArr.toArray()),
+    );
+    // The host's own picture, just taken from the window.
+    if (enriched.tool === "image") share.board.isShown(enriched);
     share.ydoc.transact(() => {
       share.yArr.push([enriched]);
     }, "local");

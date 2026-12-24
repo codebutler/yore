@@ -8,7 +8,7 @@
 // The renderer retains all drawing resources.
 //
 // Wire format:
-//   { strokeId, fromPubkey, fromName, ts, tool, color, size, ...op }
+//   { strokeId, fromPubkey, fromName, writer, ts, tool, color, size, ...op }
 //
 //   `color` is what was drawn: for the eraser and clear, the background color
 //   of whoever used them.
@@ -19,7 +19,9 @@
 //     fill                → { point: {x,y}, points?: [{x,y}, ...] }
 //                           (`points`: where the same fill goes on, in parts
 //                            of the board that only meet outside it)
-//     clear               → no op fields
+//     clear               → { seen: [writer, count][] }
+//                           (what others drew meanwhile stays on the board:
+//                            shared-board.ts)
 //     image               → { dataURL, end: {x: width, y: height} }
 //                           (full-board baseline blit — the shared part of
 //                            the host's pre-share artwork, seeded once at
@@ -39,10 +41,14 @@ export interface StrokeEnvelope extends BrushDraft {
   fromPubkey?: string;
   fromName?: string;
   ts?: number;
+  /** The window that drew it, in this session. */
+  writer?: string;
+  /** With `clear`: how many strokes of each writer its maker had seen. */
+  seen?: [writer: string, count: number][];
 }
 
 /** What a stroke is drawn on: a picture, or the part of one that is shared. */
-interface StrokeTarget extends Pick<
+export interface StrokeTarget extends Pick<
   CanvasDrawing,
   "width" | "height" | "paint" | "writePixels" | "decodeImage"
 > {
@@ -94,7 +100,7 @@ export function fillBrushSurface(target: StrokeTarget, color: string): void {
   });
 }
 
-export function clearBrushSurface(target: CanvasDrawing): void {
+export function clearBrushSurface(target: StrokeTarget): void {
   target.paint((p) => {
     p.clear();
   });

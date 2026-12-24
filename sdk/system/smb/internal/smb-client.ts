@@ -1333,6 +1333,7 @@ async function handshakeSmb1(
           if (how === "new" && getsAnotherName(clean)) refuseName(clean);
           w[0] = SMB1_CMD.NO_ANDX_COMMAND;
           const dv = new DataView(w.buffer);
+          dv.setUint16(4, 1, true); // REQ_ATTRIB: without it the answer has no size
           dv.setUint16(6, how === "read" ? 0 : 2, true); // AccessMode: 0=R, 2=RW
           dv.setUint16(16, how === "new" ? 0x10 : 0x01, true); // CreateOnly or OpenExisting
           const resp = await transport.roundTrip(
@@ -1449,11 +1450,11 @@ async function handshakeSmb1(
           await closeFid(fid);
           const low = entry.size % 0x100000000;
           if (sizeLow === low) return entry.size;
-          const size = entry.size - low + sizeLow;
-          // The listing may be behind by more than these bits can say.
-          if ((await readRange(relPath, size, 1)).length)
-            throw new YoreError(`The server states no usable size for ${relPath}`, "EIO");
-          return size;
+          // The listing may be behind by more than these bits can say, and a
+          // server may leave them out: a file does not go on after its end.
+          for (const size of [entry.size - low + sizeLow, entry.size])
+            if (!(await readRange(relPath, size, 1)).length) return size;
+          throw new YoreError(`The server states no usable size for ${relPath}`, "EIO");
         };
 
         const sizeOf = async (relPath: string): Promise<number | null> => {

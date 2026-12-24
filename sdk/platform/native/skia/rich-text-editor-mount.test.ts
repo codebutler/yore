@@ -252,6 +252,14 @@ nativeTest("RichTextEditor mounts on the Skia renderer through the shared owner"
     expect(await editor.receiveOver({ tree }, edited)).toBe(source);
     expect(editor.history()?.undo).toEqual([]);
     expect(editor.history()?.redo).toEqual([]);
+    // Others' letters come in where they are, and go again.
+    const { at } = await editor.checkpointState();
+    const change = { type: "text", path: [0, 0], from: 0 } as const;
+    const added = await editor.applyChange({ at, edits: [{ ...change, to: 0, text: "Oh " }] });
+    expect(added?.html).toBe(source.replace("Hello", "Oh Hello"));
+    expect(await editor.applyChange({ at, edits: [{ ...change, to: 3, text: "" }] })).toBeNull();
+    const again = { at: added?.at ?? at, edits: [{ ...change, to: 3, text: "" }] };
+    expect((await editor.applyChange(again))?.html).toBe(source);
     const document = await editor.checkpointDocument();
     expect(document.html).toBe(source);
     expect(document.tree).toEqual(tree);

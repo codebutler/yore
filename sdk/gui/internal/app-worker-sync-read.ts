@@ -270,6 +270,7 @@ export function encodeSyncRenderResult(result: RenderResult): {
         inner === "nullable-string-task" ||
         inner === "tree-task" ||
         inner === "document-snapshot-task" ||
+        inner === "nullable-state-task" ||
         inner === "bytes-task"
       ) {
         return null;

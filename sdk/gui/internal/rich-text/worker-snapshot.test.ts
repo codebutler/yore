@@ -27,6 +27,19 @@ test("snapshot admission retains exact original objects and declared optional fo
   }
 });
 
+test("a snapshot names its tree by number, with a selection that is in it", () => {
+  const nowhere = { path: [9], offset: 0 };
+  for (const wrong of [
+    { at: "1" },
+    { at: undefined },
+    { currentSelection: undefined },
+    { currentSelection: { anchor: nowhere, focus: nowhere } },
+  ])
+    expect(() => {
+      assertRichWorkerSnapshot({ ...snapshot, ...wrong });
+    }).toThrow();
+});
+
 test("malformed typing state, full history, and document selections cannot pass as snapshots", () => {
   for (const typingFont of [
     null,

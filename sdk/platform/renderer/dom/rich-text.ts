@@ -37,7 +37,10 @@ import {
   readSelectionEndpoints,
   type ShownRichText,
 } from "./rich-text-projection.ts";
+import { richTextState } from "../rich-text-state.ts";
 import type {
+  RichTextChange,
+  RichTextState,
   RichTextTreePoint,
   RichTextTreePresentation,
   RichTextTreeSelection,
@@ -1130,6 +1133,15 @@ export class RichTextSurface {
     return received && received.current.source;
   }
 
+  /** Null when the document holds another tree than the change is for, or when
+   * the change reaches a paragraph that text is being composed in. */
+  async applyChange(change: RichTextChange): Promise<RichTextState | null> {
+    if (this.isDisposed()) throw this.retiredError;
+    const changed = await this.requireSharedOwner().applyChange(change);
+    if (this.isDisposed()) throw this.retiredError;
+    return changed && richTextState(changed);
+  }
+
   /** Capture the operations accepted before this call. Shared persistence uses
    * committed source bytes, never the provisional view or host serialization. */
   async checkpointHtml(standalone = false): Promise<string> {
@@ -1194,12 +1206,12 @@ export class RichTextSurface {
   }
 
   /** The HTML projection and tree are read from one committed worker revision. */
-  async checkpointDocument(): Promise<{ readonly html: string; readonly tree: RichTextTreeNode }> {
+  async checkpointDocument(): Promise<RichTextState> {
     if (this.isDisposed()) throw this.retiredError;
     if (!this.sharedOwner) throw new Error("Rich document checkpoint requires a shared owner port");
     const snapshot = await this.sharedOwner.flush();
     if (this.isDisposed()) throw this.retiredError;
-    return { html: snapshot.current.source, tree: snapshot.current.root };
+    return richTextState(snapshot);
   }
 
   /** The currently presented immutable shared document tree. */

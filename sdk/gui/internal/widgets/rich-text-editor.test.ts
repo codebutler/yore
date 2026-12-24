@@ -300,6 +300,26 @@ test("tree loading routes the structural document and awaits its HTML baseline",
       action: { type: "receive-over", content, over: "<p>admitted</p>" },
     });
   }
+  const caret = { path: [], offset: 0 };
+  const state = { html: "", tree: root, at: 4, selection: { anchor: caret, focus: caret } };
+  renderer.commandResults.push({
+    type: "rich-text",
+    result: { type: "document-snapshot-task", value: Promise.resolve(state) },
+  });
+  expect(await editor.checkpointState()).toBe(state);
+  const change = { at: 4, edits: [] };
+  for (const answer of [state, null]) {
+    renderer.commandResults.push({
+      type: "rich-text",
+      result: { type: "nullable-state-task", value: Promise.resolve(answer) },
+    });
+    expect(await editor.applyChange(change)).toBe(answer);
+    expect(renderer.commands.at(-1)).toEqual({
+      type: "rich-text",
+      id: editor.id,
+      action: { type: "apply-change", change },
+    });
+  }
 });
 
 test("editability can be configured before the editor is mounted", () => {

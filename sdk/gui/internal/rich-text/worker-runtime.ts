@@ -10,6 +10,7 @@ import type { OffsetMapOpts } from "../../../platform/text-offsets.ts";
 import { richSelectionPoints } from "./selection.ts";
 import { RichEditingSession } from "./session.ts";
 import { wordProcessorPolicy } from "../../../platform/renderer/rich-text-policy.ts";
+import type { RichDocumentSnapshot } from "../../../platform/renderer/rich-editing-contract.ts";
 import type { RichWorkerReply, RichWorkerRequest } from "./worker-contract.ts";
 
 import type { WorkerScope } from "../../../platform/worker-scope.ts";
@@ -33,6 +34,9 @@ export function serveRichEditing(
   const offsets: OffsetMapOpts = {
     isEmbed: isRichEmbed,
   };
+  function selectionIn(document: RichDocumentSnapshot, selection = document.selection) {
+    return document.treeSelection ?? richSelectionPoints(document.root, selection, offsets);
+  }
   function debug(
     request: RichWorkerRequest,
     phase: string,
@@ -100,9 +104,9 @@ export function serveRichEditing(
           link: richLinkAt(value.presentation, value.state.selection.focus, offsets),
           listKind: richListKind(value.presentation, offsets),
           paragraphFormat: richParagraphFormatState(value.presentation, offsets),
-          selection:
-            value.presentation.treeSelection ??
-            richSelectionPoints(value.presentation.root, value.state.selection, offsets),
+          selection: selectionIn(value.presentation, value.state.selection),
+          at: value.at,
+          currentSelection: selectionIn(value.document.current),
           current: value.document.current,
           presentation: value.presentation,
           history: {

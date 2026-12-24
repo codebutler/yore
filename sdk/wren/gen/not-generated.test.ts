@@ -121,6 +121,18 @@ test("the tags hold exactly what was ruled out of Wren, and nothing more", () =>
         "The renderer needs a row widget synchronously as it enters view; a Wren worker cannot answer a widget factory during that render. Wren uses the existing child methods.",
     },
     {
+      key: "RichTextEditor.applyChange",
+      file: "sdk/gui/internal/widgets/rich-text-editor.ts",
+      reason:
+        "The edits hold parts of a document tree, a recursive worker data structure Wren's value format cannot represent yet; Wren receives a changed document whole, through receiveHtml.",
+    },
+    {
+      key: "RichTextEditor.checkpointState",
+      file: "sdk/gui/internal/widgets/rich-text-editor.ts",
+      reason:
+        "It goes with applyChange, whose changes hold parts of a document tree Wren's value format cannot represent yet.",
+    },
+    {
       key: "RichTextEditor.loadTree",
       file: "sdk/gui/internal/widgets/rich-text-editor.ts",
       reason:

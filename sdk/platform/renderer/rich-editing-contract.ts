@@ -5,6 +5,7 @@ import type {
 } from "../../gui/internal/editing-session-contract.ts";
 import type { ThemeColor } from "./types.ts";
 import type {
+  RichTextChange,
   RichTextHistory,
   RichTextTreeNode,
   RichTextTreePoint,
@@ -95,6 +96,9 @@ export type RichEditingCommand =
       readonly root: RichTextTreeNode;
       readonly adoptEquivalentStructure?: boolean;
     }
+  /** What others changed, made where it is. Taken while text is composed too,
+   * when it does not reach a paragraph that is composed in. */
+  | ({ readonly type: "receive-change" } & RichTextChange)
   | { readonly type: "load-document"; readonly source: string }
   | { readonly type: "load-tree"; readonly root: RichTextTreeNode }
   | { readonly type: "read-selection-fragment" }
@@ -226,6 +230,10 @@ export interface RichWorkerSnapshot {
   readonly listKind: "UL" | "OL" | null;
   readonly paragraphFormat: RichParagraphFormatState;
   readonly selection: RichTextTreeSelection;
+  /** The number of the tree in `current`: another whenever that tree is. */
+  readonly at: number;
+  /** The selection in `current`; `selection` is the one in `presentation`. */
+  readonly currentSelection: RichTextTreeSelection;
   readonly current: RichDocumentSnapshot;
   readonly presentation: RichDocumentSnapshot;
   readonly history: RichTextHistory;

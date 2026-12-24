@@ -275,6 +275,55 @@ test("what others changed waits for input, and never replaces text it was not ma
   }
 });
 
+test("others' changes are made where they are, unless the tree is another or text is composed there", async () => {
+  const controller = new RichEditingController(
+    () => false,
+    () => fixturePromise(() => () => undefined),
+  );
+  const text = (path: readonly number[], added: string) =>
+    ({ type: "text", path, from: 0, to: 0, text: added }) as const;
+  try {
+    const opened = await controller.open("<p>one</p><p>two</p>");
+    await controller.apply({
+      session: controller.session,
+      baseRevision: opened.state.revision,
+      command: { type: "select", selection: { anchor: 7, focus: 7 } },
+    });
+    // A selection alone leaves the tree the same one.
+    const changed = await controller.applyChange({
+      at: opened.at,
+      edits: [text([0, 0], "> "), text([1, 0], "> ")],
+    });
+    expect(changed?.current.html).toBe("<p>&gt; one</p><p>&gt; two</p>");
+    expect(changed?.currentSelection.focus).toEqual({ path: [1, 0], offset: 5 });
+    expect(changed?.history.undo).toEqual([]);
+
+    // Made for the tree before.
+    expect(await controller.applyChange({ at: opened.at, edits: [text([0, 0], "x")] })).toBeNull();
+    // All of it, or nothing.
+    const { at } = controller.presented ?? opened;
+    expect(at).not.toBe(opened.at);
+    expect(
+      controller.applyChange({ at, edits: [text([0, 0], "x"), text([7, 0], "x")] }),
+    ).rejects.toThrow("Rich structural edit path is invalid");
+    expect((await controller.flush()).current.html).toBe("<p>&gt; one</p><p>&gt; two</p>");
+
+    await controller.input({ type: "preedit", text: "k", start: 1, length: 0 });
+    expect(await controller.applyChange({ at, edits: [text([1, 0], "x")] })).toBeNull();
+    const beside = await controller.applyChange({
+      at,
+      edits: [{ type: "children", path: [], from: 0, to: 1, children: [] }],
+    });
+    expect(beside?.state.composing).toBe(true);
+    expect(beside?.state.text).toBe("> twok\n");
+    expect(beside?.current.html).toBe("<p>&gt; two</p>");
+    await controller.input({ type: "commit-composition", text: "K" });
+    expect((await controller.flush()).current.html).toBe("<p>&gt; twoK</p>");
+  } finally {
+    await controller.dispose();
+  }
+});
+
 /** A host that shows a document unless it holds one of `refuses`. */
 function pickyHost(refuses: readonly string[]) {
   const failure = { kind: "host projection failed" };

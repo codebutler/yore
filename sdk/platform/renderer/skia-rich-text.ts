@@ -3,6 +3,7 @@ import { propertyAt } from "../../std/record.ts";
 import { itemAt } from "../../std/array.ts";
 import { promiseFrom } from "../../std/promise.ts";
 import { SkiaRichParagraphCache } from "./skia-rich-paragraph.ts";
+import { richTextState } from "./rich-text-state.ts";
 import { textMeasureTrace } from "./skia-text-measure-debug.ts";
 import { skiaColor } from "./skia-values.ts";
 import { MAX_PICTURE_PIXELS } from "./picture-limit.ts";
@@ -1410,7 +1411,7 @@ export class SkiaRichText {
           type: "document-snapshot-task",
           value: this.#owner.flush().then((snapshot) => {
             this.#check();
-            return { html: snapshot.current.source, tree: snapshot.current.root };
+            return richTextState(snapshot);
           }),
         };
       case "checkpoint-tree":
@@ -1481,6 +1482,14 @@ export class SkiaRichText {
           value: this.#owner.receiveOver(action.content, action.over).then((snapshot) => {
             this.#check();
             return snapshot && snapshot.current.source;
+          }),
+        };
+      case "apply-change":
+        return {
+          type: "nullable-state-task",
+          value: this.#owner.applyChange(action.change).then((snapshot) => {
+            this.#check();
+            return snapshot && richTextState(snapshot);
           }),
         };
       case "history-action": {

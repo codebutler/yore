@@ -8,7 +8,6 @@
 import { desktopProbe } from "../platform/desktop-probe.ts";
 import { downloadUrl } from "../platform/files.ts";
 import { readLocalStorage, writeLocalStorage } from "../platform/storage.ts";
-import { emit, on } from "./bus.ts";
 import {
   folder,
   list,
@@ -53,16 +52,21 @@ export function enableDesignNotes(): void {
   writeLocalStorage(ENABLED_KEY, "1");
 }
 
-const START = "yore.designNotes.start";
+// Not a bus topic: a script may send those, and the mode takes the whole
+// desktop's pointer and keys.
+let startMode: (() => void) | null = null;
 
 /** Starts taking notes, as the key does. */
 export function takeDesignNotes(): void {
-  emit(START);
+  startMode?.();
 }
 
 /** Hears of `takeDesignNotes`: the shell, which owns the mode. */
 export function onTakeDesignNotes(start: () => void): () => void {
-  return on(START, start);
+  startMode = start;
+  return () => {
+    if (startMode === start) startMode = null;
+  };
 }
 
 /** The key that takes notes, as a command's shortcut spells it. */

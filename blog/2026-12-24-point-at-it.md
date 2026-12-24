@@ -91,9 +91,14 @@ rectangle there before it is encoded.
 
 Looking for places that needed this turned up an API token in the network
 settings that was an ordinary text field all along. It is a password field now.
+Review found three more in a place I had not looked: the PDF viewer, Archiver and
+Buzz asked for passwords with the desktop's general one-line prompt, which showed
+them as they were typed. The prompt has a `password` option now, for Wren
+programs too, and all three use it.
 
 What this does not do: a key printed in a terminal, or in a web page, is just
-text. Nothing marks it, so nothing hides it.
+text. Nothing marks it, so nothing hides it. And a password being shown is hidden
+in its window, not in that window's small preview in the taskbar.
 
 ## No words
 

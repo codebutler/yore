@@ -25,16 +25,16 @@ export function initDesignNotes(): () => void {
   let mode: ReturnType<typeof loadMode> | null = null;
   let live = true;
   const start = (): void => {
+    if (!designNotesEnabled()) return;
     mode ??= loadMode();
-    mode.then(
-      (loaded) => {
+    mode
+      .then((loaded) => {
         if (live) loaded.startDesignNotes();
-      },
-      (error: unknown) => {
+      })
+      .catch((error: unknown) => {
         mode = null;
         console.error("[design-notes] could not start", error);
-      },
-    );
+      });
   };
   const releases = [
     onTakeDesignNotes(start),

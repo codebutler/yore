@@ -26,7 +26,7 @@ import {
 } from "../../sdk/gui/toolkit.ts";
 import { SelectionMarquee } from "../../sdk/gui/desktop.ts";
 import { windowFrameNode } from "../../sdk/gui/internal/window-frame/frame-node.ts";
-import { captureFocus, restoreFocus } from "../../sdk/gui/internal/focus-restore.ts";
+import { captureFocus, focusOutside, restoreFocus } from "../../sdk/gui/internal/focus-restore.ts";
 import {
   describeWidget,
   pointedWidget,
@@ -58,6 +58,7 @@ import {
   activeSemanticWindow,
   listSemanticWindows,
 } from "../../sdk/system/windows/internal/index.ts";
+import { crashScreenReport, onCrashScreen } from "../bsod.ts";
 import { yoreVersion } from "../version.ts";
 import { isDesignNoteChord } from "./index.ts";
 
@@ -95,6 +96,18 @@ interface Taken {
   readonly steps: Promise<readonly WidgetStep[]>;
   readonly picture: Uint8Array | null;
   readonly noPicture: string | null;
+}
+
+/** The note being written. */
+interface NoteBox {
+  readonly box: Box;
+  readonly field: TextArea;
+  /** Puts text after what the note says. */
+  readonly add: (text: string) => void;
+  readonly failed: Text;
+  readonly taken: Taken;
+  /** Who had the focus before the field took it. */
+  focus: ReturnType<typeof captureFocus>;
 }
 
 const noteRect = (rect: {
@@ -185,45 +198,56 @@ class DesignNoteMode {
   #looking = false;
   #pointed: Pointed | null = null;
   #typedEarly = "";
-  #box: {
-    readonly box: Box;
-    readonly field: TextArea;
-    readonly failed: Text;
-    readonly taken: Taken;
-    /** Who had the focus before the field took it. */
-    readonly focus: ReturnType<typeof captureFocus>;
-  } | null = null;
+  #box: NoteBox | null = null;
   readonly #leftAlone: () => void;
 
   constructor(environment: UiEnvironment, left: () => void) {
     this.#environment = environment;
     this.#leftAlone = left;
     this.#cover.children([this.#outline, this.#marquee, this.#badge]);
-    this.#release.push(
-      grabDesktopInput({
-        pointer: (sample) => this.#pointer(sample),
-        wheel: (sample) => (this.#onOwn(sample) ? "own" : "take"),
-      }),
-      environment.services.keyboard.push("design-notes", (key) => this.#key(key), {
-        tier: "first",
-        exclusive: true,
-      }),
+    const leave = (): void => {
+      this.leave();
+    };
+    // Each is kept as soon as it is taken, so a start that fails gives it back.
+    try {
+      this.#release.push(
+        grabDesktopInput({
+          pointer: (sample) => this.#pointer(sample),
+          wheel: (sample) => (this.#onOwn(sample) ? "own" : "take"),
+        }),
+      );
+      this.#release.push(
+        environment.services.keyboard.push("design-notes", (key) => this.#key(key), {
+          tier: "first",
+          exclusive: true,
+        }),
+      );
       // The saver and the lock show nothing of what is under them.
-      screensaverActive.on((active) => {
-        if (active) this.leave();
-      }),
-    );
-    this.#cover.open(environment);
+      this.#release.push(
+        screensaverActive.on((active) => {
+          if (active) leave();
+        }),
+      );
+      this.#release.push(onCrashScreen(leave));
+      this.#cover.open(environment);
+    } catch (error) {
+      leave();
+      throw error;
+    }
     dbg("started");
   }
 
+  /** The desktop has its pointer and keys back first, whatever fails after. */
   leave(): void {
     if (this.#left) return;
     this.#left = true;
-    this.#closeBox();
-    this.#cover.close();
     for (const release of this.#release.splice(0)) release();
     this.#leftAlone();
+    try {
+      this.#closeBox();
+    } finally {
+      this.#cover.close();
+    }
     dbg("left");
   }
 
@@ -246,13 +270,19 @@ class DesignNoteMode {
       const over = this.#onOwn(at);
       if (sample.type === "down") this.#pressOwn = over;
       const own = over || this.#pressOwn;
-      if (sample.type === "up") this.#pressOwn = false;
+      if (sample.type === "up" || sample.type === "cancel") this.#pressOwn = false;
       if (own) {
         if (this.#state === "pick") this.#point(null);
         return "own";
       }
     }
     if (this.#state !== "pick") return "take";
+    if (sample.type === "cancel") {
+      this.#pressed = null;
+      this.#marquee.visible(false);
+      this.#point(null);
+      return "take";
+    }
     this.#at = at;
     if (sample.type === "down" && (sample.button ?? 0) === 0) {
       this.#look();
@@ -351,7 +381,12 @@ class DesignNoteMode {
       renderer: desktopRendererChoice(),
     };
     // Asked now: the app may change while the user writes.
-    const steps = widget ? describeWidget(widget) : Promise.resolve([]);
+    const steps = widget
+      ? describeWidget(widget).catch((error: unknown) => {
+          console.warn("[design-notes] no path", error);
+          return [];
+        })
+      : Promise.resolve([]);
     const windowRect = win ? noteRect(treeTop(win).measure()) : null;
     const { picture, why } = await this.#picture(target, windowRect);
     if (this.#left) return;
@@ -444,7 +479,17 @@ class DesignNoteMode {
       .top(boxTop(target, height))
       .children([field, failed, buttons]);
     this.#cover.child(box);
-    this.#box = { box, field, failed, taken, focus: captureFocus(this.#environment) };
+    this.#box = {
+      box,
+      field,
+      add: (text) => {
+        words.set(field.getValue() + text);
+        field.value(words.get());
+      },
+      failed,
+      taken,
+      focus: captureFocus(this.#environment),
+    };
     this.#state = "write";
     field.focus();
     dbg("writing", taken.facts);
@@ -456,12 +501,22 @@ class DesignNoteMode {
   }
 
   /** The focus goes back while the field still has it: once it is gone, the
-   *  window below takes it, and an open menu loses it. */
+   *  window below takes it, and an open menu loses it. A dialog that took it
+   *  meanwhile keeps it. */
   #closeBox(): void {
-    if (!this.#box) return;
-    restoreFocus(this.#box.focus);
-    this.#box.box.dispose();
+    const open = this.#box;
+    if (!open) return;
     this.#box = null;
+    if (!focusOutside(this.#environment, open.box)) restoreFocus(open.focus);
+    open.box.dispose();
+  }
+
+  /** A dialog that opened over the app meanwhile took the focus: the words are
+   *  still the note's. The dialog has it back when the note is closed. */
+  #typeInto(open: NoteBox, key: KeyInput): void {
+    open.focus = captureFocus(this.#environment);
+    open.field.focus();
+    if (key.key.length === 1 && !key.ctrl && !key.meta) open.add(key.key);
   }
 
   #drop(): void {
@@ -522,6 +577,10 @@ class DesignNoteMode {
       if (!key.repeat) this.#guard(this.#save());
       return true;
     }
+    if (this.#box && focusOutside(this.#environment, this.#box.box)) {
+      this.#typeInto(this.#box, key);
+      return true;
+    }
     // The field's own editing chords, and no command of the window below.
     return (key.ctrl || key.meta) && key.key.length === 1 && !/^[acvxyz]$/i.test(key.key);
   }
@@ -548,9 +607,10 @@ function boxTop(target: NoteRect, height: number): number {
 let mode: DesignNoteMode | null = null;
 
 /** Starts taking notes; nothing where the desktop cannot look into its
- *  windows, over the screensaver, or while the mode is on already. */
+ *  windows, over the screensaver or the crash screen, or while the mode is on
+ *  already. */
 export function startDesignNotes(): void {
-  if (mode || !desktopProbe() || screensaverActive.get()) return;
+  if (mode || !desktopProbe() || screensaverActive.get() || crashScreenReport()) return;
   mode = new DesignNoteMode(desktopEnvironment(), () => {
     mode = null;
   });

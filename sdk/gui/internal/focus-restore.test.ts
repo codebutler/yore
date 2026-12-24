@@ -7,7 +7,7 @@ import { UiKeyboard } from "../../platform/ui-keyboard.ts";
 import { themePalette } from "../../platform/theme-palette.ts";
 import { widgetKernel } from "./widget-kernel-access.ts";
 import { inputRoutingScopeFor } from "./input-routing-scope.ts";
-import { captureFocus, restoreFocus } from "./focus-restore.ts";
+import { captureFocus, focusOutside, restoreFocus } from "./focus-restore.ts";
 import { Box } from "./widgets/box.ts";
 import { Input } from "./widgets/input.ts";
 
@@ -99,5 +99,22 @@ test("nothing is captured when no widget holds focus, and a gone owner is skippe
     restoreFocus(token);
   }).not.toThrow();
   expect(renderer.focusRequests.length).toBe(before);
+  env.dispose();
+});
+
+test("the focus is outside a widget only when another one outside it has it", () => {
+  const { env, renderer } = environment();
+  const inner = new Input();
+  const other = new Input();
+  const box = new Box().children([new Box().children([inner])]);
+  const mounted = env.mount(new Box().children([box, other]));
+  const inputs = renderer.mounts[0].inputs;
+  expect(focusOutside(env, box)).toBe(false);
+  inputs.observeFocus({ id: inner.id, focused: true });
+  expect(focusOutside(env, box)).toBe(false);
+  inputs.observeFocus({ id: inner.id, focused: false });
+  inputs.observeFocus({ id: other.id, focused: true });
+  expect(focusOutside(env, box)).toBe(true);
+  mounted.dispose();
   env.dispose();
 });

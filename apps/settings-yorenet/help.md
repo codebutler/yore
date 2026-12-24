@@ -33,7 +33,8 @@ locked until then, nothing can go on before your first login.
 **Sharing** (the share icon) is there while File Sharing, the Web Site, Remote
 Shell or Remote Desktop is on. Point at it to read which are on and who is
 connected. It takes on a colour while somebody is, and for half a minute after
-somebody came for a file or a page. A click opens its menu:
+somebody came for a file or a page. (On Linux it counts only those who came for
+files or pages.) A click opens its menu:
 
 - **File Sharing**, **Web Site**, **Remote Shell** and **Remote Desktop**: a
   check mark says that it is on, and a click turns it on or off. Under the
@@ -42,9 +43,10 @@ somebody came for a file or a page. A click opens its menu:
 
 With none of the four on, the icon is gone; turn them on here.
 
-Whoever sees your desktop or has a shell is in this menu too, with **Revoke
-Control**, **Stop Sharing Screen** and **Disconnect**. On Linux they have a
-second icon, a red screen, which is there only during a visit. Its menu,
+In YoreOS, whoever sees your desktop or has a shell is in this menu too, with
+**Revoke Control**, **Stop Sharing Screen** and **Disconnect**. On Linux they
+are not in it: they have an icon of their own, a red screen, which is there only
+during a visit. Its menu,
 **From Other Computers**, names each of them, with **Revoke Control** for one
 who uses your desktop and **Disconnect** to end the visit.
 

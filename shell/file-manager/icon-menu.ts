@@ -174,8 +174,8 @@ async function makeAlias(entry: IconEntry) {
   const targetDir =
     isWritablePath(parent) && !isHostEntryId(entry.id || entry.path) ? parent : folder("desktop");
   const baseName = (entry.label || entry.name || "Item") + " alias";
-  const name = await uniqueName(targetDir, baseName);
-  try {
+  await reportFileOperation("Couldn’t make alias", async () => {
+    const name = await uniqueName(targetDir, baseName);
     // Bake the target's effective icon onto the alias so renderers
     // (Filer, Desktop) don't need to resolve the alias to find a glyph.
     // Folders/docs/etc carry no explicit icon — the shared resolver
@@ -184,9 +184,7 @@ async function makeAlias(entry: IconEntry) {
     await vfsMkAlias(targetDir + "/" + name, entry.path, {
       icon: fileIconForGlyph(glyphForEntry(entry)),
     });
-  } catch (err) {
-    console.error("[icon-menu] makeAlias failed:", err);
-  }
+  });
 }
 
 /** Shows a name's editor where the surface draws the name. */

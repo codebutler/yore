@@ -5,7 +5,7 @@ import { parseRichHtml } from "../../sdk/platform/renderer/rich-text-html.ts";
 import { wordProcessorPolicy } from "../../sdk/platform/renderer/rich-text-policy.ts";
 import type { RichTextTreeNode } from "../../sdk/platform/renderer/rich-text-contract.ts";
 import { saveQueue } from "../../sdk/system/documents/saves.ts";
-import { checkpointPageDocument, loadPageDocument } from "./document-storage.ts";
+import { checkpointPageDocument, importedBody, loadPageDocument } from "./document-storage.ts";
 
 const policy = wordProcessorPolicy(() => false);
 
@@ -123,4 +123,30 @@ test("typed text is written as whole text, however many letters it has", async (
   const saved = decodeRichTextDocument(await checkpointPageDocument(surface, policy), policy);
   expect(saved.html).toBe(`<p>${letters}<b>bold</b></p>`);
   expect(saved.root.childNodes[0]?.childNodes).toHaveLength(2);
+});
+
+test("another program's file becomes a document of Page's own, a Page document stays in place", () => {
+  const html = (record: Parameters<typeof importedBody>[0]) => {
+    const body = importedBody(record, policy);
+    if (body === null) return null;
+    expect(decodeRichTextDocument(body, policy).source).toBe("tree-v1");
+    return decodeRichTextDocument(body, policy).html;
+  };
+  const txt = { type: "file", mime: "text/plain" };
+  expect(html({ ...txt, body: "one <b>\r\n\r\ntwo" })).toBe(
+    "<p>one &lt;b&gt;</p><p><br></p><p>two</p>",
+  );
+  expect(html({ ...txt, body: "<p>source</p>" })).toBe("<p>&lt;p&gt;source&lt;/p&gt;</p>");
+  expect(html({ type: "txt", body: "a note" })).toBe("<p>a note</p>");
+  expect(html({ type: "file", mime: "text/html", body: "<h1>Hi</h1>" })).toBe("<h1>Hi</h1>");
+  // A real disk knows a name with no extension only as bytes.
+  const plain = { type: "file", mime: "application/octet-stream" };
+  expect(html({ ...plain, body: "read me" })).toBe("<p>read me</p>");
+  expect(html({ ...plain, body: '<?xml version="1.0"?>' })).not.toBeNull();
+
+  const tree = importedBody({ ...plain, body: "saved" }, policy) ?? "";
+  expect(html({ ...txt, body: tree })).toBeNull();
+  expect(html({ ...plain, body: "<p></p>" })).toBeNull();
+  expect(html({ ...plain, body: "" })).toBeNull();
+  expect(html({ type: "page", body: "words" })).toBeNull();
 });

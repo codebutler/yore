@@ -130,7 +130,7 @@ export function create() {
     if (kernel.isBooted()) {
       const ok = await confirmDialog(
         `Switch to ${linuxModeLabel(mode)}? Linux shuts down, and unsaved work in it will be lost.`,
-        { title: "Switch Linux Mode", okLabel: "Switch", cancelLabel: "Cancel" },
+        { title: "Switch Linux Mode", okLabel: "Switch", defaultButton: "cancel" },
       );
       if (!ok) return;
       await kernel.shutdown();
@@ -365,7 +365,7 @@ export function create() {
   async function rollbackLinux() {
     const ok = await confirmDialog(
       "Go back to the previous Linux system? Linux shuts down, and unsaved work in it will be lost.",
-      { title: "Roll Back Linux", okLabel: "Roll Back", cancelLabel: "Cancel" },
+      { title: "Roll Back Linux", okLabel: "Roll Back", defaultButton: "cancel" },
     );
     if (!ok) return;
     try {

@@ -2676,7 +2676,7 @@ class Verbs {
 **Document form** is one file's window. The app opens a copy of that form
 for each file, and the desktop does the rest, as it does for Text or Page:
 drafts, **Save…** and rename from the title palette, recent files, the edited
-mark and the "Delete this draft?" prompt.
+mark and the "Save this draft?" prompt.
 
 - The form reads its file as `this.document`. `document.value` is the
   file's content: its text, or a Map or List when **Content** is "A Map or

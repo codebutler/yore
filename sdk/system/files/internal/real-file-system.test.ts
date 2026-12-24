@@ -753,6 +753,28 @@ test("another item that the host's Trash took by the name is given back", async 
   }
 });
 
+test("an item that is in the Trash already is not said to be gone", async () => {
+  const { bindFilePanelHost } = await import("../../../platform/file-panels.ts");
+  const path = `${home}/bin/a.txt`;
+  await fs.mkdir(`${home}/bin`);
+  await fs.writeText(path, "a");
+  const release = bindFilePanelHost({
+    pick: () => Promise.resolve(null),
+    // `bin` leads to the Trash.
+    trash: () => Promise.resolve(`${home}/.Trash/a.txt`),
+  });
+  const kinds: unknown[] = [];
+  const watch = fs.watch(`${home}/bin`, (event) => kinds.push((event as { kind?: string }).kind));
+  try {
+    expect(await fs.moveToTrash(path)).toBe(`${home}/.Trash/a.txt`);
+    expect(await fs.readText(path)).toBe("a");
+  } finally {
+    watch.cancel();
+    release();
+  }
+  expect(kinds).not.toContain("remove");
+});
+
 test("a file the host's Trash refuses is where it was, under the name it had", async () => {
   const { bindFilePanelHost } = await import("../../../platform/file-panels.ts");
   const path = `${home}/Documents/a1b2`;

@@ -9,7 +9,7 @@
 // The file comes with it: a document window's instance key is its file's
 // inode, and the chrome finds the file through it (`currentPath`). Without
 // one a made app's draft was never a draft to the chrome — it closed with no
-// "Delete this draft?", its title never showed it unsaved, and it never
+// "Save this draft?", its title never showed it unsaved, and it never
 // joined the recents.
 
 import type { Window } from "../../../gui/toolkit.ts";

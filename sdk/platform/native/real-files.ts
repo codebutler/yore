@@ -23,7 +23,6 @@ import {
   rmdir,
   stat,
   statfs,
-  symlink,
   unlink,
   constants,
   type FileHandle,
@@ -55,6 +54,7 @@ import {
   copyRealItem,
   folderOnDisk,
   handleOnDisk,
+  makeLink,
   modeOfCopy,
   moveRealItem,
   openAsSeen,
@@ -683,7 +683,7 @@ export function bunRealFileOperations(
       return realCopies(await copyRealItem(from, to, tools));
     },
     async link(path, target) {
-      await symlink(target, path);
+      await makeLink(path, target);
     },
     async remove(path) {
       const info = await lstat(path);

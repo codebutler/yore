@@ -718,7 +718,7 @@ class AppWindow {
 Bounds are computed from `style.left/top + offsetWidth/offsetHeight` and
 set via the existing `windows.js` layout helpers. Title set goes through
 `win.setTitle()` (the proper API per CLAUDE.md). Close goes through
-`closeWindow()` so document apps' "Delete this draft?" prompt still fires.
+`closeWindow()` so document apps' "Save this draft?" prompt still fires.
 
 ### App-specific window properties
 

@@ -47,7 +47,7 @@ import { literalCaption, liveMenu, openMenu } from "../gui/menu.ts";
 import { Menu } from "../gui/toolkit.ts";
 import type { Window as SemanticWindow } from "../gui/toolkit.ts";
 import { onWindowTitlePress } from "./windows/internal/window-title.ts";
-import { alertDialog, confirmDialog, promptDialog } from "./dialog.ts";
+import { alertDialog, confirmDialog, messageDialog, promptDialog } from "./dialog.ts";
 import { pickPath } from "./dialog/internal/file-picker.ts";
 import { filePanelHost } from "../platform/file-panels.ts";
 import { chooseDocumentFrom } from "./documents/internal/document-chooser.ts";
@@ -85,7 +85,7 @@ import {
   moveToFreeName,
 } from "./documents/internal/document-move.ts";
 import { restoreOrAsk } from "./documents/internal/restore-version.ts";
-import { saveFailureNotice } from "./documents/internal/save-failure.ts";
+import { recoveryAction, saveFailureNotice } from "./documents/internal/save-failure.ts";
 import { documentVersions } from "./documents/internal/version-availability.ts";
 import { documentsWorkerTransport } from "./documents/internal/transport.ts";
 import { windowSystem } from "../gui/internal/widgets/window.ts";
@@ -152,9 +152,9 @@ export async function nextDraftName(app: string, vfs: AppVfs = boundFileSystem()
 }
 
 // Allocate a draft path + write the initial record. Returns the
-// absolute path of the newly-created draft.
-export async function createDraft(documentCfg: DocumentCfg) {
-  return createPolicyDraft({ ...documentCfg, vfs: documentVfs(documentCfg) });
+// absolute path of the newly-created draft. `named`: what to call it ("Draft").
+export async function createDraft(documentCfg: DocumentCfg, named?: string) {
+  return createPolicyDraft({ ...documentCfg, vfs: documentVfs(documentCfg) }, named);
 }
 
 // Returns the current absolute path of the document this yore-window is
@@ -222,6 +222,8 @@ function attempt(win: DocWin, title: string, failed: string, run: () => Promise<
   });
 }
 
+const DRAFT_NOT_SAVED = "Couldn’t save the document. It is still a draft.";
+
 function reportFailure(win: DocWin, title: string, failed: string, error: unknown): void {
   console.warn(`[document] ${title} failed:`, error);
   void alertDialog(`${failed}\n\n${fileFailureReason(error)}`, { title, parent: win }).catch(
@@ -271,9 +273,7 @@ function createDocumentCommands(win: DocWin, documentCfg: DocumentCfg): Document
     ),
   );
   const save = row("save", "Save…").onRun(() => {
-    attempt(win, "Save", "Couldn’t save the document. It is still a draft.", () =>
-      doSave(win, documentCfg),
-    );
+    attempt(win, "Save", DRAFT_NOT_SAVED, () => doSave(win, documentCfg));
   });
   const move = row("move", "Move…").onRun(() => {
     attempt(win, "Move", "Couldn’t move the document.", () => doMove(win, documentCfg));
@@ -1050,19 +1050,28 @@ async function openDocumentDialog(
   }
 }
 
-async function doSave(win: DocWin, documentCfg: DocumentCfg) {
+/** Whether the draft is a document now. */
+async function doSave(win: DocWin, documentCfg: DocumentCfg): Promise<boolean> {
   const id = policyDocumentId(windowSystem(win));
   const path = await currentPath(win, documentVfs(documentCfg));
-  if (!id || !path || !isDraftPath(documentCfg, path)) return;
-  const next = await promptDialog("Name:", { parent: win, title: "Save", okLabel: "Save" });
-  if (next == null) return;
+  if (!id || !path || !isDraftPath(documentCfg, path)) return false;
+  // One made from a file (Page, of a text file) has that file's name.
+  const name = path.slice(path.lastIndexOf("/") + 1);
+  const next = await promptDialog("Name:", {
+    parent: win,
+    title: "Save",
+    okLabel: "Save",
+    defaultValue: /^Draft( \d+)?$/.test(name) ? "" : name,
+  });
+  if (next == null) return false;
   const trimmed = next.trim();
-  if (!trimmed) return;
+  if (!trimmed) return false;
   if (trimmed.includes("/")) {
     await alertDialog("A name can’t contain “/”.", { parent: win, title: "Save" });
-    return;
+    return false;
   }
   await promoteDraftToDocuments(documentCfg, id, trimmed);
+  return true;
 }
 
 // Move a draft into /Home/Documents/<AppLabel>/<unique name>. Returns
@@ -1148,10 +1157,50 @@ export async function restoreDrafts(documentCfg: DocumentCfg) {
   return restorePolicyDrafts({ ...documentCfg, vfs: documentVfs(documentCfg) });
 }
 
+// What Enter presses in both questions keeps the work.
+
+/** Asks what becomes of an edited draft as its window closes, and does it;
+ *  true: it is deleted, "kept": it was saved, false: the window stays. */
+async function mayCloseDraft(win: DocWin, documentCfg: DocumentCfg): Promise<boolean | "kept"> {
+  const answer = await messageDialog("Save this draft?", {
+    parent: win,
+    title: "Save Draft",
+    buttons: ["Save…", "Delete", "Cancel"],
+  });
+  if (answer !== "Save…") return answer === "Delete";
+  try {
+    return (await doSave(win, documentCfg)) && "kept";
+  } catch (error) {
+    reportFailure(win, "Save", DRAFT_NOT_SAVED, error);
+    return false;
+  }
+}
+
+/** Asks whether a window closes whose last save failed; false: it stays. */
+async function mayCloseUnsaved(win: DocWin, documentCfg: DocumentCfg): Promise<boolean> {
+  const recovery = documentCfg.exporter?.recovery;
+  const format = recovery && exportFormatLabel(recovery.format);
+  const action = recoveryAction(recovery, format);
+  const discard = "Close Without Saving";
+  if (!recovery || !format || !action)
+    return confirmDialog(
+      `Close without saving? Your latest changes to “${win.label()}” will be lost.`,
+      { parent: win, title: "Unsaved Changes", okLabel: discard, defaultButton: "cancel" },
+    );
+  const question = `Save your latest changes to “${win.label()}”?`;
+  const makes = `This makes a ${format}, not a ${documentCfg.appLabel} document.`;
+  const answer = await messageDialog(recovery.full ? question : `${question}\n\n${makes}`, {
+    parent: win,
+    title: "Unsaved Changes",
+    buttons: [action, discard, "Cancel"],
+  });
+  return answer === action ? runExport(win, documentCfg, recovery.format) : answer === discard;
+}
+
 // Wire the draft-close prompt + delete action onto a yore-window. When the
 // user clicks X on a window whose current path is still inside the drafts
-// folder, ask before deleting — Cancel aborts the close, OK deletes the
-// file and proceeds with the normal hide. Every accepted close also awaits
+// folder, ask first — Cancel aborts the close, Save… makes it a document,
+// Delete deletes the file; both go on with the normal hide. Every accepted close also awaits
 // the app's optional beforeClose persistence hook before editor resources are
 // released; windows moved out of Drafts skip only the delete prompt/action.
 export function installDocumentClose(
@@ -1162,29 +1211,20 @@ export function installDocumentClose(
   const vfs = documentVfs(documentCfg);
   setWindowClosePrompt(win, async () => {
     const path = await currentPath(win, vfs);
-    return authorizeDocumentClose({
-      draft: isDraftPath(documentCfg, path) && !isSessionEnding(),
-      edited: isWindowDocumentEdited(win),
-      unsaved: saveFailures.has(win),
-      confirmDiscard: async () =>
-        await confirmDialog(
-          `Close without saving? Your latest changes to “${win.label()}” will be lost.`,
-          {
-            parent: win,
-            title: "Unsaved Changes",
-            okLabel: "Close Without Saving",
-            cancelLabel: "Cancel",
-          },
-        ),
-      confirmDelete: async () =>
-        await confirmDialog("Delete this draft?", {
-          parent: win,
-          title: "Delete Draft",
-          okLabel: "Delete",
-          cancelLabel: "Cancel",
-        }),
-      beforeClose: () => documentCfg.beforeClose?.(win),
-    });
+    try {
+      return await authorizeDocumentClose({
+        draft: isDraftPath(documentCfg, path) && !isSessionEnding(),
+        edited: isWindowDocumentEdited(win),
+        unsaved: saveFailures.has(win),
+        confirmDiscard: () => mayCloseUnsaved(win, documentCfg),
+        confirmDelete: () => mayCloseDraft(win, documentCfg),
+        beforeClose: (closing) => documentCfg.beforeClose?.(win, closing),
+      });
+    } catch (error) {
+      // The window stays, as after Cancel. `documentSaveFailed` told the user.
+      console.error("[documents] a window stays open: its last save failed:", error);
+      return false;
+    }
   });
   setWindowCloseAction(win, async () => {
     if (ownerClose) {
@@ -1314,6 +1354,10 @@ export function documentSaveFailed(win: DocWin, error: unknown): void {
     },
   );
   if (saveFailures.has(win)) saveFailures.set(win, shown);
+  // It is about this window, and its button acts on it: they go together.
+  win.own(() => {
+    shown.dismiss();
+  });
 }
 
 /** The window's save succeeded: a failure reported earlier is over. */
@@ -1329,11 +1373,6 @@ export function documentSaved(win: DocWin): void {
   void applyWindowDocumentDirty(win)?.catch((error: unknown) => {
     console.warn("[document] dirty state failed:", error);
   });
-}
-
-/** Whether the window holds edits a failed save left unsaved. */
-export function documentSaveFailing(win: DocWin): boolean {
-  return saveFailures.has(win);
 }
 
 const RECENTS_LIMIT = 10;

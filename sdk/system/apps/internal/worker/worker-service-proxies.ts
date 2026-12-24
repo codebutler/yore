@@ -1232,8 +1232,9 @@ export function installWorkerServiceProxies(options: {
   let nextDocCallbackId = 0;
   const docOpenHandlers = new Map<number, (path: string) => unknown>();
   const docOpenByFn = new WeakMap<(path: string) => unknown, number>();
-  const docBeforeCloseHandlers = new Map<number, (win: Window) => void | Promise<void>>();
-  const docBeforeCloseByFn = new WeakMap<(win: Window) => void | Promise<void>, number>();
+  type BeforeClose = NonNullable<DocumentCfg["beforeClose"]>;
+  const docBeforeCloseHandlers = new Map<number, BeforeClose>();
+  const docBeforeCloseByFn = new WeakMap<BeforeClose, number>();
   const docExportBuildHandlers = new Map<
     number,
     (win: Window, format: string) => Promise<unknown>
@@ -2086,7 +2087,7 @@ export function installWorkerServiceProxies(options: {
         case "before-close": {
           const handler = docBeforeCloseHandlers.get(callback.callbackId);
           const win = windowByRef(callback.window);
-          if (handler && win) await handler(win);
+          if (handler && win) await handler(win, { discards: callback.discards });
           return undefined;
         }
         case "export-build": {

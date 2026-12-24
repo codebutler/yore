@@ -792,14 +792,14 @@ async function promptTitled(s: Awaited<ReturnType<typeof session>>, title: strin
   return sheet;
 }
 
-/** The Delete Draft sheet the quit has up, once it shows. */
+/** The Save Draft sheet the quit has up, once it shows. */
 async function closeDraftPrompt(s: Awaited<ReturnType<typeof session>>, count: number) {
   await until(
-    () => s.recorded.windows.filter((w) => w.title === "Delete Draft").length === count,
-    `Delete Draft prompt ${String(count)}`,
+    () => s.recorded.windows.filter((w) => w.title === "Save Draft").length === count,
+    `Save Draft prompt ${String(count)}`,
   );
-  const sheet = s.recorded.windows.filter((w) => w.title === "Delete Draft").at(-1);
-  if (!sheet || sheet.disposed) throw new Error("no Delete Draft prompt");
+  const sheet = s.recorded.windows.filter((w) => w.title === "Save Draft").at(-1);
+  if (!sheet || sheet.disposed) throw new Error("no Save Draft prompt");
   s.recorded.focus(sheet);
   await Bun.sleep(100);
   return sheet;
@@ -816,8 +816,19 @@ function press(
   s.recorded.push(os, 6, values);
   s.recorded.push(os, 7, values);
 }
-const RETURN = [13, 40] as const;
+const TAB = [9, 43] as const;
+const SPACE = [32, 44] as const;
 const ESCAPE = [27, 41] as const;
+
+/** Presses the button that gives the work up. The keys start at the default,
+ *  the last one, which keeps it: Tab goes on to the first. */
+function pressDiscard(
+  s: Awaited<ReturnType<typeof session>>,
+  sheet: Awaited<ReturnType<typeof closeDraftPrompt>>,
+) {
+  press(s, sheet, ...TAB);
+  press(s, sheet, ...SPACE);
+}
 
 test.skipIf(!onMac)(
   "⌘Q with two edited Drafts asks each through the real prompt; Cancel on the second stops the quit",
@@ -826,15 +837,15 @@ test.skipIf(!onMac)(
     try {
       await twoEditedDrafts(s);
       const [first, second] = textWindows();
-      // ⌘Q. The first Draft's own prompt: Delete (Return, its default).
+      // ⌘Q. The first Draft's own prompt: Delete.
       s.recorded.push(null, 1);
-      press(s, await closeDraftPrompt(s, 1), ...RETURN);
+      pressDiscard(s, await closeDraftPrompt(s, 1));
       await until(() => first?.lifecycle === "disposed", "the first Draft to close");
       expect(s.trashed()).toHaveLength(1);
       // The second's: Cancel (Escape). The quit stops; the second stays.
       press(s, await closeDraftPrompt(s, 2), ...ESCAPE);
       await until(
-        () => s.recorded.windows.filter((w) => w.title === "Delete Draft").every((w) => w.disposed),
+        () => s.recorded.windows.filter((w) => w.title === "Save Draft").every((w) => w.disposed),
         "the prompt to go",
       );
       await Bun.sleep(500);
@@ -844,7 +855,7 @@ test.skipIf(!onMac)(
 
       // Asked again and answered Delete: the app quits.
       s.recorded.push(null, 1);
-      press(s, await closeDraftPrompt(s, 3), ...RETURN);
+      pressDiscard(s, await closeDraftPrompt(s, 3));
       await until(() => s.returned(), "the app to quit");
       await s.running;
       expect(s.trashed()).toHaveLength(2);
@@ -867,7 +878,7 @@ test.skipIf(!onMac)(
       await until(() => s.recorded.terminateReplies.length === 1, "the answer");
       expect(s.recorded.terminateReplies).toEqual([false]);
       expect(windows.map((win) => win.lifecycle)).toEqual(["mounted", "mounted"]);
-      expect(s.recorded.windows.filter((w) => w.title === "Delete Draft")).toHaveLength(1);
+      expect(s.recorded.windows.filter((w) => w.title === "Save Draft")).toHaveLength(1);
       expect(s.trashed()).toEqual([]);
       for (const win of textWindows()) setWindowClosePrompt(win, () => Promise.resolve(true));
       for (const win of textWindows()) setWindowCloseAction(win, () => {});
@@ -892,7 +903,7 @@ test.skipIf(!onMac)(
       const notices = spyOn(notifications, "notify");
       try {
         s.recorded.push(null, 1);
-        press(s, await closeDraftPrompt(s, 1), ...RETURN);
+        pressDiscard(s, await closeDraftPrompt(s, 1));
         await until(() => notices.mock.calls.length > 0, "the failure to be shown");
         expect(String(notices.mock.calls[0]?.[0])).toContain("Could not quit");
         expect(String(notices.mock.calls[0]?.[0])).toContain("No trash in this test");
@@ -1011,7 +1022,7 @@ test.skipIf(!onMac)(
       expect(s.returned()).toBe(false);
       expect(textWindows()).toHaveLength(1);
       s.recorded.push(null, 1);
-      press(s, await promptTitled(s, "Unsaved Changes", 2), ...RETURN);
+      pressDiscard(s, await promptTitled(s, "Unsaved Changes", 2));
       await until(() => s.returned(), "the app to quit");
       await s.running;
       expect(await readFile(doc, "utf8")).toBe("THEIRS\n");

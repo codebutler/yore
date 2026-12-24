@@ -20,7 +20,13 @@ import { bindFileSystem } from "../../sdk/system/files/internal/files-binding.ts
 import { createRealFileSystem } from "../../sdk/system/files/internal/real-file-system.ts";
 import { createNativeVfs } from "../../sdk/system/apps/internal/native-app-vfs.ts";
 import { applicationVfs } from "../../sdk/system/files/internal/vfs-instance.ts";
-import { confirmEmptyTrash, duplicateFile, failureText, renameFile } from "./file-operations.ts";
+import {
+  confirmEmptyTrash,
+  duplicateFile,
+  failureText,
+  renameFile,
+  showWork,
+} from "./file-operations.ts";
 
 test("Filer rename protects collisions and duplicate/trash/restore preserve exact bytes and IDs", async () => {
   const root = await mkdtemp(join(tmpdir(), "yore-filer-"));
@@ -382,6 +388,34 @@ test("Empty Trash leaves what got an item's name while it asked", async () => {
     expect(said).toEqual(["Couldn’t delete “asleep” from the Trash."]);
   } finally {
     await end();
+  }
+});
+
+test("a copy that takes its time is shown until it is done or has failed", async () => {
+  const says = (name: string) => ({ title: "Copy", message: `Copying “${name}”…` });
+  const log: string[] = [];
+  const progress = spyOn(dialogs, "progressDialog").mockImplementation((options) => {
+    log.push(options?.message ?? "");
+    return { close: () => void log.push("closed") } as unknown as dialogs.ProgressDialog;
+  });
+  try {
+    expect(await showWork(says("a"), () => Promise.resolve(1), 50)).toBe(1);
+    await Bun.sleep(80);
+    expect(log).toEqual([]);
+    await showWork(says("b"), () => Bun.sleep(60), 1);
+    expect(log.splice(0)).toEqual(["Copying “b”…", "closed"]);
+    const failed = showWork(
+      says("c"),
+      async () => {
+        await Bun.sleep(60);
+        throw new Error("no room");
+      },
+      1,
+    );
+    expect(await failed.catch((error: unknown) => String(error))).toContain("no room");
+    expect(log).toEqual(["Copying “c”…", "closed"]);
+  } finally {
+    progress.mockRestore();
   }
 });
 

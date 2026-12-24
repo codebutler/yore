@@ -477,6 +477,7 @@ export function create() {
             const agreed = await confirmDialog("Unsaved changes will be lost.", {
               title: `Stop ${now.name}?`,
               okLabel: "Stop",
+              defaultButton: "cancel",
               parent: win,
             });
             if (agreed) await (await opening).stop(now.id);

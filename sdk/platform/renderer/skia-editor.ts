@@ -1243,6 +1243,18 @@ export class SkiaEditorSurface {
     return pending || handled;
   }
 
+  /** A right press on the text, before its menu opens. */
+  contextPress(x: number, y: number): void {
+    this.dispatchInput(() => {
+      const gutter = [...this.#gutterTargets, ...this.#foldTargets].some(
+        ({ box }) => x >= box.left && x <= box.right && y >= box.top && y <= box.bottom,
+      );
+      if (gutter) return;
+      const { hit } = this.#layout({ x, y });
+      this.apply({ type: "pointer", phase: "context", offset: hit, extend: false, add: false });
+    });
+  }
+
   #pointerReady(
     type: "down" | "move" | "up" | "cancel",
     x: number,

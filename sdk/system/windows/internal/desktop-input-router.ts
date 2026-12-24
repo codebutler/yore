@@ -323,6 +323,13 @@ export class DesktopInputRouter {
     }
   }
 
+  /** Whether text a host delivers apart from its key goes to the focused
+   *  widget: not when the key was taken, or while a menu has every key. */
+  admitsText(source?: "remote"): boolean {
+    this.#assertLive();
+    return this.#keyboard.admitsText(source);
+  }
+
   /** Cancel only remote-held key routes; local physical keys retain their owners. */
   cancelRemoteKeys(): void {
     this.#assertLive();

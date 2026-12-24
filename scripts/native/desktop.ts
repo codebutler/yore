@@ -6,6 +6,7 @@ import {
 } from "../../sdk/platform/pointer-buttons.ts";
 import { yoreFilePanelHost } from "../../sdk/system/dialog/internal/file-picker.ts";
 import { requiredValue } from "../../sdk/platform/required-value.ts";
+import { admittedText, type TypedText } from "../../sdk/platform/typed-text.ts";
 import { bindMeshHost } from "../../sdk/gui/internal/mesh-host.ts";
 import { createMeshHost } from "../../sdk/platform/renderer/mesh-host.ts";
 import {
@@ -1442,6 +1443,14 @@ export async function startNativeDesktop(options: {
     let inputFocused = previous.focused;
     let lastTick = performance.now();
     const admission = { current: () => lifetime.active };
+    /** Text for the focused widget, unless its key was taken. */
+    const typeText = (input: TypedText, admits: boolean) => {
+      const { renderer: skia } = renderer.host;
+      const admitted = admittedText(input, admits, skia.editingTarget()?.composing ?? false);
+      if (admitted) skia.textInput(admitted);
+    };
+    /** Whether the input observers took the key now held. */
+    let keyStopped = false;
     const remotePointers = new Set<number>();
     cleanups.push(
       bindDesktopRemoteInput({
@@ -1462,10 +1471,10 @@ export async function startNativeDesktop(options: {
           router.key(sample, admission, "remote");
         },
         text: (value) => {
-          renderer.host.renderer.textInput({ type: "text", text: value, source: "paste" });
+          typeText({ type: "text", text: value, source: "paste" }, router.admitsText("remote"));
         },
         preedit: (value, start, length) => {
-          renderer.host.renderer.textInput({ type: "preedit", text: value, start, length });
+          typeText({ type: "preedit", text: value, start, length }, router.admitsText("remote"));
         },
         cancelComposition: () => {
           renderer.host.renderer.textInput({ type: "cancel-composition" });
@@ -1571,6 +1580,7 @@ export async function startNativeDesktop(options: {
           return;
         }
         if (kind === 10) {
+          keyStopped = false;
           renderer.releasePointerLock();
           inputFocused = false;
           renderer.host.renderer.textInput({ type: "focus", focused: false });
@@ -1802,6 +1812,8 @@ export async function startNativeDesktop(options: {
             },
           };
           observeInput({ type: "key", sample });
+          // The observers took it (it woke a saver): its text is nobody's.
+          keyStopped = kind === 6 && wasStopped();
           if (!wasStopped()) {
             if (mapped.value.kind === "down") revokeRemoteDesktopControl();
             router.key({ ...mapped.value, composing: sample.composing }, admission);
@@ -1811,7 +1823,7 @@ export async function startNativeDesktop(options: {
           if (!inputFocused) continue;
           const offset = (count: number) =>
             Array.from(text).slice(0, Math.max(0, count)).join("").length;
-          renderer.host.renderer.textInput(
+          typeText(
             kind === 8
               ? { type: "text", text }
               : {
@@ -1821,6 +1833,7 @@ export async function startNativeDesktop(options: {
                   length:
                     offset(eventValue(13) + Math.max(0, eventValue(14))) - offset(eventValue(13)),
                 },
+            !keyStopped && router.admitsText(),
           );
         }
         options.trace?.({

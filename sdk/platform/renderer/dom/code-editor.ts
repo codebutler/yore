@@ -476,6 +476,14 @@ export class CodeEditorSurface {
     this.#text.addEventListener(
       "pointerdown",
       (event) => {
+        if (event.button === 2)
+          this.#apply({
+            type: "pointer",
+            phase: "context",
+            offset: this.#hit(event.clientX, event.clientY),
+            extend: false,
+            add: false,
+          });
         if (event.button !== 0) return;
         this.#pointerEpoch++;
         event.preventDefault();

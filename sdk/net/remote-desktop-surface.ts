@@ -430,10 +430,14 @@ export class RemoteDesktopSurface extends Widget {
     if (has === (this.#returnKeyboard !== null)) return;
     if (has) {
       this.#returnKeyboard =
-        this.environment?.services.keyboard.push("remote-desktop", (event) => {
-          this.#key(event);
-          return true;
-        }) ?? (() => {});
+        this.environment?.services.keyboard.push(
+          "remote-desktop",
+          (event) => {
+            this.#key(event);
+            return true;
+          },
+          { keepsText: true },
+        ) ?? (() => {});
     } else {
       const back = this.#returnKeyboard;
       this.#returnKeyboard = null;

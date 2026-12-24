@@ -14038,6 +14038,17 @@ export class SkiaWidgetRenderer
       }
     }
     const editingHit = targetWidgets.find((candidate) => tree.isEditor(candidate));
+    if (
+      sample.type === "down" &&
+      sample.button === 2 &&
+      !sample.suppressContextMenu &&
+      editingHit !== undefined &&
+      this.#eligible(tree, editingHit)
+    ) {
+      this.#focus(tree, editingHit, false);
+      const point = this.#sliderPoint(tree, editingHit, sample);
+      if (point) tree.editor(editingHit).contextPress(point.x, point.y);
+    }
     if (sample.type === "move" && !tree.editorDrag) {
       for (const [editorId, editor] of tree.editors)
         editor.hover(editorId === editingHit ? this.#sliderPoint(tree, editorId, sample) : null);
@@ -14737,12 +14748,14 @@ export class SkiaWidgetRenderer
    * what the DOM derives from a focused textarea or contenteditable.
    * `textEntry` is how the host's keyboard treats what is typed there: a
    * field's declared traits, verbatim in a code editor or a terminal, prose
-   * in rich text. */
+   * in rich text. `sendsBoth` marks a canvas that takes keys and their text
+   * (a browser engine, a remote screen): a key it took still types. */
   editingTarget(): {
     composing: boolean;
     caret: Rect | null;
     multiline: boolean;
     textEntry: TextEntryTraits;
+    sendsBoth?: true;
   } | null {
     const target = this.#focusedEditor();
     if (target) {
@@ -14778,6 +14791,7 @@ export class SkiaWidgetRenderer
         caret: canvas.tree.canvasCaret(canvas.id),
         multiline: false,
         textEntry: PROSE_TEXT_ENTRY,
+        sendsBoth: true,
       };
     }
     return null;

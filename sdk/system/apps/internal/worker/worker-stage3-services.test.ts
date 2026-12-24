@@ -39,6 +39,7 @@ import {
   vfsFolder,
 } from "../../../files/internal/vfs-folders.ts";
 
+const FIXTURE_ENTRY = new URL("./app-worker.fixture.ts", import.meta.url).href;
 const GLYPHS_ENTRY = new URL("../../../../../apps/glyphs/index.ts", import.meta.url).href;
 const SECURITY_ENTRY = new URL("../../../../../apps/settings-security/index.ts", import.meta.url)
   .href;
@@ -86,7 +87,12 @@ interface TestDesktop {
   readonly openedLinks: string[];
   readonly context: AppFactoryContext;
   hasKeyboardGrab(): boolean;
+  /** Whether a worker's open overlay has a claim on keys. */
+  overlayHasKeys(): boolean;
   pressKey(key: string, code?: string): boolean;
+  releaseKey(key: string): void;
+  /** The keys that got past every menu, to the rest of the desktop. */
+  readonly typed: readonly string[];
   pressWidget(node: WidgetNode): void;
   dispose(): void;
 }
@@ -97,16 +103,48 @@ function createTestDesktop(app: string): TestDesktop {
   const overlays: WidgetNode[] = [];
   const openedLinks: string[] = [];
   const keyboard = new UiKeyboard();
+  const typed: string[] = [];
+  keyboard.push(
+    "another-window",
+    (event) => {
+      if (event.kind === "down") typed.push(event.key);
+      return undefined;
+    },
+    { tier: "global" },
+  );
   let activeRegistrations = 0;
+  let overlayGrabs = 0;
+
+  const sendKey = (kind: "down" | "up", key: string, code: string): boolean =>
+    keyboard.dispatch({
+      kind,
+      key,
+      code,
+      keyCode: 0,
+      location: 0,
+      alt: false,
+      ctrl: false,
+      meta: false,
+      shift: false,
+      repeat: false,
+      composing: false,
+      inText: false,
+      inLocalControl: false,
+      inMultilineText: false,
+      consume() {},
+      preventDefault() {},
+    }).propagation === "stop";
 
   // Delegate KeyboardRegistrationPort so tests can wait deterministically for
   // the worker's transient keyboard grab (`keyboard.push`) to arrive on main.
   const wrappedKeyboard: KeyboardRegistrationPort = {
     push(name, handler, options) {
       activeRegistrations++;
+      if (name === "worker-overlay") overlayGrabs++;
       const release = keyboard.push(name, handler, options);
       return () => {
         activeRegistrations--;
+        if (name === "worker-overlay") overlayGrabs--;
         release();
       };
     },
@@ -269,27 +307,12 @@ function createTestDesktop(app: string): TestDesktop {
     overlays,
     openedLinks,
     context,
+    typed,
     hasKeyboardGrab: () => activeRegistrations > 0,
-    pressKey(key: string, code = key): boolean {
-      const result = keyboard.dispatch({
-        kind: "down",
-        key,
-        code,
-        keyCode: 0,
-        location: 0,
-        alt: false,
-        ctrl: false,
-        meta: false,
-        shift: false,
-        repeat: false,
-        composing: false,
-        inText: false,
-        inLocalControl: false,
-        inMultilineText: false,
-        consume() {},
-        preventDefault() {},
-      });
-      return result.propagation === "stop";
+    overlayHasKeys: () => overlayGrabs > 0,
+    pressKey: (key: string, code = key) => sendKey("down", key, code),
+    releaseKey(key: string) {
+      sendKey("up", key, key);
     },
     pressWidget(node: WidgetNode) {
       renderer.emit({
@@ -429,6 +452,7 @@ test("settings-security mirrors APPS metadata, loads permissions, and edits via 
 
   const handle = spawnAppWorker({
     app: "settings-security",
+    menuAnswerMs: 15_000,
     entry: SECURITY_ENTRY,
     context: desktop.context,
     current: () => true,
@@ -528,6 +552,7 @@ test("settings-screensaver mirrors eligibleSavers, PageHost saver=0, and persist
 
   const handle = spawnAppWorker({
     app: "settings-screensaver",
+    menuAnswerMs: 15_000,
     entry: SCREENSAVER_ENTRY,
     context: desktop.context,
     current: () => true,
@@ -1007,6 +1032,7 @@ test("settings-speech proxies SpeechAudio resume/play/events and switches pages 
 
   const handle = spawnAppWorker({
     app: "settings-speech",
+    menuAnswerMs: 15_000,
     entry: SPEECH_ENTRY,
     context: desktop.context,
     current: () => true,
@@ -1054,6 +1080,169 @@ test("settings-speech proxies SpeechAudio resume/play/events and switches pages 
     desktop.pressKey("ArrowDown");
     desktop.pressKey("Enter");
     await until(() => desktop.overlays.length === 0 && textOf(win).includes("Speak the phrase:"));
+  } finally {
+    await end();
+  }
+}, 60_000);
+
+/** The fixture app with a window, its worker and one menu to open. */
+async function menuApp(menuAnswerMs: number) {
+  const storage = bindTestStorage();
+  const desktop = createTestDesktop("fixture");
+  const handle = spawnAppWorker({
+    app: "fixture",
+    entry: FIXTURE_ENTRY,
+    context: desktop.context,
+    current: () => true,
+    apps: defaultApps(),
+    menuAnswerMs,
+    // These tests hang the app on purpose, for as long as the runner takes.
+    onNotResponding: (control) => {
+      control.wait();
+    },
+    onDeath: (err) => {
+      console.error("worker died:", err);
+    },
+  });
+  const end = atEnd(async () => {
+    await handle.terminate();
+    desktop.dispose();
+    storage();
+  });
+  await handle.ready;
+  const app = requiredProperty(handle.module, "create", "fixture create").create(
+    desktop.context,
+  ) as unknown as {
+    show(): Promise<unknown>;
+    openMenu(busyMs: number): Promise<unknown>;
+    hang(gate: SharedArrayBuffer, skipMs: number): Promise<unknown>;
+    chosen(): Promise<unknown>;
+  };
+  await app.show();
+  await until(() => desktop.windows.length === 1);
+  const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+  const win = required(desktop.windows[0], "fixture window");
+  windowSystem(win).applyFrameState({ active: true });
+  return {
+    desktop,
+    win,
+    end,
+    wait,
+    chosen: () => app.chosen(),
+    menuGone: () => desktop.overlays.length === 0,
+    openMenu: async (busyMs = 0) => {
+      await app.openMenu(busyMs);
+      await until(() => desktop.overlays.length === 1 && desktop.overlayHasKeys());
+    },
+    /** Returns once the app has stopped answering, with what wakes it. Its
+     *  clock is then `skipMs` further on: a long limit passes without a wait. */
+    hang: async (skipMs = 0) => {
+      const buffer = new SharedArrayBuffer(8);
+      const gate = new Int32Array(buffer);
+      await app.hang(buffer, skipMs);
+      await until(() => Atomics.load(gate, 0) === 1);
+      return () => {
+        Atomics.store(gate, 1, 1);
+        Atomics.notify(gate, 1);
+      };
+    },
+  };
+}
+
+test("a menu whose app stops answering gives the keyboard back", async () => {
+  const { desktop, win, chosen, end, wait, menuGone, openMenu, hang } = await menuApp(1_000);
+  try {
+    // It stops answering with its menu open. Escape closes the menu all the
+    // same. What is pressed while the menu shows, and in the moment after, is
+    // the menu's; a second later the window's own keys work as ever.
+    await openMenu();
+    let wake = await hang();
+    expect(desktop.pressKey("Escape")).toBe(true);
+    desktop.pressKey("x");
+    await until(menuGone);
+    desktop.pressKey("y");
+    expect(desktop.typed).toEqual([]);
+    await wait(1_000);
+    desktop.pressKey("z");
+    expect(desktop.typed).toEqual(["z"]);
+
+    // The worker is back: its menu stays closed and it can open another.
+    wake();
+    expect(await chosen()).toBe(0);
+    expect(menuGone()).toBe(true);
+    expect(desktop.overlayHasKeys()).toBe(false);
+    desktop.pressKey("w");
+    expect(desktop.typed).toEqual(["z", "w"]);
+    await openMenu();
+
+    // An Enter it hears too late chooses nothing. Another window's keys are
+    // free as soon as it is in front.
+    wake = await hang();
+    desktop.pressKey("ArrowDown");
+    desktop.pressKey("Enter");
+    await until(menuGone);
+    windowSystem(win).applyFrameState({ active: false });
+    desktop.pressKey("a");
+    expect(desktop.typed).toEqual(["z", "w", "a"]);
+    windowSystem(win).applyFrameState({ active: true });
+    wake();
+    expect(await chosen()).toBe(0);
+
+    // Another window becomes the active one: the menu goes at once.
+    await openMenu();
+    wake = await hang();
+    windowSystem(win).applyFrameState({ active: false });
+    expect(menuGone()).toBe(true);
+    desktop.pressKey("b");
+    expect(desktop.typed).toEqual(["z", "w", "a", "b"]);
+    wake();
+    expect(await chosen()).toBe(0);
+    expect(menuGone()).toBe(true);
+    expect(desktop.overlayHasKeys()).toBe(false);
+  } finally {
+    await end();
+  }
+}, 60_000);
+
+test("a key an app reads too late closes its menu, and the keys behind it choose nothing", async () => {
+  const { desktop, chosen, end, wait, menuGone, openMenu, hang } = await menuApp(60_000);
+  try {
+    await openMenu();
+    // The row is highlighted while the app still answers.
+    desktop.pressKey("ArrowDown");
+    expect(await chosen()).toBe(0);
+    // It is back before the desktop closes the menu (60 s), but too late for
+    // Down (45 s); Enter came only just before that.
+    const wake = await hang(44_500);
+    desktop.pressKey("ArrowDown");
+    await wait(1_000);
+    desktop.pressKey("Enter");
+    wake();
+    await until(menuGone);
+    expect(await chosen()).toBe(0);
+    // Meant for the menu that closed: the window gets none of it.
+    desktop.pressKey("c");
+    expect(desktop.typed).toEqual([]);
+  } finally {
+    await end();
+  }
+}, 60_000);
+
+test("what is typed after a menu's slow command is not held back", async () => {
+  const { desktop, chosen, end, menuGone, openMenu } = await menuApp(60_000);
+  try {
+    // The row works past the keys' limit (45 s), but its menu has closed by the
+    // time the app reads the release of Enter and the press after it.
+    await openMenu(50_000);
+    desktop.pressKey("ArrowDown");
+    desktop.releaseKey("ArrowDown");
+    desktop.pressKey("Enter");
+    desktop.releaseKey("Enter");
+    desktop.pressKey("ArrowDown");
+    expect(await chosen()).toBe(1);
+    await until(() => menuGone() && !desktop.overlayHasKeys());
+    desktop.pressKey("h");
+    expect(desktop.typed).toEqual(["h"]);
   } finally {
     await end();
   }

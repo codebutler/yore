@@ -309,6 +309,9 @@ export type WorkerMessage =
       /** Worker time in root.flush plus optional mailbox publication. */
       readonly flushMs?: number;
       readonly response?: WidgetEventResponse;
+      /** A key was read after its `until` with its menu still open: the worker
+       *  closed the menu instead of acting on it. */
+      readonly late?: true;
     }
   /** The answer to a `ping`, sent from the message handler itself. */
   | { readonly seq: number; readonly kind: "pong"; readonly to: number }
@@ -337,7 +340,7 @@ export type WorkerMessage =
       readonly kind: "keyboard-grab";
       readonly active: boolean;
       /** Keys main should consume and forward; omitted means the legacy nav set. */
-      readonly keys?: readonly string[];
+      readonly keys?: readonly string[] | "all";
     }
   /** Retry a growable synchronous read with a larger SharedArrayBuffer. */
   | {
@@ -879,7 +882,16 @@ export type MainMessage =
       readonly reducedMotion: boolean;
     }
   /** A key routed to the worker's active transient keyboard grab (open menu/popover). */
-  | { readonly seq: number; readonly kind: "keyboard-event"; readonly sample: KeyValueSample }
+  | {
+      readonly seq: number;
+      readonly kind: "keyboard-event";
+      readonly sample: KeyValueSample;
+      /** When the key is too old to act on (`wallMs`): main is about to close
+       *  the menu it was for. */
+      readonly until?: number;
+    }
+  /** Main closed the worker's menus itself: the worker closes its own. */
+  | { readonly seq: number; readonly kind: "close-menus" }
   /** Lifecycle event from a main-thread speech audio playback owned by this worker. */
   | {
       readonly seq: number;

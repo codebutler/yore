@@ -19,6 +19,8 @@ import { shellViewport } from "../../../../platform/viewport.ts";
 import { bindAppWorkers } from "./worker-factories.ts";
 import { loadAppEntry } from "./app-entry-loader.ts";
 import { keysForGrab } from "./keyboard-grab.ts";
+import type { KeyboardRegistrationOptions } from "../../../../platform/keyboard.ts";
+import { closeAllMenus, menuIsOpen } from "../../../../gui/internal/menu-engine.ts";
 // app-worker.ts — the module worker an app's program runs in (#1973 § 2.1).
 //
 // The page spawns one per worker app (app-worker-client.ts), posts `init`,
@@ -438,7 +440,7 @@ function createWorkerEnvironment(
   const activeGrabs: Array<{
     readonly id: number;
     readonly name: string;
-    readonly keys?: readonly string[];
+    readonly keys?: KeyboardRegistrationOptions["keys"];
   }> = [];
   let lastGrabSignature = "";
   const syncGrab = (): void => {
@@ -449,17 +451,18 @@ function createWorkerEnvironment(
       }
       return;
     }
-    const keys = new Set<string>();
-    for (const grab of activeGrabs) {
-      for (const key of keysForGrab(grab.name, grab.keys)) keys.add(key);
-    }
-    const sorted = [...keys].sort();
-    const signature = sorted.join("\0");
+    const claims = activeGrabs.map((grab) => keysForGrab(grab.name, grab.keys));
+    const keys = claims.includes("all") ? "all" : [...new Set(claims.flat())].sort();
+    const signature = keys === "all" ? keys : keys.join("\0");
     if (signature === lastGrabSignature) return;
     lastGrabSignature = signature;
-    post({ kind: "keyboard-grab", active: true, keys: sorted });
+    post({ kind: "keyboard-grab", active: true, keys });
   };
-  const trackGrab = (name: string, dispose: () => void, keys?: readonly string[]): (() => void) => {
+  const trackGrab = (
+    name: string,
+    dispose: () => void,
+    keys?: KeyboardRegistrationOptions["keys"],
+  ): (() => void) => {
     const id = ++nextGrabId;
     activeGrabs.push({ id, name, ...(keys ? { keys } : {}) });
     syncGrab();
@@ -566,7 +569,15 @@ function createWorkerEnvironment(
           if (!closed) root.flush();
         },
         unmount: teardown,
-        dispose: teardown,
+        // The widget's own cleanups release what it took (a popover's Escape),
+        // and unmounting is one of them.
+        dispose: () => {
+          try {
+            rootNode.dispose();
+          } finally {
+            teardown();
+          }
+        },
       };
     },
     () => {
@@ -1837,25 +1848,47 @@ function handleMessage(message: MainMessage): void {
       return;
     case "keyboard-event": {
       const kb = workerKeyboard;
-      if (!kb) return;
-      deliverWorkerInput(
-        () => {
-          kb.dispatch({
-            ...message.sample,
-            preventDefault() {},
-            stopPropagation() {},
-            consume() {},
-          });
-          return { type: "ignored" };
-        },
-        (error) => {
-          console.warn("[apps-worker] overlay key handler aborted", error);
-        },
-      );
+      const started = wallMs();
+      const expired = message.until !== undefined && started > message.until;
+      // A menu that has closed by then did its work: only the app was slow.
+      const late = expired && workerEnvironment !== null && menuIsOpen(workerEnvironment);
+      try {
+        // Too late for this key is too late for the menu: the keys behind it
+        // would act on a row the user had already moved from.
+        if (late && workerEnvironment) closeAllMenus(workerEnvironment);
+        else if (kb && !expired)
+          deliverWorkerInput(
+            () => {
+              kb.dispatch({
+                ...message.sample,
+                preventDefault() {},
+                stopPropagation() {},
+                consume() {},
+              });
+              return { type: "ignored" };
+            },
+            (error) => {
+              console.warn("[apps-worker] overlay key handler aborted", error);
+            },
+          );
+        for (const remote of windows.values()) remote.root.flush();
+        for (const overlay of overlays.values()) overlay.flush();
+      } finally {
+        // Main waits for this: a menu that answers no key is closed there.
+        post({
+          kind: "ack",
+          handled: message.seq,
+          ran: [started, wallMs()],
+          ...(late ? { late } : {}),
+        });
+      }
+      return;
+    }
+    case "close-menus":
+      if (workerEnvironment) closeAllMenus(workerEnvironment);
       for (const remote of windows.values()) remote.root.flush();
       for (const overlay of overlays.values()) overlay.flush();
       return;
-    }
     case "speech-event":
       serviceProxies?.handleSpeechEvent(message.handle, message.event, message.error);
       return;

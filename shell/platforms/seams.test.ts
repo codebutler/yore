@@ -47,6 +47,7 @@ import { repository } from "../../scripts/native/scriptc/standalone/build.ts";
 import type { AppPackage } from "../../scripts/native/scriptc/standalone/package.ts";
 import {
   loadBindings,
+  packageRows,
   SERVICE_BINDINGS,
 } from "../../scripts/native/scriptc/standalone/service-bindings.ts";
 import { inspectImportGraph } from "../../scripts/renderer/import-graph.mjs";
@@ -153,6 +154,24 @@ function silentAudioDriver(): AudioDriver {
   };
 }
 
+/** Runs what follows in the login session `session` says, or in none; gives what
+ *  puts the test's own back. */
+function inSession(session: { readonly runtime?: string } = {}): () => void {
+  const names = ["XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS"] as const;
+  const before = names.map((name) => process.env[name]);
+  const set = (name: string, value: string | undefined) => {
+    if (value === undefined) Reflect.deleteProperty(process.env, name);
+    else process.env[name] = value;
+  };
+  set("XDG_RUNTIME_DIR", session.runtime);
+  set("DBUS_SESSION_BUS_ADDRESS", undefined);
+  return () => {
+    names.forEach((name, i) => {
+      set(name, before[i]);
+    });
+  };
+}
+
 /** Binds a standalone root as its launcher does (iOS reads its screen from
  *  the window; these fakes give it a phone's). */
 function bindStandaloneRoot(
@@ -201,6 +220,7 @@ for (const { platform, name } of STANDALONE_ROOTS)
     const { appPackage } = (await import(pathToFileURL(path).href)) as { appPackage: AppPackage };
     const home = join(profile, "home");
     await mkdir(join(home, "Documents"), { recursive: true });
+    await mkdir(join(profile, "run"));
     const ops = {
       ...bunRealFileOperations(() => Promise.resolve(null)),
       homeDirectory: () => home,
@@ -222,6 +242,8 @@ for (const { platform, name } of STANDALONE_ROOTS)
     // A sound output over no device: what the sound bindings play through.
     const output = createAudioOutput(silentAudioDriver());
     const shared = openSharedYoreStore(join(profile, "shared"), bunSqliteFileHost);
+    // Folders are shared for whoever is logged in.
+    const leaveSession = inSession({ runtime: join(profile, "run") });
     const release = bindStandaloneRoot(platform, storage, ops, shared.identity);
     try {
       const files = createRealFileSystem({
@@ -247,7 +269,11 @@ for (const { platform, name } of STANDALONE_ROOTS)
         // As the Bun build gives them: with its native library.
         bindings: (
           await loadBindings(
-            SERVICE_BINDINGS.filter((row) => platform === "linux-app" || !row.linuxOnly),
+            packageRows(SERVICE_BINDINGS, {
+              kind: "manifest",
+              bun: true,
+              linux: platform === "linux-app",
+            }),
           )
         ).map(
           (bind): SingleAppBinding =>
@@ -275,6 +301,7 @@ for (const { platform, name } of STANDALONE_ROOTS)
     } finally {
       recording.stop();
       release();
+      leaveSession();
       output.dispose();
       shared.dispose();
       clearInterval(timer);
@@ -314,6 +341,8 @@ for (const { platform, name, message } of STANDALONE_ROOTS)
     const profile = await mkdtemp(join(tmpdir(), "yore-seams-stubs-"));
     const storage = createNativeStorage(profile);
     const shared = openSharedYoreStore(join(profile, "shared"), bunSqliteFileHost);
+    // A Linux app starts where there is no session and no bus of one, too.
+    const leaveSession = inSession();
     const release = bindStandaloneRoot(
       platform,
       storage,
@@ -330,6 +359,7 @@ for (const { platform, name, message } of STANDALONE_ROOTS)
       }
     } finally {
       release();
+      leaveSession();
       shared.dispose();
       storage.dispose();
       await rm(profile, { recursive: true, force: true });

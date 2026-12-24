@@ -4,7 +4,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createNativeVfs } from "../../apps/internal/native-app-vfs.ts";
 import { bindFileSystem } from "../../files/internal/files-binding.ts";
+import { bindIdentityPersistence } from "../../identity/internal/identity-persistence.ts";
+import type { IdentityRecord } from "../../identity/internal/identity-storage.ts";
 import { mkdir, write } from "../../files.ts";
+import type { NetFsIdentity } from "../../neighbors/identity.ts";
 import { recentSharingClients } from "../../sharing/internal/activity.ts";
 import { publicRoot, setServingEnabled } from "../config.ts";
 import { KIND_GET, PROTOCOL_VERSION, type WebRespPayload } from "../protocol.ts";
@@ -17,8 +20,24 @@ import type { NetWebActions } from "./lobby.ts";
 let home = "";
 let vfs: ReturnType<typeof createNativeVfs>;
 let unbind: () => void;
+let unbindIdentity: () => void;
 
 beforeAll(async () => {
+  // Who serves the pages, as the store of this computer's identity keeps it.
+  let owner: IdentityRecord | null = null;
+  let computer: NetFsIdentity | null = null;
+  unbindIdentity = bindIdentityPersistence({
+    getIdentity: () => Promise.resolve(structuredClone(owner)),
+    setIdentity(record) {
+      owner = structuredClone(record);
+      return Promise.resolve();
+    },
+    readNeighborIdentity: () => Promise.resolve(structuredClone(computer)),
+    writeNeighborIdentity(record) {
+      computer = structuredClone(record);
+      return Promise.resolve();
+    },
+  });
   home = await mkdtemp(join(tmpdir(), "yore-host-"));
   vfs = createNativeVfs({ rootDirectory: home, catalog: [] });
   await vfs.init();
@@ -37,6 +56,7 @@ beforeAll(async () => {
 });
 afterAll(async () => {
   unbind();
+  unbindIdentity();
   await vfs.dispose();
   await rm(home, { recursive: true, force: true });
 });

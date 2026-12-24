@@ -3,20 +3,49 @@
 // path is wherever the link leads. So nothing in there is reached by a path:
 // through the open folder it is in (linux-share/within.ts), and a sandbox gets
 // a folder that was opened and looked at, not its name.
-import { closeSync, constants, openSync, readlinkSync } from "node:fs";
+import { closeSync, constants, lstatSync, openSync, readlinkSync } from "node:fs";
 import { copyFile, lstat, open, realpath, rename, rm, type FileHandle } from "node:fs/promises";
 import { basename, dirname, extname } from "node:path";
-import { openWithin, within } from "../../linux-share/within.ts";
+import { within as withinShare } from "../../linux-share/within.ts";
 
-const { O_RDONLY, O_WRONLY, O_CREAT, O_EXCL, O_DIRECTORY, O_NOFOLLOW } = constants;
+const { O_RDONLY, O_WRONLY, O_CREAT, O_EXCL, O_DIRECTORY, O_NOFOLLOW, O_NONBLOCK } = constants;
 
 export const led = (path: string) => () =>
   new Error(`${path} is not where it says: a part of it is a link.`);
 
+/** Whether `folder` was not opened because a link has its place: Linux says of
+ *  one only that it is no folder. */
+const isLed = (folder: string, error: unknown): boolean =>
+  (error as { code?: unknown } | null)?.code === "ENOTDIR" &&
+  (lstatSync(folder, { throwIfNoEntry: false })?.isSymbolicLink() ?? false);
+
+/** Does `work` on what is at `path` in the folder `root`, by a name that no link
+ *  leads away; where a part of `path` is one, it ends with `refuse`'s error. */
+export async function within<T>(
+  root: string,
+  path: string,
+  refuse: () => Error,
+  work: (path: string) => Promise<T>,
+): Promise<T> {
+  try {
+    return await withinShare(root, path, refuse, work);
+  } catch (error) {
+    throw isLed(dirname(path), error) ? refuse() : error;
+  }
+}
+
+function openFolder(path: string): number {
+  try {
+    return openSync(path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW);
+  } catch (error) {
+    throw isLed(path, error) ? led(path)() : error;
+  }
+}
+
 /** Opens the folder `path`, no part of which is a link, to give to a sandbox
  *  (`SandboxFolder.from`). */
 export function holdFolder(path: string): number {
-  const held = openSync(path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW);
+  const held = openFolder(path);
   try {
     if (readlinkSync(`/proc/self/fd/${String(held)}`) !== path) throw led(path)();
     return held;
@@ -28,7 +57,7 @@ export function holdFolder(path: string): number {
 
 /** Opens the file `path`, no part of which is a link, to read. */
 export const holdFile = (path: string): Promise<FileHandle> =>
-  openWithin("", path, O_RDONLY, led(path));
+  within("", path, led(path), (by) => open(by, O_RDONLY | O_NOFOLLOW | O_NONBLOCK));
 
 /** Reads such a file whole. */
 export async function readHeld(path: string): Promise<Uint8Array> {

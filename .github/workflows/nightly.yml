@@ -2,7 +2,8 @@ name: Nightly
 
 # Everything, once a night, if main changed since the last green night: the
 # full `ci.yml` (all unit tests, not a PR's selection), then every `e2e.yml`
-# scenario. There is no full run per merge, so this is what finds a bad
+# scenario, and the two Linux guest acceptance runs if what they cover changed.
+# There is no full run per merge, so this is what finds a bad
 # combination of two green PRs. A red night opens, or rewrites, one issue with
 # the failing files and the commits since the last green night; a green night
 # closes it (scripts/nightly.mjs).
@@ -33,6 +34,8 @@ jobs:
     outputs:
       run: ${{ steps.plan.outputs.run }}
       since: ${{ steps.plan.outputs.since }}
+      debian: ${{ steps.plan.outputs.debian }}
+      persistence: ${{ steps.plan.outputs.persistence }}
     steps:
       - uses: actions/checkout@v4.2.2
         with:
@@ -59,8 +62,19 @@ jobs:
     if: ${{ !cancelled() && needs.plan.outputs.run == 'true' }}
     uses: ./.github/workflows/e2e.yml
 
+  # On the heavy runner, and after the rest: they share one host.
+  debian:
+    needs: [plan, e2e]
+    if: ${{ !cancelled() && needs.plan.outputs.debian == 'true' }}
+    uses: ./.github/workflows/linux-debian-e2e.yml
+
+  persistence:
+    needs: [plan, e2e]
+    if: ${{ !cancelled() && needs.plan.outputs.persistence == 'true' }}
+    uses: ./.github/workflows/linux-persistence-e2e.yml
+
   report:
-    needs: [plan, ci, e2e]
+    needs: [plan, ci, e2e, debian, persistence]
     if: ${{ !cancelled() && needs.plan.outputs.run == 'true' && github.ref == 'refs/heads/main' }}
     runs-on: [self-hosted, linux, ARM64, lima]
     timeout-minutes: 15
@@ -82,5 +96,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           CI_RESULT: ${{ needs.ci.result }}
           E2E_RESULT: ${{ needs.e2e.result }}
+          DEBIAN_RESULT: ${{ needs.debian.result }}
+          PERSISTENCE_RESULT: ${{ needs.persistence.result }}
           SINCE: ${{ needs.plan.outputs.since }}
         run: bun scripts/nightly.mjs report

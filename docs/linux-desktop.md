@@ -690,8 +690,9 @@ links to Yore's own pages that the user presses, and the page's console.
   any site, or in a local page to any file, which it then reads. A site's can
   pass for another site's. A local page's gets the files above without the page
   having named them.
-- *Size.* `wpewebkit` is about 155 MB and a dependency of the one package.
-  Sound and video in pages need `gst-plugins-good` and `gst-libav`.
+- *Size.* `wpewebkit` is about 155 MB and a dependency of the one package. So is
+  `gst-plugins-good`: without it a page that plays a sound is lost.
+  `gst-libav` is optional, for more kinds of video.
 
 `yore.webkit.pageDebug` logs what a page tells (`[webkit]`).
 

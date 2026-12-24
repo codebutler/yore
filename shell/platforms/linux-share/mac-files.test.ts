@@ -246,6 +246,32 @@ test("what is beside a file that was cut short has both its forks", async () => 
   expect(await again.read("note.txt", true)).toBe("old styles");
 });
 
+test("a file that could not be made whole is not left there", async () => {
+  const files = macFiles({
+    shares: () => [{ name: "Papers", path: papers, change: true }],
+    renameNew: null,
+    trash: bin(),
+  });
+  const rsrc = { arrayBuffer: () => Promise.reject(new Error("the disk is full")) };
+  const made = files.write(join(papers, "new.txt"), { type: "file", forks: { rsrc } } as never);
+  expect(await made.catch(String)).toBe("Error: the disk is full");
+  expect(readdirSync(papers)).not.toContain("new.txt");
+
+  // Nor is a part of what belongs beside it.
+  const handle = await open(join(papers, "note.txt"));
+  const writing = spyOn(Object.getPrototypeOf(handle), "writeFile");
+  await handle.close();
+  writing.mockRejectedValueOnce(new Error("the disk is full"));
+  try {
+    const whole = { type: "file", forks: { rsrc: new Blob(["styles"]) } } as never;
+    const again = files.write(join(papers, "new.txt"), whole);
+    expect(await again.catch(String)).toBe("Error: the disk is full");
+    expect(readdirSync(papers).filter((name) => name.includes("new.txt"))).toEqual([]);
+  } finally {
+    writing.mockRestore();
+  }
+});
+
 const inTrash = (name: string) => readFileSync(join(root, "Trash", "files", name), "utf8");
 const hidden = () => readdirSync(papers).filter((name) => name.startsWith(".yore-write-"));
 

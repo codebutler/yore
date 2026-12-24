@@ -169,9 +169,19 @@ async function changeBeside(
     const bytes = appleDouble(finder, resource);
     if (there) await rewriteInPlace(place, await file.stat(), bytes, OWN_KEPT);
     else await file.writeFile(bytes);
+  } catch (error) {
+    // A part of one would be taken for another program's file from here on.
+    if (!there) await removeMade(place, await file.stat());
+    throw error;
   } finally {
     await file.close();
   }
+}
+
+/** Removes what was just made at `place`, if that is still what lies there. */
+async function removeMade(place: string, made: Stats): Promise<void> {
+  const now = await ifThere(lstat(place));
+  if (now && idOf(now) === idOf(made)) await ifThere(unlink(place));
 }
 
 // ── The files ────────────────────────────────────────────────────────────────
@@ -437,18 +447,25 @@ export function macFiles(options: {
     },
     async write(path, record) {
       const file = await openWithin(changing(path), path, O_RDWR | O_CREAT | O_EXCL, leadsOut);
-      let id: string;
+      let made: Stats;
       try {
-        id = idOf(await file.stat());
+        made = await file.stat();
       } finally {
         await file.close();
       }
+      const id = idOf(made);
       paths.set(id, path);
-      // What an earlier file of this name left beside it is not this one's.
-      await at(path, async (by) => {
-        if (await besideOf(by)) await unlink(besides(by));
-      });
-      return setAside(id, record);
+      try {
+        // What an earlier file of this name left beside it is not this one's.
+        await at(path, async (by) => {
+          if (await besideOf(by)) await unlink(besides(by));
+        });
+        return await setAside(id, record);
+      } catch (error) {
+        // Nobody would know of it, and the next try would make another.
+        await at(path, (by) => removeMade(by, made));
+        throw error;
+      }
     },
     async writeById(id, record) {
       const { blob } = record as FileRecord & { blob?: Blob };

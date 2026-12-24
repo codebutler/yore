@@ -137,7 +137,8 @@ async function sharedFilesStored(): Promise<void> {
   const late = new Promise<void>((resolve) => {
     timer = setTimeout(resolve, SHARED_FILES_MS);
   });
-  const stored = [storeMacWrites(), storeSmbWrites(), machineHost()?.stored?.()];
+  const byHost = machineHost()?.stored?.() ?? Promise.resolve();
+  const stored = [storeMacWrites(), storeSmbWrites(), byHost];
   await Promise.race([Promise.allSettled(stored), late]);
   clearTimeout(timer);
 }

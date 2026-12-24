@@ -177,11 +177,9 @@ test("where the system lets nobody at the folder an item goes by its name, on ma
   const refusing = (why: string) => () =>
     Promise.reject(Object.assign(new Error(why), { code: why }));
   const run = ([path = ""]: string[]) => Promise.resolve(path);
-  for (const why of ["EPERM", "EACCES"]) {
-    expect(await holdingFolders(refusing(why), true)([{ place }], run)).toBe(place);
-    expect(await code(holdingFolders(refusing(why), false)([{ place }], run))).toBe(why);
-  }
-  for (const why of ["EBUSY", "ENOENT", "EIO"])
+  expect(await holdingFolders(refusing("EPERM"), true)([{ place }], run)).toBe(place);
+  expect(await code(holdingFolders(refusing("EPERM"), false)([{ place }], run))).toBe("EPERM");
+  for (const why of ["EACCES", "EBUSY", "ENOENT", "EIO"])
     expect(await code(holdingFolders(refusing(why), true)([{ place }], run))).toBe(why);
 });
 

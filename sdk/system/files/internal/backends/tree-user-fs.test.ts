@@ -1525,7 +1525,7 @@ test("replaces: null publishes only where nothing is there", async () => {
         record: { type: "file", versioning: false, sha256: "z" },
         replaces: null,
       }),
-    ).rejects.toMatchObject({ code: "EEXIST" });
+    ).rejects.toMatchObject({ code: intruder === "file" ? "EEXIST" : "EISDIR" });
     await new Promise((resolve) => setTimeout(resolve, 5));
     const still = await fs.stat("/Discs/a.iso");
     if (intruder === "file") expect(still?.body).toBe("mine");

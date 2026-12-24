@@ -27,7 +27,7 @@ import { createRealFileSystem } from "./real-file-system.ts";
 import { bunRealFileOperations } from "../../../platform/native/real-files.ts";
 import { createFileBlobs } from "../../../platform/native/real-file-blobs.ts";
 import { bunRealFileAttributes } from "../../../platform/native/real-file-attributes.ts";
-import type { RealFileOperations, RealStat } from "../../../platform/real-files.ts";
+import type { RealFileHold, RealFileOperations, RealStat } from "../../../platform/real-files.ts";
 import {
   createMemoryRealFileRecords,
   createSqliteRealFileRecords,
@@ -496,7 +496,7 @@ test("what another program wrote while a document went to another volume is not 
     run?.();
   });
   const changes: string[] = [];
-  const stop = files.watch("/", (event) => {
+  const watch = files.watch("/", (event) => {
     if (event.kind === undefined && event.id) changes.push(event.id);
   });
   for (const [name, inFolder, atomic] of [
@@ -528,7 +528,7 @@ test("what another program wrote while a document went to another volume is not 
     expect([name, save?.code]).toEqual([name, atomic ? "ENOENT" : "ECHANGED"]);
     expect(await readFile(now, "utf8")).toBe("THEIR NEW TEXT");
   }
-  stop();
+  watch.cancel();
 });
 
 test("a move takes the file that was meant, whenever another gets its name", async () => {
@@ -1400,6 +1400,10 @@ function bornOps(
     },
     list: async (path) =>
       (await base.list(path)).map((item) => ({ ...item, stat: dress(item.stat) })),
+    write: async (path, bytes, holds) => {
+      const made = await base.write(path, bytes, holds && ((stat) => holds(dress(stat))));
+      return { ...made, stat: dress(made.stat) };
+    },
     pathOfInode: (device, inode) => base.pathOfInode(device - deviceShift, inode),
   };
 }
@@ -1553,22 +1557,26 @@ test("two apps' processes, each with its own connection, agree on a document's i
 test("where only held files can be found, an open document is followed after a save", async () => {
   const base = testOps(root, home);
   const open = new Set<string>();
+  const noted = (held: RealFileHold | null): RealFileHold | null => {
+    const info = held?.stat();
+    if (!held || !info) return null;
+    const key = `${String(info.device)}:${String(info.inode)}`;
+    open.add(key);
+    return {
+      ...held,
+      close: () => {
+        open.delete(key);
+        held.close();
+      },
+    };
+  };
   const ops: RealFileOperations = {
     ...base,
     pathNeedsHold: true,
-    async hold(path) {
-      const held = await base.hold?.(path);
-      const info = held?.stat();
-      if (!held || !info) return null;
-      const key = `${String(info.device)}:${String(info.inode)}`;
-      open.add(key);
-      return {
-        stat: () => held.stat(),
-        close: () => {
-          open.delete(key);
-          held.close();
-        },
-      };
+    hold: async (path) => noted((await base.hold?.(path)) ?? null),
+    async write(path, bytes, holds) {
+      const { stat, hold } = await base.write(path, bytes, holds);
+      return { stat, hold: noted(hold) };
     },
     pathOfInode: async (device, inode) =>
       open.has(`${String(device)}:${String(inode)}`) ? base.pathOfInode(device, inode) : null,

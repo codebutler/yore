@@ -195,7 +195,6 @@ export function createXdgTrash(options: XdgTrashOptions): XdgTrash {
     const top = await volumeTop(parent);
     const root = join(top, `.Trash-${String(options.uid)}`);
     await makeTrash(root);
-    used.set(root, top);
     return { root, top };
   }
 
@@ -242,7 +241,10 @@ export function createXdgTrash(options: XdgTrashOptions): XdgTrash {
           return as;
         }
       };
-      return join(root, "files", await inTrash(root, putAway));
+      const as = await inTrash(root, putAway);
+      // (Not before: one that was refused is not emptied either.)
+      if (top !== null) used.set(root, top);
+      return join(root, "files", as);
     },
 
     async restore(trashed, moving) {

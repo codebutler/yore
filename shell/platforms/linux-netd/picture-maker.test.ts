@@ -12,7 +12,7 @@ afterEach(() => {
 
 /** Another program in the place of `yore-netd draw`, with no sandbox: what it
  *  does with what it was given. */
-function maker(program: string, now?: () => number) {
+function maker(program: string, now?: () => number, isShort = () => false) {
   const files: Record<string, Uint8Array<ArrayBuffer>> = {
     "/cat": Uint8Array.of(0x89, 0x50, 0x4e, 0x47, 0),
     "/film": new TextEncoder().encode("\0\0\0\x20ftypisom"),
@@ -28,7 +28,7 @@ function maker(program: string, now?: () => number) {
     started++;
     return { command, files: [], close() {} };
   };
-  const pictures = createPictureMaker([process.execPath, "-e", program], open, now);
+  const pictures = createPictureMaker([process.execPath, "-e", program], open, now, isShort);
   releases.push(() => {
     pictures.dispose();
   });
@@ -83,6 +83,18 @@ test("a file with no picture has none, and one that breaks its process costs onl
   expect(await failure(pictures.make("/cat"))).toBeInstanceOf(DrawingOverrun);
   expect(await pictures.make("/words")).toBeNull();
   expect(pictures.source()).not.toBe("none");
+});
+
+test("a file is not blamed where something else has the memory", async () => {
+  const ends = `${HEARS} process.kill(process.pid, "SIGKILL");`;
+  const other = await failure(maker(ends, undefined, () => true).make("/cat"));
+  expect(String(other)).toContain("too little memory");
+  expect(other).not.toBeInstanceOf(DrawingOverrun);
+  releases.shift()?.();
+  // It was the drawing's own: it comes back with its end.
+  let looks = 0;
+  const own = await failure(maker(ends, undefined, () => ++looks < 3).make("/cat"));
+  expect(own).toBeInstanceOf(DrawingOverrun);
 });
 
 test("one that says more than a picture, or something else, is not heard out", async () => {

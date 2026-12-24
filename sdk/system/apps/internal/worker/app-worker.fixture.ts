@@ -12,6 +12,7 @@ import {
   loadAppModule,
 } from "../../../apps.ts";
 import { on as busOn } from "../../../bus.ts";
+import { toExternalLink } from "../../../urls.ts";
 import { Mail } from "../../../scripting/clients.ts";
 import { Box } from "../../../../gui/internal/widgets/box.ts";
 import { SplitView } from "../../../../gui/internal/widgets/split-view.ts";
@@ -58,6 +59,8 @@ export function create(context: AppFactoryContext) {
       });
       context.windows.show(win);
     },
+    /** The web link this worker makes of one of the desktop's own. */
+    linkTo: (url: string) => toExternalLink(url),
     openAnother: async () => {
       const win = await context.windows.mount({
         app: context.appId,

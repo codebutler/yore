@@ -23,6 +23,7 @@ import {
 import { constants, type Stats } from "node:fs";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { YoreError } from "../../std/errors.ts";
+import { copySteps, type CopySteps, type CopyWatch } from "../copy-steps.ts";
 import {
   REAL_WRITE_TEMP_PREFIX,
   type RealFileAttributes,
@@ -365,6 +366,12 @@ function pathOfOpen(file: FileHandle, info: Stats): string | null {
   return null;
 }
 
+/** From this size on a file whose copy is watched is copied a piece at a time:
+ *  the system says nothing of its own copy, and cannot be told to stop. */
+const LONG = 8 << 20;
+/** How much of a file may wait for a slow disk while its copy is watched. */
+const WAITING = 64 << 20;
+
 /** Copies an open file to the new file `at`: as the system does it, which may
  *  share the bytes on the disk, and byte by byte where that cannot be had.
  *  `sure`: the bytes written here are asked to be on the disk. */
@@ -373,22 +380,34 @@ export async function copyOpenFile(
   at: string,
   source: string | null,
   sure = false,
+  /** Of a copy that is watched. `size`: the file's. `asked`: whether a disk may
+   *  be asked for the bytes so far (a server might send the file each time). */
+  watched: { steps: CopySteps; size: number; asked: boolean } | null = null,
 ): Promise<void> {
-  if (source)
-    try {
-      await copyFile(source, at);
-      return;
-    } catch {
-      await rm(at, { force: true });
-    }
+  if (source) {
+    // (A long one only where that takes no time, the bytes being shared.)
+    const isLong = watched !== null && watched.size >= LONG;
+    const isCopied = await copyFile(source, at, isLong ? constants.COPYFILE_FICLONE_FORCE : 0).then(
+      () => true,
+      () => false,
+    );
+    if (isCopied) return watched?.steps.copied(watched.size);
+    await rm(at, { force: true });
+  }
   const copy = await open(at, "wx", 0o600);
   try {
     const part = new Uint8Array(1 << 20);
-    for (let done = 0; ; ) {
+    for (let done = 0, stored = 0; ; ) {
+      watched?.steps.goOn();
       const { bytesRead } = await file.read(part, 0, part.length, done);
       if (!bytesRead) break;
       await writeAll(copy, part.subarray(0, bytesRead), done);
       done += bytesRead;
+      if (sure && watched?.asked && done - stored >= WAITING) {
+        await handleOnDisk(copy);
+        stored = done;
+      }
+      watched?.steps.copied(bytesRead);
     }
     if (sure) await handleOnDisk(copy);
   } catch (error) {
@@ -599,6 +618,7 @@ async function copyItem(
   to: string,
   whole: boolean,
   tools: MoveTools,
+  steps: CopySteps,
 ): Promise<Copied> {
   const kind = await (tools.volumeKind ?? volumeKind)(dirname(to));
   const sure = whole || kind !== "disk";
@@ -617,6 +637,7 @@ async function copyItem(
   }
 
   async function copy(path: string, real: string, at: string): Promise<Copied> {
+    steps.at(basename(real));
     const was = await lstat(path);
     const items: Copied[] = [];
     if (was.isSymbolicLink()) {
@@ -640,7 +661,10 @@ async function copyItem(
       try {
         // A program says it only to whoever wrote the bytes.
         const source = kind === "program" ? null : pathOfOpen(file, was);
-        await copyOpenFile(file, at, source, sure);
+        const watched = steps.isWatched
+          ? { steps, size: was.size, asked: kind !== "program" }
+          : null;
+        await copyOpenFile(file, at, source, sure, watched);
       } finally {
         await file.close();
       }
@@ -760,11 +784,18 @@ async function staged<T>(to: string, make: (place: string) => Promise<T>): Promi
 
 /** Copies the item at `from`, a folder with all that is in it, to a new item
  *  at `to`: all of it, or nothing. */
-export async function copyRealItem(from: string, to: string, tools: MoveTools): Promise<Copies> {
+export async function copyRealItem(
+  from: string,
+  to: string,
+  tools: MoveTools,
+  watch?: CopyWatch,
+): Promise<Copies> {
+  const steps = copySteps(watch);
   if (await itemAt(to)) throw taken(to);
   await requireOutside(from, to);
   return staged(to, async (place) => {
-    const copied = await copyItem(from, place, false, tools);
+    const copied = await copyItem(from, place, false, tools, steps);
+    steps.goOn();
     const { was } = copied;
     const name = () => renameToNew(place, to, tools.renameNew);
     if (!was.isDirectory()) await name();
@@ -785,13 +816,16 @@ async function moveAcross(
   overwrite: boolean,
   tools: MoveTools,
   isMeant: (was: Stats) => boolean,
+  steps: CopySteps,
 ): Promise<Copies> {
   if (!overwrite && (await itemAt(to))) throw taken(to);
   await requireOutside(from, to);
   const { failure, copies } = await staged(to, async (place) => {
-    const copied = await copyItem(from, place, true, tools);
+    const copied = await copyItem(from, place, true, tools, steps);
     const { was, made: copy } = copied;
     if (!isMeant(was)) throw anotherByNow(from);
+    // From here on it is not stopped: the original goes, one file at a time.
+    steps.goOn();
     const give = async () => {
       if (overwrite) await rename(place, to);
       else await renameToNew(place, to, tools.renameNew);
@@ -840,6 +874,8 @@ export async function moveRealItem(
   isMeant: (was: Stats) => boolean = () => true,
 ): Promise<Copies> {
   const none: Copies = new Map();
+  const steps = copySteps(options);
+  steps.goOn();
   if (from === to) {
     await lstat(from);
     return none;
@@ -861,7 +897,7 @@ export async function moveRealItem(
     } else await renameToNew(from, to, tools.renameNew, tools.volumeKind);
   } catch (error) {
     if (codeOf(error) !== "EXDEV" || !options.acrossVolumes) throw error;
-    return moveAcross(from, to, options.overwrite === true, tools, isMeant);
+    return moveAcross(from, to, options.overwrite === true, tools, isMeant, steps);
   }
   return none;
 }

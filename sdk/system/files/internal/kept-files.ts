@@ -37,6 +37,7 @@
 // go into the file of that name where the link leads. So who is to change an
 // item says which one was seen (`was`), and another at its place is refused.
 import { YoreError } from "../../../std/errors.ts";
+import type { CopyWatch } from "../../../platform/copy-steps.ts";
 import type {
   RealFileOperations,
   RealMoving,
@@ -213,6 +214,7 @@ export interface KeptOperations extends Omit<
     from: string,
     to: string,
     seen?: Pick<Use, "was" | "into">,
+    watch?: CopyWatch,
   ): Promise<{ readonly stat: RealStat; readonly copies: RealCopies }>;
   remove(path: string, was?: SeenItem | null): Promise<void>;
 }
@@ -638,7 +640,7 @@ export function keepYoreFiles(ops: RealFileOperations, given: Given): KeptFiles 
           },
           program(),
         ),
-      copy: (from, to, { was, into } = {}) =>
+      copy: (from, to, { was, into } = {}, watch) =>
         using(
           [
             { path: from, as: "itself", was },
@@ -647,7 +649,7 @@ export function keepYoreFiles(ops: RealFileOperations, given: Given): KeptFiles 
             { path: from, as: "open", judged: true },
           ],
           async ([source = from, target = to], [, end = to]) => {
-            const copies = await ops.copy(source, target);
+            const copies = await ops.copy(source, target, watch);
             const made = copies.get("")?.made;
             if (!made) throw new YoreError(`ENOENT: ${to}`, "ENOENT");
             return { stat: await asMade(made, target, end), copies };

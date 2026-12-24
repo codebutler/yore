@@ -8,6 +8,7 @@
  * YoreOS binds none: it keeps its own VFS. Asked for with nothing bound,
  * `realFileOperations()` throws "Real file operations are not bound".
  */
+import type { CopyWatch } from "./copy-steps.ts";
 
 /** What a real file or folder is. */
 export interface RealStat {
@@ -88,7 +89,7 @@ export interface RealFileAttributes {
 }
 
 /** How `RealFileOperations.move` moves. */
-export interface RealMoveOptions {
+export interface RealMoveOptions extends CopyWatch {
   /** Replace the item that has the new name. */
   readonly overwrite?: boolean;
   /** Where the new name is on another volume, copy the item there, and then
@@ -209,7 +210,7 @@ export interface RealFileOperations {
   /** Copies the item at `from`, a folder with all that is in it, to a new item
    *  at `to`: all of it, or nothing. A link is copied as a link: one that
    *  leads somewhere in the folder leads there in the copy. */
-  copy(from: string, to: string): Promise<RealCopies>;
+  copy(from: string, to: string, watch?: CopyWatch): Promise<RealCopies>;
   /** Removes a file, a folder whose listing is empty, or a link (never what
    *  it leads to). */
   remove(path: string): Promise<void>;

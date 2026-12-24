@@ -679,8 +679,8 @@ export function bunRealFileOperations(
       const asked = isMeant && ((was: Stats) => isMeant(realStat(was)));
       return realCopies(await moveRealItem(from, to, how, tools, asked));
     },
-    async copy(from, to) {
-      return realCopies(await copyRealItem(from, to, tools));
+    async copy(from, to, watch) {
+      return realCopies(await copyRealItem(from, to, tools, watch));
     },
     async link(path, target) {
       await makeLink(path, target);

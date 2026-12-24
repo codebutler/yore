@@ -668,6 +668,98 @@ describe("whoever else can change the folder", () => {
   });
 });
 
+describe("a copy that is watched", () => {
+  const MiB = 1024 * 1024;
+  // (Nothing copies for a program: each file comes a piece at a time.)
+  const tools: MoveTools = { volumeKind: () => Promise.resolve("program" as const) };
+  /** Stops the copy as soon as `when` says so of its progress. */
+  function stopping(when: (name: string, done: number) => boolean) {
+    const stop = new AbortController();
+    const onProgress = ({ name, done }: { name: string; done: number }) => {
+      if (when(name, done)) stop.abort();
+    };
+    return { signal: stop.signal, onProgress };
+  }
+  const reason = (call: Promise<unknown>) =>
+    call.then(
+      () => "done",
+      (error: unknown) => (error as Error).name,
+    );
+  beforeEach(async () => {
+    await mkdir(at("films", "old"), { recursive: true });
+    await writeFile(at("films", "a"), new Uint8Array(3 * MiB).fill(1));
+    await writeFile(at("films", "old", "b"), new Uint8Array(MiB / 2).fill(2));
+  });
+
+  test.each(["program", "disk"] as const)(
+    "says how far it is, up to all of it (%s)",
+    async (kind) => {
+      const said: { name: string; done: number }[] = [];
+      await copyRealItem(
+        at("films"),
+        at("copy"),
+        { volumeKind: () => Promise.resolve(kind) },
+        { onProgress: (progress) => said.push({ ...progress }) },
+      );
+      expect(said.at(-1)?.done).toBe(3.5 * MiB);
+      expect(said.map(({ done }) => done)).toEqual(
+        said.map(({ done }) => done).sort((a, b) => a - b),
+      );
+      expect(new Set(said.map(({ name }) => name))).toEqual(new Set(["films", "a", "old", "b"]));
+      expect(await names(at("copy"))).toEqual(["a", "old"]);
+      // A long file is said piece by piece.
+      if (kind === "program") expect(said.filter(({ name }) => name === "a").length).toBe(4);
+    },
+  );
+
+  test("stopped in the middle of a file, nothing of it is left", async () => {
+    const watch = stopping((name, done) => name === "a" && done >= MiB);
+    expect(await reason(copyRealItem(at("films", "a"), at("copy"), tools, watch))).toBe(
+      "AbortError",
+    );
+    expect(await names()).toEqual(["films"]);
+    expect((await stat(at("films", "a"))).size).toBe(3 * MiB);
+  });
+
+  test("stopped in a folder, or with all of it copied, nothing of it is left", async () => {
+    for (const when of [
+      (name: string) => name === "b",
+      (_: string, done: number) => done >= 3.5 * MiB,
+    ]) {
+      const copying = copyRealItem(at("films"), at("copy"), tools, stopping(when));
+      expect(await reason(copying)).toBe("AbortError");
+      expect(await names()).toEqual(["films"]);
+      expect(await names(at("films"))).toEqual(["a", "old"]);
+    }
+  });
+
+  test("stopped before it begins, it does not begin", async () => {
+    const signal = AbortSignal.abort();
+    expect(await reason(copyRealItem(at("films"), at("copy"), tools, { signal }))).toBe(
+      "AbortError",
+    );
+    expect(await reason(moveRealItem(at("films"), at("moved"), { signal }, tools))).toBe(
+      "AbortError",
+    );
+    expect(await names()).toEqual(["films"]);
+  });
+
+  test("a move to another disk that is stopped leaves the original, whole", async () => {
+    const other: MoveTools = { ...tools, renameNew: () => "EXDEV" };
+    const move = (when: Parameters<typeof stopping>[0]) =>
+      moveRealItem(at("films"), at("moved"), { acrossVolumes: true, ...stopping(when) }, other);
+    for (const when of [
+      (name: string) => name === "b",
+      (_: string, done: number) => done >= 3.5 * MiB,
+    ]) {
+      expect(await reason(move(when))).toBe("AbortError");
+      expect(await names()).toEqual(["films"]);
+      expect((await stat(at("films", "a"))).size).toBe(3 * MiB);
+      expect((await stat(at("films", "old", "b"))).size).toBe(MiB / 2);
+    }
+  });
+});
+
 describe("a file takes the place of the one that was looked at", () => {
   const isLetter = (was: Stats) => (now: Stats | null) =>
     now?.ino === was.ino && now.size === was.size && now.mtimeMs === was.mtimeMs;

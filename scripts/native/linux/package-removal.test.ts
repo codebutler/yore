@@ -10,13 +10,13 @@ import { join } from "node:path";
 const SCRIPT = join(import.meta.dir, "../../../packaging/arch/yore-desktop.install");
 
 /** greetd's configuration after the package has gone. */
-function after(config: string): string {
+function after(config: string, name = "config.toml"): string {
   const folder = mkdtempSync(join(tmpdir(), "yore-removal-"));
   try {
-    const path = join(folder, "config.toml");
+    const path = join(folder, name);
     writeFileSync(path, config);
     const { status } = spawnSync("sh", ["-c", '. "$1"; pre_remove', "sh", SCRIPT], {
-      env: { PATH: "/usr/bin:/bin", YORE_GREETD_CONFIG: path },
+      env: { PATH: "/usr/bin:/bin", YORE_GREETD_CONFIG: folder },
     });
     expect(status).toBe(0);
     return readFileSync(path, "utf8");
@@ -30,7 +30,10 @@ test("a login that uses Yore's PAM service gets greetd's own back", () => {
   expect(after(`[general]\nservice = "yore-login" # mine\n${rest}`)).toBe(
     `[general]\nservice = "greetd" # mine\n${rest}`,
   );
-  expect(after("[general]\n  service='yore-login'\n")).toBe('[general]\n  service="greetd"\n');
+  // The file greetd looks for first.
+  expect(after("[general]\n  service='yore-login'\n", "greetd.conf")).toBe(
+    '[general]\n  service="greetd"\n',
+  );
 });
 
 test("any other configuration stays as it is", () => {

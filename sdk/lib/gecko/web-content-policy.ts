@@ -8,7 +8,8 @@
 // - sandboxed remote URLs are refused because a top-level page cannot have
 //   an iframe's origin and navigation restrictions;
 // - the embedder reaches into a document (links and forms reported, messages
-//   both ways) where the DOM can: unsandboxed, or `sameOrigin`.
+//   both ways) where the DOM's is heard: every document but one that runs no
+//   scripts and has an origin of its own.
 // The bridge runs through the engine's evaluate, which a page's CSP does not
 // block, so it works in a page whose own scripts cannot run.
 import type { WebViewMessage, WebViewSandbox } from "../../platform/renderer/types.ts";
@@ -39,10 +40,11 @@ export function documentUrl(html: string, sandbox: WebViewSandbox | undefined): 
   return `data:text/html;charset=utf-8,${encodeURIComponent(withContentPolicy(html, sandbox))}`;
 }
 
-/** Whether the embedder reaches into the page (as the DOM does into a
- *  same-origin iframe). */
+/** Whether the embedder hears of a document's links, forms and messages, and
+ *  posts to it. In the DOM a document that runs scripts reports them itself,
+ *  and one with the desktop's origin is listened to. */
 export function bridged(sandbox: WebViewSandbox | undefined): boolean {
-  return !sandbox || sandbox.sameOrigin === true;
+  return !sandbox || sandbox.scripts === true || sandbox.sameOrigin === true;
 }
 
 /** Whether a submitted form is reported (the DOM's iframe submits only when

@@ -34,7 +34,9 @@ test("the policy is the first thing parsed, after a doctype", () => {
 test("the embedder reaches into the page where the DOM's iframe can", () => {
   expect(bridged(undefined)).toBe(true);
   expect(bridged({ sameOrigin: true })).toBe(true);
-  expect(bridged({ scripts: true })).toBe(false);
+  expect(bridged({ scripts: true })).toBe(true);
+  expect(bridged({ forms: true })).toBe(false);
+  expect(bridged({})).toBe(false);
   expect(formsAllowed(undefined)).toBe(true);
   expect(formsAllowed({ forms: true })).toBe(true);
   expect(formsAllowed({ sameOrigin: true })).toBe(false);

@@ -81,7 +81,7 @@ test("no crowd waits for a proof that never comes", async () => {
   const one = Array.from({ length: 5 }, () => lobby.whenSettled("p"));
   expect(waiting).toHaveLength(4);
   expect(await one[4]).toBe(true);
-  const others = Array.from({ length: 29 }, (_, at) => lobby.whenSettled(`q${at}`));
+  const others = Array.from({ length: 29 }, (_, at) => lobby.whenSettled(`q${String(at)}`));
   expect(waiting).toHaveLength(32);
   expect(await others[28]).toBe(true);
   for (const go of waiting.splice(0)) go();

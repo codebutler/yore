@@ -31,6 +31,12 @@ import { realShares, type RealShare } from "./real-shares.ts";
 // (Files are reached through /proc.)
 const test = anywhere.skipIf(process.platform !== "linux");
 
+const isRefused = (asked: Promise<unknown>) =>
+  asked.then(
+    () => false,
+    () => true,
+  );
+
 let root = "";
 let shares: RealShare[] = [];
 const wrong: string[] = [];
@@ -124,9 +130,9 @@ test("one who knows the password reads and changes the real files", async () => 
 });
 
 test("a wrong password, a guest and somebody unknown stay out", async () => {
-  await expect(enter({ ...ADA, password: "wrong" })).rejects.toThrow();
-  await expect(enter({ ...ADA, user: "Bob" })).rejects.toThrow();
-  await expect(enter({ kind: "guest" })).rejects.toThrow();
+  expect(await isRefused(enter({ ...ADA, password: "wrong" }))).toBe(true);
+  expect(await isRefused(enter({ ...ADA, user: "Bob" }))).toBe(true);
+  expect(await isRefused(enter({ kind: "guest" }))).toBe(true);
   expect(wrong.length).toBeGreaterThanOrEqual(2);
 });
 
@@ -136,9 +142,9 @@ test("links are neither shown nor followed", async () => {
   expect(names).toContain("note.txt");
   expect(names).not.toContain("way-out");
   expect(names).not.toContain("up");
-  await expect(papers.readAll("way-out")).rejects.toThrow();
-  await expect(papers.readAll("up\\secret.txt")).rejects.toThrow();
-  await expect(papers.openWriter("up\\new.txt", "new")).rejects.toThrow();
+  expect(await isRefused(papers.readAll("way-out"))).toBe(true);
+  expect(await isRefused(papers.readAll("up\\secret.txt"))).toBe(true);
+  expect(await isRefused(papers.openWriter("up\\new.txt", "new"))).toBe(true);
   expect(readdirSync(root).sort()).toEqual(["Papers", "secret.txt"]);
 });
 
@@ -146,13 +152,13 @@ test("a folder to look at only stays as it is, and one no longer shared is gone"
   shares = shares.map((share) => ({ ...share, change: false }));
   const papers = await (await enter(ADA)).connectShare("Papers");
   expect((await papers.readAll("note.txt")).length).toBeGreaterThan(0);
-  await expect(papers.openWriter("note.txt", "there")).rejects.toThrow();
-  await expect(papers.mkdir("New")).rejects.toThrow();
-  await expect(papers.remove("note.txt")).rejects.toThrow();
-  await expect(papers.rename("note.txt", "x.txt")).rejects.toThrow();
+  expect(await isRefused(papers.openWriter("note.txt", "there"))).toBe(true);
+  expect(await isRefused(papers.mkdir("New"))).toBe(true);
+  expect(await isRefused(papers.remove("note.txt"))).toBe(true);
+  expect(await isRefused(papers.rename("note.txt", "x.txt"))).toBe(true);
   expect(readFileSync(join(root, "Papers/note.txt"), "utf8")).toBe("what the owner wrote");
   shares = [];
-  await expect(papers.readAll("note.txt")).rejects.toThrow();
+  expect(await isRefused(papers.readAll("note.txt"))).toBe(true);
 });
 
 const openToDelete = (server: ReturnType<typeof backend>, name: string) =>
@@ -179,7 +185,7 @@ test("only the file that was to be deleted is, and only while it may be", async 
   const { handleId: kept } = await openToDelete(server, "note.txt");
   await server.setDeleteOnClose(kept, true);
   shares = shares.map((share) => ({ ...share, change: false }));
-  await expect(server.closeHandle(kept, false)).rejects.toThrow();
+  expect(await isRefused(server.closeHandle(kept, false))).toBe(true);
   expect(readFileSync(note, "utf8")).toBe("newer");
 });
 
@@ -188,7 +194,7 @@ test("a folder a link took the place of is not listed", async () => {
   const { handleId } = await openToDelete(server, "Old");
   renameSync(join(root, "Papers/Old"), join(root, "Papers/Older"));
   symlinkSync(root, join(root, "Papers/Old"));
-  await expect(server.queryDirectory(handleId, "*")).rejects.toThrow();
+  expect(await isRefused(server.queryDirectory(handleId, "*"))).toBe(true);
 });
 
 /** Two or more messages as one. */
@@ -237,7 +243,7 @@ test("a connection keeps few in mind who only begin", async () => {
   const said: (number | undefined)[] = [];
   for (let i = 1n; i <= 5n; i++)
     said.push(parseSmb2Header((await server.handleMessage(setup(i, first))) ?? first)?.status);
-  expect(said.slice(0, 4)).toEqual(Array(4).fill(NTSTATUS.MORE_PROCESSING_REQUIRED));
+  expect(new Set(said.slice(0, 4))).toEqual(new Set([NTSTATUS.MORE_PROCESSING_REQUIRED]));
   expect(said[4]).toBe(NTSTATUS.INSUFFICIENT_RESOURCES);
 });
 

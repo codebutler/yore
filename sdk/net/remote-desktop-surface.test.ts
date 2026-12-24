@@ -368,7 +368,9 @@ async function controlled(toolbar: boolean) {
     statuses,
     desktop,
     press,
-    focus: () => mounted.inputs.observeFocus({ id: canvas, focused: true }),
+    focus: () => {
+      mounted.inputs.observeFocus({ id: canvas, focused: true });
+    },
     grant: (control: boolean) => onGrant?.(control),
     waits: (question: number | null) =>
       extensions?.onWaits?.({ waits: true, question, refused: false }),

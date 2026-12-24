@@ -33,7 +33,7 @@ const HASH = new Uint8Array(16).fill(0xab);
 
 test("the network is let in only with a password, which nobody else reads", async () => {
   const { sharing, calls } = host();
-  await expect(sharing.setNetwork(true)).rejects.toThrow("password");
+  expect(sharing.setNetwork(true)).rejects.toThrow("password");
   expect(calls).toEqual([]);
   sharing.setAccount("ada", HASH);
   await sharing.setNetwork(true);
@@ -50,7 +50,7 @@ test("refused leave to switch it on leaves it off; to switch it off, off all the
   });
   sharing.setAccount("ada", HASH);
   isAllowed = false;
-  await expect(sharing.setNetwork(true)).rejects.toThrow("administrator");
+  expect(sharing.setNetwork(true)).rejects.toThrow("administrator");
   expect(sharing.read().network).toBe(false);
   isAllowed = true;
   await sharing.setNetwork(true);
@@ -65,5 +65,5 @@ test("two users of one computer do not share at one port", async () => {
     member === "ListUnitFilesByPatterns" ? [[[other, "enabled"]]] : [[]],
   );
   sharing.setAccount("ada", HASH);
-  await expect(sharing.setNetwork(true)).rejects.toThrow("Another user");
+  expect(sharing.setNetwork(true)).rejects.toThrow("Another user");
 });

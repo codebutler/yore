@@ -74,7 +74,7 @@ const dump = (): Promise<unknown> =>
       { timeout: DUMP_LIMIT_MS, maxBuffer: DUMP_BYTES, encoding: "utf8" },
       (error, said) => {
         try {
-          if (error) throw error;
+          if (error) throw new Error(error.message, { cause: error });
           resolve(JSON.parse(said));
         } catch (failure) {
           reject(failure instanceof Error ? failure : new Error(String(failure)));

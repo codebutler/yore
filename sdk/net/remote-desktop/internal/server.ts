@@ -578,7 +578,8 @@ function closeSession(expected: HostedSession | null, why?: HostGone): void {
   if (expected.healthTimer) clearInterval(expected.healthTimer);
   if (expected.timer) clearTimeout(expected.timer);
   if (expected.ackTimer) clearTimeout(expected.ackTimer);
-  if (why) expected.room.channel("close").send({ v: VERSION, sid: expected.sid, why }, expected.peer);
+  if (why)
+    expected.room.channel("close").send({ v: VERSION, sid: expected.sid, why }, expected.peer);
   expected.room.channel("close").send(expected.sid, expected.peer);
   expected.room.leave();
   releaseSharedSubscriptionsIfEmpty();

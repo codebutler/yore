@@ -23,7 +23,9 @@ const session = {
   loadState: (n: number) => calls.push("load" + String(n)),
   dispose: () => fixturePromise(() => {}),
 };
-let launchOverride: ((canvas: Canvas, options: RetroLaunch) => Promise<RetroSession | null>) | null = null;
+let launchOverride:
+  | ((canvas: Canvas, options: RetroLaunch) => Promise<RetroSession | null>)
+  | null = null;
 const launches: RetroLaunch[] = [];
 const registration1 = mock.module("../../sdk/lib/retro.ts", () => ({
   startRetro: (canvas: Canvas, options: RetroLaunch) => {

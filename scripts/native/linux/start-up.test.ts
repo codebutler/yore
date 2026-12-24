@@ -456,7 +456,7 @@ echo ended >> "${root}/order"
 
   /** A start whose plymouth notes what it is told, and is there until it quits. */
   function start(
-    options: { readonly login?: string; readonly check?: string; readonly then?: string } = {},
+    options: { readonly login?: string; readonly check?: string; readonly after?: string } = {},
   ) {
     const { root, put, read, has } = folder();
     put("plymouth-is-there", "");
@@ -467,7 +467,7 @@ case $1 in
   --ping) [ -e "${root}/plymouth-is-there" ]; exit ;;
   quit) rm -f "${root}/plymouth-is-there" ;;
   # What the login screen does once it has the display.
-  deactivate) cd "${root}/greeter" && { ${options.then ?? ":"}; } ;;
+  deactivate) cd "${root}/greeter" && { ${options.after ?? ":"}; } ;;
 esac
 echo "$*" >> "${root}/told"
 `,
@@ -515,7 +515,7 @@ echo "$*" >> "${root}/told"
   ] as const)(
     "%s: plymouth goes, and its picture stays only under the login screen",
     (_, before, then, keeps) => {
-      const { put, has, run, told } = start(then === null ? {} : { then });
+      const { put, has, run, told } = start(then === null ? {} : { after: then });
       expect(run("begin")).toBe(0);
       for (const file of before) put(`greeter/${file}`, "");
       expect([run("run"), run("end")]).toEqual([then === null ? 1 : 0, 0]);

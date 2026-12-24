@@ -31,10 +31,7 @@ export function encodeTiles(
         parts &&
         !parts.some(
           (part) =>
-            part.x < x + w &&
-            part.x + part.width > x &&
-            part.y < y + h &&
-            part.y + part.height > y,
+            part.x < x + w && part.x + part.width > x && part.y < y + h && part.y + part.height > y,
         )
       )
         continue;

@@ -8,11 +8,7 @@ const PATH = "/org/freedesktop/portal/desktop";
 
 /** A portal that answers `said`; "elsewhere" as one of old, at a place of its
  *  own choosing, and before its caller knows it. */
-async function portal(
-  bus: DBusConnection,
-  said: number,
-  { elsewhere = false } = {},
-) {
+async function portal(bus: DBusConnection, said: number, { elsewhere = false } = {}) {
   let asked = 0;
   await bus.own("org.freedesktop.portal.Desktop");
   bus.serve(PATH, [

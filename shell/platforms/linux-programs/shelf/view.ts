@@ -77,7 +77,9 @@ export function buildShelfView(win: Window, options: ShelfViewOptions): ShelfVie
       new Command(`${app}.${id}`, label)
         .icon(icon)
         .group("Game")
-        .onRun(() => tried(run()));
+        .onRun(() => {
+          tried(run());
+        });
     const play = command("play", "Play", "px-play", () => shelf.play(picked.get() ?? "", win))
       .bindVisible(computed(() => !isRunning.get()))
       .bindEnabled(computed(() => item.get() !== null));

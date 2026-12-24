@@ -101,7 +101,7 @@ export async function readArchive(
       } else throw new TypeError("The archive's parts are mixed up");
     }
   } finally {
-    await events.return?.();
+    await events.return(undefined);
   }
   if (!whole) throw new TypeError("The archive has no end");
 }

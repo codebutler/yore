@@ -17,13 +17,13 @@ export function createControl(write: (bytes: Uint8Array, files?: readonly number
     { resolve(value: JsonValue): void; reject(error: Error): void }
   >();
   const listeners = new Set<(event: string, data: ControlFields) => void>();
-  const greeting = Promise.withResolvers<void>();
+  const greeting = Promise.withResolvers<null>();
   // Heard by `open`, if by anybody.
   greeting.promise.catch(() => {});
   let closed: Error | null = null;
 
   const heard = (message: ControlFields) => {
-    if ("QMP" in message) greeting.resolve();
+    if ("QMP" in message) greeting.resolve(null);
     const { event, id, error } = message;
     if (typeof event === "string") {
       const data = isFields(message["data"]) ? message["data"] : {};
@@ -32,7 +32,8 @@ export function createControl(write: (bytes: Uint8Array, files?: readonly number
     const call = id === undefined ? undefined : waiting.get(id);
     if (!call || id === undefined) return;
     waiting.delete(id);
-    if (isFields(error)) call.reject(new Error(String(error["desc"] ?? "QEMU refused")));
+    if (isFields(error))
+      call.reject(new Error(typeof error["desc"] === "string" ? error["desc"] : "QEMU refused"));
     else call.resolve(message["return"] ?? null);
   };
 

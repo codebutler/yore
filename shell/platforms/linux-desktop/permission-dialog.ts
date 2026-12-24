@@ -15,9 +15,7 @@ import type {
 } from "../../../sdk/platform/native/linux/polkit.ts";
 import { customDialog } from "../../../sdk/system/dialog.ts";
 
-export function permissionPrompt(
-  request: PermissionRequest,
-): PermissionPrompt & {
+export function permissionPrompt(request: PermissionRequest): PermissionPrompt & {
   /** Says no, as Cancel does. */
   cancel(): void;
 } {

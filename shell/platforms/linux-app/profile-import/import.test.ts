@@ -70,7 +70,7 @@ function services(rows: Rows = {}) {
   );
   const store = (name: string) => {
     let one = kept.get(name);
-    if (!one) kept.set(name, (one = new Map()));
+    if (!one) kept.set(name, (one = new Map<string, unknown>()));
     return one;
   };
   const host: ServiceStorageHost = {
@@ -501,8 +501,8 @@ test("the user stays who they are unless they say so", async () => {
   const opened = await openProfileArchive(await archive({}), to);
   await opened.bring(ALL);
   expect(identity.now).toBe(OURS);
-  await expect(opened.identity("not the passphrase at all")).rejects.toThrow();
-  await expect(opened.bring({ ...ALL, passphrase: "not the passphrase at all" })).rejects.toThrow();
+  expect(opened.identity("not the passphrase at all")).rejects.toThrow();
+  expect(opened.bring({ ...ALL, passphrase: "not the passphrase at all" })).rejects.toThrow();
   expect(identity.now).toBe(OURS);
   // The passphrase alone says whose it is, no more.
   await opened.bring({ ...ALL, passphrase: PASSPHRASE });
@@ -575,7 +575,7 @@ test("buddies come from anybody's archive when the user says so, and only they",
 test("an app that runs is not brought anything", async () => {
   const { to } = computer({ running: (apps) => Promise.resolve(apps.map((id) => id)) });
   const opened = await openProfileArchive(await archive({ "Library/mail/a": "x" }), to);
-  await expect(opened.bring(ALL)).rejects.toThrow("Quit mail first");
+  expect(opened.bring(ALL)).rejects.toThrow("Quit mail first");
   expect(everything()).toEqual({});
 });
 
@@ -585,12 +585,12 @@ test("one that is cut off, changed or damaged brings nothing", async () => {
   const opened = await openProfileArchive(path, to);
   const whole = readFileSync(path);
   writeFileSync(path, whole.subarray(0, whole.length - 40));
-  await expect(opened.bring(ALL)).rejects.toThrow("changed meanwhile");
-  await expect(openProfileArchive(path, to)).rejects.toThrow("no whole profile archive");
+  expect(opened.bring(ALL)).rejects.toThrow("changed meanwhile");
+  expect(openProfileArchive(path, to)).rejects.toThrow("no whole profile archive");
   const other = Buffer.from(whole);
   const at = other.indexOf("section-chunk") + 40;
   other[at] = other[at] === 65 ? 66 : 65;
   writeFileSync(path, other);
-  await expect(openProfileArchive(path, to)).rejects.toThrow("no whole profile archive");
+  expect(openProfileArchive(path, to)).rejects.toThrow("no whole profile archive");
   expect(everything()).toEqual({});
 });

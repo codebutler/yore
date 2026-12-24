@@ -100,13 +100,7 @@ export interface FrameMeta {
 
 /** `private`: hears why no picture comes while the host asks its user
  *  something that is not a viewer's to see. */
-export type RemoteFeature =
-  | "clipboard"
-  | "resize"
-  | "pointer-lock"
-  | "audio"
-  | "video"
-  | "private";
+export type RemoteFeature = "clipboard" | "resize" | "pointer-lock" | "audio" | "video" | "private";
 
 export interface ClientCaps {
   readonly sid: string;

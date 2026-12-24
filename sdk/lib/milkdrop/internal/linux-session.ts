@@ -39,7 +39,11 @@ async function start(
   const loaded = new Set<(index: number) => void>();
   const failed = new Set<(index: number, reason: string) => void>();
   const errors = new Set<(error: Error) => void>();
-  const { engine, ready, dispose: end } = showEngine(
+  const {
+    engine,
+    ready,
+    dispose: end,
+  } = showEngine(
     canvas,
     places.start,
     {

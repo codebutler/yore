@@ -251,9 +251,7 @@ export function createScreenPixels(host: {
               ? [{ x: left, y: top, width: right - left, height: bottom - top }]
               : [];
           });
-    const data = new Uint8Array(
-      parts.reduce((sum, part) => sum + part.width * part.height * 4, 0),
-    );
+    const data = new Uint8Array(parts.reduce((sum, part) => sum + part.width * part.height * 4, 0));
     const put = (from: Surface, left: number, top: number): boolean => {
       let at = 0;
       for (const part of parts) {
@@ -310,8 +308,7 @@ export function createScreenPixels(host: {
             return await drawn((picture) => {
               const seen = area();
               const made =
-                seen &&
-                patch(picture, seen, limits, (at) => (at === place ? missed : FULL_DAMAGE));
+                seen && patch(picture, seen, limits, (at) => (at === place ? missed : FULL_DAMAGE));
               if (!made) return null;
               ({ place } = made);
               missed = NO_DAMAGE;

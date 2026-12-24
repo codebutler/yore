@@ -45,8 +45,7 @@ export async function waitForCameraPermission(
       );
     if (state === -2) throw named(nativeFailure());
     if (state !== 0) throw new Error(`Unexpected camera permission state: ${String(state)}`);
-    if (clock.now() - started >= timeoutMs)
-      throw named(unanswered);
+    if (clock.now() - started >= timeoutMs) throw named(unanswered);
     await clock.wait(POLL_MS);
   }
 }

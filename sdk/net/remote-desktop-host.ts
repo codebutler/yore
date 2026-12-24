@@ -11,7 +11,12 @@ import {
 import { startOwnDesktop } from "./remote-desktop/internal/own-desktop.ts";
 import { remoteDesktopHostWorkerTransport } from "../system/remote-desktop/internal/transport.ts";
 
-export { revokeRemoteDesktopControl, startOwnDesktop as start, stop, type ActiveRemoteDesktopSession };
+export {
+  revokeRemoteDesktopControl,
+  startOwnDesktop as start,
+  stop,
+  type ActiveRemoteDesktopSession,
+};
 
 export function activeRemoteDesktopSession(): ReturnType<typeof localActiveSession> {
   const remote = remoteDesktopHostWorkerTransport();

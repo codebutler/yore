@@ -25,20 +25,20 @@ const value = (path: string) => path.replaceAll(",", ",,");
 function board({ processor, age, sound, tablet }: MachineSpec): string[] {
   if (processor === "x86_64")
     return [
-      ...["-machine", `pc${sound ? ",pcspk-audiodev=sound" : ""}`],
+      ["-machine", `pc${sound ? ",pcspk-audiodev=sound" : ""}`],
       // "max" is the computer's own processor under KVM.
-      ...["-cpu", age === "modern" ? "max" : "qemu64"],
-      ...["-vga", "std"],
-      ...(tablet ? ["-usb", "-device", "usb-tablet"] : []),
-      ...(sound ? ["-device", "AC97,audiodev=sound"] : []),
-    ];
+      ["-cpu", age === "modern" ? "max" : "qemu64"],
+      ["-vga", "std"],
+      tablet ? ["-usb", "-device", "usb-tablet"] : [],
+      sound ? ["-device", "AC97,audiodev=sound"] : [],
+    ].flat();
   return [
-    ...["-machine", processor === "aarch64" ? "virt,gic-version=max" : "virt"],
-    ...["-cpu", "max"],
-    ...["-device", "virtio-gpu-pci"],
-    ...["-device", "virtio-keyboard-pci"],
-    ...["-device", tablet ? "virtio-tablet-pci" : "virtio-mouse-pci"],
-  ];
+    ["-machine", processor === "aarch64" ? "virt,gic-version=max" : "virt"],
+    ["-cpu", "max"],
+    ["-device", "virtio-gpu-pci"],
+    ["-device", "virtio-keyboard-pci"],
+    ["-device", tablet ? "virtio-tablet-pci" : "virtio-mouse-pci"],
+  ].flat();
 }
 
 function disk({ disk: held, kernel, processor }: MachineSpec): string[] {
@@ -62,58 +62,58 @@ export function qemuArguments(spec: MachineSpec, { channels, network }: MachineC
   return [
     "-nodefaults",
     "-no-user-config",
-    ...["-name", "yore-machine"],
+    ["-name", "yore-machine"],
     // No program of its own, no more rights than it has.
     "-sandbox",
     "on,obsolete=deny,elevateprivileges=deny,spawn=deny,resourcecontrol=deny",
-    ...(spec.age === "emulated" ? [] : ["-accel", "kvm"]),
-    ...["-accel", "tcg"],
-    ...["-m", `${String(Math.max(1, Math.round(spec.memory / MB)))}M`],
-    ...["-rtc", `base=${spec.localTime ? "localtime" : "utc"}`],
-    ...(spec.sound
+    spec.age === "emulated" ? [] : ["-accel", "kvm"],
+    ["-accel", "tcg"],
+    ["-m", `${String(Math.max(1, Math.round(spec.memory / MB)))}M`],
+    ["-rtc", `base=${spec.localTime ? "localtime" : "utc"}`],
+    spec.sound
       ? ["-audiodev", "dbus,id=sound,out.frequency=48000,out.channels=2,out.format=s16"]
-      : []),
-    ...["-display", `dbus,p2p=on${spec.sound ? ",audiodev=sound" : ""}`],
-    ...board(spec),
-    ...disk(spec),
-    ...(spec.drive
+      : [],
+    ["-display", `dbus,p2p=on${spec.sound ? ",audiodev=sound" : ""}`],
+    board(spec),
+    disk(spec),
+    spec.drive
       ? [
-          ...["-drive", `if=none,id=${DRIVE}-empty`],
-          ...["-device", `ide-cd,id=${DRIVE},drive=${DRIVE}-empty,bus=ide.1,unit=0`],
-        ]
-      : []),
-    ...(spec.kernel
+          ["-drive", `if=none,id=${DRIVE}-empty`],
+          ["-device", `ide-cd,id=${DRIVE},drive=${DRIVE}-empty,bus=ide.1,unit=0`],
+        ].flat()
+      : [],
+    spec.kernel
       ? [
-          ...["-kernel", spec.kernel.file],
-          ...(spec.kernel.initial ? ["-initrd", spec.kernel.initial] : []),
-          ...(spec.kernel.commandLine ? ["-append", spec.kernel.commandLine] : []),
-        ]
-      : []),
-    ...(spec.network && network !== null
+          ["-kernel", spec.kernel.file],
+          spec.kernel.initial ? ["-initrd", spec.kernel.initial] : [],
+          spec.kernel.commandLine ? ["-append", spec.kernel.commandLine] : [],
+        ].flat()
+      : [],
+    spec.network && network !== null
       ? [
           "-netdev",
           `tap,id=net,fd=${String(network)}`,
           "-device",
           `${spec.network.card === "pcnet" ? "pcnet" : "virtio-net-pci"},netdev=net,mac=${spec.network.address}`,
         ]
-      : []),
-    ...(spec.helpers
+      : [],
+    spec.helpers
       ? [
-          ...["-device", "virtio-serial-pci"],
-          ...channel("helper"),
-          ...["-device", "virtserialport,chardev=helper,name=org.qemu.guest_agent.0"],
-          ...["-chardev", "qemu-vdagent,id=text,name=vdagent,clipboard=on"],
-          ...["-device", "virtserialport,chardev=text,name=com.redhat.spice.0"],
-        ]
-      : []),
-    ...channel("control"),
-    ...["-mon", "chardev=control,mode=control"],
-    ...channel("monitor"),
-    ...["-mon", "chardev=monitor,mode=readline"],
+          ["-device", "virtio-serial-pci"],
+          channel("helper"),
+          ["-device", "virtserialport,chardev=helper,name=org.qemu.guest_agent.0"],
+          ["-chardev", "qemu-vdagent,id=text,name=vdagent,clipboard=on"],
+          ["-device", "virtserialport,chardev=text,name=com.redhat.spice.0"],
+        ].flat()
+      : [],
+    channel("control"),
+    ["-mon", "chardev=control,mode=control"],
+    channel("monitor"),
+    ["-mon", "chardev=monitor,mode=readline"],
     // It waits for the window, and a saved one until all of it is read.
     "-S",
-    ...(spec.saved ? ["-incoming", `file:${spec.saved}`] : []),
-  ];
+    spec.saved ? ["-incoming", `file:${spec.saved}`] : [],
+  ].flat();
 }
 
 /** Where a machine's QEMU keeps the keys of its D-Bus. */
@@ -130,16 +130,16 @@ export function sandboxArguments(spec: MachineSpec): string[] {
     "--die-with-parent",
     "--new-session",
     "--clearenv",
-    ...["--setenv", "G_DBUS_COOKIE_SHA1_KEYRING_DIR", keysFolder(spec)],
-    ...["--ro-bind", "/usr", "/usr"],
-    ...["--symlink", "usr/lib", "/lib", "--symlink", "usr/lib", "/lib64"],
-    ...["--symlink", "usr/bin", "/bin"],
-    ...["--ro-bind-try", "/etc/ld.so.cache", "/etc/ld.so.cache"],
-    ...["--proc", "/proc", "--dev", "/dev"],
-    ...["--dev-bind-try", "/dev/kvm", "/dev/kvm"],
-    ...["--tmpfs", "/tmp"],
-    ...files.flatMap((file) => ["--ro-bind", file, file]),
-    ...["--bind", spec.folder, spec.folder],
-    ...["--chdir", "/tmp"],
-  ];
+    ["--setenv", "G_DBUS_COOKIE_SHA1_KEYRING_DIR", keysFolder(spec)],
+    ["--ro-bind", "/usr", "/usr"],
+    ["--symlink", "usr/lib", "/lib", "--symlink", "usr/lib", "/lib64"],
+    ["--symlink", "usr/bin", "/bin"],
+    ["--ro-bind-try", "/etc/ld.so.cache", "/etc/ld.so.cache"],
+    ["--proc", "/proc", "--dev", "/dev"],
+    ["--dev-bind-try", "/dev/kvm", "/dev/kvm"],
+    ["--tmpfs", "/tmp"],
+    files.flatMap((file) => ["--ro-bind", file, file]),
+    ["--bind", spec.folder, spec.folder],
+    ["--chdir", "/tmp"],
+  ].flat();
 }

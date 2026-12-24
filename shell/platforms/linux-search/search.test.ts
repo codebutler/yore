@@ -247,15 +247,18 @@ test("where the reader cannot be shut in no file is taken for one without words"
   }
 });
 
+/** Whether the disk has `word`. */
+const onDisk = (path: string, word: string) =>
+  ["", "-wal"].some((end) => {
+    const file = path + end;
+    // (The list writes only how a word differs from the one before it.)
+    return existsSync(file) && readFileSync(file).includes(word.slice(2));
+  });
+
 test("the words of what is gone are erased from the disk", () => {
   const path = join(temporary(), "words.db");
   const db = openWordsDb(path);
-  const has = (word: string) =>
-    ["", "-wal"].some((end) => {
-      const file = path + end;
-      // (The list writes only how a word differs from the one before it.)
-      return existsSync(file) && readFileSync(file).includes(word.slice(2));
-    });
+  const has = (word: string) => onDisk(path, word);
   for (let i = 0; i < 300; i++) {
     const words = `common word${String(i)} ${i === 7 ? "zebrafinch" : ""}`;
     db.put(`/h/${String(i)}`, { modified: i, size: 1 }, words);
@@ -271,19 +274,33 @@ test("the words of what is gone are erased from the disk", () => {
   setSystemTime();
   expect([has("zebrafinch"), db.hasToErase()]).toEqual([false, false]);
   expect(db.find(["common"], "/h", 999)).toHaveLength(299);
+  db.close();
+});
 
-  // What is dropped while that is under way is not forgotten.
-  db.put("/h/7", { modified: 7, size: 1 }, "zebrafinch");
+test("what is dropped while words are erased is not forgotten, nor by a new start", () => {
+  const path = join(temporary(), "words.db");
+  let db = openWordsDb(path);
+  const nextDay = () => setSystemTime(Date.now() + 25 * 60 * 60 * 1000);
+  // (Enough that it is not erased in one step.)
+  db.together(() => {
+    for (let i = 0; i < 200; i++) {
+      const words = Array.from({ length: 1000 }, (_, n) => `w${String(i * 1000 + n)}`);
+      db.put(`/h/${String(i)}`, { modified: i, size: 1 }, words.join(" "));
+    }
+    db.put("/h/bird", { modified: 1, size: 1 }, "zebrafinch");
+  });
   db.drop("/h/8");
-  setSystemTime(Date.now() + 25 * 60 * 60 * 1000);
-  expect(db.erase()).toBe(true);
-  db.drop("/h/7");
+  nextDay();
+  expect([db.erase(), db.erase()]).toEqual([true, true]);
+  db.close();
+  db = openWordsDb(path);
+  db.drop("/h/bird");
   while (db.erase());
-  setSystemTime(Date.now() + 25 * 60 * 60 * 1000);
+  nextDay();
   expect(db.hasToErase()).toBe(true);
   while (db.erase());
   setSystemTime();
-  expect([has("zebrafinch"), db.hasToErase()]).toEqual([false, false]);
+  expect([onDisk(path, "zebrafinch"), db.hasToErase()]).toEqual([false, false]);
   db.close();
 });
 

@@ -21,7 +21,7 @@ const { Database: Sqlite } = sqlite as unknown as {
 };
 
 /** Another one begins anew. */
-const VERSION = 2;
+const VERSION = 3;
 /** How long the words of what is gone may stay on the disk: to erase them the
  *  whole list is written once more. */
 const ERASED_WITHIN_MS = 24 * 60 * 60 * 1000;
@@ -89,7 +89,9 @@ export function openWordsDb(path: string): WordsDb {
         "CREATE VIRTUAL TABLE words USING fts5(text, content='', contentless_delete=1, detail=none, tokenize='unicode61 remove_diacritics 2')",
       );
       made.run(
-        "CREATE TABLE erase (id INTEGER PRIMARY KEY CHECK (id = 1), since INTEGER NOT NULL)",
+        // (SQLite goes on with a merge that has begun, also after a new start. What
+        // is dropped meanwhile it may have passed.)
+        "CREATE TABLE erase (id INTEGER PRIMARY KEY CHECK (id = 1), since INTEGER NOT NULL, begun INTEGER NOT NULL DEFAULT 0, meanwhile INTEGER) STRICT",
       );
       made.run(`PRAGMA user_version = ${String(VERSION)}`);
       return made;
@@ -106,17 +108,16 @@ export function openWordsDb(path: string): WordsDb {
     deleteWords(path);
     db = open();
   }
-  let isErasing = false;
-  /** When something was dropped that the erasing under way may have passed. */
-  let droppedSince: number | null = null;
   const changes = () => (db.query("SELECT total_changes() AS n").get() as { n: number }).n;
   const drop = (each: string) => {
     const was = db.query("SELECT id FROM files WHERE path = ?").get(each) as { id: number } | null;
     if (!was) return;
     db.query("DELETE FROM words WHERE rowid = ?").run(was.id);
     db.query("DELETE FROM files WHERE id = ?").run(was.id);
-    db.query("INSERT OR IGNORE INTO erase VALUES (1, ?)").run(Date.now());
-    if (isErasing) droppedSince ??= Date.now();
+    db.query("UPDATE erase SET meanwhile = ? WHERE begun = 1 AND meanwhile IS NULL").run(
+      Date.now(),
+    );
+    db.query("INSERT OR IGNORE INTO erase (id, since) VALUES (1, ?)").run(Date.now());
   };
   return {
     files: () =>
@@ -168,15 +169,17 @@ export function openWordsDb(path: string): WordsDb {
     erase() {
       // The first makes one of all parts, the next ones go on with that; one that
       // changed next to nothing had nothing to do (SQLite's FTS5, "merge").
+      const isUnderWay = db.query("SELECT 1 FROM erase WHERE begun = 1").get() !== null;
       const before = changes();
       db.query("INSERT INTO words (words, rank) VALUES ('merge', ?)").run(
-        isErasing ? ERASED_AT_ONCE : -ERASED_AT_ONCE,
+        isUnderWay ? ERASED_AT_ONCE : -ERASED_AT_ONCE,
       );
-      isErasing = changes() - before >= 2;
-      if (isErasing) return true;
-      if (droppedSince === null) db.query("DELETE FROM erase").run();
-      else db.query("UPDATE erase SET since = ?").run(droppedSince);
-      droppedSince = null;
+      if (changes() - before >= 2) {
+        if (!isUnderWay) db.query("UPDATE erase SET begun = 1").run();
+        return true;
+      }
+      db.query("DELETE FROM erase WHERE meanwhile IS NULL").run();
+      db.query("UPDATE erase SET since = meanwhile, begun = 0, meanwhile = NULL").run();
       // The journal has the old pages, too.
       db.query("PRAGMA wal_checkpoint(TRUNCATE)").get();
       return false;

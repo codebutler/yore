@@ -20,7 +20,7 @@
 import { YoreError } from "../../../std/errors.ts";
 import { quotedName, shownName } from "../../../std/shown-name.ts";
 import { forDesktop } from "../../program/internal/calling.ts";
-import { programSpec, type Program } from "../../program/internal/program.ts";
+import { cameWithYore, programSpec, type Program } from "../../program/internal/program.ts";
 
 export const PERMISSIONS_PREF_KEY = "scriptAppPermissions";
 
@@ -341,9 +341,8 @@ export async function checkProgramMay(
     readonly path?: string;
   } = {},
 ): Promise<void> {
-  if (!program) return;
+  if (!program || cameWithYore(program)) return;
   const spec = programSpec(program);
-  if (spec.trusted || spec.shipped) return;
   if (!spec.title && !spec.path)
     throw new PermissionError(
       `a program with no name cannot be allowed to ${PROGRAM_ACTIONS[action].doing}`,

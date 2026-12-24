@@ -34,6 +34,7 @@ import { mountedEnvironmentOf } from "../../gui/environment.ts";
 import { displayScale } from "../../gui/internal/display-scale.ts";
 import { postCanvasToWorker } from "../engine-worker.ts";
 import { bindLegacyWorkerInput } from "../legacy-worker-input.ts";
+import { forDesktop } from "../../system/program/internal/calling.ts";
 import { readLocalStorage } from "../../platform/storage.ts";
 import { connectGeckoTheme, type GeckoTheme } from "../../platform/vendors/gecko-theme.ts";
 import type {
@@ -469,7 +470,8 @@ export async function startGecko(
         return target?.error(String(b));
       }
       case "profile":
-        return profileOp(String(a), request.args.slice(1));
+        // The engine's own files, whichever program shows the page.
+        return forDesktop(() => profileOp(String(a), request.args.slice(1)));
     }
   };
 

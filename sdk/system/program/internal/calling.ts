@@ -3,12 +3,16 @@
 // Most of what a program asks of the desktop takes its Program as an argument.
 // A file is reached through too many hands for that: a script's own read, a
 // document it opens, an archive, a kept version, all end at one file system.
-// Where files are the computer's own, the host keeps the calling program with
-// the work, across every wait in it, and the file system asks here.
+// So the host keeps the calling program with the work, across every wait in it,
+// and the file system asks here.
 //
-// In a browser nothing is bound: the files there are Yore's own, and none of
-// them starts a program or holds a key of the computer's. Anywhere else nothing
-// bound is no answer: nobody knows then who asks, which is not the desktop.
+// A browser cannot do that: it knows the program only until the call first
+// waits (`callContextUntilWait`). A file system there asks as an operation is
+// called, and a service that waits before it gets to a file takes the program
+// along itself (`keepCaller`).
+//
+// Where nothing is bound, or a browser's work has waited, nobody knows who
+// asks, and that is not the desktop.
 import type { Program } from "./program.ts";
 
 /** Keeps a value with the work a call starts, across its awaits, timers and
@@ -16,6 +20,27 @@ import type { Program } from "./program.ts";
 export interface CallingContext {
   run<T>(program: Program | null, call: () => T): T;
   current(): Program | null;
+  /** It forgets the program once the call waits. */
+  readonly untilWait?: boolean;
+}
+
+/** Knows the program while the call it made runs, and not after its first
+ *  wait: all that a browser can tell. */
+export function callContextUntilWait(): CallingContext {
+  let at: Program | null = null;
+  return {
+    untilWait: true,
+    run(program, call) {
+      const before = at;
+      at = program;
+      try {
+        return call();
+      } finally {
+        at = before;
+      }
+    },
+    current: () => at,
+  };
 }
 
 let context: CallingContext | null = null;
@@ -40,13 +65,21 @@ export function forDesktop<T>(call: () => T): T {
 }
 
 /** The program the work under way is done for; null for the desktop's own, and
- *  where no context is bound. */
+ *  where that is not known. */
 export function callingProgram(): Program | null {
   return context?.current() ?? null;
 }
 
 /** Who the work under way is done for: a program, `null` for the desktop, and
- *  `undefined` where that is not known, since no context is bound. */
+ *  `undefined` where that is not known: no context is bound, or it is one that
+ *  forgets. */
 export function caller(): Program | null | undefined {
-  return context ? context.current() : undefined;
+  return context?.current() ?? (context && !context.untilWait ? null : undefined);
+}
+
+/** Runs calls for the program at work now, however long the work has waited by
+ *  then. Taken before the first wait. */
+export function keepCaller(): <T>(call: () => T) => T {
+  const program = callingProgram();
+  return (call) => (program ? forProgram(program, call) : call());
 }

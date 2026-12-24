@@ -3,6 +3,7 @@ import type { AppVfs, VfsInstance } from "./vfs-instance.ts";
 import { YoreError } from "../../../std/errors.ts";
 import { callingProgram, forDesktop } from "../../program/internal/calling.ts";
 import type { Program } from "../../program/internal/program.ts";
+import { closeRecords } from "./closed-records.ts";
 
 type FileOperations = Omit<VfsInstance, "dispose">;
 /** App policy and history are shared. Mount admission belongs to the host composition. */
@@ -11,19 +12,21 @@ export type FileSystemHost = AppVfs &
   Partial<Pick<VfsInstance, "init" | "mount">> & {
     /** Where the files are the computer's own (see RealFileOperations). */
     readonly realPath?: (path: string) => Promise<string | null>;
-    /** See `checkMayGive` and `userPicked`. */
+    /** See `checkMayOpen`, `checkMayGive` and `userPicked`. */
+    readonly mayOpen?: (path: string) => Promise<void>;
     readonly mayGive?: (path: string) => Promise<void>;
     readonly picked?: (program: Program, paths: readonly string[]) => Promise<void>;
   };
 let current: FileSystemHost | null = null;
 export function bindFileSystem(host: FileSystemHost): () => void {
   if (current) throw new Error("Desktop filesystem is already bound");
-  current = host;
+  const bound = closeRecords(host);
+  current = bound;
   let active = true;
   return () => {
     if (!active) return;
     active = false;
-    if (current === host) current = null;
+    if (current === bound) current = null;
   };
 }
 /** Capture the selected filesystem for a policy operation, retaining its
@@ -31,6 +34,12 @@ export function bindFileSystem(host: FileSystemHost): () => void {
 export function boundFileSystem(): AppVfs {
   if (!current) throw new Error("Desktop filesystem is not bound");
   return current;
+}
+/** Rejects when the program at work may not open the file at `path`: before the
+ *  path goes to somebody who opens it later, for no program (the desktop, for
+ *  its picture). With no filesystem to ask it rejects too. */
+export async function checkMayOpen(path: string): Promise<void> {
+  await (boundFileSystem() as FileSystemHost).mayOpen?.(path);
 }
 /** Rejects when the folder at `path` may not leave this computer with all that
  *  is in it (it is shared, or synced): one of Yore's own, whoever asks, and one

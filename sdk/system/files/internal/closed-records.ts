@@ -1,0 +1,272 @@
+// The records a service keeps as files, closed to programs that did not come
+// with Yore, where the files are Yore's own (a browser).
+//
+// A synced folder's record holds its key. The Sync service asks before it gives
+// a program an invite, which is that key; the file must not be a way round the
+// question. Yore itself, its services and its apps read and write the records
+// as before. (Where the files are the computer's own, kept-files.ts judges.)
+//
+// Nothing on the way to a file here is a link the file system follows, so a
+// path says by itself where it leads. An alias is a file that names another,
+// and who follows it may be the desktop: none is made that leads to a record.
+import { YoreError } from "../../../std/errors.ts";
+import { callingProgram } from "../../program/internal/calling.ts";
+import { cameWithYore } from "../../program/internal/program.ts";
+import type { FileSystemHost } from "./files-binding.ts";
+import type { AppVfs } from "./vfs-instance.ts";
+
+/** What services keep in the app data that no program may open: the keys of the
+ *  synced folders, and what the user is logged in to in Surf's own engine. */
+export const SERVICE_RECORDS: readonly string[] = ["sync", "gecko/Profile"];
+
+export const notOpen = (path: string) =>
+  new YoreError(`EACCES: ${path} is Yore's own, and not open to programs`, "EACCES");
+
+/** What an operation uses: the item at a path or with an id, `whole` with all
+ *  that is in it, or the place an item gets by a new `name` or `parentId`. */
+type Use =
+  | { readonly path: string; readonly whole?: boolean }
+  | { readonly id: string; readonly whole?: boolean }
+  | { readonly place: { readonly path: string } | { readonly id: string }; readonly to: Placed };
+interface Placed {
+  readonly name?: unknown;
+  readonly parentId?: unknown;
+}
+
+type Operations = Required<AppVfs>;
+/** `free`: it says nothing of what is in a file, and changes none. */
+type Rule<Args extends unknown[]> = "free" | ((...args: Args) => readonly Use[]);
+
+const text = (value: unknown): value is string => typeof value === "string" && value !== "";
+
+/** What a record that is written leads to, or is moved to. */
+function written(at: { path: string } | { id: string }, record: object): Use[] {
+  const { target, name, parentId } = record as Placed & { readonly target?: unknown };
+  return [
+    at,
+    ...(text(target) ? [{ path: target, whole: true }] : []),
+    ...(text(name) || text(parentId) ? [{ place: at, to: { name, parentId } }] : []),
+  ];
+}
+const atPath = (path: string) => [{ path }];
+const withId = (id: string) => [{ id }];
+
+/** Every operation, so that a new one does not compile until it is judged. */
+const RULES: { readonly [Name in keyof Operations]: Rule<Parameters<Operations[Name]>> } = {
+  list: atPath,
+  read: atPath,
+  readBlob: atPath,
+  readText: atPath,
+  readTexts: (paths) => paths.map((path) => ({ path })),
+  readURL: atPath,
+  readFork: atPath,
+  readHead: atPath,
+  openReadSource: atPath,
+  thumbnail: atPath,
+  readById: withId,
+  write: (path, record) => written({ path }, record),
+  writeText: atPath,
+  writeBlob: atPath,
+  openWrite: atPath,
+  mkdir: atPath,
+  mkAlias: (path, target, extra) => [
+    ...written({ path }, extra ?? {}),
+    { path: target, whole: true },
+  ],
+  patch: (path, partial) => written({ path }, partial),
+  writeById: (id, record) => written({ id }, record),
+  patchById: (id, partial) => written({ id }, partial),
+  move: (from, to) => [{ path: from, whole: true }, { path: to }],
+  rename: (from, to) => [{ path: from, whole: true }, { path: to }],
+  renameById: (id, to = {}) => [
+    { id, whole: true },
+    { place: { id }, to },
+  ],
+  copy: (from, to) => [{ path: from, whole: true }, { path: to }],
+  remove: (path) => [{ path, whole: true }],
+  removeById: (id) => [{ id, whole: true }],
+  moveToTrash: (path) => [{ path, whole: true }],
+  restoreFromTrash: (path) => [{ path, whole: true }],
+  listVersions: atPath,
+  listVersionsById: withId,
+  readVersionById: withId,
+  restoreVersionById: withId,
+  deleteVersionById: withId,
+  checkpoint: atPath,
+  checkpointById: withId,
+  labelVersion: atPath,
+  labelVersionById: withId,
+  listSessions: atPath,
+  listSessionsById: withId,
+  beginSession: atPath,
+  beginSessionById: withId,
+  // What they answer is shown without what is in it (`shown`).
+  stat: "free",
+  statById: "free",
+  resolveAlias: "free",
+  exists: "free",
+  pathFor: "free",
+  uniqueName: "free",
+  watch: "free",
+  emptyTrash: "free",
+  isElsewhere: "free",
+  isUserReadOnly: "free",
+  isWritablePath: "free",
+  isSharedPath: "free",
+  isEjectable: "free",
+  listMounts: "free",
+  unmount: "free",
+  storageQuotaShortfall: "free",
+  folder: "free",
+  appDataFolder: "free",
+  appDataRoot: "free",
+};
+
+/** Those whose answer is an item, or items, as they are kept: a small file's
+ *  text is one of its fields. */
+const ANSWERS_ITEMS: ReadonlySet<string> = new Set(["stat", "statById", "resolveAlias", "list"]);
+const SHOWN = [
+  "id",
+  "parentId",
+  "type",
+  "name",
+  "path",
+  "icon",
+  "size",
+  "createdAt",
+  "modifiedAt",
+  "hidden",
+  "writable",
+  "originalPath",
+] as const;
+
+/** One spelling of a path, whatever its case, its Unicode form and its dots. */
+function folded(path: string): string {
+  const parts: string[] = [];
+  for (const part of path.normalize("NFC").toLowerCase().split("/"))
+    if (part === "..") parts.pop();
+    else if (part !== "" && part !== ".") parts.push(part);
+  return `/${parts.join("/")}`;
+}
+/** Whether `path` is `folder` or in it (both folded). */
+const within = (folder: string, path: string) =>
+  path === folder || path.startsWith(folder === "/" ? "/" : `${folder}/`);
+const dirname = (path: string) => path.slice(0, path.lastIndexOf("/")) || "/";
+
+/** Whether services' records are in `path`, as this file system names it. */
+export function isServiceRecord(files: Pick<AppVfs, "appDataFolder">, path: string): boolean {
+  const at = folded(path);
+  return recordsOf(files).some((record) => within(record, at));
+}
+const recordsOf = (files: Pick<AppVfs, "appDataFolder">): string[] =>
+  SERVICE_RECORDS.map((record) => {
+    const [id = "", ...inside] = record.split("/");
+    return folded([files.appDataFolder(id), ...inside].join("/"));
+  });
+
+/** `host`, with the services' records closed to every program that did not come
+ *  with Yore. */
+export function closeRecords(host: FileSystemHost): FileSystemHost {
+  // The computer's own files are judged by the real place (kept-files.ts).
+  if (host.realPath) return host;
+
+  /** Whether the place `at` (folded) is a record or, `whole`, has one in it. */
+  const isClosed = (at: string, whole: boolean) =>
+    recordsOf(host).some((record) => within(record, at) || (whole && within(at, record)));
+  /** What is in the Trash is judged by where it came from. */
+  async function closed(path: string, whole: boolean): Promise<boolean> {
+    const at = folded(path);
+    if (isClosed(at, whole)) return true;
+    const trash = folded(host.folder("trash"));
+    if (!within(trash, at)) return false;
+    const items = await host.list(host.folder("trash"), { hidden: true });
+    return items.some((item) => {
+      const { path: itemPath, originalPath } = item as {
+        readonly path?: unknown;
+        readonly originalPath?: unknown;
+      };
+      if (!text(itemPath) || !text(originalPath)) return false;
+      const itemAt = folded(itemPath);
+      if (within(itemAt, at))
+        return isClosed(folded(originalPath) + at.slice(itemAt.length), whole);
+      // The whole Trash: any item in it.
+      return whole && at === trash && isClosed(folded(originalPath), true);
+    });
+  }
+
+  async function judge(use: Use): Promise<void> {
+    if ("place" in use) {
+      const { place, to } = use;
+      const path = "path" in place ? place.path : await host.pathFor(place.id);
+      const folder = text(to.parentId) ? await host.pathFor(to.parentId) : path && dirname(path);
+      if (path === null || folder === null) return;
+      const name = text(to.name) ? to.name : path.slice(path.lastIndexOf("/") + 1);
+      if (isServiceRecord(host, `${folder}/${name}`)) throw notOpen(`${folder}/${name}`);
+      return;
+    }
+    const path = "path" in use ? use.path : await host.pathFor(use.id);
+    if (path !== null && (await closed(path, use.whole === true))) throw notOpen(path);
+  }
+
+  const shownItem = async <Item>(item: Item): Promise<Item> => {
+    const { path } = (item ?? {}) as { readonly path?: unknown };
+    if (!text(path) || !(await closed(path, false))) return item;
+    const entry = item as Record<string, unknown>;
+    return Object.fromEntries(
+      SHOWN.filter((field) => entry[field] !== undefined).map((field) => [field, entry[field]]),
+    ) as Item;
+  };
+  const shown = (answer: unknown): Promise<unknown> =>
+    Array.isArray(answer) ? Promise.all(answer.map(shownItem)) : shownItem(answer);
+
+  type Operation = (...args: unknown[]) => unknown;
+  function judged(name: string, operation: Operation, rule: Rule<unknown[]>): Operation {
+    const answersItems = ANSWERS_ITEMS.has(name);
+    if (rule === "free" && !answersItems) return operation;
+    return (...args) => {
+      // Asked now: a browser cannot tell once the work has waited.
+      const program = callingProgram();
+      if (!program || cameWithYore(program)) return operation(...args);
+      return (async () => {
+        if (rule !== "free") for (const use of rule(...args)) await judge(use);
+        const answer = await operation(...args);
+        return answersItems ? shown(answer) : answer;
+      })();
+    };
+  }
+
+  const mayOpen = async (path: string) => {
+    const program = callingProgram();
+    if (program && !cameWithYore(program)) await judge({ path });
+    await host.mayOpen?.(path);
+  };
+  // Whoever asks, as for the computer's own files.
+  const mayGive = async (path: string) => {
+    await judge({ path, whole: true });
+    await host.mayGive?.(path);
+  };
+  const made = new Map<string, { readonly from: unknown; readonly use: unknown }>();
+  const get = (name: string | symbol): unknown => {
+    if (name === "mayOpen") return mayOpen;
+    if (name === "mayGive") return mayGive;
+    const value: unknown = Reflect.get(host, name);
+    if (typeof name !== "string" || typeof value !== "function" || !Object.hasOwn(RULES, name))
+      return value;
+    const known = made.get(name);
+    if (known?.from === value) return known.use;
+    const rule = RULES[name as keyof Operations] as Rule<unknown[]>;
+    const use = judged(name, value.bind(host) as Operation, rule);
+    made.set(name, { from: value, use });
+    return use;
+  };
+  // (An app's worker has a host that is asked for each name, and lists none.)
+  return new Proxy({} as FileSystemHost, {
+    get: (_target, name) => get(name),
+    has: (_target, name) => Reflect.has(host, name),
+    ownKeys: () => Reflect.ownKeys(host),
+    getOwnPropertyDescriptor: (_target, name) =>
+      Object.hasOwn(host, name)
+        ? { configurable: true, enumerable: true, writable: false, value: get(name) }
+        : undefined,
+  });
+}

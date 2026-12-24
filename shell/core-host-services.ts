@@ -8,7 +8,8 @@
 // the host has bound when it is CALLED, never when the set is attached.
 
 import type { FileHost, WindowHost, WidgetStateStore } from "../sdk/gui/internal/host-services.ts";
-import { folder, list, readURL, type FolderName } from "../sdk/system/files.ts";
+import { appDataFolder, folder, list, readURL, type FolderName } from "../sdk/system/files.ts";
+import { isServiceRecord } from "../sdk/system/files/internal/closed-records.ts";
 import { createMountedWindowHost } from "../sdk/system/windows/internal/mounted-window-host.ts";
 import { hasDesktopWindowSystem } from "../sdk/system/windows/internal/desktop-window-binding.ts";
 import { storageHost } from "../sdk/platform/storage-host.ts";
@@ -59,8 +60,11 @@ export const desktopWindowHost: WindowHost = {
  *  that is gone) as nothing. */
 export const boundFileHost: FileHost = {
   fileUrl: async (path) => await readURL(path),
+  // (A program's list loads after its call, when nobody knows whose it is.)
   listFolder: async (path) =>
-    (await list(path)).map((entry) => ({ name: entry.name ?? "", type: entry.type })),
+    isServiceRecord({ appDataFolder }, path)
+      ? []
+      : (await list(path)).map((entry) => ({ name: entry.name ?? "", type: entry.type })),
   // A widget's named folder (FileList's default "documents"), as the bound
   // file system answers it; an unknown name fails there (EINVAL).
   folder: (name) => folder(name as FolderName),

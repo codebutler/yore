@@ -46,6 +46,7 @@ import { after, type Timer } from "../std/timers.ts";
 import { windowSystem, type Window } from "../gui/internal/widgets/window.ts";
 import * as files from "../system/files.ts";
 import { followById } from "../system/files/follow.ts";
+import { checkMayOpen } from "../system/files/internal/files-binding.ts";
 import {
   chooseDocument,
   createDraft,
@@ -132,6 +133,7 @@ function desktopDeps(program: Program, spec: DocumentKindSpec, signal: AbortSign
       (handle as Timer).cancel();
     },
     inodeOf: async (path) => {
+      await checkMayOpen(path);
       const entry = await files.stat(path);
       return entry?.id ? entry.id : null;
     },

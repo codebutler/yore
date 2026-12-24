@@ -333,6 +333,9 @@ const READ_BODY_MAX = 256 * 1024 * 1024;
 const REPLACED_WITHIN_MS = 10_000;
 /** How long late answers are gathered before they are told of. */
 const LATE_MS = 200;
+/** How long nothing in a folder that is to be deleted may answer, at first (a
+ *  disk may have to start) and after that. */
+const REMOVE_WAITS = { first: 10_000, quiet: 2000 };
 
 function isTextMime(mime: string): boolean {
   return (
@@ -2441,6 +2444,23 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     if (id !== null) deleted(id);
   }
 
+  /** The items of folders that are to be deleted. */
+  const standing = createLateAnswers<true>(REMOVE_WAITS);
+
+  /** Rejects when an item in the folder at `path` doesn't answer, before anything
+   *  waits for it with no end. (Once a deletion has begun nobody can give it up:
+   *  it may go on whenever the place is back.) */
+  async function mustAnswer(path: string): Promise<void> {
+    const items = (await ops.names(path)).map(({ name }) => join(path, name));
+    standing.forget((at) => at.startsWith(`${path}/`));
+    const said = () => true as const;
+    const answers = await standing.ask(
+      items.map((at) => ({ key: at, ask: () => ops.stat(at).then(said, said) })),
+    );
+    const late = items.find((_, index) => !answers[index]);
+    if (late !== undefined) throw new YoreError(`ETIMEDOUT: ${late} does not answer`, "ETIMEDOUT");
+  }
+
   /** The same of a folder, which other programs may still save in: what is in it
    *  is looked at again until nothing is. */
   async function removeFolder(
@@ -2451,6 +2471,7 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
   ): Promise<void> {
     for (;;) {
       try {
+        await mustAnswer(path);
         for (const item of await ops.list(path, was))
           await removeTree(join(path, item.name), item.stat, deleted, looks);
         await ops.remove(path, was);

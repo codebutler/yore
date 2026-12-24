@@ -28,6 +28,12 @@ export function sleepingFiles(files: RealFileOperations) {
       await answer(path);
       return files.names(path);
     },
+    // It looks at each item, and waits for one that does not answer.
+    async list(path) {
+      const found = await files.list(path);
+      await Promise.all(found.map(({ name }) => asleep.get(`${path}/${name}`)?.answer));
+      return found;
+    },
   };
   return {
     ops,

@@ -4881,6 +4881,14 @@ class Input is TextControl {
   // Hides what is typed (or, given false, shows it again).
   password=(value as Bool)
 
+  // Marks what is typed as a secret, which a design note's picture leaves
+  // out.
+  secret as Bool
+
+  // Marks what is typed as a secret, which a design note's picture leaves
+  // out.
+  secret=(value as Bool)
+
   // Sets the smallest and largest number the field takes, and its step.
   numericBounds as NumericBounds or Null
 
@@ -4898,6 +4906,17 @@ class Input is TextControl {
 
   // Whether what is typed is hidden.
   isPassword() as Bool
+
+  // Marks what is typed as a secret, which a design note's picture leaves
+  // out.
+  secret() as Input
+
+  // Marks what is typed as a secret, which a design note's picture leaves
+  // out.
+  secret(value as Bool) as Input
+
+  // Whether what is typed is marked as a secret.
+  isSecret() as Bool
 
   // Date and time fields edit ISO-shaped text on Skia, validated when the
   // draft commits; DOM uses its native segmented controls. `"color"` is

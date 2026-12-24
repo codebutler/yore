@@ -683,6 +683,7 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
     .value(wanInit.provider)
     .onChange((id) => void onSelectProvider(id));
   const tokenInput = new Input()
+    .password()
     .placeholder("Paste your API token")
     .value(wanInit.credentials?.password ?? "")
     .onInput((v) => {

@@ -452,6 +452,8 @@ export interface PromptOptions {
   okLabel?: string;
   cancelLabel?: string;
   trim?: boolean;
+  /** Hides what is typed. The answer is then never trimmed. */
+  password?: boolean;
   parent?: DialogParent;
   /** The owner's lifetime: when it aborts the dialog closes unanswered. */
   signal?: AbortSignal;
@@ -607,7 +609,8 @@ export interface DatePromptOptions {
 /**
  * Asks for a line of text; returns what the user typed, or null on Cancel.
  *
- * The answer is trimmed unless `trim` is false.
+ * The answer is trimmed unless `trim` is false. With `password` the typed text
+ * is hidden and never trimmed: ask for passwords, keys and tokens that way.
  *
  * @example
  * ```wren
@@ -639,6 +642,7 @@ export async function promptDialog(
   if (message) body.child(new Text().text(message));
   // Shared flat-until-focused text-field recipe.
   const input = new Input({ bare: true }).flat().w("100%").boxBorder();
+  if (opts.password) input.password();
   if (opts.placeholder) input.placeholder(opts.placeholder);
   if (opts.defaultValue != null) input.value(opts.defaultValue);
   body.child(input);
@@ -653,8 +657,8 @@ export async function promptDialog(
     signal: opts.signal,
   }).result();
   if (!ok) return null;
-  const value = opts.trim === false ? input.getValue() : input.getValue().trim();
-  return value;
+  const value = input.getValue();
+  return opts.password || opts.trim === false ? value : value.trim();
 }
 
 /**

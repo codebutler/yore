@@ -34,6 +34,17 @@ export function crashScreenReport(): { name: string; message: string; source: st
   return shown ? report : null;
 }
 
+const watchers = new Set<() => void>();
+
+/** Hears of the crash screen just before it opens, to get out of its way: it
+ *  needs the keys and the pointer to start the desktop over. */
+export function onCrashScreen(coming: () => void): Dispose {
+  watchers.add(coming);
+  return () => {
+    watchers.delete(coming);
+  };
+}
+
 // NT's blue screen: solid #0000AA whatever the theme, white technical text.
 const BSOD_BLUE = Color.hex("#0000AA");
 const BSOD_WHITE = Color.hex("#FFFFFF");
@@ -70,6 +81,13 @@ function showBlueScreen(
   if (shown) return;
   shown = true;
   report = { name, message, source };
+  for (const coming of watchers) {
+    try {
+      coming();
+    } catch (error) {
+      console.error("[bsod]", error);
+    }
+  }
 
   const stopLines = [`*** ${message}`];
   if (source) stopLines.push(`*** ${source}`);

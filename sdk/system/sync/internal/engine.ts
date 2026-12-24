@@ -155,6 +155,9 @@ interface Session {
   /** Deletions told by a Yore that does not look twice, until they were. */
   hasty: Map<string, { remote: SyncEntry; from: PeerInfo }>;
   hastyTimer: ReturnType<typeof setTimeout> | null;
+  /** When a file came here that was made on such a Yore a moment before, by
+   *  path, the oldest first. */
+  made: Map<string, number>;
   problems: Map<string, ProblemReason>;
   held: HeldDeletions | null;
   /** The second look at files that are not there. */
@@ -643,9 +646,26 @@ function noteHad(session: Session, peer: PeerInfo, entry: Pick<SyncEntry, "path"
   if (!session.had.has(key)) session.had.set(key, propertyAt(peer.vectorClock, peer.pubkey) ?? 0);
 }
 
+/** Notes a file that is as new as it is here: the name was free, or of one that
+ *  came and went like it. What was there before is no less old for being
+ *  written anew. */
+function noteMade({ made }: Session, remote: SyncEntry, ours: SyncEntry | null): void {
+  const now = Date.now();
+  const since = now - syncTimes.hastyCountMs;
+  for (const [path, at] of made) {
+    if (at > since) break;
+    made.delete(path);
+  }
+  if (remote.type !== "file" || remote.deleted || remote.rev !== undefined) return;
+  if (remote.mtime <= since || (ours && !(ours.deleted && made.has(remote.path)))) return;
+  made.delete(remote.path);
+  made.set(remote.path, now);
+}
+
 /** Notes that this desktop now has what `remote` says. */
 function adopt(session: Session, remote: SyncEntry, ours: SyncEntry | null): void {
   const { share } = session;
+  noteMade(session, remote, ours);
   const same = ours !== null && versionOf(ours) === versionOf(remote);
   const rev = Math.max(remote.rev ?? 0, same ? (ours.rev ?? 0) : 0);
   const blobRef = remote.blobRef ?? (same ? ours.blobRef : undefined);
@@ -922,9 +942,10 @@ async function applyRemoteDeletions(
 }
 
 /** Notes how many files of `gone` are lost here, beside what `recent` says:
- *  one that goes on under another name, or has its like, is not. */
+ *  one that goes on under another name, or has its like, is not, nor is one
+ *  that was only made a while ago. */
 function noteHastyTaken(
-  share: ShareRecord,
+  { share, made }: Session,
   recent: readonly HastyTaken[],
   gone: readonly { ours: SyncEntry; from: PeerInfo }[],
 ): void {
@@ -933,7 +954,7 @@ function noteHastyTaken(
     if (type === "file" && !deleted) here.add(hash);
   const lost = new Map<string, number>();
   for (const { ours, from } of gone)
-    if (ours.type === "file" && !here.has(ours.hash))
+    if (ours.type === "file" && !here.has(ours.hash) && !made.has(ours.path))
       lost.set(computer(from), (lost.get(computer(from)) ?? 0) + 1);
   const at = Date.now();
   share.hastyTaken = [...recent, ...Array.from(lost, ([from, files]) => ({ from, at, files }))];
@@ -975,7 +996,7 @@ async function takeHastyDeletions(session: Session): Promise<void> {
     };
   } else {
     await trashAll(session, going);
-    noteHastyTaken(share, recent, going);
+    noteHastyTaken(session, recent, going);
     await persist(share);
     publishSyncedPaths(session);
   }
@@ -2273,6 +2294,7 @@ async function startSessionImpl(share: ShareRecord, answered?: Answered): Promis
     had: new Map(),
     hasty: new Map(),
     hastyTimer: null,
+    made: new Map(),
     problems,
     held: null,
     confirm: null,

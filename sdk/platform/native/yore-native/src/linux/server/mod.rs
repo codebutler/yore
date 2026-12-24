@@ -30,11 +30,12 @@ mod pointer;
 mod surfaces;
 #[cfg(test)]
 mod tests;
+mod unread;
 mod x11;
 mod zones;
 
 use std::cell::RefCell;
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::ffi::{c_int, c_void};
 use std::mem::size_of;
 use std::os::fd::{AsRawFd, RawFd};
@@ -339,6 +340,9 @@ pub struct State {
     /// `Keys` keeps count of each: as it was when the key went down, whatever
     /// the layout is by now.
     pressed: HashMap<u32, bool>,
+    /// Those that `Keys` keeps no count of and that the program with the
+    /// keyboard was told are down.
+    heard: HashSet<u32>,
     /// The last key that went to a client.
     last_pressed: Option<u32>,
     /// A key that was not sent changed the modifiers: the program in front
@@ -358,6 +362,10 @@ pub struct State {
     method: Option<ZwpInputMethodKeyboardGrabV2>,
     /// The last key it was given, and when.
     asked: Option<(u32, u32)>,
+    /// It was told that no text field is active, and did not let go yet.
+    method_stopping: bool,
+    /// What it was handed since.
+    unread: Vec<unread::Unread>,
     pointer: PointerHandle<State>,
     hold: pointer::Hold,
     drag: drag::Drag,
@@ -531,6 +539,7 @@ impl Server {
             input: VecDeque::new(),
             last_input: None,
             pressed: HashMap::new(),
+            heard: HashSet::new(),
             last_pressed: None,
             modifiers_unsent: false,
             cursor: None,
@@ -543,6 +552,8 @@ impl Server {
             repeated: Vec::new(),
             method: None,
             asked: None,
+            method_stopping: false,
+            unread: Vec::new(),
             pointer,
             hold: pointer::Hold::default(),
             drag: drag::Drag::default(),
@@ -825,11 +836,22 @@ impl State {
         });
         // As it was when it went down: the layout may be another by now.
         let counted = self.pressed.get(&evdev).copied();
-        let given_back = counted.unwrap_or_else(|| keys.repeats(evdev))
-            && self
-                .method()
-                .and_then(|method| method.client())
-                .is_some_and(|method| method == *client);
+        let counted = counted.unwrap_or_else(|| keys.repeats(evdev));
+        let by_method = self
+            .method()
+            .and_then(|method| method.client())
+            .is_some_and(|method| method == *client);
+        if by_method {
+            self.method_read(evdev, down);
+        }
+        if !counted {
+            // The keyboard changed hands since, and who has it knows.
+            if by_method && down == self.heard.contains(&evdev) {
+                return;
+            }
+            self.hears(evdev, down);
+        }
+        let given_back = counted && by_method;
         if given_back && !down {
             keys.told().release_in_program(evdev, self.time());
             return;
@@ -1004,6 +1026,16 @@ impl State {
             {
                 let seat = self.seat.clone();
                 surface.modifiers(&seat, self, modifiers, serial);
+                if let Some(method) = self.method() {
+                    let held = modifiers.serialized;
+                    method.modifiers(
+                        serial.into(),
+                        held.depressed,
+                        held.latched,
+                        held.locked,
+                        held.layout_effective,
+                    );
+                }
             }
             self.sent_input(serial, focus.clone());
         }
@@ -1031,6 +1063,9 @@ impl State {
                 }
             },
         );
+        if forward && self.method().is_some() {
+            self.method_handed(evdev, down, time);
+        }
         if forward && counted {
             let now = self.time();
             late::say("handed on", evdev, time, now);
@@ -1056,6 +1091,7 @@ impl State {
     fn let_go(&mut self) {
         let time = self.time();
         self.keys.told().release_all(time);
+        self.unread.clear();
     }
 
     fn set_keyboard(&mut self, setup: &Setup) -> Result<(), String> {

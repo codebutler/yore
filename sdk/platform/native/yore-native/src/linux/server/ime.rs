@@ -11,7 +11,7 @@ use smithay::reexports::wayland_protocols_misc::zwp_input_method_v2::server::zwp
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
 use smithay::reexports::wayland_server::backend::ClientId;
 use smithay::reexports::wayland_server::{
-    Client, DataInit, Dispatch, DisplayHandle, delegate_dispatch, delegate_global_dispatch,
+    Client, DataInit, Dispatch, DisplayHandle, Resource, delegate_dispatch, delegate_global_dispatch,
 };
 use smithay::utils::{Logical, Point, Rectangle, Size};
 use smithay::wayland::input_method::{
@@ -193,8 +193,14 @@ impl Dispatch<ZwpInputMethodKeyboardGrabV2, InputMethodKeyboardUserData<Self>> f
         grab: &ZwpInputMethodKeyboardGrabV2,
         data: &InputMethodKeyboardUserData<Self>,
     ) {
+        // Smithay would end whichever hold there is.
+        let another = |held: &ZwpInputMethodKeyboardGrabV2| held != grab && held.is_alive();
+        if state.method.as_ref().is_some_and(another) {
+            return;
+        }
         late::way(|| "the input method lets go of the keyboard".into());
         <InputMethodManagerState as Dispatch<_, _, Self>>::destroyed(state, client, grab, data);
+        state.method_let_go();
     }
 }
 

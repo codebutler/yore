@@ -170,7 +170,7 @@ const ASYNC_RICH_TEXT_ACTIONS: ReadonlySet<RichTextAction["type"]> = new Set([
   "load-html",
   "load-tree",
   "receive-html",
-  "receive-tree",
+  "receive-over",
   "history-action",
   "insert-inline",
   "set-link",

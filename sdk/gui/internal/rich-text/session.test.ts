@@ -419,10 +419,49 @@ test("remote documents establish a sanitized baseline without inheriting local u
   );
   expect(received.document.current.html).toBe("<p>xy</p>");
   expect(received.document.current.source).toBe("<P>xy<script>bad()</script></P>");
-  expect(received.state.selection).toEqual({ anchor: 3, focus: 1 });
+  // Its text is gone: the caret is at the end of what is there, inside the paragraph.
+  expect(received.state.selection).toEqual({ anchor: 2, focus: 1 });
   expect(received.document.undo).toEqual([]);
   expect(received.document.redo).toEqual([]);
   expect(apply(owner, { type: "undo" }).document.current).toBe(received.document.current);
+});
+
+test("what others change leaves the caret at its text and what is typed next in its format", () => {
+  const owner = new RichEditingSession("<p>One: mine</p><p>Two: </p>", options);
+  apply(owner, { type: "select", selection: { anchor: 9, focus: 9 } });
+  apply(owner, { type: "typing-font", mark: "bold", enabled: true });
+  const received = apply(owner, {
+    type: "receive-document",
+    source: "<p>Above</p><p>One: mine</p><p>Two: theirs</p>",
+  });
+  expect(received.state.selection).toEqual({ anchor: 15, focus: 15 });
+  expect(received.typingFont).toEqual({ bold: true });
+  const typed = owner.input({ type: "insert-text", text: "X" });
+  expect(typed.state.text).toBe("Above\nOne: mineX\nTwo: theirs\n");
+  const run = richFontRuns(typed.document.current.root).find(({ weight }) => weight === 700);
+  expect(run).toBeDefined();
+
+  // A selection stays on its words, in its direction.
+  apply(owner, { type: "select", selection: { anchor: 15, focus: 11 } });
+  const again = apply(owner, {
+    type: "receive-tree",
+    root: parseRichHtml("<p>One: mineX</p><p>Two: theirs</p>", options.policy).root,
+  });
+  expect(again.state.selection).toEqual({ anchor: 9, focus: 5 });
+});
+
+test("letters typed between the changes of others go on in one SPAN", () => {
+  const owner = new RichEditingSession("<p>One: </p><p>Two: </p>", options);
+  apply(owner, { type: "select", selection: { anchor: 5, focus: 5 } });
+  apply(owner, { type: "typing-font", mark: "bold", enabled: true });
+  for (const [index, letter] of [..."mine"].entries()) {
+    const { html } = apply(owner, { type: "insert-text", text: letter }).document.current;
+    apply(owner, { type: "receive-document", source: html.replace("Two: ", `Two: ${index}`) });
+  }
+  const { html } = owner.snapshot().document.current;
+  expect(html).toContain("mine</span></p>");
+  expect(html.split("<span")).toHaveLength(2);
+  expect(html).toContain("Two: 3210");
 });
 
 test("equivalent remote markup preserves source, exact selection and history", () => {

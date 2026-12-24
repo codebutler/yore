@@ -1,6 +1,7 @@
 import { decodeRichTextDocument } from "../../sdk/gui/rich-text-codec.ts";
 import type { RichTextHtmlPolicy, RichTextTreeNode } from "../../sdk/gui/rich-text-codec.ts";
-import type { PagePeerSnapshot } from "./share-binding.ts";
+import type { RichTextReceipt } from "../../sdk/gui/rich-text-codec.ts";
+import type { PagePeerSnapshot, PageReceipt } from "./share-binding.ts";
 
 /** Advisory tree is usable only when it projects to the canonical HTML at
  * this revision. Old peers leave this sibling stale after editing Y.Text. */
@@ -18,36 +19,10 @@ export function admittedPagePeerTree(
   }
 }
 
-/** Preserve the legacy HTML path whenever the advisory tree cannot be used. */
-export async function receivePagePeerSnapshot(
-  snapshot: PagePeerSnapshot,
-  policy: RichTextHtmlPolicy,
-  surface: {
-    receiveHtml(html: string): Promise<string>;
-    receiveTree(
-      root: RichTextTreeNode,
-      options?: { readonly adoptEquivalentStructure?: boolean },
-    ): Promise<string>;
-  },
-): Promise<string> {
-  const root = admittedPagePeerTree(snapshot, snapshot.html, policy);
-  return root ? surface.receiveTree(root) : surface.receiveHtml(snapshot.html);
-}
-
-/** A matching map-only update can advance the tree without advancing HTML.
- * Invalid or stale advisory snapshots do not touch the editor. */
-export async function receivePagePeerStructuralSnapshot(
-  snapshot: PagePeerSnapshot,
-  policy: RichTextHtmlPolicy,
-  surface: {
-    receiveTree(
-      root: RichTextTreeNode,
-      options: { readonly adoptEquivalentStructure: true },
-    ): Promise<string>;
-  },
-): Promise<boolean> {
-  const root = admittedPagePeerTree(snapshot, snapshot.html, policy);
-  if (!root) return false;
-  await surface.receiveTree(root, { adoptEquivalentStructure: true });
-  return true;
+/** What the editor is given: the tree where it can be used, else the HTML. */
+export function pageReceipt(content: PageReceipt, policy: RichTextHtmlPolicy): RichTextReceipt {
+  const { html, treeBody } = content;
+  const tree =
+    treeBody === undefined ? null : admittedPagePeerTree({ html, treeBody }, html, policy);
+  return tree ? { tree, adoptEquivalentStructure: true } : { html };
 }

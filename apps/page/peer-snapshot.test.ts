@@ -1,8 +1,7 @@
-import { fixturePromise } from "../../sdk/std/testing/promise.ts";
 import { expect, test } from "bun:test";
 import { encodeRichTextDocument, richTextDocumentPolicy } from "../../sdk/gui/rich-text-codec.ts";
 import { parseRichHtml } from "../../sdk/platform/renderer/rich-text-html.ts";
-import { admittedPagePeerTree, receivePagePeerSnapshot } from "./peer-snapshot.ts";
+import { admittedPagePeerTree, pageReceipt } from "./peer-snapshot.ts";
 
 const policy = richTextDocumentPolicy(() => true);
 const admitted = parseRichHtml("<p>Shared <strong>tree</strong></p>", policy);
@@ -28,27 +27,15 @@ test("malformed, unsupported, and legacy peer bodies leave HTML as the fallback"
   }
 });
 
-test("peer reception dispatches admitted trees and falls back to HTML", async () => {
-  const calls: string[] = [];
-  const surface = {
-    receiveHtml: (html: string) => {
-      return fixturePromise(() => {
-        calls.push(`html:${html}`);
-        return html;
-      });
-    },
-    receiveTree: () => {
-      return fixturePromise(() => {
-        calls.push("tree");
-        return admitted.html;
-      });
-    },
-  };
-  await receivePagePeerSnapshot({ html: admitted.html, treeBody }, policy, surface);
-  await receivePagePeerSnapshot(
-    { html: admitted.html, treeBody: "YORE-RICH-TEXT\n{bad json" },
-    policy,
-    surface,
-  );
-  expect(calls).toEqual(["tree", `html:${admitted.html}`]);
+test("the editor is given the tree where it says what the HTML says, else the HTML", () => {
+  const { html } = admitted;
+  expect(pageReceipt({ html, treeBody }, policy)).toEqual({
+    tree: admitted.root,
+    adoptEquivalentStructure: true,
+  });
+  expect(pageReceipt({ html, treeBody: "YORE-RICH-TEXT\n{bad json" }, policy)).toEqual({ html });
+  expect(pageReceipt({ html: "<p>Newer</p>", treeBody }, policy)).toEqual({
+    html: "<p>Newer</p>",
+  });
+  expect(pageReceipt({ html }, policy)).toEqual({ html });
 });

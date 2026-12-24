@@ -105,7 +105,8 @@ describe("adjustCaretAcrossDelta", () => {
   });
 });
 
-import { tokenSplices, applyTokenSplices } from "./text-diff.ts";
+import { Y } from "../../../../vendor/yjs/yjs.mjs";
+import { applyTokenSplices, applyWordDiff, tokenSplices } from "./text-diff.ts";
 
 function spliced(prev: string, splices: ReturnType<typeof tokenSplices>) {
   let s = prev;
@@ -170,4 +171,50 @@ test("tokenSplices round-trips random edits", () => {
     const next = gen();
     expect(spliced(prev, tokenSplices(prev, next))).toBe(next);
   }
+});
+
+test("applyWordDiff changes only the words of an edit in several places", () => {
+  const doc = new Y.Doc();
+  const text = doc.getText("t");
+  const write = (prev: string, next: string) => {
+    if (!text.length) text.insert(0, prev);
+    const changes: number[] = [];
+    const observe = (event: Y.YTextEvent) => changes.push(event.delta.length);
+    text.observe(observe);
+    applyWordDiff(text, prev, next);
+    text.unobserve(observe);
+    expect(text.toString()).toBe(next);
+    return changes;
+  };
+  // Skip, insert, skip, insert: the words between are not touched.
+  expect(write("<p>some words</p>", "<p><b>some words</b></p>")).toEqual([4]);
+  expect(write("<p><b>some words</b></p>", "<p><b>some words</b></p>")).toEqual([]);
+  write("<p><b>some words</b></p>", "");
+  write("", "<p>new</p>");
+  doc.destroy();
+});
+
+test("an edit never cuts a character of two units", () => {
+  // They share their first half, or their second.
+  const edits = [
+    ["\u{1F600}", "\u{1F601}\u{1F600}"],
+    ["\u{1F601}\u{1F600}", "\u{1F600}"],
+    ["\u{1F600} and \u{1F600}", "\u{1F601} and \u{1F602}"],
+    ["a\u{1F600}b", "a\u{1FA00}b"],
+    ["\u{1F600}\u{1F600}", "\u{1F600}"],
+    ["\u{1F600}", ""],
+  ] as const;
+  for (const apply of [applyTextDiff, applyWordDiff])
+    for (const [prev, next] of edits) {
+      const doc = new Y.Doc();
+      const other = new Y.Doc();
+      const text = doc.getText("t");
+      text.insert(0, prev);
+      apply(text, prev, next);
+      Y.applyUpdate(other, Y.encodeStateAsUpdate(doc));
+      expect(text.toString()).toBe(next);
+      expect(other.getText("t").toString()).toBe(next);
+      doc.destroy();
+      other.destroy();
+    }
 });

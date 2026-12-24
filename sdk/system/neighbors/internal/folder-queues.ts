@@ -15,15 +15,15 @@
 // - What the server does by itself (`later`: storing what is held) is never
 //   given up while the server runs. It is done when the disk answers again.
 // - The end of a server (`end`) does the last work of all folders side by side.
-//   One that finishes nothing for `silentMs` is given up, and is in the answer:
-//   what was held for it is NOT stored. A piece of work that has begun can't be
+//   One that finishes nothing for `silentMs` is given up (for `storeMs` while it
+//   is storing), and is in the answer: what was held for it is NOT stored. A piece of work that has begun can't be
 //   called back, so a server started later waits for it, in that folder only.
 
 export interface FolderTimes {
   /** How long a folder may finish nothing before its calls are given up. */
   readonly silentMs: number;
   /** The same for the server's own work, which may be a large file: how long it
-   *  runs before the folder counts as stuck. */
+   *  runs without a sign before the folder counts as stuck. */
   readonly storeMs: number;
   /** How long a new call waits for a folder that is stuck. */
   readonly stuckMs: number;
@@ -154,7 +154,7 @@ class Group {
 
   add(piece: Piece): void {
     this.#pieces.push(piece);
-    piece.wait(piece.isCall && this.#isStuck ? this.times.stuckMs : this.times.silentMs);
+    piece.wait(piece.isCall && this.#isStuck ? this.times.stuckMs : this.#patience(piece));
     this.#next();
   }
 
@@ -163,7 +163,16 @@ class Group {
     if (this.#isOver) return;
     this.#stuck(false);
     this.#look();
-    for (const piece of this.#pieces) piece.wait(this.times.silentMs);
+    for (const piece of this.#pieces) piece.wait(this.#patience(piece));
+  }
+
+  /** How long whoever waits for a piece waits. The server's own work waits as
+   *  long for a file to be stored as storing one may take, or the end would give
+   *  up what a slow disk is still taking. */
+  #patience(piece: Piece): number {
+    const under = this.#pieces[0];
+    const isStoring = !this.#isStuck && under?.hasBegun === true && !under.isCall;
+    return isStoring && !piece.isCall ? this.times.storeMs : this.times.silentMs;
   }
 
   /** Nobody waits for it any more: it does not begin, if it has not yet. */
@@ -195,6 +204,8 @@ class Group {
     if (!piece || piece.hasBegun || this.#before > 0) return;
     piece.hasBegun = true;
     this.#look();
+    if (!piece.isCall)
+      for (const each of this.#pieces) if (!each.isCall) each.wait(this.#patience(each));
     this.#underWay = Promise.resolve()
       .then(() => piece.work(piece))
       .then(() => {
@@ -239,6 +250,7 @@ export class FolderQueues {
   readonly #groups: readonly Group[];
   readonly #times: FolderTimes;
   #activity = 0;
+  #ended: Promise<string[]> | null = null;
 
   /** `folders`: the paths of all that is shared. */
   constructor(folders: readonly string[], options: FolderQueuesOptions = {}) {
@@ -249,7 +261,16 @@ export class FolderQueues {
       together = together.filter((others) => !near.includes(others));
       together.push([folder, ...near.flat()]);
     }
-    const said = options.onStuck ?? (() => {});
+    // (Not from in here, nor from within a queue, which an error would stop.)
+    const said = (folders: readonly string[], isStuck: boolean) => {
+      queueMicrotask(() => {
+        try {
+          options.onStuck?.(folders, isStuck);
+        } catch (error) {
+          console.error("[folder-queues]", error);
+        }
+      });
+    };
     this.#groups = together.map((each) => new Group(each, this.#times, said));
   }
 
@@ -275,10 +296,10 @@ export class FolderQueues {
 
   /** Does a machine's call after the work that came before it. Fails with
    *  FolderSilent when it is given up. */
-  run<T>(folder: string, work: (turn: Turn) => Promise<T>): Promise<T> {
+  async run<T>(folder: string, work: (turn: Turn) => Promise<T>): Promise<T> {
     const group = this.#of(folder);
     if (group.isEnding || (group.isStuck && group.waiting >= this.#times.most))
-      return Promise.reject(new FolderSilent(folder));
+      throw new FolderSilent(folder);
     return new Promise<T>((resolve, reject) => {
       this.#add(
         group,
@@ -302,12 +323,12 @@ export class FolderQueues {
   /** Does work of the server's own after the work that came before it. Answers
    *  when it has ended: false when the server ended first, and it was not done.
    *  Fails when the work does. */
-  later(folder: string, work: (turn: Turn) => Promise<void>): Promise<boolean> {
+  async later(folder: string, work: (turn: Turn) => Promise<void>): Promise<boolean> {
     return this.#later(this.#of(folder), work, null);
   }
 
   /** Does work of the server's own in all folders, side by side. Answers the
-   *  folders that finished nothing for `silentMs`: theirs is done when they
+   *  folders that finished nothing for too long: theirs is done when they
    *  answer again. */
   async each(work: WorkInEach): Promise<string[]> {
     return (await Promise.all(this.#groups.map((group) => this.#inTime(group, work)))).flat();
@@ -317,7 +338,12 @@ export class FolderQueues {
    *  folders in the answer it has not been done, and no more of it is begun:
    *  before each file, `work` has to look at `turn.isGivenUp`, and after it,
    *  to say `turn.going()`. */
-  async end(work: WorkInEach): Promise<string[]> {
+  end(work: WorkInEach): Promise<string[]> {
+    this.#ended ??= this.#end(work);
+    return this.#ended;
+  }
+
+  async #end(work: WorkInEach): Promise<string[]> {
     const late = await Promise.all(
       this.#groups.map(async (group) => {
         const late = this.#inTime(group, work);

@@ -228,3 +228,43 @@ test("the end gives up what never began", async () => {
   await later(5);
   expect(isBegun).toBe(false);
 });
+
+test("the end waits for a file that a slow disk takes long to store", async () => {
+  const [usb] = folders();
+  const queues = new FolderQueues([usb], { times: { ...TIMES, silentMs: 20, storeMs: 1000 } });
+  const stored: string[] = [];
+  // One is being stored when the end comes.
+  const before = queues.later(usb, async () => {
+    await later(60);
+    stored.push("before");
+  });
+  const store = async (_holds: unknown, turn: Turn) => {
+    for (const file of ["large", "small"]) {
+      if (turn.isGivenUp) return;
+      await later(60);
+      stored.push(file);
+      turn.going();
+    }
+  };
+  const ended = queues.end(store);
+  expect(queues.end(store)).toBe(ended);
+  expect(await ended).toEqual([]);
+  expect(await before).toBe(true);
+  expect(stored).toEqual(["before", "large", "small"]);
+});
+
+test("an error of who hears that a folder is stuck stops nothing", async () => {
+  const [usb] = folders();
+  const queues = new FolderQueues([usb], {
+    times: TIMES,
+    onStuck: () => {
+      throw new Error("no window");
+    },
+  });
+  const disk = held();
+  expect(await why(queues.run(usb, () => disk.promise))).toBeInstanceOf(FolderSilent);
+  disk.end();
+  await later(5);
+  expect(await queues.run(usb, () => Promise.resolve("on"))).toBe("on");
+  expect(await why(queues.run("/elsewhere", () => Promise.resolve()))).toBeInstanceOf(Error);
+});

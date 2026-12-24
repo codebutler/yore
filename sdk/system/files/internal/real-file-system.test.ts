@@ -11,7 +11,9 @@ import {
   symlink,
 } from "node:fs/promises";
 import {
+  existsSync,
   mkdirSync,
+  realpathSync,
   renameSync,
   statSync,
   truncateSync,
@@ -20,7 +22,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { createRealFileSystem } from "./real-file-system.ts";
 import { bunRealFileOperations } from "../../../platform/native/real-files.ts";
 import { createFileBlobs } from "../../../platform/native/real-file-blobs.ts";
@@ -432,15 +434,24 @@ test("a copied folder's links lead where they led, in the copy", async () => {
   expect(await fs.readText(`${docs}/F/sub/file`)).toBe("original");
 });
 
-test("a document moved to another volume is the same document there", async () => {
-  // `drive` stands for another volume.
+/** Files whose folder `drive` stands for another volume. `onCross` runs once an
+ *  item is known to go there or back, and before it is copied. */
+async function withDrive(onCross: () => void = () => {}) {
   const drive = join(root, "drive");
   await mkdir(drive);
-  const onDrive = (path: string) => path.startsWith(`${drive}/`);
+  const real = realpathSync.native(drive);
+  // (A way to it may lead through an open folder.)
+  const onDrive = (path: string) => {
+    const folder = realpathSync.native(dirname(path));
+    return folder === real || folder.startsWith(`${real}/`);
+  };
   const ops: RealFileOperations = {
     ...bunRealFileOperations(scanInodePath(root), {
       renameNew: (from, to) => {
-        if (onDrive(from) !== onDrive(to)) return "EXDEV";
+        if (onDrive(from) !== onDrive(to)) {
+          onCross();
+          return "EXDEV";
+        }
         if (statSync(to, { throwIfNoEntry: false })) return "EEXIST";
         renameSync(from, to);
         return null;
@@ -448,7 +459,14 @@ test("a document moved to another volume is the same document there", async () =
     }),
     homeDirectory: () => home,
   };
-  const files = createRealFileSystem({ ops, appDataRoot: appData, closed: { yore: [] } });
+  return {
+    drive,
+    files: createRealFileSystem({ ops, appDataRoot: appData, closed: { yore: [] } }),
+  };
+}
+
+test("a document moved to another volume is the same document there", async () => {
+  const { drive, files } = await withDrive();
   const folder = `${home}/Documents/F`;
   await files.mkdir(folder);
   const id = (await files.writeText(`${folder}/doc.txt`, "one")).id ?? "";
@@ -468,6 +486,87 @@ test("a document moved to another volume is the same document there", async () =
   expect((await files.statById(id))?.x).toBe(7);
   await files.writeById(id, { type: "note", body: "two" }, { base });
   expect(await readFile(`${drive}/F/doc.txt`, "utf8")).toBe("two");
+});
+
+test("what another program wrote while a document went to another volume is not written over", async () => {
+  let once: (() => void) | null = null;
+  const { drive, files } = await withDrive(() => {
+    const run = once;
+    once = null;
+    run?.();
+  });
+  const changes: string[] = [];
+  const stop = files.watch("/", (event) => {
+    if (event.kind === undefined && event.id) changes.push(event.id);
+  });
+  for (const [name, inFolder, atomic] of [
+    ["a", false, false],
+    ["b", true, false],
+    ["c", false, true],
+    ["d", true, true],
+  ] as const) {
+    const folder = `${home}/Documents/${name}`;
+    const doc = `${folder}/doc.txt`;
+    await files.mkdir(folder);
+    const id = (await files.writeText(doc, "opened")).id ?? "";
+    const base = (await files.statById(id)) ?? undefined;
+    changes.length = 0;
+    once = () => {
+      writeFileSync(atomic ? `${doc}.new` : doc, "THEIR NEW TEXT");
+      if (atomic) renameSync(`${doc}.new`, doc);
+    };
+    const [from, to] = inFolder ? [folder, `${drive}/${name}`] : [doc, `${drive}/${name}.txt`];
+    const refused = await failure(() => files.move(from, to, { acrossVolumes: true }));
+    expect([name, once]).toEqual([name, null]);
+    // Another file than the one that was to go stays where it is.
+    const stays = atomic && !inFolder;
+    expect([name, refused?.code]).toEqual([name, stays ? "EBUSY" : undefined]);
+    expect((await readdir(drive)).includes(basename(to))).toBe(!stays);
+    const now = stays ? doc : inFolder ? `${to}/doc.txt` : to;
+    expect([name, changes.includes(id)]).toEqual([name, !atomic]);
+    const save = await failure(() => files.writeById(id, { type: "note", body: "mine" }, { base }));
+    expect([name, save?.code]).toEqual([name, atomic ? "ENOENT" : "ECHANGED"]);
+    expect(await readFile(now, "utf8")).toBe("THEIR NEW TEXT");
+  }
+  stop();
+});
+
+test("a move takes the file that was meant, whenever another gets its name", async () => {
+  const [here, there] = [`${home}/Documents/here`, `${home}/Documents/there`];
+  for (let at = 1; at <= 12; at++) {
+    await mkdir(here);
+    await mkdir(there);
+    let looks = at;
+    const host = testOps(root, home);
+    const files = createRealFileSystem({
+      ops: {
+        ...host,
+        async stat(path) {
+          const found = await host.stat(path);
+          const isThere =
+            existsSync(path) && realpathSync.native(path) === realpathSync.native(there);
+          if (isThere && --looks === 0) {
+            writeFileSync(`${here}/new`, "theirs");
+            renameSync(`${here}/new`, `${here}/doc.txt`);
+          }
+          return found;
+        },
+      },
+      appDataRoot: appData,
+      closed: { yore: [] },
+    });
+    looks = Infinity;
+    const id = (await files.writeText(`${here}/doc.txt`, "one")).id ?? "";
+    const parentId = (await files.stat(there))?.id ?? "";
+    looks = at;
+    const refused = await failure(() => files.renameById(id, { parentId }));
+    if (refused) {
+      expect([at, await readdir(there)]).toEqual([at, []]);
+      expect(await readFile(`${here}/doc.txt`, "utf8")).toBe("theirs");
+    } else expect([at, await readFile(`${there}/doc.txt`, "utf8")]).toEqual([at, "one"]);
+    await rm(here, { recursive: true });
+    await rm(there, { recursive: true });
+  }
 });
 
 test("the host's word that the original is gone does not end a document on its way", async () => {

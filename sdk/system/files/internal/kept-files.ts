@@ -584,9 +584,16 @@ export function keepYoreFiles(ops: RealFileOperations, given: Given): KeptFiles 
               throw anotherItem(from);
             const item = await ops.stat(source);
             if (!item) throw new YoreError(`ENOENT: ${from}`, "ENOENT");
+            // (The looks at the folder it goes to came after the one at it.)
+            const its = item.link ?? item;
+            const shared = given.isShared?.(place) ?? false;
+            if (was !== undefined && !isSeen(its, was, shared)) throw anotherItem(from);
             begun?.();
-            const copies = await ops.move(source, target, options);
-            return { stat: await asMade(copies.get("") ?? item, target, end), copies };
+            const copies = await ops.move(source, target, {
+              ...options,
+              isMeant: (copied) => isSeen(copied, its, shared),
+            });
+            return { stat: await asMade(copies.get("")?.made ?? item, target, end), copies };
           },
           program(),
         ),
@@ -600,7 +607,7 @@ export function keepYoreFiles(ops: RealFileOperations, given: Given): KeptFiles 
           ],
           async ([source = from, target = to], [, end = to]) => {
             const copies = await ops.copy(source, target);
-            const made = copies.get("");
+            const made = copies.get("")?.made;
             if (!made) throw new YoreError(`ENOENT: ${to}`, "ENOENT");
             return { stat: await asMade(made, target, end), copies };
           },

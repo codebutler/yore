@@ -387,10 +387,11 @@ interface Copied {
   readonly items: readonly Copied[];
 }
 
+type Copy = Pick<Copied, "was" | "made">;
 /** The copies, by the way to each in the item. */
-export type Copies = ReadonlyMap<string, Stats>;
-function copiesIn({ made, items }: Copied, way = "", all = new Map<string, Stats>()): Copies {
-  all.set(way, made);
+export type Copies = ReadonlyMap<string, Copy>;
+function copiesIn({ was, made, items }: Copied, way = "", all = new Map<string, Copy>()): Copies {
+  all.set(way, { was, made });
   for (const item of items) copiesIn(item, `${way}/${item.name}`, all);
   return all;
 }
@@ -595,12 +596,14 @@ async function moveAcross(
   to: string,
   overwrite: boolean,
   tools: MoveTools,
+  isMeant: (was: Stats) => boolean,
 ): Promise<Copies> {
   if (!overwrite && (await itemAt(to))) throw taken(to);
   await requireOutside(from, to);
   const { failure, copies } = await staged(to, async (place) => {
     const copied = await copyItem(from, place, true, tools);
     const { was, made: copy } = copied;
+    if (!isMeant(was)) throw anotherByNow(from);
     const give = async () => {
       if (overwrite) await rename(place, to);
       else await renameToNew(place, to, tools.renameNew);
@@ -644,8 +647,9 @@ async function moveAcross(
 export async function moveRealItem(
   from: string,
   to: string,
-  options: RealMoveOptions,
+  options: Omit<RealMoveOptions, "isMeant">,
   tools: MoveTools,
+  isMeant: (was: Stats) => boolean = () => true,
 ): Promise<Copies> {
   const none: Copies = new Map();
   if (from === to) {
@@ -657,7 +661,7 @@ export async function moveRealItem(
     else await renameToNew(from, to, tools.renameNew);
   } catch (error) {
     if (codeOf(error) !== "EXDEV" || !options.acrossVolumes) throw error;
-    return moveAcross(from, to, options.overwrite === true, tools);
+    return moveAcross(from, to, options.overwrite === true, tools, isMeant);
   }
   return none;
 }

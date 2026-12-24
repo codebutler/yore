@@ -155,6 +155,10 @@ folder that a new, moved or restored item goes into is held to in the same way
 what has its name a moment later. A file's size and time are read again once it
 is closed, which on another computer may be what sets them, and count only when
 that same file still holds what was written.
+A move to another volume says of each file what it was when it was copied: one
+that another program wrote to on the way is refused at the window's next save, as
+anywhere (`ECHANGED`), one that changes later is not removed, and a file put in
+the place of the one that was meant does not go.
 In a folder of another computer a file may have another number at each look, so a
 file given by its path is told there by its volume, size and time; a folder and a
 document are still known by their numbers. Yore's own mounts of another Yore

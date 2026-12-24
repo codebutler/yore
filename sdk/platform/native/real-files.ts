@@ -83,7 +83,12 @@ function realStat(info: Stats): RealStat {
 }
 
 const realCopies = (copies: Copies): RealCopies =>
-  new Map(Array.from(copies, ([way, info]) => [way, realStat(info)]));
+  new Map(
+    Array.from(copies, ([way, { was, made }]) => [
+      way,
+      { was: realStat(was), made: realStat(made) },
+    ]),
+  );
 
 function code(error: unknown): unknown {
   return typeof error === "object" && error !== null ? (error as { code?: unknown }).code : null;
@@ -605,8 +610,9 @@ export function bunRealFileOperations(
       if (recursive) await inFolderMade(path, () => Promise.resolve());
       else await mkdir(path);
     },
-    async move(from, to, how = {}) {
-      return realCopies(await moveRealItem(from, to, how, tools));
+    async move(from, to, { isMeant, ...how } = {}) {
+      const asked = isMeant && ((was: Stats) => isMeant(realStat(was)));
+      return realCopies(await moveRealItem(from, to, how, tools, asked));
     },
     async copy(from, to) {
       return realCopies(await copyRealItem(from, to, tools));

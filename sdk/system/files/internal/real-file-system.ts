@@ -2179,15 +2179,28 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     unclaimed.delete(from);
     unclaimed.delete(to);
     const moved = there.stat;
+    const changed: string[] = [];
     // On another volume they are new files, and the same documents.
     if (!moved.link && inodeKey(moved) !== inodeKey(info))
       for (const { id, path, stat, record, fields } of documents) {
         const at = to + path.slice(from.length);
-        const after = path === from ? moved : there.copies.get(path.slice(from.length));
-        if (!after) continue;
+        const copy = there.copies.get(path.slice(from.length));
+        const after = path === from ? moved : copy?.made;
+        if (!copy || !after) continue;
+        // Another program may have been in it before it was copied.
+        if (inodeKey(copy.was) !== inodeKey(stat)) {
+          // It is another file, as after an atomic save where it was (`classify`).
+          retire(id);
+          seen.delete(id);
+          changed.push(at);
+          continue;
+        }
         await carry(id, record, stat, at, after);
         history()?.carried(id, at, after);
-        rebased.set(id, { was: signatureOf(stat), now: signatureOf(after) });
+        // (A window that knows it as it was then has not seen what is there.)
+        if (signatureOf(copy.was) === signatureOf(stat))
+          rebased.set(id, { was: signatureOf(stat), now: signatureOf(after) });
+        else changed.push(at);
         if (Object.keys(fields).length && !Object.keys(await storedFields(at, after)).length)
           await storeFields(at, after, fields as FileRecord, true);
         if (path !== from) notifyMove(path, at, id, after);
@@ -2205,6 +2218,14 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
         past.moved(from, to, kept ? await past.moment(id, to, moved) : undefined);
       }
       notifyMove(from, to, id, moved);
+      for (const at of changed) {
+        const now = at === to ? moved : there.copies.get(at.slice(to.length))?.made;
+        if (!now) continue;
+        const id = idFor(now, at);
+        dropUrl(id);
+        notify(at, { id });
+        past?.changed(at);
+      }
     }
     return entryFor(to, moved);
   }
@@ -2212,7 +2233,7 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
   /** Gives the `copies` at `to` the originals' Yore-only fields, and what has the
    *  name of one by then none. */
   async function copyFields(from: string, to: string, copies: RealCopies): Promise<void> {
-    for (const [way, copy] of copies) {
+    for (const [way, { made: copy }] of copies) {
       const [info, copied] = [await ops.stat(from + way), await ops.stat(to + way)];
       if (!info || !copied || inodeKey(own(copied)) !== inodeKey(copy)) continue;
       const fields = await storedFields(from + way, info);

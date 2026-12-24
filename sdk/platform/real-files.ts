@@ -90,6 +90,9 @@ export interface RealMoveOptions {
   /** Where the new name is on another volume, copy the item there, and then
    *  remove it here. (Rejects with `EXDEV` otherwise.) */
   readonly acrossVolumes?: boolean;
+  /** Asked there of the item that was copied, before anything is removed: when
+   *  it is not the one meant, nothing has moved (`EBUSY`). */
+  readonly isMeant?: (item: RealStat) => boolean;
 }
 
 /** What a write made, told of the file itself and not of what has its name by
@@ -100,9 +103,16 @@ export interface RealWritten {
   readonly hold: RealFileHold | null;
 }
 
+/** One item's copy (`made`), and what the original was when it was copied: other
+ *  programs may have changed it since it was looked at before. */
+export interface RealCopy {
+  readonly was: RealStat;
+  readonly made: RealStat;
+}
+
 /** What was copied, told of the copies themselves: each by the way to it in the
  *  item, "" the item itself. Empty where nothing had to be. */
-export type RealCopies = ReadonlyMap<string, RealStat>;
+export type RealCopies = ReadonlyMap<string, RealCopy>;
 
 /** Runs `run`, which moves the item at `from` to `to`, on the real places of
  *  both; rejects, and runs nothing, where that may not be. */

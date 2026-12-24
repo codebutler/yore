@@ -32,6 +32,9 @@ import { Menu } from "../../../gui/toolkit.ts";
 import { recordFor, type ExportFormatMeta } from "./doc-export-record.ts";
 import { windowSystem } from "../../../gui/internal/widgets/window.ts";
 
+/** How often a file that is another one each time is asked about. */
+const MOST_ASKED = 5;
+
 // `record` tells the VFS writer how to store the payload:
 //   'file'  → binary/opaque blob record (PDF, HTML, CSV)
 //   'txt'   → editable plaintext record (Markdown, plain text)
@@ -142,9 +145,19 @@ export async function runExport(win: DocWin, documentCfg: DocumentCfg, formatId:
   const chosen = await idAt(dirname(target));
   let replaces: string | null = null;
   const mayReplace = async () => {
-    for (;;) {
+    for (let asked = 0; ; asked++) {
       const there = await idAt(target);
       if (there === null || there === replaces) return true;
+      if (asked === MOST_ASKED) {
+        await alertDialog(
+          `Another program keeps replacing “${basename(target)}”. Try another name.`,
+          {
+            parent: win,
+            title: "Export",
+          },
+        );
+        return false;
+      }
       const ok = await confirmDialog(`Replace “${basename(target)}”?`, {
         parent: win,
         title: "Export",

@@ -79,6 +79,8 @@ let alerts: string[];
 let saved: Record<string, "always" | "never">;
 let questions: string[];
 let answer: unknown;
+/** The window each question is a sheet on. */
+let askedIn: unknown[];
 let quits: string[];
 let spies: Array<{ mockRestore(): void }> = [];
 let releases: Array<() => void> = [];
@@ -109,6 +111,7 @@ beforeEach(() => {
   modules = new Map();
   saved = {};
   questions = [];
+  askedIn = [];
   answer = "once";
   quits = [];
   runs = [];
@@ -222,6 +225,7 @@ beforeEach(() => {
     spyOn(permissions, "askPermission").mockImplementation(
       (_title, lead, subject, tail, detail) => {
         questions.push(`${lead}${subject}${tail}\n${detail?.path ?? ""}`);
+        askedIn.push(detail?.parent ?? null);
         return Promise.resolve(answer);
       },
     ),
@@ -331,6 +335,30 @@ test("a script not written here is asked about, by name and place", async () => 
     expect(questions).toEqual([
       `Allow Tidy to run? It may not have been written on this computer.\n${path}`,
     ]);
+  }
+});
+
+test("the question is a sheet on the window the start came from", async () => {
+  const droplet = put(`${DROPLETS}/Sort.wren`, OPENER, { creator: "droplet:Sort" });
+  const made = put(`${DROPLETS}/Made.wrench`, PROJECT, {
+    creator: "droplet:Made",
+    type: "wrench",
+  });
+  stop = await restoreDroplets();
+  const folder = new Window({ frame: { name: "folder" } });
+  for (const entry of [droplet, made]) {
+    answer = "never";
+    askedIn = [];
+    const id = dropletIdForEntry(entry);
+    const app = { type: "app", appId: required(id, entry.path), path: `/Apps/${entry.name}` };
+    // Refused, so the same start asks again.
+    const start = async (parent: Window | null) => {
+      saved = {};
+      await openEntry(app, parent).catch(() => {});
+    };
+    await start(folder);
+    await start(null);
+    expect(askedIn).toEqual([folder, null]);
   }
 });
 

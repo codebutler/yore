@@ -30,6 +30,10 @@ let unsub: (() => void) | null = null;
 /** Offers already answered (by caller peer and request id), so a resent
  *  offer is not asked about twice. */
 const seenOffers = new Map<string, number>();
+/** The callers the user is being asked about, by key. */
+const asking = new Set<string>();
+/** At most this many at a time; more are told that the computer is busy. */
+const ASK_AT_ONCE = 3;
 const PUBKEY = /^[0-9a-f]{64}$/;
 const SIG = /^[0-9a-f]{128}$/;
 
@@ -152,7 +156,14 @@ async function handleOffer(payload: unknown, peerId: string | typeof SELF) {
   }
   seenOffers.set(seen, now + 120_000);
 
+  const asks = access.decide(payload.pubkey, "shell") === "ask";
+  if (asks && (asking.has(payload.pubkey) || asking.size >= ASK_AT_ONCE)) {
+    dbg("offer reject", peerId, "busy");
+    await reject("EBUSY");
+    return;
+  }
   let answer: Awaited<ReturnType<typeof askPeer>> = "deny";
+  if (asks) asking.add(payload.pubkey);
   try {
     // A floating dialog, not a screen modal: the person keeps working while
     // they decide. It comes up centered and on top, so it is seen; trusted
@@ -166,6 +177,8 @@ async function handleOffer(payload: unknown, peerId: string | typeof SELF) {
     });
   } catch {
     answer = "deny";
+  } finally {
+    if (asks) asking.delete(payload.pubkey);
   }
   if (answer !== "allow") {
     await reject("EDENIED");

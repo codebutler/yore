@@ -510,9 +510,10 @@ async function severalWindows() {
 test("a program that is let forward comes with the window it asks for", async () => {
   const { clients, asks, forward } = await severalWindows();
   // It has no right to it by itself.
+  const since = performance.now();
   asks(2);
   expect(forward()).toEqual([]);
-  clients.raise(7, performance.now());
+  clients.raise(7, since);
   expect(forward()).toEqual(["active wayland-2"]);
   // It may ask after the word, too, and no other window comes before.
   clients.raise(7, performance.now());
@@ -539,7 +540,8 @@ test("the leave to come forward is for one window", async () => {
   asks(2);
   asks(3);
   expect(forward()).toEqual(["active wayland-2"]);
-  // Its last used one came by itself: that was not its choice yet.
+  // What it asked for in vain is not its answer to what the user does later. Its
+  // last used one came by itself: that was not its choice yet.
   say({ type: "focus-requested", id: 4, earned: true });
   clients.raise(7, performance.now());
   await Bun.sleep(700);
@@ -1411,10 +1413,11 @@ test("a drop nothing came of does not keep the next drag from ending", async () 
     say({ type: "drag-ended", taken: false });
     if (answered) say({ type: "dropped", list: "", own: false });
   }
-  // What it was let go on hears at last that nothing comes.
-  expect(calls.filter((call) => call.startsWith("dropped"))).toEqual(["dropped  copy"]);
-  calls.length = 0;
+  const dropped = () => calls.splice(0).filter((call) => call.startsWith("dropped"));
+  expect(dropped()).toEqual(["dropped  copy"]);
   say({ type: "drag-started", files: false });
+  // What the second was let go on hears at last that nothing comes.
+  expect(dropped()).toEqual(["dropped  copy"]);
   clients.moved({ x: 10, y: 10 });
   clients.release({ x: 10, y: 10 }, () => undefined);
   expect(calls).toEqual(["over 1 10,10", "button 0 up"]);

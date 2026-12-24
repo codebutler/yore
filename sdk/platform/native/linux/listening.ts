@@ -31,6 +31,7 @@ interface LibC {
     address: Uint8Array,
     size: number,
   ): number | bigint;
+  close(socket: number): number;
 }
 
 const symbols = {
@@ -39,6 +40,7 @@ const symbols = {
   getsockopt: { args: ["i32", "i32", "i32", "ptr", "ptr"], returns: "i32" },
   recvfrom: { args: ["i32", "ptr", "u64", "i32", "ptr", "ptr"], returns: "i64" },
   sendto: { args: ["i32", "ptr", "u64", "i32", "ptr", "u32"], returns: "i64" },
+  close: { args: ["i32"], returns: "i32" },
 } as const;
 
 const ffi = runtimeFFI as { dlopen(path: string, wanted: typeof symbols): { symbols: LibC } };
@@ -131,11 +133,14 @@ export function givenSockets(env: Readonly<Record<string, string | undefined>>):
   return Array.from({ length: Number(env["LISTEN_FDS"]) || 0 }, (_, i) => FIRST + i);
 }
 
-export interface Connection {
-  readonly socket: Socket;
+/** The two ends of a connection. */
+export interface Ends {
   readonly from: Place;
   /** The address of this computer it was made to. */
   readonly to: Place;
+}
+export interface Connection extends Ends {
+  readonly socket: Socket;
 }
 export interface Datagram {
   readonly bytes: Uint8Array;
@@ -161,11 +166,24 @@ export interface ListeningWorker {
   terminate(): void;
 }
 
+/** How a connection fails when the other side, or the way to it, is gone. */
+const LEFT: ReadonlySet<string> = new Set([
+  "ECONNRESET",
+  "ECONNABORTED",
+  "EPIPE",
+  "ETIMEDOUT",
+  "EHOSTUNREACH",
+  "ENETUNREACH",
+]);
+
 /** Tells what comes to `sockets`, until it is stopped. */
 export function listenOn(
   sockets: readonly number[],
   worker: ListeningWorker,
   heard: {
+    /** Whether somebody may in at all. Who may not never gets a socket of the
+     *  runtime: the connection is closed at once. */
+    admits?(ends: Ends): boolean;
     connection(connection: Connection): void;
     datagram(datagram: Datagram): void;
     failed(reason: string): void;
@@ -186,14 +204,30 @@ export function listenOn(
       });
       return;
     }
+    const { from } = data;
     const to = ownPlace(data.socket);
+    if (!to || heard.admits?.({ from, to }) === false) {
+      c().close(data.socket);
+      return;
+    }
     // (`new Socket({ fd })` stays closed in the runtime we have, 1.4.5.)
     const taken: { fd: number } & Partial<TcpSocketConnectOpts> = { fd: data.socket };
-    const socket = new Socket().connect(taken as TcpSocketConnectOpts);
-    // It is told to whoever has it, too.
-    socket.on("error", () => {});
-    if (to) heard.connection({ socket, from: data.from, to });
-    else socket.destroy();
+    const socket = new Socket();
+    // Who has it hears "close". That the other side left is no fault; anything
+    // else is ours, and is said.
+    socket.on("error", (error) => {
+      const code = "code" in error ? String(error.code) : "";
+      if (!LEFT.has(code)) console.warn("[listening] a connection failed:", error);
+    });
+    try {
+      socket.connect(taken as TcpSocketConnectOpts);
+    } catch (error) {
+      // One connection that cannot be taken is no reason to end for the others.
+      console.warn("[listening] a connection was not taken:", error);
+      c().close(data.socket);
+      return;
+    }
+    heard.connection({ socket, from, to });
   };
   worker.postMessage(sockets);
   return () => {

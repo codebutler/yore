@@ -209,6 +209,7 @@ export const FILE_INFO_CLASS = {
   ALL: 0x12,
   ALLOCATION: 0x13,
   END_OF_FILE: 0x14,
+  ALTERNATE_NAME: 0x15,
   STREAM: 0x16,
   NETWORK_OPEN: 0x22,
   ATTRIBUTE_TAG: 0x23,
@@ -2972,6 +2973,9 @@ export class Smb2ServerConnection {
       }
       case FILE_INFO_CLASS.STREAM:
         return encodeFileStreamInfo(stat);
+      case FILE_INFO_CLASS.ALTERNATE_NAME:
+        // Samba's client goes on without a short name only after this answer.
+        throw new SmbStatusError(NTSTATUS.NOT_SUPPORTED, "no file has a short name");
       default:
         throw new SmbStatusError(
           NTSTATUS.INVALID_INFO_CLASS,

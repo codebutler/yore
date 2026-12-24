@@ -970,7 +970,12 @@ SMB, from Yore's own server (`yore-share`, no Samba):
   signed; with SMB 3.1.1 (Windows 10 and newer, macOS, Linux) it is also encrypted
   (AES-128-GCM). Only computers in a private network or one this computer is in
   are heard. Five wrong passwords end a connection, 20 from one address or 300
-  from all within 10 minutes turn new tries away.
+  from all within 10 minutes turn new tries away. Who has not said the password
+  after 30 seconds is hung up on. There are at most 32 such connections, 8 of them
+  from one address, and at most 64 and 16 together with those who are in; who was in
+  during the last 7 days still finds room for 16 more. A connection is not read
+  while the longest message it may send waits already: 68 KB before the password,
+  a megabyte after it.
 - **Machines on this computer**: on `yore-machines` alone, without a password, SMB1
   too, on ports 445 and 139, with the names and announcements old Windows looks for
   (137 and 138), so it is in their Network Neighborhood.

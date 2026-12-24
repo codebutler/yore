@@ -514,6 +514,9 @@ export function buildNtlmChallenge(opts: {
   if ((opts.clientFlags & NTLM_FLAG.NEGOTIATE_SIGN) !== 0) {
     flags |= NTLM_FLAG.NEGOTIATE_SIGN;
   }
+  // SMB seals its messages itself; who wants that asks for it here, too, and
+  // leaves when it is not granted.
+  flags |= opts.clientFlags & NTLM_FLAG.NEGOTIATE_SEAL;
   if ((opts.clientFlags & NTLM_FLAG.NEGOTIATE_128) !== 0) {
     flags |= NTLM_FLAG.NEGOTIATE_128;
   }

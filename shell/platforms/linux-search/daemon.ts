@@ -107,6 +107,11 @@ export async function runSearch({ folders, reader: command, ended }: SearchOptio
     isStuck = is;
     served?.changed();
   };
+  const tryReader = () => {
+    open?.reader.begin().catch(() => {
+      if (open) stuck(true);
+    });
+  };
   let lookedAt = 0;
   /** On battery the folder is not even walked through, but once when it is
    *  switched on: then the user hears how much there is to read. */
@@ -221,9 +226,7 @@ export async function runSearch({ folders, reader: command, ended }: SearchOptio
     });
     if (!served) throw new Error("Another yore-search runs in this session");
     // Who asks how it goes hears that it cannot read, too.
-    open?.reader.begin().catch(() => {
-      if (open) stuck(true);
-    });
+    tryReader();
     // (On, and its words are gone or old: a timer or a question says when.)
     rest();
     if (ended.aborted) over();

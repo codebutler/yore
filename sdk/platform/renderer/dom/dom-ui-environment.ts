@@ -70,7 +70,12 @@ export function createDomUiEnvironment(
       });
     });
     return new UiEnvironment(
-      { ...browser.services, selfPacedCanvases: () => !hostsEnabled() },
+      {
+        ...browser.services,
+        selfPacedCanvases: () => !hostsEnabled(),
+        // CodeMirror leaves out what a long line has beyond the view.
+        longLines: "in-part",
+      },
       (root, environment, options) => root._mountAsRoot(renderer, target, environment, options),
       () => {
         unbindBudgetFrames();

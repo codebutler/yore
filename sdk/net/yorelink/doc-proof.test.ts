@@ -2,7 +2,7 @@
 // room is a stand-in; the proofs in it are the real ones.
 
 import { afterEach, expect, mock, spyOn, test } from "bun:test";
-import { awarenessProtocol, Y } from "../../../vendor/yjs/yjs.mjs";
+import { awarenessProtocol, encoding, syncProtocol, Y } from "../../../vendor/yjs/yjs.mjs";
 import { installPeerProof } from "../../system/yorenet/internal/peer-proof.ts";
 import { FakeRoom, joinRooms } from "../../system/yorenet/internal/testing/fake-connections.ts";
 import * as actualKeys from "../../system/identity/internal/keys.ts";
@@ -53,12 +53,13 @@ afterEach(async () => {
   for (const end of ends.splice(0)) await end();
 });
 
-async function session(role: "host" | "peer") {
+async function session(role: "host" | "peer", accepts?: (document: Y.Doc) => boolean) {
   room = new FakeRoom();
   const mine = room;
   const doc = new Y.Doc();
   const awareness = new awarenessProtocol.Awareness(doc);
   let status: Status | undefined;
+  const over: (string | undefined)[] = [];
   const { leave } = await joinSession({
     roomId: "room",
     appId: "app",
@@ -66,14 +67,15 @@ async function session(role: "host" | "peer") {
     ...(role === "peer" ? { expectHostPubkey: HOST } : { docName: "Mine" }),
     ydoc: doc,
     awareness,
-    hooks: { onStatusChange: (s) => (status = s) },
+    ...(accepts ? { accepts } : {}),
+    hooks: { onStatusChange: (s) => (status = s), onTeardown: (reason) => over.push(reason) },
   });
   ends.push(async () => {
     await leave();
     awareness.destroy();
     doc.destroy();
   });
-  return { room: mine, status: () => status as Status };
+  return { room: mine, doc, over, status: () => status as Status };
 }
 
 /** Somebody else's end: a room, and the key it can prove, if any. */
@@ -92,6 +94,34 @@ function computer(key: string | null) {
 const says = (from: FakeRoom, pubkey: string, role: string, screenName: string) =>
   from.makeAction("presence")[0]({ pubkey, role, screenName, docName: "Plan", ts: 1 });
 const settled = () => Bun.sleep(20);
+
+test("a change the app cannot hold ends the session and is not in the document", async () => {
+  const mine = await session("host", (document) => document.getText("content").length <= 10);
+  const text = mine.doc.getText("content");
+  text.insert(0, "Milk");
+  const other = computer(null);
+  joinRooms(mine.room, "me", other, "other");
+  const theirs = new Y.Doc();
+  Y.applyUpdate(theirs, Y.encodeStateAsUpdate(mine.doc));
+  const [send] = other.makeAction("y-sync");
+  const share = () => {
+    const encoder = encoding.createEncoder();
+    syncProtocol.writeUpdate(encoder, Y.encodeStateAsUpdate(theirs));
+    void send(encoding.toUint8Array(encoder));
+  };
+  theirs.getText("content").insert(4, ", eggs");
+  share();
+  await settled();
+  expect(text.toString()).toBe("Milk, eggs");
+  // What is written here counts too.
+  text.delete(4, 6);
+  text.insert(4, ", tea");
+  theirs.getText("content").insert(0, "a".repeat(8));
+  share();
+  await settled();
+  expect(text.toString()).toBe("Milk, tea");
+  expect(mine.over).toEqual(["refused"]);
+});
 
 test("a guest is connected once the host has proven the invite's key", async () => {
   const guest = await session("peer");

@@ -76,7 +76,7 @@ import { moduleWorkersBootThroughBlob } from "../../../../platform/module-worker
 import { windowSystem, type Window } from "../../../../gui/internal/widgets/window.ts";
 import { desktopWorkArea } from "../../../../platform/desktop-area.ts";
 import { windowEffectsAvailable } from "../../../../platform/renderer/window-effects.ts";
-import { isMobile, isTouch } from "../../../environment.ts";
+import { desktopEnvironment, isMobile, isTouch } from "../../../environment.ts";
 import { messageDialog } from "../../../dialog.ts";
 import { ResponsivenessPrompt } from "../../../windows/internal/responsiveness-prompt.ts";
 import { getConfig as getScreensaverConfig } from "../../../screensaver/internal/policy.ts";
@@ -2069,6 +2069,12 @@ export function spawnAppWorker(
           colorScheme: prefs?.colorScheme ?? "light",
           reducedMotion: prefs?.reducedMotion ?? false,
           effectsAvailable: windowEffectsAvailable(),
+          // An app asks as it opens its first file, when no window of its own
+          // has said yet which desktop it is on.
+          longLines: safePage(
+            () => (initEnv ?? desktopEnvironment()).services.longLines ?? "whole",
+            "whole",
+          ),
           viewport,
           workArea: resolvedWorkArea(),
           appsCatalog,

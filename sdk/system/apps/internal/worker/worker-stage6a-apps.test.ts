@@ -6,7 +6,8 @@ import { expect, test } from "bun:test";
 import { RecordingRenderer, type WidgetNode } from "../../../../gui/widget-kernel.ts";
 import { Window, windowSystem } from "../../../../gui/internal/widgets/window.ts";
 import { menuOpening } from "../../../../gui/internal/menu-tree.ts";
-import { UiEnvironment } from "../../../../platform/ui-environment.ts";
+import { UiEnvironment, type LongLineLayout } from "../../../../platform/ui-environment.ts";
+import { installDesktopEnvironment } from "../../../environment/internal/ui-environment.ts";
 import type { KeyboardRegistrationPort } from "../../../../platform/keyboard.ts";
 import { themePalette } from "../../../../platform/theme-palette.ts";
 import { widgetKernel } from "../../../../gui/internal/widget-kernel-access.ts";
@@ -45,9 +46,10 @@ import {
 
 const TEXT_ENTRY = new URL("../../../../../apps/text/index.ts", import.meta.url).href;
 /** The desktop's dialogs, agreeing to every question ("Join This Document?"). */
-const agree = () =>
+const agree = (alert: (message: string) => Promise<void> = () => Promise.resolve()) =>
   setDialogWorkerTransport({
     confirm: () => Promise.resolve(true),
+    alert,
   } as unknown as Parameters<typeof setDialogWorkerTransport>[0]);
 
 const SHEET_ENTRY = new URL("../../../../../apps/sheet/index.ts", import.meta.url).href;
@@ -271,7 +273,7 @@ class MemoryDocVfs {
   }
 }
 
-function createDesktop(vfs: MemoryDocVfs) {
+function createDesktop(vfs: MemoryDocVfs, longLines?: LongLineLayout) {
   const renderer = new RecordingRenderer();
   const keyboardPort: KeyboardRegistrationPort = {
     push: () => () => {},
@@ -318,6 +320,7 @@ function createDesktop(vfs: MemoryDocVfs) {
       assets: { read: () => Promise.reject(new Error("no asset")) },
       fonts: { ready: () => Promise.resolve() },
       links: { open: () => {} },
+      ...(longLines ? { longLines } : {}),
     },
     (rootNode) => {
       const mounted = widgetKernel(rootNode).mount(renderer, undefined, environment);
@@ -628,6 +631,83 @@ test("apps/text runs in a real worker: writable DocumentCfg, VFS sync/window, sc
   }
 });
 
+test("a file with a very long line opens only where the editor lays out part of a line", async () => {
+  const path = "/Home/Documents/long.json";
+  const long = "a".repeat(3 * 1024 * 1024);
+  // Awaited by hand: Bun's `expect(promise).rejects` stops pumping Worker messages.
+  const refusalOf = (work: Promise<unknown>): Promise<string | null> =>
+    work.then(
+      () => null,
+      (error: unknown) => String(error),
+    );
+  for (const longLines of ["whole", "in-part"] as const) {
+    const vfs = new MemoryDocVfs();
+    vfs.setFile(path, { type: "txt", creator: "text", body: long });
+    const drafts = `${vfsAppDataFolder("text")}/Drafts`;
+    vfs.setFile(`${drafts}/Long`, { type: "txt", creator: "text", body: long });
+    vfs.setFile(`${drafts}/Short`, { type: "txt", creator: "text", body: "Milk" });
+    const said: string[] = [];
+    const desktop = createDesktop(vfs, longLines);
+    const releases = [
+      installDesktopEnvironment(desktop.environment),
+      bindTestStorage(),
+      bindFileSystem(vfs.asAppVfs() as unknown as FileSystemHost),
+      bindLifecycleHost({
+        onPageHide: () => () => {},
+        onVisibilityChange: () => () => {},
+        isHidden: () => false,
+      }),
+      setDialogWorkerTransport({
+        alert: (message: string) => {
+          said.push(message);
+          return Promise.resolve();
+        },
+      } as unknown as Parameters<typeof setDialogWorkerTransport>[0]),
+    ];
+    const handle = spawnAppWorker({
+      app: "text",
+      label: "Text",
+      entry: TEXT_ENTRY,
+      context: { ...desktop.context, appId: "text" },
+      current: () => true,
+      apps: makeAppsRuntime(desktop),
+      appsCatalog: STAGE6A_CATALOG,
+      onDeath: () => {},
+    });
+    try {
+      await handle.ready;
+      const app = required(handle.module.create?.(), "text create") as Record<
+        string,
+        (...args: unknown[]) => Promise<unknown>
+      >;
+      // The first thing the app does: no window has told it of its desktop.
+      const opened = await refusalOf(app.show(path));
+      if (longLines === "in-part") {
+        expect(opened).toBeNull();
+        await until(() => desktop.mountedWindows.length === 1, 10_000, "text window mount");
+      } else {
+        const refusal = "This file has lines too long for Text. Try another app.";
+        expect(opened).toContain(refusal);
+        expect(desktop.mountedWindows).toHaveLength(0);
+        // A draft with one is named, and the drafts after it open.
+        await app.show();
+        await until(() => desktop.mountedWindows.length === 1, 10_000, "text window mount");
+        await until(() => said.length === 1, 5_000, "the draft's message");
+        expect(said[0]).toContain("“Long”");
+        // Nor does a script put one into a document that is open.
+        for (const verb of ["insertText", "appendLine", "setContent"])
+          expect(await refusalOf(required(app[verb], verb)({ text: long }))).toContain(refusal);
+        expect(await app.content()).toBe("Milk");
+      }
+      await app.onQuit();
+    } finally {
+      await handle.terminate();
+      for (const release of [...releases].reverse()) release();
+      desktop.dispose();
+    }
+  }
+});
+
 test("apps/text YoreLink sharing bridges CodeEditor.collaboration Y.Doc/awareness across worker and main + openUrl URL rehydration", async () => {
   const vfs = new MemoryDocVfs();
   vfs.setFile("/Home/Documents/collab.txt", {
@@ -649,7 +729,10 @@ test("apps/text YoreLink sharing bridges CodeEditor.collaboration Y.Doc/awarenes
   const askedProofs: [string, string][] = [];
   let joinedRoomCount = 0;
 
-  const unbindDialogs = agree();
+  const alerts: { message: string; answer: () => void }[] = [];
+  const unbindDialogs = agree(
+    (message) => new Promise((answer) => void alerts.push({ message, answer })),
+  );
   const unbindStorage = bindTestStorage();
   const unbindFs = bindFileSystem(vfs.asAppVfs() as unknown as FileSystemHost);
   const unbindClip = bindClipboardHost({
@@ -894,7 +977,20 @@ test("apps/text YoreLink sharing bridges CodeEditor.collaboration Y.Doc/awarenes
       "the proof ended",
     );
 
-    // 4. Clean quit stops sharing and disposes mirror cleanly.
+    // 4. A text the guest cannot hold ends the session; its window stays until that is read.
+    const farDoc = new Y.Doc();
+    farDoc.getText("content").insert(0, "a".repeat(3 * 1024 * 1024));
+    const far = encoding.createEncoder();
+    syncProtocol.writeUpdate(far, Y.encodeStateAsUpdate(farDoc));
+    page.pushRoomMessage(guestRoom, "y-sync", true, "far-host", encoding.toUint8Array(far), null);
+    farDoc.destroy();
+    await until(() => alerts.length === 1, 10_000, "the session's end is said");
+    expect(alerts[0]?.message).toBe("The shared text has lines too long for Text.");
+    expect(guestWin.isClosed()).toBe(false);
+    alerts[0]?.answer();
+    await until(() => guestWin.isClosed(), 5_000, "the guest's window closes");
+
+    // 5. Clean quit stops sharing and disposes mirror cleanly.
     await app.onQuit();
     expect(workerDeath).toBeNull();
   } finally {

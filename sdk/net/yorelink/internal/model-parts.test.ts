@@ -2,6 +2,8 @@ import { expect, test } from "bun:test";
 import { joinDocs } from "../testing.ts";
 import {
   cloneJson,
+  fieldsApart,
+  fieldsTogether,
   NO_PARTS,
   sharedParts,
   snapshotParts,
@@ -139,4 +141,15 @@ test("only changes from the other side are heard of", () => {
   a.send([part("c1")]);
   net.deliver();
   expect(heard).toBe(before);
+});
+
+test("fields that belong together are one, and come apart again", () => {
+  const fields = { kind: "text", x: 1, y: 2, place: "a field of that name" };
+  const joined = fieldsTogether(fields, { place: ["x", "y"], text: ["content"] });
+  expect(joined).toEqual({
+    kind: "text",
+    "@place": { x: 1, y: 2 },
+    place: "a field of that name",
+  });
+  expect(fieldsApart(joined)).toEqual(fields);
 });

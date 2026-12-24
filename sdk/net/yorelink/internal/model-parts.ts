@@ -58,6 +58,37 @@ export function cloneJson(value: unknown): unknown {
   return JSON.parse(JSON.stringify(value));
 }
 
+// Under a name of their own, which no field of a document has.
+const TOGETHER = "@";
+
+/** `fields` with those that only mean something together as one field, by a
+ *  name for each group: `{ place: ["x", "y"] }`. */
+export function fieldsTogether(
+  fields: ModelPart["fields"],
+  groups: Readonly<Record<string, readonly string[]>>,
+): Record<string, unknown> {
+  const joined: Record<string, unknown> = {};
+  for (const [field, value] of Object.entries(fields)) {
+    const group = Object.keys(groups).find((name) => groups[name]?.includes(field));
+    if (group === undefined) joined[field] = value;
+    else {
+      const name = TOGETHER + group;
+      joined[name] = { ...(joined[name] as object | undefined), [field]: value };
+    }
+  }
+  return joined;
+}
+
+/** The fields as they were before `fieldsTogether`. */
+export function fieldsApart(fields: ModelPart["fields"]): Record<string, unknown> {
+  const apart: Record<string, unknown> = {};
+  for (const [field, value] of Object.entries(fields)) {
+    if (field.startsWith(TOGETHER)) Object.assign(apart, value);
+    else apart[field] = value;
+  }
+  return apart;
+}
+
 const escaped = (text: string): string =>
   text.replace(/[%/#]/g, (sign) => `%${sign.charCodeAt(0).toString(16)}`);
 const unescaped = (text: string): string =>

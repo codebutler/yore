@@ -112,7 +112,13 @@ function transientGeometry(
   dismiss: () => void,
 ): TransientGeometry {
   const { scheduler, geometry, preferences } = environment.services;
-  const original: Point | null = parent ? parent.frame() : null;
+  // Where the parent is: the place its sheet hangs from. A frame that grows a
+  // titlebar upwards (paper that becomes active) has not moved.
+  const place = (of: Window): Point => {
+    const { left, top } = of.frame();
+    return { left, top: top + titlebarHeight(of) };
+  };
+  const original: Point | null = parent ? place(parent) : null;
   let target: Point | null = null;
   const currentTarget = () => target;
   let placedFor = { width: 0, height: 0 };
@@ -156,12 +162,13 @@ function transientGeometry(
   const moveParent = (to: Point) => {
     if (!parent) throw new Error("Sheet motion requires a parent window");
     const frame = parent.frame();
-    if (frame.left !== to.left || frame.top !== to.top) parent.setGeometry(to);
+    const top = to.top - titlebarHeight(parent);
+    if (frame.left !== to.left || frame.top !== top) parent.setGeometry({ left: to.left, top });
   };
   const atTarget = () => {
     if (!parent || !target) return false;
-    const frame = parent.frame();
-    return Math.abs(frame.left - target.left) < 1 && Math.abs(frame.top - target.top) < 1;
+    const now = place(parent);
+    return Math.abs(now.left - target.left) < 1 && Math.abs(now.top - target.top) < 1;
   };
 
   const motion = (direction: "restore" | "minimize"): SheetMotion | null => {
@@ -179,7 +186,7 @@ function transientGeometry(
     if (direction === "minimize") leaving = true;
     stopSlide?.();
     stopSlide = null;
-    const from: Point = parent.frame();
+    const from = place(parent);
     const token = {};
     const record = { token, sliding: false };
     active = record;
@@ -263,19 +270,26 @@ function transientGeometry(
           placedFor = { width: size.width, height: size.height };
           const frame = parent.frame();
           const area = workingArea(frame);
+          const title = titlebarHeight(parent);
           const layout = sheetLayout(
-            { ...original, width: frame.width, height: frame.height },
+            {
+              left: original.left,
+              top: original.top - title,
+              width: frame.width,
+              height: frame.height,
+            },
             size,
             area,
-            titlebarHeight(parent),
+            title,
           );
+          const parentTop = layout.parentTop + title;
           // An area with no size (no viewport yet) says nothing about fit.
           const known = area.right > area.left && area.bottom > area.top;
           const next =
             known &&
             movable() &&
-            (layout.parentLeft !== original.left || layout.parentTop !== original.top)
-              ? { left: layout.parentLeft, top: layout.parentTop }
+            (layout.parentLeft !== original.left || parentTop !== original.top)
+              ? { left: layout.parentLeft, top: parentTop }
               : null;
           // A target, once set, stays until the sheet leaves: a sheet that
           // shrinks so the pair would now fit leaves the parent where it is,

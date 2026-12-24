@@ -495,7 +495,7 @@ function addPeel(
   // pad under it is already a fresh sheet. Then the note is made, and the
   // layer stays up until it is open, so neither the pad's old writing nor
   // an empty desktop shows.
-  const fly = (from: Pose, torn: TearOff, writing: string) => {
+  const fly = (from: Pose, torn: TearOff, writing: string, landed: () => void) => {
     const { w, h } = size;
     const look = opts.sheet();
     const to = restingPose(w, h, torn.body);
@@ -536,6 +536,7 @@ function addPeel(
       flight = null;
       outer.dispose();
       lower();
+      landed();
     };
     const step = () => {
       const t = Math.min(1, (Date.now() - started) / FLIP_MS);
@@ -574,7 +575,9 @@ function addPeel(
     if (gone) return;
     if (saved) {
       at = null;
-      fly(from, torn, writing);
+      await new Promise<void>((resolve) => {
+        fly(from, torn, writing, resolve);
+      });
       return;
     }
     springBack();

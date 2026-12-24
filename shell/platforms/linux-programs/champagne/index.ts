@@ -23,7 +23,7 @@ import {
   resolveChampagneRoot,
 } from "../../../../sdk/system/packages/internal/champagne-root-channel.ts";
 import { toolkitApp } from "../../../../sdk/system/windows/toolkit-app.ts";
-import { privatePlaces } from "../executor/mac.ts";
+import { documentFolders, privatePlaces } from "../shelf/home.ts";
 import { openShelf } from "../shelf/shelf.ts";
 import { buildShelfView, type ShelfView } from "../shelf/view.ts";
 import { macFolder, macStart } from "./mac.ts";
@@ -36,7 +36,7 @@ export function create(context: AppFactoryContext) {
   mkdirSync(appDataFolder(APP), { recursive: true });
   const data = realpathSync(appDataFolder(APP));
   const home = realpathSync(homedir());
-  const { runtime } = xdgFolders(process.env, homedir());
+  const { runtime, user } = xdgFolders(process.env, homedir());
   const systemFolder = join(data, "System");
   const icons = join(dirname(process.execPath), "assets/apps/champagne/icons");
   const ended = new AbortController();
@@ -110,13 +110,14 @@ export function create(context: AppFactoryContext) {
       const system = await installedSystem(systemFolder);
       if (!system) throw new Error("Mac OS X is not there.");
       if (!runtime) throw new Error("There is no session to show its windows in.");
+      const hidden = await privatePlaces(home, libraryFolders(), runtime);
       return macStart({
         item,
         names,
         data,
         system,
         home,
-        hidden: await privatePlaces(home, libraryFolders(), runtime),
+        documents: await documentFolders(home, Object.values(user), hidden),
         document: file === undefined ? null : await realpath(file),
       });
     },

@@ -72,9 +72,10 @@ import { hideWindowGroup, showWindowGroup } from "../../../../sdk/system/windows
 import { getAllInstanceWindows } from "../../../../sdk/system/windows/mount.ts";
 import { mountToolkitWindow } from "../../../../sdk/system/windows/toolkit-app.ts";
 import { isIn } from "../shelf/folders.ts";
+import { documentFolders, privatePlaces } from "../shelf/home.ts";
 import { freeId } from "../shelf/items.ts";
 import { heldFiles, makeFolder } from "./held-files.ts";
-import { macCommand, privatePlaces } from "./mac.ts";
+import { macCommand } from "./mac.ts";
 import {
   copyImage,
   copyMacFile,
@@ -325,6 +326,7 @@ export function create() {
       const token = bus ? await requestActivationToken(bus) : "";
       bus?.close();
       const home = await realpath(files.folder("home"));
+      const hidden = await privatePlaces(home, libraryFolders(), runtime);
       const command = await macCommand({
         start,
         id: entryId(APP, id),
@@ -334,7 +336,8 @@ export function create() {
         at: join(data, "Systems", start.profile ?? BROWSER),
         disk: mac,
         home,
-        hidden: await privatePlaces(home, libraryFolders(), runtime),
+        hidden,
+        documents: await documentFolders(home, Object.values(folders.user), hidden),
         looks: join(assets, "vendor/executor/appearance"),
         runtime,
         mark: randomBytes(4).toString("hex"),

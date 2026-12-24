@@ -3,8 +3,21 @@
 // (sdk/system/packages/internal/champagne-root.ts): the system in pieces of 256 KiB,
 // each compressed on its own, which the browser reads one by one, and here
 // all are fetched and put together to the image they were made of.
-import { chmod, lutimes, mkdir, open, readFile, rename, rm, statfs } from "node:fs/promises";
-import { stat, symlink, writeFile } from "node:fs/promises";
+import {
+  chmod,
+  lutimes,
+  mkdir,
+  open,
+  readdir,
+  readFile,
+  rename,
+  rm,
+  stat,
+  statfs,
+  symlink,
+  writeFile,
+  type FileHandle,
+} from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { promisify } from "node:util";
 import { inflate } from "node:zlib";
@@ -93,6 +106,15 @@ export async function* cut(
   if (n < lengths.length) throw new Error("The connection ended.");
 }
 
+/** A disk that is full may take a part of what it is given. */
+async function writeWhole(file: FileHandle, bytes: Uint8Array, at: number): Promise<void> {
+  for (let done = 0; done < bytes.length; ) {
+    const { bytesWritten } = await file.write(bytes, done, bytes.length - done, at + done);
+    if (!bytesWritten) throw new Error("The disk takes no more.");
+    done += bytesWritten;
+  }
+}
+
 export interface SystemFiles {
   /** The image. */
   readonly image: string;
@@ -149,6 +171,8 @@ export async function fetchSystem(
 
   // Its name says which image it is a part of.
   const partial = join(folder, `${root.cache}.part`);
+  for (const name of await readdir(folder))
+    if (name.endsWith(".part") && join(folder, name) !== partial) await rm(join(folder, name));
   const file = await open(partial, (await isThere(partial)) ? "r+" : "w+");
   try {
     // What the disk was not told to keep may be lost.
@@ -171,7 +195,7 @@ export async function fetchSystem(
           const at = done * head.piece;
           if (raw.length !== Math.min(head.piece, head.size - at))
             throw new Error("The system image is not whole.");
-          await file.write(raw, 0, raw.length, at);
+          await writeWhole(file, raw, at);
           progress(++done / head.count);
           if (done % KEPT === 0) await file.datasync();
         }

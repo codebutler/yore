@@ -8,15 +8,20 @@ import { copyFile, lstat, open, realpath, rename, rm, type FileHandle } from "no
 import { basename, dirname, extname } from "node:path";
 import { openWithin, within } from "../../linux-share/within.ts";
 
-const { O_RDONLY, O_WRONLY, O_CREAT, O_EXCL, O_DIRECTORY, O_NOFOLLOW } = constants;
+const { O_RDONLY, O_WRONLY, O_CREAT, O_EXCL, O_DIRECTORY, O_NOFOLLOW, O_NONBLOCK } = constants;
 
 export const led = (path: string) => () =>
   new Error(`${path} is not where it says: a part of it is a link.`);
 
 /** Opens the folder `path`, no part of which is a link, to give to a sandbox
  *  (`SandboxFolder.from`). */
-export function holdFolder(path: string): number {
-  const held = openSync(path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW);
+export const holdFolder = (path: string): number => hold(path, O_DIRECTORY);
+
+/** The same for a file. */
+export const holdAlone = (path: string): number => hold(path, O_NONBLOCK);
+
+function hold(path: string, how: number): number {
+  const held = openSync(path, O_RDONLY | O_NOFOLLOW | how);
   try {
     if (readlinkSync(`/proc/self/fd/${String(held)}`) !== path) throw led(path)();
     return held;

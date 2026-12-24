@@ -22,13 +22,15 @@ A program has a Mac disk of its own, with its settings and what you saved on it.
 
 ## Your files
 
-Your home folder is a disk of the Mac's, called **Home**, in every Open and Save
-panel. What is hidden there (names that start with a dot) and what Yore keeps
-for itself is empty on it. The programs see nothing else of the computer and
-have no network.
+Every Open and Save panel has a disk called **Home**. A program sees your
+Desktop, Documents, Downloads, Music, Pictures, Videos and Public folders there,
+and nothing else of the computer. It has no network. **Save into one of these
+folders.** What you save beside them stays with the program, in
+`~/.local/share/yore/champagne/Homes`.
 
 To open a document in TextEdit, choose **Open With ▸ Champagne** in Filer. One
-from outside the home folder comes with the folder it is in.
+from another folder can be read and not changed: save it under Home to work on
+it.
 
 ## Limits
 

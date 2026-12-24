@@ -1474,14 +1474,24 @@ All run in the sandbox (`shelf/apart.ts`, `executor/mac.ts`), without the networ
 - The Palm sees its own files. What is installed on it waits in a folder it can
   only read, and is copied in from inside.
 - A Mac program has one of the two lives `apps/executor/may-start.ts` gives:
-  "own", its folder and nothing else; or "with my files", asked once: the
-  home folder too, but no hidden files and nothing of Yore's.
+  "own", its folder and nothing else; or "with my files", asked once: a home
+  folder too (below), the network and the clipboard.
 
-- A Mac OS X program has a Mac disk of its own and, as a second one, the home
-  folder without what is hidden. It is not asked about: it is one of the few of
-  Apple's system that the app offers. Text it copies goes to the clipboard, and
-  comes from it, as with any program kept apart; the engine hands it to Apple's
-  own pasteboard (its `docs/pasteboard.md`).
+- A Mac OS X program has a Mac disk of its own and, as a second one, a home folder
+  (below). It is not asked about: it is one of the few of Apple's system that the
+  app offers. A document from anywhere else is on a third disk, alone and only to
+  read. Text it copies goes to the clipboard, and comes from it, as with any program
+  kept apart; the engine hands it to Apple's own pasteboard (its
+  `docs/pasteboard.md`).
+
+**A home folder of its own** (`shelf/home.ts`). No Mac program sees the user's. It
+has one that Yore keeps for it, empty at first, and in it the user's folders for
+documents, where they are in the real one: Desktop, Documents, Downloads, Music,
+Pictures, Videos and Public, by the names of `user-dirs.dirs`, if they are really
+in the home folder and not the home folder itself. So a `.bash_profile` or a `bin`
+that a program makes is read by nobody. If settings are kept among the documents,
+with links to them from the home folder, the folder they are in is empty for the
+program; if they lie right in one of the seven, that one is not given.
 
 Mac OS X itself is in no package. The app offers to download it (`champagne/system.ts`):
 the pieces the browser reads one by one, put together to one image of 4.8 GB.
@@ -1529,10 +1539,10 @@ they saved with what was typed.
   such as `Documents/project/.git`, with the folder it is in. It has no network,
   and nothing else reads what it writes.
 - The network for Mac programs that run by themselves, and for Palm programs.
-- A Mac program with the user's files sees a hidden file of the home folder that
-  another program makes, or saves anew under its name, while it runs. Showing it the entries by name, as ScummVM has them, would
-  close that, but it could then save, rename and delete nothing right in the home
-  folder.
+- A Mac program with the user's files has the session's network, and with it the
+  abstract sockets of the session's services (X11). The program itself cannot open
+  one, only TCP and UDP connections (the engine's MacTCP); somebody who breaks out
+  of the engine could. A network of its own (`pasta`) would close that.
 - Archiver unpacks a `.sit` without resource forks; Executor keeps them.
 - Champagne: no sound and no network. Only text is copied from and to other
   programs, and it is pasted with Ctrl+V, not from the program's own menu. Input methods do not reach a Mac program, and the pointer stays an arrow. A

@@ -64,8 +64,13 @@ downloads a Mac file had to learn to bring both.
 
 Each game runs in a sandbox, with no network. A DOS game sees the folder that is
 its drive `C:`. A Palm sees its own files. A Mac program that did not come with
-Yore is asked about first, and gets its folder, or your home folder without what
-is hidden there.
+Yore is asked about first, and gets its folder, or your folders for documents too.
+
+Those two words, *for documents*, came late. The first version gave the whole
+home folder and laid something empty over each hidden file. That covers what is
+there. It does nothing about a `.bash_profile` that is not there yet, which a
+program could make and the next login would run. Now a Mac program has a home
+folder of its own, and Documents, Pictures and the like are put into it.
 
 That was the easy part, because the kernel does it. The hard part was
 [the one Wine met too](./2026-12-23-a-drive-c-of-its-own.md): a folder that a

@@ -40,6 +40,7 @@ test.if(process.platform === "linux")("only what is named is in a sandbox", () =
     expect(command[0]).toBe("bwrap");
     // Never the session's network: its services' abstract sockets are in it.
     expect(command).toContain("--unshare-net");
+    expect(text).not.toContain("resolv.conf");
     expect(command).toContain("--unshare-pid");
     expect(command).toContain("--clearenv");
     expect(text).toContain(`--bind ${folder} /folder`);

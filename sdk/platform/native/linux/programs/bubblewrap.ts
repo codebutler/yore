@@ -2,11 +2,14 @@
 // named in `SandboxOptions` is not there for the program: no file of the
 // user's, no other program, no D-Bus, no X11.
 //
-// Two things it does not offer, since neither can be given alone. Sound: the
-// sound server's socket also records the microphone, shows the streams of
-// other programs and of the screen, and loads modules. The network: in the
-// session's network a program also reaches the abstract sockets of all its
-// services (X11, D-Bus). A program that needs either is not run in here.
+// Sound it does not offer, since it cannot be given alone: the sound server's
+// socket also records the microphone, shows the streams of other programs and
+// of the screen, and loads modules (heard.ts has another way).
+//
+// The network (`network`) is the session's, and with it come the abstract
+// sockets of the session's services, X11's above all. Only an engine whose
+// guest can open no such socket is given it: the guest has to break out of the
+// engine before it reaches one.
 //
 // It holds against a program that was made to get out of it, as far as the
 // kernel and the graphics driver, which the program reaches, have no fault.
@@ -41,7 +44,7 @@ export interface SandboxCover {
 }
 
 /** The arguments that put nothing in the place of what is there. */
-export const covered = ({ at, isFolder }: SandboxCover): string[] =>
+const covered = ({ at, isFolder }: SandboxCover): string[] =>
   isFolder ? ["--tmpfs", at] : ["--ro-bind", "/dev/null", at];
 
 export interface SandboxOptions {
@@ -61,6 +64,8 @@ export interface SandboxOptions {
   /** It may read the game controllers. Keyboards and mice stay the desktop's:
    *  the user's programs may not open them. */
   readonly controllers?: boolean;
+  /** It has the session's network, for a guest that cannot misuse it (above). */
+  readonly network?: boolean;
   /** Its processes may look into each other: Wine's have to. */
   readonly traces?: boolean;
 }
@@ -92,6 +97,8 @@ const SETTINGS = [
   "egl",
   "alternatives",
 ];
+/** And to find other computers by their names. */
+const NETWORK_SETTINGS = ["resolv.conf", "hosts", "nsswitch.conf", "host.conf", "gai.conf"];
 /** The graphics card, and the kernel's help for Wine. */
 const DEVICES = [
   "dri",
@@ -144,7 +151,7 @@ export function openSandbox(
   };
   /** The number the program has it under. */
   const give = (file: number) => String(FIRST + files.push(file) - 1);
-  const { wayland, traces = false } = options;
+  const { wayland, network = false, traces = false } = options;
   const environment: Record<string, string> = {
     HOME,
     USER: "user",
@@ -167,7 +174,7 @@ export function openSandbox(
       "--disable-userns",
       "--unshare-pid",
       "--unshare-ipc",
-      "--unshare-net",
+      ...(network ? [] : ["--unshare-net"]),
       "--unshare-uts",
       "--hostname",
       "computer",
@@ -177,7 +184,11 @@ export function openSandbox(
       "/usr",
       "/usr",
       ...["/bin", "/sbin", "/lib", "/lib64"].flatMap(systemFolder),
-      ...SETTINGS.flatMap((name) => ["--ro-bind-try", `/etc/${name}`, `/etc/${name}`]),
+      ...[...SETTINGS, ...(network ? NETWORK_SETTINGS : [])].flatMap((name) => [
+        "--ro-bind-try",
+        `/etc/${name}`,
+        `/etc/${name}`,
+      ]),
       "--ro-bind-try",
       "/var/cache/fontconfig",
       "/var/cache/fontconfig",

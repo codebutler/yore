@@ -110,16 +110,20 @@ test("nothing of a disk is written through a link or outside of it", () => {
   expect(readSeed(seed).length).toBe(3);
 });
 
-test("a document is on the disk Home, or on one of its own", () => {
-  const where = (path: string) => documentOnMac(path, "/home/ann", ["/home/ann/.config"]);
-  expect(where("/home/ann/Letters/a.rtf")).toEqual({
-    at: "/Volumes/Home/Letters/a.rtf",
-    disk: null,
+test("a document from outside the given folders is there alone, and only to read", () => {
+  const given = [{ path: "/home/ann/Documents", empty: ["/home/ann/Documents/dotfiles"] }];
+  const where = (path: string) => documentOnMac(path, "/home/ann", given);
+  expect(where("/home/ann/Documents/Letters/a.rtf")).toEqual({
+    at: "/Volumes/Home/Documents/Letters/a.rtf",
+    isAlone: false,
   });
-  expect(where("/run/media/ann/STICK/a.txt")).toEqual({
-    at: "/Volumes/STICK/a.txt",
-    disk: "STICK",
-  });
-  expect(where("/home/ann/.config/a.txt").disk).toBe("Documents");
-  expect(where("/srv/a=b/a.txt").disk).toBe("a-b");
+  for (const path of [
+    "/home/ann/.notes.txt",
+    "/home/ann/.config/notes.txt",
+    "/home/ann/Documents/dotfiles/notes.txt",
+    "/tmp/notes.txt",
+    "/home/notes.txt",
+    "/run/media/ann/STICK/notes.txt",
+  ])
+    expect(where(path)).toEqual({ at: "/Volumes/Document/notes.txt", isAlone: true });
 });

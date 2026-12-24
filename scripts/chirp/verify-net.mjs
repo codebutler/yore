@@ -7,7 +7,7 @@ const page = await browser.newPage();
 page.on("console", (m) => {
   console.log("[page]", m.text());
 });
-await page.goto(`http://localhost:${PORT}/?user=NetTester&mocknet=1`);
+await page.goto(`http://localhost:${PORT}/?user=NetTester&mocknet=1&mocknostr=1`);
 
 const ok = await page.evaluate(async () => {
   const net = await import("/apps/chirp/service/net.ts");

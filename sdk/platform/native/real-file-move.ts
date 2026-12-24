@@ -193,6 +193,10 @@ export async function renameToNew(
   }
 }
 
+/** Whether `now` is the file `was`, with nothing written into it since. */
+const isUntouched = (was: Stats, now: Stats): boolean =>
+  sameInode(was, now) && was.size === now.size && was.mtimeMs === now.mtimeMs;
+
 /** Has the file at `from`, one of our own names, take the place of the item at
  *  `to` that `isMeant` knows (null: of none). Another item that is there keeps
  *  its name, and this rejects with `EBUSY`.
@@ -259,8 +263,9 @@ export async function replaceMeant(
         throw new YoreError(`${to} could not be put back (${failed}); it is at ${aside}`, "EIO");
       }
       const back = await lstat(from);
-      if (sameInode(back, own)) break;
-      if (older.some((one) => sameInode(one, back))) {
+      if (isUntouched(own, back)) break;
+      // (One that was written into since, ours too, is a newer save.)
+      if (older.some((one) => isUntouched(one, back))) {
         // What has the name now took the place of this one.
         await letGo(from);
         break;

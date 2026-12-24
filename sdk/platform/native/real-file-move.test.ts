@@ -632,6 +632,27 @@ describe("a file takes the place of the one that was looked at", () => {
     });
   }
 
+  test("what is saved into the new file, before it makes room again, stays", async () => {
+    const was = await lstat(at("Letter.txt"));
+    let looks = 0;
+    const isMeant = (now: Stats | null) => {
+      const known = isLetter(was)(now);
+      looks++;
+      if (looks === 1) {
+        writeFileSync(at("saving"), "saved meanwhile");
+        renameSync(at("saving"), at("Letter.txt"));
+      }
+      // The new file has the name now.
+      if (looks === 2) writeFileSync(at("Letter.txt"), "and saved once more");
+      return known;
+    };
+    const tools = { renameNew: bunRenameNew(), exchange: bunExchange() };
+    const replaced = replaceMeant(at("came"), at("Letter.txt"), isMeant, tools);
+    expect(await code(replaced)).toBe("EBUSY");
+    expect(await text(at("Letter.txt"))).toBe("and saved once more");
+    expect(await names()).toEqual(["Letter.txt"]);
+  });
+
   test("nor one of a name that was free", async () => {
     const replaced = replaceMeant(at("came"), at("Letter.txt"), (now) => now === null, {});
     expect(await code(replaced)).toBe("EBUSY");

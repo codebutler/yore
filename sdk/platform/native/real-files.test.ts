@@ -136,7 +136,6 @@ test("a save of a hard-linked file writes in place: every name sees it", async (
   expect((await readdir(root)).sort()).toEqual(["a.txt", "b.txt"]);
 });
 
-/** The class of open files, whose methods a test watches or makes fail. */
 test("a guarded save goes over the file that is meant, and over no other", async () => {
   const path = join(root, "letter.txt");
   await writeFile(path, "one");
@@ -157,6 +156,7 @@ test("a guarded save goes over the file that is meant, and over no other", async
   expect(await readFile(join(root, "same.txt"), "utf8")).toBe("two");
 });
 
+/** The class of open files, whose methods a test watches or makes fail. */
 async function fileHandles(): Promise<FileHandle> {
   const file = await open(join(root, "any"), "w");
   await file.close();

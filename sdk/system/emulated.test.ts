@@ -41,6 +41,8 @@ const {
   TakenFolder,
 } = await import("./emulated.ts");
 
+/** Folders the computer says hold other things. */
+const wide = new Set<string>();
 /** The computer's own disk: what is on it, and what is a link. */
 let computer: DriveFiles | null = null;
 const saved = new Map<string, "always" | "never">();
@@ -50,6 +52,7 @@ beforeAll(() => {
     // What a Linux computer has beside the apps' data.
     bindVfsFolders({
       yoreFolders: () => ["/Home/.config/yore"],
+      folderKind: (path) => (wide.has(path) ? "wide" : null),
       realPath: (path) => computer?.realPath?.(path) ?? Promise.resolve(path),
       list: async (path) => ((await computer?.list(path)) ?? []) as FileEntry[],
     }),
@@ -336,6 +339,21 @@ test("what a hidden file of the home folder is a link to is nobody's own", () =>
       "/Home/Game": "/Home/Game",
     },
   ));
+
+test("what the computer says holds other things is nobody's own, whatever its name", async () => {
+  // Yore's own is private and so counts as wide; only the app puts programs there.
+  for (const path of ["/run/media/ann/STICK", `${PROGRAMS}/App`]) wide.add(path);
+  try {
+    await ownOn({ "/Home/stick": "/run/media/ann/STICK" }, PROGRAMS, {
+      "/run/media/ann/STICK": null,
+      "/Home/stick": null,
+      "/Home/stick/Game": "/run/media/ann/STICK/Game",
+      [`${PROGRAMS}/App`]: `${PROGRAMS}/App`,
+    });
+  } finally {
+    wide.clear();
+  }
+});
 
 test("a folder of which it cannot be told where it is is nobody's own", () =>
   ownOn({ "/Home/Game": "", "/Home/Music": "" }, PROGRAMS, {

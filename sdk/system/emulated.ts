@@ -18,7 +18,7 @@ import {
   type DriveFiles,
 } from "./emulated/internal/folder.ts";
 import { appDataFolder, folder, list, type FolderName } from "./files.ts";
-import { hasLinks, realPathOf, yoreFolders } from "./files/internal/files-binding.ts";
+import { folderKind, hasLinks, realPathOf, yoreFolders } from "./files/internal/files-binding.ts";
 import {
   emulatedKey,
   loadPermissions,
@@ -139,7 +139,9 @@ const parentOf = (path: string) => path.slice(0, path.lastIndexOf("/"));
  * Links change nothing about that. The folder is judged as it is spelled and as
  * where it really is, each against those folders as they are spelled and where
  * they really are, and what comes back is where it really is: the folder to ask
- * about, to name and to give. Null too when that cannot be told.
+ * about, to name and to give. Null too when that cannot be told, and for what
+ * the computer says holds other things whatever its name: the top of a drive, a
+ * folder where everybody puts things.
  */
 export async function ownFolder(path: string, programs: string): Promise<string | null> {
   const dir = parentOf(path);
@@ -161,7 +163,10 @@ export async function ownFolder(path: string, programs: string): Promise<string 
         !isIn(hidden, at, kept)
       );
     };
-    return isOwn(dir) && isOwn(real) ? real : null;
+    if (!isOwn(dir) || !isOwn(real)) return null;
+    // Only the app itself writes to those of its folders that are private.
+    const isKept = isIn(hidden, folded(real));
+    return isKept || folderKind(real) !== "wide" ? real : null;
   } catch (error) {
     console.warn("[emulated] a program's folder cannot be told:", error);
     return null;

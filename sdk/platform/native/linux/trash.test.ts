@@ -53,6 +53,22 @@ async function failure(call: () => Promise<unknown>): Promise<string | null> {
   }
 }
 
+test("an item in the Trash says where it was, when its record does", async () => {
+  const path = join(root, "docs/50% off é.txt");
+  await writeFile(path, "x");
+  const trashed = await trash.trash(path);
+  expect(await trash.cameFrom(trashed)).toBe(path);
+  // It is asked of an item, not of what is in one.
+  expect(await trash.cameFrom(join(trashed, "inside"))).toBeNull();
+  const info = join(home, "info", `${basename(trashed)}.trashinfo`);
+  for (const text of ["[Trash Info]\n", "Path=docs/a\n", "Path=/docs/%zz\n"]) {
+    await writeFile(info, text);
+    expect(await trash.cameFrom(trashed)).toBeNull();
+  }
+  await rm(info);
+  expect(await trash.cameFrom(trashed)).toBeNull();
+});
+
 test("a trashed file is in files/, with where it was and when in info/", async () => {
   const path = join(root, "docs/50% off é.txt");
   await writeFile(path, "x");

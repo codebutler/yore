@@ -48,6 +48,7 @@ import {
   textareaWindowEdit,
 } from "./textarea-edit.ts";
 import type { TextareaWindow } from "./textarea-edit.ts";
+import { focusOnRightPress } from "./right-press-focus.ts";
 import type { DesktopKeySample, DesktopPointerSample } from "../../desktop-input-routing.ts";
 
 type EditorKeyObservation = Pick<
@@ -470,6 +471,7 @@ export class CodeEditorSurface {
       },
       options,
     );
+    focusOnRightPress(this.#frame, this.#input, this.#abort.signal);
     this.#text.addEventListener(
       "pointerdown",
       (event) => {

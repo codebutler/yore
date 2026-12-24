@@ -1,10 +1,12 @@
 import type { FileChange } from "../../files.ts";
 import type { RealSpace } from "../../../platform/real-files.ts";
 import type { AppVfs, VfsInstance } from "./vfs-instance.ts";
+import type { FileEntry } from "./entries.ts";
 import { YoreError } from "../../../std/errors.ts";
 import { callingProgram, forDesktop } from "../../program/internal/calling.ts";
 import type { Program } from "../../program/internal/program.ts";
 import { closeRecords } from "./closed-records.ts";
+import type { Sight } from "./sight.ts";
 
 /** The top of a disc, or a folder that holds other things than one program. */
 export type FolderKind = "disc" | "wide";
@@ -31,6 +33,8 @@ export type FileSystemHost = AppVfs &
     readonly picked?: (program: Program, paths: readonly string[]) => Promise<void>;
     /** See `lastingId`. */
     readonly lastingId?: (path: string) => Promise<string | null>;
+    /** See `sightOf`. */
+    readonly sightOf?: (path: string) => Promise<Sight>;
   };
 let current: FileSystemHost | null = null;
 export function bindFileSystem(host: FileSystemHost): () => void {
@@ -136,6 +140,12 @@ export async function lastingId(path: string): Promise<string | null> {
   if (files.lastingId) return files.lastingId(path);
   return (await files.stat(path))?.id ?? null;
 }
+/** What is at `path` now, to change it only while it is still that. */
+export async function sightOf(path: string): Promise<Sight> {
+  const files = boundFileSystem() as FileSystemHost;
+  if (!files.sightOf) throw new YoreError("Filesystem does not support sightOf", "ENOTSUP");
+  return files.sightOf(path);
+}
 /** Whether a path can lead elsewhere through a symbolic link: the files are the
  *  computer's own. */
 export const hasLinks = (): boolean => current?.realPath !== undefined;
@@ -151,6 +161,13 @@ export function fileOperation<K extends keyof FileOperations>(name: K): FileOper
     throw new YoreError(`Filesystem does not support ${name}`, "ENOTSUP");
   return operation as FileOperations[K];
 }
+
+/** `list` for a view, which only shows what it gets: an item that does not
+ *  answer (it is behind a server that is gone) comes as its folder has it, with
+ *  `isLate`, and is told of like a change once it does. Everyone else lists
+ *  with `list`, which waits for it: of a late one nothing certain is said. */
+export const listForView = (path: string): Promise<FileEntry[]> =>
+  fileOperation("list")(path, { late: true });
 
 /** Backend changes follow the same selected filesystem as public watch(). */
 export function invalidateFileSystem(path: string, extra: Omit<FileChange, "path"> = {}): void {

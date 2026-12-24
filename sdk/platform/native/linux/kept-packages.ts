@@ -13,6 +13,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
+import { PACMAN_ENVIRONMENT } from "./pacman.ts";
 
 /** Yore's own package. */
 export const YORE_PACKAGE = "yore-desktop";
@@ -136,6 +137,36 @@ export function earlierAddress(
   return offered.address.slice(0, at) + file.replace(`-${offered.version}-`, `-${version}-`);
 }
 
+/** How long pacman may take to read a package: it may look for a key on a
+ *  server. */
+const READ_MS = 15_000;
+
+/** The package in `file`, by what pacman reads in it (`name version`). */
+const packageIn = (file: string): string =>
+  spawnSync("pacman", ["-Qp", file], {
+    env: { ...PACMAN_ENVIRONMENT },
+    encoding: "utf8",
+    timeout: READ_MS,
+  }).stdout.trim();
+
+/** Whether pacman downloaded the package of `version` into `folder` with its
+ *  signature. One from an address is judged by pacman's general settings, which
+ *  may ask for none, and not by those of Yore's repository; and a file's name
+ *  does not say what is in it. */
+export function hasSigned(
+  version: string,
+  folder: string,
+  read: (file: string) => string = packageIn,
+): boolean {
+  const there = names(folder);
+  const file = there.find((name) => packageVersion(name) === version);
+  return (
+    file !== undefined &&
+    there.includes(`${file}.sig`) &&
+    read(join(folder, file)) === `${YORE_PACKAGE} ${version}`
+  );
+}
+
 /** Keeps the package of `version` out of one of pacman's `caches`, with its
  *  signature; false when none of them has it. */
 export function keepPackage(version: string, caches: readonly string[], folder = KEPT_FOLDER) {
@@ -177,11 +208,20 @@ export function keepAfterUpdate(
 
 /** Drops every kept package but those of `versions`. */
 export function keepOnly(versions: readonly (string | null)[], folder = KEPT_FOLDER): void {
+  // (A download that broke off left a folder.)
+  drop((version) => version === null || !versions.includes(version), folder);
+}
+
+/** Drops the kept package of `version`: it was gone back from, and is no way
+ *  back from a newer one. */
+export function dropPackage(version: string, folder = KEPT_FOLDER): void {
+  drop((each) => each === version, folder);
+}
+
+function drop(goes: (version: string | null) => boolean, folder: string): void {
   for (const name of names(folder)) {
     if (name === PASSED_OVER || name === REPLACED) continue;
-    const version = packageVersion(name.replace(/\.sig$/, ""));
-    // (A download that broke off left a folder.)
-    if (version === null || !versions.includes(version))
+    if (goes(packageVersion(name.replace(/\.sig$/, ""))))
       rmSync(join(folder, name), { recursive: true, force: true });
   }
 }

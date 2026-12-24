@@ -1,7 +1,8 @@
 import { expect, spyOn, test } from "bun:test";
+import { asideOf } from "../../../sdk/platform/native/aside-name.ts";
 import type { FileFacts } from "../../../sdk/platform/native/linux/fuse/files.ts";
 import { YoreError } from "../../../sdk/std/errors.ts";
-import { asideOf, replaceInSteps, type Steps } from "./replace.ts";
+import { replaceInSteps, type Steps } from "./replace.ts";
 
 spyOn(console, "warn").mockImplementation(() => {});
 

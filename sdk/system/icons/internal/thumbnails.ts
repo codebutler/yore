@@ -364,7 +364,8 @@ export function upgradeGlyph(
   apply: (spec: GlyphSpec) => void,
   options: UpgradeGlyphOptions = {},
 ): void {
-  if (!entry) return;
+  // One that does not answer (a listing says so) is not read for a picture.
+  if (!entry || "isLate" in entry) return;
   const { signal, thumbnail } = options;
   let thumbnailed = false;
   upgradeGlyphSpecWhenDetected(entry, (spec) => {

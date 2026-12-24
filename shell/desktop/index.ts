@@ -4,6 +4,7 @@ import { shownEntries } from "../../sdk/system/files/hidden.ts";
 import { promiseFrom } from "../../sdk/std/promise.ts";
 import { startBackgroundServices } from "../background-service-lifetime.ts";
 import type { DesktopBackgroundServices } from "../background-service-lifetime.ts";
+import { inTurns } from "../in-turns.ts";
 export type { DesktopBackgroundServices } from "../background-service-lifetime.ts";
 import { confirmEmptyTrash } from "../file-manager/file-operations.ts";
 import { desktopEnvironment } from "../../sdk/system/environment/internal/ui-environment.ts";
@@ -33,7 +34,6 @@ import { desktopEnvironment } from "../../sdk/system/environment/internal/ui-env
 // creator → opens lookup).
 
 import {
-  list as vfsList,
   stat as vfsStat,
   patch as vfsPatch,
   resolveAlias,
@@ -46,6 +46,7 @@ import {
   folder,
   type FileIcon,
 } from "../../sdk/system/files.ts";
+import { listForView } from "../../sdk/system/files/internal/files-binding.ts";
 import { openEntry as openFileEntry } from "../../sdk/system/files/internal/file-opener.ts";
 import { glyphForEntry, glyphForPath } from "../../sdk/system/icons.ts";
 import { upgradeGlyph } from "../../sdk/system/icons/internal/thumbnails.ts";
@@ -94,7 +95,7 @@ declare const console: Omit<typeof globalThis.console, "warn"> & {
   warn(...args: unknown[]): unknown;
 };
 
-// The slice of a VFS entry the desktop reads (structural — vfsList's
+// The slice of a VFS entry the desktop reads (structural — listForView's
 // inferred union is looser than any single record type).
 type DesktopEntry = {
   type?: string;
@@ -288,7 +289,7 @@ function createDesktop(services: DesktopBackgroundServices) {
       resolvedTarget = await resolveAlias(entry.path).catch(() => null);
       const trash = folder("trash");
       if (entry.target === trash) {
-        const items = await vfsList(trash).catch(() => []);
+        const items = await listForView(trash).catch(() => []);
         glyph = items.length > 0 ? "px-trash-filled" : "px-trash";
         isTrash = true;
       } else {
@@ -382,7 +383,7 @@ function createDesktop(services: DesktopBackgroundServices) {
 
   async function trashSpec(): Promise<IconSpec> {
     const trash = folder("trash");
-    const items = await vfsList(trash).catch(() => []);
+    const items = await listForView(trash).catch(() => []);
     const isEmpty = items.length === 0;
     const glyph = isEmpty ? "px-trash" : "px-trash-filled";
     return {
@@ -496,7 +497,7 @@ function createDesktop(services: DesktopBackgroundServices) {
     // reposition doesn't drop the user's multi-select. Restored by id
     // after re-mounting; icons that no longer exist (moved to trash etc.)
     // naturally fall out of the set.
-    const entries = shownEntries((await vfsList(folder("desktop"))) as DesktopEntry[], false);
+    const entries = shownEntries((await listForView(folder("desktop"))) as DesktopEntry[], false);
     if (isDisposed() || myGen !== rerenderGen) return;
 
     // Stable order for auto-flowed icons (those without a saved position):
@@ -699,12 +700,13 @@ function createDesktop(services: DesktopBackgroundServices) {
         { tier: "global" },
       ),
     );
-    const desktopWatch = vfsWatch(folder("desktop"), rerender);
+    const follow = inTurns(rerender);
+    const desktopWatch = vfsWatch(folder("desktop"), follow, { itemsOnly: true });
     stops.push(() => {
       desktopWatch.cancel();
     });
     // Trash glyph + drop-target hit-testing depend on the Trash's contents.
-    const trashWatch = vfsWatch(folder("trash"), rerender);
+    const trashWatch = vfsWatch(folder("trash"), follow, { itemsOnly: true });
     stops.push(() => {
       trashWatch.cancel();
     });

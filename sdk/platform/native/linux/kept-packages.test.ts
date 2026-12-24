@@ -3,8 +3,10 @@ import { mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
+  dropPackage,
   earlierAddress,
   hasPackage,
+  hasSigned,
   installedVersion,
   keepAfterUpdate,
   keepOnly,
@@ -110,6 +112,31 @@ test("a version that is not kept leaves the newest one before it to go back to",
   setReplaced("5-1", kept);
   keepAfterUpdate("5-1", "6-1", kept, newer);
   expect(readdirSync(kept).sort()).toEqual(["replaced", file("5-1"), file("6-1")]);
+});
+
+test("one that is downloaded again counts with its signature, and by what is in it", () => {
+  const holds = (text: string) => () => text;
+  writeFileSync(join(cache, file("1-1")), "one");
+  expect(hasSigned("1-1", cache, holds("yore-desktop 1-1"))).toBe(false);
+  writeFileSync(join(cache, `${file("1-1")}.sig`), "signature");
+  expect(hasSigned("1-1", cache, holds("yore-desktop 1-1"))).toBe(true);
+  expect(hasSigned("2-1", cache, holds("yore-desktop 2-1"))).toBe(false);
+  // Another one by its name.
+  expect(hasSigned("1-1", cache, holds("yore-desktop 0-9"))).toBe(false);
+  expect(hasSigned("1-1", cache, holds(""))).toBe(false);
+});
+
+test("one that was gone back from by hand is no way back from a newer one", () => {
+  for (const version of ["1-1", "3-1"]) {
+    writeFileSync(join(cache, file(version)), version);
+    writeFileSync(join(cache, `${file(version)}.sig`), "signature");
+    keepPackage(version, [cache], kept);
+  }
+  // From 3-1 to 2-1, of which there is no package, and then to 4-1.
+  expect(passedOver("2-1", kept, newer)).toBe("3-1");
+  dropPackage("3-1", kept);
+  expect(previousPackage("4-1", kept, newer)?.version).toBe("1-1");
+  expect(readdirSync(kept).sort()).toEqual([file("1-1"), `${file("1-1")}.sig`]);
 });
 
 test("a package with no signature is kept without one", () => {

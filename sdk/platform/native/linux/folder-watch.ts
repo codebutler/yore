@@ -136,7 +136,8 @@ export function openInotify(): Inotify {
 
 /** Watches `root`, and with `recursive` all that is in it. `listener` hears
  *  each changed item by its path from there, and null when it has to look for
- *  itself. */
+ *  itself: "lost" says that not everything was told, and "rename" that the
+ *  folder itself is no longer there, or is another one. */
 export function watchFolder(
   root: string,
   { recursive }: { readonly recursive: boolean },
@@ -217,6 +218,7 @@ export function watchFolder(
   const hear = () => {
     const events = kernel?.read() ?? [];
     let lost = false;
+    let gone = false;
     const told = new Set<string>();
     for (const { folder, mask, name } of events) {
       if (mask & (IN.overflow | IN.unmount)) {
@@ -227,7 +229,7 @@ export function watchFolder(
       if (at === undefined) continue;
       if (!name) {
         // What is in the folder it is in tells of the others.
-        if (!at && mask & (IN.moveSelf | IN.deleteSelf)) lost = true;
+        if (!at && mask & (IN.moveSelf | IN.deleteSelf)) lost = gone = true;
         continue;
       }
       const rel = at ? `${at}/${name}` : name;
@@ -252,6 +254,7 @@ export function watchFolder(
     }
     for (const rel of told) listener("change", rel);
     if (lost) lookAll();
+    if (gone) listener("rename", null);
   };
 
   enter("");
@@ -265,7 +268,7 @@ export function watchFolder(
       } catch {
         // It is not.
       }
-      if (!isHere) lookAll();
+      if (!isHere) listener("rename", null);
     }, PLACE_MS),
     setInterval(() => {
       if (partial) lookAll();

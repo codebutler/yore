@@ -19,6 +19,7 @@ import type { FileEntry } from "./entries.ts";
 import type { FileSystemHost } from "./files-binding.ts";
 import { withVfsIcon } from "./icons.ts";
 import type { BackendFs, Mount, Xattrs } from "./mount-table.ts";
+import type { ListRequest } from "./vfs-instance.ts";
 
 function normalize(path: string): string {
   const collapsed = path.replace(/\/{2,}/g, "/");
@@ -110,7 +111,7 @@ export function withRemovableMounts(base: FileSystemHost): FileSystemHost {
     );
   }
 
-  async function list(path: string, options?: { hidden?: boolean }): Promise<FileEntry[]> {
+  async function list(path: string, options?: ListRequest): Promise<FileEntry[]> {
     path = normalize(path);
     const m = owner(path);
     if (m) {
@@ -261,6 +262,12 @@ export function withRemovableMounts(base: FileSystemHost): FileSystemHost {
     patchById: (id, ...rest) => readOnlyId("change", id, () => base.patchById(id, ...rest)),
     removeById: (id) => readOnlyId("remove", id, () => base.removeById(id)),
     renameById: (id, ...rest) => readOnlyId("rename", id, () => base.renameById(id, ...rest)),
+    // (Where nothing is written there is nothing to look for.)
+    sightOf: (path) =>
+      readOnly("change", [path], async () => {
+        if (!base.sightOf) throw new YoreError("ENOTSUP: sightOf", "ENOTSUP");
+        return base.sightOf(path);
+      }),
     write: (...args) => readOnly("write", [args[0]], () => base.write(...args)),
     writeText: (...args) => readOnly("write", [args[0]], () => base.writeText(...args)),
     writeBlob: (...args) => readOnly("write", [args[0]], () => base.writeBlob(...args)),

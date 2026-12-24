@@ -7,6 +7,7 @@ import { fixturePromise } from "../../../std/testing/promise.ts";
 import { bytesToHex } from "../../../std/hex.ts";
 import { generateKeypair, signBytes, verifyBytes } from "../../identity/internal/keys.ts";
 import { bindFileSystem } from "../../files/internal/files-binding.ts";
+import { filesWithSights } from "./sight.fixture.mjs";
 import { PROTOCOL_VERSION } from "./protocol.ts";
 import { sha256Hex } from "./hash.ts";
 import {
@@ -16,7 +17,6 @@ import {
 } from "./blossom-relay.ts";
 import { signPayload } from "./sign.ts";
 
-/** @import { FileSystemHost } from "../../files/internal/files-binding.ts" */
 /** @import { ShareRecord } from "./store.ts" */
 /** @import { ShareRoomHooks } from "./lobby.ts" */
 /** @import { SyncEntry } from "./protocol.ts" */
@@ -282,9 +282,7 @@ await mock.module("./lobby.ts", () => ({
 
 // What asks for the files bound (a folder's lasting id, the room on its disk)
 // gets these.
-bindFileSystem(
-  /** @type {FileSystemHost} */ (/** @type {unknown} */ (await import("../../files.ts"))),
-);
+bindFileSystem(filesWithSights(await import("../../files.ts")));
 
 const status = await import("./status.ts");
 const engine = await import("./engine.ts");

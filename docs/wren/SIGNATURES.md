@@ -8848,6 +8848,7 @@ Reads and writes files on the desktop's filesystem, the same one Filer shows.
 - `static isEjectable(_)` → `system/files.Files.isEjectable` — `isEjectable(path as String) as Bool`. Whether path is a removable volume Eject would unmount (a mounted disc).
 - `static listMounts()` → `system/files.Files.listMounts` — `listMounts() as List(of MountInfo)`. Every mounted volume: where it is, what stores it, and whether it can be written.
 - `static watch(_,_)` → `system/files.Files.watch` — `watch(prefix as String, fn as Fn(FileChange)) as FileWatch`. Calls fn with each change to anything under prefix, until the watch is cancelled.
+- `static watch(_,_,_)` → `system/files.Files.watch` — `watch(prefix as String, fn as Fn(FileChange), options as WatchOptions) as FileWatch`. Calls fn with each change to anything under prefix, until the watch is cancelled.
 - `static list(_)` → `system/files.Files.list` — `list(path as String) as List(of FileEntry)`. The files and folders in the folder at path, as FileEntry values.
 - `static list(_,_)` → `system/files.Files.list` — `list(path as String, options as ListOptions) as List(of FileEntry)`. The files and folders in the folder at path, as FileEntry values.
 - `static stat(_)` → `system/files.Files.stat` — `stat(path as String) as FileEntry or Null`. The entry at path, or null if nothing is there.
@@ -8936,7 +8937,7 @@ One mounted volume, as listMounts reports it.
 One change under a watched folder, as `Files.watch` reports it.
 
 - `path` — `path as String`. The path that changed.
-- `kind` — `kind as String or Null`. How: "remove", "move", "mount", "unmount"; absent for a write.
+- `kind` — `kind as String or Null`. How: "remove", "move", "mount", "unmount"; absent for a write. "lost": more changed than could be told, so look at what is there.
 - `id` — `id as String or Null`. The changed file's id (it survives renames and moves).
 - `from` — `from as String or Null`. A move's old path.
 - `to` — `to as String or Null`. A move's new path.

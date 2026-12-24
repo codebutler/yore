@@ -72,7 +72,7 @@ linux("a program among documents gets a folder of its own, whatever links lead t
       folder: join(disk, "Play/GAME"),
       program: "GAME.EXE",
       from: join(disk, "Papers/GAME.EXE"),
-      was: expect.any(String),
+      was: expect.any(String) as string,
     });
     // Another one that is called so is not the one that was copied.
     const { from = "", was } = required(own, "the copied game");
@@ -82,7 +82,9 @@ linux("a program among documents gets a folder of its own, whatever links lead t
     expect(await isAsItWas(from, undefined)).toBe(true);
     // One that can't be copied leaves no folder.
     const games = readdirSync(join(disk, "Play"));
-    expect(diskOf(join(disk, "Papers/GONE.EXE"), join(home, "games"), agrees)).rejects.toThrow();
+    await expect(
+      diskOf(join(disk, "Papers/GONE.EXE"), join(home, "games"), agrees),
+    ).rejects.toThrow();
     expect(readdirSync(join(disk, "Play"))).toEqual(games);
     expect(readdirSync(join(disk, "Play/GAME"))).toEqual(["GAME.EXE"]);
     expect(asked).toEqual([]);

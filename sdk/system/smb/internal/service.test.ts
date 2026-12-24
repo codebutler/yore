@@ -323,7 +323,7 @@ describe("SmbService & SmbPeerGateway", () => {
   });
 
   test("the connection quiet longest gives way to a new one, and none that is in use", async () => {
-    const lan = makeFakeLan({ enabled: true, guests: 1, ip: "10.0.2.1" });
+    const lan = makeFakeLan({ enabled: true, guests: 1, ip: "10.0.2.1", broadcastIp: null });
     let answering: readonly number[] = [];
     let time = 0;
     const closed: string[] = [];
@@ -391,7 +391,7 @@ describe("SmbService & SmbPeerGateway", () => {
   });
 
   test("an announcement that is ready after the server stopped is not sent", async () => {
-    const lan = makeFakeLan({ enabled: true, guests: 1, ip: "10.0.2.1" });
+    const lan = makeFakeLan({ enabled: true, guests: 1, ip: "10.0.2.1", broadcastIp: null });
     const asked = Promise.withResolvers<undefined>();
     const ready = Promise.withResolvers<readonly Uint8Array[]>();
     const service = new SmbService({

@@ -159,7 +159,7 @@ describe("9P root worker client & runtime", () => {
   });
 
   test("a purge that still waits does not wait for the frames after it", async () => {
-    const opening = Promise.withResolvers<void>();
+    const opening = Promise.withResolvers<undefined>();
     const { worker } = createInProcessWorkerBridge(async () => {
       await opening.promise;
       return { tree: createMemoryByteTree(), meta: createMemoryMetaStore() };
@@ -172,7 +172,7 @@ describe("9P root worker client & runtime", () => {
     );
     // All three are there before the first is through.
     await Bun.sleep(1);
-    opening.resolve();
+    opening.resolve(undefined);
     await starting;
     await purging;
     expect(decodeP9(await after).type).toBe(P9.Rversion);

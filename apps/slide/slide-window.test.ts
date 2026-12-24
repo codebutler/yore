@@ -852,26 +852,22 @@ test("another program's stack is shown on the card in view, unless the user is a
     body: JSON.stringify(cards("one", "two")),
   });
   const entry = entryFor(deck(), recordingAuthor().author);
-  entry.win = {
-    ...entry.win,
-    own() {},
-    onKeyStroke() {},
-    isClosed: () => false,
-  } as unknown as SlideWin;
-  entry.id = file.id;
+  Object.assign(entry.win, { own() {}, onKeyStroke() {}, isClosed: () => false });
+  const id = requiredFixtureValue(file.id, "the stack's file");
+  entry.id = id;
   const driver = createSlideDriver(chainHost(), entry);
   await driver.ready;
   driver.gotoCard(1);
   if (entry.saveTimer) clearTimeout(entry.saveTimer);
   entry.saveTimer = null;
-  const shown = () => entry.stack?.cards[entry.stack.current].id;
+  const shown = () => entry.stack?.cards[entry.stack.current]?.id;
   const steps: string[] = [];
   const replacing = () => {
     steps.push("shown");
     return true;
   };
   const elsewhere = (body: string) =>
-    fixtureVfs.writeById(file.id, { type: "slide", body }).then(() => {});
+    fixtureVfs.writeById(id, { type: "slide", body }).then(() => {});
 
   await elsewhere(JSON.stringify(cards("one", "other", "three")));
   await driver.revert({ ifUnedited: true, replacing: () => false });

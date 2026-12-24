@@ -116,7 +116,7 @@ test("a guest's fsync waits for the disk, and hears when that fails", async () =
       sync: () => (++synced > 1 ? Promise.reject(new Error("EIO")) : Promise.resolve()),
       close: () => Promise.resolve(),
     });
-  const open = { append: true, versioning: false, deferPersistence: true };
+  const open = { append: true, mime: undefined, versioning: false, deferPersistence: true };
   const writer = await ninePVfs(files).openWrite?.("/there/a", open);
   if (!writer) throw new Error("expected a writer");
   await writer.flush();

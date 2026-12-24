@@ -542,7 +542,11 @@ test("a worker knows the desktop's web address, for the site's own feed and the 
   });
   try {
     await handle.ready;
-    const instance = handle.module.create(desktop.context) as unknown as {
+    const instance = requiredFixtureProperty(
+      handle.module,
+      "create",
+      "Missing fixture capability",
+    ).create(desktop.context) as unknown as {
       linkTo(url: string): Promise<string>;
     };
     expect(await instance.linkTo("help:start")).toBe("https://desktop.test/#link=help%3Astart");

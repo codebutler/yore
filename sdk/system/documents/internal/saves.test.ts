@@ -323,7 +323,7 @@ test("a window that never said what it would write replaces nothing with nothing
   for (const picture of [undefined, "the board"])
     for (const answer of ["mine", "theirs"] as const) {
       const written: string[] = [];
-      const saves = saveQueue<string>(
+      const saves = saveQueue(
         (content) => {
           written.push(content);
           return Promise.resolve({ modifiedAt: 3, size: 3 });

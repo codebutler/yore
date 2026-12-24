@@ -38,7 +38,7 @@ afterEach(() => {
 });
 
 const file = (name: string) => join(folder, name);
-const bytesOf = (name: string) => readFileSync(file(name));
+const bytesOf = (name: string): Uint8Array => readFileSync(file(name));
 const timeOf = (name: string) => statSync(file(name), { bigint: true }).mtimeNs;
 /** Writes one as oo7 does: another file, which takes the name. */
 const save = (name: string, bytes: Uint8Array) => {

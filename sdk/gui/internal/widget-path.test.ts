@@ -58,6 +58,15 @@ test("a password field is a secret, also while its text is shown", () => {
   expect(secretRects([root])).toEqual([rect(10, 20, 100, 18), rect(10, 50, 100, 18)]);
 });
 
+test("a field marked secret is one, though its text can be read", () => {
+  const link = placed(new Input().secret(), rect(10, 20, 100, 18));
+  expect(link.isPassword()).toBe(false);
+  expect(link.isSecret()).toBe(true);
+  expect(secretRects([new Box().child(link)])).toEqual([rect(10, 20, 100, 18)]);
+  expect(link.secret(false).isSecret()).toBe(false);
+  expect(new Input().password().isSecret()).toBe(true);
+});
+
 test("pointing at a button's words means the button", () => {
   const words = new Text("Send");
   const button = new Button().child(words);

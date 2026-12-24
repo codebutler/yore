@@ -90,6 +90,24 @@ export class Input extends TextControl {
     return this.state.control.inputType === "password";
   }
 
+  /**
+   * Marks what is typed as a secret, which a design note's picture leaves out.
+   *
+   * It can still be read in the field. A password field is marked already, also
+   * while its text is shown; use this for a key or an invite link the user has
+   * to see.
+   *
+   * @wren-design
+   */
+  secret(value = true): this {
+    return this.control({ secret: value });
+  }
+
+  /** Whether what is typed is marked as a secret. */
+  isSecret(): boolean {
+    return this.state.control.secret === true;
+  }
+
   /** Date and time fields edit ISO-shaped text on Skia, validated when the
    *  draft commits; DOM uses its native segmented controls. `"color"` is
    *  deliberately absent — use `ColorPicker` — and so is `"search"`: use

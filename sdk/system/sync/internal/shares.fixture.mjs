@@ -4,6 +4,8 @@ import assert from "node:assert/strict";
 import { mock } from "bun:test";
 import { bindFileSystem } from "../../files/internal/files-binding.ts";
 
+/** @import { FileSystemHost } from "../../files/internal/files-binding.ts" */
+
 const mode = process.argv[2];
 
 /** @type {Map<string, string | null>} What there is: a file's text, or null for a folder. */
@@ -73,9 +75,7 @@ await mock.module("../../identity/internal/keys.ts", () => ({
 // What asks for the files bound (whether a folder may be given away)
 // gets these.
 bindFileSystem(
-  /** @type {import("../../files/internal/files-binding.ts").FileSystemHost} */ (
-    /** @type {unknown} */ (await import("../../files.ts"))
-  ),
+  /** @type {FileSystemHost} */ (/** @type {unknown} */ (await import("../../files.ts"))),
 );
 
 const { createShare, joinShare, listShares, moveShare } = await import("./shares.ts");

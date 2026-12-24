@@ -14,24 +14,39 @@ import {
 } from "../../../gui/toolkit.ts";
 import { Surface } from "../../../gui/floating.ts";
 import type { GlyphSpec } from "../../../platform/renderer/glyph-contract.ts";
+import { desktopWorkArea } from "../../../platform/desktop-area.ts";
+import { onScreensChange } from "../../../platform/screens.ts";
 import { Z_LAYERS } from "../../../platform/z-bands.ts";
+import { on } from "../../bus.ts";
+import { TOPIC_EDGE } from "../../windows/internal/edge-topic.ts";
 
 let container: Surface | null = null;
 let toastCount = 0;
 
 function ensureContainer(): Surface {
   if (container) return container;
+  const environment = desktopEnvironment();
   // A Surface: on a canvas desktop only windows and surfaces take presses.
-  container = new Surface({ shadow: false })
+  const surface = new Surface({ shadow: false })
     .fixed()
-    .right(12)
-    .bottom(44)
     .z(Z_LAYERS.notification)
     .flexCol()
     .gap(8)
     .items("end")
     .pointerEvents("none");
-  return container.open(desktopEnvironment());
+  // In the corner, beside the taskbar: they lie under it.
+  const place = () => {
+    const { width, height } = environment.services.geometry.read();
+    const work = desktopWorkArea({ left: width - 1, top: height - 1, width: 1, height: 1 });
+    surface
+      .right(12 + (work ? width - work.left - work.width : 0))
+      .bottom(16 + (work ? height - work.top - work.height : 28));
+  };
+  place();
+  surface.own(on(TOPIC_EDGE, place));
+  surface.own(onScreensChange(place));
+  container = surface.open(environment);
+  return container;
 }
 
 export function actionRow(

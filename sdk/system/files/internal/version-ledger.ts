@@ -257,6 +257,13 @@ export async function recordWrite(
   return { captured };
 }
 
+/** The record keeps versions from now on. What was written to it meanwhile was not
+ *  counted, so what it holds is no version, and nobody knows whose it is. */
+export async function resumeVersions(store: LedgerStore, recordId: string): Promise<void> {
+  const state = await store.getState(recordId);
+  if (state) await store.putState({ ...state, rev: state.rev + 1, lastSid: null });
+}
+
 /** Open an explicit session on a record: its open state is kept unless
  *  `captureOpen` is false (e.g. a non-versioned folder policy). */
 export async function beginSession(

@@ -3,10 +3,10 @@ import { propertyAt } from "../../../std/record.ts";
 // read-only role enforcement; `.syncignore`; same-account peers; idle synced state;
 // optional encrypted Blossom offline blob & manifest relay.
 
+import { nameToUser } from "../../../platform/real-files.ts";
 import { promiseFrom } from "../../../std/promise.ts";
 import { watch as vfsWatch, type FileWatch, folder } from "../../files.ts";
 import {
-  write as vfsWrite,
   mkdir as vfsMkdir,
   moveToTrash,
   rename as vfsRename,
@@ -14,8 +14,10 @@ import {
   list,
   readBlob,
   openWrite,
+  sightOf,
   stat,
 } from "./own-files.ts";
+import { isNotAsSeen, notAsSeen, type Sight } from "../../files/internal/sight.ts";
 import { throughLink } from "../../files/links.ts";
 import { folderPolicyForPath } from "../../files/policy.ts";
 import { loadOrCreate, current } from "../../identity/internal/keys.ts";
@@ -59,13 +61,13 @@ import {
   lookAtRoot,
   spelledHere,
   wouldFill,
-  type Look,
+  type Seen,
   type ProblemReason,
   type StopReason,
   unseen,
 } from "./disk.ts";
 import { libraryRoot } from "./folders.ts";
-import { walkLocalTree } from "./manifest.ts";
+import { leftExchanged, walkLocalTree } from "./manifest.ts";
 import { joinShareRoom, type ShareRoom, type PeerInfo, type UnprovenPeer } from "./lobby.ts";
 import {
   listShares,
@@ -534,18 +536,38 @@ async function ensureParentDirs(absFile: string): Promise<void> {
     cur += "/" + p;
     // The home folder and its ancestors are the filesystem's own.
     if (cur === home || home.startsWith(cur + "/")) continue;
-    if (!(await stat(cur).catch(() => null))) await vfsMkdir(cur);
+    // (Where a link leads to a folder that is not there, that one is made.)
+    if ((await stat(cur).catch(() => null))?.type !== "folder") await vfsMkdir(cur);
   }
 }
 
-/** Puts the bytes at `absPath` in one step: whoever looks sees the file as it
- *  was or as it came, never a part of it. (On a disk, a file beside it that
- *  takes its name; in Yore's own files, one transaction, which also keeps the
- *  file's versions.) */
-async function commitBlob(absPath: string, blob: Blob): Promise<void> {
-  await ensureParentDirs(absPath);
-  await vfsWrite(absPath, { type: "file", mime: "application/octet-stream", blob });
+/** Puts a file or, without bytes, a folder where `sight` saw what there was, in
+ *  one step: whoever looks sees the file as it was or as it came, never a part
+ *  of it. (On a disk, a file beside it that takes its name; in Yore's own files,
+ *  one transaction, which also keeps the file's versions.) */
+async function put(root: string, rel: string, sight: Sight, blob: Blob | null): Promise<void> {
+  const place = sight.hasFolder ? sight : await withFolders(root, rel);
+  return blob ? place.write(blob) : place.mkdir();
 }
+
+/** Makes the folders that `rel` is in, one in the other. */
+async function withFolders(root: string, rel: string): Promise<Sight> {
+  const names = rel.split("/");
+  for (let depth = 1; depth < names.length; depth++) {
+    const path = joinRoot(root, names.slice(0, depth).join("/"));
+    const folder = await sightOf(path);
+    // (What a link leads to is not in the share.)
+    if (folder.item?.isLink) throw notAsSeen(path);
+    if (!folder.item) await folder.mkdir();
+  }
+  const place = await sightOf(joinRoot(root, rel));
+  if (place.item) throw notAsSeen(rel);
+  return place;
+}
+
+/** How often it is decided anew what comes of a file that others changed while
+ *  it was to be replaced or deleted. */
+const TURNS_MAX = 5;
 
 async function cleanupStaging(stagePath: string): Promise<void> {
   try {
@@ -586,7 +608,7 @@ const hadKey = (peer: PeerInfo, { hash }: Pick<SyncEntry, "hash">) => `${compute
 async function versionHere(
   session: Session,
   rel: string,
-): Promise<{ look: Look; ours: SyncEntry | null } | null> {
+): Promise<{ look: Seen; ours: SyncEntry | null } | null> {
   const look = await lookAt(session.share.localRoot, rel);
   if (look.at === "unknown") {
     if (look.error) console.warn("[folder-sync] cannot look at", rel, look.error);
@@ -822,110 +844,204 @@ function waitForRoom(session: Session): void {
 }
 
 /** Puts what came in its place, by what is there now: between the asking and
- *  the coming the file may have changed. Returns what others have to hear. */
+ *  the coming the file may have changed, and it may until it is replaced.
+ *  Returns what others have to hear. */
 async function settle(
   session: Session,
   remote: SyncEntry,
   peer: PeerInfo,
   blob: Blob | null,
 ): Promise<SyncEntry[]> {
-  const { share } = session;
-  const here = await versionNamed(session, remote.path);
-  if (!here) return [];
-  const { ours } = here;
-  const op = decide(session, ours, remote, peer);
-  const abs = joinRoot(share.localRoot, remote.path);
-  const put = async () => {
-    if (blob) return commitBlob(abs, blob);
-    await ensureParentDirs(abs + "/.");
-    return undefined;
-  };
-  try {
-    if (op.op === "noop") {
-      if (op.adopt) adopt(session, remote, ours);
-      return [];
+  const told: SyncEntry[] = [];
+  for (let turn = 1; ; turn++) {
+    const here = await versionNamed(session, remote.path);
+    if (!here) return told;
+    try {
+      await settleSeen(session, { ...here, remote, peer, blob }, told);
+      return told;
+    } catch (error) {
+      if (isNotAsSeen(error) && turn < TURNS_MAX) continue;
+      console.warn("[folder-sync] could not write", remote.path, error);
+      session.problems.set(remote.path, "write");
+      if (told.length) {
+        await persist(session.share);
+        await announce(session, told);
+      }
+      throw error;
     }
-    if (
-      remote.path === SYNC_IGNORE_FILE &&
-      (op.op === "download" || (op.op === "conflict" && op.remoteWins))
-    ) {
-      holdList(share, await listHere(share), blob ? await blob.text() : "");
-      await persist(share);
-    }
-    if (op.op === "download") {
-      await put();
-      adopt(session, remote, ours);
-      return [];
-    }
-    if (op.op !== "conflict" || !ours) return [];
-    return await keepBoth(session, ours, remote, peer, op.remoteWins, put, blob);
-  } catch (error) {
-    console.warn("[folder-sync] could not write", abs, error);
-    session.problems.set(remote.path, "write");
-    throw error;
   }
+}
+
+/** What came, and what there was when it was looked at. */
+interface Arrival {
+  readonly look: Seen;
+  readonly ours: SyncEntry | null;
+  readonly remote: SyncEntry;
+  readonly peer: PeerInfo;
+  /** Null: a folder. */
+  readonly blob: Blob | null;
+}
+
+async function settleSeen(session: Session, came: Arrival, told: SyncEntry[]): Promise<void> {
+  const { share } = session;
+  const { look, ours, remote, blob } = came;
+  const op = decide(session, ours, remote, came.peer);
+  if (op.op === "noop" && op.adopt) adopt(session, remote, ours);
+  if (op.op !== "download" && op.op !== "conflict") return;
+  if (remote.path === SYNC_IGNORE_FILE && (op.op === "download" || op.remoteWins)) {
+    holdList(share, await listHere(share), blob ? await blob.text() : "");
+    await persist(share);
+  }
+  if (op.op === "conflict") {
+    if (ours) await keepBoth(session, { ...came, ours }, op.remoteWins, told);
+    return;
+  }
+  await put(share.localRoot, remote.path, look.sight, blob);
+  adopt(session, remote, ours);
 }
 
 /** Both versions stay: one keeps the name, the other gets the name of the
  *  desktop it was made on. */
 async function keepBoth(
   session: Session,
-  ours: SyncEntry,
-  remote: SyncEntry,
-  peer: PeerInfo,
+  { look, ours, remote, peer, blob }: Arrival & { readonly ours: SyncEntry },
   remoteWins: boolean,
-  put: () => Promise<void>,
-  blob: Blob | null,
-): Promise<SyncEntry[]> {
+  told: SyncEntry[],
+): Promise<void> {
   const { share } = session;
-  const abs = joinRoot(share.localRoot, remote.path);
+  const root = share.localRoot;
   const loser = remoteWins ? ours : remote;
-  const copy = await copyName(share.localRoot, loser, remoteWins ? hostnameCache : peer.hostname);
-  const absCopy = joinRoot(share.localRoot, copy.path);
-  const told: SyncEntry[] = [];
-  if (!copy.there) {
-    if (remoteWins) await vfsRename(abs, absCopy);
-    else if (blob) await commitBlob(absCopy, blob);
+  const copy = await copyName(root, loser, remoteWins ? hostnameCache : peer.hostname);
+  const tells = roleOf(share) !== "read-only";
+  const noteCopy = () => {
     status.addConflict({
       shareId: share.id,
       path: copy.path,
-      absPath: absCopy,
+      absPath: joinRoot(root, copy.path),
       at: Date.now(),
       peerHostname: peer.hostname,
     });
-  }
-  if (remoteWins) {
-    await put();
-    adopt(session, remote, ours);
-  }
-  if (roleOf(share) === "read-only") return [];
-  if (!copy.there) {
+    if (!tells) return;
     const { type, hash, size, mtime, peer: maker, seq } = loser;
     const entry = succeed(null, { path: copy.path, type, hash, size, mtime, peer: maker, seq });
     told.push(noteOwn(session, entry));
+  };
+  if (!remoteWins) {
+    if (copy.free) {
+      if (blob) await put(root, copy.path, copy.free, blob);
+      noteCopy();
+    }
+    if (tells) told.push(noteOwn(session, insist(ours, remote)));
+    return;
   }
-  if (!remoteWins) told.push(noteOwn(session, insist(ours, remote)));
-  return told;
+  if (copy.free) {
+    const { left, there } = await look.sight.rename(basename(copy.path));
+    try {
+      await put(root, remote.path, left, blob);
+    } catch (error) {
+      const isBack = await there.rename(basename(remote.path)).then(
+        () => true,
+        () => false,
+      );
+      // Something has its name by now.
+      if (!isBack) noteCopy();
+      throw error;
+    }
+    noteCopy();
+  } else if (blob) await put(root, remote.path, look.sight, blob);
+  else {
+    // A folder replaces no file: that one goes, as its copy is there.
+    await look.sight.moveToTrash(new Map());
+    await put(root, remote.path, await sightOf(joinRoot(root, remote.path)), null);
+  }
+  adopt(session, remote, ours);
 }
 
 /** Where the version `entry`, made on `host`, goes beside the one that has its
- *  name; `there` when it is there already. Never over another file: when no
- *  place is known to be free, the file stays as it is and is named. */
+ *  name; `free` is null when it is there already. Never over another file: when
+ *  no place is known to be free, the file stays as it is and is named. */
 async function copyName(
   localRoot: string,
   entry: SyncEntry,
   host: string,
-): Promise<{ path: string; there: boolean }> {
+): Promise<{ path: string; free: Sight | null }> {
   const name = basename(entry.path);
   const parent = entry.path.slice(0, entry.path.length - name.length);
   for (let n = 1; n <= COPIES_MAX; n++) {
     const path = parent + conflictName(name, host, n);
     const look = await lookAt(localRoot, path);
-    if (look.at === "gone") return { path, there: false };
+    if (look.at === "gone") return { path, free: look.sight };
+    // (A link or a file too large to be sent has that name: neither is this one.)
+    if (look.at === "unknown" && look.why !== "unreadable") continue;
     if (look.at === "unknown") throw new Error(`cannot look at ${path}: ${look.why}`);
-    if (versionOf(look) === versionOf(entry)) return { path, there: true };
+    if (versionOf(look) === versionOf(entry)) return { path, free: null };
   }
   throw new Error(`no free name beside ${entry.path}`);
+}
+
+/** Gives what Yore was stopped with a name that the user sees: a file that was
+ *  exchanged for one that came, and may be a save from that very moment. One
+ *  that is known, the version that was in step or a second copy of what is
+ *  there, is deleted. */
+async function showLeft(share: ShareRecord, ignore: SyncIgnoreMatcher): Promise<void> {
+  const root = share.localRoot;
+  for (const left of await leftExchanged(root, ignore)) {
+    try {
+      const name = basename(left);
+      const path = left.slice(0, left.length - name.length) + nameToUser(name);
+      const at = joinRoot(root, left);
+      const look = await lookAt(root, left);
+      const its = look.at === "there" ? look : { hash: "", size: 0, mtime: 0, sight: null };
+      // (One too large to be sent is known by nothing, and stays.)
+      if (look.at === "gone" || (look.at === "unknown" && look.why !== "large")) continue;
+      const { hash, size, mtime } = its;
+      const entry: SyncEntry = { path, type: "file", hash, size, mtime, peer: me(), seq: 0 };
+      const there = await lookAt(root, path);
+      const known = [propertyAt(share.synced, path), there.at === "there" ? there : null];
+      const isKnown = known.some((one) => one && versionOf(one) === versionOf(entry));
+      const copy = isKnown ? null : await copyName(root, entry, hostnameCache);
+      if (!copy?.free) {
+        await vfsRemove(at);
+        continue;
+      }
+      await (its.sight ?? (await sightOf(at))).rename(basename(copy.path));
+      status.addConflict({
+        shareId: share.id,
+        path: copy.path,
+        absPath: joinRoot(root, copy.path),
+        at: Date.now(),
+        peerHostname: hostnameCache,
+      });
+    } catch (error) {
+      console.warn("[folder-sync] stays as it was left:", left, error);
+    }
+  }
+}
+
+/** A file or folder that goes to the Trash, as it was when that was decided. */
+interface Going {
+  readonly remote: SyncEntry;
+  readonly ours: SyncEntry;
+  readonly look: Seen;
+  /** Who deleted it. */
+  readonly from: PeerInfo;
+}
+
+/** Takes the deletion `remote` as far as it needs no Trash, adding what others
+ *  have to hear to `told`; else returns what has to go there. */
+async function takeDeletion(
+  session: Session,
+  remote: SyncEntry,
+  from: PeerInfo,
+  told: SyncEntry[],
+): Promise<Going | null> {
+  const here = await versionNamed(session, remote.path);
+  if (!here?.ours) return null;
+  const { look, ours } = here;
+  const op = decide(session, ours, remote, from);
+  if (op.op === "noop" && op.adopt) adopt(session, remote, ours);
+  if (op.op === "keep") told.push(keep(session, ours, remote));
+  return op.op === "delete-local" ? { remote, ours, look, from } : null;
 }
 
 /** Takes the deletions a peer told of. */
@@ -935,16 +1051,12 @@ async function applyRemoteDeletions(
   peer: PeerInfo,
 ): Promise<SyncEntry[]> {
   const told: SyncEntry[] = [];
-  const going: { remote: SyncEntry; ours: SyncEntry }[] = [];
+  const going: Going[] = [];
   for (const remote of deletions) {
-    const here = await versionNamed(session, remote.path);
-    if (!here?.ours) continue;
-    const op = decide(session, here.ours, remote, peer);
-    if (op.op === "noop" && op.adopt) adopt(session, remote, here.ours);
-    if (op.op === "keep") told.push(keep(session, here.ours, remote));
-    if (op.op !== "delete-local") continue;
+    const each = await takeDeletion(session, remote, peer, told);
+    if (!each) continue;
     if (hastyDeletion(remote)) session.hasty.set(remote.path, { remote, from: peer });
-    else going.push({ remote, ours: here.ours });
+    else going.push(each);
   }
   // A Yore that asks before it tells of many deletions says what it deleted.
   // From one that does not, a drive that is not there looks like this too,
@@ -955,7 +1067,7 @@ async function applyRemoteDeletions(
       later(session, () => takeHastyDeletions(session));
     }, syncTimes.deletionConfirmMs);
   }
-  await trashAll(session, going);
+  told.push(...(await trashAll(session, going)));
   return told;
 }
 
@@ -986,12 +1098,13 @@ function noteHastyTaken(
 async function takeHastyDeletions(session: Session): Promise<void> {
   if (!(await rootHolds(session))) return;
   const { share } = session;
-  const going: { remote: SyncEntry; ours: SyncEntry; from: PeerInfo }[] = [];
+  const going: Going[] = [];
+  let told: SyncEntry[] = [];
   for (const { remote, from } of session.hasty.values()) {
-    const ours = (await versionHere(session, remote.path))?.ours;
+    const { look, ours = null } = (await versionHere(session, remote.path)) ?? {};
     // What was changed here while they waited stays, and is told already.
-    if (ours && decide(session, ours, remote, from).op === "delete-local")
-      going.push({ remote, ours, from });
+    if (look && ours && decide(session, ours, remote, from).op === "delete-local")
+      going.push({ remote, ours, look, from });
   }
   session.hasty.clear();
   const files = going.filter(({ ours }) => ours.type === "file").length;
@@ -1018,12 +1131,13 @@ async function takeHastyDeletions(session: Session): Promise<void> {
       trashed: session.held?.trashed ?? before,
     };
   } else {
-    await trashAll(session, going);
+    told = await trashAll(session, going);
     noteHastyTaken(session, recent, going);
     await persist(share);
     publishSyncedPaths(session);
   }
   publishShares();
+  await announce(session, told);
 }
 
 /** Where a file that is deleted under `rel` goes on under a name that differs
@@ -1041,15 +1155,40 @@ async function writtenOtherwise(session: Session, rel: string): Promise<string |
   return a?.id !== undefined && a.id === b?.id ? other.path : null;
 }
 
-/** Puts what was deleted elsewhere in the Trash: a folder as a whole when all
- *  that is in it goes, else only what goes. */
-async function trashAll(
-  session: Session,
-  deletions: readonly { remote: SyncEntry; ours: SyncEntry }[],
-): Promise<void> {
+/** Puts what was deleted elsewhere in the Trash. What was changed here until
+ *  then is looked at again, and stays; returns what others have to hear. */
+async function trashAll(session: Session, deletions: readonly Going[]): Promise<SyncEntry[]> {
+  const told: SyncEntry[] = [];
+  let going = deletions;
+  for (let turn = 1; going.length; turn++) {
+    const changed = await trashSeen(session, going);
+    const next: Going[] = [];
+    for (const { remote, from } of changed) {
+      const each = await takeDeletion(session, remote, from, told);
+      if (!each) continue;
+      if (turn < TURNS_MAX) next.push(each);
+      else session.problems.set(remote.path, "trash");
+    }
+    going = next;
+  }
+  return told;
+}
+
+/** Puts `deletions` in the Trash: a folder as a whole when all that is in it
+ *  goes, else only what goes. Returns those that were not as they were seen. */
+async function trashSeen(session: Session, deletions: readonly Going[]): Promise<Going[]> {
+  const changed: Going[] = [];
   const root = session.share.localRoot;
   const going = new Map(deletions.map((each) => [each.remote.path, each]));
   const byLength = [...going.keys()].sort((a, b) => a.length - b.length);
+  const seenAt = (rel: string) => going.get(rel)?.look.sight;
+  const seenIn = (rel: string, inside: readonly string[]) =>
+    new Map(
+      inside.flatMap((path) => {
+        const sight = seenAt(path);
+        return sight ? [[path.slice(rel.length + 1), sight] as const] : [];
+      }),
+    );
   const trash = async (rel: string, inside: readonly string[]) => {
     try {
       if (rel === SYNC_IGNORE_FILE) {
@@ -1058,11 +1197,19 @@ async function trashAll(
       }
       const other = await writtenOtherwise(session, rel);
       if (other) await vfsRename(joinRoot(root, rel), joinRoot(root, other)).catch(() => {});
-      else await moveToTrash(joinRoot(root, rel));
+      // (It may be gone here, too, by an earlier deletion.)
+      else if (seenAt(rel)?.item) await seenAt(rel)?.moveToTrash(seenIn(rel, inside));
     } catch (error) {
-      console.warn("[folder-sync] the Trash did not take", rel, error);
-      session.problems.set(rel, "trash");
-      for (const path of [rel, ...inside]) going.delete(path);
+      const isChanged = isNotAsSeen(error);
+      if (!isChanged) {
+        console.warn("[folder-sync] the Trash did not take", rel, error);
+        session.problems.set(rel, "trash");
+      }
+      for (const path of [rel, ...inside]) {
+        const each = going.get(path);
+        if (each && isChanged) changed.push(each);
+        going.delete(path);
+      }
       return;
     }
     for (const path of [rel, ...inside]) {
@@ -1080,6 +1227,7 @@ async function trashAll(
     if (going.get(rel)?.ours.type === "file") await trash(rel, []);
   }
   if (byLength.includes(SYNC_IGNORE_FILE)) await takeList(session);
+  return changed;
 }
 
 /** The paths in the folder `rel`, at any depth; null when one cannot be listed. */
@@ -1992,16 +2140,16 @@ async function answerHeld(
   // What went before is not asked about again.
   delete session.share.hastyTaken;
   const told: SyncEntry[] = [];
-  const going: { remote: SyncEntry; ours: SyncEntry }[] = [];
+  const going: Going[] = [];
   for (const remote of held.entries.values()) {
-    const ours = (await versionHere(session, remote.path))?.ours;
-    if (!ours || ours.deleted) continue;
+    const { look, ours } = (await versionHere(session, remote.path)) ?? {};
+    if (!look || !ours || ours.deleted) continue;
     // What was changed here while the question stood stays.
     if (answer === "delete" && decide(session, ours, remote, held.from).op === "delete-local")
-      going.push({ remote, ours });
+      going.push({ remote, ours, look, from: held.from });
     else if (roleOf(session.share) === "read-write") told.push(keep(session, ours, remote));
   }
-  await trashAll(session, going);
+  told.push(...(await trashAll(session, going)));
   await persist(session.share);
   publishSyncedPaths(session);
   publishShares();
@@ -2070,6 +2218,7 @@ async function startSessionImpl(share: ShareRecord, answered?: Answered): Promis
     holdList(share, lastList, share.ignoreList ?? "");
     ignore = await loadIgnore(share);
   }
+  if (sameRoot) await showLeft(share, ignore);
   let changed: SyncEntry[] = [];
   let problems = new Map<string, ProblemReason>();
   let notSeen: string[] | undefined;

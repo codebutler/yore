@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { decodeFInfo, encodeFInfo } from "../../sdk/system/files/mac.ts";
+import { keptFiles } from "../../sdk/system/emulated/internal/kept.ts";
 import { MemoryVolume } from "../../vendor/champagne/volume-host.mjs";
 import { createYoreVolume, errno, errnoOf, type VolumeFiles } from "./yore-volume.ts";
 
@@ -256,6 +257,60 @@ describe("the Yore volume", () => {
     expect(resolve("/Home/Documents/note.txt")?.hidden).toBe(false);
   });
 
+  test("a file that gets a text file's name is text, unless its bytes are not", async () => {
+    const { volume, resolve } = await setup();
+    await volume.create("/Home/Documents/.a.sb", 0o644);
+    await volume.write("/Home/Documents/.a.sb", 0, enc("Bye\n"));
+    await volume.rename("/Home/Documents/.a.sb", "/Home/Documents/a.txt");
+    expect(resolve("/Home/Documents/a.txt")).toMatchObject({ type: "txt", body: "Bye\n" });
+    expect(resolve("/Home/Documents/a.txt")?.blob).toBeUndefined();
+
+    await volume.create("/Home/Documents/.b.sb", 0o644);
+    await volume.write("/Home/Documents/.b.sb", 0, new Uint8Array([0xff, 0xfe, 0x41]));
+    await volume.rename("/Home/Documents/.b.sb", "/Home/Documents/b.txt");
+    expect(resolve("/Home/Documents/b.txt")).toMatchObject({ type: "file", hidden: false });
+    expect([...(await volume.read("/Home/Documents/b.txt", 0, 9))]).toEqual([0xff, 0xfe, 0x41]);
+  });
+
+  test("a text comes back byte for byte, whatever it begins with", async () => {
+    const { volume, resolve } = await setup();
+    const yaml = "data:\n  a: 1, 2\n"; // YoreFS reads such a `body` as a data URL
+    await volume.create("/Home/Documents/a.yaml", 0o644);
+    await volume.write("/Home/Documents/a.yaml", 0, enc(yaml));
+    await volume.create("/Home/Documents/b.sb", 0o644);
+    await volume.write("/Home/Documents/b.sb", 0, enc(yaml));
+    await volume.rename("/Home/Documents/b.sb", "/Home/Documents/b.yaml");
+    for (const path of ["/Home/Documents/a.yaml", "/Home/Documents/b.yaml"]) {
+      await volume.listxattr(path); // what was written is in YoreFS first
+      expect(dec(await volume.read(path, 0, 99))).toBe(yaml);
+      expect(resolve(path)?.body ?? "").toBe("");
+      expect(resolve(path)?.blob).toBeInstanceOf(Blob);
+    }
+
+    const marked = new Uint8Array([0xef, 0xbb, 0xbf, 0x41]); // a byte order mark
+    await volume.create("/Home/Documents/c.sb", 0o644);
+    await volume.write("/Home/Documents/c.sb", 0, marked);
+    await volume.rename("/Home/Documents/c.sb", "/Home/Documents/c.csv");
+    expect(resolve("/Home/Documents/c.csv")?.type).toBe("txt");
+    expect([...(await volume.read("/Home/Documents/c.csv", 0, 9))]).toEqual([...marked]);
+  });
+
+  test("a rename holds when the file cannot be made text, and a large file stays bytes", async () => {
+    const { volume, resolve, failNextPatch } = await setup();
+    await volume.create("/Home/Documents/a.sb", 0o644);
+    await volume.write("/Home/Documents/a.sb", 0, enc("Bye\n"));
+    failNextPatch("/Home/Documents/a.txt");
+    await volume.rename("/Home/Documents/a.sb", "/Home/Documents/a.txt");
+    expect(resolve("/Home/Documents/a.txt")?.type).toBe("file");
+    expect(dec(await volume.read("/Home/Documents/a.txt", 0, 9))).toBe("Bye\n");
+
+    await volume.create("/Home/Documents/b.part", 0o644);
+    await volume.write("/Home/Documents/b.part", 0, new Uint8Array(4 * 1024 * 1024 + 1).fill(0x41));
+    await volume.rename("/Home/Documents/b.part", "/Home/Documents/b.csv");
+    expect(resolve("/Home/Documents/b.csv")?.type).toBe("file");
+    expect(resolve("/Home/Documents/b.csv")?.body).toBeUndefined();
+  });
+
   test("a safe save (copy, attributes, times, rename over) keeps the document's ids", async () => {
     const { volume, resolve } = await setup();
     const before = await volume.stat("/Home/Documents/note.txt");
@@ -409,6 +464,35 @@ describe("the Yore volume", () => {
     await volume.remove("/Home/Documents/renamed.txt");
     await volume.create("/Home/Documents/new.txt", 0o644);
     expect((await volume.stat("/Home/Documents/new.txt")).id).not.toBe(id);
+  });
+
+  test("a deleted document goes to the Trash; made again, it is the same document", async () => {
+    const { files, clock, resolve } = await setup();
+    const kept = keptFiles(files, {
+      folder: () => "/Home/Trash",
+      put: async (path) => {
+        const at = "/Home/Trash/" + path.slice(path.lastIndexOf("/") + 1);
+        await files.move(path, at);
+        return at;
+      },
+      restore: async (at) => {
+        const path = "/Home/Documents/" + at.slice(at.lastIndexOf("/") + 1);
+        await files.move(at, path);
+        return path;
+      },
+      keepVersion: () => Promise.resolve(true),
+    });
+    const volume = createYoreVolume(kept, LIB, { now: clock, saveDelayMs: 0 });
+    const note = "/Home/Documents/note.txt";
+    const id = (await volume.stat(note)).id;
+    await volume.remove(note);
+    expect(resolve("/Home/Trash/note.txt")?.body).toBe("Hello\n");
+    await volume.create("/Home/Documents/.note.sb", 0o644);
+    await volume.write("/Home/Documents/.note.sb", 0, enc("Bye\n"));
+    await volume.rename("/Home/Documents/.note.sb", note);
+    expect((await volume.stat(note)).id).toBe(id);
+    expect(resolve(note)).toMatchObject({ body: "Bye\n", hidden: false });
+    expect(resolve("/Home/Trash/note.txt")).toBeUndefined();
   });
 
   test("numbers whose files are gone are let go", async () => {

@@ -39,7 +39,7 @@ import {
 } from "../../../platform/connection-prints.ts";
 import { readLocalStorage } from "../../../platform/storage.ts";
 import { getTurnServer } from "../../yorenet-turn.ts";
-import { testNetwork, withRelayConfig, YORENET_RELAYS } from "./relays.ts";
+import { ownTestNetwork, withRelayConfig, YORENET_RELAYS } from "./relays.ts";
 import { firstDeliveredRelay, probeRelayDelivery } from "./relay-probe.ts";
 import { createRelayAnswers } from "./relay-answers.ts";
 import { countRelaysWith } from "./relay-count.ts";
@@ -316,12 +316,7 @@ type JoinRoomArgs = Parameters<typeof trystero.joinRoom>;
 // test process's YORE_NET_TEST_RELAY) names a relay of the test's own, where
 // two of its desktops meet over real WebRTC. Ordinary YoreNet keeps its own
 // relay selection.
-const TEST_NETWORK = testNetwork(
-  // Native hosts have no location.
-  (globalThis as { location?: { search?: string } }).location?.search ?? "",
-  (globalThis as { Bun?: { env?: { YORE_NET_TEST_RELAY?: string } } }).Bun?.env
-    ?.YORE_NET_TEST_RELAY,
-);
+const TEST_NETWORK = ownTestNetwork();
 const TEST_RELAY = TEST_NETWORK?.relay ?? null;
 
 function withHostConfig(args: JoinRoomArgs): JoinRoomArgs {

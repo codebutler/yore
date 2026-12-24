@@ -11,7 +11,7 @@
 // threads: a call of ours to `openat2` or `renameat` would stop the program
 // for as long as a server that is gone takes to answer.
 import { constants, type Stats } from "node:fs";
-import { mkdir, open, readlink, stat, type FileHandle } from "node:fs/promises";
+import { mkdir, open, readdir, readlink, rmdir, stat, type FileHandle } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { YoreError } from "../../std/errors.ts";
 import type { RealUse } from "../real-files.ts";
@@ -87,6 +87,25 @@ export async function withFolder<T>(
     throw way === null ? error : named(error, [[way, path]]);
   } finally {
     await folder.close();
+  }
+}
+
+/** Makes the folder `path`, which only the user may look into, and runs `use`
+ *  with it open. It stays, unless this fails and it is empty. */
+export async function withNewFolder<T>(
+  path: string,
+  use: (inside: string, folder: FileHandle) => Promise<T>,
+): Promise<T> {
+  await mkdir(path, 0o700);
+  try {
+    return await withFolder(path, null, async (inside, folder) => {
+      // Another one may have its name since: nothing in that is written over.
+      if ((await readdir(inside)).length) throw anotherByNow(path);
+      return use(inside, folder);
+    });
+  } catch (error) {
+    await rmdir(path).catch(() => undefined);
+    throw error;
   }
 }
 

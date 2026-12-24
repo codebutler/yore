@@ -33,6 +33,7 @@ import { checkMayGive } from "./files/internal/files-binding.ts";
 import { forDesktop } from "./program/internal/calling.ts";
 import { checkProgramMay } from "./scripting/internal/permissions.ts";
 import { parseSyncJoinParams } from "./sync/invite.ts";
+import { syncRoot } from "./sync/internal/folders.ts";
 import {
   getSyncStatus,
   statusProp,
@@ -160,7 +161,10 @@ const here = <T>(
  *  nor to the process that syncs, and who carries it out cannot ask for it. */
 async function checkMayPair({ program, localRoot }: SyncOptions): Promise<void> {
   await checkProgramMay(program, "sync");
-  if (localRoot !== undefined) await checkMayGive(localRoot);
+  if (localRoot === undefined) return;
+  // Says why it refuses one, where the files' judge says only that it does.
+  syncRoot(localRoot);
+  await checkMayGive(localRoot);
 }
 
 function questionOf(view: ShareStatusView): SyncQuestion | null {

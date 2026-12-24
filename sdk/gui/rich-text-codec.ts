@@ -8,11 +8,13 @@ export type {
   RichTextHtmlPolicy,
   RichTextTreeNode,
 } from "../platform/renderer/rich-text-contract.ts";
+export { RICH_TEXT_TREE_HEADER } from "../platform/page-text.ts";
 import { RICH_TEXT_TREE_HEADER as HEADER } from "../platform/page-text.ts";
 import { admitRichHtmlTree, parseRichHtml } from "../platform/renderer/rich-text-html.ts";
 import { wordProcessorPolicy } from "../platform/renderer/rich-text-policy.ts";
 
 export { richOuterHtml } from "../platform/renderer/rich-text-html.ts";
+export { compactRichTree, wholeRichText } from "../platform/renderer/rich-text-compact.ts";
 
 /** Public document policy for Page and other word-processing consumers. */
 export const richTextDocumentPolicy = wordProcessorPolicy;
@@ -62,7 +64,8 @@ function documentTree(value: unknown): RichTextTreeNode {
   let count = 0;
   const active = new WeakSet();
   const read = (candidate: unknown, depth: number): RichTextTreeNode => {
-    if (depth > MAX_DEPTH || ++count > MAX_NODES) throw new Error("Rich-text tree is too large");
+    if (depth > MAX_DEPTH || ++count > MAX_NODES)
+      throw Object.assign(new Error("The document is too large"), { code: "EFBIG" });
     const node = object(candidate, "node");
     if (active.has(node)) throw new Error("Rich-text tree contains a cycle");
     active.add(node);

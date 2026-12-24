@@ -77,6 +77,7 @@ function recordedOps(root: string, home: string) {
     };
   const recorded: RealFileOperations = {
     stat: at(ops.stat.bind(ops)),
+    names: at(ops.names.bind(ops)),
     list: at(ops.list.bind(ops)),
     read: at(ops.read.bind(ops)),
     readAt: at(ops.readAt.bind(ops)),

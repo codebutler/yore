@@ -1080,7 +1080,7 @@ export function createAppRuntime({
 
   // Graceful, cancellable quit. Drives each of the app's window clusters
   // through the real close flow (closeWindow) so per-window prompts —
-  // document "Delete this draft?", the dirty-cluster discard-changes
+  // document "Save this draft?", the dirty-cluster discard-changes
   // dialog — fire and the user can cancel. The first cancelled close
   // aborts the whole quit (nothing is torn down). Once every window has
   // closed, teardownApp flushes onQuit() and sweeps the leftover footprint

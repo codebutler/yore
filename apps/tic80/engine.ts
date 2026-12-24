@@ -41,6 +41,7 @@ import {
 } from "../../sdk/lib/emscripten.ts";
 import { createSab, createServicer } from "../../sdk/system/kernel/futex.ts";
 import { vfsSyncBacking } from "../../sdk/lib/wasm-fs.ts";
+import { keepFiles } from "../../sdk/system/emulated/keep.ts";
 import * as vfs from "../../sdk/system/files.ts";
 import { createPcmStream } from "../../sdk/lib/engine-worker.ts";
 import { onPointer } from "../../sdk/system/screen.ts";
@@ -97,7 +98,7 @@ export async function bootEngine({ host }: BootEngineOptions): Promise<EngineIns
     //    Atomics.notify the worker. ─────────────────────────────────────────────
     const sab = createSab();
     const root = ticDir();
-    const backing = vfsSyncBacking(vfs, root);
+    const backing = vfsSyncBacking(keepFiles(vfs), root);
     const servicer = createServicer(sab, backing);
 
     // ── main-thread audio: schedule the worker's PCM gaplessly ───────────────

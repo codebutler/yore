@@ -22,8 +22,10 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { bunRealFileOperations, openHeld } from "./real-files.ts";
+import { brokenLinks } from "./broken-links.fixture.ts";
+import { brokenBy, bunRealFileOperations, openHeld } from "./real-files.ts";
 import { bunOpenHeld } from "./real-file-holds.ts";
+import { bunExchange } from "./real-file-rename.ts";
 import { macInodePath } from "./macos/inode-path.ts";
 import { bindRealFileOperations, realFileOperations } from "../real-files.ts";
 
@@ -132,6 +134,26 @@ test("a save of a hard-linked file writes in place: every name sees it", async (
   expect(await readFile(b, "utf8")).toBe("two");
   expect((await stat(a)).ino).toBe(before.ino);
   expect((await readdir(root)).sort()).toEqual(["a.txt", "b.txt"]);
+});
+
+test("a guarded save goes over the file that is meant, and over no other", async () => {
+  const path = join(root, "letter.txt");
+  await writeFile(path, "one");
+  const guarded = bunRealFileOperations(macInodePath, { exchange: bunExchange() });
+  const refused = () => rejection(guarded.write(path, bytes("two"), undefined, () => false));
+  expect(await refused()).toMatchObject({ code: "EBUSY" });
+  await link(path, join(root, "same.txt"));
+  expect(await refused()).toMatchObject({ code: "EBUSY" });
+  expect(await readFile(path, "utf8")).toBe("one");
+  expect((await readdir(root)).sort()).toEqual(["letter.txt", "same.txt"]);
+  await guarded.write(path, bytes("two"), undefined, (item) => item?.size === 3);
+  expect(await readFile(join(root, "same.txt"), "utf8")).toBe("two");
+  await rm(path);
+  await symlink(join(root, "same.txt"), path);
+  expect(await rejection(guarded.write(path, bytes("three"), undefined, () => true))).toMatchObject(
+    { code: "EBUSY" },
+  );
+  expect(await readFile(join(root, "same.txt"), "utf8")).toBe("two");
 });
 
 /** The class of open files, whose methods a test watches or makes fail. */
@@ -338,6 +360,54 @@ test("a watch that fails after it starts warns, closes and does not crash", () =
   }
 });
 
+/** Watches `folder`, and says what a host would. */
+function watchSaid(folder: string) {
+  let say: (event: string, name: string | null) => void = () => {};
+  const heard: string[] = [];
+  const ops = bunRealFileOperations(macInodePath, {
+    watchPath: (_path, _options, listener) => {
+      say = listener;
+      return Object.assign(new EventEmitter(), { close: () => {} });
+    },
+  });
+  stopWatch = ops.watch(folder, (path) => heard.push(path.slice(root.length)), {
+    recursive: false,
+    onLost: () => heard.push("lost"),
+    onGone: () => heard.push("gone"),
+  });
+  return async (event: string, name: string | null) => {
+    heard.length = 0;
+    say(event, name);
+    await Bun.sleep(120);
+    return [...heard];
+  };
+}
+
+test("a watched folder that is removed, or made again, is told of as gone", async () => {
+  const folder = join(root, "inbox");
+  await mkdir(folder);
+  let say = watchSaid(folder);
+  // A host may name the folder itself while it is still there.
+  expect(await say("rename", "inbox")).toEqual(["/inbox/inbox"]);
+  expect(await say("rename", null)).toEqual(["/inbox"]);
+  await rm(folder, { recursive: true });
+  expect(await say("rename", "inbox")).toEqual(["/inbox/inbox", "gone"]);
+
+  await mkdir(folder);
+  say = watchSaid(folder);
+  await rm(folder, { recursive: true });
+  // (Another in between: a number that is free is given again.)
+  await mkdir(join(root, "between"));
+  await mkdir(folder);
+  expect(await say("rename", null)).toEqual(["/inbox", "gone"]);
+});
+
+test("a host that says it did not tell everything is heard", async () => {
+  const say = watchSaid(root);
+  expect(await say("lost", null)).toEqual(["lost"]);
+  expect(await say("change", null)).toEqual([process.platform === "linux" ? "lost" : ""]);
+});
+
 // Holding a file: both openers are non-blocking and keep only a descriptor
 // that is a regular file, so a FIFO at the path (even one swapped in after
 // the path was checked) is never a hang and never held.
@@ -431,4 +501,39 @@ test("a file is cut to a length in place, and a volume says what is free", async
   const space = await ops().space?.(join(root, "not", "yet"));
   expect(space?.free).toBeGreaterThan(0);
   expect(space?.total).toBeGreaterThanOrEqual(space?.free ?? Infinity);
+});
+
+test("a link that cannot be followed is there, and says why", async () => {
+  const folder = join(root, "links");
+  await mkdir(folder);
+  const links = await brokenLinks(folder, root);
+  try {
+    const items = await ops().list(folder);
+    expect(items.map(({ name }) => name).sort()).toEqual(links.names);
+    const whys = items.map(({ name, stat }) => [name, stat.link?.broken]);
+    expect(Object.fromEntries(whys)).toMatchObject({ nowhere: "gone", round: "gone" });
+    // (Root may look into any folder, and finds nothing in this one.)
+    const shut = process.getuid?.() === 0 ? "gone" : "closed";
+    expect((await ops().stat(join(folder, "shut.txt")))?.link?.broken).toBe(shut);
+    expect(await ops().stat(join(folder, "never"))).toBeNull();
+    for (const name of links.names) await ops().remove(join(folder, name));
+    await ops().remove(folder);
+  } finally {
+    await links.open();
+  }
+  const by = (code: string) => brokenBy(Object.assign(new Error(code), { code }));
+  expect(["ENOENT", "ENOTDIR", "ELOOP"].map(by)).toEqual(["gone", "gone", "gone"]);
+  expect(["EACCES", "ENOTCONN", "EIO"].map(by)).toEqual(["closed", "closed", "closed"]);
+});
+
+test("the names in a folder come without asking what they lead to", async () => {
+  await mkdir(join(root, "names/folder"), { recursive: true });
+  await writeFile(join(root, "names/file"), "");
+  await symlink("nowhere", join(root, "names/link"));
+  const names = await ops().names(join(root, "names"));
+  expect(names.sort((a, b) => a.name.localeCompare(b.name))).toEqual([
+    { name: "file", kind: "file" },
+    { name: "folder", kind: "directory" },
+    { name: "link", kind: "link", target: join(root, "names/nowhere") },
+  ]);
 });

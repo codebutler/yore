@@ -85,6 +85,24 @@ export async function askDesktop(
   return answer === true;
 }
 
+/** The largest a menu may be. */
+export interface PopupRoom {
+  readonly width: number;
+  readonly height: number;
+}
+
+/** What the taskbar and the panels leave on every monitor, so a menu that fits
+ *  it fits wherever its window is. `RoomChanged` says to ask again. */
+export async function popupRoom(bus: DBusConnection): Promise<PopupRoom> {
+  const [width, height] = await bus.call({
+    destination: DESKTOP_BUS,
+    path: DESKTOP_PATH,
+    interface: DESKTOP_BUS,
+    member: "PopupRoom",
+  });
+  return { width: number(width), height: number(height) };
+}
+
 /** The programs that keep the screen on, as the desktop counts them. */
 export async function screenHolders(bus: DBusConnection): Promise<readonly ScreenHolder[]> {
   const [all] = await bus.call({

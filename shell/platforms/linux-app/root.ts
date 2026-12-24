@@ -66,6 +66,7 @@ import { bindDesktopEffectsHost } from "../../../sdk/platform/renderer/window-ef
 import {
   askDesktop,
   requestActivationToken,
+  type PopupRoom,
 } from "../../../sdk/platform/native/linux/desktop-bus.ts";
 import { bindComputerNameHost } from "../../../sdk/platform/computer-name.ts";
 import { linuxComputerName } from "../../../sdk/platform/native/linux/computer-name.ts";
@@ -107,6 +108,7 @@ import { neighborPictures } from "./neighbor-pictures.ts";
 import { linuxNetwork } from "./network.ts";
 import { onRunKey } from "../../run-key.ts";
 import { answerScripts } from "./scripts.ts";
+import { followPopupRoom } from "./popup-room.ts";
 import { groupWindows } from "./window-groups.ts";
 import { bindSeam } from "../seams.ts";
 import type { StandaloneRoot } from "../macos-app/presentation.ts";
@@ -333,6 +335,8 @@ export function bindLinuxAppSeams(options: {
   readonly folders: XdgFolders;
   /** Told of the system's programs once they are read, and of null after. */
   readonly programs: (programs: LinuxPrograms | null) => void;
+  /** Told how large a menu may be, whenever that is another. */
+  readonly popupRoom: Parameters<typeof followPopupRoom>[1];
 }): () => void {
   const sound = openLinuxSound({ follow: false });
   // Opened by the first that needs it: most apps never do.
@@ -391,6 +395,7 @@ export function bindLinuxAppSeams(options: {
     },
     otherPrograms(options.folders, sessionBus, options.programs),
     groupWindows(sessionBus),
+    followPopupRoom(sessionBus, options.popupRoom),
     bindSeam("bindComputerNameHost", () => bindComputerNameHost(linuxComputerName(system))),
     bindSeam("bindDriveHost", () => bindDriveHost(drives)),
     announceDrives(drives),
@@ -501,6 +506,7 @@ export function linuxAppRoot(
   const own = linuxYoreFolders(folders);
   let running: { readonly id: string; readonly program: string } | null = null;
   let programs: LinuxPrograms | null = null;
+  let popupRoom: PopupRoom | null = null;
   const pictures = neighborPictures();
   const trash = createXdgTrash({
     home: join(folders.data, "Trash"),
@@ -522,6 +528,9 @@ export function linuxAppRoot(
         programs: (known) => {
           programs = known;
         },
+        popupRoom: (room) => {
+          popupRoom = room;
+        },
       });
       return () => {
         release();
@@ -534,6 +543,7 @@ export function linuxAppRoot(
       menuBar: false,
       osFrameGestures: true,
       seeThroughPopups: true,
+      popupRoom: () => popupRoom,
       inputWakes: true,
       print: printFrom,
       // A window the desktop shows nowhere is suspended (`isSuspended`), but

@@ -3,6 +3,7 @@
 // and emit matching events. No WebSockets.
 
 import { bytesToHex } from "../../../std/hex.ts";
+import { ownTestNetwork } from "../../yorenet/internal/relays.ts";
 
 export interface MockNostrEvent {
   id: string;
@@ -29,7 +30,11 @@ type Filter = {
 const events: MockNostrEvent[] = [];
 const listeners = new Set<(ev: MockNostrEvent) => void>();
 
+/** Whether Nostr stays in memory: asked for, or on a desktop under test. The
+ *  test's own relay is not used, as NDK goes on from any relay to those it
+ *  reads of (the authors' own, the hints in a note). */
 export function isMockNostrEnabled(): boolean {
+  if (ownTestNetwork()) return true;
   try {
     if (typeof location === "undefined") return false;
     return new URLSearchParams(location.search).get("mocknostr") === "1";

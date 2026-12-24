@@ -56,10 +56,20 @@ export interface PasswordTaker {
   readonly name: string;
   /** Whether it is still the one it was before the password was typed. */
   readonly still: () => Promise<boolean>;
+  /** It is oo7, whose files are known (keyring-files.ts). */
+  readonly isOo7?: boolean;
+  /** In milliseconds since 1970. */
+  readonly startedAt?: number;
 }
 
-/** `changed` runs after anything there changed, or the keeper itself. */
-export function openSecretService(bus: DBusConnection, changed?: () => void): SecretService {
+/** `changed` runs after anything there changed, or the keeper itself. All that
+ *  changes a keyring goes through `saving`, which knows whether it was saved
+ *  (`guardKeyrings`). */
+export function openSecretService(
+  bus: DBusConnection,
+  changed?: () => void,
+  saving: <T>(work: () => Promise<T>) => Promise<T> = (work) => work(),
+): SecretService {
   let session: Promise<{ path: string; key: Uint8Array }> | null = null;
   /** Prompts waited for: rejected when who asks is gone. */
   const waiting = new Set<(error: Error) => void>();
@@ -105,6 +115,7 @@ export function openSecretService(bus: DBusConnection, changed?: () => void): Se
       }
     }
   };
+  const savingInSession: typeof inSession = (work) => saving(() => inSession(work));
   const sealedFor = (path: string, key: Uint8Array, { value, contentType }: Secret): DBusValue => {
     const { iv, data } = seal(key, value);
     return [path, iv, data, contentType];
@@ -247,7 +258,7 @@ export function openSecretService(bus: DBusConnection, changed?: () => void): Se
         return { value: unseal(key, { iv, data }), contentType: text(contentType) };
       }),
     create: (collection, { label, attributes, secret }) =>
-      inSession(async (path, key) => {
+      savingInSession(async (path, key) => {
         const [item, prompt] = await call(
           collection,
           "CreateItem",
@@ -267,32 +278,37 @@ export function openSecretService(bus: DBusConnection, changed?: () => void): Se
         return made === NONE ? text(item) : text(made);
       }),
     write: (item, secret) =>
-      inSession(async (path, key) => {
+      savingInSession(async (path, key) => {
         await call(item, "SetSecret", "(oayays)", [sealedFor(path, key, secret)], `${API}.Item`);
       }),
     rename: (path, label) =>
-      writeProperty(
-        bus,
-        SECRETS,
-        path,
-        `${API}.${path.split("/").length > 6 ? "Item" : "Collection"}`,
-        "Label",
-        new Variant("s", label),
+      saving(() =>
+        writeProperty(
+          bus,
+          SECRETS,
+          path,
+          `${API}.${path.split("/").length > 6 ? "Item" : "Collection"}`,
+          "Label",
+          new Variant("s", label),
+        ),
       ),
     setAttributes: (item, attributes) =>
-      writeProperty(
-        bus,
-        SECRETS,
-        item,
-        `${API}.Item`,
-        "Attributes",
-        new Variant("a{ss}", new Map(Object.entries(attributes))),
+      saving(() =>
+        writeProperty(
+          bus,
+          SECRETS,
+          item,
+          `${API}.Item`,
+          "Attributes",
+          new Variant("a{ss}", new Map(Object.entries(attributes))),
+        ),
       ),
-    async remove(path) {
-      const iface = path.split("/").length > 6 ? "Item" : "Collection";
-      const [prompt] = await call(path, "Delete", "", [], `${API}.${iface}`);
-      return (await prompted(prompt)) !== null;
-    },
+    remove: (path) =>
+      saving(async () => {
+        const iface = path.split("/").length > 6 ? "Item" : "Collection";
+        const [prompt] = await call(path, "Delete", "", [], `${API}.${iface}`);
+        return (await prompted(prompt)) !== null;
+      }),
     unlock: (paths) => setLocked(paths, "Unlock"),
     lock: (paths) => setLocked(paths, "Lock"),
     unlockWith: (keyring, collection, password) =>
@@ -314,17 +330,19 @@ export function openSecretService(bus: DBusConnection, changed?: () => void): Se
         }
       }),
     changeWith: (keyring, collection, from, to) =>
-      withPassword(keyring, async (path, key) => {
-        const sealed = [from, to].map((password) => sealedPassword(path, key, password));
-        await call(
-          SECRETS_PATH,
-          "ChangeWithMasterPassword",
-          "o(oayays)(oayays)",
-          [collection, ...sealed],
-          INTERNAL,
-          keyring.name,
-        );
-      }),
+      saving(() =>
+        withPassword(keyring, async (path, key) => {
+          const sealed = [from, to].map((password) => sealedPassword(path, key, password));
+          await call(
+            SECRETS_PATH,
+            "ChangeWithMasterPassword",
+            "o(oayays)(oayays)",
+            [collection, ...sealed],
+            INTERNAL,
+            keyring.name,
+          );
+        }),
+      ),
     dispose() {
       clearTimeout(told);
       for (const stop of stops) stop();

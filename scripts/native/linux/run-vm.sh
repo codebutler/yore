@@ -9,6 +9,8 @@
 # A second VM needs a disk of its own (two on one disk destroy it): copy the
 # folder with `cp -Rc`, and set YORE_LINUX_VM, YORE_LINUX_QMP and
 # YORE_LINUX_SSH_PORT for this and the other scripts.
+# The disk file only grows as the guest writes; `sudo fstrim /` in the guest
+# gives back what was deleted there.
 # Log in over SSH with: ssh -p 2222 yore@127.0.0.1 (password: yore)
 set -euo pipefail
 vm="${YORE_LINUX_VM:-$HOME/Library/Caches/Yore Native/linux/vm}"
@@ -30,7 +32,7 @@ exec qemu-system-aarch64 -name Yore -M virt,highmem=on -accel hvf -cpu host \
   -smp "${CPUS:-4}" -m "${MEMORY:-4G}" \
   -kernel "$vm/Image" -initrd "$vm/yore-initramfs.img" \
   -append "root=/dev/vda rw console=ttyAMA0 console=tty0 vt.default_utf8=1 quiet loglevel=3$video" \
-  -drive "file=$vm/root.img,if=virtio,format=raw,cache=writeback" \
+  -drive "file=$vm/root.img,if=virtio,format=raw,cache=writeback,discard=unmap" \
   -device "virtio-gpu-pci,id=gpu,xres=$width,yres=$height,max_outputs=${OUTPUTS:-1}" \
   -device virtio-keyboard-pci -device virtio-tablet-pci -device virtio-rng-pci \
   -nic user,model=virtio-net-pci,hostfwd=tcp:127.0.0.1:${YORE_LINUX_SSH_PORT:-2222}-:22 \

@@ -122,6 +122,6 @@ test.skipIf(process.platform !== "linux")(
     writeFileSync(join(root, "Tour/Day/more.txt"), "more");
     expect(await take()).toEqual(["Tour/Day/more.txt"]);
     renameSync(root, join(elsewhere, "moved"));
-    expect(await take()).toEqual(["lost"]);
+    expect(await take(2)).toEqual(["lost", "rename"]);
   },
 );

@@ -1,3 +1,4 @@
+import { rejection } from "../../../std/testing/promise.ts";
 import { required as requireFixture } from "../../../std/testing/required.ts";
 import { describe, expect, test } from "bun:test";
 
@@ -36,6 +37,27 @@ export function defineUserFsConformance(
         expect(moved.id).toBe(created.id);
         expect(await fs.pathFor(created.id)).toBe("/Documents/renamed.txt");
         expect((await fs.readById(created.id)).body).toBe("two");
+      } finally {
+        await fs.dispose();
+      }
+    });
+
+    test("of two patches made at once, both stay", async () => {
+      const fs = createBackend();
+      try {
+        await fs.init();
+        const made = await fs.write("/Letter", { type: "file", blob: new Blob(["Dear"]), size: 4 });
+        await Promise.all([
+          fs.patch("/Letter", { macType: "TEXT" }),
+          fs.patch("/Letter", { forks: { rsrc: new Blob(["styles"]) } }),
+          fs.patch("/Letter", { x: 12 }),
+        ]);
+        const now = await fs.readById(made.id);
+        expect(now).toMatchObject({ id: made.id, name: "Letter", macType: "TEXT", x: 12 });
+        const forks = now.forks as Record<string, Blob>;
+        expect(await forks.rsrc?.text()).toBe("styles");
+        const refused = await rejection(fs.patch("/Nothing", { x: 1 }));
+        expect(refused.message).toContain("ENOENT");
       } finally {
         await fs.dispose();
       }
@@ -100,6 +122,29 @@ export function defineUserFsConformance(
         expect([...new Uint8Array(await new Blob(parts).arrayBuffer())]).toEqual([1, 2, 3]);
         expect(forks.rsrc.type).toBe("application/x-mac-resource-fork");
         expect([...new Uint8Array(await forks.rsrc.arrayBuffer())]).toEqual([4, 5]);
+      } finally {
+        await fs.dispose();
+      }
+    });
+
+    test("what was written while a file kept no versions becomes one once it does", async () => {
+      const fs = createBackend();
+      try {
+        await fs.init();
+        for (const asks of [false, true]) {
+          const path = `/letter ${String(asks)}`;
+          const { id } = await fs.write(path, { type: "file", body: "first" });
+          await fs.checkpointById(id);
+          await fs.write(path, { type: "file", body: "second", versioning: false });
+          await fs.patch(path, { versioning: true });
+          if (asks) await fs.checkpointById(id);
+          await fs.write(path, { type: "file", body: "third" });
+          const bodies: unknown[] = [];
+          for (const { vid } of await fs.listVersionsById(id))
+            bodies.push((await fs.readVersionById(id, vid))?.snapshot.body);
+          expect(bodies).toHaveLength(2);
+          expect(new Set(bodies)).toEqual(new Set(["first", "second"]));
+        }
       } finally {
         await fs.dispose();
       }

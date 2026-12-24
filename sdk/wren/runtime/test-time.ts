@@ -5,15 +5,20 @@
 import { stub, type ServiceBinding } from "../bindings/define.ts";
 import { TimeFormat } from "../generated/system/time-format/TimeFormat.ts";
 import type { HourChoice } from "../../system/time-format.ts";
-import { clockText, type TimeReader } from "../../system/time-format/internal/clock-text.ts";
+import {
+  clockText,
+  ENGLISH,
+  type ClockText,
+  type TimeReader,
+} from "../../system/time-format/internal/clock-text.ts";
 
 export interface TestTime {
   readonly binding: ServiceBinding<typeof TimeFormat>;
+  /** The same writer, for the fakes that write times themselves (test-calendar.ts). */
+  readonly text: ClockText;
   /** The hours it began with and no one listening (between tests). */
   reset(): void;
 }
-
-const ENGLISH: TimeReader = { hours: () => "auto", locale: () => "en-US" };
 
 /** `reader` is what it begins with: a test run's reads English. */
 export function createTestTime(reader: TimeReader = ENGLISH): TestTime {
@@ -22,6 +27,7 @@ export function createTestTime(reader: TimeReader = ENGLISH): TestTime {
   const hours = () => chosen ?? reader.hours();
   const text = clockText({ hours, locale: () => reader.locale() });
   return {
+    text,
     binding: stub(TimeFormat, {
       hourChoice: hours,
       setHourChoice: ({ choice }) => {

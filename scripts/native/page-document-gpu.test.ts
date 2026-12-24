@@ -133,7 +133,7 @@ gpu(
       const closing = closeWindow(draft);
       await until(
         "the draft prompt",
-        () => !!find((content) => content.text === "Delete this draft?"),
+        () => !!find((content) => content.text === "Save this draft?"),
       );
       await capture(shots, "page-document-draft-prompt");
       const cancel = find((content) => content.text === "Cancel");

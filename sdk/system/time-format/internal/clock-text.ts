@@ -15,6 +15,9 @@ export interface ClockText {
   dateTimeText(ms: number): string;
 }
 
+/** Who reads in a test run: the same on every computer. */
+export const ENGLISH: TimeReader = { hours: () => "auto", locale: () => "en-US" };
+
 /** The space before AM is a narrow one, which the pixel faces do not have. */
 const NARROW = /\u202f/g;
 

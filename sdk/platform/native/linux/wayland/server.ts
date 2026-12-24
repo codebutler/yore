@@ -87,7 +87,9 @@ export type WaylandServerEvent =
     } & WaylandSize)
   | { readonly type: "title"; readonly id: number; readonly title: string }
   | { readonly type: "app-id"; readonly id: number; readonly appId: string }
-  | { readonly type: "focus-requested"; readonly id: number }
+  /** `earned`: in answer to what the user did in the program, or with a token
+   *  of who started it. Otherwise it only says which window it would have there. */
+  | { readonly type: "focus-requested"; readonly id: number; readonly earned: boolean }
   | { readonly type: "decoration"; readonly id: number; readonly client: boolean }
   | { readonly type: "move"; readonly id: number }
   | { readonly type: "resize"; readonly id: number; readonly edges: number }
@@ -124,8 +126,17 @@ export type WaylandServerEvent =
     } & WaylandSize)
   /** The surface has a new picture of the size it had. */
   | { readonly type: "drawn"; readonly id: number }
-  /** A popup is to be placed (`placePopup`). */
-  | { readonly type: "place-popup"; readonly id: number; readonly parent: number }
+  /** A popup is to be placed (`placePopup`); `x`, `y` and its size: where in
+   *  its parent it would go if there were room everywhere. */
+  | {
+      readonly type: "place-popup";
+      readonly id: number;
+      readonly parent: number;
+      readonly x: number;
+      readonly y: number;
+      readonly width: number;
+      readonly height: number;
+    }
   | { readonly type: "window-menu"; readonly id: number; readonly x: number; readonly y: number }
   | { readonly type: "parent"; readonly id: number; readonly parent: number }
   /** Its program wants it at a place in the room windows have (`zone`), and
@@ -369,7 +380,7 @@ export function decodeWaylandEvent(
     case 4:
       return { type: "app-id", id, appId: string() };
     case 5:
-      return { type: "focus-requested", id };
+      return { type: "focus-requested", id, earned: v(4) !== 0 };
     case 6:
       return { type: "decoration", id, client: v(4) !== 0 };
     case 7:
@@ -409,7 +420,7 @@ export function decodeWaylandEvent(
     case 16:
       return { type: "fullscreen", id, on: v(4) !== 0 };
     case 17:
-      return { type: "place-popup", id, parent: v(4) };
+      return { type: "place-popup", id, parent: v(4), x: v(5), y: v(6), width: v(7), height: v(8) };
     case 18:
       return { type: "window-menu", id, x: v(4), y: v(5) };
     case 19:

@@ -62,6 +62,7 @@ import type {
   ExternalDropFile,
   FileDragSnapshot,
   FileDropPoint,
+  HeldFileDrop,
 } from "./file-transfer-contract.ts";
 import {
   frameEdgeAt,
@@ -1065,6 +1066,16 @@ interface SkiaFileDragOwner {
   readonly tree: SkiaTree;
   readonly id: WidgetId;
   readonly path: readonly ReturnType<SkiaTree["scene"]["get"]>[];
+}
+
+function fileDropInto({ tree, id }: SkiaFileDragOwner): string | undefined {
+  return tree.scene.get(id).state.interactions.fileDropInto;
+}
+
+/** What takes files at a point, and the point in its root's coordinates. */
+interface FileDropPlace {
+  readonly owner: SkiaFileDragOwner;
+  readonly point: FileDropPoint;
 }
 
 interface SkiaFileDrag {
@@ -8504,42 +8515,42 @@ export class SkiaWidgetRenderer
   /** Host file drag ingress uses the same topmost retained roots and toolkit
    * target policy as internal dragging. Host paths never enter this renderer. */
   externalFileOver(x: number, y: number): boolean {
-    return this.#hostFilesOver(x, y, null);
+    return this.#hostFilesOver(this.#dropPlaceAt(x, y), null);
+  }
+
+  /** The topmost thing at a point that takes files. */
+  #dropPlaceAt(x: number, y: number): FileDropPlace | null {
+    for (const tree of this.fileDragRoots?.() ?? []) {
+      if (!this.#current(tree)) continue;
+      const point = this.fileDragPoint?.(tree, x, y) ?? { x, y };
+      const hit = this.#hit(tree, point.x, point.y);
+      if (hit === null) continue;
+      const id = this.#targetWidgets(tree, hit).find(
+        (value) => tree.scene.get(value).state.interactions.fileDropTarget,
+      );
+      const owner = id === undefined ? null : this.#fileDragOwner(tree, id);
+      return owner && { owner, point };
+    }
+    return null;
   }
 
   /** `paths` when they are known, and the target may take them so. */
   #hostFilesOver(
-    x: number,
-    y: number,
+    place: FileDropPlace | null,
     paths: { readonly paths: readonly string[]; readonly copy: boolean } | null,
   ): boolean {
     const revision = ++this.#externalDropRevision;
     const previous = this.#externalDrop;
     this.#externalDrop = null;
-    let owner: SkiaFileDragOwner | null = null;
-    let point: FileDropPoint = { x, y };
-    for (const tree of this.fileDragRoots?.() ?? []) {
-      if (!this.#current(tree)) continue;
-      const at = this.fileDragPoint?.(tree, x, y) ?? { x, y };
-      const hit = this.#hit(tree, at.x, at.y);
-      if (hit === null) continue;
-      const id = this.#targetWidgets(tree, hit).find(
-        (value) => tree.scene.get(value).state.interactions.fileDropTarget,
-      );
-      if (id !== undefined) {
-        owner = this.#fileDragOwner(tree, id);
-        point = at;
-      }
-      break;
-    }
+    const owner = place?.owner;
     if (
       previous &&
       (previous.tree !== owner?.tree || previous.id !== owner.id) &&
       this.#fileDragOwnerCurrent(previous, "fileDropTarget")
     )
       previous.tree.events({ type: "file-drop-leave", id: previous.id });
-    if (revision !== this.#externalDropRevision || !owner) return false;
-    if (paths) point = { ...point, modifiers: { alt: paths.copy } };
+    if (revision !== this.#externalDropRevision || !place || !owner) return false;
+    const point = paths ? { ...place.point, modifiers: { alt: paths.copy } } : place.point;
     this.#externalDrop = owner;
     this.#externalPoint = point;
     const response = owner.tree.events({
@@ -8571,31 +8582,84 @@ export class SkiaWidgetRenderer
       owner.tree.events({ type: "file-drop-leave", id: owner.id });
   }
 
-  /** Drops the machine's own files on what takes files by path, as if they
-   *  were dragged from inside Yore; `copy` leaves them where they were. False
-   *  when nothing there does. */
-  dropPaths(paths: readonly string[], x: number, y: number, copy: boolean): boolean {
-    if (!paths.length || !this.#hostFilesOver(x, y, { paths, copy })) return false;
-    const owner = requireSkiaState(this.#externalDrop, "this.#externalDrop");
-    const point = this.#externalPoint;
-    this.#externalDrop = null;
-    ++this.#externalDropRevision;
-    owner.tree.events({
-      type: "file-drop",
-      id: owner.id,
+  /** Which set of callbacks the target at `place` has (a folder's view keeps
+   *  its widget when its folder's are replaced). */
+  #targetRevisionAt({ owner, point }: FileDropPlace): number | undefined {
+    const { tree, id } = owner;
+    const response = tree.events({
+      type: "file-drop-over",
+      id,
+      paths: [],
       point,
-      drop: { type: "internal", paths },
+      external: true,
     });
-    return true;
+    const isOver = this.#externalDrop?.tree === tree && this.#externalDrop.id === id;
+    if (!isOver) tree.events({ type: "file-drop-leave", id });
+    return response.type === "file-drop-over" ? response.targetRevision : undefined;
+  }
+
+  /** What a host's files are let go on: only that gets them, however long it
+   *  takes until they are known. */
+  holdFileDrop(x: number, y: number): HeldFileDrop {
+    let place = this.#dropPlaceAt(x, y);
+    const held = place ? this.#targetRevisionAt(place) : undefined;
+    const into = place ? fileDropInto(place.owner) : undefined;
+    // It shows that the files are its, until they come.
+    this.#hostFilesOver(place, null);
+    return {
+      isThere: () => {
+        if (!place) return true;
+        const { owner } = place;
+        if (!this.#current(owner.tree)) return false;
+        owner.tree.flush();
+        if (into === undefined)
+          return (
+            this.#fileDragOwnerCurrent(owner, "fileDropTarget") &&
+            this.#targetRevisionAt(place) === held
+          );
+        const now = this.#dropOwnerInto(owner, into);
+        if (now) place = { ...place, owner: now };
+        return now !== null;
+      },
+      dropPaths: (paths, copy) => {
+        if (!paths.length || !this.#hostFilesOver(place, { paths, copy })) return false;
+        const owner = requireSkiaState(this.#externalDrop, "this.#externalDrop");
+        const point = this.#externalPoint;
+        this.#externalDrop = null;
+        ++this.#externalDropRevision;
+        owner.tree.events({
+          type: "file-drop",
+          id: owner.id,
+          point,
+          drop: { type: "internal", paths },
+        });
+        return true;
+      },
+      accept: () => this.#acceptFiles(place),
+    };
+  }
+
+  /** The target whose files go into `into`: `owner`, or, when its view was drawn
+   *  anew, the one that took its place in the same root. */
+  #dropOwnerInto(owner: SkiaFileDragOwner, into: string): SkiaFileDragOwner | null {
+    const { tree } = owner;
+    if (this.#fileDragOwnerCurrent(owner, "fileDropTarget") && fileDropInto(owner) === into)
+      return owner;
+    let found: SkiaFileDragOwner | null = null;
+    tree.scene.walk(({ id, state: { interactions } }) => {
+      if (found || !interactions.fileDropTarget || interactions.fileDropInto !== into) return;
+      const next = this.#fileDragOwner(tree, id);
+      if (this.#fileDragOwnerCurrent(next, "fileDropTarget")) found = next;
+    });
+    return found;
   }
 
   /** Capture a one-shot target before asynchronous host file reads. Replaced
    * callbacks, removed roots and subsequent drag sessions invalidate delivery. */
-  acceptExternalFileDrop(
-    x: number,
-    y: number,
+  #acceptFiles(
+    place: FileDropPlace | null,
   ): ((files: readonly ExternalDropFile[]) => boolean) | null {
-    if (!this.externalFileOver(x, y)) return null;
+    if (!this.#hostFilesOver(place, null)) return null;
     const owner = requireSkiaState(this.#externalDrop, "this.#externalDrop");
     const point = this.#externalPoint;
     const revision = this.#externalDropRevision;

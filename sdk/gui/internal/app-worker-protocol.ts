@@ -507,7 +507,12 @@ export interface WorkerWindowHistoryState {
 
 /** Main → worker document/window-policy callback payload. */
 export type WorkerDocumentCallback =
-  | { readonly type: "before-close"; readonly callbackId: number; readonly window: WindowRef }
+  | {
+      readonly type: "before-close";
+      readonly callbackId: number;
+      readonly window: WindowRef;
+      readonly discards: boolean;
+    }
   | {
       readonly type: "export-build";
       readonly callbackId: number;

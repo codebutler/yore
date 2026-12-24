@@ -79,6 +79,8 @@ export interface StandaloneRoot {
   readonly osFrameGestures?: boolean;
   /** `StandaloneAppSpec.seeThroughPopups`. */
   readonly seeThroughPopups?: boolean;
+  /** `StandaloneAppSpec.popupRoom`. */
+  readonly popupRoom?: StandaloneAppSpec["popupRoom"];
   /** `StandaloneAppSpec.inputWakes`. */
   readonly inputWakes?: boolean;
   /** `StandaloneAppSpec.print`. */
@@ -253,6 +255,7 @@ export async function presentPackage(
         playsMedia: !root.isApple,
         ...(root.osFrameGestures === undefined ? {} : { osFrameGestures: root.osFrameGestures }),
         ...(root.seeThroughPopups ? { seeThroughPopups: true } : {}),
+        ...(root.popupRoom ? { popupRoom: root.popupRoom } : {}),
         ...(root.inputWakes === undefined ? {} : { inputWakes: root.inputWakes }),
         ...(root.print ? { print: root.print } : {}),
         ...(root.pictures ? { pictures: root.pictures } : {}),

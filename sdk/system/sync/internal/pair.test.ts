@@ -18,7 +18,9 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
+import { temporaryFor } from "../../../platform/native/real-file-move.ts";
+import { EXCHANGED, isExchanged } from "../../../platform/real-files.ts";
 import type { SyncEntry } from "./protocol.ts";
 import { stopWords } from "./stop-words.ts";
 import type { ShareRecord } from "./store.ts";
@@ -339,6 +341,154 @@ test(
     expect([await a.files(), await b.files()]).toEqual([files, files]);
     await pair.part();
     await pair.connect();
+    expect([await a.files(), await b.files()]).toEqual([files, files]);
+  },
+  LIMIT,
+);
+
+test(
+  "a link that has the name of the copy leaves the next name to it",
+  async () => {
+    const pair = await together(letter);
+    const { a, b } = pair;
+    await pair.part();
+    const link = join(b.root, "Letter (from Desk).txt");
+    await symlink("none.txt", link);
+    await a.write("Letter.txt", "from the desk");
+    await Bun.sleep(20);
+    await b.write("Letter.txt", "from the laptop");
+    await pair.rest();
+    await pair.connect();
+    expect(await b.files()).toEqual({
+      "Letter (from Desk 2).txt": "from the desk",
+      "Letter.txt": "from the laptop",
+    });
+    expect((await lstat(link)).isSymbolicLink()).toBe(true);
+    expect(await lstat(join(b.root, "none.txt")).catch(() => null)).toBeNull();
+  },
+  LIMIT,
+);
+
+test(
+  "what a program saves while the other's version takes its place stays beside it",
+  async () => {
+    const pair = await together(letter);
+    const { a, b } = pair;
+    const others = { what: "write", end: "Family/Letter.txt", path: "Letter.txt" };
+    await b.ask("meanwhile", { others: { ...others, text: "from the laptop" } });
+    await a.write("Letter.txt", "from the desk");
+    await pair.rest();
+    const files = await b.files();
+    expect(Object.values(files).sort()).toEqual(["from the desk", "from the laptop"]);
+    expect(Object.keys(files)).toContain("Letter.txt");
+    expect(await a.files()).toEqual(files);
+    expect((await b.status()).shares[0]?.problems).toEqual([]);
+  },
+  LIMIT,
+);
+
+test(
+  "what Yore was stopped with in that moment has a name again at the next start",
+  async () => {
+    for (const role of [undefined, "read-only"] as const) {
+      const pair = await together({ ...letter, "Trip/plan.txt": "plan" }, { role });
+      const { a, b } = pair;
+      await b.ask("stop");
+      await pair.part();
+      const left = (path: string) => temporaryFor(join(b.root, path), EXCHANGED);
+      // A save, and the version that was in step.
+      await writeFile(left("Trip/plan.txt"), "saved here in that moment");
+      await writeFile(left("Trip/plan.txt"), "plan");
+      if (!role) {
+        // One that is there already.
+        await writeFile(join(b.root, "Letter.txt"), "Dear all, hello");
+        await writeFile(left("Letter.txt"), "Dear all, hello");
+      }
+      // One that was not whole yet is nobody's.
+      await writeFile(temporaryFor(join(b.root, "Letter.txt")), "from the");
+      await b.ask("start");
+      await pair.connect();
+      await pair.rest();
+      const copy = "Trip/plan (from Laptop).txt";
+      const files = await b.files();
+      expect(files).toMatchObject({ "Trip/plan.txt": "plan", [copy]: "saved here in that moment" });
+      expect(Object.keys(files)).toHaveLength(3);
+      const names = await readdir(b.root, { recursive: true });
+      expect(names.filter((name) => isExchanged(basename(name)))).toEqual([]);
+      expect((await b.status()).conflicts.map(({ path }) => path)).toEqual([copy]);
+      if (!role) expect(await a.files()).toEqual(files);
+    }
+  },
+  LIMIT,
+);
+
+test(
+  "a file that is new here does not take the place of one that is saved then",
+  async () => {
+    const pair = await together(letter);
+    const { a, b } = pair;
+    const others = { what: "write", end: "Family/Trip/plan.txt", path: "Trip/plan.txt" };
+    await b.ask("meanwhile", { others: { ...others, text: "from the laptop" } });
+    await a.write("Trip/plan.txt", "from the desk");
+    await pair.rest();
+    const files = await b.files();
+    expect(Object.values(files).sort()).toEqual([
+      letter["Letter.txt"],
+      "from the desk",
+      "from the laptop",
+    ]);
+    expect(await a.files()).toEqual(files);
+  },
+  LIMIT,
+);
+
+test(
+  "nothing that comes gets into a folder that a link leads to by then",
+  async () => {
+    const pair = await together({ ...letter, "Trip/plan.txt": "plan" });
+    const { a, b } = pair;
+    const elsewhere = join(b.home, "Elsewhere");
+    await mkdir(elsewhere);
+    await writeFile(join(elsewhere, "plan.txt"), "my own");
+    const others = { what: "write", end: "Family/Trip/plan.txt", path: "Trip", to: "Elsewhere" };
+    await b.ask("meanwhile", { others });
+    await a.write("Trip/plan.txt", "plan, changed");
+    await pair.rest();
+    expect(await readdir(elsewhere)).toEqual(["plan.txt"]);
+    expect(await readFile(join(elsewhere, "plan.txt"), "utf8")).toBe("my own");
+    expect(await readFile(join(b.home, "Before", "plan.txt"), "utf8")).toBe("plan");
+  },
+  LIMIT,
+);
+
+test(
+  "a file that is saved as it goes to the Trash stays",
+  async () => {
+    const pair = await together({ ...letter, "old.txt": "old" });
+    const { a, b } = pair;
+    const others = { what: "trash", end: "Family/old.txt", path: "old.txt", text: "old, and more" };
+    await b.ask("meanwhile", { others });
+    await a.remove("old.txt");
+    await pair.rest();
+    const files = { ...letter, "old.txt": "old, and more" };
+    expect([await a.files(), await b.files()]).toEqual([files, files]);
+    expect((await b.status()).shares[0]?.problems).toEqual([]);
+  },
+  LIMIT,
+);
+
+test(
+  "a folder does not take a file along that is saved in it as it goes to the Trash",
+  async () => {
+    const pair = await together({ ...letter, "Trip/plan.txt": "plan" });
+    const { a, b } = pair;
+    const others = { what: "trash", end: "Family/Trip", path: "Trip/new.txt", text: "new" };
+    await b.ask("meanwhile", { others });
+    await a.remove("Trip");
+    await pair.rest();
+    await b.ask("changed", { paths: ["Trip/new.txt"] });
+    await pair.rest();
+    const files = { ...letter, "Trip/new.txt": "new" };
     expect([await a.files(), await b.files()]).toEqual([files, files]);
   },
   LIMIT,
@@ -1371,6 +1521,53 @@ test(
     await a.remove("note.txt");
     await pair.rest();
     await untouched();
+  },
+  LIMIT,
+);
+
+test(
+  "a link that leads nowhere is no deletion, and nothing is written where it leads",
+  async () => {
+    const files = { ...letter, "note.txt": "note", "Trip/plan.txt": "plan" };
+    const pair = await together(files);
+    const { a, b } = pair;
+    await rm(join(b.root, "note.txt"));
+    await rm(join(b.root, "Trip"), { recursive: true });
+    // To names in the share itself, which nothing has.
+    await symlink("none.txt", join(b.root, "note.txt"));
+    await symlink("None", join(b.root, "Trip"));
+    await b.ask("changed", { paths: ["note.txt", "Trip", "Trip/plan.txt"] });
+    await b.ask("lookAgain");
+    await pair.rest();
+    expect(await a.files()).toEqual(files);
+    await a.write("note.txt", "note, changed");
+    await a.write("Trip/plan.txt", "plan, changed");
+    await a.write("Trip/new.txt", "new");
+    await pair.rest();
+    expect(await b.files()).toEqual(letter);
+    for (const name of ["note.txt", "Trip"])
+      expect((await lstat(join(b.root, name))).isSymbolicLink()).toBe(true);
+    for (const name of ["none.txt", "None"])
+      expect(await lstat(join(b.root, name)).catch(() => null)).toBeNull();
+    const { problems } = (await b.status()).shares[0] ?? { problems: [] };
+    expect(problems).toContainEqual({ path: "note.txt", why: "link" });
+  },
+  LIMIT,
+);
+
+test(
+  "a link that comes in the moment a file is replaced stays, and is not followed",
+  async () => {
+    const pair = await together({ ...letter, "note.txt": "note" });
+    const { a, b } = pair;
+    const others = { what: "write", end: "Family/note.txt", path: "note.txt", to: "Family/none" };
+    await b.ask("meanwhile", { others });
+    await a.write("note.txt", "note, changed");
+    await pair.rest();
+    expect((await lstat(join(b.root, "note.txt"))).isSymbolicLink()).toBe(true);
+    expect(await b.files()).toEqual(letter);
+    expect(await readFile(join(b.home, "Before"), "utf8")).toBe("note");
+    expect((await a.files())["note.txt"]).toBe("note, changed");
   },
   LIMIT,
 );

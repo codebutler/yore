@@ -51,8 +51,13 @@ class MemoryStorage implements UserFsStorage {
     return this.#transaction(false, operation);
   }
 
+  /** One write after another, as IndexedDB has them. */
+  #written: Promise<unknown> = Promise.resolve();
+
   write<T>(operation: (tx: UserFsWriteTransaction) => Promise<T>) {
-    return this.#transaction(true, operation);
+    const written = this.#written.then(() => this.#transaction(true, operation));
+    this.#written = written.catch(() => undefined);
+    return written;
   }
 
   dispose() {
@@ -430,8 +435,13 @@ describe("what belongs to no folder any more", () => {
     // A synced folder's record holds its key, and is told by its name.
     await put("share", "sync", { name: "share.json" });
     await put("staging", "sync", folder);
-    // The files of the engine's profile are told by how they are written, and
-    // most of them got their name after that.
+    expect(await idsOf(fs)).toEqual(["hidden", "letters", "lost"]);
+  });
+
+  test("an app's files are counted without a name, and can only be deleted", async () => {
+    const { storage, fs, put, folder } = await leftHome();
+    // The files of the engine's profile, and a machine's disk, are told by how
+    // they are written, and most of the engine's got their name after that.
     await put("deep", "profile", folder);
     await put("beside", "profile");
     await put("cookies", "deep", {
@@ -440,7 +450,33 @@ describe("what belongs to no folder any more", () => {
       mime: "application/octet-stream",
       versioning: false,
     });
-    expect(await idsOf(fs)).toEqual(["hidden", "letters", "lost"]);
+    const apps = async () =>
+      (await fs.leftovers())?.filter((item) => item.isApps).sort((a, b) => (a.id < b.id ? -1 : 1));
+    expect(await apps()).toEqual([
+      { id: "beside", name: "", type: "file", modifiedAt: 7, files: 1, bytes: 5, isApps: true },
+      { id: "deep", name: "", type: "folder", modifiedAt: 7, files: 1, bytes: 5, isApps: true },
+    ]);
+    await fs.mkdir("/Trash/Left");
+    await fs.adoptLeftovers(["deep", "beside"], "/Trash/Left");
+    expect(await fs.list("/Trash/Left")).toEqual([]);
+    expect(await apps()).toHaveLength(2);
+    await fs.deleteLeftovers(["deep", "beside"]);
+    expect(await apps()).toEqual([]);
+    const ids = (await storage.read((tx) => tx.allRecordHeaders())).map(({ id }) => id);
+    expect(ids).not.toContain("cookies");
+  });
+
+  test("a document an old Mac saved is not an app's", async () => {
+    const { fs, put } = await leftHome();
+    await put("report", "macs", {
+      name: "Report",
+      mime: "application/octet-stream",
+      versioning: false,
+      macType: "WDBN",
+    });
+    const report = (await fs.leftovers())?.find(({ id }) => id === "report");
+    expect(report).toMatchObject({ name: "Report" });
+    expect(report?.isApps).toBeUndefined();
   });
 
   test("goes into a folder, as it was", async () => {

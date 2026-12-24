@@ -14,7 +14,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { lintParts } from "./lint.mjs";
+import { lintParts, namesPaths } from "./lint.mjs";
 
 const oxlint = fileURLToPath(new URL("../node_modules/oxlint/bin/oxlint", import.meta.url));
 const config = fileURLToPath(new URL("../.oxlintrc.json", import.meta.url));
@@ -202,4 +202,12 @@ test("a new folder in sdk/ is linted without being named", () => {
     ["shell"],
     ["scripts"],
   ]);
+});
+
+test("only a path narrows the lint, never an option's value", () => {
+  expect(namesPaths(["--max-warnings", "0"])).toBe(false);
+  expect(namesPaths(["--config", ".oxlintrc.strict.json", "--max-warnings", "0"])).toBe(false);
+  expect(namesPaths(["--fix"])).toBe(false);
+  expect(namesPaths(["--max-warnings", "0", "sdk/gui/menu.ts"])).toBe(true);
+  expect(namesPaths(["--fix", "shell"])).toBe(true);
 });

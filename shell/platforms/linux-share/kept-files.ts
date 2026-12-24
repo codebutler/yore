@@ -7,10 +7,13 @@
 // wanted only its owner can tell. One that is missing was deleted or moved since,
 // for a save never removes it. There the old file goes in the Trash, under its
 // name, and the log says so. (A disk that takes no Trash keeps it where it is, under
-// a name that is not looked for, and the user is told where.) Either way it is settled at the first look: nothing
-// comes back by itself later.
+// a name that is not looked for, and the user is told where.) Either way it is
+// settled at the first look: nothing comes back by itself later.
+//
+// The same folders hold what a file held before a Mac that still has it open
+// wrote over it (mac-files.ts).
 import type { Stats } from "node:fs";
-import { lstat, opendir, readdir, rmdir, unlink } from "node:fs/promises";
+import { lstat, opendir, readdir, rm, rmdir, unlink } from "node:fs/promises";
 import type { XdgTrash } from "../../../sdk/platform/native/linux/trash.ts";
 import {
   fillEmpty,
@@ -43,14 +46,16 @@ async function ifThere(path: string): Promise<Stats | null> {
   }
 }
 
-interface Left {
+/** A folder with what a file held, by its path in the shared folder `root`. */
+export interface Left {
   readonly root: string;
   readonly path: string;
 }
 
-/** Where what is not put back goes. */
-interface Aside {
-  readonly trash: XdgTrash;
+/** Where what is not put back goes. `renameNew` renames only where nothing has the
+ *  name; null where the system cannot. */
+export interface Aside {
+  readonly trash: Pick<XdgTrash, "trash">;
   readonly renameNew: RenameNew | null;
   /** Tells the user what no Trash took: nothing looks for it again. */
   notify(text: string): void;
@@ -93,11 +98,17 @@ async function* leftIn(
   }
 }
 
-/** Puts the file kept in the folder `path` back in its place, or in the Trash,
- *  and answers what the log is told. Both folders are held open: whoever may
- *  write there can give a folder's name to a link meanwhile, and what that leads
- *  to is not ours to move. */
-const settle = ({ root, path }: Left, aside: Aside): Promise<string | null> =>
+/** Puts the file kept in the folder `path` back in its place, if there is an empty
+ *  one and `mayPutBack`, or else in the Trash, and answers what the log is told;
+ *  `stay` hears of what no Trash took.
+ *  Both folders are held open: whoever may write there can give a folder's name to
+ *  a link meanwhile, and what that leads to is not ours to move. */
+const settleOne = (
+  { root, path }: Left,
+  aside: Aside,
+  mayPutBack: boolean,
+  stay: (file: string, folder: string) => void,
+): Promise<string | null> =>
   within(root, path, leadsOut, (by) =>
     within(root, `${path}/.`, leadsOut, async (inside) => {
       // Another user's server looks for its own.
@@ -110,7 +121,7 @@ const settle = ({ root, path }: Left, aside: Aside): Promise<string | null> =>
         const old = await lstat(kept);
         // (Until all of it was on the disk it had no name but the folder's.)
         const now =
-          old.isFile() && !name.startsWith(REAL_WRITE_TEMP_PREFIX)
+          mayPutBack && old.isFile() && !name.startsWith(REAL_WRITE_TEMP_PREFIX)
             ? await ifThere(`${folderOf(by)}/${name}`)
             : null;
         if (now?.isFile() && !now.size) {
@@ -136,9 +147,9 @@ const settle = ({ root, path }: Left, aside: Aside): Promise<string | null> =>
         const stays = STAYS + nameOf(path).slice(LEFT.length);
         await renameToNew(by, `${folderOf(by)}/${stays}`, aside.renameNew);
         said.push(`it stays in ${folder}/${stays}`);
-        aside.notify(
-          `An old Mac did not finish saving ${refused.join(", ")}. The version before is in ${folder}/${stays}`,
-        );
+        // (A resource fork goes by its file's name.)
+        for (const name of refused)
+          stay(`${folder}/${name.replace(/^\._/, "")}`, `${folder}/${stays}`);
         return said.join("; ");
       }
       // (One that is not empty by now stays.)
@@ -146,6 +157,28 @@ const settle = ({ root, path }: Left, aside: Aside): Promise<string | null> =>
       return said.join("; ") || null;
     }),
   );
+
+/** Settles what files held: `why` is for the log. The user hears once of a file
+ *  that no Trash took, however many folders it is in. */
+export async function settleKept(
+  kept: readonly Left[],
+  aside: Aside,
+  why: string,
+  mayPutBack = true,
+): Promise<void> {
+  const stays = new Map<string, string[]>();
+  for (const left of kept) {
+    // One that fails is looked at again at the next start.
+    const said = await settleOne(left, aside, mayPutBack, (file, folder) => {
+      stays.set(file, [...(stays.get(file) ?? []), folder]);
+    }).catch((error: unknown) => `what is kept in ${left.path} stays there: ${String(error)}`);
+    if (said !== null) console.warn(`[old-macs] ${why}: ${said}`);
+  }
+  for (const [file, folders] of stays)
+    aside.notify(
+      `The Trash did not take what ${nameOf(file)} held before. It is in ${folders.join(" and ")}`,
+    );
+}
 
 /** Looks through `shares` for what an earlier run left, before a Mac may write. */
 export async function putBackKept(
@@ -171,11 +204,9 @@ export async function putBackKept(
   if (!isWhole)
     console.warn("[old-macs] not every shared folder was looked through for what a save left");
   isOver = true;
-  for (const left of found) {
-    // One that fails is looked at again at the next start.
-    const said = await settle(left, aside).catch(
-      (error: unknown) => `what is kept in ${left.path} stays there: ${String(error)}`,
-    );
-    if (said !== null) console.warn(`[old-macs] a save was cut short: ${said}`);
-  }
+  await settleKept(found, aside, "a save was cut short");
 }
+
+/** Deletes a folder that is needed no more. */
+export const letGoOfKept = ({ root, path }: Left): Promise<void> =>
+  within(root, path, leadsOut, (by) => rm(by, { recursive: true, force: true }));

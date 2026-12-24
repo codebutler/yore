@@ -3,9 +3,9 @@ import { fixturePromise } from "../../../std/testing/promise.ts";
 import assert from "node:assert/strict";
 import { mock } from "bun:test";
 import { bindFileSystem } from "../../files/internal/files-binding.ts";
+import { filesWithSights } from "./sight.fixture.mjs";
 import { CHUNK_SIZE, PROTOCOL_VERSION, TOMBSTONE_TTL_MS } from "./protocol.ts";
 
-/** @import { FileSystemHost } from "../../files/internal/files-binding.ts" */
 /** @import { ShareRecord } from "./store.ts" */
 /** @import { SyncEntry, NeedPayload } from "./protocol.ts" */
 /** @import { ShareRoomHooks, ShareRoom } from "./lobby.ts" */
@@ -214,6 +214,7 @@ await mock.module("./store.ts", () => ({
   stagingPath: () => "/Home/Library/Sync/staging",
 }));
 await mock.module("./manifest.ts", () => ({
+  leftExchanged: () => fixturePromise(() => []),
   /** @param {string} root */
   walkLocalTree: async (root) => {
     if (mode === "parallel-shares" && root === share.localRoot) await slowScan;
@@ -287,9 +288,7 @@ await mock.module("../../neighbors/identity.ts", () => ({
 
 // What asks for the files bound (a folder's lasting id, the room on its disk)
 // gets these.
-bindFileSystem(
-  /** @type {FileSystemHost} */ (/** @type {unknown} */ (await import("../../files.ts"))),
-);
+bindFileSystem(filesWithSights(await import("../../files.ts")));
 
 const { reloadShare, startAllSessions, stopAllSessions, stopSession, syncTimes } =
   await import("./engine.ts");

@@ -89,7 +89,8 @@ export type {
 export interface FileChange {
   /** The path that changed. */
   readonly path: string;
-  /** How: "remove", "move", "mount", "unmount"; absent for a write. */
+  /** How: "remove", "move", "mount", "unmount"; absent for a write. "lost": more
+   *  changed than could be told, so look at what is there. */
   readonly kind?: string;
   /** The changed file's id (it survives renames and moves). */
   readonly id?: string;
@@ -823,7 +824,8 @@ export interface RenameOptions {
 /** Which item an operation on a path is for. */
 export interface ItemOptions {
   /** The id of the item that has to be at the path. Another one that is there
-   *  by now is left alone, and the operation aborts with `EBUSY`. */
+   *  by now is left alone, and the operation aborts with `EBUSY`. (To delete a
+   *  symbolic link and no other one to the same place: its entry's `linkId`.) */
   id?: string;
 }
 

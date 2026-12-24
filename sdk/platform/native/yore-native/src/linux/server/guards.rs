@@ -220,13 +220,9 @@ fn copy_of(theirs: &File, size: u32) -> io::Result<OwnedFd> {
 
 /// Values of a newer protocol, or of none, are unwrapped there: what a field
 /// says of itself is a hint, so one nobody knows says nothing.
-fn check_text_input(
-    _: &ZwpTextInputV3,
-    request: zwp_text_input_v3::Request,
-    _: &TextInputUserData,
-) -> Option<zwp_text_input_v3::Request> {
+fn check_text_input(request: zwp_text_input_v3::Request) -> zwp_text_input_v3::Request {
     use zwp_text_input_v3::Request;
-    Some(match request {
+    match request {
         Request::SetTextChangeCause { cause } => Request::SetTextChangeCause {
             cause: WEnum::Value(cause.into_result().unwrap_or(ChangeCause::Other)),
         },
@@ -235,7 +231,7 @@ fn check_text_input(
             purpose: WEnum::Value(purpose.into_result().unwrap_or(ContentPurpose::Normal)),
         },
         request => request,
-    })
+    }
 }
 
 // The rest is what `delegate_shm!`, `delegate_compositor!`,
@@ -256,7 +252,44 @@ delegate_dispatch!(State: [WlSurface: SurfaceUserData] => CompositorState);
 delegate_dispatch!(State: [WlRegion: RegionUserData] => CompositorState);
 delegate_dispatch!(State: [WlCallback: ()] => CompositorState);
 
-guarded!(ZwpTextInputV3, TextInputUserData => TextInputManagerState, check_text_input);
+/// A field that is turned off, or gone, is what stops an input method.
+impl Dispatch<ZwpTextInputV3, TextInputUserData> for State {
+    fn request(
+        state: &mut Self,
+        client: &Client,
+        field: &ZwpTextInputV3,
+        request: zwp_text_input_v3::Request,
+        data: &TextInputUserData,
+        display: &DisplayHandle,
+        init: &mut DataInit<'_, Self>,
+    ) {
+        let composed = state.composes();
+        <TextInputManagerState as Dispatch<_, _, Self>>::request(
+            state,
+            client,
+            field,
+            check_text_input(request),
+            data,
+            display,
+            init,
+        );
+        if composed && !state.composes() {
+            state.method_stops();
+        }
+    }
+
+    fn destroyed(
+        state: &mut Self,
+        client: ClientId,
+        field: &ZwpTextInputV3,
+        data: &TextInputUserData,
+    ) {
+        <TextInputManagerState as Dispatch<_, _, Self>>::destroyed(state, client, field, data);
+        if !state.composes() {
+            state.method_stops();
+        }
+    }
+}
 delegate_global_dispatch!(State: [ZwpTextInputManagerV3: ()] => TextInputManagerState);
 delegate_dispatch!(State: [ZwpTextInputManagerV3: ()] => TextInputManagerState);
 

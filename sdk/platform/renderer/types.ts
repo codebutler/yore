@@ -420,7 +420,8 @@ export type CanvasSurfaceAction =
       readonly height: number;
     }
   | { readonly type: "write-pixels"; readonly pixels: CanvasPixels }
-  | { readonly type: "encode-png" }
+  /** All of the artwork, or its upper-left `width` by `height` pixels. */
+  | { readonly type: "encode-png"; readonly width?: number; readonly height?: number }
   | { readonly type: "decode-image"; readonly bytes: Uint8Array }
   | { readonly type: "request-pointer-lock" }
   | { readonly type: "exit-pointer-lock" }
@@ -858,6 +859,8 @@ export interface InteractionState {
   readonly drop?: boolean;
   readonly fileDragSource?: boolean;
   readonly fileDropTarget?: boolean;
+  /** What gets the files let go on it (`FileDropTarget.into`). */
+  readonly fileDropInto?: string;
   /** A file drag this drop target accepts is over it (shared policy: the
    *  toolkit decides acceptance; renderers only show it). */
   readonly fileDropActive?: boolean;

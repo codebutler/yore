@@ -4,6 +4,7 @@
 // nobody, publishing and sharing say they are unavailable. Not imported by
 // app code.
 
+import { clockText, ENGLISH } from "../../../system/time-format/internal/clock-text.ts";
 import type { Answer } from "./free-busy.ts";
 import type { CalendarCore, CoreFolder } from "./core.ts";
 import type { CalendarEventRecord } from "./store.ts";
@@ -27,10 +28,11 @@ export interface MemoryCalendar {
 
 const UNAVAILABLE = "Not available in a test run.";
 
-/** A memory engine whose clock is `now` and whose user is `me`. */
+/** A memory engine whose clock is `now` and whose user is `me`; `text` writes its times. */
 export function memoryCalendar(
   now: () => number,
   me: { pubkey: string; name: string },
+  text = clockText(ENGLISH),
 ): MemoryCalendar {
   let events = new Map<string, CalendarEventRecord>();
   let folders: CoreFolder[] = [];
@@ -73,6 +75,7 @@ export function memoryCalendar(
 
   const core: CalendarCore = {
     now,
+    text,
     me: () => Promise.resolve(me),
     events: () => [...events.values()].map(decorate),
     ownEvents: () =>

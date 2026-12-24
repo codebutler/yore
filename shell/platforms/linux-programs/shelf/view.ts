@@ -87,6 +87,7 @@ export function buildShelfView(win: Window, options: ShelfViewOptions): ShelfVie
       const agreed = await confirmDialog("Unsaved changes will be lost.", {
         title: `Stop ${now.name}?`,
         okLabel: "Stop",
+        defaultButton: "cancel",
         parent: win,
       });
       if (agreed) await shelf.stop(now.id);

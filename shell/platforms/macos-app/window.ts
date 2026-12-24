@@ -78,6 +78,7 @@ import {
   createNativeWindowHost,
   type NativeWindowHost,
   type NativeWindowPolicy,
+  type PopupRoom,
 } from "../../../sdk/system/windows/internal/native-window-host.ts";
 import { launchTrace } from "./launch-trace.ts";
 
@@ -579,6 +580,9 @@ export interface StandaloneAppSpec {
    *  a popup no shadow, so its own is drawn (Wayland). macOS's popups are
    *  opaque and have the system's. */
   readonly seeThroughPopups?: boolean;
+  /** `createNativeWindowHost`'s: the largest a popup may be, where the OS does
+   *  not say (Wayland). */
+  readonly popupRoom?: () => PopupRoom | null;
   /** `SkiaWindowRendererOptions.atSpi`. */
   readonly atSpi?: boolean;
   /** The app's files are the machine's own, at their own paths (Linux): what
@@ -684,11 +688,7 @@ export async function runStandaloneApp(
       createExternalFileDrop({
         ...drop,
         mimeOf: (path) => mimeForName(basename(path)),
-        ...(spec.sharesFiles
-          ? {
-              paths: (paths, x, y, own) => drop.dropPaths(paths, x, y, !own),
-            }
-          : {}),
+        byPath: spec.sharesFiles === true,
         unclaimed: (paths) => {
           for (const path of paths) spec.policy.open({ kind: "file", value: path });
         },
@@ -758,6 +758,7 @@ export async function runStandaloneApp(
     },
     osFrameGestures: spec.osFrameGestures ?? process.env["YORE_NATIVE_OS_DRAG"] === "1",
     seeThroughPopups: spec.seeThroughPopups === true,
+    ...(spec.popupRoom ? { popupRoom: spec.popupRoom } : {}),
   });
   environment = new UiEnvironment(
     {

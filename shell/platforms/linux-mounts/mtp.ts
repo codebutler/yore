@@ -2,6 +2,7 @@
 // off, and new ones on; what was there before is neither changed nor deleted.
 import { createReadStream } from "node:fs";
 import { extname } from "node:path";
+import { asideOf } from "../../../sdk/platform/native/aside-name.ts";
 import type {
   FileFacts,
   FileVolume,
@@ -13,7 +14,7 @@ import { plainName } from "../../../sdk/std/plain-name.ts";
 import { MtpClient, OP, type MtpObject, type MtpStorage, type Pipes } from "./mtp-client.ts";
 import type { RemoteFolder } from "./servers.ts";
 import { writeAll } from "../../../sdk/platform/native/write-all.ts";
-import { asideOf, replaceInSteps, type SayAside, type Steps } from "./replace.ts";
+import { replaceInSteps, type SayAside, type Steps } from "./replace.ts";
 import { stageFiles, type KeepUnsent } from "./staged.ts";
 
 /** Sending and fetching whole files; the client ends one that stands still. */

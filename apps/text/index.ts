@@ -9,7 +9,11 @@
 // one genuine `window` global (pagehide flush) lives in text-window.ts; collab
 // transport stays in share.js.
 
-import { documentSaves, type DocumentSaves } from "../../sdk/system/documents/saves.ts";
+import {
+  documentSaves,
+  saveBeforeClose,
+  type DocumentSaves,
+} from "../../sdk/system/documents/saves.ts";
 import type { FileBase } from "../../sdk/system/files.ts";
 import { Menu } from "../../sdk/gui/toolkit.ts";
 import { editorLaysOutWholeLines } from "../../sdk/gui/environment.ts";
@@ -38,7 +42,6 @@ import {
   onAppWindowClose,
 } from "../../sdk/system/windows/toolkit-app.ts";
 import {
-  documentSaveFailing,
   markDocumentEdited,
   noteDocumentParticipants,
   type DocWin,
@@ -191,14 +194,10 @@ export function create() {
     folderIcon: "px-file-text",
     draftBody: { type: "txt", creator: "text", body: "" },
     open: (p: string) => show(p),
-    beforeClose: async (win) => {
+    beforeClose: async (win, closing) => {
       const entry = entryOf(win);
       lifecycleTrace("before-close", { id: entry?.id, path: entry?.path });
-      // A save that failed again after the close was confirmed without the
-      // unsaved edits (documentSaveFailed) does not stop the close.
-      await Promise.resolve(flushSave(entry)).catch((error: unknown) => {
-        if (!documentSaveFailing(win)) throw error;
-      });
+      await saveBeforeClose(closing, () => flushSave(entry));
       await textRetirement([
         async () => {
           if (

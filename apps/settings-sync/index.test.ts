@@ -94,6 +94,10 @@ test("a failure says why only when the reason is one we know", () => {
   expect(failureText("Couldn’t join the folder.", full)).toBe(
     "Couldn’t join the folder. Not enough disk space.",
   );
+  const home = new YoreError("/Home holds the data of your apps", "HOLDS_APP_DATA");
+  expect(failureText("Couldn’t sync this folder.", home)).toBe(
+    "Couldn’t sync this folder. It holds the data of your apps. Choose a folder in it.",
+  );
   for (const other of [new Error("boom"), new YoreError("odd", "toString"), "EEXIST", null])
     expect(failureText("Couldn’t join the folder.", other)).toBe("Couldn’t join the folder.");
 });

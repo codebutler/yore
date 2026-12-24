@@ -3,8 +3,9 @@
 // sdk/system/kernel/futex.ts) services each guest FS request against an async,
 // promise-returning object shaped like SyncVfs; this is that object, mapping
 // the seven+one ops onto js/vfs. Because writes land through the ordinary
-// `vfs.write`, version history + trash + the EROFS/read-only policy all keep
-// working with no extra code.
+// `vfs.write`, version history and the EROFS/read-only policy keep working with
+// no extra code. A program that knows no Trash gets `keepFiles(vfs)`
+// (sdk/system/emulated/keep.ts): what it deletes or replaces is then kept too.
 //
 // Dependency-injected: the `vfs` API is passed in (not imported), so this
 // module loads cleanly headless — a caller in the browser passes the real

@@ -15,7 +15,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { crc32, deflateRawSync } from "node:zlib";
 import { wordsAround } from "./around.ts";
-import { askedFolder, isBusy } from "./daemon.ts";
+import { askedFolder, createPlaces, isBusy } from "./daemon.ts";
 import { createIndexer } from "./indexer.ts";
 import { openToRead } from "./open-file.ts";
 import { createReader } from "./reader.ts";
@@ -172,6 +172,33 @@ test("a folder that a link leads to is asked for as the one it is", async () => 
   expect(await ask(top)).toEqual([home, file]);
   expect(await ask(join(top, "elsewhere"))).toBeNull();
   expect(await ask(join(top, "gone"))).toBeNull();
+});
+
+test("a folder whose server is gone is given up, and asked about once", async () => {
+  const asked: string[] = [];
+  let answers = () => {};
+  const placeOf = createPlaces((folder) => {
+    asked.push(folder);
+    if (!folder.startsWith("/gone")) return Promise.resolve(folder);
+    return new Promise((resolve) => {
+      answers = () => {
+        resolve(folder);
+      };
+    });
+  }, 20);
+  const both = [askedFolder("/gone", "/home/a", placeOf), askedFolder("/gone", "/home/a", placeOf)];
+  expect(await Promise.all(both)).toEqual([null, null]);
+  expect(await askedFolder("/gone", "/home/a", placeOf)).toBeNull();
+  expect(await askedFolder("/gone/inside", "/home/a", placeOf)).toBeNull();
+  expect(asked).toEqual(["/gone"]);
+  // The others are searched meanwhile.
+  expect((await askedFolder("/home/a/b", "/home/a", placeOf))?.folder).toBe("/home/a/b");
+  // It is back.
+  answers();
+  await Bun.sleep(0);
+  const back = placeOf("/gone");
+  answers();
+  expect(await back).toBe("/gone");
 });
 
 test("only what the user keeps is walked through", async () => {

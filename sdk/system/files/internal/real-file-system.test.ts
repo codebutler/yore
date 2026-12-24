@@ -6,9 +6,11 @@ import {
   readdir,
   readlink,
   realpath,
+  rename,
   rm,
   stat,
   symlink,
+  writeFile,
 } from "node:fs/promises";
 import {
   existsSync,
@@ -36,6 +38,11 @@ import {
 import { bunSqliteFileHost } from "./backends/bun-sqlite-host.ts";
 import type { FileSystemHost } from "./files-binding.ts";
 import { followById } from "../follow.ts";
+import { bindCallingContext, forProgram } from "../../program/internal/calling.ts";
+import { makeProgram } from "../../program/internal/program.ts";
+import { createWorkContext } from "../../../platform/native/work-context.ts";
+import { brokenLinks } from "../../../platform/native/broken-links.fixture.ts";
+import { isWaiting, sleepingFiles } from "../../../platform/sleeping-files.fixture.ts";
 
 let root = "";
 let home = "";
@@ -720,6 +727,70 @@ test("moveToTrash hands the item to the bound file panels", async () => {
   expect(events).toContainEqual(expect.objectContaining({ kind: "remove", id }) as never);
 });
 
+test("another item that the host's Trash took by the name is given back", async () => {
+  const { bindFilePanelHost } = await import("../../../platform/file-panels.ts");
+  const trash = `${home}/.Trash`;
+  await mkdir(trash, { recursive: true });
+  // (A script may not open the hidden Trash, and it is not asked about it.)
+  const script = makeProgram({ title: "Script", path: "/work", end() {} });
+  const whoAsks = {
+    desktop: <T>(call: () => T): T => call(),
+    script: <T>(call: () => T): T => forProgram(script, call),
+  };
+  const releaseContext = bindCallingContext(createWorkContext());
+  try {
+    for (const [who, asks] of Object.entries(whoAsks))
+      for (const kind of ["file", "folder"]) {
+        const name = `${kind} of the ${who}`;
+        const path = `${home}/Documents/${name}`;
+        if (kind === "file") await fs.writeText(path, "meant");
+        else await fs.mkdir(path);
+        const release = bindFilePanelHost({
+          embeddable: false,
+          pick: () => Promise.resolve(null),
+          trash: async (item) => {
+            // Another program is quicker.
+            await rename(item, `${item} moved`);
+            await writeFile(item, "another's");
+            await rename(item, `${trash}/${name}`);
+            return `${trash}/${name}`;
+          },
+        });
+        try {
+          expect((await failure(() => asks(() => fs.moveToTrash(path))))?.code).toBe("EBUSY");
+        } finally {
+          release();
+        }
+        expect(await readFile(path, "utf8")).toBe("another's");
+        expect(await readdir(trash)).toEqual([]);
+      }
+  } finally {
+    releaseContext();
+  }
+});
+
+test("an item that is in the Trash already is not said to be gone", async () => {
+  const { bindFilePanelHost } = await import("../../../platform/file-panels.ts");
+  const path = `${home}/bin/a.txt`;
+  await fs.mkdir(`${home}/bin`);
+  await fs.writeText(path, "a");
+  const release = bindFilePanelHost({
+    pick: () => Promise.resolve(null),
+    // `bin` leads to the Trash.
+    trash: () => Promise.resolve(`${home}/.Trash/a.txt`),
+  });
+  const kinds: unknown[] = [];
+  const watch = fs.watch(`${home}/bin`, (event) => kinds.push((event as { kind?: string }).kind));
+  try {
+    expect(await fs.moveToTrash(path)).toBe(`${home}/.Trash/a.txt`);
+    expect(await fs.readText(path)).toBe("a");
+  } finally {
+    watch.cancel();
+    release();
+  }
+  expect(kinds).not.toContain("remove");
+});
+
 test("a file the host's Trash refuses is where it was, under the name it had", async () => {
   const { bindFilePanelHost } = await import("../../../platform/file-panels.ts");
   const path = `${home}/Documents/a1b2`;
@@ -1079,27 +1150,34 @@ test("following a document watches its folder, never a folder only looked at", a
 
 /** A backend whose watches are recorded as `<folder> recursive|flat`, over
  *  the real watcher or, with `fake`, over reporters the test fires itself. */
-function recordingFs(fake = false) {
+function recordingFs(
+  fake = false,
+  options: Partial<Parameters<typeof createRealFileSystem>[0]> = {},
+) {
   const watched: string[] = [];
+  const lost = new Map<string, () => void>();
   const reporters = new Map<string, (path: string) => void>();
   const base = testOps(root, home);
   const files = createRealFileSystem({
     ops: {
       ...base,
-      watch: (path, onChange, options) => {
-        const recursive = options?.recursive ?? true;
+      watch: (path, onChange, how) => {
+        const recursive = how?.recursive ?? true;
         watched.push(`${path} ${recursive ? "recursive" : "flat"}`);
-        if (!fake) return base.watch(path, onChange, options);
+        if (!fake) return base.watch(path, onChange, how);
         reporters.set(path, onChange);
+        lost.set(path, how?.onLost ?? (() => {}));
         return () => {
           reporters.delete(path);
+          lost.delete(path);
         };
       },
     },
     appDataRoot: appData,
     closed: { yore: [] },
+    ...options,
   });
-  return { files, watched, reporters };
+  return { files, watched, reporters, lost };
 }
 
 test(
@@ -1149,6 +1227,122 @@ test("files the watcher hears about but never handed out are not tracked or watc
   tree.cancel();
   expect(watched.slice(1).sort()).toEqual([`${home} flat`, `${home}/Documents flat`]);
 });
+
+test("who shows a folder has it watched, but none of what is in its folders", async () => {
+  const { files, watched, reporters } = recordingFs(true, {
+    isShared: (path) => path.startsWith(`${home}/Server`),
+  });
+  const docs = `${home}/Documents`;
+  await mkdir(`${docs}/Trip`);
+  const heard: string[] = [];
+  const shown = [docs, `${home}/Server`].map((path) =>
+    files.watch(path, (event) => heard.push((event as { path: string }).path), {
+      itemsOnly: true,
+    }),
+  );
+  // Another computer may not answer: it is not asked.
+  expect(watched).toEqual([`${docs} flat`]);
+  // A folder with no file in it that anybody opened is followed too.
+  writeFileSync(`${docs}/new.txt`, "x");
+  reporters.get(docs)?.(`${docs}/new.txt`);
+  while (!heard.length) await Bun.sleep(5);
+  expect(heard).toEqual([`${docs}/new.txt`]);
+  await files.writeText(`${docs}/Trip/plan.txt`, "x");
+  await files.writeText(`${docs}/own.txt`, "x");
+  expect(new Set(heard)).toEqual(new Set([`${docs}/new.txt`, `${docs}/own.txt`]));
+  for (const watch of shown) watch.cancel();
+  expect([...reporters.keys()]).toEqual([]);
+});
+
+test("when not everything was told, who listens there looks, and no document is lost", async () => {
+  const { files, lost } = recordingFs(true);
+  const docs = `${home}/Documents`;
+  const path = `${docs}/a.txt`;
+  const id = (await files.writeText(path, "a")).id ?? "";
+  const heard: unknown[] = [];
+  const shown = files.watch(docs, (event) => heard.push(event), { itemsOnly: true });
+  const elsewhere = files.watch(`${home}/Music`, (event) => heard.push(event), {
+    itemsOnly: true,
+  });
+  const moved = reported<string | undefined>((report) => followById(files, id, { onPath: report }));
+  await settle();
+  renameSync(path, `${docs}/b.txt`);
+  lost.get(docs)?.();
+  expect(heard).toContainEqual({ path: docs, kind: "lost" });
+  expect(heard).not.toContainEqual({ path: `${home}/Music`, kind: "lost" });
+  expect(await moved).toBe(`${docs}/b.txt`);
+  shown.cancel();
+  elsewhere.cancel();
+});
+
+test("who shows the Trash hears of what is in the trash of other volumes", async () => {
+  const usb = `${root}/usb/.Trash-1/files`;
+  const sd = `${root}/sd/.Trash-1/files`;
+  const nas = `${root}/nas/.Trash-1/files`;
+  const trash = `${home}/.Trash`;
+  for (const path of [usb, sd, trash]) await mkdir(path, { recursive: true });
+  const places = [usb];
+  const { files, reporters } = recordingFs(true, {
+    folders: { trash },
+    trash: {
+      restore: () => Promise.reject(new Error("not asked")),
+      empty: () => Promise.reject(new Error("not asked")),
+      places: () => Promise.resolve([...places]),
+    },
+    isShared: (path) => path.startsWith(`${root}/nas`),
+  });
+  const heard: string[] = [];
+  const shown = files.watch(trash, (event) => heard.push((event as { path: string }).path), {
+    itemsOnly: true,
+  });
+  await settle();
+  expect([...reporters.keys()].sort()).toEqual([trash, usb].sort());
+  writeFileSync(`${usb}/old.txt`, "x");
+  reporters.get(usb)?.(`${usb}/old.txt`);
+  expect(heard).toEqual([trash]);
+  // A volume that comes brings its own; one of another computer is not watched.
+  heard.length = 0;
+  places.push(nas, sd);
+  files.invalidate(`${root}/sd`, { kind: "mount" });
+  expect(heard).toEqual([trash]);
+  await settle();
+  expect([...reporters.keys()].sort()).toEqual([trash, usb, sd].sort());
+  shown.cancel();
+  expect([...reporters.keys()]).toEqual([]);
+});
+
+test(
+  "a folder that is removed and made again is followed as before",
+  async () => {
+    const docs = `${home}/Documents`;
+    let isLost = Promise.withResolvers<null>();
+    const heard = new Set<string>();
+    const shown = fs.watch(
+      docs,
+      (event) => {
+        const { path, kind } = event as { path: string; kind?: string };
+        heard.add(path);
+        if (kind === "lost") isLost.resolve(null);
+      },
+      { itemsOnly: true },
+    );
+    listening.add(() => {
+      shown.cancel();
+    });
+    // (The host's watcher begins a moment after it was asked.)
+    await Bun.sleep(100);
+    await rm(docs, { recursive: true });
+    await isLost.promise;
+    isLost = Promise.withResolvers<null>();
+    await Bun.sleep(100);
+    await mkdir(docs);
+    await isLost.promise;
+    await Bun.sleep(100);
+    writeFileSync(`${docs}/after.txt`, "x");
+    while (!heard.has(`${docs}/after.txt`)) await Bun.sleep(20);
+  },
+  WATCH_TIMEOUT,
+);
 
 test(
   "a folder the host refuses to watch is skipped with a warning; others still follow",
@@ -2348,6 +2542,92 @@ test("an alias is a symbolic link, listed as what it leads to", async () => {
   expect((await fs.stat(join(home, "Files")))?.x).toBe(10);
 });
 
+test("what becomes of a link is not told of what it leads to", async () => {
+  for (const kind of ["file", "folder"])
+    for (const first of ["item", "link"]) {
+      const base = join(home, `${kind} ${first}`);
+      const target = join(base, "target");
+      const at = (name: string) => join(base, name);
+      await mkdir(base);
+      if (kind === "file") writeFileSync(target, "a");
+      else await mkdir(target);
+      let report: (path: string) => void = () => {};
+      const files = createRealFileSystem({
+        ops: {
+          ...testOps(root, home),
+          // (Not every host can say where a folder is.)
+          pathOfInode: () => Promise.resolve(null),
+          watch: (_path, changed) => {
+            report = changed;
+            return () => {};
+          },
+        },
+        appDataRoot: appData,
+        closed: { yore: [] },
+      });
+      const events: { path?: string; kind?: string; id?: string }[] = [];
+      const heard = Promise.withResolvers<null>();
+      const watched = files.watch(base, (event) => {
+        events.push(event as { path?: string; kind?: string; id?: string });
+        if (event.path === at("last")) heard.resolve(null);
+      });
+      listening.add(() => {
+        watched.cancel();
+      });
+      if (first === "item") await files.stat(target);
+      const id = (await files.mkAlias(at("link"), target)).id ?? "";
+      await files.move(at("link"), at("renamed"));
+      await files.copy(at("renamed"), at(".copying"));
+      await files.move(at(".copying"), at("copy"));
+      for (const name of ["link", "renamed", ".copying", "copy"]) report(at(name));
+      // Another program renames one, and then what they lead to is changed.
+      renameSync(at("copy"), at("other"));
+      report(at("copy"));
+      report(at("other"));
+      if (kind === "file") writeFileSync(target, "changed");
+      report(target);
+      writeFileSync(at("last"), "");
+      report(at("last"));
+      await heard.promise;
+      // It hears of its own change alone, and once: where it is, or at the link
+      // while only that is known.
+      const changed = { path: first === "item" ? target : at("renamed"), id };
+      expect(events.filter((event) => event.id === id)).toEqual(kind === "file" ? [changed] : []);
+      if (kind === "file") expect(events.map(({ path }) => path)).toContain(target);
+      expect(await files.pathFor(id)).toBe(target);
+    }
+});
+
+test("restoring a link from the Trash does not move what it leads to", async () => {
+  const target = join(home, "Documents/a.txt");
+  const [trashed, back] = [join(home, "Trash-link"), join(home, "link")];
+  const files = createRealFileSystem({
+    ops: { ...testOps(root, home), pathOfInode: () => Promise.resolve(null) },
+    appDataRoot: appData,
+    closed: { yore: [] },
+    trash: {
+      restore: (path) => {
+        renameSync(path, back);
+        return Promise.resolve(back);
+      },
+      empty: () => Promise.resolve(),
+    },
+  });
+  writeFileSync(target, "a");
+  await symlink(target, trashed);
+  const id = (await files.stat(target))?.id ?? "";
+  const events: { path?: string; kind?: string }[] = [];
+  const watched = files.watch(home, (event) => {
+    events.push(event as { path?: string; kind?: string });
+  });
+  expect(await files.restoreFromTrash(trashed)).toBe(back);
+  watched.cancel();
+  expect(events).toContainEqual({ path: trashed, kind: "remove" });
+  expect(events).toContainEqual({ path: back });
+  expect(events.some(({ kind }) => kind === "move")).toBe(false);
+  expect(await files.pathFor(id)).toBe(target);
+});
+
 test("deleting or copying a folder never goes through the links in it", async () => {
   const docs = join(home, "Documents");
   await fs.writeText(join(docs, "keep.txt"), "keep");
@@ -2467,4 +2747,183 @@ test("a folder is known again after a restart, at home by its inode and birth al
   expect(await files(7).lastingId(path)).toBeNull();
   await mkdir(path);
   expect(await files(7).lastingId(path)).not.toBe(known);
+});
+
+/** The home folder with some items that do not answer (`sleeping-files`). */
+function sleepingHome() {
+  const files = sleepingFiles(testOps(root, home));
+  // (What the disk itself tells of would come in between.)
+  const ops = { ...files.ops, watch: () => () => {} };
+  const fs = createRealFileSystem({ ops, appDataRoot: appData, closed: { yore: [] } });
+  const changed: string[] = [];
+  const watched = fs.watch(home, ({ path }) => void changed.push(String(path)));
+  listening.add(() => {
+    watched.cancel();
+  });
+  const told = async (path: string) => {
+    for (let turn = 0; turn < 100 && !changed.includes(path); turn++) await Bun.sleep(10);
+    expect(changed).toContain(path);
+    changed.length = 0;
+  };
+  return { ...files, fs, told, changed };
+}
+
+test("an item that does not answer holds up no view of its folder", async () => {
+  const dead = join(home, "dead");
+  await mkdir(dead);
+  writeFileSync(join(home, "notes.txt"), "x");
+  const { fs, told, ...files } = sleepingHome();
+  const shown = async () =>
+    (await fs.list(home, { late: true })).map(({ name, type, isLate }) => [
+      name,
+      type,
+      isLate ?? false,
+    ]);
+  const id = (await fs.stat(dead))?.id;
+  files.sleep(dead);
+  const now = [
+    ["dead", "folder", true],
+    ["Documents", "folder", false],
+    ["notes.txt", "file", false],
+  ];
+  const before = files.asked(dead);
+  expect(await shown()).toEqual(now);
+  // It is the one it was, and is asked no more while it owes its answer.
+  expect(await shown()).toEqual(now);
+  expect((await fs.list(home, { late: true }))[0]?.id).toBe(id);
+  expect(files.asked(dead)).toBe(before + 1);
+  files.wake(dead);
+  await told(dead);
+  expect(await shown()).toEqual(now.map(([name, type]) => [name, type, false]));
+});
+
+test("what does not answer is given to nobody but a view: the others wait for it", async () => {
+  const docs = join(home, "Documents");
+  const link = join(docs, "far");
+  await mkdir(join(home, "elsewhere"));
+  await symlink("../elsewhere", link);
+  const { fs, ...files } = sleepingHome();
+  files.sleep(link);
+  // A view has it as the link it is, though nothing is known of what it leads to.
+  const [seen] = await fs.list(docs, { late: true });
+  expect(seen).toMatchObject({ name: "far", isLate: true, linkTarget: join(home, "elsewhere") });
+  const listing = fs.list(docs);
+  expect(await isWaiting(listing)).toBe(true);
+  files.wake(link);
+  const [entry] = await listing;
+  expect(entry).toMatchObject({ type: "folder", linkTarget: join(home, "elsewhere") });
+  expect(entry).not.toHaveProperty("isLate");
+});
+
+test("an item that cannot be looked at is not left out of a listing", async () => {
+  const docs = join(home, "Documents");
+  await mkdir(join(docs, "sub"));
+  writeFileSync(join(docs, "a.txt"), "a");
+  const { fs, ...files } = sleepingHome();
+  files.break(join(docs, "sub"));
+  // A folder is known to be one. What is in it is another question.
+  expect((await fs.list(docs)).map(({ name, type }) => [name, type])).toEqual([
+    ["a.txt", "file"],
+    ["sub", "folder"],
+  ]);
+  expect((await failure(() => fs.list(join(docs, "sub"))))?.code).toBe("EIO");
+  files.break(join(docs, "a.txt"));
+  const failed = await failure(() => fs.list(docs));
+  expect(failed?.code).toBe("EIO");
+  expect(failed?.message).toContain(join(docs, "a.txt"));
+  // A view shows the rest, and that it is there.
+  expect((await fs.list(docs, { late: true })).map(({ name }) => name)).toEqual(["a.txt", "sub"]);
+});
+
+test("a view has what a late item became, and lists no more once it says the same", async () => {
+  const docs = join(home, "Documents");
+  const path = join(docs, "a.txt");
+  writeFileSync(path, "a");
+  const { fs, told, changed, ...files } = sleepingHome();
+  const size = async () => (await fs.list(docs, { late: true }))[0]?.size;
+  files.sleep(path);
+  expect(await size()).toBeUndefined();
+  files.wake(path);
+  await told(path);
+  // It is late again: what it said is shown, and nothing is told for the same.
+  files.sleep(path);
+  expect(await size()).toBe(1);
+  files.wake(path);
+  await Bun.sleep(500);
+  expect(changed).toEqual([]);
+  // It changed: what it said before holds no more.
+  files.sleep(path);
+  await size();
+  writeFileSync(path, "abc");
+  fs.invalidate(path);
+  changed.length = 0;
+  expect(await size()).toBeUndefined();
+  files.wake(path);
+  await told(path);
+  expect(await size()).toBe(3);
+});
+
+test("a link that cannot be followed is listed as a link, for everyone", async () => {
+  const docs = join(home, "Documents");
+  writeFileSync(join(docs, "a.txt"), "a");
+  await mkdir(join(home, "elsewhere"));
+  await symlink("../elsewhere", join(docs, "far"));
+  const { fs, ...files } = sleepingHome();
+  files.cut(join(docs, "far"));
+  const links = await brokenLinks(docs, home);
+  try {
+    const targets = {
+      "a.txt": undefined,
+      far: join(home, "elsewhere"),
+      nowhere: join(docs, "not there"),
+      round: join(docs, "round"),
+      "shut.txt": join(home, "closed/key"),
+    };
+    for (const how of [{}, { late: true }]) {
+      const listed = await fs.list(docs, how);
+      expect(listed.some((entry) => "isLate" in entry)).toBe(false);
+      expect(Object.fromEntries(listed.map((each) => [each.name, each.linkTarget]))).toEqual(
+        targets,
+      );
+    }
+    // Its text is not to be had, and it is there all the same.
+    const shut = await fs.stat(join(docs, "shut.txt"));
+    expect(shut).toMatchObject({ type: "file", linkTarget: targets["shut.txt"] });
+    expect(shut).not.toHaveProperty("body");
+    expect((await failure(() => fs.read(join(docs, "nowhere"))))?.code).toBe("ENOENT");
+    expect(await fs.resolveAlias(join(docs, "nowhere"))).toBeNull();
+    // It can be deleted, and a name that is not there is still nothing.
+    await fs.remove(join(docs, "round"));
+    expect(await fs.stat(join(docs, "round"))).toBeNull();
+    // What is saved through one is a file of its own.
+    const saved = await fs.writeText(join(docs, "nowhere"), "new");
+    expect(await readFile(join(docs, "not there"), "utf8")).toBe("new");
+    expect(saved).toMatchObject({ linkTarget: targets.nowhere, size: 3 });
+  } finally {
+    await links.open();
+  }
+});
+
+test("a link that leads nowhere is read, saved and made a folder by its own rules", async () => {
+  const docs = join(home, "links");
+  await mkdir(docs);
+  await symlink("nothing.txt", join(docs, "gone.txt"));
+  await symlink("nothing.png", join(docs, "gone.png"));
+  await symlink("../made/later", join(docs, "Music"));
+  const ids = new Map((await fs.list(docs)).map((entry) => [entry.name, String(entry.id)]));
+  const idOf = (name: string) => ids.get(name) ?? "";
+  for (const name of ["gone.txt", "gone.png"]) {
+    expect(await fs.statById(idOf(name))).toMatchObject({ name });
+    expect((await failure(() => fs.read(join(docs, name))))?.code).toBe("ENOENT");
+    expect((await failure(() => fs.readById(idOf(name))))?.code).toBe("ENOENT");
+  }
+  // A save goes through it, by its id as by its path, and it keeps that id.
+  const saved = await fs.writeById(idOf("gone.txt"), { type: "note", body: "new" });
+  expect(saved.id).toBe(idOf("gone.txt"));
+  expect(await readFile(join(docs, "nothing.txt"), "utf8")).toBe("new");
+  // (The id is the file's from now on, which has two names.)
+  expect(await fs.readById(idOf("gone.txt"))).toMatchObject({ body: "new" });
+  // The folder a link leads to is made where it leads.
+  expect(await fs.mkdir(join(docs, "Music"))).toMatchObject({ type: "folder", name: "Music" });
+  expect(await readdir(join(home, "made"))).toEqual(["later"]);
 });

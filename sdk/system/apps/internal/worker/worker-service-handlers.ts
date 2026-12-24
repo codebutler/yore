@@ -38,6 +38,7 @@ import type {
   WorkerWindowHistoryState,
 } from "../../../../gui/internal/app-worker-protocol.ts";
 import type { DocumentCfg } from "../../../documents/model.ts";
+import type { DocumentClosing } from "../../../documents/internal/document-close-lifecycle.ts";
 import type { SessionParticipant } from "../../../files.ts";
 import { EMPTY_HISTORY_TIMELINE } from "../../../../gui/internal/history-timeline.ts";
 import { windowSystem } from "../../../../gui/internal/widgets/window.ts";
@@ -174,13 +175,14 @@ export function rehydrateWorkerDocumentCfg(
       : {}),
     ...(raw.beforeCloseId !== undefined
       ? {
-          beforeClose: async (win: Window) => {
+          beforeClose: async (win: Window, { discards }: DocumentClosing) => {
             const ref = ctx.resolveWindowRef(win);
             if (ref === null || raw.beforeCloseId === undefined) return;
             await ctx.invokeDocumentCallback({
               type: "before-close",
               callbackId: raw.beforeCloseId,
               window: ref,
+              discards,
             });
           },
         }

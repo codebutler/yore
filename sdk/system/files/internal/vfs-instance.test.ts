@@ -1,4 +1,4 @@
-import { fixturePromise } from "../../../std/testing/promise.ts";
+import { fixturePromise, rejection } from "../../../std/testing/promise.ts";
 import { required as requireFixture } from "../../../std/testing/required.ts";
 import { createFetchFileContentHost } from "../../../platform/fetch-file-content.ts";
 import { bindFileSystem } from "./files-binding.ts";
@@ -156,6 +156,48 @@ test("native app VFS keeps document sessions and restored versions across profil
     expect((await files.listVersionsById(fileId)).length).toBeGreaterThan(1);
   } finally {
     await reopened.dispose();
+  }
+});
+
+test("what was seen is changed only while it is as it was", async () => {
+  const rootDirectory = mkdtempSync(join(tmpdir(), "yore-native-app-sight-"));
+  const files = createNativeVfs({ rootDirectory, catalog });
+  const letter = "/Home/Documents/letter";
+  const came = () => new Blob(["came"]);
+  const refused = async (change: () => Promise<unknown>) => {
+    expect(await rejection(change())).toMatchObject({ code: "EBUSY" });
+  };
+  try {
+    await files.init();
+    const free = await files.sightOf(letter);
+    await files.write(letter, { type: "file", body: "one" });
+    await refused(() => free.write(came()));
+    const before = await files.sightOf(letter);
+    await Bun.sleep(2);
+    await files.write(letter, { type: "file", body: "two" });
+    await refused(() => before.write(came()));
+    await refused(() => before.rename("other"));
+    await refused(() => before.moveToTrash(new Map()));
+    expect(await files.readText(letter)).toBe("two");
+
+    const { left, there } = await (await files.sightOf(letter)).rename("two");
+    await left.write(came());
+    expect(await files.readText(letter)).toBe("came");
+    await there.write(new Blob(["came too"]));
+    expect(await files.readText("/Home/Documents/two")).toBe("came too");
+
+    // A folder goes with what was seen in it, and with nothing else.
+    await files.mkdir("/Home/Documents/Trip");
+    await files.write("/Home/Documents/Trip/plan", { type: "file", body: "plan" });
+    const trip = await files.sightOf("/Home/Documents/Trip");
+    const plan = await files.sightOf("/Home/Documents/Trip/plan");
+    await refused(() => trip.moveToTrash(new Map()));
+    expect(await files.readText("/Home/Documents/Trip/plan")).toBe("plan");
+    const again = await files.sightOf("/Home/Documents/Trip");
+    await again.moveToTrash(new Map([["plan", plan]]));
+    expect(await files.stat("/Home/Documents/Trip")).toBeNull();
+  } finally {
+    await files.dispose();
   }
 });
 

@@ -166,6 +166,10 @@ function start({
         const { createdAt: _none, ...rest } = found;
         return rest;
       },
+      names: (path) => {
+        listed.push(path);
+        return operations.names(path);
+      },
       list: (path) => {
         listed.push(path);
         return operations.list(path);

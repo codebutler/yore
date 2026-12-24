@@ -5,7 +5,13 @@ import { parseRichHtml } from "../../sdk/platform/renderer/rich-text-html.ts";
 import { wordProcessorPolicy } from "../../sdk/platform/renderer/rich-text-policy.ts";
 import type { RichTextTreeNode } from "../../sdk/platform/renderer/rich-text-contract.ts";
 import { saveQueue } from "../../sdk/system/documents/saves.ts";
-import { checkpointPageDocument, loadPageDocument } from "./document-storage.ts";
+import {
+  checkpointPageDocument,
+  checkpointPagePeerSnapshot,
+  importedBody,
+  loadPageDocument,
+} from "./document-storage.ts";
+import { admittedPagePeerTree } from "./peer-snapshot.ts";
 
 const policy = wordProcessorPolicy(() => false);
 
@@ -123,4 +129,100 @@ test("typed text is written as whole text, however many letters it has", async (
   const saved = decodeRichTextDocument(await checkpointPageDocument(surface, policy), policy);
   expect(saved.html).toBe(`<p>${letters}<b>bold</b></p>`);
   expect(saved.root.childNodes[0]?.childNodes).toHaveLength(2);
+});
+
+test("another program's file becomes a document of Page's own, a Page document stays in place", () => {
+  const html = (record: Parameters<typeof importedBody>[0]) => {
+    const body = importedBody(record, policy);
+    if (body === null) return null;
+    expect(decodeRichTextDocument(body, policy).source).toBe("tree-v1");
+    return decodeRichTextDocument(body, policy).html;
+  };
+  const txt = { type: "file", mime: "text/plain" };
+  expect(html({ ...txt, body: "one <b>\r\n\r\ntwo" })).toBe(
+    "<p>one &lt;b&gt;</p><p><br></p><p>two</p>",
+  );
+  expect(html({ ...txt, body: "<p>source</p>" })).toBe("<p>&lt;p&gt;source&lt;/p&gt;</p>");
+  expect(html({ type: "txt", body: "a note" })).toBe("<p>a note</p>");
+  expect(html({ type: "file", mime: "text/html", body: "<h1>Hi</h1>" })).toBe("<h1>Hi</h1>");
+  // A real disk knows a name with no extension only as bytes.
+  const plain = { type: "file", mime: "application/octet-stream" };
+  expect(html({ ...plain, body: "read me" })).toBe("<p>read me</p>");
+  expect(html({ ...plain, body: '<?xml version="1.0"?>' })).not.toBeNull();
+
+  const tree = importedBody({ ...plain, body: "saved" }, policy) ?? "";
+  expect(html({ ...txt, body: tree })).toBeNull();
+  expect(html({ ...plain, body: "<p></p>" })).toBeNull();
+  expect(html({ ...plain, body: "" })).toBeNull();
+  expect(html({ type: "page", body: "words" })).toBeNull();
+});
+
+/** Text with each letter in a span inside the one before, as an earlier editor
+ * typed it in bold. */
+function nested(letters: number, style: (at: number) => string): string {
+  let html = "";
+  for (let at = letters - 1; at >= 0; at--) html = `<span style="${style(at)}">x${html}</span>`;
+  return `<p>${html}</p>`;
+}
+
+test("text typed in bold, however long, is written and sent as one bold text", async () => {
+  const { html, root } = parseRichHtml(
+    nested(400, () => "font-weight:bold"),
+    policy,
+  );
+  const surface = editor();
+  await surface.loadTree(root);
+  const flat = `<p><span style="font-weight:bold">${"x".repeat(400)}</span></p>`;
+  const body = await checkpointPageDocument(surface, policy);
+  expect(decodeRichTextDocument(body, policy).html).toBe(flat);
+  // Opened and closed again, it is the same file.
+  expect(await loadPageDocument(body, surface, policy)).toBe(body);
+
+  const sent = await checkpointPagePeerSnapshot(
+    { checkpointDocument: () => fixturePromise(() => ({ html, tree: root })) },
+    policy,
+  );
+  expect(sent.html).toBe(flat);
+  if (sent.treeBody === undefined) throw new Error("The tree was not sent");
+  expect(admittedPagePeerTree({ ...sent, treeBody: sent.treeBody }, flat, policy)).not.toBeNull();
+});
+
+test("spans in spans that fit are sent as they are, so that nothing the others type is replaced", async () => {
+  const { html, root } = parseRichHtml(
+    nested(100, () => "font-weight:bold"),
+    policy,
+  );
+  const sent = await checkpointPagePeerSnapshot(
+    { checkpointDocument: () => fixturePromise(() => ({ html, tree: root })) },
+    policy,
+  );
+  expect(sent.html).toBe(html);
+  if (sent.treeBody === undefined) throw new Error("The tree was not sent");
+  expect(admittedPagePeerTree({ ...sent, treeBody: sent.treeBody }, html, policy)).not.toBeNull();
+});
+
+test("a document that is still too deep fails to be written, and is sent as HTML alone", async () => {
+  const { html, root } = parseRichHtml(
+    nested(400, (at) => `font-size:${String(10 + (at % 2))}px`),
+    policy,
+  );
+  const surface = editor();
+  await surface.loadTree(root);
+  const told: unknown[] = [];
+  const owner = saveQueue(() => Promise.reject(new Error("nothing is written")), {
+    saved: () => {},
+    failed: (error) => told.push(error),
+  });
+  const refusal: unknown = await owner.save(checkpointPageDocument(surface, policy)).then(
+    () => null,
+    (error: unknown) => error,
+  );
+  expect(refusal).toMatchObject({ code: "EFBIG" });
+  expect(told).toEqual([refusal]);
+  expect(
+    await checkpointPagePeerSnapshot(
+      { checkpointDocument: () => fixturePromise(() => ({ html, tree: root })) },
+      policy,
+    ),
+  ).toEqual({ html });
 });

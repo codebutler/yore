@@ -43,7 +43,11 @@ export const Files = defineService("Files", {
       },
     ),
     watch: method(
-      { prefix: t.string, fn: t.fn({ change: t.value(FileChange) }) },
+      {
+        prefix: t.string,
+        fn: t.fn({ change: t.value(FileChange) }),
+        options: t.optional(t.record({ itemsOnly: t.optional(t.bool) }, "WatchOptions")),
+      },
       t.handle(FileWatch),
       "Calls fn with each change to anything under prefix, until the watch is cancelled.",
       {

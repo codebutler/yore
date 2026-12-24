@@ -24,11 +24,13 @@ import { constants, type Stats } from "node:fs";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { YoreError } from "../../std/errors.ts";
 import {
+  EXCHANGED,
   REAL_WRITE_TEMP_PREFIX,
   type RealFileAttributes,
   type RealMoveOptions,
 } from "../real-files.ts";
-import { anotherByNow, sameInode, withFolder } from "./open-folders.ts";
+import { anotherByNow, sameInode, withFolder, withNewFolder } from "./open-folders.ts";
+import { asideOf } from "./aside-name.ts";
 import { copyYoreAttributes } from "./real-file-attribute-copy.ts";
 import { areTwoEntries } from "./two-entries.ts";
 import { volumeKind, type VolumeKind } from "./volume-kind.ts";
@@ -38,15 +40,35 @@ import { writeAll } from "./write-all.ts";
  *  the errno name of a failure (`EEXIST`), null once it is done. */
 export type RenameNew = (from: string, to: string) => string | null;
 
+/** Has the items at two paths take each other's name, in one step. Answers as
+ *  `RenameNew` does. */
+export type Exchange = (one: string, other: string) => string | null;
+
 export interface MoveTools {
   /** The host's one-step rename that replaces nothing, where it has one. */
   readonly renameNew?: RenameNew | null | undefined;
+  readonly exchange?: Exchange | null | undefined;
   readonly attributes?: RealFileAttributes | null | undefined;
   /** What stands behind a folder (`volumeKind` when none). */
   readonly volumeKind?: (path: string) => Promise<VolumeKind>;
 }
 
 const codeOf = (error: unknown): unknown => (error as { code?: unknown } | null)?.code;
+
+/** Makes a link. A disk that has none (FAT, some servers) says EPERM, which
+ *  sounds as if the user may not. */
+export async function makeLink(
+  path: string,
+  target: string,
+  make: (target: string, path: string) => Promise<void> = symlink,
+): Promise<void> {
+  try {
+    await make(target, path);
+  } catch (error) {
+    if (!["EPERM", "ENOTSUP", "EOPNOTSUPP", "ENOSYS"].includes(String(codeOf(error)))) throw error;
+    throw new YoreError("This disk can’t hold links.", "ENOTSUP", { cause: error });
+  }
+}
 const messageOf = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);
 
@@ -69,8 +91,8 @@ export function temporaryIn(folder: string, owner = ""): string {
 
 /** One beside `path` for its new bytes. It ends with the file's own name (see
  *  `nameToUser`), or with what there is room for of its end. */
-export function temporaryFor(path: string): string {
-  const temporary = temporaryIn(dirname(path));
+export function temporaryFor(path: string, owner = ""): string {
+  const temporary = temporaryIn(dirname(path), owner);
   const letters = Array.from(basename(path));
   const room = LONGEST_NAME - Buffer.byteLength(basename(temporary)) - 1;
   while (Buffer.byteLength(letters.join("")) > room) letters.shift();
@@ -185,6 +207,124 @@ export async function renameToNew(
       await (item.isDirectory() ? rmdir(to) : unlink(to)).catch(() => undefined);
     throw codeOf(error) === "ENOTEMPTY" ? taken(to) : error;
   }
+}
+
+/** Whether `now` is the file `was`, with nothing written into it since. */
+const isUntouched = (was: Stats, now: Stats): boolean =>
+  sameInode(was, now) && was.size === now.size && was.mtimeMs === now.mtimeMs;
+
+/** Gives the item at `place` the name `to` back, which `own` was exchanged for:
+ *  it was saved after the look. What somebody gave that name meanwhile, or wrote
+ *  into `own` there, is newer: it has the name in the end, and the older one is
+ *  left at `place`. */
+async function putBack(
+  place: string,
+  to: string,
+  own: Stats,
+  exchange: Exchange,
+  give: (item: string) => Promise<boolean>,
+): Promise<void> {
+  const seen = [own];
+  for (;;) {
+    seen.push(await lstat(place));
+    const failed = exchange(place, to);
+    if (failed === "ENOENT") {
+      // Ours was deleted there. (Or it is taken again: once more.)
+      if (await give(place)) return;
+      seen.pop();
+      continue;
+    }
+    if (failed !== null) throw new YoreError(`${to} could not be put back: ${failed}`, "EIO");
+    const back = await lstat(place);
+    if (seen.some((one) => isUntouched(one, back))) return;
+  }
+}
+
+/** Has the file at `from`, one of our own names, take the place of the item at
+ *  `to` that `isMeant` knows (null: of none). Another item that is there keeps
+ *  its name, and this rejects with `EBUSY`.
+ *
+ *  A look and a rename are two steps, and somebody may save between them. So
+ *  the two items take each other's name, and what was there is looked at when
+ *  nobody can put another in its place. Where that cannot be, what is there is
+ *  set aside first, under a name that the user finds if it comes to that. */
+export async function replaceMeant(
+  from: string,
+  to: string,
+  isMeant: (item: Stats | null) => boolean,
+  { renameNew, exchange, volumeKind: kindOf = volumeKind }: MoveTools,
+): Promise<void> {
+  /** Gives `item` the name `to` if nothing has it. */
+  const give = (item: string) =>
+    renameToNew(item, to, renameNew, kindOf).then(
+      () => true,
+      async (error: unknown) => {
+        if (codeOf(error) === "EEXIST") return false;
+        // (No name of ours is another spelling of it: what is there is another.)
+        if (codeOf(error) === "ENOTSUP" && (await itemAt(to))) return false;
+        throw error;
+      },
+    );
+  const there = await itemAt(to);
+  if (!isMeant(there)) throw anotherByNow(to);
+  if (!there) {
+    if (!(await give(from))) throw anotherByNow(to);
+    return;
+  }
+
+  /** Deletes what was replaced. With the new file in its place that is no
+   *  failure of the write. */
+  const letGo = (item: string) =>
+    unlink(item).catch((error: unknown) => {
+      console.warn(`[real-files] ${item}, which was replaced at ${to}, stays:`, error);
+    });
+  const beside = () => join(dirname(to), asideOf(basename(to), LONGEST_NAME));
+  const own = await lstat(from);
+  // A program behind a folder (FUSE) may not know that it was asked for more
+  // than a rename.
+  if (exchange && (await kindOf(dirname(to))) === "disk") {
+    // What has this name when Yore is stopped is whole, and may be somebody's:
+    // Sync looks for it when it starts.
+    const place = temporaryFor(to, EXCHANGED);
+    await rename(from, place);
+    let isOver = false;
+    try {
+      const refused = exchange(place, to);
+      if (refused === "ENOENT") throw anotherByNow(to);
+      if (refused === null) {
+        if (isMeant(await lstat(place))) {
+          isOver = true;
+          await letGo(place);
+          return;
+        }
+        await putBack(place, to, own, exchange, give);
+        throw anotherByNow(to);
+      }
+      if (!NOT_KNOWN.has(refused)) throw new YoreError(`${refused}: cannot replace ${to}`, refused);
+    } finally {
+      // Only what was looked at is deleted. Anything else that could not have
+      // its name again gets one that the user sees.
+      const left = isOver ? null : await itemAt(place);
+      if (left) await rename(place, isUntouched(own, left) ? from : beside());
+    }
+  }
+
+  const aside = beside();
+  await renameToNew(to, aside, renameNew, kindOf).catch((error: unknown) => {
+    throw codeOf(error) === "ENOENT" ? anotherByNow(to) : error;
+  });
+  const had = await lstat(aside);
+  const came =
+    isMeant(had) &&
+    (await give(from).catch((error: unknown) =>
+      error instanceof Error ? error : new Error(String(error)),
+    ));
+  if (came === true) return letGo(aside);
+  // With another file at its name by now it keeps the other one: nobody knows
+  // whether who made that one had seen this one.
+  const isBack = await give(aside).catch(() => false);
+  if (!isBack) console.warn(`[real-files] what was at ${to} is at ${aside}`);
+  throw came || anotherByNow(to);
 }
 
 /** Waits until what an open file holds is on the disk. A volume that has no
@@ -307,37 +447,64 @@ async function writeOver(file: FileHandle, bytes: Uint8Array): Promise<void> {
   await handleOnDisk(file);
 }
 
+/** What a file held, in a folder of its own beside it. */
+interface Kept {
+  /** Where that folder is. */
+  readonly at: string;
+  /** Deletes it, and nothing that has its name by now. */
+  letGo(): Promise<void>;
+}
+
 /** Keeps `old`, what the file at `path` holds, in a new folder beside it, under
  *  the file's own name. It has that name only once all of it is on the disk: what
  *  is found there after a power cut is whole. */
-async function keepBeside(
-  path: string,
-  was: Stats,
-  old: Uint8Array,
-  owner: string,
-): Promise<string> {
-  const kept = temporaryIn(dirname(path), owner);
-  await mkdir(kept, 0o700);
-  try {
-    const part = join(kept, basename(kept));
-    const copy = await open(part, "wx", 0o600);
+async function keepBeside(path: string, was: Stats, old: Uint8Array, owner: string): Promise<Kept> {
+  const at = temporaryIn(dirname(path), owner);
+  const name = basename(path);
+  return withNewFolder(at, async (inside, folder) => {
+    const part = join(inside, basename(at));
     try {
-      await writeAll(copy, old, 0);
-      // As the file was, for it may have to take its place. Not every volume
-      // has such things.
-      await copy.chmod(modeOfCopy(was, await copy.stat())).catch(() => undefined);
-      await copy.utimes(was.atime, was.mtime).catch(() => undefined);
-      await handleOnDisk(copy);
-    } finally {
-      await copy.close();
+      const copy = await open(part, "wx", 0o600);
+      try {
+        await writeAll(copy, old, 0);
+        // As the file was, for it may have to take its place. Not every volume
+        // has such things.
+        await copy.chmod(modeOfCopy(was, await copy.stat())).catch(() => undefined);
+        await copy.utimes(was.atime, was.mtime).catch(() => undefined);
+        await handleOnDisk(copy);
+      } finally {
+        await copy.close();
+      }
+      await rename(part, join(inside, name));
+    } catch (error) {
+      await rm(part, { force: true }).catch(() => undefined);
+      throw error;
     }
-    await rename(part, join(kept, basename(path)));
-    await folderOnDisk(kept);
+    await folderOnDisk(inside);
     await folderOnDisk(dirname(path));
-    return kept;
-  } catch (error) {
-    await rm(kept, { recursive: true, force: true }).catch(() => undefined);
-    throw error;
+    const own = await folder.stat();
+    return {
+      at,
+      letGo: () =>
+        withFolder(at, own, (its) => unlink(join(its, name)))
+          .then(() => rmdir(at))
+          .catch((error: unknown) => {
+            // The file itself is as it should be.
+            console.warn(`[real-files] ${at} was left behind:`, error);
+          }),
+    };
+  });
+}
+
+/** Keeps what the file at `path` holds in a new folder beside it, as a write over
+ *  it does, and answers that folder. `owner`: see `temporaryIn`. */
+export async function keepCopyBeside(path: string, was: Stats, owner = ""): Promise<string> {
+  const file = await openAsSeen(path, was);
+  try {
+    const { at } = await keepBeside(path, was, new Uint8Array(await file.readFile()), owner);
+    return at;
+  } finally {
+    await file.close();
   }
 }
 
@@ -345,18 +512,20 @@ async function keepBeside(
  *  same file (one with several names is one file under all of them). What it
  *  held is kept beside it until the new bytes are on the disk, and put back
  *  when they cannot be. `after` gets the file once that is done, still open.
- *  `owner`: see `temporaryIn`. */
+ *  `owner`: see `temporaryIn`. `isMeant` is asked of the file right before the
+ *  first byte is written: `EBUSY` when somebody else wrote into it. */
 export async function rewriteInPlace<T>(
   path: string,
   was: Stats,
   bytes: Uint8Array,
   after: (file: FileHandle) => Promise<T>,
   owner = "",
+  isMeant: (now: Stats) => boolean = () => true,
 ): Promise<T> {
   const file = await openAsSeen(path, was, constants.O_RDWR);
   try {
     const old = new Uint8Array(await file.readFile());
-    let kept: string | null = null;
+    let kept: Kept | null = null;
     // (An empty file has nothing to lose.)
     if (old.length)
       try {
@@ -365,9 +534,10 @@ export async function rewriteInPlace<T>(
         // A file may be the user's to write in a folder that is not.
         if (!["EACCES", "EPERM", "EROFS"].includes(String(codeOf(error)))) throw error;
       }
-    const letGo = async () => {
-      if (kept !== null) await rm(kept, { recursive: true, force: true });
-    };
+    if (!isMeant(await file.stat())) {
+      await kept?.letGo();
+      throw anotherByNow(path);
+    }
     try {
       await writeOver(file, bytes);
     } catch (error) {
@@ -376,14 +546,14 @@ export async function rewriteInPlace<T>(
       } catch {
         if (kept === null) throw error;
         throw new YoreError(
-          `${path} could not be written (${messageOf(error)}); what it held is in ${kept}`,
+          `${path} could not be written (${messageOf(error)}); what it held is in ${kept.at}`,
           "EIO",
         );
       }
-      await letGo();
+      await kept?.letGo();
       throw error;
     }
-    await letGo();
+    await kept?.letGo();
     return await after(file);
   } finally {
     await file.close();
@@ -434,21 +604,23 @@ function copiesIn({ was, made, items }: Copied, way = "", all = new Map<string, 
 const unchanged = (was: Stats, now: Stats) =>
   sameInode(was, now) && was.size === now.size && was.mtimeMs === now.mtimeMs;
 
-/** What a link in `folder` says once the folder `root`, which it is in, is
- *  copied: one that leads somewhere in it leads there in the copy, and one
- *  that leads out of it still leads to the same item. */
-function copiedLink(text: string, folder: string, root: string): string {
+/** What a link in `folder` says once `root`, the folder it is in or the link
+ *  itself, is copied, and it is in `copyFolder` then: one that leads somewhere
+ *  in `root` leads there in the copy, and one that leads out of it still leads to
+ *  the same item, in its own words where they say that there too. */
+function copiedLink(text: string, folder: string, root: string, copyFolder: string): string {
   if (text.startsWith("/")) return text;
   const inside = (path: string) => path === root || path.startsWith(`${root}/`);
   const leads = resolve(folder, text);
-  if (!inside(leads)) return leads;
+  if (!inside(leads)) return resolve(copyFolder, text) === leads ? text : leads;
   // (A way out and back in goes by the original's name.)
   let step = folder;
   const stays = text.split("/").every((part) => inside((step = resolve(step, part))));
   return stays ? text : relative(folder, leads) || ".";
 }
 
-/** Copies the item at `from` to `to`, a folder with all that is in it.
+/** Copies the item at `from` to `to`, a folder with all that is in it, which is
+ *  given the name `named` then.
  *  `whole` carries owners, dates and Yore's attributes too, puts every byte on
  *  the disk, and refuses what changes meanwhile. A server's bytes are asked to
  *  be on its disk in any case: it may say only then that it did not take them.
@@ -458,13 +630,17 @@ function copiedLink(text: string, folder: string, root: string): string {
 async function copyItem(
   from: string,
   to: string,
+  named: string,
   whole: boolean,
   tools: MoveTools,
 ): Promise<Copied> {
   const kind = await (tools.volumeKind ?? volumeKind)(dirname(to));
   const sure = whole || kind !== "disk";
   // Its real place: a relative link leads on from there.
-  const root = join(await realpath(dirname(from)), basename(from));
+  const [root, copyRoot] = [
+    join(await realpath(dirname(from)), basename(from)),
+    join(await realpath(dirname(named)), basename(named)),
+  ];
 
   async function dress(was: Stats, path: string, at: string): Promise<void> {
     // Someone else's owner is the system's to give; the group may be the user's.
@@ -481,7 +657,8 @@ async function copyItem(
     const was = await lstat(path);
     const items: Copied[] = [];
     if (was.isSymbolicLink()) {
-      await symlink(copiedLink(await readlink(path), dirname(real), root), at);
+      const copyFolder = dirname(copyRoot + real.slice(root.length));
+      await makeLink(at, copiedLink(await readlink(path), dirname(real), root, copyFolder));
     } else if (was.isDirectory()) {
       await mkdir(at, 0o700);
       // (Both stay the same two folders, whatever their names lead to later.)
@@ -590,18 +767,32 @@ async function requireOutside(from: string, to: string): Promise<void> {
 }
 
 /** Runs `make` on a place in a folder of our own beside `to`, which nobody
- *  else may read and which is gone afterwards. */
+ *  else may read and which is gone afterwards. The folder is held open: the place
+ *  is in it, whatever has its name meanwhile. */
 async function staged<T>(to: string, make: (place: string) => Promise<T>): Promise<T> {
   const folder = temporaryIn(dirname(to));
-  await mkdir(folder, 0o700);
+  const leftBehind = (error: unknown) => {
+    console.warn(`[real-files] ${folder} was left behind:`, error);
+  };
+  let isUsed = false as boolean;
   try {
-    // (By its own name: a server that does not take it says which file it was.)
-    return await make(join(folder, basename(to)));
-  } finally {
-    // (Never through a link: `rm` takes a link by itself.)
-    await rm(folder, { recursive: true, force: true }).catch((error: unknown) => {
-      console.warn(`[real-files] ${folder} was left behind:`, error);
+    return await withNewFolder(folder, async (inside) => {
+      isUsed = true;
+      // (By its own name: a server that does not take it says which file it was.)
+      const place = join(inside, basename(to));
+      try {
+        return await make(place);
+      } finally {
+        // (Never through a link: `rm` takes a link by itself.)
+        await rm(place, { recursive: true, force: true }).catch(leftBehind);
+      }
     });
+  } finally {
+    // (Only while it is empty, and closed: a server may not let go of an open one.)
+    if (isUsed)
+      await rmdir(folder).catch((error: unknown) => {
+        if (codeOf(error) !== "ENOENT") leftBehind(error);
+      });
   }
 }
 
@@ -611,7 +802,7 @@ export async function copyRealItem(from: string, to: string, tools: MoveTools): 
   if (await itemAt(to)) throw taken(to);
   await requireOutside(from, to);
   return staged(to, async (place) => {
-    const copied = await copyItem(from, place, false, tools);
+    const copied = await copyItem(from, place, to, false, tools);
     const { was } = copied;
     const name = () => renameToNew(place, to, tools.renameNew);
     if (!was.isDirectory()) await name();
@@ -636,7 +827,7 @@ async function moveAcross(
   if (!overwrite && (await itemAt(to))) throw taken(to);
   await requireOutside(from, to);
   const { failure, copies } = await staged(to, async (place) => {
-    const copied = await copyItem(from, place, true, tools);
+    const copied = await copyItem(from, place, to, true, tools);
     const { was, made: copy } = copied;
     if (!isMeant(was)) throw anotherByNow(from);
     const give = async () => {

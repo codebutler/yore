@@ -179,3 +179,32 @@ test("Wire retains handled indexing failure policy while reset observes its comp
     await f.dispose();
   }
 });
+
+test("Wire offers the files of a folder that cannot be read, and none of one that is gone", async () => {
+  const folder = { ...entry("Music"), type: "folder" };
+  const song = { ...entry("song.txt"), path: `${root}/Music/song.txt` };
+  const f = await fixture([]);
+  const warning = spyOn(console, "warn").mockImplementation(() => {});
+  let failure: Error | null = null;
+  f.list.mockImplementation((path) => {
+    if (path === root) return Promise.resolve([folder, entry("own.txt")]);
+    return failure ? Promise.reject(failure) : Promise.resolve([song]);
+  });
+  const offered = async () => {
+    await library.scan();
+    return library.getCatalog().map((row) => row.name);
+  };
+  try {
+    expect(await offered()).toEqual(["song.txt", "own.txt"]);
+    failure = Object.assign(new Error("EIO"), { code: "EIO" });
+    expect(await offered()).toEqual(["song.txt", "own.txt"]);
+    failure = Object.assign(new Error("ENOENT"), { code: "ENOENT" });
+    expect(await offered()).toEqual(["own.txt"]);
+    // The shared folder itself.
+    f.list.mockRejectedValue(failure);
+    expect(await offered()).toEqual([]);
+  } finally {
+    warning.mockRestore();
+    await f.dispose();
+  }
+});

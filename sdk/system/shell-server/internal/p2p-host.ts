@@ -80,7 +80,7 @@ export function stop() {
   unsub?.();
   unsub = null;
   for (const row of hostAsking) row.withdraw();
-  for (const row of hostLive.values()) row.hangup();
+  for (const row of hostLive.values()) row.end();
   hostLive.clear();
 }
 
@@ -256,6 +256,16 @@ async function acceptP2pSession(opts: {
     onClose?.();
   };
 
+  const end = () => {
+    if (closed) return;
+    try {
+      actions.sendHangup({ v: PROTOCOL_VERSION, sid: opts.sid }, opts.peerId);
+    } catch {
+      /* */
+    }
+    finish();
+  };
+
   hostLive.set(opts.sid, {
     peerId: opts.peerId,
     pubkey: opts.pubkey,
@@ -263,6 +273,7 @@ async function acceptP2pSession(opts: {
       if (!closed) onData?.(b);
     },
     hangup: finish,
+    end,
     resize(cols, rows) {
       sessionResize?.(cols, rows);
     },
@@ -281,15 +292,7 @@ async function acceptP2pSession(opts: {
       if (closed || !isProven(opts.peerId, opts.pubkey)) return undefined;
       return actions.sendData(bytes, opts.peerId, { v: PROTOCOL_VERSION, sid: opts.sid });
     },
-    close() {
-      if (closed) return;
-      try {
-        actions.sendHangup({ v: PROTOCOL_VERSION, sid: opts.sid }, opts.peerId);
-      } catch {
-        /* */
-      }
-      finish();
-    },
+    close: end,
   };
 
   await acceptConnection({

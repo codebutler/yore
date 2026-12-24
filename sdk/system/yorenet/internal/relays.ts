@@ -34,6 +34,17 @@ export function testNetwork(search: string, nativeRelay?: string): TestNetwork |
   return { relay: asked ? loopbackRelay(asked) : null };
 }
 
+/** The test network this desktop is on, or this program of one; null for the
+ *  real YoreNet. */
+export function ownTestNetwork(): TestNetwork | null {
+  const { location, Bun } = globalThis as {
+    readonly location?: { readonly search?: string };
+    readonly Bun?: { readonly env?: { readonly YORE_NET_TEST_RELAY?: string } };
+  };
+  // Native hosts have no location.
+  return testNetwork(location?.search ?? "", Bun?.env?.YORE_NET_TEST_RELAY);
+}
+
 function loopbackRelay(value: string): string | null {
   if (!URL.canParse(value)) return null;
   const url = new URL(value);

@@ -191,7 +191,14 @@ export async function runIosDesktop(host: IosDesktopHost): Promise<void> {
     await files.init();
     const vfs = applicationVfs(files);
     push(bindCallingContext(createWorkContext()));
-    push(bindFileSystem({ ...vfs, invalidate: files.invalidate, mount: files.mount }));
+    push(
+      bindFileSystem({
+        ...vfs,
+        invalidate: files.invalidate,
+        mount: files.mount,
+        sightOf: files.sightOf,
+      }),
+    );
 
     const audio = host.audio();
     push(() => {

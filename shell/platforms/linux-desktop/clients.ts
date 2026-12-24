@@ -164,13 +164,13 @@ export interface LinuxClientsOptions {
   starting?(
     app: string | null,
   ): { readonly id: string; readonly label: string; readonly at: number } | null;
-  /** Files a program dragged were let go on the desktop; `own` when it is a
-   *  Yore app. */
-  dropped?(
-    paths: readonly string[],
-    at: { readonly x: number; readonly y: number },
-    own: boolean,
-  ): void;
+  /** Files a program dragged are let go on the desktop. What it answers hears
+   *  which, once that is known (none: nothing came of it); `own` when they are a
+   *  Yore app's. */
+  drop?(at: {
+    readonly x: number;
+    readonly y: number;
+  }): (paths: readonly string[], own: boolean) => void;
   /** A program copied something, or (null) left with what it had copied. */
   copied?(types: readonly string[] | null): void;
   /** A program wants a picture of the screen (`server.captured`). */
@@ -196,6 +196,9 @@ interface Toplevel extends WaylandReframeRecord<WaylandWindow> {
   closing?: number;
   /** When it last came to the front (`performance.now()`). */
   fronted?: number;
+  /** When its program last asked for it to come forward and might not have it
+   *  (`performance.now()`). */
+  wished?: number;
   /** Its parent waits for it. */
   modal: boolean;
   /** The window it is a sheet on; 0: it is a window of its own. */
@@ -319,6 +322,13 @@ export function pathsOf(list: string): string[] {
 
 /** How long a program brought forward may take to open its window. */
 const RAISE_MS = 10_000;
+/** How long before the word that it may come forward a program may have said
+ *  which window it would have there: the two reach the desktop by different
+ *  ways. */
+const WISH_MS = 2000;
+/** How long a program brought forward may take to say which window that is, or
+ *  to open one, before its last used one comes. */
+const CHOICE_MS = 500;
 
 /** A window its program named one of a group. */
 interface Grouped {
@@ -401,8 +411,10 @@ export interface LinuxClients {
   askingPermission(pid: number): () => void;
   /** Whether `root` is a window of such a program. */
   asksPermission(root: WidgetId): boolean;
-  /** Brings process `pid`'s last window forward, and one it opens soon. */
-  raise(pid: number): void;
+  /** Lets process `pid` bring a window of its own forward: the one it asks
+   *  for, or one it opens soon. Its last used one comes when it does neither.
+   *  Not once the user went on elsewhere, `since` it was asked for included. */
+  raise(pid: number, since: number): void;
   dispose(): void;
 }
 
@@ -439,15 +451,35 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     readonly input: number;
     readonly until: number;
   } | null = null;
-  /** The program that may bring its next window forward. */
+  /** The program that may bring its next window forward: one, and only while
+   *  the user does nothing elsewhere. */
   let granted: { readonly pid: number; readonly until: number } | null = null;
+  const isGranted = (pid: number) => granted?.pid === pid && performance.now() < granted.until;
+  /** Until the program brought forward last has chosen its window. */
+  let choosing: ReturnType<typeof setTimeout> | undefined;
+  /** Its window comes forward by the desktop's choice, not by its own. */
+  let isGuess = false;
+  /** When the user last went on with something: with the program `pid`, or 0,
+   *  typing at the desktop itself. A press on the desktop is not that: it may
+   *  be one more on the icon whose window is slow to come. */
+  let busy = { pid: 0, at: 0 };
+  function withdraw() {
+    granted = null;
+    clearTimeout(choosing);
+  }
+  function goesOn(pid: number) {
+    busy = { pid, at: lastInput };
+    if (granted?.pid !== pid) withdraw();
+  }
   let pressed = 0;
   /** Something is dragged between programs, wherever the pointer goes:
    *  `files` it may leave here, `own` those of the desktop. */
   let dragging: { readonly files: boolean; readonly own?: readonly string[] } | null = null;
   /** Its picture, at the pointer. */
   let dragIcon = 0;
-  let droppedAt: { readonly x: number; readonly y: number } | null = null;
+  /** They were let go on the desktop, and which they are is asked for. */
+  let dropping: { readonly told: ReturnType<NonNullable<typeof options.drop>> | undefined } | null =
+    null;
   let heard = false;
   /** Where the pointer last was over a program's surface. */
   const pointer = { x: 0, y: 0 };
@@ -1101,7 +1133,12 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     const active = (on: boolean) => {
       if (on) {
         top.fronted = performance.now();
-        if (byUser) turnedTo(top.id);
+        delete top.wished;
+        if (byUser) {
+          turnedTo(top.id);
+          goesOn(top.pid);
+        }
+        if (granted?.pid === top.pid && !isGuess) withdraw();
         // The keyboard is no use to it: the dialog has it.
         const dialog = waitsFor(top)?.win;
         if (dialog)
@@ -1186,7 +1223,7 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
           [...toplevels.values()].some(
             (each) => each.pid === top.pid && each.win && host.frameState(each.win).active,
           ))) ||
-      (granted?.pid === top.pid && performance.now() < granted.until) ||
+      isGranted(top.pid) ||
       (age !== null && age < performance.now() - lastInput) ||
       (start && !parent && start.at > lastInput)
     )
@@ -1483,6 +1520,10 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     options.covers?.(on);
   }
 
+  /** The monitor `at` is on; `display` is all of them. */
+  const wholeScreen = (at: WaylandRect): WaylandRect =>
+    screens().length > 1 ? screenOf(at) : { left: 0, top: 0, ...options.display() };
+
   function fullscreen(top: Toplevel, on: boolean) {
     if (!top.win || !top.surface || on === (top.fullscreen !== null)) return;
     if (on) {
@@ -1497,11 +1538,7 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
       host.setCoversScreen(top.win, true);
       top.win.setClientDecorated(true);
       top.surface.setDragBlocked(true);
-      // The monitor it is on; `display` is all of them.
-      const area =
-        screens().length > 1
-          ? screenOf(top.fullscreen.frame)
-          : { left: 0, top: 0, ...options.display() };
+      const area = wholeScreen(top.fullscreen.frame);
       const { left, top: y, width, height } = area;
       top.win.setFrame({ left, top: y, width, height });
       tellSize(top, false, area);
@@ -1542,6 +1579,18 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     };
     popup.view.place(popup.rect);
     placePopups(popup.id);
+  }
+  /** The part of the desktop a popup opened from `parent` at `at` may use, on
+   *  the screen it is opened on. The taskbar lies over what a window opens, so
+   *  that stays beside it; a menu of a panel that lies over the taskbar, or of
+   *  a window that covers it, may go anywhere. */
+  function popupRoom(parent: number, at: WaylandRect): WaylandRect {
+    let from = parent;
+    // A chain that does not end is refused where it is shown.
+    for (let steps = popups.size; steps > 0; steps--) from = popups.get(from)?.parent ?? from;
+    const panel = layers.get(parent);
+    const isOver = toplevels.get(from)?.fullscreen || (panel && panel.z + 1 >= Z_LAYERS.taskbar);
+    return isOver ? wholeScreen(at) : options.free(at);
   }
   function placePopups(parent: number) {
     for (const popup of popups.values()) if (popup.parent === parent) place(popup);
@@ -1652,7 +1701,8 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
         return;
       case "drag-started":
         dragging ??= { files: event.files };
-        droppedAt = null;
+        dropping?.told?.([], false);
+        dropping = null;
         // `release` tells of the button that drags.
         letGo(0);
         // It goes to whatever is under the pointer from here on.
@@ -1662,20 +1712,21 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
         dragging = null;
         return;
       case "dropped": {
-        const at = droppedAt;
-        droppedAt = null;
-        const paths = pathsOf(event.list);
-        if (at && paths.length) options.dropped?.(paths, at, event.own);
+        const told = dropping?.told;
+        dropping = null;
+        told?.(pathsOf(event.list), event.own);
         return;
       }
       case "place-popup": {
-        const parent = rectOf(event.parent);
-        const area = options.display();
+        const { left, top } = rectOf(event.parent) ?? { left: 0, top: 0 };
+        const { width, height } = event;
+        const at = { left: left + event.x, top: top + event.y, width, height };
+        const room = popupRoom(event.parent, at);
         server.placePopup(event.id, {
-          x: Math.round(-(parent?.left ?? 0)),
-          y: Math.round(-(parent?.top ?? 0)),
-          width: area.width,
-          height: area.height,
+          x: Math.round(room.left - left),
+          y: Math.round(room.top - top),
+          width: Math.floor(room.width),
+          height: Math.floor(room.height),
         });
         return;
       }
@@ -1730,7 +1781,10 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
         zone(top, event);
         return;
       case "focus-requested":
-        top.win?.activate();
+        if (event.earned || isGranted(top.pid)) {
+          top.win?.activate();
+          if (granted?.pid === top.pid) withdraw();
+        } else top.wished = performance.now();
         return;
       case "move":
       case "resize": {
@@ -1875,17 +1929,18 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
       asUser(route);
       const on = toplevels.get(windowOf(pressed));
       inputOf = on ? programOf(on) : 0;
+      if (on) goesOn(on.pid);
       if (keyed && pressed !== keyed && layers.get(keyed)?.asked?.keys !== "always") giveKeys(0);
       if (popups.size) server.dismissPopups(pressed);
     },
     release(at, route) {
       asUser(route);
-      if (!dragging || droppedAt) return;
+      if (!dragging || dropping) return;
       if (!programAt(at.x, at.y)) {
         // On the desktop, or on a window of its own.
-        if (dragging.own) options.dropped?.(dragging.own, at, true);
+        if (dragging.own) options.drop?.(at)(dragging.own, true);
         else if (dragging.files) {
-          droppedAt = at;
+          dropping = { told: options.drop?.(at) };
           server.dropHere();
           return;
         }
@@ -1893,7 +1948,7 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
       server.button(0, true);
     },
     letGo() {
-      if (!dragging || droppedAt) return;
+      if (!dragging || dropping) return;
       server.leave();
       server.button(0, true);
     },
@@ -1901,7 +1956,7 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
       pointer.x = at.x;
       pointer.y = at.y;
       if (by && hovered && !dragging && !grab) server.went(by.x, by.y);
-      if (!dragging || droppedAt) return;
+      if (!dragging || dropping) return;
       const id = programAt(at.x, at.y);
       const rect = id ? rectOf(id) : null;
       if (rect) server.motion(id, at.x - rect.left, at.y - rect.top);
@@ -1952,7 +2007,10 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
       if (down) lastInput = performance.now();
       unheard();
       if (keyed) {
-        if (down) inputOf = 0;
+        if (down) {
+          inputOf = 0;
+          if (!repeat) goesOn(0);
+        }
         if (down && !repeat) freePointer();
         hand(true);
         return;
@@ -1960,7 +2018,11 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
       const before = mayHold;
       const to = [...toplevels.values()].find((top) => top.win && host.frameState(top.win).active);
       asUser(route);
-      if (down) inputOf = heard && to ? programOf(to) : 0;
+      if (down) {
+        inputOf = heard && to ? programOf(to) : 0;
+        // (The key that opened something may still be held.)
+        if (!repeat) goesOn(heard && to ? to.pid : 0);
+      }
       // On the bare desktop its picture hears them too.
       const its = options.bare() && wallpaper() !== undefined;
       hand(heard || its);
@@ -2041,14 +2103,37 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
           host.rootOf(top.win) === root &&
           [...permissions].some(({ pid }) => pid === top.pid),
       ),
-    raise(pid) {
-      if (pid <= 0) return;
-      granted = { pid, until: performance.now() + RAISE_MS };
-      const own = [...toplevels.values()].filter((top) => top.pid === pid && top.win);
-      own.at(-1)?.win?.activate();
+    raise(pid, since) {
+      if (pid <= 0 || (busy.at > since && busy.pid !== pid)) return;
+      const now = performance.now();
+      withdraw();
+      granted = { pid, until: now + RAISE_MS };
+      const latest = (of: (top: Toplevel) => number) =>
+        [...toplevels.values()]
+          .filter((top) => top.pid === pid && top.win)
+          .reduce<Toplevel | null>((best, top) => (best && of(best) > of(top) ? best : top), null);
+      const wished = latest((top) => top.wished ?? 0);
+      // One from before that is not what it answers the user with.
+      const at = wished?.wished ?? 0;
+      if (at > since && now - at < WISH_MS) {
+        wished?.win?.activate();
+        withdraw();
+        return;
+      }
+      choosing = setTimeout(() => {
+        const used = latest((top) => top.fronted ?? 0);
+        if ((used?.fronted ?? 0) >= now) return;
+        isGuess = true;
+        try {
+          used?.win?.activate();
+        } finally {
+          isGuess = false;
+        }
+      }, CHOICE_MS);
     },
     dispose() {
       disposed = true;
+      clearTimeout(choosing);
       if (holding) options.holdPointer(null);
       for (const id of [...popups.keys(), ...toplevels.keys(), ...layers.keys()]) destroy(id);
     },

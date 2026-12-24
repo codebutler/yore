@@ -20,7 +20,7 @@ import {
   uniqueName,
 } from "../../sdk/system/files.ts";
 import { notify } from "../../sdk/system/notify.ts";
-import { failureText } from "./file-operations.ts";
+import { failureText, showWork } from "./file-operations.ts";
 
 /** The file operations a drop uses (the desktop's filesystem by default). */
 export interface DropFiles {
@@ -97,7 +97,9 @@ export async function dropOnFolder(
   }
   const copy = async () => {
     try {
-      await files.copy(srcPath, dst);
+      await showWork({ title: "Copy", message: `Copying “${name}”…` }, () =>
+        files.copy(srcPath, dst),
+      );
       if (finalName !== name) notify(`Copied as “${finalName}”.`);
       return dst;
     } catch (copyErr) {
@@ -107,7 +109,8 @@ export async function dropOnFolder(
   };
   if (options.copy) return copy();
   try {
-    await files.move(srcPath, dst);
+    // (To another disk it is a copy as well.)
+    await showWork({ title: "Move", message: `Moving “${name}”…` }, () => files.move(srcPath, dst));
     if (finalName !== name) notify(`Renamed to “${finalName}”.`);
     return dst;
   } catch (err) {

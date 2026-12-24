@@ -123,7 +123,8 @@ export function upgradeGlyphSpecWhenDetected(
   entry: GlyphEntry | null | undefined,
   apply: (spec: GlyphSpec) => void,
 ) {
-  if (!entry) return;
+  // (One that does not answer is not read for its icon.)
+  if (!entry || "isLate" in entry) return;
   if (entry.type === "alias") {
     if (!entry.path) return;
     resolveAlias(entry.path)

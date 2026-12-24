@@ -71,7 +71,24 @@ export interface FileDropPoint {
   readonly modifiers?: { readonly alt: boolean };
 }
 
+/** What was under the pointer when a host's files were let go, for files that
+ *  are known only later. */
+export interface HeldFileDrop {
+  /** Whether it still is what it was then: nothing else gets the files. */
+  isThere(): boolean;
+  /** Drops the machine's own files on what takes them by path, as if they were
+   *  dragged from inside Yore; `copy` leaves them where they were. False when
+   *  it does not. */
+  dropPaths(paths: readonly string[], copy: boolean): boolean;
+  /** Takes it for files that are read first: once, and by this drop alone.
+   *  Null when it takes none. */
+  accept(): ((files: readonly ExternalDropFile[]) => boolean) | null;
+}
+
 export interface FileDropTarget {
+  /** What gets the files, as a folder's path. Files may be on their way when a
+   *  view is drawn anew: they go to the target into the same then. */
+  readonly into?: string;
   readonly onExternalDropError?: (error: unknown) => void;
   readonly accepts?: (paths: readonly string[], itemId?: string) => boolean;
   readonly dropEffect?: "copy" | "move" | "link";

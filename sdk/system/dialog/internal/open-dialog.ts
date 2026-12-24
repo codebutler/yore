@@ -36,6 +36,11 @@ export function loadToolkit() {
   return (toolkitPromise ??= import("../../../gui/toolkit.ts"));
 }
 
+/** How wide a dialog of its own gets for its buttons, five of them on a line. */
+const BUTTONS_WIDTH = 640;
+/** How wide what it says gets, for lines that read well. */
+const COLUMN = 438;
+
 /**
  * What a dialog may be parented to: the semantic `Window` it is a sheet on.
  * `null`/omitted means a centered screen modal.
@@ -197,11 +202,13 @@ export function openDialog({
           if (!edgeToEdge) bodyBox.padX(20).padY(fullScreenDialog ? 20 : 16);
         }
         if (growBody) bodyBox.flexCol().grow().minH(0);
+        // A row of buttons may make the dialog wider; what it says does not.
+        if (!mobile && !resizable && !parentWin) bodyBox.maxW(COLUMN);
         if (bodyContent) bodyBox.child(bodyContent);
         else {
           bodyBox.text(message || "").wrapAnywhere();
           // (As wide as a line that is still read well, not as the screen.)
-          if (!mobile) bodyBox.maxW(520);
+          if (!mobile && parentWin) bodyBox.maxW(520);
         }
 
         const hasCancel = (mode === "confirm" || mode === "custom") && showCancel;
@@ -292,6 +299,7 @@ export function openDialog({
             noMaximize: true,
             noCollapse: true,
             noResize: !resizable,
+            maxWidth: BUTTONS_WIDTH,
             ...(resizable
               ? {
                   width: resizable.width,

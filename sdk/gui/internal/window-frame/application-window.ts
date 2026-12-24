@@ -53,7 +53,11 @@ export function buildApplicationWindow(
   if (options.dialog === "alert") {
     frame
       .minW(280)
-      .maxW(compactMobileAlert ? calculatedLength(viewportWidth(100), "subtract", px(24)) : 440)
+      .maxW(
+        compactMobileAlert
+          ? calculatedLength(viewportWidth(100), "subtract", px(24))
+          : (options.maxWidth ?? 440),
+      )
       .maxH(calculatedLength(viewportHeight(100), "subtract", px(32)));
   } else if (options.dialog === "resizable") {
     frame

@@ -15,7 +15,7 @@
 // the next one.
 
 import { flagLog } from "../../platform/perf-debug.ts";
-import type { DesktopRect } from "../../platform/desktop-area.ts";
+import { desktopWorkArea, type DesktopRect } from "../../platform/desktop-area.ts";
 import { primaryScreen, screenOf, screens } from "../../platform/screens.ts";
 import type { FloatingArea, UiEnvironment } from "../../platform/ui-environment.ts";
 import type { WidgetNode } from "../widget-kernel.ts";
@@ -120,7 +120,15 @@ export type Placement =
 export interface Viewport {
   readonly width: number;
   readonly height: number;
+  /** `FloatingArea.most`. */
+  readonly most?: { readonly width: number; readonly height: number };
 }
+
+/** The largest a floating layer in `viewport` may be. */
+export const largestIn = ({ width, height, most }: Viewport, margin = EDGE_MARGIN) => ({
+  width: Math.max(0, Math.min(width, most?.width ?? width) - 2 * margin),
+  height: Math.max(0, Math.min(height, most?.height ?? height) - 2 * margin),
+});
 
 /** Flip and clamp a floating layer around an anchor while preserving an
  *  `EDGE_MARGIN` viewport gutter. Pure value geometry; no renderer access. */
@@ -224,7 +232,7 @@ export function fitFloating(
   viewport: Viewport,
   margin = EDGE_MARGIN,
 ): FloatingFit {
-  const usable = Math.max(0, viewport.height - 2 * margin);
+  const usable = largestIn(viewport, margin).height;
   const fitWidth = (preferred: number): number =>
     popW <= viewport.width - 2 * margin
       ? Math.min(Math.max(preferred, margin), viewport.width - popW - margin)
@@ -260,8 +268,8 @@ export function fitFloating(
   }
 
   // Above or below.
-  const below = Math.max(0, viewport.height - margin - anchor.bottom);
-  const above = Math.max(0, anchor.top - margin);
+  const below = Math.min(usable, Math.max(0, viewport.height - margin - anchor.bottom));
+  const above = Math.min(usable, Math.max(0, anchor.top - margin));
   const preferBelow = placement !== "top-start";
   const first = preferBelow ? below : above;
   const second = preferBelow ? above : below;
@@ -308,7 +316,8 @@ export function boundsRect(bounds: Bounds): DesktopRect {
  *  host's area for it (`geometry.floatingArea`), else the viewport at
  *  (0, 0). Placement works inside it, so a host whose roots do not start at
  *  the viewport's corner keeps them on its screen. On a desktop of several
- *  screens it is the one the anchor is on. */
+ *  screens it is the one the anchor is on, and the taskbar's part of it is
+ *  left free (`besideTaskbar`). */
 export function floatingArea(
   root: WidgetNode,
   environment: UiEnvironment,
@@ -317,8 +326,39 @@ export function floatingArea(
   const { geometry } = environment.services;
   const hosted = geometry.floatingArea?.(root);
   if (hosted) return hosted;
+  const at = anchor ? boundsRect(anchor) : undefined;
+  return besideTaskbar(screenAt(at, geometry.read()), desktopWorkArea(at), at);
+}
+
+function screenAt(at: DesktopRect | undefined, viewport: Viewport): DesktopRect {
   const all = screens();
-  if (all.length > 1) return anchor ? screenOf(boundsRect(anchor), all) : primaryScreen();
-  const viewport = geometry.read();
+  if (all.length > 1) return at ? screenOf(at, all) : primaryScreen();
   return { left: 0, top: 0, width: viewport.width, height: viewport.height };
+}
+
+/** The part of `screen` a floating layer opened at `at` may use: what the
+ *  taskbar leaves of it (`work`), or all of it for what is opened from the
+ *  taskbar itself, whose menus lie over it. */
+export function besideTaskbar(
+  screen: DesktopRect,
+  work: DesktopRect | null,
+  at?: DesktopRect,
+): DesktopRect {
+  if (!work) return screen;
+  // A point counts as the pixel it is in.
+  const within = (from: number, length: number, start: number, size: number) =>
+    from < start + size && from + Math.max(1, length) > start;
+  if (
+    at &&
+    !(
+      within(at.left, at.width, work.left, work.width) &&
+      within(at.top, at.height, work.top, work.height)
+    )
+  )
+    return screen;
+  const left = Math.max(screen.left, work.left);
+  const top = Math.max(screen.top, work.top);
+  const width = Math.min(screen.left + screen.width, work.left + work.width) - left;
+  const height = Math.min(screen.top + screen.height, work.top + work.height) - top;
+  return width > 0 && height > 0 ? { left, top, width, height } : screen;
 }

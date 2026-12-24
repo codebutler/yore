@@ -162,6 +162,7 @@ record WindowFrameOptions {
   sticky as Bool or Null
   alwaysOnTop as Bool or Null
   minWidth as "content" or Num or Null
+  maxWidth as Num or Null
   minHeight as "content" or Num or Null
   aspectBody as String or Null
   document as Bool or Null

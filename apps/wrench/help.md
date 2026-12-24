@@ -2676,7 +2676,7 @@ class Verbs {
 **Document form** is one file's window. The app opens a copy of that form
 for each file, and the desktop does the rest, as it does for Text or Page:
 drafts, **Save…** and rename from the title palette, recent files, the edited
-mark and the "Delete this draft?" prompt.
+mark and the "Save this draft?" prompt.
 
 - The form reads its file as `this.document`. `document.value` is the
   file's content: its text, or a Map or List when **Content** is "A Map or
@@ -2718,7 +2718,7 @@ mark and the "Delete this draft?" prompt.
   app's own **URL scheme** (Manifest, which sharing needs). Whoever opens
   it in the made app is asked whether to join, and then gets a window of
   the document form showing the same
-  document, read only until your copy is connected; every `document.set`
+  document, read-only until your copy is connected; every `document.set`
   reaches everyone, and the form hears the others' changes through
   `onChange` (local false). The host keeps the file and saves what anyone
   types. Undo and Revert are off while it is shared. **Stop YoreLink** (or
@@ -2872,7 +2872,7 @@ again (it lists who is here). **Stop YoreLink** in the title palette, **Stop
 collab** in the sheet, or closing the window ends the session.
 
 Opening an invite gives the other person a Wrench window of their own with
-the whole project in it. It is read only until your copy of Wrench is
+the whole project in it. It is read-only until your copy of Wrench is
 found and checked (the line above the designer says so); if you go away it
 turns read only again. Their window has no file: your copy is the one that
 is saved.

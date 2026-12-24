@@ -21,7 +21,9 @@ import {
 import { list, number } from "../../../sdk/platform/native/linux/dbus/objects.ts";
 import { Variant } from "../../../sdk/platform/native/linux/dbus/wire.ts";
 import {
+  dropPackage,
   earlierAddress,
+  hasSigned,
   installedVersion,
   KEPT_FOLDER,
   keepAfterUpdate,
@@ -227,9 +229,9 @@ export async function runUpdatesDaemon(options: {
     if (how) stopped = how;
     return how !== null;
   };
-  /** An earlier Yore is downloaded once more, which was agreed to with the update
-   *  and asks nothing. */
-  let again = false;
+  /** Where an earlier Yore is downloaded to once more, which was agreed to with
+   *  the update and asks nothing; "" for none. */
+  let again = "";
   /** All that a way back changes: who asked for it has said yes to that. */
   let wayBack = "";
 
@@ -251,7 +253,9 @@ export async function runUpdatesDaemon(options: {
       phase === "downloading"
         ? [transaction.downloaded(), now.downloadBytes]
         : [now.changed, packages.length];
-    run = { ...run, phase, step, packages, question, done: Math.min(ready, total), total };
+    // (Of a package from an address pacman does not say how large it is.)
+    const done = phase === "downloading" && !total ? ready : Math.min(ready, total);
+    run = { ...run, phase, step, packages, question, done, total };
     if ((question?.id ?? 0) !== waitingFor) {
       waitingFor = question?.id ?? 0;
       clearTimeout(unanswered);
@@ -266,7 +270,7 @@ export async function runUpdatesDaemon(options: {
       // on stdout, which into a file would come when it has been answered.
       command: ["stdbuf", "-oL", "pacman", ...args, "--color", "never"],
       output: join(runtime, "output"),
-      caches,
+      caches: again ? [again] : caches,
       asked,
       changed: look,
     });
@@ -299,13 +303,13 @@ export async function runUpdatesDaemon(options: {
     const folder = join(kept, ".again");
     rmSync(folder, { recursive: true, force: true });
     mkdirSync(folder, { recursive: true, mode: 0o755 });
-    again = true;
+    again = folder;
     try {
-      // It ends well only with a signature that it takes.
+      // (It ends well only if it takes the signature, where it asks for one.)
       const { status } = await pacman("-Uw", "--noconfirm", "--cachedir", folder, address);
-      return status === 0 && keepPackage(version, [folder], kept);
+      return status === 0 && hasSigned(version, folder) && keepPackage(version, [folder], kept);
     } finally {
-      again = false;
+      again = "";
       rmSync(folder, { recursive: true, force: true });
     }
   };
@@ -340,7 +344,7 @@ export async function runUpdatesDaemon(options: {
           // The update may be one that matters: it goes on without.
           const older = previousPackage(missing, kept);
           if (!has)
-            said += `Yore ${missing} is no longer available.${older ? ` You can go back to Yore ${older.version}.` : ""}\n\n`;
+            said += `After this update you can${older ? ` only go back to Yore ${older.version}, not ${missing}` : `'t go back to Yore ${missing}`}.\n\n`;
         }
         // The version the user went back from does not come again: a newer one does.
         ended = await pacman(
@@ -352,7 +356,10 @@ export async function runUpdatesDaemon(options: {
     } else ended = await pacman("-Syu", ...wanted);
     const after = installedVersion(database);
     if (after && after !== before) {
-      if (past) setPassedOver(null, kept);
+      if (past) {
+        setPassedOver(null, kept);
+        dropPackage(past, kept);
+      }
       // For the next time, before pacman's cache is emptied.
       keepPackage(after, caches, kept);
       keepAfterUpdate(before, after, kept);

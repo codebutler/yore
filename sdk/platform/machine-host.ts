@@ -118,6 +118,9 @@ export interface MachineHost {
    *  network; `heard` gets each frame that comes. Rejects with why there is
    *  none. */
   plug(id: string, address: string, heard: (frame: Uint8Array) => void): Promise<MachineWire>;
+  /** Resolves once what the emulators plugged in here have written to the shared
+   *  folders is in the user's files. */
+  stored?(): Promise<void>;
   /** Rejects with what the user can do about it. */
   start(spec: MachineSpec, events: MachineEvents): Promise<RunningMachine>;
 }

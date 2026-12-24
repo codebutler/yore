@@ -2,8 +2,7 @@
 // name, or that takes two spellings for one name and tells of them as of two.
 // Nothing is deleted before both files are seen to be there, and whatever goes
 // wrong in between, each has a name that the user finds.
-import { randomUUID } from "node:crypto";
-import { extname } from "node:path";
+import { asideOf } from "../../../sdk/platform/native/aside-name.ts";
 import type { FileFacts } from "../../../sdk/platform/native/linux/fuse/files.ts";
 import { YoreError } from "../../../sdk/std/errors.ts";
 
@@ -18,21 +17,6 @@ export interface Steps {
   readonly look: (path: string) => Promise<FileFacts | null>;
   /** Of a folder only an empty one. */
   readonly remove: (path: string, kind: FileFacts["kind"]) => Promise<void>;
-}
-
-/** Names may be so long everywhere, in bytes. */
-const MOST = 240;
-
-/** Another name for a while. It shows the first one and is no hidden name, for
- *  whoever finds the file under it; and it has the same end, by which a phone
- *  tells what a file is. */
-export function asideOf(name: string): string {
-  const last = extname(name);
-  const end = Buffer.byteLength(last) > 20 ? "" : last;
-  const mark = `.${randomUUID().slice(0, 8)}${end}`;
-  const letters = Array.from(name.slice(0, name.length - end.length));
-  while (Buffer.byteLength(letters.join("") + mark) > MOST) letters.pop();
-  return letters.join("") + mark;
 }
 
 const isAlike = (one: FileFacts | null, other: FileFacts | null) =>

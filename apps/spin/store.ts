@@ -452,16 +452,12 @@ export async function movePath(
 }
 
 // Walk a tree, returning Map<relPath, entry>. Relative paths start with "/".
+// Fails when a folder in it cannot be listed: what is not in the map is not
+// there.
 export async function collectTree(rootDir: string): Promise<Map<string, FileEntry>> {
   const out = new Map<string, FileEntry>();
   async function walk(dir: string): Promise<void> {
-    let entries: FileEntry[] = [];
-    try {
-      entries = (await vfsList(dir)) as FileEntry[];
-    } catch {
-      return;
-    }
-    for (const e of entries) {
+    for (const e of (await vfsList(dir)) as FileEntry[]) {
       const rel = e.path.slice(rootDir.length);
       out.set(rel, e);
       if (e.type === "folder" && !e.linkTarget) await walk(e.path);

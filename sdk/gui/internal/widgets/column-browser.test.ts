@@ -4,6 +4,7 @@ import { expect, test } from "bun:test";
 import { RecordingRenderer, type WidgetNode } from "../../widget-kernel.ts";
 import { ColumnBrowser, columnArrowIndex, type ColumnBrowserColumn } from "./column-browser.ts";
 import { ListView } from "./list-view.ts";
+import { Text } from "./text.ts";
 import { signal } from "../../../std/signal.ts";
 
 test("column arrows skip entries they may not land on", () => {
@@ -173,6 +174,42 @@ test("bound columns and selection follow; new icons keep their rows", () => {
   expect(browser.getColumns()).toEqual([]);
   expect(browser.getSelectedItems()).toEqual([]);
   mounted.unmount();
+});
+
+test("a column keeps its scroll and its rows when entries in it change", () => {
+  const items = Array.from({ length: 300 }, (_, index) => ({
+    id: String(index),
+    label: `Item ${String(index)}`,
+  }));
+  const asked: string[] = [];
+  const browser = new ColumnBrowser().onRowNeeded(({ item, row }) => {
+    asked.push(item.id);
+    row.child(new Text(item.label));
+  });
+  const mounted = widgetKernel(browser).mount(new RecordingRenderer(), "browser");
+  browser.columns([{ id: "root", label: "Root", items }]);
+  const list = () => browser.columnWidget("root")?.childNodes[0] as ListView<string>;
+  const first = list();
+  browser.revealItem("200");
+  const range = first.visibleRange();
+  expect(range.start).toBeGreaterThan(150);
+  const [kept, changed] = [browser.itemWidget("200"), browser.itemWidget("201")];
+  expect(kept).not.toBeNull();
+  asked.length = 0;
+  browser.columns([
+    {
+      id: "root",
+      label: "Root",
+      items: items.map((item) => (item.id === "201" ? { ...item, label: "Renamed" } : item)),
+    },
+  ]);
+  expect(list()).toBe(first);
+  expect(first.visibleRange()).toEqual(range);
+  expect(asked).toEqual(["201"]);
+  expect(browser.itemWidget("200")).toBe(kept);
+  expect(browser.itemWidget("201")).not.toBe(changed);
+  expect(changed?.lifecycle).toBe("disposed");
+  mounted.dispose();
 });
 
 test("arrowKeys: the browser moves and opens by itself; off, it leaves every key", () => {

@@ -63,7 +63,11 @@ test("oo7 is started where nothing else keeps passwords", async () => {
   const { bus, started } = session({});
   put("keyrings/v1/login.keyring");
   expect(await startKeyring(bus, data)).toBe("started");
-  expect(started).toMatchObject([{ member: "StartUnit", body: ["oo7-daemon.service", "replace"] }]);
+  // After failures in a row systemd starts it only when it is told to forget them.
+  expect(started).toMatchObject([
+    { member: "ResetFailedUnit", body: ["oo7-daemon.service"] },
+    { member: "StartUnit", body: ["oo7-daemon.service", "replace"] },
+  ]);
 });
 
 test("another keyring is left alone, running or not", async () => {

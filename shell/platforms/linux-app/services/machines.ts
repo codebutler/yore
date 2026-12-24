@@ -39,9 +39,10 @@ const bindMachines: SingleAppBinding = () => {
           notify: (text) => notify(text, { title: "AppleShare", timeout: 8000 }),
         });
   const unbind = bindSeam("bindMachineHost", () => bindMachineHost(macs?.host ?? host));
-  return () => {
+  return async () => {
     unbind();
-    void macs?.end();
+    // The app ends after this: first what the Macs wrote is stored.
+    await macs?.end();
   };
 };
 export default bindMachines;

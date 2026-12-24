@@ -600,7 +600,7 @@ export function create() {
         await vfsMkdir(wrenchDocuments);
         const selectedPath = await saveFileDialog({
           title: "Save a Copy",
-          description: "Apps are read only. Edit a copy.",
+          description: "Apps are read-only. Edit a copy.",
           folder: wrenchDocuments,
           name: `${title}.wrench`,
           okLabel: "Save Copy",

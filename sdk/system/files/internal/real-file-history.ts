@@ -767,8 +767,7 @@ export function createRealFileVersions(options: RealFileHistoryOptions): RealFil
     const info = await ops.stat(folder);
     if (info?.kind !== "directory" || volumeOf(info) !== file.device) return true;
     if (await filesOf().mayBeWhereItWas(file)) return true;
-    // (A link where it was: it may have been moved, and that left behind. No
-    // list has one that leads nowhere now.)
+    // (A link where it was: it may have been moved, and that left behind.)
     const leads = ops.realPath?.(file.path).then(
       () => true,
       () => false,
@@ -871,7 +870,7 @@ export function createRealFileVersions(options: RealFileHistoryOptions): RealFil
     // versions are made of it (a key's name, too large).
     const { path } = file;
     const stat = await filesOf().ops.stat(path);
-    if (stat?.kind === "file" && stat.createdAt !== undefined) {
+    if (stat?.kind === "file" && !stat.link?.broken && stat.createdAt !== undefined) {
       await adopt({ id: filesOf().idAt(path, stat), path, stat });
       if (await store.run((tx) => tx.file(file.id) === null)) return false;
     }

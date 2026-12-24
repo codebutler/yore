@@ -2017,6 +2017,7 @@ export class WidgetNode {
     this.#fileDropTarget = target;
     return this.interactions({
       fileDropTarget: target ? true : undefined,
+      fileDropInto: target?.into,
       fileDropActive: undefined,
     });
   }

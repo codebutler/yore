@@ -69,6 +69,7 @@ export const Window = defineClass("Window", {
                   sticky: t.optional(t.bool),
                   alwaysOnTop: t.optional(t.bool),
                   minWidth: t.optional(t.oneOf(t.literals(t.string, ["content"]), t.num)),
+                  maxWidth: t.optional(t.num),
                   minHeight: t.optional(t.oneOf(t.literals(t.string, ["content"]), t.num)),
                   aspectBody: t.optional(t.string),
                   document: t.optional(t.bool),

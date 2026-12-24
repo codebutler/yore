@@ -48,7 +48,6 @@ import { meetingPhase, newPassword, roomNameFor, type BuzzMeeting } from "./meet
 import type { CalendarEventRecord } from "./store.ts";
 import { addDays, startOfDay, toDateInput, toTimeInput } from "./date.ts";
 import { agenda, monthWeeks, timeline } from "./views.ts";
-import { dateTimeText, timeText } from "../../../system/time-format.ts";
 
 /** Which events the views show: the calendars not hidden, the categories shown. */
 export interface CalendarFilter {
@@ -73,9 +72,10 @@ export function bookFor(core: CalendarCore, signal?: AbortSignal, program?: Prog
 function infoOf(
   folder: CoreFolder,
   published: { path: string; shared: boolean } | null,
+  text: CalendarCore["text"],
 ): CalendarInfo {
   const sub = folder.subscription;
-  const asOf = sub ? dateTimeText(sub.fetchedAt) : "";
+  const asOf = sub ? text.dateTimeText(sub.fetchedAt) : "";
   const kind: CalendarInfo["kind"] =
     folder.id === "mine"
       ? "mine"
@@ -176,7 +176,9 @@ export class CalendarBook {
 
   /** The calendars, My Calendar first. */
   calendars(): CalendarInfo[] {
-    return this.#folders().map((folder) => infoOf(folder, this.#core.published(folder.id)));
+    return this.#folders().map((folder) =>
+      infoOf(folder, this.#core.published(folder.id), this.#core.text),
+    );
   }
 
   /** The six weeks of the month `focus` is in, each day with its first events; `selected` is the day the views are on (0 for none). */
@@ -218,7 +220,7 @@ export class CalendarBook {
       readOnly,
       readOnlyNote:
         readOnly && sub
-          ? `${home.name} · subscribed from ${sub.host} · as of ${dateTimeText(sub.fetchedAt)}`
+          ? `${home.name} · subscribed from ${sub.host} · as of ${this.#core.text.dateTimeText(sub.fetchedAt)}`
           : "",
       organizer: attendeeCopy ? `Organized by ${event.organizerName || "(unknown)"}` : "",
       conflict: !!event?.conflict,
@@ -227,7 +229,7 @@ export class CalendarBook {
       roomLabel: event && meetingPhase(event, now) === "over" ? "Minutes" : "Join Room",
       calendars: folders
         .filter((f) => !f.pending && (readOnly || !f.subscription))
-        .map((f) => infoOf(f, null)),
+        .map((f) => infoOf(f, null, this.#core.text)),
     };
   }
 
@@ -442,9 +444,9 @@ export class CalendarBook {
       out.push({
         path: version.path,
         title: version.event.title || "(untitled)",
-        when: dateTimeText(version.event.dtStart),
+        when: this.#core.text.dateTimeText(version.event.dtStart),
         detail: [version.event.location ?? "", firstNote].filter(Boolean).join("\n"),
-        saved: `Saved ${dateTimeText(when.getTime())} · ${name ? "Saved version" : "Original file"}`,
+        saved: `Saved ${this.#core.text.dateTimeText(when.getTime())} · ${name ? "Saved version" : "Original file"}`,
       });
     }
     return out;
@@ -688,7 +690,7 @@ export class CalendarBook {
         online: false,
         state:
           answer?.status === "cached"
-            ? `as of ${timeText(answer.fetchedAt ?? 0)}`
+            ? `as of ${this.#core.text.timeText(answer.fetchedAt ?? 0)}`
             : answer?.status === "refused"
               ? "Doesn't share with you"
               : answer?.status === "no-answer"
@@ -748,7 +750,7 @@ export class CalendarBook {
       end: at + duration,
       message: busy.length
         ? `${busy.map((l) => l.name).join(", ")} ${busy.length === 1 ? "is" : "are"} busy then`
-        : `Selected ${timeText(at)}`,
+        : `Selected ${this.#core.text.timeText(at)}`,
     };
   }
 
@@ -773,7 +775,11 @@ export class CalendarBook {
     const next = nextCommonFree(blocks, from, duration);
     if (next === null)
       return { start: 0, end: 0, message: "No common free time in the next 14 days" };
-    return { start: next, end: next + duration, message: `Everyone is free at ${timeText(next)}` };
+    return {
+      start: next,
+      end: next + duration,
+      message: `Everyone is free at ${this.#core.text.timeText(next)}`,
+    };
   }
 
   /** Adds an event to My Calendar (the `addEvent` verb) and returns its id. */

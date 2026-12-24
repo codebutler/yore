@@ -613,7 +613,7 @@ test("external host files reach the topmost target once with exact bytes and poi
         received.push({ files, point });
       },
     });
-    const accept = app.renderer.acceptExternalFileDrop(150, 20);
+    const accept = app.renderer.holdFileDrop(150, 20).accept();
     expect(accept).not.toBeNull();
     const files = [
       { name: "é.bin", mime: "application/octet-stream", bytes: new Uint8Array([0, 255, 1]) },
@@ -641,8 +641,8 @@ for (const invalidate of ["replacement", "unmount", "cancel", "next-drag"] as co
       };
       app.target.fileDropTarget(target);
       const accept = requireFixture(
-        app.renderer.acceptExternalFileDrop(150, 20),
-        "skia-file-drag.test.ts:628: expected app.renderer.acceptExternalFileDrop(150, 20)",
+        app.renderer.holdFileDrop(150, 20).accept(),
+        "skia-file-drag.test.ts:628: expected app.renderer.holdFileDrop(150, 20).accept()",
       );
       expect(accept).not.toBeNull();
       if (invalidate === "replacement") app.target.fileDropTarget({ ...target });
@@ -661,7 +661,7 @@ test("opaque roots and targets without external admission reject OS drops", () =
     const app = fixture(blocked);
     try {
       if (blocked) app.target.fileDropTarget({ onDrop() {}, onExternalDrop() {} });
-      expect(app.renderer.acceptExternalFileDrop(150, 20)).toBeNull();
+      expect(app.renderer.holdFileDrop(150, 20).accept()).toBeNull();
     } finally {
       app.dispose();
     }
@@ -678,7 +678,7 @@ test("external drop coordinates stay logical at doubled display scale", () => {
         point = at;
       },
     });
-    const accept = app.renderer.acceptExternalFileDrop(150, 35);
+    const accept = app.renderer.holdFileDrop(150, 35).accept();
     expect(accept).not.toBeNull();
     expect(
       requireFixture(
@@ -824,7 +824,7 @@ test("a widget that allows file drops takes OS files as the paths the desktop im
       .allowDrop()
       .dropFilter("files")
       .onDrop((e) => drops.push({ paths: e.paths, x: e.x, y: e.y }));
-    const accept = app.renderer.acceptExternalFileDrop(150, 20);
+    const accept = app.renderer.holdFileDrop(150, 20).accept();
     expect(accept).not.toBeNull();
     expect(
       requireFixture(
@@ -844,7 +844,7 @@ test("a widget that allows file drops takes OS files as the paths the desktop im
     target.allowDrop().dropFilter("files"),
   );
   try {
-    expect(early.renderer.acceptExternalFileDrop(150, 20)).not.toBeNull();
+    expect(early.renderer.holdFileDrop(150, 20).accept()).not.toBeNull();
   } finally {
     early.dispose();
     desktop.environment.dispose();
@@ -855,7 +855,7 @@ test("a widget that allows file drops takes OS files as the paths the desktop im
     const bare = fixture(false, 1, ui);
     try {
       bare.target.allowDrop().dropFilter("files");
-      expect(bare.renderer.acceptExternalFileDrop(150, 20)).toBeNull();
+      expect(bare.renderer.holdFileDrop(150, 20).accept()).toBeNull();
     } finally {
       bare.dispose();
     }
@@ -913,12 +913,88 @@ test("files dropped by path land where a drag from inside would, a copy when the
     });
   });
   try {
-    expect(app.renderer.dropPaths(["/a", "/b"], 140, 20, false)).toBe(true);
-    expect(app.renderer.dropPaths(["/a"], 140, 20, true)).toBe(true);
-    expect(app.renderer.dropPaths(["/no"], 140, 20, false)).toBe(false);
+    expect(app.renderer.holdFileDrop(140, 20).dropPaths(["/a", "/b"], false)).toBe(true);
+    expect(app.renderer.holdFileDrop(140, 20).dropPaths(["/a"], true)).toBe(true);
+    expect(app.renderer.holdFileDrop(140, 20).dropPaths(["/no"], false)).toBe(false);
     // Nothing there takes files.
-    expect(app.renderer.dropPaths(["/a"], 20, 20, false)).toBe(false);
+    expect(app.renderer.holdFileDrop(20, 20).dropPaths(["/a"], false)).toBe(false);
     expect(drops).toEqual(["/a,/b move", "/a copy"]);
+  } finally {
+    app.dispose();
+  }
+});
+
+test("files that come later land in the same folder, though its view was drawn anew", () => {
+  const drops: string[] = [];
+  const takes = (name: string, into: string) => ({
+    into,
+    onDrop: (paths: readonly string[]) => {
+      drops.push(`${name} ${paths.join()}`);
+    },
+  });
+  const app = fixture();
+  try {
+    app.target.fileDropTarget(null);
+    const show = (name: string, into: string) => {
+      const view = new Box().w(100).h(90);
+      widgetKernel(view).fileDropTarget(takes(name, into));
+      app.target.replaceChildren([new Box().w(100).h(10), view]);
+      // (As at the end of the turn it was changed in.)
+      app.target.flush();
+      return view;
+    };
+    const first = show("first", "/docs");
+    const one = app.renderer.holdFileDrop(140, 20);
+    const two = app.renderer.holdFileDrop(140, 20);
+    expect([one.isThere(), one.dropPaths(["/a"], false)]).toEqual([true, true]);
+    // The folder has one more, and its view is another.
+    show("second", "/docs");
+    first.dispose();
+    expect([two.isThere(), two.dropPaths(["/b"], false)]).toEqual([true, true]);
+    expect(drops).toEqual(["first /a", "second /b"]);
+    // It shows another folder by then.
+    const other = app.renderer.holdFileDrop(140, 20);
+    const third = show("third", "/music");
+    expect(other.isThere()).toBe(false);
+    // The same view, told anew that it is the same folder's.
+    const again = app.renderer.holdFileDrop(140, 20);
+    widgetKernel(third).fileDropTarget(takes("fourth", "/music"));
+    expect([again.isThere(), again.dropPaths(["/c"], false)]).toEqual([true, true]);
+    expect(drops.at(-1)).toBe("fourth /c");
+  } finally {
+    app.dispose();
+  }
+});
+
+test("files that come later land on what they were let go on, unless that is gone or shows something else", () => {
+  const drops: string[] = [];
+  const takes = (name: string) => ({
+    accepts: () => true,
+    onDrop: (paths: readonly string[]) => {
+      drops.push(`${name} ${paths.join()}`);
+    },
+  });
+  const app = fixture();
+  try {
+    app.target.fileDropTarget(takes("docs"));
+    const held = app.renderer.holdFileDrop(140, 20);
+    // Another drag goes on meanwhile.
+    app.renderer.externalFileOver(20, 20);
+    expect(held.isThere()).toBe(true);
+    expect(held.dropPaths(["/a"], false)).toBe(true);
+    expect(drops).toEqual(["docs /a"]);
+    // The same view shows another folder by then.
+    const changed = app.renderer.holdFileDrop(140, 20);
+    app.target.fileDropTarget(takes("music"));
+    expect(changed.isThere()).toBe(false);
+    const gone = app.renderer.holdFileDrop(140, 20);
+    expect(gone.isThere()).toBe(true);
+    app.mounts[1].dispose();
+    expect(gone.isThere()).toBe(false);
+    expect(gone.dropPaths(["/b"], false)).toBe(false);
+    expect(drops).toEqual(["docs /a"]);
+    // Where nothing takes files there is nothing to change.
+    expect(app.renderer.holdFileDrop(20, 200).isThere()).toBe(true);
   } finally {
     app.dispose();
   }

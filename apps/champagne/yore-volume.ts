@@ -20,6 +20,9 @@
 //   icon, desktop position and history stay) and removes the copy. Exchange
 //   swaps two records' contents the same way, putting the first back if the
 //   second fails.
+// * **A deleted document goes to the Trash**, and one that is deleted and
+//   made again is the same document (index.ts passes the files through
+//   `keepFiles`). So after a remove or a rename a name may have another id.
 // * **Bytes are kept the way the record keeps them.** A text record (`body`)
 //   stays text while the bytes are UTF-8; its size is its text's byte length,
 //   never a stored `size` (editors that save `body` don't update one).
@@ -127,7 +130,7 @@ export interface VolumeFiles {
   patchById(id: string, partial: object): Promise<Entry>;
   mkdir(path: string): Promise<Entry>;
   remove(path: string): Promise<unknown>;
-  move(from: string, to: string): Promise<unknown>;
+  move(from: string, to: string, opts?: { readonly overwrite: boolean }): Promise<unknown>;
   pathFor(id: string): Promise<string | null>;
   isWritablePath(path: string): boolean;
   isUserReadOnly(path: string): boolean;
@@ -140,6 +143,8 @@ const NS_PER_MS = 1_000_000n;
 // A new file with one of these names starts as text, as Yore's editors make
 // them, so a Yore editor's save of it (`body`) replaces its bytes.
 const TEXT_NAME = /\.(txt|text|md|markdown|rtf|html?|xml|csv|tsv|json|log|ya?ml|ini|conf)$/i;
+// A larger file that gets such a name stays bytes: text is held in memory whole.
+const TEXT_MAX = 4 * 1024 * 1024;
 
 const str = (v: unknown): string | null => (typeof v === "string" ? v : null);
 const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
@@ -180,10 +185,12 @@ function fault(code: number, what: string, path: string): VolumeFault {
   return new VolumeFault(code, `${what}: ${path}`);
 }
 
-/** Bytes as text if they are valid UTF-8, else null. */
-function utf8(bytes: Uint8Array): string | null {
+/** Bytes as the text a record can keep for them (`body`), else null: they are
+ *  not UTF-8, or YoreFS would read the text as a data URL. */
+function bodyOf(bytes: Uint8Array): string | null {
   try {
-    return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+    const text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
+    return text.startsWith("data:") ? null : text;
   } catch {
     return null;
   }
@@ -203,7 +210,7 @@ function textBacked(e: Entry): boolean {
 /** The patch that gives `rec` these bytes, kept the way it already keeps them. */
 async function contentPatch(rec: Entry, content: Blob): Promise<Record<string, unknown>> {
   if (textBacked(rec)) {
-    const text = utf8(new Uint8Array(await content.arrayBuffer()));
+    const text = bodyOf(new Uint8Array(await content.arrayBuffer()));
     if (text !== null) return { body: text };
   }
   const mime = str(rec.mime) ?? "application/octet-stream";
@@ -585,8 +592,11 @@ export function createYoreVolume(
         const writing = pending.get(path);
         if (writing?.timer) clearTimeout(writing.timer);
         pending.delete(path);
+        await settle("/"); // it may be the old form of a file that is being written
         await files.remove(path);
-        map.forget(keyFor(e, path));
+        // In the Trash, or under its old name again, it keeps its number.
+        const id = str(e.id);
+        if (!id || (await files.pathFor(id)) === null) map.forget(keyFor(e, path));
         touched(path, parentOf(path));
       }),
 
@@ -617,8 +627,33 @@ export function createYoreVolume(
         const dst = found?.e ?? null;
         const srcId = str(src.id);
         const reHide = async (path: string) => {
-          if (srcId && (src.hidden === true) !== dotted(path))
-            await files.patchById(srcId, { hidden: dotted(path) });
+          const e = await files.stat(path);
+          const id = str(e?.id);
+          if (id && (e?.hidden === true) !== dotted(path))
+            await files.patchById(id, { hidden: dotted(path) });
+        };
+        // A new file that gets a text file's name is text from then on, as one made
+        // under that name is: many programs save by writing another file first. Only a
+        // record that holds its bytes itself has a kind to change; on a real disk the
+        // name says it.
+        const asText = async (): Promise<boolean> => {
+          if (!TEXT_NAME.test(to) || TEXT_NAME.test(from)) return false;
+          const e = await files.stat(to);
+          const id = str(e?.id);
+          if (!e || !id || !(e.blob instanceof Blob || Array.isArray(e.blobs))) return false;
+          if ((await sizeOf(e, to)) > TEXT_MAX) return false;
+          const text = bodyOf(new Uint8Array(await (await files.readBlob(to)).arrayBuffer()));
+          if (text === null) return false;
+          await files.patchById(id, { type: "txt", body: text, hidden: dotted(to) });
+          return true;
+        };
+        // The file has its new name by now, so what fails here is not the rename.
+        const nameIt = async () => {
+          const done = await asText().catch((error: unknown) => {
+            console.warn(`[champagne] ${to} stays bytes:`, error);
+            return false;
+          });
+          if (!done) await reHide(to);
         };
         if (dst && srcId !== null && str(dst.id) === srcId) {
           await files.move(from, to); // the same file, its name in another case or form
@@ -627,7 +662,7 @@ export function createYoreVolume(
           const parent = await files.stat(parentOf(to));
           if (!parent || !isDir(parent)) throw fault(errno.ENOENT, "no such folder", parentOf(to));
           await files.move(from, to);
-          await reHide(to);
+          await nameIt();
         } else if (isDir(dst)) {
           if (!isDir(src)) throw fault(errno.EISDIR, "a folder", to);
           if ((await files.list(to, { hidden: true })).length)

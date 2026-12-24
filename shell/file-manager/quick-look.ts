@@ -16,7 +16,7 @@ import { desktopEnvironment } from "../../sdk/system/environment/internal/ui-env
 // coming to the front, dismisses it.
 //
 // Renderers are per-type and resolve lazily (readById for docs/images,
-// fetch() for pages, vfsList for folders). Generic `file` entries are
+// fetch() for pages, listForView for folders). Generic `file` entries are
 // identified by content with libmagic (type-detect.js) — text and raster
 // images preview inline, a film plays, everything else shows the real `file`-style
 // description card. Types with nothing to show fall back to "No preview".
@@ -34,13 +34,8 @@ import { desktopEnvironment } from "../../sdk/system/environment/internal/ui-env
 // and backdrop hit testing. Unlike a popover, it doubles as the dimmed,
 // full-viewport backdrop (flex-centering its content).
 
-import {
-  readById,
-  readBlob,
-  readURL,
-  list as vfsList,
-  resolveAlias,
-} from "../../sdk/system/files.ts";
+import { readById, readBlob, readURL, resolveAlias } from "../../sdk/system/files.ts";
+import { listForView } from "../../sdk/system/files/internal/files-binding.ts";
 import { glyphForEntry, upgradeGlyphSpecWhenDetected } from "../../sdk/system/icons.ts";
 // Type-only (erased at compile time — no runtime toolkit import, so the
 // lazy-load boot-graph note above still holds): the render widgets are
@@ -687,7 +682,7 @@ async function renderFolder(entry: QlEntry, tk: Engine) {
   const wrap = new Box().flexRow().justify("center").minH(120);
   let entries: unknown[] = [];
   try {
-    entries = await vfsList(entry.path as string);
+    entries = await listForView(entry.path as string);
   } catch (err) {
     wrap.text("Cannot list " + String(entry.path) + ": " + (err as Error).message);
     return wrap;

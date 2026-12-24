@@ -2,6 +2,8 @@
 //! still now and then. Time is counted here, a millisecond a step, so none of
 //! it depends on how busy the computer is.
 
+mod chords;
+
 use std::collections::BTreeMap;
 
 use smithay::input::keyboard::xkb;

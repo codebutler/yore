@@ -1,8 +1,16 @@
 import { expect, test } from "bun:test";
-import { saveFailureNotice } from "./save-failure.ts";
+import { recoveryAction, saveFailureNotice } from "./save-failure.ts";
 import { authorizeDocumentClose } from "./document-close-lifecycle.ts";
 
 const replaced = Object.assign(new Error("ENOENT: id real:1:2"), { code: "ENOENT" });
+
+test("the question of a closing window offers what the notice does", () => {
+  expect(recoveryAction({ format: "txt", full: true }, "Plain Text")).toBe("Save a Copy…");
+  expect(recoveryAction({ format: "html", full: false, loses: "it is flat" }, "Web Page")).toBe(
+    "Export as Web Page…",
+  );
+  expect(recoveryAction(undefined, undefined)).toBeNull();
+});
 
 test("a full recovery copy is offered as Save a Copy", () => {
   const notice = saveFailureNotice(
@@ -45,6 +53,17 @@ test("a document whose folder is another by now offers a copy", () => {
   );
   expect(notice.action).toBe("Save a Copy…");
   expect(notice.text).toContain("Its folder was replaced.");
+});
+
+test("a document too large for its format says so", () => {
+  const notice = saveFailureNotice(
+    "Book",
+    "Page",
+    Object.assign(new Error("The document is too large"), { code: "EFBIG" }),
+    undefined,
+    undefined,
+  );
+  expect(notice.text).toContain("The document is too large.");
 });
 
 test("without a recovery export the notice still says the edits are not saved", () => {

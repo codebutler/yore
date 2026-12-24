@@ -6,6 +6,12 @@
 // file servers for Macs write it (AppleDouble). One is made only for a file
 // that has more to keep than its name says.
 //
+// The files are written here and not through the files service, which keeps older
+// versions. What a file held before a Mac that still has it open wrote over it is
+// kept beside it, hidden, until the Mac closes the file (kept-files.ts); where it
+// never does, or leaves the file empty, that goes in the Trash. So does what a Mac
+// deletes: many programs save by deleting the old file.
+//
 // A folder is looked at only, or changed as if it were the Mac's own disk, as
 // its owner says. Links are neither shown nor followed (within.ts).
 import { constants, type Stats } from "node:fs";
@@ -20,12 +26,16 @@ import {
   unlink,
   type FileHandle,
 } from "node:fs/promises";
-import { rewriteInPlace, type RenameNew } from "../../../sdk/platform/native/real-file-move.ts";
+import { keepCopyBeside, rewriteInPlace } from "../../../sdk/platform/native/real-file-move.ts";
 import { typeCreatorFor } from "../../../sdk/system/appletalk/internal/types.ts";
-import type { ForkBytes, VolumeVfs } from "../../../sdk/system/appletalk/internal/volumes.ts";
+import type {
+  ForkBytes,
+  Outcome,
+  VolumeVfs,
+} from "../../../sdk/system/appletalk/internal/volumes.ts";
 import type { FileEntry, FileRecord } from "../../../sdk/system/files.ts";
 import type { RealShare } from "./real-shares.ts";
-import { OWN_KEPT } from "./kept-files.ts";
+import { letGoOfKept, OWN_KEPT, settleKept, type Aside, type Left } from "./kept-files.ts";
 import { folderOf, keyOf, nameOf, openWithin, within } from "./within.ts";
 
 const { O_RDONLY, O_RDWR, O_CREAT, O_EXCL, O_NOFOLLOW, O_NONBLOCK, O_DIRECTORY } = constants;
@@ -160,24 +170,37 @@ async function changeBeside(
     if (there)
       await rewriteInPlace(place, await file.stat(), bytes, () => Promise.resolve(), OWN_KEPT);
     else await file.writeFile(bytes);
+  } catch (error) {
+    // A part of one would be taken for another program's file from here on.
+    if (!there) await removeMade(place, await file.stat());
+    throw error;
   } finally {
     await file.close();
   }
+}
+
+/** Removes what was just made at `place`, if that is still what lies there. */
+async function removeMade(place: string, made: Stats): Promise<void> {
+  const now = await ifThere(lstat(place));
+  if (now && idOf(now) === idOf(made)) await ifThere(unlink(place));
 }
 
 // ── The files ────────────────────────────────────────────────────────────────
 
 const AT_ONCE = 64;
 
-export function macFiles(options: {
-  /** Asked at each call: a folder's own path, with no link in it, and whether
-   *  it may be changed. */
-  shares(): readonly RealShare[];
-  /** Renames only where nothing has the name; null where the system cannot. */
-  readonly renameNew: RenameNew | null;
-}): VolumeVfs {
+export function macFiles(
+  options: Aside & {
+    /** Asked at each call: a folder's own path, with no link in it, and whether
+     *  it may be changed. */
+    shares(): readonly RealShare[];
+  },
+): VolumeVfs {
   /** Where the files a Mac was told of are. */
   const paths = new Map<string, string>();
+  /** What the forks of open files held before a Mac wrote over them: at first, and
+   *  last. Each is a file of its own here, written without the other. */
+  const kept = new Map<string, Record<"data" | "rsrc", readonly Left[]>>();
 
   /** The shared folder `path` is in, the innermost of those in one another. */
   function shareOf(path: string): RealShare | null {
@@ -335,7 +358,46 @@ export function macFiles(options: {
     for (const [each, path] of paths)
       if (path === from || path.startsWith(`${from}/`))
         paths.set(each, to + path.slice(from.length));
+    // (What is kept lies in the folder that was moved.)
+    const follow = (left: Left): Left =>
+      left.path.startsWith(`${from}/`)
+        ? { root: left.root, path: to + left.path.slice(from.length) }
+        : left;
+    for (const [each, { data, rsrc }] of kept)
+      kept.set(each, { data: data.map(follow), rsrc: rsrc.map(follow) });
     return mustStat(to);
+  }
+
+  /** Keeps what a fork has now. */
+  async function keepOld(id: string, fork: "data" | "rsrc"): Promise<boolean> {
+    const now = await on(id, async (by, path): Promise<Left | null> => {
+      const each = fork === "rsrc" ? besides(by) : by;
+      const was = await ifThere(lstat(each));
+      if (!was?.isFile() || !was.size) return null;
+      const folder = await keepCopyBeside(each, was, OWN_KEPT);
+      return { root: rootOf(path), path: `${folderOf(path)}/${nameOf(folder)}` };
+    });
+    if (!now) return true;
+    const had = kept.get(id) ?? { data: [], rsrc: [] };
+    const [first, last] = had[fork];
+    kept.set(id, { ...had, [fork]: first ? [first, now] : [now] });
+    if (last) await letGoOfKept(last);
+    return true;
+  }
+
+  async function settled(id: string, how: Outcome): Promise<void> {
+    const had = kept.get(id);
+    kept.delete(id);
+    // (The newest first: where the file is empty, that one takes its place.)
+    const all = had ? [...had.data, ...had.rsrc].reverse() : [];
+    if (how === "whole") for (const left of all) await letGoOfKept(left);
+    else
+      await settleKept(
+        all,
+        options,
+        how === "emptied" ? "a file was emptied" : "a save was cut short",
+        how === "cut short",
+      );
   }
 
   const free = async () => {
@@ -379,18 +441,25 @@ export function macFiles(options: {
     },
     async write(path, record) {
       const file = await openWithin(changing(path), path, O_RDWR | O_CREAT | O_EXCL, leadsOut);
-      let id: string;
+      let made: Stats;
       try {
-        id = idOf(await file.stat());
+        made = await file.stat();
       } finally {
         await file.close();
       }
+      const id = idOf(made);
       paths.set(id, path);
-      // What an earlier file of this name left beside it is not this one's.
-      await at(path, async (by) => {
-        if (await besideOf(by)) await unlink(besides(by));
-      });
-      return setAside(id, record);
+      try {
+        // What an earlier file of this name left beside it is not this one's.
+        await at(path, async (by) => {
+          if (await besideOf(by)) await unlink(besides(by));
+        });
+        return await setAside(id, record);
+      } catch (error) {
+        // Nobody would know of it, and the next try would make another.
+        await at(path, (by) => removeMade(by, made));
+        throw error;
+      }
     },
     async writeById(id, record) {
       const { blob } = record as FileRecord & { blob?: Blob };
@@ -419,9 +488,19 @@ export function macFiles(options: {
       return moveById(id, `${folderOf(path)}/${name}`);
     },
     async removeById(id) {
-      await on(id, async (by) => {
-        if ((await lstat(by)).isDirectory()) await rmdir(by);
-        else {
+      await on(id, async (by, path) => {
+        const info = await lstat(by);
+        if (info.isDirectory()) {
+          await rmdir(by);
+        } else if (info.size || (await besideOf(by))?.resource.size) {
+          // Where there is no Trash it stays, and the Mac hears so.
+          await options.trash.trash(by, path);
+          // The file is gone: that is what the Mac has to hear.
+          if (await ifThere(lstat(besides(by))))
+            await options.trash.trash(besides(by), besides(path)).catch((error: unknown) => {
+              console.warn(`[old-macs] ${besides(path)} stays there: ${String(error)}`);
+            });
+        } else {
           await unlink(by);
           await ifThere(unlink(besides(by)));
         }
@@ -430,6 +509,8 @@ export function macFiles(options: {
     },
     isWritablePath: (path) => shareOf(path)?.change === true,
     beginSession: () => Promise.resolve({ id: "", end: () => Promise.resolve() }),
+    keepOld,
+    settled,
     freeBytes: free,
     async quotaShortfall(bytes) {
       const left = await free();

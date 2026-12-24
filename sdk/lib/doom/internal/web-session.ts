@@ -10,6 +10,7 @@ import { createPcmStream, postCanvasToWorker } from "../../engine-worker.ts";
 import { bindLegacyWorkerInput } from "../../legacy-worker-input.ts";
 import { createSab, createServicer } from "../../../system/kernel/futex.ts";
 import { ensureVfsDir, vfsSyncBacking } from "../../wasm-fs.ts";
+import { keepFiles } from "../../../system/emulated/keep.ts";
 import * as vfs from "../../../system/files.ts";
 import { serveWorkerWebSockets } from "../../worker-websocket.ts";
 import { selectWads } from "./wads.ts";
@@ -34,7 +35,7 @@ async function start(canvas: Canvas, launch: DoomLaunch): Promise<DoomSession> {
   };
   const pcm = createPcmStream();
   const sab = createSab();
-  const backing = vfsSyncBacking(vfs, saves);
+  const backing = vfsSyncBacking(keepFiles(vfs), saves);
   const servicer = createServicer(sab, backing);
   const watch = vfs.watch(saves, (event) => {
     if (event.path) backing.invalidatePath(event.path);

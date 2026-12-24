@@ -19,6 +19,7 @@ import { GUEST_APPS, programFor, type GuestApp } from "./apps.ts";
 import { buildHubView, type HubStatus, type HubView } from "./hub-view.ts";
 import { createOverlayStore, type OverlayFiles } from "./overlay-store.ts";
 import { createYoreVolume, type VolumeFiles } from "./yore-volume.ts";
+import { keepFiles, type KeptFiles } from "../../sdk/system/emulated/keep.ts";
 import * as files from "../../sdk/system/files.ts";
 import { storage } from "../../sdk/system/prefs/app-state.ts";
 import { onPageHide } from "../../sdk/system/host-lifecycle.ts";
@@ -47,7 +48,7 @@ const overlayFiles: OverlayFiles = {
 };
 
 // The Yore volume's view of YoreFS.
-const volumeFiles: VolumeFiles = {
+const volumeFiles = {
   stat: (path) => files.stat(path),
   list: (path, options) => files.list(path, options),
   readBlob: (path) => files.readBlob(path),
@@ -55,12 +56,13 @@ const volumeFiles: VolumeFiles = {
   patchById: (id, partial) => files.patchById(id, partial),
   mkdir: (path) => files.mkdir(path),
   remove: (path) => files.remove(path),
-  move: (from, to) => files.move(from, to),
+  move: (from, to, opts) => files.move(from, to, opts),
   pathFor: (id) => files.pathFor(id),
   isWritablePath: (path) => files.isWritablePath(path),
   isUserReadOnly: (path) => files.isUserReadOnly(path),
   readText: (path) => files.readText(path),
-};
+  patch: (path, fields) => files.patch(path, fields),
+} satisfies VolumeFiles & KeptFiles;
 
 async function loadHints(url: string | null): Promise<readonly number[] | null> {
   if (!url) return null;
@@ -83,7 +85,7 @@ export function create(context: ToolkitAppContext) {
   // localStorage["yore.champagne.volumeDebug"]="1" logs each call the guest
   // makes on /Volumes/Yore, with its path and time.
   const volume = createYoreVolume(
-    volumeFiles,
+    keepFiles(volumeFiles),
     files.appDataFolder("champagne"),
     storage.get("yore.champagne.volumeDebug") === "1"
       ? {

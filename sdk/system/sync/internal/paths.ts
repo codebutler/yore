@@ -64,7 +64,8 @@ export function conflictName(basename: string, hostname: string, n = 1): string 
 }
 
 /** Whether a file is one Yore is just writing (`REAL_WRITE_TEMP_PREFIX`), or
- *  left behind when it was stopped in the middle: never a file of the user's. */
+ *  left behind when it was stopped in the middle. What may be the user's of
+ *  these gets another name when a share starts (`leftExchanged`). */
 export function isOwnName(rel: string): boolean {
   return basename(rel).startsWith(REAL_WRITE_TEMP_PREFIX);
 }

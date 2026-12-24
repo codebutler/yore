@@ -31,6 +31,7 @@ import { fileSharing, sharedFolders } from "../../../system/sharing.ts";
 import { createShare, invite, leaveShare, shares, type SyncShare } from "../../../system/sync.ts";
 import { sharesAreKept } from "../../../system/sync/internal/keeping.ts";
 import { subscribeSyncStatus } from "../../../system/sync/watch.ts";
+import { dateTimeText, timeText } from "../../../system/time-format.ts";
 import { propertyAt } from "../../../std/record.ts";
 import { buildShareLink, SHARE_KIND, type SharePayload } from "./calendar-share.ts";
 import { reconcileHiddenCalendars } from "./calendars.ts";
@@ -292,6 +293,7 @@ function createDesktopCore(): { core: CalendarCore; start: () => Promise<void> }
 
   const core: CalendarCore = {
     now,
+    text: { timeText, dateTimeText },
     async me() {
       const identity = await publicIdentity();
       return { pubkey: identity.pubkey, name: identity.screenName || "" };

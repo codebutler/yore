@@ -53,7 +53,8 @@ export function vfsScriptEvents(
   const id = evt?.id;
   const idStr = id == null ? null : scriptString(id);
 
-  if (bookkeeping) return [];
+  // ("lost" names nothing that changed.)
+  if (bookkeeping || kind === "lost") return [];
 
   if (kind === "remove") {
     if (id != null) seenIds.delete(id);

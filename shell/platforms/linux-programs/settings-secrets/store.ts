@@ -169,6 +169,7 @@ export function createSecretsStore(options: {
         keyrings.set([]);
         items.set([]);
       });
+      say("");
       hide();
     }
   }

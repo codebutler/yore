@@ -2202,8 +2202,8 @@ Miller columns: a row of lists, each the contents of the branch picked in the li
 - `static new()` (Wren) — `new()`. An empty browser.
 - `columnWidth` (Wren) — `columnWidth as Num`. The width of every column (200 by default).
 - `columnWidth=(_)` (Wren) — `columnWidth=(value as Num)`. The width of every column (200 by default).
-- `columns` (Wren) — `columns as List(of ColumnBrowserColumn)`. Sets the stack of columns, left to right (null: none). A column whose id stays where it was keeps its rows and scroll; it is filled again only when its items or error change (new icons alone are drawn in place). A new last column scrolls into view.
-- `columns=(_)` (Wren) — `columns=(value as List(of ColumnBrowserColumn) or Null or Signal(of List(of ColumnBrowserColumn) or Null) or Computed(of List(of ColumnBrowserColumn) or Null) or (Fn() as List(of ColumnBrowserColumn) or Null))`. Sets the stack of columns, left to right (null: none). A column whose id stays where it was keeps its rows and scroll; it is filled again only when its items or error change (new icons alone are drawn in place). A new last column scrolls into view.
+- `columns` (Wren) — `columns as List(of ColumnBrowserColumn)`. Sets the stack of columns, left to right (null: none). A column whose id stays where it was keeps its scroll, and the rows of the entries that did not change. A new last column scrolls into view.
+- `columns=(_)` (Wren) — `columns=(value as List(of ColumnBrowserColumn) or Null or Signal(of List(of ColumnBrowserColumn) or Null) or Computed(of List(of ColumnBrowserColumn) or Null) or (Fn() as List(of ColumnBrowserColumn) or Null))`. Sets the stack of columns, left to right (null: none). A column whose id stays where it was keeps its scroll, and the rows of the entries that did not change. A new last column scrolls into view.
 - `selectedItems` (Wren) — `selectedItems as List(of String)`. Marks the chosen entries (highlighted, like the open branches).
 - `selectedItems=(_)` (Wren) — `selectedItems=(value as List(of String) or Null or Signal(of List(of String) or Null) or Computed(of List(of String) or Null) or (Fn() as List(of String) or Null))`. Marks the chosen entries (highlighted, like the open branches).
 - `focusedItem` (Wren) — `focusedItem as String or Null`. The entry the arrow keys move from (null: none yet).
@@ -2212,8 +2212,8 @@ Miller columns: a row of lists, each the contents of the branch picked in the li
 - `arrowKeys=(_)` (Wren) — `arrowKeys=(value as Bool)`. Lets the browser work its own keys while it has the focus: the arrows, Home, End, Page Up, Page Down and typing a name move from the focused entry (`onFocusRequest`), and Enter opens it, as a double-click does (`onItemPress` with a `clickCount` of 2). The browser is then one stop of the Tab key. Off by default, for a program that passes the keys on itself (`handleKey`).
 - `columnWidth(_)` → `gui/lists.ColumnBrowser.columnWidth` — `columnWidth(px as Num)`. The width of every column (200 by default).
 - `getColumnWidth()` → `gui/lists.ColumnBrowser.getColumnWidth` — `getColumnWidth() as Num`. The width of every column, in pixels.
-- `columns()` → `gui/lists.ColumnBrowser.columns` — `columns()`. Sets the stack of columns, left to right (null: none). A column whose id stays where it was keeps its rows and scroll; it is filled again only when its items or error change (new icons alone are drawn in place). A new last column scrolls into view.
-- `columns(_)` → `gui/lists.ColumnBrowser.columns` — `columns(value as List(of ColumnBrowserColumn))`. Sets the stack of columns, left to right (null: none). A column whose id stays where it was keeps its rows and scroll; it is filled again only when its items or error change (new icons alone are drawn in place). A new last column scrolls into view.
+- `columns()` → `gui/lists.ColumnBrowser.columns` — `columns()`. Sets the stack of columns, left to right (null: none). A column whose id stays where it was keeps its scroll, and the rows of the entries that did not change. A new last column scrolls into view.
+- `columns(_)` → `gui/lists.ColumnBrowser.columns` — `columns(value as List(of ColumnBrowserColumn))`. Sets the stack of columns, left to right (null: none). A column whose id stays where it was keeps its scroll, and the rows of the entries that did not change. A new last column scrolls into view.
 - `bindColumns(_)` (Wren) — `bindColumns(signal as Signal(of List(of ColumnBrowserColumn)) or Computed(of List(of ColumnBrowserColumn)) or (Fn() as List(of ColumnBrowserColumn)))`. Follows a signal of the stack of columns (see `columns`).
 - `getColumns()` → `gui/lists.ColumnBrowser.getColumns` — `getColumns() as List(of ColumnBrowserColumn)`. The stack of columns.
 - `selectedItems()` → `gui/lists.ColumnBrowser.selectedItems` — `selectedItems()`. Marks the chosen entries (highlighted, like the open branches).
@@ -2231,7 +2231,7 @@ Miller columns: a row of lists, each the contents of the branch picked in the li
 - `revealItem(_)` → `gui/lists.ColumnBrowser.revealItem` — `revealItem(id as String)`. Scrolls an entry's row into view.
 - `itemWidget(_)` → `gui/lists.ColumnBrowser.itemWidget` — `itemWidget(id as String) as Widget or Null`. The row showing an entry, once built (a program wires file drags on it).
 - `columnWidget(_)` → `gui/lists.ColumnBrowser.columnWidget` — `columnWidget(id as String) as Widget or Null`. The column showing a branch (a program makes it a drop target).
-- `onRowNeeded(_)` → `gui/lists.ColumnBrowser.onRowNeeded` — `onRowNeeded(fn as Fn(ColumnBrowserRowRequest))`. Fills each row as the program's own: the browser hands it the row (`e.row`) and the entry it shows. The browser draws the chevron, the highlight and the muted dimming; without a handler a row shows its label.
+- `onRowNeeded(_)` → `gui/lists.ColumnBrowser.onRowNeeded` — `onRowNeeded(fn as Fn(ColumnBrowserRowRequest))`. Fills each row as the program's own: the browser hands it the row (`e.row`) and the entry it shows. The browser draws the chevron, the highlight and the muted dimming; without a handler a row shows its label. An entry that `columns` gives again as the same object keeps its row; another object with its id has the row filled again.
 - `onItemPress(_)` → `gui/lists.ColumnBrowser.onItemPress` — `onItemPress(fn as Fn(ColumnBrowserItemPress))`. The user pressed an entry (`e.clickCount` 2 for a double-click).
 - `onColumnPress(_)` → `gui/lists.ColumnBrowser.onColumnPress` — `onColumnPress(fn as Fn(ColumnBrowserColumnPressEvent))`. The user pressed a column's empty space: the id of its branch.
 - `onContextMenu(_)` → `gui/lists.ColumnBrowser.onContextMenu` — `onContextMenu(fn as Fn(ColumnBrowserContext))`. The user right-clicked an entry, a column or past the last column.
@@ -8848,6 +8848,7 @@ Reads and writes files on the desktop's filesystem, the same one Filer shows.
 - `static isEjectable(_)` → `system/files.Files.isEjectable` — `isEjectable(path as String) as Bool`. Whether path is a removable volume Eject would unmount (a mounted disc).
 - `static listMounts()` → `system/files.Files.listMounts` — `listMounts() as List(of MountInfo)`. Every mounted volume: where it is, what stores it, and whether it can be written.
 - `static watch(_,_)` → `system/files.Files.watch` — `watch(prefix as String, fn as Fn(FileChange)) as FileWatch`. Calls fn with each change to anything under prefix, until the watch is cancelled.
+- `static watch(_,_,_)` → `system/files.Files.watch` — `watch(prefix as String, fn as Fn(FileChange), options as WatchOptions) as FileWatch`. Calls fn with each change to anything under prefix, until the watch is cancelled.
 - `static list(_)` → `system/files.Files.list` — `list(path as String) as List(of FileEntry)`. The files and folders in the folder at path, as FileEntry values.
 - `static list(_,_)` → `system/files.Files.list` — `list(path as String, options as ListOptions) as List(of FileEntry)`. The files and folders in the folder at path, as FileEntry values.
 - `static stat(_)` → `system/files.Files.stat` — `stat(path as String) as FileEntry or Null`. The entry at path, or null if nothing is there.
@@ -8936,7 +8937,7 @@ One mounted volume, as listMounts reports it.
 One change under a watched folder, as `Files.watch` reports it.
 
 - `path` — `path as String`. The path that changed.
-- `kind` — `kind as String or Null`. How: "remove", "move", "mount", "unmount"; absent for a write.
+- `kind` — `kind as String or Null`. How: "remove", "move", "mount", "unmount"; absent for a write. "lost": more changed than could be told, so look at what is there.
 - `id` — `id as String or Null`. The changed file's id (it survives renames and moves).
 - `from` — `from as String or Null`. A move's old path.
 - `to` — `to as String or Null`. A move's new path.

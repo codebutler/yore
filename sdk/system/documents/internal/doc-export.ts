@@ -108,13 +108,18 @@ export function buildExportMenuItem(win: DocWin, documentCfg: DocumentCfg): Menu
 }
 
 // Produce the payload, ask the user where to put it, then write it into
-// the VFS. Errors surface as a dialog rather than failing silently.
-export async function runExport(win: DocWin, documentCfg: DocumentCfg, formatId: string) {
+// the VFS; whether it was written. Errors surface as a dialog rather than
+// failing silently.
+export async function runExport(
+  win: DocWin,
+  documentCfg: DocumentCfg,
+  formatId: string,
+): Promise<boolean> {
   // Exporting is an operation on THIS document window — overwrite confirm and
   // failure notices sheet onto it.
   const meta = propertyAt(FORMAT_META, formatId);
   const ex = documentCfg.exporter;
-  if (!meta || !ex || typeof ex.build !== "function") return;
+  if (!meta || !ex || typeof ex.build !== "function") return false;
 
   const srcPath = await currentPath(win);
   const stem = stripExt(basename(srcPath || "")) || documentCfg.appLabel || "Document";
@@ -134,7 +139,7 @@ export async function runExport(win: DocWin, documentCfg: DocumentCfg, formatId:
     title: `Export as ${meta.label}`,
     okLabel: "Export",
   });
-  if (!target) return;
+  if (!target) return false;
 
   const idAt = (path: string) =>
     vfsStat(path).then(
@@ -168,7 +173,7 @@ export async function runExport(win: DocWin, documentCfg: DocumentCfg, formatId:
       replaces = there;
     }
   };
-  if (!(await mayReplace())) return;
+  if (!(await mayReplace())) return false;
 
   let content: unknown;
   try {
@@ -176,21 +181,23 @@ export async function runExport(win: DocWin, documentCfg: DocumentCfg, formatId:
   } catch (e) {
     console.error("[export] build failed:", e);
     await alertDialog("Couldn’t export this document.", { parent: win, title: "Export" });
-    return;
+    return false;
   }
-  if (content == null) return;
+  if (content == null) return false;
   // While it was made, another file may have come there.
-  if (!(await mayReplace())) return;
+  if (!(await mayReplace())) return false;
 
   try {
     if ((await idAt(dirname(target))) !== chosen)
       throw new YoreError(`${dirname(target)} is another folder by now`, "EMOVED");
     await vfsWrite(target, recordFor(meta, content, basename(target)));
+    return true;
   } catch (e) {
     console.error("[export] write failed:", e);
     await alertDialog("Couldn’t save the export. Try another folder.", {
       parent: win,
       title: "Export",
     });
+    return false;
   }
 }

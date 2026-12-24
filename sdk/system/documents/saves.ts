@@ -7,6 +7,7 @@ import { saveQueue, type DocumentSaves } from "./internal/save-queue.ts";
 import type { FileBase, WriteOptions } from "../files.ts";
 import type { Window } from "../../gui/toolkit.ts";
 
+export { saveBeforeClose, type DocumentClosing } from "./internal/document-close-lifecycle.ts";
 export { saveQueue, type DocumentSaves } from "./internal/save-queue.ts";
 
 export function documentSaves(

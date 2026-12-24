@@ -775,27 +775,38 @@ test("settings-sync proxies sync.*, promptDialog, openFolderDialog, clipboard, a
 
   const promptParents: Array<Window | undefined> = [];
   const alerts: string[] = [];
+  // Each is cancelled the first time.
+  const names = [null, "Project Sync"];
+  const folders = [null, "/Home", "/Home/Documents/Project"];
+  const folderParents: unknown[] = [];
+  const leaveAnswers = [false, true];
   const releaseDialogs = setDialogWorkerTransport({
     alert: (message) =>
       fixturePromise(() => {
         alerts.push(message);
       }),
-    confirm: () => fixturePromise(() => true),
+    confirm: (message) =>
+      fixturePromise(() => (message.startsWith("Leave ") ? (leaveAnswers.shift() ?? false) : true)),
     message: () => fixturePromise(() => null),
     prompt: (_msg, opts) =>
       fixturePromise(() => {
         promptParents.push(opts.parent);
-        return "Project Sync";
+        return names.shift() ?? null;
       }),
     openFile: () => fixturePromise(() => null),
     openFiles: () => fixturePromise(() => null),
-    openFolder: () => fixturePromise(() => "/Home/Documents/Project"),
+    openFolder: (opts) =>
+      fixturePromise(() => {
+        folderParents.push(opts.parent);
+        return folders.shift() ?? null;
+      }),
     saveFile: () => fixturePromise(() => null),
   });
 
   const sharesList: Array<{ -readonly [K in keyof SyncShare]: SyncShare[K] }> = [];
   const created: unknown[] = [];
   const joinedLinks: string[] = [];
+  const left: unknown[] = [];
   const relayToggles: Array<{ id: string; enabled: boolean }> = [];
   const deviceJoins: Array<{ deviceId: string; roomId: string }> = [];
   const releaseDesktopServices = registerDesktopWorkerServiceHandlers({
@@ -804,11 +815,12 @@ test("settings-sync proxies sync.*, promptDialog, openFolderDialog, clipboard, a
       fixturePromise(() => {
         const input = {
           name: name as string,
-          localRoot: (opts as { localRoot?: string } | undefined)?.localRoot ?? "/Home/Sync",
+          localRoot:
+            (opts as { localRoot?: string } | undefined)?.localRoot ?? `/Home/Sync/${String(name)}`,
         };
         created.push(input);
         const entry = {
-          id: "share-1",
+          id: created.length === 1 ? "share-1" : "share-existing",
           name: input.name,
           localRoot: input.localRoot,
           paused: false,
@@ -848,7 +860,14 @@ test("settings-sync proxies sync.*, promptDialog, openFolderDialog, clipboard, a
         sharesList.push(entry);
         return entry;
       }),
-    "sync.leaveShare": () => fixturePromise(() => undefined),
+    "sync.leaveShare": (id) =>
+      fixturePromise(() => {
+        left.push(id);
+        sharesList.splice(
+          sharesList.findIndex((s) => s.id === id),
+          1,
+        );
+      }),
     "sync.setSharePaused": () => fixturePromise(() => undefined),
     "sync.setShareOfflineRelay": (id, enabled) =>
       fixturePromise(() => {
@@ -922,7 +941,7 @@ test("settings-sync proxies sync.*, promptDialog, openFolderDialog, clipboard, a
     );
     const win = desktop.windows[0];
 
-    // Click "New synced folder…" -> promptDialog (parented) -> openFolderDialog -> sync.createShare.
+    // Click "New synced folder…" -> promptDialog (parented) -> sync.createShare. Cancel makes nothing.
     const newBtn = required(
       find(
         win,
@@ -933,9 +952,13 @@ test("settings-sync proxies sync.*, promptDialog, openFolderDialog, clipboard, a
       "New synced folder button",
     );
     desktop.pressWidget(newBtn);
-    await until(() => created.length === 1 && textOf(win).includes("Project Sync"));
-    expect(promptParents).toEqual([win]);
-    expect(created[0]).toEqual({ name: "Project Sync", localRoot: "/Home/Documents/Project" });
+    await until(() => promptParents.length === 1);
+    desktop.pressWidget(newBtn);
+    await until(() => created.length > 0 && textOf(win).includes("Project Sync"));
+    expect(promptParents).toEqual([win, win]);
+    expect(folderParents).toEqual([]);
+    // No folder was chosen, so it gets one of its own.
+    expect(created).toEqual([{ name: "Project Sync", localRoot: "/Home/Sync/Project Sync" }]);
 
     // Click "Copy invite" -> sync.invite -> clipboard.writeText.
     const copyBtn = required(
@@ -996,6 +1019,42 @@ test("settings-sync proxies sync.*, promptDialog, openFolderDialog, clipboard, a
     await app.openUrl?.(invite);
     await until(() => joinedLinks.includes(invite) && textOf(win).includes("Joined Share"));
     expect(joinedLinks).toEqual([invite]);
+
+    // Click "Leave" -> confirmDialog -> sync.leaveShare. Cancel leaves nothing.
+    const leaveBtn = required(
+      find(
+        win,
+        (n) => widgetKernel(n).state.semantics.role === "button" && textOf(n).trim() === "Leave",
+      ),
+      "Leave button",
+    );
+    desktop.pressWidget(leaveBtn);
+    await until(() => leaveAnswers.length === 1);
+    expect(left).toEqual([]);
+    desktop.pressWidget(leaveBtn);
+    await until(() => left.length > 0 && !textOf(win).includes("Project Sync"));
+    expect(left).toEqual(["share-1"]);
+
+    // Click "Sync existing folder…" -> openFolderDialog (parented) -> sync.createShare, under the
+    // folder's name. Cancel makes nothing, nor does the home folder, and it says why.
+    const existingBtn = required(
+      find(
+        win,
+        (n) =>
+          widgetKernel(n).state.semantics.role === "button" &&
+          textOf(n).includes("Sync existing folder"),
+      ),
+      "Sync existing folder button",
+    );
+    desktop.pressWidget(existingBtn);
+    await until(() => folderParents.length === 1);
+    desktop.pressWidget(existingBtn);
+    await until(() => textOf(win).includes("It holds the data of your apps."));
+    expect(created).toHaveLength(1);
+    desktop.pressWidget(existingBtn);
+    await until(() => created.length > 1 && textOf(win).includes("Project"));
+    expect(folderParents).toEqual([win, win, win]);
+    expect(created.slice(1)).toEqual([{ name: "Project", localRoot: "/Home/Documents/Project" }]);
 
     // Why main could not join crosses to the app, which says so.
     await app.openUrl?.(invite.replace("s=abc", "s=overlaps"));

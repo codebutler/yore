@@ -18,11 +18,23 @@ import {
   utimes,
   writeFile,
 } from "node:fs/promises";
-import { existsSync, renameSync, symlinkSync } from "node:fs";
+import {
+  appendFileSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  renameSync,
+  symlinkSync,
+  writeFileSync,
+  type Stats,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { execFileSync } from "node:child_process";
-import { basename, dirname, join } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import {
+  isExchanged,
   nameToUser,
   type RealFileAttributes,
   type RealFileOperations,
@@ -31,16 +43,20 @@ import {
 import {
   copyOpenFile,
   copyRealItem,
+  makeLink,
   modeOfCopy,
   modeOfMoved,
   moveRealItem,
   openAsSeen,
+  replaceMeant,
   rewriteInPlace,
   temporaryFor,
+  type Exchange,
+  type MoveTools,
   type RenameNew,
 } from "./real-file-move.ts";
 import { kindOfType, volumeKind, type VolumeKind } from "./volume-kind.ts";
-import { bunRenameNew } from "./real-file-rename.ts";
+import { bunExchange, bunRenameNew } from "./real-file-rename.ts";
 import { bunRealFileOperations } from "./real-files.ts";
 
 const PREFIX = "yore-real-move-";
@@ -58,6 +74,21 @@ afterEach(async () => {
 const operations = (renameNew: RenameNew | null, attributes: RealFileAttributes | null = null) =>
   bunRealFileOperations(() => Promise.resolve(null), { renameNew, attributes });
 const at = (...names: string[]) => join(root, ...names);
+
+test("a disk that has no links says so, and another failure stays what it is", async () => {
+  const refused = (code: string) =>
+    makeLink(at("link"), at("a"), () =>
+      Promise.reject(Object.assign(new Error(`${code}: symlink`), { code })),
+    ).then(
+      () => null,
+      (error: unknown) => (error as Error).message,
+    );
+  expect(await refused("EPERM")).toBe("This disk can’t hold links.");
+  expect(await refused("EOPNOTSUPP")).toBe("This disk can’t hold links.");
+  expect(await refused("EACCES")).toBe("EACCES: symlink");
+  await makeLink(at("link"), at("a"));
+  expect(await readlink(at("link"))).toBe(at("a"));
+});
 const text = (path: string) => readFile(path, "utf8");
 const code = (call: Promise<unknown>) =>
   call.then(
@@ -211,9 +242,13 @@ describe("move to another volume", () => {
   beforeEach(async () => {
     await mkdir(at("here"));
     await mkdir(at("there"));
-    // The folders `here` and `there` stand for two volumes.
+    // The folders `here` and `there` stand for two volumes. (An item may be
+    // reached through its open folder, whose way does not say where it is.)
     const real = bunRenameNew();
-    const volume = (path: string) => path.slice(root.length + 1).split("/")[0];
+    const volume = (path: string) =>
+      join(realpathSync(dirname(path)), basename(path))
+        .slice(root.length + 1)
+        .split("/")[0];
     between = (from, to) => {
       if (volume(from) !== volume(to)) return "EXDEV";
       return real ? real(from, to) : "ENOSYS";
@@ -410,6 +445,23 @@ describe("copy", () => {
     expect(await text(at("f", "sub", "file"))).toBe("original");
   });
 
+  test("copies a link in its own words where they lead there from the copy too", async () => {
+    const ops = operations(bunRenameNew());
+    await writeFile(at("plan"), "plan");
+    for (const folder of ["one", "two", "two/deep"]) await mkdir(at(folder));
+    const leads = { beside: "../plan", gone: "../nothing", absolute: at("plan") };
+    for (const [name, to] of Object.entries(leads)) {
+      await symlink(to, at("one", name));
+      await ops.copy(at("one", name), at("one", `${name} copy`));
+      expect(await readlink(at("one", `${name} copy`))).toBe(to);
+      // From another folder at the same depth, and from a deeper one.
+      await ops.copy(at("one", name), at("two", name));
+      expect(await readlink(at("two", name))).toBe(to);
+      await ops.copy(at("one", name), at("two", "deep", name));
+      expect(await readlink(at("two", "deep", name))).toBe(resolve(at("one"), to));
+    }
+  });
+
   test("is all of it or nothing, and never over another item", async () => {
     const ops = operations(bunRenameNew());
     await mkdir(at("f"));
@@ -570,6 +622,62 @@ describe("whoever else can change the folder", () => {
     expect(await text(at("a"))).toBe("new");
   });
 
+  test("a copy is made in the folder of its own, whatever gets that one's name", async () => {
+    await mkdir(at("elsewhere"));
+    await writeFile(at("a"), "a");
+    await mkdir(at("trip"));
+    await writeFile(at("trip", "plan"), "plan");
+    const warned = spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      for (const name of ["a", "trip"]) {
+        let own = "";
+        const tools: MoveTools = {
+          renameNew: bunRenameNew(),
+          volumeKind: async () => {
+            [own = ""] = (await names()).filter((each) => each.startsWith(".yore-write-"));
+            await rename(at(own), at("aside"));
+            await symlink(at("elsewhere"), at(own));
+            return "disk";
+          },
+        };
+        await copyRealItem(at(name), at("copy"), tools);
+        expect(await names(at("elsewhere"))).toEqual([]);
+        expect(await text(name === "a" ? at("copy") : at("copy", "plan"))).toBe(
+          name === "a" ? "a" : "plan",
+        );
+        for (const each of [own, "aside", "copy"]) await rm(at(each), { recursive: true });
+      }
+    } finally {
+      warned.mockRestore();
+    }
+  });
+
+  test("what a file held is deleted when it was written, and nothing in its place", async () => {
+    await writeFile(at("a"), "old");
+    const warned = spyOn(console, "warn").mockImplementation(() => {});
+    let own = "";
+    try {
+      await rewriteInPlace(
+        at("a"),
+        await lstat(at("a")),
+        new TextEncoder().encode("new"),
+        done,
+        "",
+        () => {
+          own = readdirSync(root).find((each) => each.startsWith(".yore-write-")) ?? "";
+          renameSync(at(own), at("aside"));
+          mkdirSync(at(own));
+          writeFileSync(at(own, "a"), "another's");
+          return true;
+        },
+      );
+    } finally {
+      warned.mockRestore();
+    }
+    expect(await text(at("a"))).toBe("new");
+    expect(await text(at(own, "a"))).toBe("another's");
+  });
+
   test("an open file is copied whole, by the system or byte by byte", async () => {
     const bytes = new Uint8Array(2_500_000).map((_, i) => i % 251);
     await writeFile(at("big"), bytes);
@@ -583,5 +691,139 @@ describe("whoever else can change the folder", () => {
     }
     for (const name of ["system", "bytes", "refused"])
       expect(Buffer.compare(await readFile(at(name)), bytes)).toBe(0);
+  });
+});
+
+describe("a file takes the place of the one that was looked at", () => {
+  const isLetter = (was: Stats) => (now: Stats | null) =>
+    now?.ino === was.ino && now.size === was.size && now.mtimeMs === was.mtimeMs;
+  const ways: [string, () => MoveTools][] = [
+    ["by an exchange", () => ({ renameNew: bunRenameNew(), exchange: bunExchange() })],
+    ["with the old one set aside", () => ({ renameNew: bunRenameNew() })],
+    ["on a disk that cannot exchange", () => ({ exchange: () => "EINVAL" })],
+    [
+      "on another computer",
+      () => ({ exchange: bunExchange(), volumeKind: () => Promise.resolve("server" as const) }),
+    ],
+  ];
+  beforeEach(async () => {
+    await writeFile(at("Letter.txt"), "as it was");
+    await writeFile(at("came"), "from elsewhere");
+  });
+  for (const [name, tools] of ways) {
+    test(name, async () => {
+      const was = await lstat(at("Letter.txt"));
+      await replaceMeant(at("came"), at("Letter.txt"), isLetter(was), tools());
+      expect(await text(at("Letter.txt"))).toBe("from elsewhere");
+      expect(await names()).toEqual(["Letter.txt"]);
+    });
+
+    test(`${name}, and not of one that was saved after the look`, async () => {
+      const was = await lstat(at("Letter.txt"));
+      let looks = 0;
+      // Saved right after the first look: what is found the second time.
+      const isMeant = (now: Stats | null) => {
+        const known = isLetter(was)(now);
+        if (++looks === 1) {
+          writeFileSync(at("saving"), "saved meanwhile");
+          renameSync(at("saving"), at("Letter.txt"));
+        }
+        return known;
+      };
+      const replaced = replaceMeant(at("came"), at("Letter.txt"), isMeant, tools());
+      expect(await code(replaced)).toBe("EBUSY");
+      expect(await text(at("Letter.txt"))).toBe("saved meanwhile");
+      expect(await text(at("came"))).toBe("from elsewhere");
+      expect(await names()).toEqual(["Letter.txt", "came"]);
+    });
+  }
+
+  /** The name that what was set aside has by now. */
+  const besides = async () =>
+    (await names()).filter((each) => /^Letter\.[0-9a-f]{8}\.txt$/.test(each));
+
+  // What a program that adds to a file had written is in the other one.
+  for (const [how, write, older, newer] of [
+    ["written anew", writeFileSync, " one", " two"],
+    ["added to", appendFileSync, "as it was one", "from elsewhere two"],
+  ] as const)
+    test(`a file ${how} after the look, and again in the new one's place, stays twice`, async () => {
+      const was = await lstat(at("Letter.txt"));
+      let looks = 0;
+      const isMeant = (now: Stats | null) => {
+        const known = isLetter(was)(now);
+        looks++;
+        if (looks === 1) write(at("Letter.txt"), " one");
+        // The new file has the name now.
+        if (looks === 2) write(at("Letter.txt"), " two");
+        return known;
+      };
+      const tools = { renameNew: bunRenameNew(), exchange: bunExchange() };
+      const replaced = replaceMeant(at("came"), at("Letter.txt"), isMeant, tools);
+      expect(await code(replaced)).toBe("EBUSY");
+      expect(await text(at("Letter.txt"))).toBe(newer);
+      const [aside = ""] = await besides();
+      expect(await text(at(aside))).toBe(older);
+      expect(await names()).toEqual([aside, "Letter.txt"].sort());
+    });
+
+  test("a save that cannot get its name back is where the user finds it", async () => {
+    const was = await lstat(at("Letter.txt"));
+    const isMeant = (now: Stats | null) => {
+      const known = isLetter(was)(now);
+      if (known) writeFileSync(at("Letter.txt"), "saved meanwhile");
+      return known;
+    };
+    let exchanges = 0;
+    const exchange: Exchange = (one, other) =>
+      ++exchanges === 1 ? (bunExchange()?.(one, other) ?? null) : "EIO";
+    const replaced = replaceMeant(at("came"), at("Letter.txt"), isMeant, { exchange });
+    expect(await code(replaced)).toBe("EIO");
+    const [aside = ""] = await besides();
+    expect(await text(at(aside))).toBe("saved meanwhile");
+    expect(await names()).toEqual([aside, "Letter.txt"].sort());
+  });
+
+  test("what was exchanged says so by its name, until it is known what it is", async () => {
+    const was = await lstat(at("Letter.txt"));
+    const seen: string[][] = [];
+    const isMeant = (now: Stats | null) => {
+      const found = readdirSync(root).filter(isExchanged);
+      seen.push(found.map((name) => `${nameToUser(name)}: ${readFileSync(at(name), "utf8")}`));
+      return isLetter(was)(now);
+    };
+    await replaceMeant(at("came"), at("Letter.txt"), isMeant, { exchange: bunExchange() });
+    expect(seen).toEqual([[], ["Letter.txt: as it was"]]);
+    expect(await names()).toEqual(["Letter.txt"]);
+  });
+
+  test("nor one of a name that was free", async () => {
+    const replaced = replaceMeant(at("came"), at("Letter.txt"), (now) => now === null, {});
+    expect(await code(replaced)).toBe("EBUSY");
+    expect(await text(at("Letter.txt"))).toBe("as it was");
+    await replaceMeant(at("came"), at("New.txt"), (now) => now === null, {});
+    expect(await names()).toEqual(["Letter.txt", "New.txt"]);
+  });
+
+  test("what cannot be put back is where the user finds it", async () => {
+    const warned = spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const was = await lstat(at("Letter.txt"));
+      let looks = 0;
+      const isMeant = (now: Stats | null) => {
+        looks++;
+        // While the old one is set aside: written to, and its name taken.
+        if (looks === 2) writeFileSync(at("Letter.txt"), "a third");
+        return looks === 1 && isLetter(was)(now);
+      };
+      const tools = { renameNew: bunRenameNew() };
+      const replaced = replaceMeant(at("came"), at("Letter.txt"), isMeant, tools);
+      expect(await code(replaced)).toBe("EBUSY");
+      expect(await text(at("Letter.txt"))).toBe("a third");
+      const [aside = ""] = await besides();
+      expect(await text(at(aside))).toBe("as it was");
+    } finally {
+      warned.mockRestore();
+    }
   });
 });

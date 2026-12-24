@@ -657,7 +657,7 @@ export class DocumentKind {
             // Only once its window is on the desktop: what a window's Load
             // sets (an empty draft filled in) is the document's first value,
             // not the user's edit. Marked then, an untouched draft asked
-            // "Delete this draft?".
+            // "Save this draft?".
             markEdited: (win) => {
               if (this.#deps.onDesktop(win)) this.#deps.markEdited(win);
             },

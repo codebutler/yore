@@ -269,6 +269,7 @@ export async function openProfileArchive(
     const differs =
       there !== null &&
       (there.kind !== "file" ||
+        there.link?.broken !== undefined ||
         there.size !== bytes.length ||
         Buffer.compare(await files.read(place.path), bytes) !== 0);
     let target = place.path;

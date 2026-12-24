@@ -7,7 +7,6 @@
 // arrow keys. What each column lists, and what a press means, stay the
 // program's: it sets `columns` and answers `onItemPress`/`onFocusRequest`.
 
-import { requiredValue } from "../invariant.ts";
 import { initializeMobileShell } from "../../../platform/mobile.ts";
 import { computed, effect, signal, untrack, type ReadSignal } from "../../../std/signal.ts";
 import { ListTypeAhead } from "../list-typeahead.ts";
@@ -148,21 +147,9 @@ function itemIcon(item: ColumnBrowserItem): Icon | null {
 const sameIcon = (a: ColumnBrowserItem, b: ColumnBrowserItem): boolean =>
   a.icon === b.icon && (a.picture ?? null) === (b.picture ?? null);
 
-/** Whether rows showing `a` show `b` but for their glyphs. */
-function sameRows(a: readonly ColumnBrowserItem[], b: readonly ColumnBrowserItem[]): boolean {
-  return (
-    a.length === b.length &&
-    a.every((item, index) => {
-      const next = requiredItem(b, index);
-      return (
-        item.id === next.id &&
-        item.label === next.label &&
-        (item.branch ?? false) === (next.branch ?? false) &&
-        (item.muted ?? false) === (next.muted ?? false)
-      );
-    })
-  );
-}
+/** What a default row shows of an entry but its glyph. */
+const rowOf = ({ label, branch = false, muted = false }: ColumnBrowserItem): string =>
+  JSON.stringify([label, branch, muted]);
 
 /**
  * Miller columns: a row of lists, each the contents of the branch picked in
@@ -194,6 +181,9 @@ export class ColumnBrowser extends Widget {
   #arrowKeys = false;
   #keysWired = false;
   readonly #typeAhead = new ListTypeAhead();
+  /** The entries a program filled rows for, each with a number of its own. */
+  readonly #numbers = new WeakMap<ColumnBrowserItem, number>();
+  #lastNumber = 0;
   readonly #rowNeeded = new HandlerSlot<(request: ColumnBrowserRowRequest) => void>();
   readonly #pressCallbacks = new Listeners<(press: ColumnBrowserItemPress) => void>();
   readonly #columnPressCallbacks = new Listeners<(column: string) => void>();
@@ -280,9 +270,8 @@ export class ColumnBrowser extends Widget {
 
   /**
    * Sets the stack of columns, left to right (null: none). A column whose id stays where
-   * it was keeps its rows and scroll; it is filled again only when its items
-   * or error change (new icons alone are drawn in place). A new last column
-   * scrolls into view.
+   * it was keeps its scroll, and the rows of the entries that did not change.
+   * A new last column scrolls into view.
    *
    * @wren-design label=Columns row=formula
    */
@@ -307,9 +296,9 @@ export class ColumnBrowser extends Widget {
         const before = existing.spec;
         const sameError = (before.error ?? null) === (spec.error ?? null);
         existing.spec = spec;
-        if (before.items === spec.items && sameError) return existing;
-        if (sameError && !this.#rowNeeded.get() && sameRows(before.items, spec.items))
-          this.#redrawIcons(existing, before.items);
+        // (One with an error shows only that.)
+        if (sameError && (spec.error || before.items === spec.items)) return existing;
+        if (sameError && existing.list) this.#update(existing, existing.list, before.items);
         else this.#fill(existing);
         return existing;
       }
@@ -326,12 +315,34 @@ export class ColumnBrowser extends Widget {
     if (added) this.#reveal(requiredItem(next, next.length - 1).box);
   }
 
-  /** New glyphs for rows that are otherwise as they were. */
-  #redrawIcons(column: BuiltColumn, before: readonly ColumnBrowserItem[]): void {
-    column.spec.items.forEach((item, index) => {
-      if (!sameIcon(item, requiredItem(before, index)))
-        column.rows.get(item.id)?.leading(itemIcon(item));
-    });
+  /** Gives a column's list the entries there are now. Only the rows of those that
+   *  are not as they were are filled again. */
+  #update(column: BuiltColumn, list: ListView<string>, before: readonly ColumnBrowserItem[]): void {
+    const rows = new Map(column.rows);
+    this.#give(column, list);
+    if (this.#rowNeeded.get()) return;
+    // A new glyph alone is drawn in the row there is.
+    const was = new Map(before.map((item) => [item.id, item]));
+    for (const item of column.spec.items) {
+      const old = was.get(item.id);
+      const row = rows.get(item.id);
+      if (old && row && row === column.rows.get(item.id) && !sameIcon(item, old))
+        row.leading(itemIcon(item));
+    }
+  }
+
+  #give({ spec }: BuiltColumn, list: ListView<string>): void {
+    const isFilled = Boolean(this.#rowNeeded.get());
+    list.keys(
+      spec.items.map(({ id }) => id),
+      spec.items.map((item) => (isFilled ? this.#numberOf(item) : rowOf(item))),
+    );
+  }
+
+  #numberOf(item: ColumnBrowserItem): string {
+    const number = this.#numbers.get(item) ?? ++this.#lastNumber;
+    this.#numbers.set(item, number);
+    return String(number);
   }
 
   /** The stack of columns. */
@@ -383,6 +394,8 @@ export class ColumnBrowser extends Widget {
    * Fills each row as the program's own: the browser hands it the row
    * (`e.row`) and the entry it shows. The browser draws the chevron, the
    * highlight and the muted dimming; without a handler a row shows its label.
+   * An entry that `columns` gives again as the same object keeps its row;
+   * another object with its id has the row filled again.
    */
   onRowNeeded(handler: (request: ColumnBrowserRowRequest) => void): this {
     this.#rowNeeded.set(handler);
@@ -625,25 +638,28 @@ export class ColumnBrowser extends Widget {
     const { spec } = column;
     const list = spec.error ? null : new ListView<string>().noBorder().picking(false);
     if (spec.items.length > 100) list?.virtual({ estimateSize: 24 });
-    const body = spec.error
-      ? new Text()
-          .style("inline")
-          .p(8)
-          .foreground(dangerColor())
-          .uiFont()
-          .selectable()
-          .normalWhitespace()
-          .text(spec.error)
-      : requiredValue(list, "column-browser.ts: expected list")
-          .onRowNeeded(({ index, row }) => {
-            const item = itemAt(spec.items, index);
-            if (item) this.#buildRow(column, item, index, row);
-          })
-          .rows(spec.items.map((item) => ({ id: item.id, label: item.label })))
-          .thinScrollbar()
-          .grow()
-          .minH(0);
-    column.list = body instanceof ListView ? body : null;
+    if (list) {
+      list
+        .onRowNeeded(({ index, row }) => {
+          const item = itemAt(column.spec.items, index);
+          if (item) this.#buildRow(column, item, index, row);
+        })
+        .thinScrollbar()
+        .grow()
+        .minH(0);
+      this.#give(column, list);
+    }
+    const body =
+      list ??
+      new Text()
+        .style("inline")
+        .p(8)
+        .foreground(dangerColor())
+        .uiFont()
+        .selectable()
+        .normalWhitespace()
+        .text(spec.error ?? "");
+    column.list = list;
     column.box.replaceChildren([body]);
     for (const node of old) node.dispose();
   }

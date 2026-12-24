@@ -896,7 +896,14 @@ export async function startNativeDesktop(options: {
     await files.init();
     const vfs = applicationVfs(files);
     cleanups.push(bindCallingContext(createWorkContext()));
-    cleanups.push(bindFileSystem({ ...vfs, invalidate: files.invalidate, mount: files.mount }));
+    cleanups.push(
+      bindFileSystem({
+        ...vfs,
+        invalidate: files.invalidate,
+        mount: files.mount,
+        sightOf: files.sightOf,
+      }),
+    );
     let preferences!: ReturnType<typeof createAppearancePreferences>;
     const libraryManifest = options.linked
       ? {}
@@ -1432,7 +1439,7 @@ export async function startNativeDesktop(options: {
     const externalDrop = createExternalFileDrop({
       mimeOf: (path) => Bun.file(path).type || "application/octet-stream",
       over: (x, y) => renderer.host.renderer.externalFileOver(x, y),
-      accept: (x, y) => renderer.host.renderer.acceptExternalFileDrop(x, y),
+      hold: (x, y) => renderer.host.renderer.holdFileDrop(x, y),
       cancel: () => {
         renderer.host.renderer.cancelExternalFileDrag();
       },

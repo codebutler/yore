@@ -3453,6 +3453,7 @@ Testie.test("Main") {|it|
       const results = await runWren(
         codeOnlyProject(),
         String.raw`import "wren-testie/testie" for Testie, Expect
+import "lib/calendar" for Calendar
 import "system/time-format" for TimeFormat
 class Heard {
   static count { __count || 0 }
@@ -3473,10 +3474,19 @@ Testie.test("Hours") {|it|
     TimeFormat.setHourChoice("12")
   }
   it.should("not have heard the second test's choice") { Expect.value(Heard.count).toEqual(1) }
+  it.should("write a calendar's times so too") {
+    var day = ${String(new Date(2026, 8, 23).getTime())}
+    var calendar = Calendar.open()
+    var form = calendar.draft(day).form
+    Expect.value(calendar.pick(day, 0.5, form).message).toEqual("Selected 2:00 PM")
+    TimeFormat.setHourChoice("24")
+    Expect.value(calendar.pick(day, 0.5, form).message).toEqual("Selected 14:00")
+  }
 }
 `,
       );
       expect(results.map((r) => [r.status, r.failure?.message])).toEqual([
+        ["pass", undefined],
         ["pass", undefined],
         ["pass", undefined],
         ["pass", undefined],

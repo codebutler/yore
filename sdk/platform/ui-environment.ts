@@ -21,6 +21,9 @@ export interface FloatingArea {
   readonly top: number;
   readonly width: number;
   readonly height: number;
+  /** The most of it one root may take, where the host knows no better than
+   *  that a part of the area is free, and not which. */
+  readonly most?: { readonly width: number; readonly height: number };
 }
 
 export interface UiMount {

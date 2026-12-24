@@ -7,6 +7,7 @@ import {
   Z_BANDS,
   computePlacement,
   floatingArea,
+  largestIn,
   slideFrom,
   type Placement,
   type ZBand,
@@ -232,10 +233,12 @@ export class Listbox extends Widget {
       bottom: raw.bottom + gap,
     };
     if (this.#options.matchWidth) this.minW(raw.right - raw.left);
-    this.flush();
-    const size = this.measure();
     // Inside the area it may lie in, in its own coordinates (`floatingArea`).
     const viewport = floatingArea(this, this.requireEnvironment(), raw);
+    const { maxHeight } = this.#options;
+    if (maxHeight !== undefined) this.maxH(Math.min(maxHeight, largestIn(viewport).height));
+    this.flush();
+    const size = this.measure();
     const inArea = computePlacement(
       {
         left: anchor.left - viewport.left,

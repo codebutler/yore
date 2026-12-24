@@ -1,10 +1,11 @@
 // One desktop of pair.test.ts: the real engine and store over a real folder,
 // in a process of its own. The test carries what it sends to the other one,
 // and says which paths the disk's watcher reports.
-import { mkdir, readdir, rename } from "node:fs/promises";
-import { basename, join } from "node:path";
+import { mkdir, readdir, rename, symlink, writeFile } from "node:fs/promises";
+import { basename, dirname, join } from "node:path";
 import { mock } from "bun:test";
 import { bindFilePanelHost } from "../../../platform/file-panels.ts";
+import { bunExchange, bunRenameNew } from "../../../platform/native/real-file-rename.ts";
 import { bunRealFileOperations } from "../../../platform/native/real-files.ts";
 import { createWorkContext } from "../../../platform/native/work-context.ts";
 import { bindFileSystem } from "../../files/internal/files-binding.ts";
@@ -19,6 +20,7 @@ import { createRealFileSystem } from "../../files/internal/real-file-system.ts";
 /** @import { FileChange } from "../../files.ts" */
 
 const [home = "", name = "", pubkey = "", folds = ""] = process.argv.slice(2);
+const root = join(home, "Family");
 
 /** What the disk refuses, by the end of the path: "read", "list" or "trash". @type {Map<string, string>} */
 const refused = new Map();
@@ -47,12 +49,40 @@ async function asWritten(path) {
   return at;
 }
 
-const disk = bunRealFileOperations(() => Promise.resolve(null));
+/** What another program does here in the very moment in which sync replaces a
+ *  file, or puts one in the Trash: once, where the path ends with `end`.
+ * @typedef {{ what: string; end: string; path: string; text?: string; to?: string }} Meanwhile */
+/** @type {Meanwhile[]} */
+const meanwhile = [];
+/** @param {string} what @param {string} place */
+async function othersAct(what, place) {
+  const at = meanwhile.findIndex((each) => each.what === what && place.endsWith(each.end));
+  const [each] = at < 0 ? [] : meanwhile.splice(at, 1);
+  if (!each) return;
+  const { path, text, to } = each;
+  // A folder goes away, and a link to another one has its name.
+  if (to !== undefined) {
+    await rename(join(root, path), join(home, "Before"));
+    await symlink(join(home, to), join(root, path));
+  }
+  if (text === undefined) return;
+  await mkdir(dirname(join(root, path)), { recursive: true });
+  await writeFile(join(root, path), text);
+}
+
+const disk = bunRealFileOperations(() => Promise.resolve(null), {
+  renameNew: bunRenameNew(),
+  exchange: bunExchange(),
+});
 /** @type {RealFileOperations} */
 const ops = {
   ...disk,
   homeDirectory: () => home,
   space: () => Promise.resolve({ free: free ?? 2 ** 40, total: 2 ** 41 }),
+  names: async (path) => {
+    mayFail("list", path);
+    return disk.names(await asWritten(path));
+  },
   list: async (path) => {
     mayFail("list", path);
     return disk.list(await asWritten(path));
@@ -63,7 +93,10 @@ const ops = {
   },
   stat: async (path) => disk.stat(await asWritten(path)),
   readAt: async (path, offset, length) => disk.readAt(await asWritten(path), offset, length),
-  write: async (path, bytes) => disk.write(await asWritten(path), bytes),
+  write: async (path, bytes, ...how) => {
+    await othersAct("write", path);
+    return disk.write(await asWritten(path), bytes, ...how);
+  },
 };
 const files = createRealFileSystem({ ops, appDataRoot: join(home, "data"), closed: { yore: [] } });
 
@@ -96,6 +129,7 @@ bindFilePanelHost({
   pick: () => Promise.resolve(null),
   trash: async (path) => {
     mayFail("trash", path);
+    await othersAct("trash", path);
     const bin = join(home, ".Trash");
     await mkdir(bin, { recursive: true });
     const to = join(
@@ -195,7 +229,6 @@ const status = await import("./status.ts");
 const { wirePayload } = await import("./wire-payload.ts");
 
 const SHARE = "pair";
-const root = join(home, "Family");
 
 /** What the test asks for: every field a command may need.
  * @typedef {{
@@ -213,6 +246,7 @@ const root = join(home, "Family");
  *   rules: string[];
  *   clock: VectorClock;
  *   times: Partial<typeof engine.syncTimes>;
+ *   others: Meanwhile;
  * }} Args */
 
 /** The share's session once the changes it heard of are taken, and those they
@@ -283,6 +317,9 @@ const commands = {
   refuse({ end, what }) {
     if (what) refused.set(end, what);
     else refused.delete(end);
+  },
+  meanwhile({ others }) {
+    meanwhile.push(others);
   },
   space({ left }) {
     free = left ?? null;

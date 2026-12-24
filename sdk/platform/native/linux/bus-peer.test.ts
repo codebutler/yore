@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { busPeer } from "./bus-peer.ts";
+import { busPeer, processStart } from "./bus-peer.ts";
 import type { DBusConnection } from "./dbus/connection.ts";
 
 let proc = "";
@@ -40,4 +40,11 @@ test("a file that is gone, and a process that is, vouch for nothing", async () =
   expect(await busPeer(bus, ":1.7", proc)).toMatchObject({ installed: false });
   rmSync(join(proc, "7"), { recursive: true });
   expect(await busPeer(bus, ":1.7", proc)).toBeNull();
+});
+
+test("a process tells when it started", () => {
+  writeFileSync(join(proc, "uptime"), "100.25 350.00\n");
+  // 42 seconds after a start that was 100.25 seconds ago.
+  expect(processStart("7@4200", proc, 1_000_000)).toBe(941_750);
+  expect(processStart("7@4200", join(proc, "none"))).toBe(0);
 });

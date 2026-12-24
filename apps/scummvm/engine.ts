@@ -43,6 +43,7 @@ import {
   type BootAttempt,
 } from "../../sdk/lib/emscripten.ts";
 import { createSab, createServicer } from "../../sdk/system/kernel/futex.ts";
+import { keepFiles } from "../../sdk/system/emulated/keep.ts";
 import * as vfs from "../../sdk/system/files.ts";
 import { createPcmStream } from "../../sdk/lib/engine-worker.ts";
 type Dispose = () => void;
@@ -158,10 +159,10 @@ export async function bootEngine({
     //    (/Home/Games) and notify the worker. Saves stay on IDBFS (untouched). ──
     const sab = createSab();
     const gamesRoot = userGamesDir();
-    const backing = vfsSyncBacking(vfs, gamesRoot);
+    const backing = vfsSyncBacking(keepFiles(vfs), gamesRoot);
     const servicer = createServicer(sab, backing);
     const saveSab = nativeSaves ? createSab() : undefined;
-    const saveBacking = saveSab ? vfsSyncBacking(vfs, saveDir()) : null;
+    const saveBacking = saveSab ? vfsSyncBacking(keepFiles(vfs), saveDir()) : null;
     const saveServicer = saveSab && saveBacking ? createServicer(saveSab, saveBacking) : null;
 
     // ── main-thread audio: schedule the worker's PCM gaplessly ───────────────

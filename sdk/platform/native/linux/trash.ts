@@ -12,7 +12,8 @@ import { renameToNew } from "../real-file-move.ts";
 import { bunRenameNew } from "../real-file-rename.ts";
 
 export interface XdgTrash {
-  /** Moves the item to the Trash; resolves with where it went. With `from`,
+  /** Moves the item to the Trash; resolves with where it went (where it is, for
+   *  one that is in the Trash). With `from`,
    *  the real path of the place it is recorded to be from, `path` is used as it
    *  is: a name through an open folder stays in that folder. */
   trash(path: string, from?: string): Promise<string>;
@@ -26,6 +27,8 @@ export interface XdgTrash {
   empty(): Promise<void>;
   /** The trashed items on other volumes. */
   elsewhere(): Promise<string[]>;
+  /** The folders those are in, or would be once something is trashed there. */
+  places(): Promise<string[]>;
   /** An item in the Trash was deleted: so is its record. */
   forget(trashed: string): Promise<void>;
 }
@@ -174,13 +177,18 @@ export function createXdgTrash(options: XdgTrashOptions): XdgTrash {
     });
   }
 
-  /** This user's trash on every other volume. */
-  async function others(): Promise<{ root: string; names: string[] }[]> {
+  /** Where this user's trash on every other volume is, or would be. */
+  async function otherRoots(): Promise<string[]> {
     const own = `.Trash-${String(options.uid)}`;
     const tops = await (options.volumes?.() ?? Promise.resolve([]));
     const roots = new Set([...used.keys(), ...tops.map((top) => join(top, own))]);
     roots.delete(options.home);
-    const found = await Promise.all([...roots].map(lookAt));
+    return [...roots];
+  }
+
+  /** This user's trash on every other volume. */
+  async function others(): Promise<{ root: string; names: string[] }[]> {
+    const found = await Promise.all((await otherRoots()).map(lookAt));
     // (One volume may be mounted at two places.)
     return [...new Map(found.flatMap((one) => (one ? [[one.key, one] as const] : []))).values()];
   }
@@ -205,6 +213,8 @@ export function createXdgTrash(options: XdgTrashOptions): XdgTrash {
       const place = from ?? join(await realpath(dirname(given)), basename(given));
       const path = from === undefined ? place : given;
       const { root, top } = await trashFor(path, dirname(place));
+      // It is there already: a link may lead to the Trash.
+      if (within(await realpath(join(root, "files")), place)) return place;
       const name = basename(place);
       const dot = name.lastIndexOf(".");
       const stem = dot > 0 ? name.slice(0, dot) : name;
@@ -290,7 +300,7 @@ export function createXdgTrash(options: XdgTrashOptions): XdgTrash {
     async cameFrom(trashed) {
       try {
         const files = await realpath(join(options.home, "files"));
-        if (dirname(trashed) !== files) return null;
+        if ((await realpath(dirname(trashed))) !== files) return null;
         const info = `${basename(trashed)}.trashinfo`;
         const from = await recorded(join(dirname(files), "info", info));
         return from?.startsWith("/") ? from : null;
@@ -323,6 +333,8 @@ export function createXdgTrash(options: XdgTrashOptions): XdgTrash {
 
     elsewhere: async () =>
       (await others()).flatMap(({ root, names }) => names.map((name) => join(root, "files", name))),
+
+    places: async () => (await otherRoots()).map((root) => join(root, "files")),
 
     async forget(trashed) {
       const files = dirname(trashed);

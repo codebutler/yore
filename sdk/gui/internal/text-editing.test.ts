@@ -488,6 +488,23 @@ test("bookmarks follow insertions and undo, navigate with wraparound, and clear 
   });
 });
 
+test("a document the program replaces is a step under the name it gave", () => {
+  const session = new TextEditingSession("now");
+  const command = (action: CodeEditorAction) =>
+    session.apply({ input: { type: "command", action } }, false, { code: true });
+  const steps = () => {
+    const { result } = command({ type: "read-history" });
+    return result?.type === "history" ? result.value.undo.map(({ label }) => label) : null;
+  };
+  command({ type: "label-next-edit", label: "Restore Draft 1" });
+  command({ type: "type-text", text: "!" }); // the user goes on meanwhile
+  session.synchronize("draft 1");
+  expect(steps()).toEqual(["Typing", "Restore Draft 1"]);
+  session.synchronize("something else"); // the name was for one step
+  expect(steps()).toEqual(["Typing", "Restore Draft 1", "Edit"]);
+  session.dispose();
+});
+
 test("scripting insertion commands preserve browser newline semantics", () => {
   const a = driver("first\n");
   expect(

@@ -75,6 +75,7 @@ import { getIdentity } from "../../sdk/system/neighbors/identity.ts";
 import { onPageHide } from "../../sdk/system/lifecycle.ts";
 import { storeMacWrites } from "../../sdk/system/appletalk.ts";
 import { storeSmbWrites } from "../../sdk/system/smb.ts";
+import { machineHost } from "../../sdk/lib/emulator/machines.ts";
 import { vmGuestUrl, pickGuestIp6, type VmNetInfo } from "./net-info.ts";
 import { findManagerWindow, bootGuestScreen, fitWindowToGuest } from "./screen-host.ts";
 import { formatBootProgress, type BootProgress } from "./boot-progress.ts";
@@ -138,7 +139,9 @@ async function sharedFilesStored(): Promise<void> {
   const late = new Promise<void>((resolve) => {
     timer = setTimeout(resolve, SHARED_FILES_MS);
   });
-  await Promise.race([Promise.allSettled([storeMacWrites(), storeSmbWrites()]), late]);
+  const byHost = machineHost()?.stored?.() ?? Promise.resolve();
+  const stored = [storeMacWrites(), storeSmbWrites(), byHost];
+  await Promise.race([Promise.allSettled(stored), late]);
   clearTimeout(timer);
 }
 

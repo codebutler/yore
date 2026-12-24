@@ -3,13 +3,16 @@
 import type { UiEnvironment } from "../../../platform/ui-environment.ts";
 import { desktopWorkArea } from "../../../platform/desktop-area.ts";
 import {
+  EDGE_MARGIN,
   SLIDE_MS,
   Z_BANDS,
   fitFloating,
   floatingArea,
+  largestIn,
   slideFrom,
   type Bounds,
   type Placement,
+  type Viewport,
   type ZBand,
   boundsRect,
 } from "../floating-layer.ts";
@@ -177,10 +180,17 @@ export class Popover extends Widget {
       right: clampX(pane.right),
       bottom: clampY(pane.bottom),
     };
-    const roomH = Math.max(1, boundary ? boundary.bottom - boundary.top - 8 : area.height - 16);
-    this.maxW(
-      Math.max(1, boundary ? boundary.right - boundary.left - 8 : area.width - 16),
-    ).scrollY();
+    const margin = boundary ? 4 : EDGE_MARGIN;
+    const room: Viewport = boundary
+      ? {
+          width: boundary.right - boundary.left,
+          height: boundary.bottom - boundary.top,
+          ...(area.most ? { most: area.most } : {}),
+        }
+      : area;
+    const largest = largestIn(room, margin);
+    const roomH = Math.max(1, largest.height);
+    this.maxW(Math.max(1, largest.width)).scrollY();
     // A cap from the last placement stays while this one measures (lifting
     // it would lay the popover out at full height in between).
     if (!this.#capped) this.maxH(roomH);
@@ -203,10 +213,8 @@ export class Popover extends Widget {
       outer.width,
       natural,
       this.#options.placement ?? "bottom-start",
-      boundary
-        ? { width: boundary.right - boundary.left, height: boundary.bottom - boundary.top }
-        : area,
-      boundary ? 4 : undefined,
+      room,
+      margin,
     );
     // Taller than the room on the side it opens: capped there, it scrolls,
     // rather than covering its anchor.

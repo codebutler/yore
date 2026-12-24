@@ -36,6 +36,7 @@ for (const viewMode of ["list", "columns"] as const)
         },
       } as unknown as FileSystemHost),
       bindThumbnailEngine({
+        movies: true,
         render: (_source, px) =>
           Promise.resolve({ width: px, height: px, data: new Uint8ClampedArray(px * px * 4) }),
       }),

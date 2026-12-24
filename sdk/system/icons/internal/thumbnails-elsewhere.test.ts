@@ -36,6 +36,7 @@ const undo = [
     resolveAlias: () => Promise.resolve({ type: "image", id: "target", path: "/Home/target" }),
   } as unknown as FileSystemHost),
   bindThumbnailEngine({
+    movies: true,
     render(source, px, options) {
       drawn.push(source);
       trusted.push(!options?.untrusted);

@@ -38,7 +38,7 @@ import {
 } from "../../../sdk/system/notify/internal/transport.ts";
 import { dispatchUrl } from "../../../sdk/system/urls.ts";
 import { noticeWindows, windowNotices } from "./notices.ts";
-import { createOpenRequests, type OpenRequest } from "./open-requests.ts";
+import { createOpenRequests, openLaunch, type OpenRequest } from "./open-requests.ts";
 import { createQuitRequests } from "./quit.ts";
 import { AppRuntimeDisposedError } from "../../../sdk/system/apps/internal/app-runtime.ts";
 import { launchFailureReported } from "../../../sdk/system/apps/internal/launch-failure.ts";
@@ -200,7 +200,16 @@ export async function presentPackage(
   // queue for every run: a restarting session pauses it, and what it had
   // not opened opens in the next.
   let ending: (() => Promise<void> | null) | null = null;
-  const openRequests = runOpenRequests(pkg, name, () => ending?.() ?? null);
+  // The end of every dialog about a document the app refused.
+  let refusals: Promise<unknown> | null = null;
+  const openRequests = runOpenRequests(
+    pkg,
+    name,
+    () => ending?.() ?? null,
+    (answered) => {
+      refusals = Promise.all([refusals, answered]);
+    },
+  );
   const policy = desktopNativeWindowPolicy(
     () => {
       if (!windows) throw new Error("The app's window system is not running");
@@ -351,19 +360,19 @@ export async function presentPackage(
             }
             return quit();
           };
-          // A launch from a document opens that document, and nothing more
-          // (no empty Draft beside it); the app opens as it does by itself
-          // when nothing came with the launch, or nothing it brought opened.
-          const open = async () => {
-            const waited = openRequests.ready();
-            openDebug("launch", waited ? `with ${String(waited)} to open` : "with nothing to open");
-            if (waited) {
-              await openRequests.idle();
-              if (quit() || owner.hasWindow() || owner.isKept()) return;
-              openDebug("nothing opened: the app opens by itself");
-            }
-            if (root.opensByItself?.() ?? true) await owner.openApp();
-          };
+          const open = () =>
+            openLaunch(openRequests, {
+              settled: () => ended() || quit() || owner.hasWindow() || owner.isKept(),
+              refused: () => refusals,
+              async openByItself() {
+                openDebug("the app opens by itself");
+                if (root.opensByItself?.() ?? true) await owner.openApp();
+              },
+              quit: () => requestQuit?.() ?? Promise.resolve(false),
+              failed: (error) => {
+                console.error(`[${name}] the app did not end`, error);
+              },
+            });
           return {
             closed: () => restart.signal.aborted || owner.signal.aborted,
             quit,
@@ -407,6 +416,7 @@ function runOpenRequests(
   pkg: AppPackage,
   name: StandalonePlatform,
   ending: () => Promise<void> | null,
+  refused: (answered: Promise<void>) => void,
 ) {
   return createOpenRequests(
     {
@@ -414,7 +424,7 @@ function runOpenRequests(
         const entry = await stat(path);
         if (!entry) throw new Error(`“${path}” is not there`);
         // The package's one app opens it: nothing else is installed.
-        await openWithApp(pkg.initialApp, entry);
+        await openWithApp(pkg.initialApp, entry, null, refused);
       },
       // The dispatcher says itself when nothing opens the URL.
       async url(url) {

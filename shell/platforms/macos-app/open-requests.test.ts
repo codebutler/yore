@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { createOpenRequests } from "./open-requests.ts";
+import { createOpenRequests, openLaunch } from "./open-requests.ts";
 
 function recorder(ending?: () => Promise<void> | null) {
   const opened: string[] = [];
@@ -238,4 +238,78 @@ test("an open that the app's end cuts short is neither taken nor reported", asyn
   fail(new Error("the app is gone"));
   expect(await settled(file)).toBe(false);
   expect(reported).toEqual([]);
+});
+
+interface LaunchState {
+  hasWindow: boolean;
+  refused: Promise<unknown> | null;
+}
+
+/** A launch with `waiting` documents; `opens` is what opening them does. */
+function launch(waiting: number, opens: (state: LaunchState) => void = () => {}) {
+  const did: string[] = [];
+  const state: LaunchState = { hasWindow: false, refused: null };
+  const done = openLaunch(
+    {
+      ready: () => waiting,
+      idle: () => {
+        opens(state);
+        return Promise.resolve();
+      },
+    },
+    {
+      settled: () => state.hasWindow,
+      refused: () => state.refused,
+      openByItself: () => Promise.resolve(void did.push("by itself")),
+      quit: () => Promise.resolve(void did.push("quit")),
+      failed: (error) => void did.push(String(error)),
+    },
+  );
+  return { did, state, done };
+}
+
+test("a launch opens the app by itself only when nothing it brought opened or was refused", async () => {
+  const alone = launch(0);
+  await alone.done;
+  expect(alone.did).toEqual(["by itself"]);
+
+  const opened = launch(1, (state) => {
+    state.hasWindow = true;
+  });
+  await opened.done;
+  expect(opened.did).toEqual([]);
+
+  const nothing = launch(1);
+  await nothing.done;
+  expect(nothing.did).toEqual(["by itself"]);
+});
+
+test("a launch whose document is refused shows no window and ends once that is answered", async () => {
+  const answers = [Promise.withResolvers<undefined>(), Promise.withResolvers<undefined>()] as const;
+  const refused = launch(1, (state) => {
+    state.refused ??= answers[0].promise;
+  });
+  await refused.done;
+  await settle();
+  expect(refused.did).toEqual([]);
+  // A second one refused meanwhile has a dialog of its own.
+  refused.state.refused = Promise.all(answers.map(({ promise }) => promise));
+  answers[0].resolve(undefined);
+  await settle();
+  expect(refused.did).toEqual([]);
+  answers[1].resolve(undefined);
+  await settle();
+  expect(refused.did).toEqual(["quit"]);
+});
+
+test("an app that got a window while a refusal waited goes on", async () => {
+  const answer = Promise.withResolvers<undefined>();
+  const app = launch(1, (state) => {
+    state.refused ??= answer.promise;
+  });
+  await app.done;
+  app.state.hasWindow = true;
+  answer.resolve(undefined);
+  await settle();
+  expect(app.did).toEqual([]);
 });

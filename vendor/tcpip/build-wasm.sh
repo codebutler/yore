@@ -10,7 +10,7 @@ WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 
 TCPIP_REPO="${TCPIP_REPO:-https://github.com/codebutler/tcpip.js.git}"
-TCPIP_REF="4485c777f58afa665f02eac445bc4c5e4e0c9c78"
+TCPIP_REF="76197c93b3251905b2fa37e8b2efea9209f43508"
 
 echo "[tcpip] cloning downstream fork @ $TCPIP_REF"
 git clone -q "$TCPIP_REPO" "$WORK/tcpip.js"

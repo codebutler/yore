@@ -225,11 +225,19 @@ export async function serveStatusItems(
       const themed = name ? await options.icon(name, text(item["IconThemePath"]), sender) : null;
       return themed ?? (drawn && { pixels: drawn });
     };
+    let last: Promise<unknown> = Promise.resolve();
+    /** An icon's pictures are read one after the other, and of those that wait
+     *  only the newest: a program that changes it fast still ends with its last. */
+    const pictureInTurn = (item: Properties, isCurrent: () => boolean) => {
+      const mine = last.then(() => (isCurrent() ? picture(item) : null));
+      last = mine.catch(() => {});
+      return mine;
+    };
     const refresh = async () => {
       const mine = ++refreshing;
       const item = await readProperties(bus, address.name, address.path, ITEM);
       const isCurrent = () => mine === refreshing && items.has(key);
-      const drawing = item["YoreIcon"] ? Promise.resolve(null) : picture(item);
+      const drawing = item["YoreIcon"] ? Promise.resolve(null) : pictureInTurn(item, isCurrent);
       const shown = await Promise.race([
         drawing,
         new Promise<"later">((resolve) => setTimeout(resolve, PICTURE_MS, "later")),

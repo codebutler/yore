@@ -297,9 +297,10 @@ if (mode === "single-flight") {
 }
 if (mode === "parallel-shares") {
   const starting = startAllSessions();
-  await Bun.sleep(20);
   try {
-    assert.ok(joined.includes(secondShare.id), "fast share must join while slow share scans");
+    // The fast one joins while the slow one, which nothing lets go yet, scans.
+    while (!joined.includes(secondShare.id)) await Bun.sleep(5);
+    assert.deepEqual(joined, [secondShare.id]);
   } finally {
     releaseSlowScan();
     await starting;
@@ -362,7 +363,7 @@ assert.deepEqual(Object.keys(share.missing ?? {}), [removed.path]);
 assert.equal(share.localSeq, 3);
 assert.ok(captured.hooks);
 const roomHooks = captured.hooks;
-roomHooks.onPeer({
+await roomHooks.onPeer({
   peerId: "bob",
   pubkey: "bob",
   hostname: "Bob",
@@ -370,7 +371,7 @@ roomHooks.onPeer({
   vectorClock: mode === "stale-clock" ? { alice: share.synced[modifiedAfter.path].seq } : {},
   lastSeen: 1,
 });
-roomHooks.onManPut(
+await roomHooks.onManPut(
   {
     v: PROTOCOL_VERSION,
     reqId: "stale-manifest",
@@ -379,14 +380,13 @@ roomHooks.onManPut(
   },
   "bob",
 );
-await Bun.sleep(20);
 assert.deepEqual(downloadRequests, [], "stale peer entries must not undo offline edits or deletes");
 while (!share.synced[removed.path].deleted) await Bun.sleep(5);
 assert.equal(share.synced[removed.path].deleted, true);
 assert.equal(share.localSeq, 4);
 if (mode === "tombstone-gc-ack") {
   const tombstoneSeq = share.synced[removed.path].seq;
-  roomHooks.onAck(
+  await roomHooks.onAck(
     {
       v: PROTOCOL_VERSION,
       shareId: share.roomId,
@@ -395,9 +395,8 @@ if (mode === "tombstone-gc-ack") {
     },
     "bob",
   );
-  await Bun.sleep(20);
   assert.equal(share.synced[removed.path].deleted, true, "tombstone kept before seq is acked");
-  roomHooks.onAck(
+  await roomHooks.onAck(
     {
       v: PROTOCOL_VERSION,
       shareId: share.roomId,
@@ -406,7 +405,6 @@ if (mode === "tombstone-gc-ack") {
     },
     "bob",
   );
-  await Bun.sleep(20);
   assert.equal(share.synced[removed.path], undefined, "tombstone GC'd once all peers ack past seq");
 }
 if (mode === "resumable-download") {
@@ -424,11 +422,10 @@ if (mode === "resumable-download") {
     seq: 9,
   };
   absentPaths.add("large.bin");
-  roomHooks.onManPut(
+  await roomHooks.onManPut(
     { v: PROTOCOL_VERSION, reqId: "big-1", shareId: share.roomId, entries: [bigEntry] },
     "bob",
   );
-  await Bun.sleep(20);
   const firstNeed = needPayloads.find((p) => p.path === "large.bin");
   assert.ok(firstNeed, "initial download must request need");
   assert.equal(firstNeed.offset, undefined, "initial need starts at offset 0");
@@ -449,21 +446,19 @@ if (mode === "resumable-download") {
     "bob",
   );
   roomHooks.onPeerLeave("bob");
-  await Bun.sleep(20);
 
   // Peer reconnects and sends manifest again -> engine resumes from CHUNK_SIZE!
-  roomHooks.onPeer({
+  await roomHooks.onPeer({
     peerId: "bob-2",
     pubkey: "bob",
     hostname: "Bob",
     vectorClock: { bob: 9 },
     lastSeen: 2,
   });
-  roomHooks.onManPut(
+  await roomHooks.onManPut(
     { v: PROTOCOL_VERSION, reqId: "big-2", shareId: share.roomId, entries: [bigEntry] },
     "bob-2",
   );
-  await Bun.sleep(20);
   const resumeNeed = needPayloads.filter((p) => p.path === "large.bin")[1];
   assert.ok(resumeNeed, "reconnect must issue a resumed need");
   assert.equal(
@@ -488,7 +483,6 @@ if (mode === "resumable-download") {
     },
     "bob-2",
   );
-  await Bun.sleep(20);
   assert.equal(share.synced["large.bin"].hash, hash, "resumed download must verify and commit");
   const committed = blobs.get(`${share.localRoot}/large.bin`);
   assert.ok(committed, "committed file blob must exist");

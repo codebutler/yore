@@ -61,16 +61,31 @@ export interface DigestedCode {
   readonly digest: string;
 }
 
+const bytesOf = async (part: ContentPart): Promise<Uint8Array> =>
+  typeof part === "string"
+    ? new TextEncoder().encode(part)
+    : part instanceof Blob
+      ? new Uint8Array(await part.arrayBuffer())
+      : part;
+
 /** The SHA-256 of a file's parts, each after its length. A file of one part
  *  has the digest of its bytes. */
 export async function contentDigest(parts: readonly ContentPart[]): Promise<string> {
-  const pieces: BlobPart[] = [];
+  const pieces: Uint8Array[] = [];
   for (const part of parts) {
-    const piece = new Blob([part as BlobPart]);
-    if (parts.length > 1) pieces.push(`${String(piece.size)}:`);
+    // Each is read by itself. Joined to others in a Blob, one that is a file on
+    // the computer's disk may count as empty (Bun), and two programs of the
+    // same length would be the same one.
+    const piece = await bytesOf(part);
+    if (parts.length > 1) pieces.push(new TextEncoder().encode(`${String(piece.length)}:`));
     pieces.push(piece);
   }
-  const bytes = await new Blob(pieces).arrayBuffer();
+  const bytes = new Uint8Array(pieces.reduce((length, piece) => length + piece.length, 0));
+  let at = 0;
+  for (const piece of pieces) {
+    bytes.set(piece, at);
+    at += piece.length;
+  }
   return Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)), (byte) =>
     byte.toString(16).padStart(2, "0"),
   ).join("");

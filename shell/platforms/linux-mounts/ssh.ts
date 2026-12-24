@@ -47,6 +47,11 @@ export function sshFailure(said: string): YoreError {
     return new YoreError("The computer is there, but shares no files this way", "ECONNREFUSED");
   if (has(/timed out|No route to host|Network is unreachable/))
     return new YoreError("The computer does not answer", "EHOSTUNREACH");
+  if (has(/Connection (?:reset|closed) by/))
+    return new YoreError(
+      "The server closed the connection. Some do for a while after a wrong password: try again in some minutes",
+      "ENOTCONN",
+    );
   if (has(/subsystem request failed/i))
     return new YoreError("The server offers no files over SSH", "ENOTSUP");
   const last = said.trim().split("\n").at(-1) ?? "";

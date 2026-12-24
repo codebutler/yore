@@ -45,4 +45,10 @@ test("what ssh says on its way out has a code", () => {
     code("@ WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED! @\nHost key verification failed."),
   ).toBe("EPROTO");
   expect(code("")).toBe("ENOTCONN");
+  // As sshd does after wrong passwords (PerSourcePenalties).
+  const reset = sshFailure("Connection reset by 192.0.2.7 port 22\r\n");
+  expect([reset.code, reset.message]).toEqual([
+    "ENOTCONN",
+    expect.stringContaining("after a wrong password"),
+  ]);
 });

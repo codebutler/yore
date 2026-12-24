@@ -5,7 +5,23 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-12-24T06:40:12Z</updated>
+  <updated>2026-12-24T09:49:25Z</updated>
+  <entry>
+    <title>A rename took the program</title>
+    <id>2026-12-24-a-rename-took-the-program</id>
+    <link rel="alternate" type="text/markdown" href="2026-12-24-a-rename-took-the-program.md"/>
+    <published>2026-12-24T09:49:25Z</published>
+    <updated>2026-12-24T09:49:25Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="executor"/>
+    <category term="files"/>
+    <category term="storage"/>
+    <category term="reliability"/>
+    <summary>A Mac program that renamed a file could empty its resource fork, and with a full disk the emulator deleted an original whose copy had failed. Both could be mended in the page, without a new engine.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/3088" title="Pull request"/>
+    <link rel="related" href="https://claude.ai/code/session_01RQEhxrytGPXJrKiSmPYFna" title="Session"/>
+    <content type="text/markdown" src="2026-12-24-a-rename-took-the-program.md"/>
+  </entry>
   <entry>
     <title>Point at it</title>
     <id>2026-12-24-point-at-it</id>

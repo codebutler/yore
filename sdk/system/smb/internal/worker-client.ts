@@ -37,6 +37,8 @@ export interface SmbEngineClient {
   openConn(connId: string, directTcp: boolean, handlers: SmbConnHandlers): void;
   pushConnData(connId: string, data: Uint8Array): void;
   closeConn(connId: string, abortWrites: boolean): void;
+  /** The connections that have a question under way. */
+  answering(): Promise<ReadonlySet<string>>;
   handleNbns(data: Uint8Array): Promise<Uint8Array | null>;
   handleBrowser(data: Uint8Array): Promise<{
     readonly replies: readonly {
@@ -149,6 +151,10 @@ export function createDirectSmbEngine(backend: SmbServerBackend): SmbEngineClien
         void conn.mux.close(abortWrites);
       }
     },
+    answering() {
+      const ids = [...conns].flatMap(([id, { mux }]) => (mux.isAnswering ? [id] : []));
+      return Promise.resolve(new Set(ids));
+    },
     handleNbns(data) {
       return Promise.resolve(handleNbnsDatagram(data, identity()));
     },
@@ -200,6 +206,7 @@ export async function spawnSmbWorkerEngine(
       readonly announcement: BrowserAnnouncementEvent | null;
     }) => void
   >();
+  const answeringPending = new Map<number, (connIds: ReadonlySet<string>) => void>();
   const annPending = new Map<number, (datagrams: readonly Uint8Array[]) => void>();
   let shutdownResolve: (() => void) | null = null;
   let readyResolve: (() => void) | null = null;
@@ -239,6 +246,10 @@ export async function spawnSmbWorkerEngine(
         break;
       case "conn-fatal":
         connHandlers.get(msg.connId)?.onFatal();
+        break;
+      case "answering-reply":
+        answeringPending.get(msg.reqId)?.(new Set(msg.connIds));
+        answeringPending.delete(msg.reqId);
         break;
       case "udp-137-reply": {
         const fn = nbnsPending.get(msg.reqId);
@@ -308,6 +319,13 @@ export async function spawnSmbWorkerEngine(
     closeConn(connId, abortWrites) {
       connHandlers.delete(connId);
       post({ type: "conn-close", connId, abortWrites });
+    },
+    answering() {
+      const reqId = nextReqId++;
+      return new Promise((resolve) => {
+        answeringPending.set(reqId, resolve);
+        post({ type: "answering", reqId });
+      });
     },
     handleNbns(data) {
       const reqId = nextReqId++;

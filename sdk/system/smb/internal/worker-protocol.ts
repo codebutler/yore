@@ -23,6 +23,8 @@ export type PageToWorkerMsg =
   /** So many bytes of the answers have gone out. */
   | { readonly type: "conn-taken"; readonly connId: string; readonly bytes: number }
   | { readonly type: "conn-close"; readonly connId: string; readonly abortWrites: boolean }
+  /** Asks which connections have a question under way. */
+  | { readonly type: "answering"; readonly reqId: number }
   | {
       readonly type: "udp-137";
       readonly reqId: number;
@@ -109,6 +111,11 @@ export type WorkerToPageMsg =
   | { readonly type: "conn-fatal"; readonly connId: string }
   /** Nothing more is to be read of it, or it may be read again. */
   | { readonly type: "conn-full"; readonly connId: string; readonly isFull: boolean }
+  | {
+      readonly type: "answering-reply";
+      readonly reqId: number;
+      readonly connIds: readonly string[];
+    }
   | { readonly type: "udp-137-reply"; readonly reqId: number; readonly data: Uint8Array | null }
   | {
       readonly type: "udp-138-reply";

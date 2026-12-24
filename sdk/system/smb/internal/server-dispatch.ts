@@ -156,6 +156,11 @@ export class SmbConnectionMux {
     return this.#smb2?.isIn ?? false;
   }
 
+  /** Whether a question is being answered. */
+  get isAnswering(): boolean {
+    return this.#isWorking;
+  }
+
   get calledServerName(): string | null {
     return this.#calledServerName;
   }

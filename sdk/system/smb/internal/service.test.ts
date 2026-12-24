@@ -322,8 +322,11 @@ describe("SmbService & SmbPeerGateway", () => {
     await service.dispose();
   });
 
-  test("a machine gets so many connections, and all of them together so many", async () => {
+  test("the connection quiet longest gives way to a new one, and none that is in use", async () => {
     const lan = makeFakeLan({ enabled: true, guests: 1, ip: "10.0.2.1" });
+    let answering: readonly number[] = [];
+    let time = 0;
+    const closed: string[] = [];
     const service = new SmbService({
       lan: lan.hooks,
       sharing: {
@@ -331,37 +334,54 @@ describe("SmbService & SmbPeerGateway", () => {
         onChange: () => () => {},
       },
       vfs: makeMockVfs(),
-      spawnEngine: (backend) => Promise.resolve(createDirectSmbEngine(backend)),
+      spawnEngine: (backend) => {
+        const engine = createDirectSmbEngine(backend);
+        return Promise.resolve({
+          ...engine,
+          answering: () => Promise.resolve(new Set(answering.map((n) => `smb-${String(n)}`))),
+          closeConn: (id, abort) => {
+            closed.push(id);
+            engine.closeConn(id, abort);
+          },
+        });
+      },
       setStatus: () => {},
+      clock: () => ++time,
     });
     service.start();
     while (service.status.state !== "serving") await new Promise((r) => setTimeout(r));
     const count = () => service.status.clients.length;
-    /** Whether it was let in. */
+    const settled = () => new Promise((r) => setTimeout(r));
+    /** Dials, and answers whom the server hung up on: by number, as they came. */
+    let dialled = 0;
     const dial = async (from?: string) => {
-      const before = count();
-      let closed = false;
+      closed.length = 0;
       const stream = lan.dialTcp(445, true, from);
-      stream.onClose = () => {
-        closed = true;
-      };
-      await Promise.resolve();
-      expect(count()).toBe(before + (closed ? 0 : 1));
-      return closed ? null : stream;
+      dialled++;
+      await settled();
+      return { stream, gone: closed.map((id) => Number(id.slice("smb-".length))) };
     };
-    const first = await dial("10.0.2.15");
-    for (let i = 1; i < MOST_FROM_ONE; i++) expect(await dial("10.0.2.15")).not.toBeNull();
-    expect(await dial("10.0.2.15")).toBeNull();
-    // The next machine is let in, and so is this one again when one of its own ends.
-    expect(await dial("10.0.2.16")).not.toBeNull();
-    first?.close();
-    await Promise.resolve();
-    expect(count()).toBe(MOST_FROM_ONE);
-    expect(await dial("10.0.2.15")).not.toBeNull();
+    const [one, other] = ["10.0.2.15", "10.0.2.16"];
+    const first = await dial(one);
+    for (let i = 1; i < MOST_FROM_ONE; i++) expect((await dial(one)).gone).toEqual([]);
+    // The first has said something since: the second is the one quiet longest.
+    first.stream.send(new Uint8Array(1));
+    await settled();
+    expect((await dial(one)).gone).toEqual([2]);
+    // The next one is being answered.
+    answering = [3];
+    expect((await dial(one)).gone).toEqual([4]);
+    expect((await dial(other)).gone).toEqual([]);
+    expect(count()).toBe(MOST_FROM_ONE + 1);
+    // All of its own are in use: then the new one has to go.
+    answering = Array.from({ length: dialled }, (_, i) => i + 1);
+    expect((await dial(one)).gone).toEqual([dialled]);
+    // Full: the machine with the most gives way, whoever comes.
+    answering = [];
     while (count() < MOST_CONNECTIONS)
-      expect(await dial(`10.0.2.${String(20 + count())}`)).not.toBeNull();
-    expect(await dial("10.0.2.200")).toBeNull();
-    expect(await dial()).toBeNull();
+      expect((await dial(`10.0.2.${String(20 + count())}`)).gone).toEqual([]);
+    expect((await dial("10.0.2.200")).gone).toEqual([3]);
+    expect(count()).toBe(MOST_CONNECTIONS);
     await service.dispose();
   });
 

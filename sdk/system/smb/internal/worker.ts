@@ -158,6 +158,12 @@ scope.addEventListener("message", (ev) => {
       break;
     }
 
+    case "answering": {
+      const connIds = [...conns].flatMap(([id, { mux }]) => (mux.isAnswering ? [id] : []));
+      scope.postMessage({ type: "answering-reply", reqId: msg.reqId, connIds });
+      break;
+    }
+
     case "udp-137": {
       const reply = handleNbnsDatagram(msg.data, currentIdentity());
       scope.postMessage({ type: "udp-137-reply", reqId: msg.reqId, data: reply });

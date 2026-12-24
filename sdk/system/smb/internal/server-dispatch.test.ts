@@ -8,6 +8,20 @@ import { createDirectSmbEngine } from "./worker-client.ts";
 const backend = { serverName: "YORE", workgroup: "WORKGROUP" } as SmbServerBackend;
 const door = { passwordOf: () => null, refused: () => Promise.resolve() };
 
+test("a connection is answering until its answer has room", async () => {
+  const { mux, hold, letGo } = connection({ directTcp: false });
+  expect(mux.isAnswering).toBe(false);
+  hold();
+  // It asks for a name that is none.
+  mux.pushBytes(Uint8Array.of(0x81, 0, 0, 0));
+  expect(mux.isAnswering).toBe(true);
+  await new Promise((resolve) => setTimeout(resolve));
+  expect(mux.isAnswering).toBe(true);
+  letGo();
+  await new Promise((resolve) => setTimeout(resolve));
+  expect(mux.isAnswering).toBe(false);
+});
+
 /** A connection, and what is seen of it from outside. */
 function connection(options: { directTcp: boolean; door?: typeof door }) {
   const seen = { looked: 0, fatal: 0, full: [] as boolean[] };

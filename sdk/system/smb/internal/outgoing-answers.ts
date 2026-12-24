@@ -38,6 +38,11 @@ export class OutgoingAnswers {
     this.#onGivenUp = opts.onGivenUp;
   }
 
+  /** Whether some of an answer is still to go out. */
+  get isWaiting(): boolean {
+    return this.#first !== null;
+  }
+
   /** `taken` hears when all of it has gone out; never, when the end comes first. */
   send(bytes: Uint8Array, taken: () => void): void {
     if (this.#isOver) return;

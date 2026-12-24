@@ -14,6 +14,7 @@ import {
   ACCESS_MASK,
   CREATE_DISP,
   CREATE_OPT,
+  MAX_OPEN_HANDLES,
   ShareHost,
   shareSpecs,
   SmbStatusError,
@@ -315,5 +316,49 @@ describe("ShareHost drop-box & security invariants", () => {
     await host.close();
     expect(files.get("/Home/Shared/HalfCopied.bin")?._bytes).toEqual(enc.encode("partial"));
     expect(SmbStatusError).toBeDefined();
+  });
+
+  test("what a machine that is gone has open is closed for one that needs the room", async () => {
+    const { vfs, files } = makeMemVfs([
+      { path: "/Home/Shared", type: "folder" },
+      { path: "/Home/Shared/Hello.txt", type: "file", body: "hello" },
+    ]);
+    let asked = 0;
+    let room: () => Promise<void> = () => Promise.resolve();
+    const host = new ShareHost({
+      vfs,
+      shares: shareSpecs(["/Shared"], () => true, "/Home"),
+      isShared: () => true,
+      makeRoom: () => {
+        asked++;
+        return room();
+      },
+    });
+    const open = (connId: string, relativePath: string, isNew = false) =>
+      host.open({
+        ownerSession: `${connId}:1`,
+        shareName: "Shared",
+        relativePath,
+        desiredAccess: isNew ? ACCESS_MASK.GENERIC_WRITE : ACCESS_MASK.FILE_READ_DATA,
+        createDisposition: isNew ? CREATE_DISP.CREATE : CREATE_DISP.OPEN,
+        createOptions: CREATE_OPT.NON_DIRECTORY_FILE,
+      });
+    const letter = await open("smb-1", "Letter.txt", true);
+    await host.write(letter.handleId, 0, enc.encode("half"));
+    expect(host.useOf("smb-1")).toEqual({ isOpen: true, isWriting: true });
+    // (Not one whose name only begins the same.)
+    expect(host.useOf("smb-10")).toEqual({ isOpen: false, isWriting: false });
+    for (let i = 1; i < MAX_OPEN_HANDLES; i++) await open("smb-10", "Hello.txt");
+    expect(host.useOf("smb-10")).toEqual({ isOpen: true, isWriting: false });
+    expect(asked).toBe(0);
+    await expectSmbStatus(open("smb-2", "Hello.txt"), NTSTATUS.SHARING_VIOLATION);
+    expect(asked).toBe(1);
+    room = () => host.closeConnection("smb-1");
+    await open("smb-2", "Hello.txt");
+    expect(host.useOf("smb-1")).toEqual({ isOpen: false, isWriting: false });
+    expect(host.useOf("smb-10").isOpen).toBe(true);
+    // What it had written is stored first.
+    expect(files.get("/Home/Shared/Letter.txt")?._bytes).toEqual(enc.encode("half"));
+    await host.close();
   });
 });

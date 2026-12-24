@@ -31,8 +31,18 @@
 // link an item there, or a folder around it. Another program is not held back
 // by that, so the operation reaches the place through the folder it is in,
 // which stays open from the look on (`RealFileOperations.within`).
+//
+// That a path led to an item a moment ago says nothing either: by the time it
+// is judged another program may have put a link in the way, and a save would
+// go into the file of that name where the link leads. So who is to change an
+// item says which one was seen (`was`), and another at its place is refused.
 import { YoreError } from "../../../std/errors.ts";
-import type { RealFileOperations, RealMoving } from "../../../platform/real-files.ts";
+import type {
+  RealFileHold,
+  RealFileOperations,
+  RealMoving,
+  RealStat,
+} from "../../../platform/real-files.ts";
 import { caller } from "../../program/internal/calling.ts";
 import type { Program } from "../../program/internal/program.ts";
 import { checkProgramMay } from "../../scripting/internal/permissions.ts";
@@ -125,6 +135,46 @@ interface Use {
   readonly makes?: boolean;
   /** It is judged, and the operation does not work on it. */
   readonly judged?: boolean;
+  /** The item that was seen there (`null`: there was none): the operation is
+   *  not done to another. A link that is not followed is itself. */
+  readonly was?: SeenItem | null | undefined;
+}
+
+/** What tells an item from another. */
+export type SeenItem = Pick<RealStat, "device" | "inode" | "createdAt">;
+
+/** Another item is at `path` than the one an operation is for. */
+export const anotherItem = (path: string) =>
+  new YoreError(`EBUSY: ${path} is another item by now`, "EBUSY");
+
+/** The operations, those that change an item for one that was seen. */
+export interface KeptOperations extends Omit<
+  RealFileOperations,
+  "attributes" | "list" | "read" | "write" | "append" | "truncate" | "move" | "remove"
+> {
+  readonly attributes?: Omit<NonNullable<RealFileOperations["attributes"]>, "set" | "remove"> & {
+    set(path: string, name: string, value: Uint8Array, was?: SeenItem | null): Promise<void>;
+    remove(path: string, name: string, was?: SeenItem | null): Promise<void>;
+  };
+  list(path: string, was?: SeenItem | null): ReturnType<RealFileOperations["list"]>;
+  read(path: string, was?: SeenItem | null): Promise<Uint8Array>;
+  /** Resolves with the file as it is then, held when `holds` says so. */
+  write(
+    path: string,
+    bytes: Uint8Array,
+    was?: SeenItem | null,
+    holds?: (stat: RealStat) => boolean,
+  ): Promise<{ readonly stat: RealStat | null; readonly hold: RealFileHold | null }>;
+  append(path: string, bytes: Uint8Array, was?: SeenItem | null): Promise<RealStat | null>;
+  truncate?(path: string, length: number, was?: SeenItem | null): Promise<RealStat | null>;
+  /** `was`: the item that moves, and with `overwrite` the one it replaces. */
+  move(
+    from: string,
+    to: string,
+    options?: Parameters<RealFileOperations["move"]>[2],
+    was?: { readonly from: SeenItem | undefined; readonly to: SeenItem | null | undefined },
+  ): Promise<void>;
+  remove(path: string, was?: SeenItem | null): Promise<void>;
 }
 
 /** A place in use. */
@@ -151,10 +201,10 @@ const hinders = (one: Held, other: Held): boolean =>
 export interface KeptFiles {
   /** The operations, refusing what would reach what Yore keeps, and asking
    *  before a program reaches what is hidden. */
-  readonly ops: RealFileOperations;
+  readonly ops: KeptOperations;
   /** The same for the file system's own looks about, which are nobody's: they
    *  ask nothing, and tell no program what they found. */
-  readonly look: RealFileOperations;
+  readonly look: KeptOperations;
   /** Whether what is at `path` may be reached now: rejects when it may not. */
   open(path: string): Promise<void>;
   /** The same of all that is at and in `path`, before a whole folder is
@@ -165,7 +215,11 @@ export interface KeptFiles {
   give(path: string): Promise<void>;
   /** Runs `take`, which moves the item at `path` away: `place` is its real
    *  one, and `at` leads there through the open folder it is in. */
-  taking<T>(path: string, take: (at: string, place: string) => Promise<T>): Promise<T>;
+  taking<T>(
+    path: string,
+    take: (at: string, place: string) => Promise<T>,
+    was?: SeenItem,
+  ): Promise<T>;
   /** For who moves an item by other ways than the operations. */
   readonly moving: RealMoving;
   /** The user picked `paths` for `program`: these are not asked about. A
@@ -189,8 +243,14 @@ type Untouched =
 /** Every other one, optional ones too: a new operation does not compile until
  *  it is judged below, or named above. */
 type Judged = {
-  [Name in Exclude<keyof RealFileOperations, Untouched>]: RealFileOperations[Name];
+  [Name in Exclude<keyof RealFileOperations, Untouched>]: KeptOperations[Name];
 };
+
+/** Whether `found` is the item `was` (none: neither is). */
+const isSeen = (found: SeenItem | null, was: SeenItem | null): boolean =>
+  found?.device === was?.device &&
+  found?.inode === was?.inode &&
+  found?.createdAt === was?.createdAt;
 
 const PLACES_MS = 1000;
 
@@ -292,6 +352,14 @@ export function keepYoreFiles(ops: RealFileOperations, given: Given): KeptFiles 
     await admit(use, await placesOf(use), caller(), give);
   };
 
+  /** Refuses another item at `at`, a way to `place`, than the one that `use`
+   *  is for. */
+  async function requireSeen({ as, was }: Use, at: string, place = at): Promise<void> {
+    if (was === undefined) return;
+    const found = await ops.stat(at);
+    if (!isSeen(as === "open" ? found : (found?.link ?? found), was)) throw anotherItem(place);
+  }
+
   const inUse = new Set<Holding>();
 
   /** Runs `run` on the real places of `uses` that are not only `judged`, in
@@ -308,6 +376,8 @@ export function keepYoreFiles(ops: RealFileOperations, given: Given): KeptFiles 
       const found = await Promise.all(uses.map(placesOf));
       const said = found.flat().join("\0");
       if (said !== admitted) {
+        // Nobody is asked about what a link leads to that came in the way.
+        for (const [n, use] of uses.entries()) await requireSeen(use, found[n]?.[0] ?? use.path);
         // One question at a time, and none while others wait for a place.
         for (const [n, use] of uses.entries()) await admit(use, found[n] ?? [], program);
         admitted = said;
@@ -338,12 +408,17 @@ export function keepYoreFiles(ops: RealFileOperations, given: Given): KeptFiles 
         // Between the look and the hold it may have become another item.
         const now = await Promise.all(uses.map(placesOf));
         if (now.flat().join("\0") === admitted) {
-          const work = uses.flatMap(({ makes, judged }, n) => {
+          const work = uses.flatMap((use, n) => {
             const place = now[n]?.[0];
-            return judged || place === undefined ? [] : [{ place, makes }];
+            return use.judged || place === undefined ? [] : [{ place, makes: use.makes, use }];
           });
           const real = work.map(({ place }) => place);
-          return await (ops.within ? ops.within(work, (at) => run(at, real)) : run(real, real));
+          const asSeen = async (at: string[]) => {
+            for (const [n, { place, use }] of work.entries())
+              await requireSeen(use, at[n] ?? place, place);
+            return run(at, real);
+          };
+          return await (ops.within ? ops.within(work, asSeen) : asSeen(real));
         }
       } finally {
         if (uses.some(({ alone }) => alone)) known = null;
@@ -353,8 +428,14 @@ export function keepYoreFiles(ops: RealFileOperations, given: Given): KeptFiles 
     }
   }
 
-  const taking = <T>(path: string, take: (at: string, place: string) => Promise<T>) =>
-    using([{ path, as: "itself", alone: true }], ([at = path], [place = path]) => take(at, place));
+  const taking = <T>(
+    path: string,
+    take: (at: string, place: string) => Promise<T>,
+    was?: SeenItem,
+  ) =>
+    using([{ path, as: "itself", alone: true, was }], ([at = path], [place = path]) =>
+      take(at, place),
+    );
   const moving: RealMoving = (from, to, run) =>
     using(
       [
@@ -371,26 +452,38 @@ export function keepYoreFiles(ops: RealFileOperations, given: Given): KeptFiles 
   }
 
   /** The operations, for the program each work is done for, or for nobody. */
-  function guarded(program: () => Program | null | undefined): RealFileOperations {
-    const open = <T>(path: string, run: (at: string, place: string) => Promise<T>) =>
-      using([{ path, as: "open" }], ([at = path], [place = path]) => run(at, place), program());
+  function guarded(program: () => Program | null | undefined): KeptOperations {
+    const open = <T>(
+      path: string,
+      run: (at: string, place: string) => Promise<T>,
+      was?: SeenItem | null,
+    ) =>
+      using(
+        [{ path, as: "open", was }],
+        ([at = path], [place = path]) => run(at, place),
+        program(),
+      );
     /** `open`, giving what was read only if no link came to be there. */
-    const read = <T>(path: string, run: (at: string) => Promise<T>) =>
-      open(path, async (at, place) => {
-        const result = await run(at);
-        // (Through its open folder none is followed.)
-        if (at === place && (await ops.placeOf(at)) !== at) throw notOpen(path);
-        return result;
-      });
+    const read = <T>(path: string, run: (at: string) => Promise<T>, was?: SeenItem | null) =>
+      open(
+        path,
+        async (at, place) => {
+          const result = await run(at);
+          // (Through its open folder none is followed.)
+          if (at === place && (await ops.placeOf(at)) !== at) throw notOpen(path);
+          return result;
+        },
+        was,
+      );
     const { attributes } = ops;
     const judged: Judged = {
       attributes: attributes && {
         ...attributes,
-        set: (path, name, value) => open(path, (at) => attributes.set(at, name, value)),
-        remove: (path, name) => open(path, (at) => attributes.remove(at, name)),
+        set: (path, name, value, was) => open(path, (at) => attributes.set(at, name, value), was),
+        remove: (path, name, was) => open(path, (at) => attributes.remove(at, name), was),
       },
-      list: (path) => read(path, (at) => ops.list(at)),
-      read: (path) => read(path, (at) => ops.read(at)),
+      list: (path, was) => read(path, (at) => ops.list(at), was),
+      read: (path, was) => read(path, (at) => ops.read(at), was),
       readAt: (path, offset, length) => read(path, (at) => ops.readAt(at, offset, length)),
       // The blob is read later, but the file is opened here, and stays open for it
       // (real-file-blobs.ts): what takes its name by then is not what is read.
@@ -401,13 +494,36 @@ export function keepYoreFiles(ops: RealFileOperations, given: Given): KeptFiles 
               return ops.openBlob(at, type);
             })
         : undefined,
-      write: (path, bytes) => open(path, (at) => ops.write(at, bytes)),
-      append: (path, bytes) => open(path, (at) => ops.append(at, bytes)),
+      write: (path, bytes, was, holds) =>
+        open(
+          path,
+          async (at) => {
+            await ops.write(at, bytes);
+            const stat = await ops.stat(at);
+            const hold = stat && holds?.(stat) ? await ops.hold?.(at).catch(() => null) : null;
+            return { stat, hold: hold ?? null };
+          },
+          was,
+        ),
+      append: (path, bytes, was) =>
+        open(
+          path,
+          async (at) => {
+            await ops.append(at, bytes);
+            return ops.stat(at);
+          },
+          was,
+        ),
       truncate: ops.truncate
-        ? (path, length) =>
-            open(path, async (at) => {
-              await ops.truncate?.(at, length);
-            })
+        ? (path, length, was) =>
+            open(
+              path,
+              async (at) => {
+                await ops.truncate?.(at, length);
+                return ops.stat(at);
+              },
+              was,
+            )
         : undefined,
       mkdir: (path, recursive) =>
         using(
@@ -415,15 +531,20 @@ export function keepYoreFiles(ops: RealFileOperations, given: Given): KeptFiles 
           ([at = path]) => ops.mkdir(at, recursive),
           program(),
         ),
-      move: (from, to, options) =>
+      move: (from, to, options, was) =>
         using(
           [
-            { path: from, as: "itself", alone: true },
-            { path: to, as: "new", alone: true },
+            { path: from, as: "itself", alone: true, was: was?.from },
+            { path: to, as: "new", alone: true, was: was?.to },
             // What has the new name is taken away.
             ...(options?.overwrite ? [{ path: to, as: "itself", judged: true } as const] : []),
           ],
-          ([source = from, target = to]) => ops.move(source, target, options),
+          ([source = from, target = to], [place = from, end = to]) => {
+            // Another name in one folder: not in the one its path leads to by now.
+            if (dirname(from) === dirname(to) && dirname(place) !== dirname(end))
+              throw anotherItem(from);
+            return ops.move(source, target, options);
+          },
           program(),
         ),
       copy: (from, to) =>
@@ -437,8 +558,12 @@ export function keepYoreFiles(ops: RealFileOperations, given: Given): KeptFiles 
           ([source = from, target = to]) => ops.copy(source, target),
           program(),
         ),
-      remove: (path) =>
-        using([{ path, as: "itself", alone: true }], ([at = path]) => ops.remove(at), program()),
+      remove: (path, was) =>
+        using(
+          [{ path, as: "itself", alone: true, was }],
+          ([at = path]) => ops.remove(at),
+          program(),
+        ),
       link: ops.link
         ? (path, target) =>
             using(

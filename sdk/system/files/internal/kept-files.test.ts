@@ -1,5 +1,6 @@
 import { afterAll, afterEach, beforeEach, expect, test } from "bun:test";
 import {
+  lstat,
   mkdir,
   mkdtemp,
   readdir,
@@ -12,7 +13,7 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { bindFilePanelHost } from "../../../platform/file-panels.ts";
 import { createXdgTrash } from "../../../platform/native/linux/trash.ts";
 import { withinFolders } from "../../../platform/native/open-folders.ts";
@@ -438,6 +439,152 @@ test("a second process that exchanges a folder all the time gets nothing either"
   expect(await other.exited).toBe(0);
   expect(read.has("the key")).toBe(false);
   expect(await readFile(join(appData, "identity.sqlite3"), "utf8")).toBe("the key");
+});
+
+/** A document in ~/Documents/folder, a link beside it to a folder with another
+ *  file of the document's name, and a program that exchanges the two. */
+async function exchanged() {
+  const documents = join(home, "Documents");
+  const [folder, link] = [join(documents, "folder"), join(documents, "link")];
+  const elsewhere = join(home, "elsewhere");
+  await mkdir(folder);
+  await mkdir(elsewhere);
+  await writeFile(join(folder, "settings"), "mine");
+  await writeFile(join(elsewhere, "settings"), "KEEP");
+  await symlink(elsewhere, link);
+  const real = bunRealFileOperations(
+    async (device, inode) => {
+      for (const path of [folder, link]) {
+        const file = join(path, "settings");
+        const info = await stat(file).catch(() => null);
+        if (info?.dev === device && info.ino === inode) return file;
+      }
+      return null;
+    },
+    { within: withinFolders },
+  );
+  /** After how many looks at a document's place the two change names. */
+  let after = Infinity;
+  let always = false;
+  const exchange = async () => {
+    const aside = join(documents, "aside");
+    await rename(folder, aside);
+    await rename(link, folder);
+    await rename(aside, link);
+  };
+  const files = createRealFileSystem({
+    ops: {
+      ...real,
+      homeDirectory: () => home,
+      async stat(path) {
+        const found = await real.stat(path);
+        if ([folder, link].includes(dirname(path)) && --after === 0) {
+          await exchange();
+          if (always) after = 1;
+        }
+        return found;
+      },
+    },
+    appDataRoot: appData,
+    closed: { yore: [] },
+  });
+  const file = join(folder, "settings");
+  return {
+    files,
+    file,
+    exchange,
+    id: (await files.stat(file))?.id ?? "",
+    exchangeAfter: (looks: number, again = false) => {
+      after = looks;
+      always = again;
+    },
+    /** The document, wherever its folder is, and what is in the other folder. */
+    now: async () => {
+      const own = (await lstat(folder)).isDirectory() ? folder : link;
+      return {
+        own: await readdir(own),
+        text: await readFile(join(own, "settings"), "utf8").catch(() => null),
+        elsewhere: await readdir(elsewhere),
+        kept: await readFile(join(elsewhere, "settings"), "utf8").catch(() => null),
+      };
+    },
+  };
+}
+const untouched = { elsewhere: ["settings"], kept: "KEEP" };
+
+test("a document is saved where it is, whatever gets its folder's name meanwhile", async () => {
+  // At each look on the way.
+  for (let looks = 1; looks <= 12; looks++) {
+    const { files, id, exchangeAfter, now } = await exchanged();
+    exchangeAfter(looks);
+    await files.patchById(id, { body: "mine, w1" });
+    expect([looks, await now()]).toEqual([
+      looks,
+      { ...untouched, own: ["settings"], text: "mine, w1" },
+    ]);
+    // It stays that document: its next save, and what is read of it.
+    exchangeAfter(looks);
+    const saved = await files.writeById(id, { type: "note", body: "mine, w2" });
+    expect(saved.id).toBe(id);
+    exchangeAfter(looks);
+    expect((await files.readById(id)).body).toBe("mine, w2");
+    expect(await now()).toEqual({ ...untouched, own: ["settings"], text: "mine, w2" });
+    await rm(join(home, "Documents"), { recursive: true });
+    await rm(join(home, "elsewhere"), { recursive: true });
+    await mkdir(join(home, "Documents"));
+  }
+});
+
+test("a document whose folder is never where it was is not saved, and nothing else is", async () => {
+  const { files, id, exchangeAfter, now } = await exchanged();
+  for (const save of [
+    () => files.patchById(id, { body: "changed" }),
+    () => files.writeById(id, { type: "note", body: "changed" }),
+    () => files.renameById(id, { name: "renamed" }),
+    () => files.removeById(id),
+  ]) {
+    exchangeAfter(1, true);
+    let failed: unknown = null;
+    await save().catch((error: unknown) => {
+      failed = error;
+    });
+    exchangeAfter(Infinity);
+    expect(["EMOVED", "ENOENT"]).toContain((failed as { code?: unknown } | null)?.code);
+    expect(await now()).toEqual({ ...untouched, own: ["settings"], text: "mine" });
+  }
+  // Once it stays somewhere it is found there.
+  await files.patchById(id, { body: "mine, later" });
+  expect(await now()).toEqual({ ...untouched, own: ["settings"], text: "mine, later" });
+});
+
+test("a folder is deleted with what was in it, not with what a link in its place leads to", async () => {
+  for (let looks = 1; looks <= 8; looks++) {
+    const { files, file, exchangeAfter } = await exchanged();
+    exchangeAfter(looks);
+    // (It may be refused.)
+    await files.remove(dirname(file)).catch(() => {});
+    expect([looks, await readdir(join(home, "elsewhere"))]).toEqual([looks, ["settings"]]);
+    await rm(join(home, "Documents"), { recursive: true });
+    await rm(join(home, "elsewhere"), { recursive: true });
+    await mkdir(join(home, "Documents"));
+  }
+});
+
+test("what is written a part at a time stays in the file it began", async () => {
+  const { files, file, exchange, now } = await exchanged();
+  const writer = await files.openWrite(file);
+  await writer.write("one, ");
+  await exchange();
+  let failed: unknown = null;
+  await writer.write("two").catch((error: unknown) => {
+    failed = error;
+  });
+  expect(failed).toMatchObject({ code: "EBUSY" });
+  expect(await now()).toEqual({ ...untouched, own: ["settings"], text: "one, " });
+  await exchange();
+  await writer.write("three");
+  await writer.close();
+  expect(await now()).toEqual({ ...untouched, own: ["settings"], text: "one, three" });
 });
 
 test("what does not touch a place in use does not wait for it", async () => {

@@ -3,7 +3,7 @@
 // over a store of its own); without it real files keep no versions, and
 // asking for them rejects with ENOTSUP.
 
-import type { RealFileOperations, RealSpace, RealStat } from "../../../platform/real-files.ts";
+import type { RealSpace, RealStat } from "../../../platform/real-files.ts";
 import type {
   HistoryUsage,
   SessionParticipant,
@@ -11,14 +11,15 @@ import type {
   VersionListRow,
   WriteCtx,
 } from "./file-records.ts";
+import type { KeptOperations } from "./kept-files.ts";
 import type { VersionedFile } from "./version-store.ts";
 
 /** The folders `find` listed already. */
-export type FolderLists = Map<string, ReturnType<RealFileOperations["list"]>>;
+export type FolderLists = Map<string, ReturnType<KeptOperations["list"]>>;
 
 /** What the history asks of the filesystem it is of. */
 export interface VersionedFiles {
-  readonly ops: RealFileOperations;
+  readonly ops: KeptOperations;
   /** The id of the file `stat` describes, at `path`. */
   idAt(path: string, stat: RealStat): string;
   /** Where the file `id` is, or null when that is not known. */

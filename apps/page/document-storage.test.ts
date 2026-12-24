@@ -112,7 +112,7 @@ test("typed text is written as whole text, however many letters it has", async (
   const [text, bold] = paragraph?.childNodes ?? [];
   if (!paragraph || !text || !bold) throw new Error("The paragraph has no text");
   // As the editor holds it: each letter, and an empty text after it.
-  const typed = [...letters].flatMap((data) => [
+  const typed = Array.from(letters).flatMap((data) => [
     { ...text, data },
     { ...text, data: "" },
   ]);

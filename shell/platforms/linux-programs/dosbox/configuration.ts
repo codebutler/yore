@@ -209,7 +209,10 @@ export function configuration({ program, values }: DosStart): string {
   return [
     "[sdl]",
     `fullscreen=${String(values["fullscreen"] === true)}`,
-    "fullresolution=desktop",
+    // The library below DOSBox fits the picture to the screen. With `desktop`
+    // DOSBox places it itself, in a surface smaller than it takes it for, and
+    // writes past its end.
+    "fullresolution=original",
     "output=surface",
     "autolock=true",
     "[dosbox]",

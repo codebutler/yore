@@ -3,6 +3,9 @@ import type { RealSpace } from "../../../platform/real-files.ts";
 import type { AppVfs, VfsInstance } from "./vfs-instance.ts";
 import { YoreError } from "../../../std/errors.ts";
 
+/** The top of a disc, or a folder that holds other things than one program. */
+export type FolderKind = "disc" | "wide";
+
 type FileOperations = Omit<VfsInstance, "dispose">;
 /** App policy and history are shared. Mount admission belongs to the host composition. */
 export type FileSystemHost = AppVfs &
@@ -12,6 +15,8 @@ export type FileSystemHost = AppVfs &
     readonly realPath?: (path: string) => Promise<string | null>;
     /** Where Yore keeps its own things there, beside the app data. */
     readonly yoreFolders?: () => readonly string[];
+    /** See `folderKind`. */
+    readonly folderKind?: (path: string) => FolderKind | null;
     /** The space of the disk `path` is on. */
     readonly spaceAt?: (path: string) => Promise<RealSpace | null>;
     /** See `lastingId`. */
@@ -38,6 +43,11 @@ export function boundFileSystem(): AppVfs {
  *  data. None in Yore's own files. */
 export function yoreFolders(): readonly string[] {
   return current?.yoreFolders?.() ?? [];
+}
+/** What the computer knows of a real folder, whatever it is called and however
+ *  its path is spelled; null when that is nothing, or nobody can tell. */
+export function folderKind(path: string): FolderKind | null {
+  return current?.folderKind?.(path) ?? null;
 }
 /** Whether `path` is in the folder `root` once every symbolic link on the way
  *  is followed. One that is not there yet is where its folder is. */

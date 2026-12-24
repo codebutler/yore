@@ -108,12 +108,12 @@ export function create(context: AppFactoryContext) {
   const addFolder = async (folder: string, win: Window): Promise<string | null> => {
     await reading;
     if (!(await shelf.ready(win))) return null;
+    const { shown, besides } = await roomIn(userFolder("home"), libraryFolders());
+    const beside = await besides(folder);
+    if (!beside) throw new Error(`ScummVM is not shown ${folder}. Choose a folder of yours in it.`);
     const before = new Set(shelf.items.get().map(({ id }) => id));
     await runApart(
-      [
-        { from: folder, to: folder },
-        { from: kept, to: kept, writable: true },
-      ],
+      [...shown, ...beside, { from: kept, to: kept, writable: true }],
       ["scummvm", ...own, "--add", "--recursive", `--path=${folder}`],
     );
     await readAgain();

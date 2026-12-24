@@ -1,0 +1,39 @@
+# The engine of Yore's Champagne: runs programs of Mac OS X 10.6, each of their
+# windows a window of the desktop. It is no program one starts by hand, and has
+# nothing of Apple's in it: the app downloads the system.
+#
+#   scripts/native/linux/build-emulators.sh <folder> champagne
+pkgname=yore-champagne
+pkgver=2026.12
+pkgrel=1
+_commit=@CHAMPAGNE_COMMIT@
+pkgdesc="Runs programs of Mac OS X 10.6"
+arch=(aarch64 x86_64)
+url="https://github.com/codebutler/Champagne"
+# Its own, and that of the processor it is linked with (Unicorn, QEMU).
+license=(LGPL-2.1-or-later GPL-2.0-only)
+depends=(gcc-libs libxkbcommon wayland zlib)
+makedepends=(cmake git ninja python wayland-protocols)
+options=(!debug)
+
+prepare() {
+  # By its commit, which also names that of Unicorn. EMULATOR_SOURCE: another
+  # copy of it, to build what is not published.
+  [ -d champagne/.git ] || git init -q champagne
+  cd champagne
+  git fetch -q --depth 1 "${EMULATOR_SOURCE:-$url.git}" "$_commit"
+  git checkout -q --force --detach "$_commit"
+  git submodule -q update --init --force --depth 1
+}
+
+build() {
+  cmake -S champagne -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -Wno-dev
+  cmake --build build --target champagne -j "${JOBS:-$(nproc)}"
+}
+
+package() {
+  local licenses="$pkgdir/usr/share/licenses/$pkgname"
+  install -Dm755 build/launcher/champagne "$pkgdir/usr/lib/yore/champagne/champagne"
+  install -Dm644 -t "$licenses" champagne/LICENSE
+  install -Dm644 champagne/third_party/unicorn/COPYING "$licenses/COPYING.unicorn"
+}

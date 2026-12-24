@@ -1030,6 +1030,7 @@ export type FolderName =
   | "home"
   | "documents"
   | "desktop"
+  | "downloads"
   | "music"
   | "movies"
   | "pictures"

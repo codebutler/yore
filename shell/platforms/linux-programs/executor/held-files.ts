@@ -7,7 +7,7 @@ import { mkdir, mkdtemp, rename, rm } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { within } from "../../linux-share/within.ts";
 import { runApart } from "../shelf/apart.ts";
-import { holdFolder, isItself, led } from "../shelf/held.ts";
+import { holdAnyFolder, isItself, led } from "../shelf/held.ts";
 
 /** Does `work` in a new folder in `coming`, which goes afterwards. */
 export async function inComing<T>(
@@ -44,7 +44,7 @@ export async function copyHeld(from: string, to: string, coming: string): Promis
   await inComing(coming, async (folder) => {
     await runApart(
       [
-        { from: holdFolder(dirname(from)), to: "/in" },
+        { from: holdAnyFolder(dirname(from)), to: "/in" },
         { from: folder, to: "/out", writable: true },
       ],
       ["cp", "-a", "--", `/in/${name}`, "/out/"],

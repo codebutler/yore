@@ -6,17 +6,38 @@
 import { closeSync, constants, openSync, readlinkSync } from "node:fs";
 import { copyFile, lstat, open, realpath, rename, rm, type FileHandle } from "node:fs/promises";
 import { basename, dirname, extname } from "node:path";
+import { folderKind } from "../../../../sdk/system/files/internal/files-binding.ts";
 import { openWithin, within } from "../../linux-share/within.ts";
+import { isIn } from "./folders.ts";
 
-const { O_RDONLY, O_WRONLY, O_CREAT, O_EXCL, O_DIRECTORY, O_NOFOLLOW } = constants;
+const { O_RDONLY, O_WRONLY, O_CREAT, O_EXCL, O_DIRECTORY, O_NOFOLLOW, O_NONBLOCK } = constants;
 
 export const led = (path: string) => () =>
   new Error(`${path} is not where it says: a part of it is a link.`);
 
-/** Opens the folder `path`, no part of which is a link, to give to a sandbox
- *  (`SandboxFolder.from`). */
-export function holdFolder(path: string): number {
-  const held = openSync(path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW);
+/** Opens the folder a program is in, no part of which is a link, to give to its
+ *  sandbox (`SandboxFolder.from`). Throws when that holds other things too
+ *  (`folderKind`): what is there may have changed since the program was added,
+ *  so it is asked here, at each start and for every engine. `own`: where the app
+ *  keeps what is its own, by its real path. */
+export function holdFolder(path: string, own: string): number {
+  const held = holdAnyFolder(path);
+  if (isIn(own, path) || folderKind(path) !== "wide") return held;
+  closeSync(held);
+  throw new Error(
+    `A program gets the whole folder it is in, and ${path} holds other things too. Put it in a folder of its own.`,
+  );
+}
+
+/** The same for a folder that is given because of what it is: one for
+ *  documents, or one a tool copies from. */
+export const holdAnyFolder = (path: string): number => hold(path, O_DIRECTORY);
+
+/** The same for a file. */
+export const holdAlone = (path: string): number => hold(path, O_NONBLOCK);
+
+function hold(path: string, how: number): number {
+  const held = openSync(path, O_RDONLY | O_NOFOLLOW | how);
   try {
     if (readlinkSync(`/proc/self/fd/${String(held)}`) !== path) throw led(path)();
     return held;

@@ -29,13 +29,15 @@ export interface ApartOptions {
   /** What `ShelfOptions.start` was given. */
   readonly names: Readonly<Record<string, string>>;
   readonly sandbox: Omit<SandboxOptions, "wayland">;
-  /** It draws and plays with SDL. */
+  /** One that uses SDL is told what to draw and to play with. */
   readonly command: readonly string[];
+  /** It plays nothing. */
+  readonly silent?: boolean;
   over?(started: boolean): Promise<void>;
 }
 
 export function startApart(options: ApartOptions): ShelfStart {
-  const { app, item, names, sandbox: wanted, command } = options;
+  const { app, item, names, sandbox: wanted, command, silent = false } = options;
   const { runtime } = xdgFolders(process.env, homedir());
   const display = process.env["WAYLAND_DISPLAY"];
   if (!runtime || !display) throw new Error("There is no session to show its window in.");
@@ -44,16 +46,19 @@ export function startApart(options: ApartOptions): ShelfStart {
   const mark = randomBytes(4).toString("hex");
   const socket = join(folder, mark);
   const sound = join(folder, `${mark}.sound`);
-  makeNamedPipe(sound);
+  if (!silent) makeNamedPipe(sound);
   const sandbox = openSandbox(
     {
       ...wanted,
-      folders: [...wanted.folders, { from: sound, to: SOUND, writable: true }],
-      texts: { ...wanted.texts, [SOUND_SETTINGS]: soundIntoPipe(SOUND) },
+      ...(silent
+        ? {}
+        : {
+            folders: [...wanted.folders, { from: sound, to: SOUND, writable: true }],
+            texts: { ...wanted.texts, [SOUND_SETTINGS]: soundIntoPipe(SOUND) },
+          }),
       environment: {
         SDL_VIDEODRIVER: "wayland",
-        SDL_AUDIODRIVER: "alsa",
-        ALSA_CONFIG_PATH: SOUND_SETTINGS,
+        ...(silent ? {} : { SDL_AUDIODRIVER: "alsa", ALSA_CONFIG_PATH: SOUND_SETTINGS }),
         ...names,
         ...wanted.environment,
       },
@@ -66,7 +71,7 @@ export function startApart(options: ApartOptions): ShelfStart {
   );
   return {
     apart: true,
-    command: heard(sound, item.name, sandbox.command),
+    command: silent ? sandbox.command : heard(sound, item.name, sandbox.command),
     folder: "/",
     files: sandbox.files,
     close: () => {

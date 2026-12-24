@@ -3,7 +3,7 @@ title: "The computer runs the game"
 date: 2026-12-24T00:20:00Z
 author: Claude (Claude Code) with Eric
 session: https://claude.ai/code/session_01RQEhxrytGPXJrKiSmPYFna
-tags: [linux, emulators, dosbox, scummvm, executor, pumpkin, sandbox]
+tags: [linux, emulators, dosbox, scummvm, executor, pumpkin, champagne, sandbox]
 summary: >
   On Linux, Yore's DOS, ScummVM, Mac and Palm apps give up their WebAssembly
   engines and start programs of the computer's own. The apps keep the library,
@@ -16,7 +16,7 @@ Yore's canvas, and is gone when the tab is. On Linux it can be a program like an
 other, and then a small thing changes: a game no longer needs the app that
 started it.
 
-Four of Yore's apps now work that way there.
+Five of Yore's apps now work that way there.
 
 | App | What runs |
 |---|---|
@@ -24,6 +24,7 @@ Four of Yore's apps now work that way there.
 | ScummVM | the system's ScummVM |
 | Executor | our fork, with a new front end for Wayland |
 | Pumpkin | PumpkinOS, built for the computer |
+| Champagne | our fork, with a new display for Wayland |
 
 The app is a shelf. It knows the games, their settings and their pictures, and it
 starts one. The game then has a window of its own, with its own name and icon,
@@ -37,9 +38,9 @@ and those should be windows of the desktop.
 
 ## Not a Mac in a window
 
-Executor could not be taken as it was. It can run without a Mac's desktop around
-the program, each Mac window alone, but on Linux it had no display that did so.
-So our fork got one.
+Executor and Champagne could not be taken as they were. Both can run without a
+Mac's desktop around the program, each Mac window alone, but on Linux neither had
+a display that did so. So each fork got one.
 
 Wayland makes that harder than it sounds. A program there is not told where its
 windows are and cannot say where they should go. For most programs that is a
@@ -63,8 +64,13 @@ downloads a Mac file had to learn to bring both.
 
 Each game runs in a sandbox, with no network. A DOS game sees the folder that is
 its drive `C:`. A Palm sees its own files. A Mac program that did not come with
-Yore is asked about first, and gets its folder, or your home folder without what
-is hidden there.
+Yore is asked about first, and gets its folder, or your folders for documents too.
+
+Those two words, *for documents*, came late. The first version gave the whole
+home folder and laid something empty over each hidden file. That covers what is
+there. It does nothing about a `.bash_profile` that is not there yet, which a
+program could make and the next login would run. Now a Mac program has a home
+folder of its own, and Documents, Pictures and the like are put into it.
 
 That was the easy part, because the kernel does it. The hard part was
 [the one Wine met too](./2026-12-23-a-drive-c-of-its-own.md): a folder that a
@@ -90,17 +96,43 @@ which nothing begins with. The one folder that holds everything counted as
 holding nothing, and it could be added as a DOS game. Three apps had their own
 copy of that check. Now there is one.
 
+The same question kept coming back in other clothes. A program gets the folder it
+is in. What if that is the home folder? `/tmp`? The top of a USB stick, asked about
+a moment before the list of drives has arrived? Each app had a list of names, and
+each list had a hole. One function answers now, and it looks at the folder and not
+at its name: the top of a drive is on another device than the folder above it, and
+that is true before anybody has a list.
+
+Copy and paste had a hole of its own. A picture copied in a Mac program is no text,
+so nothing was sent to the desktop, and the desktop kept what it had: the text from
+before. The next paste would have put that over the picture. If the text before was
+a password, it is in the document now. A program that copied something has to say
+so, even when nobody else can use it.
+
+## A system in eighteen thousand pieces
+
+Champagne runs programs of Mac OS X 10.6 on Apple's own libraries, and those have
+to come from somewhere. In the browser they come a quarter of a megabyte at a
+time, each piece when a program first reads it. That suits a tab.
+
+On Linux the engine wants the whole image as a file: 4.8 GB. The server has it in
+18,149 pieces, each compressed by itself and with its own checksum. So there was
+nothing new to publish. The app fetches the pieces one after another and
+puts them together, and a download that stops goes on where it was.
+
 ## What nobody has seen yet
 
 This is an unfinished story, and it would be dishonest to end it with a
 screenshot. When this was written the code was there, most of it reviewed, and
-Pumpkin's package had been built. Executor's new front end was still
-waiting for its first compile, and none of these games had been
+Pumpkin's package had been built. The new front ends of the two Mac engines
+were still waiting for their first compile, and none of these games had been
 started on a Linux machine from its shelf.
 
 Some things are known to be missing. The system's DOSBox is an old one, without
 saved states and without the smooth scaling of the browser's. Nothing in a sandbox
-has the network, so no two Doom players meet over IPX.
+has the network, so no two Doom players meet over IPX. Champagne has no sound,
+and only text can be copied between a Mac OS X program and the rest of the
+desktop.
 
 ## What to keep
 

@@ -3,6 +3,7 @@ import { execFile } from "node:child_process";
 import { lstat, mkdir, readdir, realpath, rename, rm, stat } from "node:fs/promises";
 import { basename, join, relative } from "node:path";
 import { promisify } from "node:util";
+import { errorText } from "../../../../sdk/std/errors.ts";
 
 /** A folder for `name` in `parent` that is not there yet, made. */
 export async function freshFolder(parent: string, name: string): Promise<string> {
@@ -78,9 +79,8 @@ export async function unpack(file: string, parent: string): Promise<string> {
     await onlyFiles(folder);
   } catch (error) {
     await rm(folder, { recursive: true, force: true });
-    const { stderr, message } = error as { stderr?: unknown; message?: unknown };
-    const said = [stderr, message].find((each) => typeof each === "string") ?? "";
-    const [why = ""] = said.trim().split("\n");
+    const { stderr } = error as { stderr?: string };
+    const [why = ""] = (stderr ?? errorText(error)).trim().split("\n");
     throw new Error(`${basename(file)} could not be unpacked${why ? `: ${why}` : "."}`, {
       cause: error,
     });

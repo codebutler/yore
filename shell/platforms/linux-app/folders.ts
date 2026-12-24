@@ -1,11 +1,13 @@
 // Where Yore's named folders are on Linux: the user's own.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import type { UserPlaces } from "../../../sdk/platform/native/linux/programs/wide-folder.ts";
 import type { XdgFolders } from "../../../sdk/platform/native/linux/xdg.ts";
 
 export const linuxNamedFolders = (folders: XdgFolders) => ({
   desktop: folders.user.desktop,
   documents: folders.user.documents,
+  downloads: folders.user.downloads,
   music: folders.user.music,
   movies: folders.user.movies,
   pictures: folders.user.pictures,
@@ -22,6 +24,18 @@ export const linuxYoreFolders = (folders: XdgFolders) => ({
   appData: join(folders.data, "yore/apps"),
   settings: join(folders.config, "yore"),
   records: join(folders.data, "yore/services"),
+});
+
+/** What tells a folder with one program in it from one with other things. */
+export const linuxUserPlaces = (folders: XdgFolders): UserPlaces => ({
+  home: folders.home,
+  named: Object.values(linuxNamedFolders(folders)),
+  library: [
+    join(folders.home, "Library"),
+    join(folders.data, "yore"),
+    linuxYoreFolders(folders).settings,
+  ],
+  runtime: folders.runtime,
 });
 
 /** Where the neighbors' shared folders are; null outside a session. */

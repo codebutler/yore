@@ -1,7 +1,7 @@
 // One machine: a QEMU of its own in a sandbox, and what goes between it and
 // Yore. All of that goes over socket pairs made here, whose other ends QEMU
 // inherits or is sent; no other program can find them.
-import { spawn } from "node:child_process";
+import { spawn, type ChildProcess } from "node:child_process";
 import { closeSync, constants, openSync } from "node:fs";
 import { access, mkdir, open, rename, rm } from "node:fs/promises";
 import { dirname, join } from "node:path";
@@ -85,7 +85,7 @@ export async function missingPackages(
 /** Runs a program to its end; rejects with what it said. */
 function run(program: string, args: readonly string[]): Promise<void> {
   return new Promise((resolve, reject) => {
-    const child = spawn(program, args, { stdio: ["ignore", "ignore", "pipe"] });
+    const child: ChildProcess = spawn(program, args, { stdio: ["ignore", "ignore", "pipe"] });
     let said = "";
     child.stderr?.on("data", (bytes: Uint8Array) => {
       said += new TextDecoder().decode(bytes);

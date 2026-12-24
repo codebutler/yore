@@ -22,8 +22,6 @@ export interface PageCheckpoint extends PageReceipt {
 // needs — kept local (not imported) so this module doesn't reach into the
 // app's DOM-adjacent types.
 export interface PageShareEntry {
-  /** A binding begins: the document is shared anew. */
-  collabStarted?: () => void;
   collabRead: () => string;
   collabCheckpointDocument: () => Promise<PageCheckpoint>;
   /** Shows `content`, made from the editor's own HTML `over`. Answers with the
@@ -53,6 +51,8 @@ export function createPageBinding(
   entry: PageShareEntry,
   applyTextDiff: (text: Y.Text, previous: string, next: string) => void,
   trace: (...values: unknown[]) => void = () => {},
+  /** A change cannot be shown: nothing is sent or shown any more. */
+  onFault: () => void = () => {},
 ) {
   const yText = ydoc.getText("html");
   // Older Yore ignores this sibling. Its HTML key says which text it is of.
@@ -78,7 +78,6 @@ export function createPageBinding(
   /** What the others sent that is not shown here yet. */
   const received: Uint8Array[] = [];
   let hasNewTree = false;
-  entry.collabStarted?.();
   /** What the editor held at the last meeting; after a change from the others
    *  its tree is not known until it is read again. */
   let shown: { readonly source: string; readonly treeBody?: string } = {
@@ -138,6 +137,8 @@ export function createPageBinding(
         );
       } catch (error) {
         fault = { error };
+        console.error("[page] a shared change cannot be shown:", error);
+        onFault();
         throw error;
       }
       trace("shown", { taken: source !== null, length: html.length });

@@ -15,8 +15,8 @@ import { createPageBinding, type PageShareEntry } from "./share-binding.ts";
 const collab = createYoreLink<PageShareEntry>({
   appId: "yore-page",
   scheme: "page",
-  createBinding({ ydoc, entry, trace }) {
-    return createPageBinding(ydoc, entry, applyWordDiff, trace);
+  createBinding({ ydoc, entry, trace, fault }) {
+    return createPageBinding(ydoc, entry, applyWordDiff, trace, fault);
   },
 });
 

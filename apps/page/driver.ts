@@ -124,7 +124,6 @@ export interface PageEntry {
   shareInfo: PageShareInfo | null;
   unfollow: (() => void) | null;
   // Consumed by share.ts / find.ts / float.ts:
-  collabStarted?: () => void;
   collabRead: () => string;
   collabCheckpointDocument: () => Promise<PageCheckpoint>;
   collabReceive: (content: PageReceipt, over: string) => Promise<string | null>;
@@ -766,26 +765,8 @@ export function createPageDriver(entry: PageEntry, initial?: PageFile): PageDriv
   };
   entry.collabRead = () => surface.getHtml();
   entry.collabCheckpointDocument = () => checkpointPagePeerSnapshot(surface, documentPolicy);
-  // A change from the other side that cannot be shown changes nothing here:
-  // the text stays and is saved as before. The binding stops with it, so say so,
-  // once for each time the document is shared.
-  let refusalSaid = false;
-  entry.collabStarted = () => {
-    refusalSaid = false;
-  };
   entry.collabReceive = async (content, over) => {
-    let html: string | null;
-    try {
-      html = await surface.receiveOver(pageReceipt(content, documentPolicy), over);
-    } catch (error) {
-      if (active() && !refusalSaid) {
-        refusalSaid = true;
-        notify("Sharing stopped after an error. Your text is safe. Share it again to continue.", {
-          title: "Page",
-        });
-      }
-      throw error;
-    }
+    const html = await surface.receiveOver(pageReceipt(content, documentPolicy), over);
     if (!active()) throw retiredError;
     if (html !== null) {
       updateStatus();

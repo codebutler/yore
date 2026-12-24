@@ -71,12 +71,12 @@ function wire(a: Y.Doc, b: Y.Doc) {
 }
 
 /** A host and a guest that share `html`. */
-async function pair(html: string) {
+async function pair(html: string, onFault = () => {}) {
   const docs = [new Y.Doc(), new Y.Doc()] as const;
   const host = new Editor(html);
   const guest = new Editor("<p></p>");
   const net = wire(...docs);
-  const hostBinding = createPageBinding(docs[0], host, applyWordDiff);
+  const hostBinding = createPageBinding(docs[0], host, applyWordDiff, () => {}, onFault);
   const guestBinding = createPageBinding(docs[1], guest, applyWordDiff);
   await hostBinding.seed();
   hostBinding.observe();
@@ -205,7 +205,8 @@ test("a checkpoint that failed is no end: the next one sends", async () => {
 });
 
 test("a change that cannot be shown ends the binding with its own failure", async () => {
-  const both = await pair("<p>One</p>");
+  let faults = 0;
+  const both = await pair("<p>One</p>", () => faults++);
   const failure = { kind: "the document cannot be shown" };
   both.host.fault = { error: failure };
   both.guest.type("One", " two");
@@ -214,18 +215,9 @@ test("a change that cannot be shown ends the binding with its own failure", asyn
   expect(await both.hostBinding.push().catch((error: unknown) => error)).toBe(failure);
   expect(await both.hostBinding.unobserve().catch((error: unknown) => error)).toBe(failure);
   expect(both.host.html).toBe("<p>One</p>");
+  expect(faults).toBe(1);
   await both.guestBinding.unobserve();
   for (const doc of both.docs) doc.destroy();
-});
-
-test("the page hears of each binding as it begins", async () => {
-  const doc = new Y.Doc();
-  let started = 0;
-  const entry = { ...new Editor(""), collabStarted: () => void started++ };
-  for (let share = 0; share < 2; share++)
-    await createPageBinding(doc, entry, applyWordDiff).unobserve();
-  expect(started).toBe(2);
-  doc.destroy();
 });
 
 test("an older Yore, which knows only the HTML, writes with a newer one", async () => {

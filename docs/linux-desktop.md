@@ -1691,11 +1691,13 @@ administrator's alone nothing is listed by itself. A list that is there and
 cannot be read is another matter: what was last read from it holds, and with
 nothing read nobody is on it.
 
-Nobody is locked out by it. The login screen, the lock and the desktop show each
-keyboard that is not listed with a number of its own, the newest three, and it is
-let in once that number is typed on it: whoever types it can read the screen. The
-number is another after each wrong one, and after ten the keyboard gets one try
-every five minutes. Digits are no sign that somebody is there until the whole
+Nobody is locked out by it. Each keyboard that is not listed has a number of its
+own, and is let in once that number is typed on it: whoever types it can read the
+screen. The login screen and the lock show the newest three; on the desktop it is
+in the question about that keyboard. The questions stand beside each other, and
+where there is no room the newest keyboard's is in front. The number is another
+after each wrong one, and after ten the keyboard gets one try every five minutes.
+Digits are no sign that somebody is there until the whole
 number is right: they neither keep the screen from locking nor light it, which
 the power key or another key does. At the login and the lock a keyboard is let in
 only until the user is inside, where the desktop asks again and remembers a yes;

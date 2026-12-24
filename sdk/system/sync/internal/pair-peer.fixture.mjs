@@ -6,7 +6,9 @@ import { basename, join } from "node:path";
 import { mock } from "bun:test";
 import { bindFilePanelHost } from "../../../platform/file-panels.ts";
 import { bunRealFileOperations } from "../../../platform/native/real-files.ts";
+import { createWorkContext } from "../../../platform/native/work-context.ts";
 import { bindFileSystem } from "../../files/internal/files-binding.ts";
+import { bindCallingContext } from "../../program/internal/calling.ts";
 import { plainPath } from "./paths.ts";
 import { createRealFileSystem } from "../../files/internal/real-file-system.ts";
 
@@ -62,6 +64,8 @@ const ops = {
 };
 const files = createRealFileSystem({ ops, appDataRoot: join(home, "data"), closed: { yore: [] } });
 
+// Sync says that its own records are its own.
+bindCallingContext(createWorkContext());
 /** @type {Set<(change: FileChange) => unknown>} */
 const watching = new Set();
 bindFileSystem({

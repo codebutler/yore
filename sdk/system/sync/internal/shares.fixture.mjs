@@ -53,6 +53,9 @@ await mock.module("../../identity/internal/keys.ts", () => ({
   publicKeyForPrivateKey: () => "bb".repeat(32),
 }));
 
+// Whether a folder may be shared is asked of the bound file system.
+(await import("../../testing/internal/folders.ts")).bindVfsFolders();
+
 const { createShare, joinShare } = await import("./shares.ts");
 /** @param {string} secret
  * @param {string} [localRoot] */

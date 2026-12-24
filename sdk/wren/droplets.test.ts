@@ -116,6 +116,7 @@ beforeEach(() => {
   const byId = (id: string) => disk.find((r) => r.id === id);
   const fileSystem = {
     folder: (name: string) => `/Home/${name}`,
+    appDataFolder: (id: string) => `/Home/Library/${id}`,
     invalidate() {},
     mkdir: () => Promise.resolve(),
     readById: (id: string) => {
@@ -130,6 +131,7 @@ beforeEach(() => {
       Promise.resolve(disk.filter((r) => r.path.slice(0, r.path.lastIndexOf("/")) === dir)),
     readBlob: () => Promise.resolve(new Blob([OPENER])),
     pathFor: (id: string) => Promise.resolve(byId(id)?.path ?? null),
+    statById: (id: string) => Promise.resolve(byId(id) ?? null),
     write: (path: string, rec: Partial<Rec>) =>
       Promise.resolve(put(path, rec.body ?? "", { type: "wrench", ...rec })),
     writeById: (id: string, rec: Partial<Rec>) =>

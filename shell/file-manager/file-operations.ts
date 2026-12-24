@@ -1,6 +1,7 @@
 // File-management policy shared by desktop icons and every Filer view.
 import { boundFileSystem, listForView } from "../../sdk/system/files/internal/files-binding.ts";
 import { confirmDialog, progressDialog, type DialogParent } from "../../sdk/system/dialog.ts";
+import type { CopyWatch } from "../../sdk/platform/copy-steps.ts";
 import { errorText } from "../../sdk/std/errors.ts";
 import { notify } from "../../sdk/system/notify.ts";
 import type { FileEntry } from "../../sdk/system/files.ts";
@@ -44,26 +45,101 @@ export async function reportFileOperation<T>(
 
 /** How long a copy may take before the user sees that it runs. */
 const QUIET_MS = 1000;
+/** How often its window is brought up to date. */
+const SHOW_MS = 100;
 
-/** Runs a copy or a move, with a window that says so once it takes its time.
- *  Nothing can stop one yet: the window's button only hides it. */
+const basename = (path: string) => path.slice(path.lastIndexOf("/") + 1);
+
+/** What of a filesystem says how much there is to copy. */
+type Sizes = Pick<AppVfs, "stat" | "list">;
+
+/** Adds to `sizes` how many bytes each of `paths` holds, a folder with all that
+ *  is in it. */
+async function measure(
+  files: Sizes,
+  paths: readonly string[],
+  sizes: Map<string, number>,
+  signal: AbortSignal,
+): Promise<void> {
+  const bytesIn = async (entry: FileEntry | null): Promise<number> => {
+    signal.throwIfAborted();
+    // (A link is copied as one.)
+    if (!entry || typeof entry.linkTarget === "string") return 0;
+    if (entry.type !== "folder" || !entry.path) return entry.size ?? 0;
+    let bytes = 0;
+    for (const item of await files.list(entry.path, { hidden: true })) bytes += await bytesIn(item);
+    return bytes;
+  };
+  for (const path of paths) sizes.set(path, await bytesIn(await files.stat(path)));
+}
+
+/** A copy or a move of some items, while it runs. */
+export interface FileWork {
+  /** Aborted once the user stops it. */
+  readonly signal: AbortSignal;
+  /** Goes on with the item at `path`. Answers what a copy or a move of it is
+   *  given, to show how far it is and to be stopped. */
+  begin(path: string, title: string): CopyWatch;
+}
+
+/** Runs a copy or a move of the items at `paths`. Once it takes its time a window
+ *  shows the file it is at and how far all of it is, and Cancel stops it. Null
+ *  when it was stopped. */
 export async function showWork<T>(
-  says: { readonly title: string; readonly message: string },
-  work: () => Promise<T>,
+  files: Sizes,
+  paths: readonly string[],
+  run: (work: FileWork) => Promise<T>,
   quietMs = QUIET_MS,
-): Promise<T> {
-  let close = () => {};
+): Promise<T | null> {
+  const stop = new AbortController();
+  const over = new AbortController();
+  const sizes = new Map<string, number>();
+  let isMeasured = false;
+  let [item, title, name, done] = [paths[0] ?? "", "Copying Files", basename(paths[0] ?? ""), 0];
+  const sizeOf = (path: string) => sizes.get(path) ?? 0;
+  const sum = (of: readonly string[]) => of.reduce((bytes, path) => bytes + sizeOf(path), 0);
+  /** How far it is; null while that is not known. (With every byte copied it
+   *  still waits for the disk or the server.) */
+  const fraction = () => {
+    const behind = sum(paths.slice(0, paths.indexOf(item)));
+    const part = isMeasured ? (behind + Math.min(done, sizeOf(item))) / sum(paths) : 0;
+    return part > 0 && part < 1 ? part : null;
+  };
   const timer = setTimeout(() => {
-    const shown = progressDialog({ ...says, cancelLabel: "Hide" });
-    close = () => {
-      shown.close();
-    };
+    const says = { title, message: name, oneLine: true, signal: over.signal };
+    const shown = progressDialog(says, () => {
+      stop.abort();
+    });
+    const show = setInterval(() => {
+      shown.setMessage(name);
+      shown.setProgress(fraction());
+    }, SHOW_MS);
+    over.signal.addEventListener("abort", () => {
+      clearInterval(show);
+    });
+    measure(files, paths, sizes, over.signal).then(
+      () => (isMeasured = true),
+      // (Then the bar only moves.)
+      () => {},
+    );
   }, quietMs);
   try {
-    return await work();
+    return await run({
+      signal: stop.signal,
+      begin(path, now) {
+        [item, title, name, done] = [path, now, basename(path), 0];
+        return {
+          signal: stop.signal,
+          onProgress: (progress) => ({ name, done } = progress),
+        };
+      },
+    });
+  } catch (error) {
+    if (stop.signal.aborted && error === stop.signal.reason) return null;
+    throw error;
   } finally {
     clearTimeout(timer);
-    close();
+    over.abort();
   }
 }
 
@@ -88,14 +164,15 @@ export function duplicateFile(path: string, files: AppVfs = boundFileSystem()): 
       const entry = await files.stat(path);
       if (!entry) throw new Error(`“${path}” no longer exists.`);
       const parent = path.slice(0, path.lastIndexOf("/")) || "/";
-      const basename = path.slice(path.lastIndexOf("/") + 1);
-      const dot = entry.type === "folder" ? -1 : basename.lastIndexOf(".");
-      const base =
-        dot > 0 ? `${basename.slice(0, dot)} copy${basename.slice(dot)}` : `${basename} copy`;
+      const old = basename(path);
+      const dot = entry.type === "folder" ? -1 : old.lastIndexOf(".");
+      const base = dot > 0 ? `${old.slice(0, dot)} copy${old.slice(dot)}` : `${old} copy`;
       const name = await files.uniqueName(parent, base);
       const staging = `${parent === "/" ? "" : parent}/.duplicate-${crypto.randomUUID()}`;
-      const says = { title: "Duplicate", message: `Copying “${basename}”…` };
-      const copy = await showWork(says, () => files.copy(path, staging));
+      const copy = await showWork(files, [path], (work) =>
+        files.copy(path, staging, work.begin(path, "Copying Files")),
+      );
+      if (!copy) return;
       try {
         const id = copy.id;
         if (id === undefined) throw new Error("Duplicated staging entry has no file id");

@@ -31,6 +31,7 @@ import {
   TOPIC_NETWORK_PROGRESS,
   type NetworkProgress,
 } from "../../sdk/system/yorenet.ts";
+import { onTestNetwork } from "../../sdk/system/yorenet-connection.ts";
 import { windowSystem } from "../../sdk/gui/internal/window-system.ts";
 
 type ModalWin = Awaited<ReturnType<typeof mountWindow>>;
@@ -354,7 +355,7 @@ function bindFabricSignals() {
 
 function setStatus(text: string) {
   if (!modalEls) return;
-  modalEls.status.text(text || "");
+  modalEls.status.text([text, onTestNetwork() ? "Test network." : ""].filter(Boolean).join(" "));
 }
 
 function setProgress(frac: number) {

@@ -50,6 +50,7 @@ import type {
 import type { CoveredSide, WindowGroupPlace } from "../../../sdk/platform/window-group.ts";
 import type { ClientSurfaces } from "../../../sdk/platform/native/linux/wayland/surfaces.ts";
 import { Z_LAYERS } from "../../../sdk/platform/z-bands.ts";
+import type { WidgetId } from "../../../sdk/platform/renderer/widget-id-contract.ts";
 import type { WindowResizeEdge } from "../../../sdk/platform/renderer/window-resize.ts";
 import { fitWindowToWorkArea } from "../../../sdk/system/windows/internal/window-placement.ts";
 import { FramePace } from "./pace.ts";
@@ -388,6 +389,10 @@ export interface LinuxClients {
   displayChanged(): void;
   /** The program of a window that shows and asks for the screen to stay on. */
   keepsAwake(): ScreenHolder | null;
+  /** Until released, a window of process `pid` asks for a permission. */
+  askingPermission(pid: number): () => void;
+  /** Whether `root` is a window of such a program. */
+  asksPermission(root: WidgetId): boolean;
   /** Brings process `pid`'s last window forward, and one it opens soon. */
   raise(pid: number): void;
   dispose(): void;
@@ -405,6 +410,8 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
   const layers = new Map<number, Layer>();
   /** Yore's own programs that show no window, by process. */
   const pictures = new Map<number, OwnLayer>();
+  /** The programs that ask for a permission in a window of their own. */
+  const permissions = new Set<{ readonly pid: number }>();
   /** The room panels keep now. */
   let kept: readonly { readonly edge: Edge; readonly size: number }[] = [];
   let struts: (() => void)[] = [];
@@ -1979,6 +1986,21 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
       }
       return null;
     },
+    askingPermission(pid) {
+      const one = { pid };
+      permissions.add(one);
+      return () => {
+        permissions.delete(one);
+      };
+    },
+    asksPermission: (root) =>
+      permissions.size > 0 &&
+      [...toplevels.values()].some(
+        (top) =>
+          top.win &&
+          host.rootOf(top.win) === root &&
+          [...permissions].some(({ pid }) => pid === top.pid),
+      ),
     raise(pid) {
       if (pid <= 0) return;
       granted = { pid, until: performance.now() + RAISE_MS };

@@ -1,0 +1,93 @@
+import { expect, test } from "bun:test";
+import type { WidgetId } from "../../../sdk/platform/renderer/widget-id-contract.ts";
+import { createSentInput } from "./sent-input.ts";
+
+const QUESTION = 1 as WidgetId;
+const EDITOR = 2 as WidgetId;
+const [MOTION, PRESS, RELEASE, WHEEL, KEY_DOWN, KEY_UP, TEXT, PREEDIT] = [2, 3, 4, 5, 6, 7, 8, 9];
+const FINGER = 39;
+const ENTER = 28;
+
+/** The question is left of 100, the editor right of it, and nothing from 200. */
+function desktop() {
+  let keyboard: WidgetId | null = EDITOR;
+  let asked = true;
+  let known = true;
+  const reaches = createSentInput({
+    rootAt: (x) => (!known ? undefined : x < 100 ? QUESTION : x < 200 ? EDITOR : null),
+    keyboardRoot: () => keyboard,
+    asks: (root) => asked && root === QUESTION,
+  });
+  const event = (kind: number, slots: Record<number, number> = {}) => {
+    const values = new Float64Array(20);
+    values[0] = kind;
+    for (const [slot, value] of Object.entries(slots)) values[Number(slot)] = value;
+    return reaches({ values });
+  };
+  return {
+    at: (kind: number, x: number, which = 0, finger = 0) =>
+      event(kind, { 2: x, 3: 10, 4: which, 5: finger }),
+    key: (kind: number, evdev: number, again = 0) => event(kind, { 9: again, 13: evdev }),
+    takenBack: () => reaches(null),
+    keyboard(root: WidgetId | null) {
+      keyboard = root;
+    },
+    answered() {
+      asked = false;
+    },
+    known(now: boolean) {
+      known = now;
+    },
+  };
+}
+
+test("no press, wheel or pointer goes to a question, and all of it goes elsewhere", () => {
+  const it = desktop();
+  for (const kind of [MOTION, WHEEL]) {
+    expect(it.at(kind, 50)).toBe(false);
+    expect(it.at(kind, 150)).toBe(true);
+    expect(it.at(kind, 250)).toBe(true);
+  }
+  expect(it.at(PRESS, 50, 1)).toBe(false);
+  // Let go beside it: nobody heard it go down.
+  expect(it.at(RELEASE, 150, 1)).toBe(false);
+  expect(it.at(PRESS, 150, 1)).toBe(true);
+  // Let go over it: the editor has the press.
+  expect(it.at(RELEASE, 50, 1)).toBe(true);
+  it.known(false);
+  expect(it.at(PRESS, 150, 1)).toBe(false);
+});
+
+test("a finger put down on a question is not heard until it is lifted", () => {
+  const it = desktop();
+  expect(it.at(FINGER, 50, 1, 100)).toBe(false);
+  expect(it.at(FINGER, 150, 2, 100)).toBe(false);
+  expect(it.at(FINGER, 150, 1, 101)).toBe(true);
+  expect(it.at(FINGER, 50, 2, 101)).toBe(true);
+  expect(it.at(FINGER, 150, 3, 100)).toBe(false);
+  expect(it.at(FINGER, 50, 3, 101)).toBe(true);
+  expect(it.at(FINGER, 150, 1, 100)).toBe(true);
+});
+
+test("no key or text goes to a question that has the keyboard", () => {
+  const it = desktop();
+  expect(it.key(KEY_DOWN, ENTER)).toBe(true);
+  it.keyboard(QUESTION);
+  // Held on as the question came: not heard there, and let go where it was.
+  expect(it.key(KEY_DOWN, ENTER, 1)).toBe(false);
+  expect(it.key(KEY_UP, ENTER)).toBe(true);
+  expect(it.key(KEY_DOWN, ENTER)).toBe(false);
+  expect(it.at(TEXT, 150)).toBe(false);
+  expect(it.at(PREEDIT, 150)).toBe(false);
+  expect(it.key(KEY_UP, ENTER)).toBe(false);
+  it.answered();
+  expect(it.key(KEY_DOWN, ENTER)).toBe(true);
+  expect(it.at(TEXT, 150)).toBe(true);
+});
+
+test("what is taken back is forgotten", () => {
+  const it = desktop();
+  expect(it.at(PRESS, 50, 1)).toBe(false);
+  expect(it.takenBack()).toBe(true);
+  expect(it.at(RELEASE, 150, 1)).toBe(true);
+});

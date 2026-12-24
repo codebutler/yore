@@ -1,5 +1,6 @@
 import type { ClientDecoration, WindowFramePacer } from "../../renderer/window-frame-contract.ts";
 import type { CoveredSide, WindowGroupPlace } from "../../window-group.ts";
+import type { WidgetId } from "../../renderer/widget-id-contract.ts";
 import type { CanvasWorkerTransfer, CanvasPixels } from "../../renderer/canvas-values-contract.ts";
 import type {
   WindowContentSizeLimits,
@@ -154,6 +155,8 @@ export interface WaylandWindowHost {
    * surface's frame callbacks for that itself.
    */
   readonly isPresented: (window: WaylandWindow) => boolean;
+  /** What the desktop knows the window by, where input goes. */
+  readonly rootOf: (window: WaylandWindow) => WidgetId;
   /** Whether the window, its frame included, is the one seen at a point. */
   readonly isFrontmostAt: (window: WaylandWindow, x: number, y: number) => boolean;
   /** Calls `fn` whenever `isPresented(window)` may have changed. Returns a stop. */

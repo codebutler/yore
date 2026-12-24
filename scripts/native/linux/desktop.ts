@@ -181,6 +181,8 @@ import { on as busOn } from "../../../sdk/system/bus.ts";
 import { beginLaunch } from "../../../sdk/system/apps/internal/launching.ts";
 import { TOPIC_WINDOW_OPENED } from "../../../sdk/system/windows/internal/index.ts";
 import { confirmDialog } from "../../../sdk/system/dialog.ts";
+import { confirmPermission } from "../../../sdk/system/dialog/internal/open-dialog.ts";
+import { asksPermission } from "../../../sdk/system/dialog/internal/permission-questions.ts";
 import { notify } from "../../../sdk/system/notify.ts";
 import { screenReaderOn } from "../../../sdk/system/screen-reader.ts";
 import { stat } from "../../../sdk/system/files.ts";
@@ -1205,7 +1207,7 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
                     capture,
                     sessions,
                     nameOf,
-                    confirm: ({ message, ...asked }) => confirmDialog(message, asked),
+                    confirm: ({ message, ...asked }) => confirmPermission(message, asked),
                   });
                   return {
                     interfaces: [...interfaces, ...control.portal(bus, { sessions, cast })],
@@ -1234,6 +1236,7 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
               activationToken: () => tokens.make(),
               focusedPid: () => made.focusedPid(),
               programs: () => made.programs(),
+              askingPermission: (pid) => made.askingPermission(pid),
               forgetCopied: (ms) => {
                 clipboard.forget(ms);
               },
@@ -1354,6 +1357,7 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
               made.write(text);
             },
             typing: () => lock.locked(),
+            asksPermission: (root) => asksPermission(root) || made.asksPermission(root),
             readable: () => (lock.locked() ? lock.root() : "all"),
             flush: () => {
               made.flush();

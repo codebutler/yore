@@ -1074,6 +1074,17 @@ press or a key at the computer takes from it what it holds, and does not end it.
 One program at a time, and none is asked about while someone uses the desktop from
 another computer.
 
+Neither a visitor nor a program answers a question that gives a permission: to
+share the screen, the portal's own ones, a new Bluetooth keyboard, what a script
+may do, the folder a program for another system gets. Such a question is marked
+where it is made (`permissionDialog`, `confirmPermission`, `openDialog`'s `grants`,
+and each dialog with `agree`), and `sent-input.ts` lets nothing that was sent
+through to a window with the mark: no press, no key, and not the pointer either. A
+Yore app that asks in a window of its own says so to the desktop first
+(`AskPermission`). Everything else is reached. A question in front of the whole
+desktop waits, with all behind it, for whoever is at the computer. Not marked are
+the panels of Settings, the choice of a file, and what a screen reader presses.
+
 Always Allow is offered only to a program that asks for it and that the portal
 knows by a name. What makes it so is a secret the portal keeps for that program:
 another that says the same name is asked about. Settings ▸ Security lists it and

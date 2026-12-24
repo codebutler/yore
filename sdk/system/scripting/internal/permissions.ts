@@ -175,6 +175,7 @@ export async function askPermission(
       title,
       body,
       cancel: false,
+      grants: true,
       defaultButton: "none",
       okLabel: "Allow",
       extraButtons: [{ label: "Don’t Allow", value: "deny" }],
@@ -187,6 +188,7 @@ export async function askPermission(
     title,
     body,
     cancel: false,
+    grants: true,
     defaultButton: "none",
     okLabel: "Always",
     extraButtons: [

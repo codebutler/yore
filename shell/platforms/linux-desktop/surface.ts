@@ -62,6 +62,9 @@ import { createAppearancePreferences } from "../../../sdk/system/appearance/inte
 import { DesktopInputRouter } from "../../../sdk/system/windows/internal/desktop-input-router.ts";
 import type { DesktopWindowSystem } from "../../../sdk/system/windows/internal/desktop-window-system.ts";
 import { createSurfaceInput } from "../surface-input.ts";
+import { windowSystem } from "../../../sdk/gui/internal/window-system.ts";
+import type { WidgetId } from "../../../sdk/platform/renderer/widget-id-contract.ts";
+import { createSentInput } from "./sent-input.ts";
 import { bothInputs, isComposed, type VisitorInput } from "./remote-input.ts";
 import { assetService, type AssetReader } from "../macos-app/window.ts";
 import {
@@ -96,6 +99,9 @@ export interface LinuxSurfaceSession {
   typing(): boolean;
   /** What a screen reader may be told of. */
   readable(): Readable;
+  /** Whether what `root` shows gives a permission: no visitor answers it, and
+   *  no program. */
+  asksPermission(root: WidgetId): boolean;
   /** What clients were told of the turn's input goes out. */
   flush(): void;
   /** Hands on a key or a press, `route` being the desktop's own handling. */
@@ -512,6 +518,14 @@ export async function presentLinuxSurface(options: LinuxSurfaceOptions): Promise
     releases.push(() => {
       reader.dispose();
     });
+    const reaches = createSentInput({
+      rootAt: (x, y) => router.rootAt(x, y),
+      keyboardRoot() {
+        const lead = running.windows.inputLead();
+        return lead && windowSystem(running.windows.inputWindow(lead)).frameId();
+      },
+      asks: (root) => running.asksPermission(root),
+    });
     /** `sign` is what a visitor's key types on their keyboard. */
     const dispatch = (event: NativeSkiaEvent, sign = "") => {
       const value = (index: number) =>
@@ -603,6 +617,7 @@ export async function presentLinuxSurface(options: LinuxSurfaceOptions): Promise
         if (from === "visitor") {
           // What fails is their visit, not the desktop.
           try {
+            if (!reaches(event)) continue;
             if (event && isComposed(event) && !host.renderer.editingTarget())
               running.write(event.text);
             else if (event) {

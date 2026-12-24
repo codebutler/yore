@@ -11,6 +11,8 @@ import type { JsonValue } from "../../../std/json-value.ts";
 import { desktopEnvironment } from "../../environment/internal/ui-environment.ts";
 import { isMobile } from "../../environment/internal/mobile.ts";
 import { whenReadable } from "./in-front.ts";
+import { markPermission } from "./permission-questions.ts";
+import { windowSystem } from "../../../gui/internal/window-system.ts";
 import { sheetIsReachableOn } from "../../windows/internal/sheet-reachability.ts";
 
 /**
@@ -69,6 +71,7 @@ export function openDialog({
   signal = null,
   modal = true,
   agree = [],
+  grants = agree.length > 0,
   defaultButton = "ok",
 }: {
   title?: string;
@@ -90,6 +93,9 @@ export function openDialog({
   modal?: boolean;
   /** The buttons that agree, by label (see CustomDialogOptions). */
   agree?: readonly string[];
+  /** Its answer gives a permission: only whoever is at the computer answers it
+   *  (permission-questions.ts). A question with `agree` is one. */
+  grants?: boolean;
   /** The button Enter presses, which has the focus and looks chosen when the
    *  dialog opens. "none" for a question whose OK gives something away. */
   defaultButton?: "ok" | "cancel" | "none";
@@ -297,6 +303,16 @@ export function openDialog({
         else if (floating && agree.length && !primaryWaits && !hasCancel) {
           okBtn.cancelButton(true);
           dialogWin.initialFocus(okBtn);
+        }
+        if (grants) {
+          await markPermission(dialogWin, windowSystem(dialogWin).frameId());
+          // Called off, or answered, while the desktop was told.
+          const early = earlyClose as { readonly value: unknown } | null;
+          if (signal?.aborted || early) {
+            dialogWin.dispose();
+            if (early) resolve(early.value);
+            return;
+          }
         }
         win = dialogWin;
         mountedWin = dialogWin;
@@ -532,3 +548,17 @@ export function customDialog({
     }),
   );
 }
+
+/** `customDialog` for a question whose answer gives a permission. */
+export const permissionDialog = (options: CustomDialogOptions): CustomDialog =>
+  makeCustomDialog(openDialog({ ...options, mode: "custom", grants: true }));
+
+/** `confirmDialog` for one. */
+export const confirmPermission = (
+  message: string,
+  options: Pick<
+    CustomDialogOptions,
+    "title" | "okLabel" | "cancelLabel" | "parent" | "signal"
+  > = {},
+): Promise<boolean> =>
+  openDialog({ ...options, message, mode: "confirm", grants: true }).then((ok) => ok === true);

@@ -320,6 +320,8 @@ export async function runLinuxLogin(options: LinuxLoginOptions): Promise<Greeter
           write() {},
           letGo() {},
           typing: () => false,
+          // Nobody uses it from elsewhere.
+          asksPermission: () => false,
           readable: () => "all",
           key({ evdev, down }, route) {
             if (down) held.add(evdev);

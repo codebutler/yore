@@ -1,6 +1,7 @@
 import { expect, spyOn, test } from "bun:test";
 import { ARRIVE_MS, LATE_MS, STALL_MS } from "./pace.ts";
 import type { WindowFramePacer } from "../../../sdk/platform/renderer/window-frame-contract.ts";
+import type { WidgetId } from "../../../sdk/platform/renderer/widget-id-contract.ts";
 import type {
   WaylandKeySample,
   WaylandMountedWindow,
@@ -216,6 +217,7 @@ function rig() {
           });
         }),
       isPresented: (window) => !away.has(name(window)),
+      rootOf: (window) => Number(name(window).slice("wayland-".length)) as WidgetId,
       setAttention: (window, on) => calls.push(`${name(window)} ${on ? "asks" : "is quiet"}`),
       isFrontmostAt: (_window, x, y) => x < 100 && y < 120,
       isResizing: (window) => resizing.has(name(window)),
@@ -1710,6 +1712,24 @@ test("a popup that cannot be placed costs itself, never the desktop or its windo
   // The rest goes on.
   say({ type: "maximize", id: 1, on: true });
   expect(calls).toContain("maximize wayland-1");
+});
+
+test("while a program asks for a permission its windows are known by it", async () => {
+  const { clients, appear, make } = rig();
+  appear(1, 1);
+  appear(2, 2);
+  appear(3, 2);
+  await make();
+  const asks = () => [1, 2, 3].filter((root) => clients.asksPermission(root as WidgetId));
+  expect(asks()).toEqual([]);
+  const answered = clients.askingPermission(2);
+  const again = clients.askingPermission(2);
+  expect(asks()).toEqual([2, 3]);
+  answered();
+  answered();
+  expect(asks()).toEqual([2, 3]);
+  again();
+  expect(asks()).toEqual([]);
 });
 
 test("a window something goes wrong with keeps showing", async () => {

@@ -1,10 +1,13 @@
 import { afterEach, expect, test } from "bun:test";
 import { memoryWidgetState } from "../../../sdk/gui/internal/host-services.ts";
+import { windowSystem } from "../../../sdk/gui/internal/window-system.ts";
 import { recordingWindowEnvironment } from "../../../sdk/gui/test-environment.ts";
 import { Text, type Widget, type Window } from "../../../sdk/gui/toolkit.ts";
+import { bindPermissionQuestionHost } from "../../../sdk/platform/permission-questions.ts";
 import { computed, signal } from "../../../sdk/std/signal.ts";
 import { bindAppRuntime } from "../../../sdk/system/apps.ts";
 import type { AppRuntime } from "../../../sdk/system/apps/internal/app-runtime.ts";
+import { asksPermission } from "../../../sdk/system/dialog/internal/permission-questions.ts";
 import { installDesktopEnvironment } from "../../../sdk/system/environment/internal/ui-environment.ts";
 import { createDesktopWindowMounts } from "../../../sdk/system/windows/internal/browser-window-mounts.ts";
 import { bindDesktopWindowSystem } from "../../../sdk/system/windows/internal/desktop-window-binding.ts";
@@ -71,7 +74,16 @@ test("the desktop asks, Enter is no, and one let in meanwhile is not asked about
     root: environmentRootHost(host.environment),
   });
   const windows: Window[] = [];
+  /** What the desktop is told, were this a program of its own. */
+  const told: string[] = [];
   releases.push(
+    bindPermissionQuestionHost({
+      async asking() {
+        await Bun.sleep(5);
+        told.push(`asks, ${String(windows.length)} shown`);
+        return () => void told.push("over");
+      },
+    }),
     installDesktopEnvironment(host.environment),
     bindDesktopWindowSystem(system),
     bindAppRuntime({ APPS: {}, captureProcessScope: () => null } as unknown as AppRuntime),
@@ -116,6 +128,10 @@ test("the desktop asks, Enter is no, and one let in meanwhile is not asked about
   asked.set([KEYS]);
   const [first] = await shown();
   if (!first) throw new Error("Nobody was asked");
+  // Nothing that is sent answers it, from before it shows until it is gone.
+  expect(told).toEqual(["asks, 0 shown"]);
+  const root = windowSystem(first).frameId();
+  expect(asksPermission(root)).toBe(true);
   // Typing its number does not ask again.
   asked.set([{ ...KEYS, typed: 3 }]);
   expect(await shown()).toEqual([]);
@@ -124,6 +140,8 @@ test("the desktop asks, Enter is no, and one let in meanwhile is not asked about
   expect(first.pressWindowAction("cancel")).toBe(true);
   await Bun.sleep(20);
   expect(answers).toEqual([`leave ${KEYS.address}`]);
+  expect(told).toEqual(["asks, 0 shown", "over"]);
+  expect(asksPermission(root)).toBe(false);
 
   // Each has a question of its own, and one does not take another's away.
   asked.set([KEYS]);

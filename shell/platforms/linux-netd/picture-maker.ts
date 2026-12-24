@@ -25,7 +25,7 @@ const IDLE_MS = 15_000;
 
 interface Drawer {
   /** Settles when it can be asked; fails when it ended before. */
-  readonly ready: Promise<void>;
+  readonly ready: Promise<unknown>;
   /** Asked once. Null: that file has no picture. */
   draw(question: DrawingQuestion, bytes: Uint8Array): Promise<Uint8Array | null>;
   end(): void;

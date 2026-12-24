@@ -570,7 +570,11 @@ function addPeel(
   // may be asked whose text stays, on the pad: the sheet goes back meanwhile,
   // out of the question's way, and the note is made without the flight.
   const tear = async (from: Pose, torn: TearOff, writing: string) => {
-    const held = new Promise<null>((resolve) => setTimeout(() => resolve(null), HOLD_MS));
+    const held = new Promise<null>((resolve) => {
+      setTimeout(() => {
+        resolve(null);
+      }, HOLD_MS);
+    });
     const saved = await Promise.race([torn.saved, held]);
     if (gone) return;
     if (saved) {

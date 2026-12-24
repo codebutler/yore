@@ -34,7 +34,7 @@ export function createReader(options: {
     Parameters<typeof createNativeTextAccessibility>[1];
   readonly readable: () => Readable;
 }) {
-  const { desktop, window, readable } = options;
+  const { desktop, readable } = options;
   const may = () => {
     const only = readable();
     return only === "all" ? {} : { only };
@@ -52,10 +52,10 @@ export function createReader(options: {
         if (mayRead(root)) desktop.action(root, widget, action);
       },
     },
-    window,
+    options.window,
     AT_SPI_ACCESSIBILITY,
   );
-  const editor = createNativeTextAccessibility(options.editor, window);
+  const editor = createNativeTextAccessibility(options.editor, options.window);
   let side = readable();
   let isLate = false;
   let lastFailure = "";

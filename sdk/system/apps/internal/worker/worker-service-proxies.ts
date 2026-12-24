@@ -332,7 +332,9 @@ export function installWorkerServiceProxies(options: {
       noteAppMade: async (id, project, libraries) => {
         await call("droplets", "noteAppMade", [id, project, libraries]);
       },
-      wasWrittenHere: (source) => call<boolean>("droplets", "wasWrittenHere", [source]),
+      // Not known is not written here: the user is asked.
+      wasWrittenHere: (source) =>
+        call<boolean>("droplets", "wasWrittenHere", [source]).catch(() => false),
     }),
   );
 

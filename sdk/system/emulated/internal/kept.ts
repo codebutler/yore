@@ -7,9 +7,9 @@
 //   When it can't, it stays, and the program gets the error.
 // - What the program made just before goes for good: it is what a save needs for a
 //   moment. What it made earlier is the user's work by now.
-// - A new file that takes the name of one the program has just deleted, or renamed
-//   and then deleted, or is moved onto, is that file: it has its identity and
-//   versions.
+// - A file it has just made that takes the name of one it has just deleted, or
+//   renamed and then deletes, or that it moves onto one, is that file: it has its
+//   identity and versions.
 // - Only if a version of the old contents is kept, though: no history takes them all
 //   (a very large file, a key, a disk that is nearly full). Without one the old file
 //   goes to the Trash, and the new one is a new file.
@@ -89,10 +89,12 @@ export function keptFiles<F extends KeptFiles>(
 
   const stat = (path: string) => files.stat(path) as Promise<DriveRecord | null>;
 
-  const isMade = (it: DriveRecord) => it.id !== undefined && !isLink(it) && made.has(it.id);
-  /** Nobody misses it when it is gone. */
-  const isPassing = (it: DriveRecord) =>
-    isMade(it) && now() - (made.get(it.id) ?? 0) < JUST_MADE_MS;
+  /** Whether the program has just made it: it may go for good, and it may become
+   *  another file, for its own history is that of a moment. */
+  const isPassing = (it: DriveRecord) => {
+    const time = isLink(it) ? undefined : made.get(it.id);
+    return time !== undefined && now() - time < JUST_MADE_MS;
+  };
 
   /** Whether what the file at `path` holds is in its history: it may be written
    *  over. */
@@ -184,7 +186,7 @@ export function keptFiles<F extends KeptFiles>(
     }
     const before = calledBefore.get(it.id);
     const next = before !== undefined && before !== path ? await stat(before) : null;
-    const isSave = before !== undefined && isPlain(it) && isPlain(next) && isMade(next);
+    const isSave = before !== undefined && isPlain(it) && isPlain(next) && isPassing(next);
     if (!isSave || !(await hasVersion(path))) {
       await throwAway(path, it);
       return;
@@ -202,7 +204,7 @@ export function keptFiles<F extends KeptFiles>(
     if (!it || it.type === "folder" || from === to || isItself || there?.type === "folder")
       return files.move(from, to, opts);
     if (there && !opts?.overwrite) return files.move(from, to, opts); // refused there
-    if (isPlain(it) && isMade(it)) {
+    if (isPlain(it) && isPassing(it)) {
       const old = there ?? (await bringBack(to));
       if (isPlain(old) && (!there || (await hasVersion(to)))) {
         await fill(to, old, from, it);

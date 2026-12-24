@@ -105,6 +105,28 @@ export function defineUserFsConformance(
       }
     });
 
+    test("what was written while a file kept no versions becomes one once it does", async () => {
+      const fs = createBackend();
+      try {
+        await fs.init();
+        for (const asks of [false, true]) {
+          const path = `/letter ${String(asks)}`;
+          const { id } = await fs.write(path, { type: "file", body: "first" });
+          await fs.checkpointById(id);
+          await fs.write(path, { type: "file", body: "second", versioning: false });
+          await fs.patch(path, { versioning: true });
+          if (asks) await fs.checkpointById(id);
+          await fs.write(path, { type: "file", body: "third" });
+          const bodies: unknown[] = [];
+          for (const { vid } of await fs.listVersionsById(id))
+            bodies.push((await fs.readVersionById(id, vid))?.snapshot.body);
+          expect(bodies.sort()).toEqual(["first", "second"]);
+        }
+      } finally {
+        await fs.dispose();
+      }
+    });
+
     test("restores content without moving the live inode", async () => {
       const fs = createBackend();
       try {

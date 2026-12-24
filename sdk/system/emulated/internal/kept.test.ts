@@ -216,6 +216,23 @@ test("what the program made a while ago goes to the Trash", async () => {
   await vfs.dispose();
 });
 
+test("what was worked on for a while stays a file of its own, with its versions", async () => {
+  for (const isRename of [false, true]) {
+    const { vfs, files, save, isLetter, wait } = await program();
+    if (!isRename) await files.move(LETTER, `${DIR}/Letter old`);
+    const mine = isRename ? `${DIR}/Mine` : LETTER;
+    await save(mine, "an hour's work");
+    await vfs.checkpoint(mine, { label: "mine" });
+    wait(JUST_MADE_MS);
+    if (isRename) await files.move(mine, LETTER, { overwrite: true });
+    else await files.remove(`${DIR}/Letter old`);
+    expect(await vfs.readText(LETTER)).toBe("an hour's work");
+    expect((await vfs.listVersions(LETTER)).map(({ label }) => label)).toContain("mine");
+    await isLetter(isRename ? "/Home/Trash/Letter" : "/Home/Trash/Letter old", "old");
+    await vfs.dispose();
+  }
+});
+
 test("where no version is kept, the old file is in the Trash after every kind of save", async () => {
   const refusals = [
     () => Promise.resolve(false),

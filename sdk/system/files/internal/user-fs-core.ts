@@ -8,6 +8,7 @@ import {
   labelVersion,
   pruneRecord,
   recordWrite,
+  resumeVersions,
   resolveWriteSession,
   sweepSessions,
 } from "./version-ledger.ts";
@@ -141,7 +142,10 @@ export function createUserFs({
     knownSubPath?: string | null,
   ) {
     if (prior?.type === "folder" || !(await versioningEnabled(tx, next, knownSubPath))) return;
-    if (prior && !contentChanged(prior, next)) return;
+    if (prior && !contentChanged(prior, next)) {
+      if (prior.versioning === false) await resumeVersions(tx.ledger, next.id);
+      return;
+    }
     let source = ctx?.source;
     if (!source && typeof next.creator === "string") source = next.creator;
     if (!source && typeof prior?.creator === "string") source = prior.creator;

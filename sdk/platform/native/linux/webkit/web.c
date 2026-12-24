@@ -101,6 +101,8 @@ enum Flag {
   FLAG_NO_SCRIPTS = 2,
   // It is content inside a window of the app: the app decides about links, and it opens no pages.
   FLAG_CONTENT = 4,
+  // It asks no computer for anything, whatever is in it.
+  FLAG_OFFLINE = 8,
 };
 
 #define NUMBERS 8
@@ -1392,9 +1394,17 @@ static WebKitNetworkSession *session_for(bool private) {
   return g_object_ref(made);
 }
 
+/// Every connection of `kept` goes to a place where nobody listens, one to this computer too.
+static void keep_offline(WebKitNetworkSession *kept) {
+  WebKitNetworkProxySettings *nowhere = webkit_network_proxy_settings_new("http://127.0.0.1:1", NULL);
+  webkit_network_session_set_proxy_settings(kept, WEBKIT_NETWORK_PROXY_MODE_CUSTOM, nowhere);
+  webkit_network_proxy_settings_free(nowhere);
+}
+
 static void page_open(uint32_t id, const double *n, const char *policy, const char *bridge) {
   int flags = (int)n[3];
-  WebKitNetworkSession *kept = session_for(flags & FLAG_PRIVATE);
+  WebKitNetworkSession *kept = session_for(flags & (FLAG_PRIVATE | FLAG_OFFLINE));
+  if (flags & FLAG_OFFLINE) keep_offline(kept);
   WebKitWebView *web = g_object_new(
       WEBKIT_TYPE_WEB_VIEW, "display", display, "web-context", context, "network-session",
       kept, "settings",

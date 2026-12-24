@@ -254,7 +254,10 @@ export interface WebPageOptions extends WebSize {
   readonly content?: boolean;
   /** What is behind it shows where it paints nothing. */
   readonly transparent?: boolean;
-  /** A Content-Security-Policy on whatever it shows. */
+  /** It asks no computer for anything, whatever it shows; it is `private` too. */
+  readonly offline?: boolean;
+  /** A Content-Security-Policy on whatever it shows, in place of any that comes
+   *  with a page or is written in it. Several are apart by commas. */
   readonly policy?: string;
   /** A script beside the page's own, in every document it shows:
    *  `webkit.messageHandlers.yore.postMessage(text)` reports a message. */
@@ -841,7 +844,10 @@ export function startWebEngine(options: WebEngineOptions): WebEngine {
       const page = blank(!wanted.transparent);
       pages.set(id, page);
       const flags =
-        (wanted.private ? 1 : 0) | (wanted.noScripts ? 2 : 0) | (wanted.content ? 4 : 0);
+        (wanted.private ? 1 : 0) |
+        (wanted.noScripts ? 2 : 0) |
+        (wanted.content ? 4 : 0) |
+        (wanted.offline ? 8 : 0);
       send(
         Command.Open,
         id,

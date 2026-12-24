@@ -651,6 +651,15 @@ links to Yore's own pages that the user presses, and the page's console.
   shown: the sandbox is never turned off. A WebView's own `sandbox({…})` is
   enforced on top of that, and an app never sees more of a page than the
   browser's `WebView` would show it.
+- *Held back.* A document whose pictures wait for the user, or whose program may
+  not use the network yet, asks for nothing. WebKit looks at no policy that is
+  written in a page or sent with it once the app gives one for the page, so what
+  holds a document back is in the one it gives, beside the sandbox's
+  (`pagePolicy`). Such a page is offline as well: its connections lead nowhere,
+  whatever WebKit makes of the policy. When the user presses Show Pictures the
+  document gets a page of its own. For the same reason a web page shown by its
+  address in a WebView with a sandbox does not have the policy its own server
+  sends.
 - *Kept.* Surf's cookies and site data are in its folder of the apps' data
   (`Web`), its cache in `~/.cache/yore/surf/web`. What a WebView keeps is its
   own and goes with it.

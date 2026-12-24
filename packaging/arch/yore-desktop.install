@@ -8,12 +8,12 @@ TEXT
 }
 
 # What a login in text can start in place of Yore: another desktop that is
-# installed, or a shell.
+# installed, or a shell. `$1`: a blank, where it may be of several words.
 another_session() {
   for entry in "${YORE_SESSIONS:-/usr/share/wayland-sessions}"/*.desktop; do
     exec=$(sed -n '/^\[Desktop Entry\]/,/^\[/s/^Exec=//p' "$entry" 2>/dev/null | head -n 1)
     # Only what means the same in any quotes.
-    case $exec in "" | *yore-session* | *[!A-Za-z0-9\ ./_=:@-]*) continue ;; esac
+    case $exec in "" | *yore-session* | *[!A-Za-z0-9"$1"./_=:@-]*) continue ;; esac
     command -v "${exec%% *}" >/dev/null && echo "$exec" && return
   done
   echo bash
@@ -22,23 +22,47 @@ another_session() {
 # greetd does not start when the PAM service it is told of is gone, and then
 # there is no login on the screen: who wrote Yore's into its configuration gets
 # greetd's own back. And tuigreet or agreety, told to start yore-session, would
-# take the password and be there again without a word.
+# take the password and be there again without a word. Quotes that are there stay
+# where they are; a line of another form does too, and the user hears of it.
 greetd_without_yore() {
-  service="^([[:space:]]*service[[:space:]]*=[[:space:]]*)[\"']yore-login[\"']"
-  command='^[[:space:]]*command[[:space:]]*=[[:space:]]*'
-  # In either of TOML's quotes; the other kind may stand around the name.
-  double="(--cmd[= ]|-c )'?(/usr/bin/)?yore-session'?([ \"])"
-  single="(--cmd[= ]|-c )\"?(/usr/bin/)?yore-session\"?([ '])"
-  session=$(another_session)
+  blank='[[:space:]]*'
+  command="${blank}command$blank=$blank"
+  gone='(/usr/bin/)?yore-session'
+  # How a greeter is told what to start.
+  plain="[^\"'\\\\#]*"
+  told="(--cmd[= ]|agreety ($plain )?-c )"
+  rest="$blank(#.*)?"
+  word=$(another_session '')
+  session=$(another_session ' ')
   # greetd reads the first of the two that is there.
   for conf in greetd.conf config.toml; do
     conf=${YORE_GREETD_CONFIG:-/etc/greetd}/$conf
-    grep -Eqs -e "$service" -e "$command\".*$double" -e "$command'.*$single" "$conf" || continue
-    sed -E -i.before-yore-went -e "s,$service,\\1\"greetd\"," \
-      -e "/$command\"/s,$double,\\1'$session'\\3," \
-      -e "/$command'/s,$single,\\1\"$session\"\\3," "$conf" || continue
-    echo "$conf named what goes with Yore. These lines are new, and the file before is $conf.before-yore-went:"
-    diff "$conf.before-yore-went" "$conf" | grep '^>'
+    [ -f "$conf" ] || continue
+    # In turn: the service; a command without quotes of its own, which may get
+    # some; the word alone, in whatever quotes; and a login without a password,
+    # which nothing would follow.
+    if sed -E \
+      -e "s,^(${blank}service$blank=$blank)[\"']yore-login[\"']($rest)\$,\\1\"greetd\"\\2," \
+      -e "s,^($command\"$plain$told)$gone(( $plain)?\"$rest)\$,\\1'$session'\\5," \
+      -e "s,^($command'$plain$told)$gone(( $plain)?'$rest)\$,\\1\"$session\"\\5," \
+      -e "s,^($command[\"'][^#]*$told)$gone([\"' ]|\\\\\"),\\1$word\\5," \
+      -e "s,^($command[\"'][^#]*$told\\\\?[\"'])$gone(\\\\?[\"']),\\1$word\\5," \
+      -e "/^$blank\\[default_session\\]/,/^$blank\\[/s,^($command)[\"']$gone[\"']($rest)\$,\\1\"agreety --cmd $word\"\\3," \
+      "$conf" >"$conf.yore-goes" && ! cmp -s "$conf" "$conf.yore-goes"; then
+      kept=$conf.before-yore-went
+      n=2
+      while [ -e "$kept" ]; do kept=$conf.before-yore-went.$n n=$((n + 1)); done
+      if cp -p "$conf" "$kept"; then
+        cat "$conf.yore-goes" >"$conf"
+        echo "$conf named what goes with Yore. These lines are new, and the file before is $kept:"
+        diff "$kept" "$conf" | grep '^>'
+      fi
+    fi
+    rm -f "$conf.yore-goes"
+    if left=$(grep -nE "^[^#]*yore-(session|login)([^A-Za-z0-9_-]|\$)" "$conf"); then
+      echo "$conf still names what goes with Yore. Put \"greetd\" there for yore-login, and another command for yore-session, or a login may start nothing:"
+      echo "$left"
+    fi
   done
 }
 

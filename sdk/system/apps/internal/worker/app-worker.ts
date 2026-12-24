@@ -567,7 +567,12 @@ function createWorkerEnvironment(
           if (!closed) root.flush();
         },
         unmount: teardown,
-        dispose: teardown,
+        // The widget's own cleanups release what it took (a popover's Escape),
+        // and unmounting is one of them.
+        dispose: () => {
+          rootNode.dispose();
+          teardown();
+        },
       };
     },
     () => {

@@ -287,6 +287,17 @@ test("a throwing or stale command run does not fault the app worker", async () =
   }
 }, 60_000);
 
+test("an overlay a worker app closes lets go of what it took", async () => {
+  const { runtime } = runtimeHarness();
+  try {
+    await runtime.openApp("fixture");
+    const app = (await runtime.loadAppModule("fixture")) as Record<string, () => Promise<unknown>>;
+    expect(await app.closeOverlay()).toBe(1);
+  } finally {
+    await runtime.dispose();
+  }
+}, 60_000);
+
 test("HMR stages a new worker and swaps its shadow under the same frame", async () => {
   const { runtime } = runtimeHarness();
   try {

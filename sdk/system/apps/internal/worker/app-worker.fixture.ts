@@ -16,6 +16,7 @@ import { Mail } from "../../../scripting/clients.ts";
 import { Box } from "../../../../gui/internal/widgets/box.ts";
 import { SplitView } from "../../../../gui/internal/widgets/split-view.ts";
 import { Command } from "../../../../gui/commands.ts";
+import { environmentOf } from "../../../../gui/environment.ts";
 
 export function create(context: AppFactoryContext) {
   let lateKill = false;
@@ -60,6 +61,17 @@ export function create(context: AppFactoryContext) {
       return win
         ? { minimized: win.isMinimized(), active: win.isActive(), suspended: win.isSuspended() }
         : null;
+    },
+    /** Whether closing an overlay ran the overlay's own cleanups. */
+    closeOverlay: () => {
+      const win = requireFixture(itemAt(context.windows.windows(), 0), "expected a window");
+      const overlay = new Box();
+      let released = 0;
+      overlay.own(() => {
+        released++;
+      });
+      environmentOf(win).mount(overlay).dispose();
+      return released;
     },
     hide: () => {},
     isVisible: () => false,

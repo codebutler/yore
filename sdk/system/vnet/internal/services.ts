@@ -606,11 +606,13 @@ export function connSurface(conn: TcpConn) {
     onClose(cb: () => void) {
       onClose = cb;
     },
-    /** @param {Uint8Array} bytes */
-    write(bytes: Uint8Array) {
+    /** `taken` hears when all of it has gone out, which is when the other side
+     *  has room for it; never, when the connection ends first. */
+    write(bytes: Uint8Array, taken?: () => void) {
       if (closed) return;
       writer.write(bytes).then(
         () => {
+          taken?.();
           if (readLocalStorage("yore.guestCtl.debug") === "1")
             console.debug("[guest-ctl] tcp-written", bytes.length);
         },

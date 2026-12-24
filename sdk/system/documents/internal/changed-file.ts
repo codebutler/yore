@@ -29,7 +29,8 @@ export function changedFile(win: DocWin, isBusy: () => boolean): ChangedFile {
       if (win.isClosed()) return "theirs";
       const answer = await messageDialog(
         `Another program changed “${win.label()}”. Keep your version?`,
-        { title: "File Changed", buttons: [KEEP, TAKE], parent: win },
+        // (A dialog that is open there may hold what the user has typed.)
+        { title: "File Changed", buttons: [KEEP, TAKE], parent: win, over: true },
       );
       if (answer === KEEP) return "mine";
       return answer === TAKE || win.isClosed() ? "theirs" : null;

@@ -104,6 +104,7 @@ import { initializeMobileShell } from "../../../platform/mobile.ts";
 import { FRAME_EDGE } from "../../../platform/renderer/frame-defaults.ts";
 import type { WindowHost } from "../host-services.ts";
 import { setWindowDrawing } from "../window-drawing.ts";
+import { noteQuestion } from "../open-questions.ts";
 import { windowLifetime } from "../window-lifetime.ts";
 import {
   attachDocument,
@@ -2257,9 +2258,25 @@ export class Window extends WindowBody {
    * on the caller's window when reachable, else a screen modal; on mobile, a
    * screen modal.
    */
-  async showDialog(
+  showDialog(
     arg: JsonValue = null,
     owner: Window | null = null,
+    environment?: UiEnvironment,
+    drawing?: DrawingThread,
+    program?: ProgramContext,
+    signal?: AbortSignal,
+  ): Promise<JsonValue> {
+    const answer = this.#showDialog(arg, owner, environment, drawing, program, signal);
+    noteQuestion(owner, answer, {
+      signal: windowLifetime(this) ?? signal,
+      isOver: () => this.#lifetimeEnded,
+    });
+    return answer;
+  }
+
+  async #showDialog(
+    arg: JsonValue,
+    owner: Window | null,
     environment?: UiEnvironment,
     drawing?: DrawingThread,
     program?: ProgramContext,

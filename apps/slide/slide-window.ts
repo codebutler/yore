@@ -905,7 +905,7 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
 
   async function editShape(id: string, layer: SlideLayer): Promise<void> {
     if (!canAuthor()) return;
-    const object = objectOf(entry, id, layer);
+    let object = objectOf(entry, id, layer);
     if (!object || object.kind !== "shape") return;
     const body = new Box();
 
@@ -961,7 +961,9 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
       }).result())
     )
       return;
-    if (!canAuthor()) return;
+    // (The stack may be another since.)
+    object = objectOf(entry, id, layer);
+    if (!canAuthor() || object?.kind !== "shape") return;
     object.shape = typeSelect.getValue();
     // Colour text: a theme colour or a light/dark pair stays live on the card.
     object.stroke = strokeColor.getValue().toString();
@@ -985,7 +987,7 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
 
   async function editButton(id: string, layer: SlideLayer): Promise<void> {
     if (!canAuthor()) return;
-    const object = objectOf(entry, id, layer);
+    let object = objectOf(entry, id, layer);
     if (!object || object.kind !== "button") return;
     let draft = {
       label: object.label || "",
@@ -1004,7 +1006,8 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
         continue;
       }
       draft = result.draft;
-      if (!canAuthor()) return;
+      object = objectOf(entry, id, layer);
+      if (!canAuthor() || object?.kind !== "button") return;
       object.label = draft.label;
       if (draft.linkKey === "url") object.link = { kind: "url", url: draft.url };
       else if (draft.linkKey === "file") object.link = { kind: "file", path: draft.path };

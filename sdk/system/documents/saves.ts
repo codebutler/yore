@@ -6,7 +6,8 @@ import { alertDialog } from "../dialog.ts";
 import { documentSaved, documentSaveFailed } from "../documents.ts";
 import { answered } from "../files/internal/answered-save.ts";
 import { changedFile } from "./internal/changed-file.ts";
-import { composingIn, watchFile } from "./internal/file-watch.ts";
+import { busyIn } from "./internal/busy-window.ts";
+import { watchFile } from "./internal/file-watch.ts";
 import { saveQueue, type DocumentSaves, type SaveTold } from "./internal/save-queue.ts";
 import { statById, watch, type FileBase, type WriteOptions } from "../files.ts";
 import type { Window } from "../../gui/toolkit.ts";
@@ -19,7 +20,8 @@ export { isUndecidedSave, saveQueue, type DocumentSaves } from "./internal/save-
  *  other one. `file` is the file's id: a window that holds nothing unsaved
  *  shows then what others write to it, and waits with that while `isBusy`: the
  *  user is in the middle of something that is not in the document yet (a stroke,
- *  a cell being typed in). */
+ *  a cell being typed in). An open dialog and a word being composed count by
+ *  themselves. */
 export function documentSaves<T = string>(
   win: Window,
   write: (content: T, options: WriteOptions) => Promise<FileBase>,
@@ -36,8 +38,8 @@ export function documentSaves<T = string>(
     holds?: () => T | undefined;
   } = {},
 ): DocumentSaves<T> {
-  let isComposing = () => false;
-  const isInTheMiddle = () => isComposing() || isBusy();
+  let isUserBusy = () => false;
+  const isInTheMiddle = () => isUserBusy() || isBusy();
   const saves = saveQueue<T>(
     (content, base, answer) => {
       const options = { window: win, ...(base ? { base } : {}) };
@@ -60,7 +62,7 @@ export function documentSaves<T = string>(
     holds,
   );
   if (file) {
-    isComposing = composingIn(win);
+    isUserBusy = busyIn(win);
     watchFile(win, file, saves.fileChanged, { statById, watch }, isInTheMiddle);
   }
   return saves;

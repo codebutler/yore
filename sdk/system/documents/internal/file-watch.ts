@@ -62,17 +62,3 @@ export function watchFile(
     watching.cancel();
   });
 }
-
-/** So long after the last key a word may still be composed. */
-const COMPOSES_MS = 30_000;
-
-/** Whether the user is composing a word in `win` with an input method: it is
- *  not in the document yet, and showing the file would drop it. The keys say so;
- *  the one that ends the word is let go after it. */
-export function composingIn(win: Pick<DocWin, "onKeyStroke">): () => boolean {
-  let since = -Infinity;
-  win.onKeyStroke(({ composing }) => {
-    since = composing ? performance.now() : -Infinity;
-  });
-  return () => performance.now() - since < COMPOSES_MS;
-}

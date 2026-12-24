@@ -4,7 +4,8 @@ import { afterEach, beforeEach, expect, jest, test } from "bun:test";
 import type { KeyStrokeSample } from "../../../gui/toolkit.ts";
 import type { FileBase, statById, watch } from "../../files.ts";
 import type { VfsEvent } from "../../files/internal/vfs-instance.ts";
-import { composingIn, watchFile } from "./file-watch.ts";
+import { composingIn } from "./busy-window.ts";
+import { watchFile } from "./file-watch.ts";
 
 beforeEach(() => void jest.useFakeTimers());
 afterEach(() => void jest.useRealTimers());

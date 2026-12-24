@@ -8,6 +8,20 @@ interface PresentationState {
   sheet?: Teardown;
 }
 const states = new WeakMap<Window, PresentationState>();
+
+/** The one sheet of each window: a new one takes its place. */
+export const sheetSlots = new WeakMap<Window, Window>();
+
+/** Where a sheet goes that must not take another's place: the sheet that is
+ *  open on `win`, or on that one, or else `win`. */
+export function topSheet(win: Window): Window {
+  let top = win;
+  for (;;) {
+    const sheet = sheetSlots.get(top);
+    if (sheet?.lifecycle !== "mounted" || sheet.isClosed()) return top;
+    top = sheet;
+  }
+}
 function state(win: Window): PresentationState {
   let value = states.get(win);
   if (!value) states.set(win, (value = {}));

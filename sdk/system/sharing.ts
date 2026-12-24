@@ -30,10 +30,11 @@ import { appDataFolder, folder } from "./files.ts";
 import { checkMayGive } from "./files/internal/files-binding.ts";
 import { isReservedIn, sharedPathIn } from "./sharing/internal/reserved.ts";
 import {
+  addSharedPath,
   getIdentity,
   getSharedPaths,
+  removeSharedPath,
   setHostname,
-  setSharedPaths,
   setSharingEnabled,
   sharedPathsProp,
   sharingEnabledProp,
@@ -152,8 +153,7 @@ export async function shareFolder(
   const current = await getSharedPaths();
   if (current.includes(shared)) return "duplicate";
   await checkProgramMay(options.program, "network");
-  await checkMayGive(folder("home") + shared);
-  await setSharedPaths([...current, shared]);
+  await addSharedPath(shared, () => checkMayGive(folder("home") + shared));
   await announce([folder("home"), folder("desktop"), "/Neighbors"]);
   return "added";
 }
@@ -171,9 +171,9 @@ export async function unshareFolder(path: string, options: SharingOptions = {}):
     return remote.unshareFolder(path);
   }
   await checkProgramMay(options.program, "network");
-  const current = await getSharedPaths();
   const shared = sharedPathIn(path, { folder, appDataFolder });
-  await setSharedPaths(current.filter((p) => p !== shared));
+  if (shared === null) return;
+  await removeSharedPath(shared);
   await announce([folder("home"), folder("desktop"), "/Neighbors"]);
 }
 

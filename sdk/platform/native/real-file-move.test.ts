@@ -18,6 +18,7 @@ import {
   utimes,
   writeFile,
 } from "node:fs/promises";
+import { existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { execFileSync } from "node:child_process";
 import { basename, dirname, join } from "node:path";
@@ -246,6 +247,13 @@ describe("move to another volume", () => {
 });
 
 describe("copy", () => {
+  // Its length is said to be 4096.
+  const seqnum = "/sys/kernel/uevent_seqnum";
+  test.skipIf(!existsSync(seqnum))("copies a file that has less than it says", async () => {
+    await operations(bunRenameNew()).copy(seqnum, at("seqnum"));
+    expect(await text(at("seqnum"))).toMatch(/^\d+\n$/);
+  });
+
   test("copies a folder's links as links, which lead where they led in the copy", async () => {
     const ops = operations(bunRenameNew());
     await writeFile(at("outside"), "outside");

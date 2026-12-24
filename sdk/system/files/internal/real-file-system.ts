@@ -1900,8 +1900,10 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     };
     const changed = async () => {
       const info = await ops.stat(path);
-      // (Another computer's folder may take a part and say so to nobody.)
-      if ((info?.size ?? 0) < size) throw new YoreError(`EIO: not all of ${path} was taken`, "EIO");
+      // Another computer's folder may take a part and say so to nobody. (Some
+      // say no length, and have the last byte all the same.)
+      if ((info?.size ?? 0) < size && !(await ops.readAt(path, size - 1, 1)).length)
+        throw new YoreError(`EIO: not all of ${path} was taken`, "EIO");
       if (!info) return;
       const id = writerId ?? idFor(info, path);
       writerId = id;

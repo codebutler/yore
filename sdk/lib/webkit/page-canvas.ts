@@ -31,6 +31,8 @@ export interface WebHost {
   /** The engine, started by the first page that needs it. Rejects, saying
    *  why, where pages cannot be shown. */
   engine(): Promise<WebEngine>;
+  /** A page is sent somewhere now, by the program at work. */
+  opened(): void;
   /** `MadePictures.claim`: a Canvas that shows pictures made elsewhere. */
   claim(take: () => number | null, handOver: () => void): () => void;
 }

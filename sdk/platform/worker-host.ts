@@ -12,6 +12,9 @@ export interface OwnedWorker {
   readonly signal: AbortSignal;
   /** Idempotent; resolves once the thread has exited. */
   dispose(): Promise<void>;
+  /** Ends the thread, and nobody waits for that: it may be in a call that comes
+   *  back late or never. Only for one that shares no memory. */
+  abandon(): void;
 }
 
 interface WorkerScope {
@@ -69,6 +72,10 @@ export function bindWorkerHost(host: WorkerHost): () => Promise<void> {
             if (!awaitsClose) finish();
           }
           return exited;
+        },
+        abandon() {
+          void owned.dispose();
+          finish();
         },
       };
       workers.add(owned);

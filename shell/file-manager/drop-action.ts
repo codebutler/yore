@@ -23,7 +23,7 @@ import {
 } from "../../sdk/system/files.ts";
 import { notify } from "../../sdk/system/notify.ts";
 import type { CopyWatch } from "../../sdk/platform/copy-steps.ts";
-import { failureText, showWork, type FileWork } from "./file-operations.ts";
+import { failureText, isStopped, showWork, type FileWork } from "./file-operations.ts";
 
 /** The file operations a drop uses (the desktop's filesystem by default). */
 export interface DropFiles {
@@ -126,7 +126,7 @@ async function dropOne(
       if (finalName !== name) notify(`Copied as “${finalName}”.`);
       return dst;
     } catch (copyErr) {
-      if (isStopped(copyErr, work)) return null;
+      if (isStopped(copyErr, work.signal)) return null;
       notify(`Couldn’t copy “${name}”: ${describe(copyErr)}`, { timeout: 0 });
       return null;
     }
@@ -137,16 +137,13 @@ async function dropOne(
     if (finalName !== name) notify(`Renamed to “${finalName}”.`);
     return dst;
   } catch (err) {
-    if (isStopped(err, work)) return null;
+    if (isStopped(err, work.signal)) return null;
     const code = (err as { code?: string } | null)?.code;
     if (err && (code === "EXDEV" || code === "EROFS")) return copy();
     notify(`Couldn’t move “${name}”: ${describe(err)}`, { timeout: 0 });
     return null;
   }
 }
-
-const isStopped = (error: unknown, { signal }: FileWork) =>
-  signal.aborted && error === signal.reason;
 
 function describe(err: unknown) {
   if (!err) return "unknown error";

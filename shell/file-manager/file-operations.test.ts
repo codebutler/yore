@@ -13,6 +13,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { bunRealFileOperations } from "../../sdk/platform/native/real-files.ts";
+import { YoreError } from "../../sdk/std/errors.ts";
 import { sleepingFiles } from "../../sdk/platform/sleeping-files.fixture.ts";
 import * as dialogs from "../../sdk/system/dialog.ts";
 import * as notices from "../../sdk/system/notify.ts";
@@ -467,6 +468,21 @@ describe("the window of a copy", () => {
       await Bun.sleep(30);
       shown.cancel();
       expect(await stopped).toBeNull();
+      // One that could not take back what it had made says so, and is no failure.
+      const left = waiting(
+        new YoreError("An unfinished copy of “a” is still in “b”.", "ECANCELED"),
+      );
+      await Bun.sleep(30);
+      const said = spyOn(notices, "notify").mockImplementation(
+        () => ({ dismiss() {} }) as ReturnType<typeof notices.notify>,
+      );
+      try {
+        shown.cancel();
+        expect(await left).toBeNull();
+        expect(said.mock.calls).toEqual([["An unfinished copy of “a” is still in “b”."]]);
+      } finally {
+        said.mockRestore();
+      }
       const failed = waiting(new Error("no room"));
       await Bun.sleep(30);
       shown.cancel();

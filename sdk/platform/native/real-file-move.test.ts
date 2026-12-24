@@ -762,6 +762,47 @@ describe("a copy that is watched", () => {
       expect((await stat(at("films", "old", "b"))).size).toBe(MiB / 2);
     }
   });
+
+  test.each([false, true])(
+    "a server that does not answer keeps nobody who stops it (a move: %p)",
+    async (isMove) => {
+      const answer = Promise.withResolvers<"program">();
+      const asked = Promise.withResolvers<void>();
+      let isOther = !isMove;
+      const asleep: MoveTools = {
+        volumeKind() {
+          if (!isOther) return Promise.resolve("program");
+          asked.resolve();
+          return answer.promise;
+        },
+        renameNew() {
+          isOther = true;
+          return "EXDEV";
+        },
+        stoppingMs: 20,
+      };
+      await mkdir(at("Share"));
+      const [from, to] = [at("films", "a"), at("Share", "a")];
+      const stop = new AbortController();
+      const watch = { signal: stop.signal };
+      const copying = (
+        isMove
+          ? moveRealItem(from, to, { acrossVolumes: true, ...watch }, asleep)
+          : copyRealItem(from, to, asleep, watch)
+      ).catch((error: unknown) => error);
+      await asked.promise;
+      stop.abort();
+      const error = await copying;
+      expect((error as { code: string }).code).toBe("ECANCELED");
+      expect((error as Error).message).toBe("An unfinished copy of “a” is still in “Share”.");
+      expect(existsSync(to)).toBe(false);
+      expect(await names(at("Share"))).toHaveLength(1);
+      // It removes what it made as soon as the server answers.
+      answer.resolve("program");
+      while ((await names(at("Share"))).length) await Bun.sleep(5);
+      expect((await stat(from)).size).toBe(3 * MiB);
+    },
+  );
 });
 
 describe("a long file whose copy is watched", () => {
@@ -769,13 +810,12 @@ describe("a long file whose copy is watched", () => {
   const size = 20 * MiB + 5;
   let pieces: [at: number, length: number][] = [];
   let release = () => {};
-  /** A system that copies pieces, at most `most` of each: until `refused`, if
-   *  it is given, which it says from the `after`th on. */
-  function system({ most = Infinity, refused = "", after = 0 } = {}) {
+  /** A system that copies `count` pieces, at most `most` of each, and then none. */
+  function system({ most = Infinity, count: these = Infinity } = {}) {
     pieces = [];
     release = bindCopyRangeHost({
       copy(from, to, at, length) {
-        if (refused && pieces.length >= after) return Promise.resolve(refused);
+        if (pieces.length >= these) return Promise.resolve(0);
         const part = new Uint8Array(Math.min(length, most));
         const count = readSync(from, part, 0, part.length, at);
         if (count) writeSync(to, part, 0, count, at);
@@ -837,33 +877,11 @@ describe("a long file whose copy is watched", () => {
     expect((await stat(at("long"))).size).toBe(size);
   });
 
-  test.each(["EXDEV", "ENOTSUP", "EOPNOTSUPP", "EINVAL", "ENOSYS"])(
-    "where the system copies no piece (%s) the bytes are read and written",
-    async (refused) => {
-      for (const after of [0, 1]) {
-        system({ refused, after });
-        expect((await copyIt()).at(-1)).toBe(size);
-        expect(pieces).toHaveLength(after);
-        expect(await isWhole()).toBe(true);
-        release();
-        await rm(at("copy"));
-      }
-    },
-  );
-
-  test("a volume that says it copied nothing is not taken for the end", async () => {
-    system({ most: 0 });
+  test.each([0, 1])("where the system copies %d pieces, the rest is written", async (count) => {
+    system({ count });
     expect((await copyIt()).at(-1)).toBe(size);
-    expect(pieces).toHaveLength(1);
+    expect(pieces).toHaveLength(count);
     expect(await isWhole()).toBe(true);
-  });
-
-  test("another error ends the copy, and nothing of it is left", async () => {
-    system({ refused: "ENOSPC", after: 1 });
-    expect(await copyIt().catch((error: unknown) => (error as { code: string }).code)).toEqual(
-      "ENOSPC",
-    );
-    expect(existsSync(at("copy"))).toBe(false);
   });
 
   test("what a program shows as files is read and written", async () => {

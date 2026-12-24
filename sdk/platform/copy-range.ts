@@ -4,9 +4,9 @@
 
 export interface CopyRangeHost {
   /** Copies up to `length` bytes at `at` of the open file `from` to the same
-   *  place in `to`. The number of bytes copied, which may be fewer (0: the end,
-   *  or it cannot say), or the name of the error it was refused with. */
-  copy(from: number, to: number, at: number, length: number): Promise<number | string>;
+   *  place in `to`. Answers how many it copied, which may be fewer. 0: it is the
+   *  end, or it cannot be done this way (reading and writing says why). */
+  copy(from: number, to: number, at: number, length: number): Promise<number>;
 }
 
 let current: CopyRangeHost | null = null;

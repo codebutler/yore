@@ -52,6 +52,9 @@ export interface MoveTools {
   readonly attributes?: RealFileAttributes | null | undefined;
   /** What stands behind a folder (`volumeKind` when none). */
   readonly volumeKind?: (path: string) => Promise<VolumeKind>;
+  /** How long a copy that is stopped may take to end and to remove what it made,
+   *  before nobody waits for it any more (`STOPPING_MS` when none). */
+  readonly stoppingMs?: number;
 }
 
 const codeOf = (error: unknown): unknown => (error as { code?: unknown } | null)?.code;
@@ -375,9 +378,8 @@ const WAITING = 64 << 20;
 /** How much the system copies at a time of such a file, which it cannot be
  *  stopped in. */
 const RANGE = 8 << 20;
-/** What the system says where it cannot copy a piece: the two files are on
- *  different volumes, or on one that does not do it. */
-const NO_RANGE = new Set(["EXDEV", "ENOTSUP", "EOPNOTSUPP", "EINVAL", "ENOSYS"]);
+/** (A slow server takes a while for the piece it is at.) */
+const STOPPING_MS = 5000;
 
 /** Copies an open file to the new file `at`: as the system does it, which may
  *  share the bytes on the disk, and byte by byte where that cannot be had.
@@ -409,11 +411,9 @@ export async function copyOpenFile(
       watched?.steps.goOn();
       let copied = 0;
       if (ranges) {
-        const result = await ranges.copy(file.fd, copy.fd, done, RANGE);
-        if (typeof result === "number") copied = result;
-        else if (!NO_RANGE.has(result))
-          throw new YoreError(`${result}: cannot copy to ${at}`, result);
-        // (Nothing may be the end, or a volume that copies nothing this way.)
+        copied = await ranges.copy(file.fd, copy.fd, done, RANGE);
+        // (The end, or a volume that copies nothing this way: what is wrong with
+        // it is heard when the bytes are written.)
         if (!copied) ranges = null;
       }
       if (!copied) {
@@ -774,11 +774,17 @@ async function requireOutside(from: string, to: string): Promise<void> {
 
 /** Runs `make` on a place in a folder of our own beside `to`, which nobody
  *  else may read and which is gone afterwards. The folder is held open: the place
- *  is in it, whatever has its name meanwhile. */
-async function staged<T>(to: string, make: (place: string) => Promise<T>): Promise<T> {
+ *  is in it, whatever has its name meanwhile. `left` hears when it could not be
+ *  removed. */
+async function staged<T>(
+  to: string,
+  make: (place: string) => Promise<T>,
+  left: () => void,
+): Promise<T> {
   const folder = temporaryIn(dirname(to));
   const leftBehind = (error: unknown) => {
     console.warn(`[real-files] ${folder} was left behind:`, error);
+    left();
   };
   let isUsed = false as boolean;
   try {
@@ -802,6 +808,48 @@ async function staged<T>(to: string, make: (place: string) => Promise<T>): Promi
   }
 }
 
+/** Runs `work`, which copies `from` to `to` in the `steps`. One that is stopped
+ *  and does not end is let go of: a server that does not answer keeps nobody
+ *  waiting. (It ends and removes what it made as soon as it can, for it cannot
+ *  `commit` any more.) Then, or when it could not remove that, the error says
+ *  where it is. `left` is for `staged`. */
+async function untilStopped<T>(
+  from: string,
+  to: string,
+  signal: AbortSignal | undefined,
+  { stoppingMs = STOPPING_MS }: MoveTools,
+  steps: CopySteps,
+  work: (left: () => void) => Promise<T>,
+): Promise<T> {
+  const unfinished = () =>
+    new YoreError(
+      `An unfinished copy of “${basename(from)}” is still in “${basename(dirname(to))}”.`,
+      "ECANCELED",
+    );
+  let isLeft = false;
+  const running = work(() => {
+    isLeft = true;
+  }).catch((error: unknown) => {
+    throw isLeft && steps.isStopped ? unfinished() : error;
+  });
+  if (!signal) return running;
+  const late = Promise.withResolvers<never>();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const stop = () => {
+    timer = setTimeout(() => {
+      if (steps.isStopped) late.reject(unfinished());
+    }, stoppingMs);
+  };
+  if (signal.aborted) stop();
+  else signal.addEventListener("abort", stop, { once: true });
+  try {
+    return await Promise.race([running, late.promise]);
+  } finally {
+    signal.removeEventListener("abort", stop);
+    clearTimeout(timer);
+  }
+}
+
 /** Copies the item at `from`, a folder with all that is in it, to a new item
  *  at `to`: all of it, or nothing. */
 export async function copyRealItem(
@@ -811,11 +859,9 @@ export async function copyRealItem(
   watch?: CopyWatch,
 ): Promise<Copies> {
   const steps = copySteps(watch);
-  if (await itemAt(to)) throw taken(to);
-  await requireOutside(from, to);
-  return staged(to, async (place) => {
+  const make = async (place: string) => {
     const copied = await copyItem(from, place, false, tools, steps);
-    steps.goOn();
+    steps.commit();
     const { was } = copied;
     const name = () => renameToNew(place, to, tools.renameNew);
     if (!was.isDirectory()) await name();
@@ -825,6 +871,11 @@ export async function copyRealItem(
         await openUp(folder, was, false);
       });
     return copiesIn(copied);
+  };
+  return untilStopped(from, to, watch?.signal, tools, steps, async (left) => {
+    if (await itemAt(to)) throw taken(to);
+    await requireOutside(from, to);
+    return staged(to, make, left);
   });
 }
 
@@ -837,15 +888,16 @@ async function moveAcross(
   tools: MoveTools,
   isMeant: (was: Stats) => boolean,
   steps: CopySteps,
+  left: () => void,
 ): Promise<Copies> {
   if (!overwrite && (await itemAt(to))) throw taken(to);
   await requireOutside(from, to);
-  const { failure, copies } = await staged(to, async (place) => {
+  const make = async (place: string) => {
     const copied = await copyItem(from, place, true, tools, steps);
     const { was, made: copy } = copied;
     if (!isMeant(was)) throw anotherByNow(from);
-    // From here on it is not stopped: the original goes, one file at a time.
-    steps.goOn();
+    // (The original goes now, one file at a time.)
+    steps.commit();
     const give = async () => {
       if (overwrite) await rename(place, to);
       else await renameToNew(place, to, tools.renameNew);
@@ -875,7 +927,8 @@ async function moveAcross(
         })
       : await give();
     return { failure: gave, copies: copiesIn(copied) };
-  });
+  };
+  const { failure, copies } = await staged(to, make, left);
   if (!failure) return copies;
   const { error, undone } = failure;
   if (undone) throw error;
@@ -917,7 +970,9 @@ export async function moveRealItem(
     } else await renameToNew(from, to, tools.renameNew, tools.volumeKind);
   } catch (error) {
     if (codeOf(error) !== "EXDEV" || !options.acrossVolumes) throw error;
-    return moveAcross(from, to, options.overwrite === true, tools, isMeant, steps);
+    return untilStopped(from, to, options.signal, tools, steps, (left) =>
+      moveAcross(from, to, options.overwrite === true, tools, isMeant, steps, left),
+    );
   }
   return none;
 }

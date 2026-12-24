@@ -16,6 +16,10 @@ export interface CopySteps {
   readonly isWatched: boolean;
   /** Rejects once the copy is to stop. */
   goOn(): void;
+  /** Rejects as `goOn` does. From here on the copy is not stopped any more. */
+  commit(): void;
+  /** Whether it was stopped, and not too late. */
+  readonly isStopped: boolean;
   /** The file or folder that is next. */
   at(name: string): void;
   /** So many bytes more are copied. */
@@ -23,13 +27,20 @@ export interface CopySteps {
 }
 
 export function copySteps({ signal, onProgress }: CopyWatch = {}): CopySteps {
-  let [name, done] = ["", 0];
+  let [name, done, isCommitted] = ["", 0, false];
   const goOn = () => {
     signal?.throwIfAborted();
   };
   return {
     isWatched: Boolean(signal ?? onProgress),
     goOn,
+    commit() {
+      goOn();
+      isCommitted = true;
+    },
+    get isStopped() {
+      return !isCommitted && signal?.aborted === true;
+    },
     at(next) {
       goOn();
       name = next;

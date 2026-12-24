@@ -2,7 +2,7 @@
 import { boundFileSystem, listForView } from "../../sdk/system/files/internal/files-binding.ts";
 import { confirmDialog, progressDialog, type DialogParent } from "../../sdk/system/dialog.ts";
 import type { CopyWatch } from "../../sdk/platform/copy-steps.ts";
-import { errorText } from "../../sdk/std/errors.ts";
+import { errorText, YoreError } from "../../sdk/std/errors.ts";
 import { notify } from "../../sdk/system/notify.ts";
 import type { FileEntry } from "../../sdk/system/files.ts";
 import type { AppVfs } from "../../sdk/system/files/internal/vfs-instance.ts";
@@ -82,6 +82,16 @@ export interface FileWork {
   begin(path: string, title: string): CopyWatch;
 }
 
+/** Whether `error` says only that the user stopped the copy. Tells the user of
+ *  one that could not take back what it had made. */
+export function isStopped(error: unknown, signal: AbortSignal): boolean {
+  if (!signal.aborted) return false;
+  if (error === signal.reason) return true;
+  if (!(error instanceof YoreError) || error.code !== "ECANCELED") return false;
+  notify(error.message);
+  return true;
+}
+
 /** Runs a copy or a move of the items at `paths`. Once it takes its time a window
  *  shows the file it is at and how far all of it is, and Cancel stops it. Null
  *  when it was stopped. */
@@ -142,7 +152,7 @@ export async function showWork<T>(
       },
     });
   } catch (error) {
-    if (stop.signal.aborted && error === stop.signal.reason) return null;
+    if (isStopped(error, stop.signal)) return null;
     throw error;
   } finally {
     clearTimeout(timer);

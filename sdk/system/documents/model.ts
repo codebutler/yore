@@ -229,11 +229,30 @@ async function mkdirIfMissing(
   }
 }
 
-export async function nextDraftName(
+/** What a draft is written under until it has its name. */
+const UNNAMED = ".draft-";
+
+/** `name` as a file may be called: not hidden, one name and no path, and short
+ *  enough for any disk with a number after it. */
+function draftName(name: string): string {
+  let cut = "";
+  let bytes = 0;
+  // oxlint-disable-next-line no-control-regex
+  for (const char of name.replace(/[/\0]/g, "-").replace(/^[\s.]+/, "")) {
+    bytes += new TextEncoder().encode(char).length;
+    if (bytes > 120) break;
+    cut += char;
+  }
+  return cut.trimEnd() || "Draft";
+}
+
+/** `name`, then `name 2`, `name 3`, …, but for those the folder is seen to
+ *  have. That a name is free is only known once something has it. */
+async function* draftNames(
   documentCfg: Pick<DocumentCfg, "app" | "draftsFolder">,
   vfs: AppVfs,
-  name = "Draft",
-): Promise<string> {
+  name: string,
+): AsyncGenerator<string, never> {
   let entries: VfsListEntry[] = [];
   try {
     entries = (await vfs.list(draftsDir(documentCfg, vfs))) as VfsListEntry[];
@@ -241,26 +260,46 @@ export async function nextDraftName(
     entries = [];
   }
   const used = new Set(entries.map((entry) => entry.name));
-  if (!used.has(name)) return name;
-  for (let number = 2; number < 10_000; number++) {
-    const candidate = `${name} ${String(number)}`;
-    if (!used.has(candidate)) return candidate;
+  for (let number = 1; ; number++) {
+    const candidate = number === 1 ? name : `${name} ${String(number)}`;
+    if (!used.has(candidate)) yield candidate;
   }
-  return `${name} ${String(Date.now())}`;
 }
 
-/** A new draft called `named` ("Draft"), or that with a number. */
-export async function createDraft(documentCfg: DocumentCfg, named?: string): Promise<string> {
+export async function nextDraftName(
+  documentCfg: Pick<DocumentCfg, "app" | "draftsFolder">,
+  vfs: AppVfs,
+): Promise<string> {
+  return (await draftNames(documentCfg, vfs, "Draft").next()).value;
+}
+
+/** A new draft called `named` ("Draft"), or that with a number. It never
+ *  replaces a file: a write would, so it is written under a name of its own
+ *  and moved, which refuses a name that is taken (as the disk compares them). */
+export async function createDraft(documentCfg: DocumentCfg, named = "Draft"): Promise<string> {
   const vfs = requiredVfs(documentCfg);
   const directory = await ensureDraftsDir(documentCfg);
-  const name = await nextDraftName(documentCfg, vfs, named);
-  const path = `${directory}/${name}`;
   const body =
     typeof documentCfg.draftBody === "function"
       ? (documentCfg.draftBody as () => unknown)()
       : documentCfg.draftBody;
-  await vfs.write(path, body as object);
-  return path;
+  const unnamed = `${directory}/${UNNAMED}${crypto.randomUUID()}`;
+  await vfs.write(unnamed, body as object);
+  try {
+    for await (const name of draftNames(documentCfg, vfs, draftName(named))) {
+      const path = `${directory}/${name}`;
+      try {
+        await vfs.move(unnamed, path);
+        return path;
+      } catch (error) {
+        if ((error as { code?: unknown } | null)?.code !== "EEXIST") throw error;
+      }
+    }
+    throw new Error("No name is left for a draft");
+  } catch (error) {
+    await vfs.remove(unnamed).catch(() => {});
+    throw error;
+  }
 }
 
 /** The file a document window shows, by its id. */
@@ -316,7 +355,8 @@ export async function restoreDrafts(documentCfg: DocumentCfg): Promise<number> {
   const initialBody = defaultDraftBody(documentCfg);
   let opened = 0;
   for (const entry of entries) {
-    if (entry.type === "folder") continue;
+    // (One without its name yet is being made, or never was.)
+    if (entry.type === "folder" || entry.name.startsWith(UNNAMED)) continue;
     const path = `${directory}/${entry.name}`;
     let restoredId: string | null = null;
     const remote = documentsWorkerTransport();

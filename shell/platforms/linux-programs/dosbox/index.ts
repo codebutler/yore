@@ -100,7 +100,9 @@ export function create(context: AppFactoryContext) {
 
   /** Adds the archive or the program `file`, once the user agreed to what the
    *  program gets. */
-  const addFile = async (file: string, win?: Window): Promise<string | null> => {
+  const addFile = async (given: string, win?: Window): Promise<string | null> => {
+    // What the user is asked about is what the program gets, links or not.
+    const file = await realpath(given);
     if (!isDosProgram(file)) return addFolder(await unpack(file, games()));
     const name = basename(file);
     const known = shelf.items

@@ -8,6 +8,7 @@ import { Text } from "./text.ts";
 import { Overlay } from "./overlay.ts";
 import { widgetKernel } from "../widget-kernel-access.ts";
 import { Z_BANDS } from "../floating-layer.ts";
+import { showsFullScreen } from "../full-screen.ts";
 import { Widget, rgbColor, fillLength, px } from "./widget.ts";
 import type { MediaPlayer } from "./media-player.ts";
 import { subscribed } from "../listeners.ts";
@@ -263,10 +264,12 @@ export class MediaControls extends Widget {
       .background(rgbColor(0, 0, 0))
       .flexCol()
       .children([stage, controls]);
+    const over = showsFullScreen();
     let closed = false;
     const close = () => {
       if (closed) return;
       closed = true;
+      over();
       this.#closePresentation = null;
       controls.#closePresentation = null;
       this.#presenting.set(false);

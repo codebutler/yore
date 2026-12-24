@@ -103,7 +103,7 @@ import {
   createPictureReader,
   readPictureFile,
 } from "../../../sdk/platform/native/linux/pictures-apart.ts";
-import { taskbarCovered } from "../../../shell/taskbar/covered.ts";
+import { taskbarCovered, taskbarOverlaid } from "../../../shell/taskbar/covered.ts";
 import { createScreenLock, isLockKey } from "../../../shell/platforms/linux-desktop/lock.ts";
 import { openLogin } from "../../../shell/platforms/linux-desktop/own-login.ts";
 import { askAboutStrangers } from "../../../shell/platforms/linux-desktop/stranger-view.ts";
@@ -1038,6 +1038,9 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
             display: () => surface.geometry().geometry,
             covers(on) {
               taskbarCovered.set(on);
+            },
+            overlays(on) {
+              taskbarOverlaid.set(on);
             },
             copied(types) {
               clipboard.copied(types);

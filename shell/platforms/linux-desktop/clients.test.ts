@@ -299,6 +299,7 @@ function rig(
           : (hold ?? "free"),
       ),
     covers: (on) => calls.push(on ? "covers the taskbar" : "shows the taskbar"),
+    overlays: (on) => calls.push(on ? "over the taskbar" : "beside the taskbar"),
     reserve(edge, size) {
       calls.push(`keep ${edge} ${String(size)}`);
       return nothing;
@@ -1717,6 +1718,50 @@ test("a full-screen window covers the taskbar while it is the active one", async
   say({ type: "destroyed", id: 1 });
   await make();
   expect(told()).toEqual(["shows the taskbar"]);
+});
+
+test("what a program puts over the taskbar is told, a menu of it too", () => {
+  const { calls, say, draw } = rig();
+  const told = () => calls.splice(0).filter((call) => call.endsWith("the taskbar"));
+  const layer = (id: number, level: "overlay" | "top", zone: number, height: number) => {
+    say({
+      type: "layer",
+      id,
+      pid: 3,
+      level,
+      edges: { top: true, bottom: false, left: true, right: true },
+      zone,
+      margin: { top: 0, right: 0, bottom: 0, left: 0 },
+      keys: "none",
+      size: { width: 0, height },
+    });
+    draw(id, 1000, height);
+  };
+  // In the room that is left, it is beside the taskbar.
+  layer(2, "overlay", 0, 100);
+  expect(told()).toEqual([]);
+  layer(3, "overlay", -1, 700);
+  expect(told()).toEqual(["over the taskbar"]);
+  say({ type: "destroyed", id: 3 });
+  expect(told()).toEqual(["beside the taskbar"]);
+  // A panel is under the taskbar, and what it opens is over it.
+  layer(4, "top", -1, 700);
+  expect(told()).toEqual([]);
+  say({
+    type: "content",
+    id: 5,
+    parent: 4,
+    dx: 0,
+    dy: 500,
+    width: 100,
+    height: 200,
+    buffer: { width: 100, height: 200 },
+    geometry: { x: 0, y: 0, width: 100, height: 200 },
+  });
+  expect(told()).toEqual(["over the taskbar"]);
+  say({ type: "destroyed", id: 4 });
+  say({ type: "destroyed", id: 5 });
+  expect(told()).toEqual(["beside the taskbar"]);
 });
 
 /** Past what the desktop waits for a size, or an answer to one, to hold. */

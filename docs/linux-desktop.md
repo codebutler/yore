@@ -1492,6 +1492,12 @@ user by the program's name, and next what of the screen it may see, when it want
 to see some. An icon stands in the tray while it lasts, which ends it; so does
 Ctrl+Alt+Home, whatever the program does meanwhile.
 
+That icon, a visitor's and a shared screen's say who it is, and stay in sight
+(`trayInSight` in `tray-icon.ts`): while something is over the taskbar, a
+window that fills the screen, another program's panel or a film from Quick
+Look, they show at the top right of that screen too, above all of it (the
+`inSight` band). No program can ask for that place or cover it.
+
 What it does comes in where a visitor's input does, by the visitors' gate
 (`visitor-gate.ts`): it ends when the screen locks or the saver starts, and waits
 while the desktop asks for a password or whether another program may do this. A

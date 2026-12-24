@@ -47,6 +47,13 @@ const who = ({ name, key }: Pick<Visitor, "name" | "key">): string => {
   return clean ? `${clean} (${short})` : short;
 };
 
+/** The same in few words, for the icon's hint: the key is in its menu. The
+ *  quotation marks say that it is a name, whatever word was chosen for one. */
+const named = ({ name, key }: Visitor): string => {
+  const clean = plainText(name, 40);
+  return clean ? `"${clean}"` : who({ name, key });
+};
+
 function worded(question: VisitQuestion): Shown {
   const always = "Also when you are away";
   const name = who(question);
@@ -140,14 +147,15 @@ export function createVisitors(options: {
     const controlling = here.find(({ control }) => control);
     const [first] = here;
     const viewing = here.find(({ shell }) => !shell);
-    const named = controlling ?? viewing ?? first;
-    const more = here.length > 1 ? ` and ${String(here.length - 1)} more` : "";
+    const chief = controlling ?? viewing ?? first;
+    const more = here.length > 1 ? `, and ${String(here.length - 1)} more` : "";
+    const does = chief?.shell
+      ? "uses a terminal here"
+      : `${controlling ? "controls" : "sees"} this screen`;
     tray.add({
       id: ICON,
       icon: "px-monitor",
-      label: named
-        ? `${named.shell ? "A terminal is used by" : `Your screen is ${controlling ? "controlled" : "viewed"} by`} ${who(named)}${more}`
-        : "",
+      label: chief ? `${named(chief)} ${does}${more}` : "",
       color: Color.danger,
       attention: controlling !== undefined,
       menu: menu(),

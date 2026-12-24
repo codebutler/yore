@@ -208,11 +208,11 @@ export function createProgramControl(options: {
     options.tray.add({
       id: ICON,
       icon: "px-mouse",
-      label: `${name} is controlling this computer. Press Ctrl+Alt+Home to stop.`,
+      label: `${name} controls this screen`,
       color: Color.danger,
       attention: true,
-      menu: new Menu(`${name} is controlling this computer`).add(
-        new Menu("Stop Control").onClick(() => {
+      menu: new Menu(`${name} controls this screen`).add(
+        new Menu("Stop Control").shortcutHint("Ctrl+Alt+Home").onClick(() => {
           session.opened.close();
         }),
       ),

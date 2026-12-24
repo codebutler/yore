@@ -13,6 +13,7 @@ import {
   sharedPathsProp,
   sharingEnabledProp,
 } from "../../neighbors/identity.ts";
+import { changeableFolders } from "../../neighbors/internal/changeable-folders.ts";
 import * as yfpClient from "../../neighbors/internal/client.ts";
 import { getRoster } from "../../neighbors/internal/lobby.ts";
 import { TOPIC_ROSTER_CHANGED } from "../../neighbors/internal/protocol.ts";
@@ -48,6 +49,7 @@ const vfs: VolumeVfs = {
   quotaShortfall: (bytes) => files.storageQuotaShortfall(bytes),
   pathFor: (id) => files.pathFor(id),
   keepOld: async (id) => (await files.checkpointById(id)) !== null,
+  changes: changeableFolders,
   async freeBytes() {
     // The browser's storage estimate, less the headroom
     // files.storageQuotaShortfall keeps, so the space a Mac is told of is

@@ -53,7 +53,7 @@ const isFolder = (it: DriveRecord) => it.type === "folder" && typeof it.linkTarg
 
 /** For a folder that is about to go: that nothing is in it, also nothing the
  *  program does not see. One that cannot be listed is not known to be empty. */
-async function mustBeEmpty(files: Pick<DriveFiles, "list">, path: string): Promise<void> {
+export async function mustBeEmpty(files: Pick<DriveFiles, "list">, path: string): Promise<void> {
   if ((await files.list(path, { hidden: true })).length)
     throw new YoreError(`not empty: ${path}`, "ENOTEMPTY");
 }

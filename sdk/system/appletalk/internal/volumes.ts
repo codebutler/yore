@@ -10,8 +10,10 @@ import { requiredValue as checkedInvariant } from "../../../platform/required-va
 // (neighbors/internal/host.ts): a DROP BOX — it reads everything in the
 // folder and may put NEW files directly inside it (no subfolders, no
 // overwriting, no deleting or renaming what was there). A file the Mac drops
-// stays the Mac's to finish — its forks written, its Finder info set,
-// renamed or deleted (a cancelled copy cleans up) — until the server stops.
+// stays the Mac's — its forks written, its Finder info set, renamed or deleted
+// (a cancelled copy cleans up) — until the user changes it. Where the user lets
+// machines change a folder, a Mac does there what it does on a disk of its own
+// (neighbors/internal/machine-changes.ts, also for what is deleted).
 // A folder the VFS will not write at all is a read-only volume, and the
 // engine refuses writes to those before asking.
 //
@@ -75,10 +77,8 @@ import { requiredValue as checkedInvariant } from "../../../platform/required-va
 //   (`files.openWrite` was the other choice: it persists every append as its
 //   own write, keeps no history, cannot write at an offset, and a resource
 //   fork is a record field it does not reach.)
-// - What a Mac may change is what it made while this server runs; of what was
-//   there before, only the contents of files a machine made and the user has
-//   not changed (neighbors/internal/made-by-machine.ts), and those only once
-//   the old ones are kept (`#mayChange`).
+// - What was in a file before this server ran is kept before a Mac writes over
+//   it, or the Mac is refused.
 
 import type { FileEntry, FileRecord } from "../../files.ts";
 import { DesktopDbError, type DesktopDb } from "./desktop-db.ts";
@@ -109,6 +109,12 @@ import {
   type HeldNotice,
   type StoreTimes,
 } from "../../neighbors/internal/held-writes.ts";
+import {
+  dataSize,
+  MachineChanges,
+  withBytes,
+  type ChangeableFolders,
+} from "../../neighbors/internal/machine-changes.ts";
 import {
   machineMark,
   MachineFiles,
@@ -155,9 +161,12 @@ export interface VolumeVfs {
   freeBytes?(path: string): Promise<number | null>;
   /** Why `bytes` more would not fit there, or null (files.storageQuotaShortfall). */
   quotaShortfall?(bytes: number, path: string): Promise<string | null>;
-  /** There where a folder the VFS will write is the Macs' as a disk of their own
-   *  is: they change, move and delete what is in it and make folders. Without it
-   *  every folder is a drop box. */
+  /** The folders the user lets machines change, and the Trash for what a Mac
+   *  deletes. Without it every folder is a drop box. */
+  readonly changes?: ChangeableFolders;
+  /** There where every folder the VFS will write is the Macs' as a disk of their
+   *  own is: they change, move and delete what is in it and make folders. (Its
+   *  own calls see to what is deleted.) */
   readonly whole?: {
     mkdir(path: string): Promise<FileEntry>;
     moveById(id: string, to: string): Promise<FileEntry>;
@@ -182,9 +191,8 @@ export const MAX_BUFFERED_BYTES = 128 * 1024 * 1024;
 export const MAX_OPEN_FORKS = 64;
 /** The `creator` stamped on records a Mac makes: a provenance label only
  *  (Filer and version history show which app made a file). Nothing here
- *  reads it for an access or visibility decision; ownership is the
- *  volume's `dropped` set, decided in this run, and for saving again to an
- *  older file the servers' own mark (neighbors/internal/made-by-machine.ts). */
+ *  reads it for an access or visibility decision; whose a file is, the
+ *  servers' own mark says (neighbors/internal/made-by-machine.ts). */
 const MAC_MADE = "appletalk";
 /** The longest one volume call may take before it is answered miscErr. */
 export const CALL_TIMEOUT_MS = 20_000;
@@ -381,7 +389,7 @@ class Volume {
   readonly #byKey = new Map<string, number>();
   #next = FIRST_CNID;
   readonly #listings = new Map<number, { at: number; children: Child[] }>();
-  /** Files the Mac created during this run: still its own to finish. */
+  /** Files the Macs made in this run: nothing older is lost when one is written. */
   readonly dropped = new Set<number>();
   /** The bytes in the folder, as last counted (volumeInfo's "in disk"). */
   used: { at: number; bytes: number } | null = null;
@@ -516,6 +524,7 @@ export class VolumeHost {
   readonly #held: HeldWrites<Fork>;
   /** What this run has stored in the user's files. */
   readonly #machines = new MachineFiles();
+  readonly #changes: MachineChanges;
   /** The files made beside those whose old contents could not be kept. */
   readonly #beside = new Map<Node, BesideFile>();
   /** Open files with a fork whose writing did not end whole, by record id. */
@@ -543,6 +552,17 @@ export class VolumeHost {
         console.warn("[appletalk]", line);
       });
     this.#now = options.now ?? (() => Date.now());
+    this.#changes = new MachineChanges(
+      {
+        write: (path, record) => this.#vfs.write(path, record),
+        removeById: (id) => this.#vfs.removeById(id),
+        renameById: (id, to) => this.#vfs.renameById(id, to),
+        isMachines: (entry, path) => this.#isAsStored(entry, path),
+        isOpen: (id) => [...this.#forks.values()].some(({ node }) => node.vfsId === id),
+      },
+      this.#vfs.changes,
+      this.#machines,
+    );
     this.#held = new HeldWrites<Fork>(
       {
         later: (work) => this.#later(work),
@@ -552,7 +572,7 @@ export class VolumeHost {
         keepOld: (fork) => this.#keepOld(fork),
         isUsers: async (fork) => {
           await this.#mayStore(fork);
-          return !this.#vfs.whole && !(await this.#isMachines(fork.node));
+          return !this.#mayChange(fork.node.path) && !(await this.#isMachines(fork.node));
         },
         size: (fork) => fork.buffer?.length ?? 0,
         copy: (fork) => new Blob([fork.buffer?.slice() ?? new Uint8Array(0)]),
@@ -583,9 +603,8 @@ export class VolumeHost {
    * Volume flags ask for the optional calls the host answers: without
    * `hostsDesktop` the engine keeps each volume's Desktop database itself (so
    * a Finder never makes a "Desktop" file in the share), and without
-   * `canMove` it answers FPMoveAndRename with CallNotSupported (in a drop
-   * box a Mac may not move what was there; a file it just dropped sits at the
-   * top level, the only place it may be).
+   * `canMove` it answers FPMoveAndRename with CallNotSupported, as this host
+   * does for a drop box (whether one is, the user may say at any time).
    * Session timing is the engine's default, sent explicitly.
    */
   static encodeServerStart(
@@ -879,25 +898,24 @@ export class VolumeHost {
         return this.#createFile(volume, dir, name);
       }
       case OP.volumeCreateDirectory: {
-        const { whole } = this.#vfs;
-        if (!whole)
-          return fail(AFP.accessDenied, `new folders are not accepted (${volume.spec.name})`);
         const dir = await this.#resolve(volume, r.u32(), "");
         const name = r.str();
+        if (!this.#mayChange(dir.path))
+          return fail(AFP.accessDenied, `new folders are not accepted (${volume.spec.name})`);
         this.#mustOwn(volume, dir, "write in");
         const path = childPath(dir.path, name);
         await this.#mustBeFree(dir, path, name);
-        const entry = await whole.mkdir(path);
+        const entry = await (this.#vfs.whole?.mkdir(path) ?? this.#changes.makeFolder(path));
         volume.invalidate(dir.cnid);
         out.u32(volume.nodeFor(entry, dir).cnid);
         return path;
       }
       case OP.volumeMove: {
-        const { whole } = this.#vfs;
-        if (!whole) return fail(AFP.callNotSupported, "this volume cannot move items");
         const node = await this.#resolve(volume, r.u32(), r.str());
         const dir = await this.#resolve(volume, r.u32(), "");
         const name = r.str();
+        if (!this.#mayChange(node.path) || !this.#mayChange(dir.path))
+          return fail(AFP.callNotSupported, "this volume cannot move items");
         this.#mustOwn(volume, node, "move");
         if (!dir.dir) return fail(AFP.objectTypeErr, `${dir.path} is not a folder`);
         if (dir === node || dir.path.startsWith(`${node.path}/`))
@@ -907,21 +925,29 @@ export class VolumeHost {
           : dir.path + node.path.slice(node.path.lastIndexOf("/"));
         if (to === node.path) return to;
         await this.#mustBeFree(dir, to, toMacName(to.slice(dir.path.length + 1)), node.path);
-        await whole.moveById(node.vfsId ?? fail(AFP.miscErr, `${node.path} has no record id`), to);
-        volume.moved(node, to, dir.cnid);
+        if (this.#vfs.whole) {
+          await this.#vfs.whole.moveById(idOf(node), to);
+          volume.moved(node, to, dir.cnid);
+        } else await this.#move(volume, node, to, dir);
         return to;
       }
       case OP.volumeDelete: {
         const node = await this.#resolve(volume, r.u32(), r.str());
-        this.#mustOwn(volume, node, "delete", await this.#isDropped(volume, node));
+        this.#mustOwn(volume, node, "delete", await this.#isTheirs(volume, node));
         for (const [handle, fork] of this.#forks)
           if (isSameFile(fork.node, node))
             fail(AFP.accessDenied, `${node.path} is open (#${String(handle)})`);
-        const id = node.vfsId ?? fail(AFP.miscErr, `${node.path} has no record id`);
+        const id = idOf(node);
         const gone = await this.#vfs.statById(id);
-        await this.#vfs.removeById(id);
+        if (this.#vfs.whole || !gone) await this.#vfs.removeById(id);
+        else if (node.dir) {
+          this.#mustNotHoldShare(node);
+          await this.#changes.removeFolder(node.path, gone);
+        } else await this.#changes.remove(node.path, gone);
         volume.dropped.delete(node.cnid);
-        if (this.#desktopDb) {
+        // (In the Trash it is the same record still, and so it is when this was the
+        // end of a save.)
+        if (this.#desktopDb && !(await this.#vfs.statById(id))) {
           const volKey = await this.#volumeKey(volume);
           await this.#desktopDb.removeRecord(volKey, id);
         }
@@ -932,18 +958,16 @@ export class VolumeHost {
       case OP.volumeRename: {
         const node = await this.#resolve(volume, r.u32(), r.str());
         const name = r.str();
-        this.#mustOwn(volume, node, "rename", await this.#isDropped(volume, node));
+        this.#mustOwn(volume, node, "rename", await this.#isTheirs(volume, node));
         const parent = volume.node(node.parent) ?? volume.root;
         const to = childPath(parent.path, name);
-        if (to !== node.path) await this.#mustBeFree(parent, to, name, node.path);
-        await this.#vfs.renameById(
-          node.vfsId ?? fail(AFP.miscErr, `${node.path} has no record id`),
-          {
-            name: to.slice(parent.path.length + 1),
-          },
-        );
-        volume.moved(node, to, parent.cnid);
-        return node.path;
+        if (to === node.path) return to;
+        await this.#mustBeFree(parent, to, name, node.path);
+        if (this.#vfs.whole) {
+          await this.#vfs.renameById(idOf(node), { name: to.slice(parent.path.length + 1) });
+          volume.moved(node, to, parent.cnid);
+        } else await this.#move(volume, node, to, parent);
+        return to;
       }
       case OP.forkOpen: {
         const node = await this.#resolve(volume, r.u32(), r.str());
@@ -957,7 +981,10 @@ export class VolumeHost {
         const blob = rsrc
           ? ((await this.#vfs.readFork(node.path, "rsrc")) ?? new Blob([]))
           : await this.#vfs.readBlob(node.path);
-        const isOlder = !this.#vfs.whole && !volume.dropped.has(node.cnid);
+        // (One that the user has changed is older too, whoever made it.)
+        const isOlder =
+          !this.#vfs.whole &&
+          !(volume.dropped.has(node.cnid) && (!write || (await this.#isMachines(node))));
         const held = new HeldFile(blob.size > 0, isOlder);
         const fork: Fork = { volume, node, rsrc, write, blob: null, buffer: null, held };
         if (write) {
@@ -1387,14 +1414,47 @@ export class VolumeHost {
     fork.buffer = grown.subarray(0, length);
   }
 
-  /** Whether the Mac dropped a file in this run and the user has not changed it. */
-  async #isDropped(volume: Volume, node: Node): Promise<boolean> {
-    if (!volume.dropped.has(node.cnid)) return false;
-    return this.#vfs.whole ? true : await this.#isMachines(node);
+  /** Whether what is at `path` is the Macs' to change, whoever made it. */
+  #mayChange(path: string): boolean {
+    return this.#vfs.whole !== undefined || this.#changes.mayChange(path);
   }
 
-  /** Only a file the Mac dropped in this run may be changed, except in a folder
-   *  that is the Macs' as a whole, and except to save to it (`#mayWrite`). */
+  /** Whether a file is the Mac's to delete, rename and describe: one that a machine
+   *  made and the user has not changed. (Where nothing that is deleted can come
+   *  back, only one of this run.) */
+  async #isTheirs(volume: Volume, node: Node): Promise<boolean> {
+    if (this.#mayChange(node.path)) return true;
+    if (node.dir || (!this.#changes.isKept && !volume.dropped.has(node.cnid))) return false;
+    return this.#isMachines(node);
+  }
+
+  /** Moves or renames an item by its path, for one that is not `whole`. */
+  async #move(volume: Volume, node: Node, to: string, dir: Node): Promise<void> {
+    if (node.dir) this.#mustNotHoldShare(node);
+    const id = idOf(node);
+    const entry =
+      (await this.#vfs.statById(id)) ?? fail(AFP.objectNotFound, `${node.path} is gone`);
+    const now = await this.#changes.move(node.path, to, entry);
+    if (now.id === id) {
+      volume.moved(node, to, dir.cnid);
+      return;
+    }
+    // It was the end of a save: the old file has the new one's contents.
+    const session = this.#sessions.get(id);
+    this.#sessions.delete(id);
+    await session?.then((it) => it.end()).catch(() => {});
+    volume.invalidate(node.parent);
+    volume.invalidate(dir.cnid);
+    volume.forget(node);
+  }
+
+  #mustNotHoldShare(node: Node): void {
+    if (this.#changes.holdsShare(node.path))
+      fail(AFP.accessDenied, `${node.path} is a shared folder, or has one in it`);
+  }
+
+  /** A Mac may change what is the machines', and in a folder that the user lets
+   *  machines change, all there is. */
   #mustOwn(
     volume: Volume,
     node: Node,
@@ -1404,28 +1464,29 @@ export class VolumeHost {
     if (volume.spec.readOnly) fail(AFP.volLocked, `${volume.spec.name} is read-only`);
     if (node === volume.root && what !== "write in")
       fail(AFP.accessDenied, `may not ${what} the shared folder itself`);
-    if (!this.#vfs.whole && !isTheirs)
+    if (!isTheirs && !this.#mayChange(node.path))
       fail(AFP.accessDenied, `may not ${what} ${node.path}: Macs may only add new files`);
     if (!this.#vfs.isWritablePath(node.path))
       fail(AFP.accessDenied, `${node.path} is not writable`);
   }
 
-  /** `#mustOwn` for a file's contents: an older file that a machine made may be
-   *  saved to as well, while the user has not changed it. */
+  /** `#mustOwn` for a file's contents: also of an older file that a machine made. */
   async #mayWrite(volume: Volume, node: Node): Promise<void> {
-    this.#mustOwn(volume, node, "write", !this.#vfs.whole && (await this.#isMachines(node)));
+    const may = this.#mayChange(node.path) || (await this.#isMachines(node));
+    this.#mustOwn(volume, node, "write", may);
   }
 
   async #isMachines(node: Node): Promise<boolean> {
     if (node.dir || node.vfsId === null) return false;
     const entry = await this.#vfs.statById(node.vfsId);
-    return (
-      entry !== null &&
-      (await this.#machines.areTheirs(entry, {
-        data: () => this.#vfs.readBlob(node.path),
-        rsrc: () => this.#vfs.readFork(node.path, "rsrc"),
-      }))
-    );
+    return entry !== null && (await this.#isAsStored(entry, node.path));
+  }
+
+  #isAsStored(entry: FileEntry, path: string): Promise<boolean> {
+    return this.#machines.areTheirs(entry, {
+      data: () => this.#vfs.readBlob(path),
+      rsrc: () => this.#vfs.readFork(path, "rsrc"),
+    });
   }
 
   /**
@@ -1447,13 +1508,13 @@ export class VolumeHost {
 
   async #createFile(volume: Volume, dir: Node, name: string): Promise<string> {
     if (volume.spec.readOnly) fail(AFP.volLocked, `${volume.spec.name} is read-only`);
-    if (!this.#vfs.whole && dir !== volume.root)
+    if (dir !== volume.root && !this.#mayChange(dir.path))
       fail(AFP.accessDenied, `new files go directly in ${volume.spec.name}, not in its folders`);
     const path = childPath(dir.path, name);
     if (!this.#vfs.isWritablePath(path)) fail(AFP.accessDenied, `${dir.path} is not writable`);
     await this.#mustBeFree(dir, path, name);
     const { macType, macCreator } = typeCreatorFor(path, null);
-    const entry = await this.#vfs.write(path, {
+    const entry = await this.#changes.create(path, {
       type: "file",
       creator: MAC_MADE,
       size: 0,
@@ -1463,7 +1524,6 @@ export class VolumeHost {
     } as FileRecord);
     const node = volume.nodeFor({ ...entry, name: path.slice(dir.path.length + 1) }, dir);
     volume.dropped.add(node.cnid);
-    this.#machines.stored(entry);
     volume.invalidate(dir.cnid);
     return path;
   }
@@ -1486,8 +1546,7 @@ export class VolumeHost {
     // refused (measured on System 7.5). So anything the Mac does not own is
     // answered with success and nothing is kept: it cannot change a thing
     // that was there, and the copy goes ahead.
-    if (!this.#vfs.whole && !(await this.#isDropped(volume, node)))
-      return `${node.path} (not the Mac's: nothing kept)`;
+    if (!(await this.#isTheirs(volume, node))) return `${node.path} (not the Mac's: nothing kept)`;
     if (!(bitmap & SET_FINDER_INFO) || node.dir) return `${node.path} (nothing kept)`;
     const code = (at: number) => String.fromCharCode(...info.subarray(at, at + 4));
     const flags =
@@ -1533,12 +1592,24 @@ export class VolumeHost {
     let kept: FileEntry;
     const record = await this.#vfs.statById(id);
     // (Not on the file beside it, which is the user's once the Mac is done, nor
-    // where all that is in the folder is the Macs' to change.)
+    // on one of the user's that the Macs may change.)
+    const isItself = id === fork.node.vfsId;
     const has =
-      id === fork.node.vfsId && !this.#vfs.whole
+      isItself &&
+      !this.#vfs.whole &&
+      (!this.#mayChange(path) || (await this.#isMachines(fork.node)))
         ? await this.#machines.with(record, id, fork.rsrc ? "rsrc" : "data", bytes)
         : null;
     const mark = has ? machineMark(id, has) : {};
+    const isUsers = isItself && !this.#vfs.whole && !has;
+    if (
+      isUsers &&
+      record &&
+      dataSize(record) + rsrcSize(record) > 0 &&
+      !this.#changes.isAsLeft(record) &&
+      !(await this.#keepOld(fork))
+    )
+      fail(AFP.accessDenied, `the old contents of ${path} can't be kept`);
     if (fork.rsrc) {
       before = record ? rsrcSize(record) : 0;
       const forks: Record<string, Blob> = {};
@@ -1564,11 +1635,9 @@ export class VolumeHost {
       // A whole-record write keeps the id; carry the Mac fields across it.
       before = record ? dataSize(record) : 0;
       const next: Record<string, unknown> = {
-        type: "file",
-        creator: MAC_MADE,
-        blob: new Blob([bytes]),
-        size: bytes.length,
+        creator: isUsers ? (record?.creator ?? MAC_MADE) : MAC_MADE,
         ...macFields(record),
+        ...withBytes(isItself && !this.#vfs.whole ? record : null, bytes),
         ...mark,
       };
       if (record?.forks) next.forks = record.forks;
@@ -1577,6 +1646,7 @@ export class VolumeHost {
         fail(AFP.miscErr, `${path}: the data was not kept (${String(kept.size)} B stored)`);
     }
     if (has) this.#machines.stored(kept, has);
+    else if (isUsers) this.#changes.left(kept);
     fork.volume.invalidate(fork.node.parent);
     fork.volume.adjustUsed(bytes.length - before);
     this.#log(`commit ${path}${fork.rsrc ? " [rsrc]" : ""} ${String(bytes.length)} B`);
@@ -1779,13 +1849,6 @@ export class VolumeHost {
 function createdOf(entry: FileEntry | null): number | undefined {
   const created = entry?.createdAt;
   return typeof created === "number" ? created : entry?.modifiedAt;
-}
-
-/** A listing entry's data size without reading it: its `size`, or an
- *  inline text body's UTF-8 length (notes carry no size); else 0. */
-function dataSize(entry: FileEntry): number {
-  if (typeof entry.size === "number") return entry.size;
-  return typeof entry.body === "string" ? new TextEncoder().encode(entry.body).length : 0;
 }
 
 function rsrcSize(entry: FileEntry): number {

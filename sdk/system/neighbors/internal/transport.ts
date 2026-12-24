@@ -11,6 +11,7 @@ export interface NeighborsWorkerTransport {
   getSharedPaths(): Promise<string[]>;
   getSharingEnabled(): Promise<boolean>;
   setSharingEnabled(enabled: boolean): Promise<boolean>;
+  setMachinesMayChange(path: string, on: boolean): Promise<void>;
   mountVolume(path: string, opts?: NeighborActionOptions): Promise<NeighborMountOutcome>;
   unmountVolume(path: string, opts?: { holder?: string }): Promise<void>;
 }

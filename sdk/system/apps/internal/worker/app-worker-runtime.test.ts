@@ -292,7 +292,11 @@ test("an overlay a worker app closes lets go of what it took", async () => {
   try {
     await runtime.openApp("fixture");
     const app = (await runtime.loadAppModule("fixture")) as Record<string, () => Promise<unknown>>;
-    expect(await app.closeOverlay()).toBe(1);
+    // All of it, though one of the cleanups fails, which is still reported.
+    expect(await app.closeOverlay()).toEqual({
+      released: 1,
+      reported: "Error: fixture cleanup failed",
+    });
   } finally {
     await runtime.dispose();
   }

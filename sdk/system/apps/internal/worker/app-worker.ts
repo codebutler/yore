@@ -20,6 +20,7 @@ import { bindAppWorkers } from "./worker-factories.ts";
 import { loadAppEntry } from "./app-entry-loader.ts";
 import { keysForGrab } from "./keyboard-grab.ts";
 import type { KeyboardRegistrationOptions } from "../../../../platform/keyboard.ts";
+import { closeAllMenus } from "../../../../gui/internal/menu-engine.ts";
 // app-worker.ts — the module worker an app's program runs in (#1973 § 2.1).
 //
 // The page spawns one per worker app (app-worker-client.ts), posts `init`,
@@ -570,8 +571,11 @@ function createWorkerEnvironment(
         // The widget's own cleanups release what it took (a popover's Escape),
         // and unmounting is one of them.
         dispose: () => {
-          rootNode.dispose();
-          teardown();
+          try {
+            rootNode.dispose();
+          } finally {
+            teardown();
+          }
         },
       };
     },
@@ -1835,25 +1839,36 @@ function handleMessage(message: MainMessage): void {
       return;
     case "keyboard-event": {
       const kb = workerKeyboard;
-      if (!kb) return;
-      deliverWorkerInput(
-        () => {
-          kb.dispatch({
-            ...message.sample,
-            preventDefault() {},
-            stopPropagation() {},
-            consume() {},
-          });
-          return { type: "ignored" };
-        },
-        (error) => {
-          console.warn("[apps-worker] overlay key handler aborted", error);
-        },
-      );
+      const started = wallMs();
+      try {
+        if (kb && !(message.until !== undefined && started > message.until))
+          deliverWorkerInput(
+            () => {
+              kb.dispatch({
+                ...message.sample,
+                preventDefault() {},
+                stopPropagation() {},
+                consume() {},
+              });
+              return { type: "ignored" };
+            },
+            (error) => {
+              console.warn("[apps-worker] overlay key handler aborted", error);
+            },
+          );
+        for (const remote of windows.values()) remote.root.flush();
+        for (const overlay of overlays.values()) overlay.flush();
+      } finally {
+        // Main waits for this: a menu that answers no key is closed there.
+        post({ kind: "ack", handled: message.seq, ran: [started, wallMs()] });
+      }
+      return;
+    }
+    case "close-menus":
+      if (workerEnvironment) closeAllMenus(workerEnvironment);
       for (const remote of windows.values()) remote.root.flush();
       for (const overlay of overlays.values()) overlay.flush();
       return;
-    }
     case "speech-event":
       serviceProxies?.handleSpeechEvent(message.handle, message.event, message.error);
       return;

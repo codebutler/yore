@@ -907,6 +907,107 @@ test("C: code that came after the start is not given to the program", () => {
   expect(vfs.files.has("c:\\late.dll")).toBe(false);
 });
 
+const CODE = new Uint8Array([0x4d, 0x5a, 1, 2]);
+const OTHER_CODE = new Uint8Array([0x4d, 0x5a, 3]);
+
+/** A folder on C: that got a program after the start, and what the guest has of
+ *  code that is not its own. */
+function lateCode() {
+  const { vfs, exe, host } = liveDrives((desktop) => {
+    desktop.exe.seedFile("data/late.dll", CODE);
+    desktop.exe.seedFile("data/list.txt", PHOTO);
+  });
+  const got = () => Array.from(vfs.files).filter(([, { data }]) => data[0] === 0x4d);
+  const names = () => Array.from(vfs.files.keys()).filter((path) => path.endsWith(".dll"));
+  return { vfs, exe, host, got, names };
+}
+
+test("C: code that came later is copied and moved without the program getting it", () => {
+  const { vfs, exe, host, got, names } = lateCode();
+  expect(vfs.copyFile("C:\\data\\late.dll", "C:\\copy.dll", 1)).toBe(true);
+  expect(exe.store.get("copy.dll")).toEqual(CODE);
+  expect(vfs.copyFile("C:\\data\\late.dll", "C:\\copy.dll", 1)).toBe(false); // it is there
+  expect(vfs.getFileAttributes("C:\\copy.dll")).toBe(0x20);
+  expect(vfs.moveFileResult("C:\\copy.dll", "C:\\moved.dll", false)).toBe(0);
+  expect(vfs.moveFileResult("C:\\data\\late.dll", "C:\\moved.dll", true)).toBe(0);
+  expect(filesOf(exe)).toEqual(["data/list.txt", "moved.dll"]);
+  expect(exe.store.get("moved.dll")).toEqual(CODE);
+  expect(names()).toEqual([]);
+  expect(vfs.createFileResult("C:\\moved.dll", 0x80000000, 3)).toEqual({ handle: 0, error: 5 });
+
+  expect(vfs.moveFile("C:\\moved.dll", "Z:\\Home\\moved.dll")).toBe(true);
+  expect(host.store.get("Home/moved.dll")).toEqual(CODE);
+  expect(exe.store.has("moved.dll")).toBe(false);
+  expect(got()).toEqual([]);
+});
+
+test("C: the shell takes code that came later along with its folder", () => {
+  const { vfs, exe, got, names } = lateCode();
+  expect(vfs.shellFileOperation(COPY, ["C:\\data"], ["C:\\copy"], 0)).toBe(0);
+  expect(vfs.shellFileOperation(MOVE, ["C:\\data"], ["C:\\moved"], 0)).toBe(0);
+  expect(filesOf(exe)).toEqual([
+    "copy/late.dll",
+    "copy/list.txt",
+    "moved/late.dll",
+    "moved/list.txt",
+  ]);
+  expect(exe.store.get("copy/late.dll")).toEqual(CODE);
+  expect(exe.store.get("moved/late.dll")).toEqual(CODE);
+  expect(vfs.files.get("c:\\moved\\list.txt")?.data).toEqual(PHOTO);
+  expect(got()).toEqual([]);
+  expect(names()).toEqual([]);
+  expect(vfs.shellFileOperation(DELETE, ["C:\\copy"], [], NO_QUESTIONS)).toBe(0);
+  expect(filesOf(exe)).toEqual(["moved/late.dll", "moved/list.txt"]);
+});
+
+test("C: a call that names code that came later leaves it out", () => {
+  const { vfs, exe, names } = lateCode();
+  expect(vfs.createDirectory("C:\\data\\late.dll")).toBe(false);
+  expect(vfs.removeDirectory("C:\\data\\late.dll")).toBe(false);
+  expect(vfs._shellPathKind("C:\\data\\late.dll")).toBe("file");
+  // Where nothing is kept only the program would have it.
+  expect(vfs.copyFile("C:\\data\\late.dll", "C:\\WINDOWS\\late.dll", 0)).toBe(false);
+  exe.broken = "write";
+  expect(vfs.copyFile("C:\\data\\late.dll", "C:\\copy.dll", 0)).toBe(false);
+  expect(names()).toEqual([]);
+  expect(exe.store.get("data/late.dll")).toEqual(CODE);
+});
+
+test("C: code put in the place of the program's own is copied as it is now", () => {
+  const vfs = loadVirtualFs();
+  const exe = makeClient();
+  wrapLiveFs(vfs, { exe });
+  vfs.files.set("c:\\plug.dll", { data: CODE, attrs: 0x20 });
+  exe.seedFile("plug.dll", CODE);
+  expect(vfs.copyFile("C:\\plug.dll", "C:\\same.dll", 0)).toBe(true);
+  expect(vfs.files.get("c:\\same.dll")?.data).toEqual(CODE); // its own stays its own
+
+  exe.seedFile("plug.dll", OTHER_CODE);
+  expect(vfs.copyFile("C:\\plug.dll", "C:\\same.dll", 0)).toBe(true);
+  expect(exe.store.get("same.dll")).toEqual(OTHER_CODE);
+  expect(vfs.files.has("c:\\same.dll")).toBe(false);
+  expect(vfs.files.get("c:\\plug.dll")?.data).toEqual(CODE);
+});
+
+test("C: the program does not write over code put in the place of its own", () => {
+  const vfs = loadVirtualFs();
+  const exe = makeClient();
+  wrapLiveFs(vfs, { exe });
+  vfs.files.set("c:\\plug.dll", { data: CODE, attrs: 0x20 });
+  exe.seedFile("plug.dll", CODE);
+  const own = vfs.createFileResult("C:\\plug.dll", READ_WRITE, 3).handle;
+  expect(vfs.writeFile(own, new Uint8Array([0x4d]), 1).ok).toBe(true);
+  expect(vfs.flushFileBuffers(own)).toBe(0);
+
+  exe.seedFile("plug.dll", OTHER_CODE);
+  expect(vfs.writeFile(own, new Uint8Array([0x5a]), 1)).toMatchObject({ ok: false, error: 5 });
+  expect(vfs.closeHandle(own)).toBe(true);
+  expect(vfs.createFileResult("C:\\plug.dll", READ_WRITE, 3)).toEqual({ handle: 0, error: 5 });
+  expect(vfs.createFileResult("C:\\plug.dll", 0x80000000, 3).handle).not.toBe(0);
+  expect(vfs.files.get("c:\\plug.dll")?.data).toEqual(CODE);
+  expect(exe.store.get("plug.dll")).toEqual(OTHER_CODE);
+});
+
 test("C: a file changed on the desktop is read anew, code excepted", () => {
   const vfs = loadVirtualFs();
   const exe = makeClient();

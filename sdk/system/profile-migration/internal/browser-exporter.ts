@@ -44,6 +44,8 @@ import {
   type NdkCacheRow,
   type NdkCacheStore,
 } from "../../nostr/internal/ndk-cache-transfer.ts";
+import type { IdentityRecord } from "../../identity/internal/identity-storage.ts";
+import { signProfileBundle } from "./bundle-signature.ts";
 import type {
   ProfileExportProgress,
   ProfileExportReceipt,
@@ -414,6 +416,8 @@ export async function writeBrowserProfileBundle(
     progress?.({ step: "Indexing Home files & version history…", fraction: 0.16 });
     const homeInventory = await getHomeInventory();
 
+    /** The one that is in the archive, once its section is written: it signs the whole. */
+    let signer: IdentityRecord | null = null;
     const sectionStreams: Record<ProfileBundleSection, () => AsyncIterable<Uint8Array>> = {
       storage: () => bytesIterable(encoder.encode(JSON.stringify(beforeStorage))),
       "user-fs": () => exportUserFsTransfer(homeInventory),
@@ -426,6 +430,7 @@ export async function writeBrowserProfileBundle(
           const neighbors = await owner.readNeighborIdentity();
           assertIdentityPersistenceRevision(identityRev);
           const sealed = await sealIdentityTransfer({ identity, neighbors }, passphrase);
+          signer = identity;
           yield encoder.encode(sealed);
         })(),
       "linux-disk": () =>
@@ -476,6 +481,10 @@ export async function writeBrowserProfileBundle(
       sectionStreams,
       {
         verifyBeforeEnd: verifyUnchanged,
+        sign(bundle) {
+          if (!signer) throw new Error("This browser profile has no identity to transfer");
+          return signProfileBundle(signer, bundle);
+        },
         onSection(section, phase) {
           if (phase === "start") {
             const [step, fraction] = SECTION_STEPS[section];

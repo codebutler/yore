@@ -3,6 +3,7 @@
 import { effect, type ReadSignal } from "../../../std/signal.ts";
 import type { FileHost } from "../host-services.ts";
 import { isWebAddress } from "../../../platform/web-address.ts";
+import { keepOrigin, type WorkOrigin } from "../../../platform/work-origin.ts";
 import { Widget, widgetDesignMode } from "./widget.ts";
 
 /**
@@ -60,6 +61,8 @@ export class Image extends Widget {
   }
 
   #file: string | null = null;
+  /** Who gave the file: it is read for them, whoever shows the picture. */
+  #asked: WorkOrigin = keepOrigin();
   #fileRequest = 0;
   #fileHooked = false;
 
@@ -70,6 +73,7 @@ export class Image extends Widget {
    */
   file(path: string | null): this {
     this.#file = path;
+    this.#asked = keepOrigin();
     const at = ++this.#fileRequest;
     if (!path) return this.source(null);
     const services = this.hostServices;
@@ -86,7 +90,9 @@ export class Image extends Widget {
   }
 
   #readFile(files: FileHost | undefined, path: string, at: number): void {
-    const url = files ? files.fileUrl(path).catch(() => null) : Promise.resolve(null);
+    const url = files
+      ? this.#asked(() => files.fileUrl(path)).catch(() => null)
+      : Promise.resolve(null);
     void url.then((value) => {
       if (at === this.#fileRequest && this.lifecycle !== "disposed") this.source(value);
     });

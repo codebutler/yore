@@ -319,3 +319,19 @@ test("invalidatePath reverse-maps correctly for a '/' mount", async () => {
   fs.invalidatePath("/top");
   expect(str(await fs.read("/top", 0, Infinity))).toBe("HELLO");
 });
+
+test("a folder with something in it is not removed, and nothing takes its place", async () => {
+  const { api, nodes } = fakeVfs({ "/Home/Games/full/save": "1", "/Home/Games/other/x": "2" });
+  const fs = vfsSyncBacking(api, "/Home/Games");
+  const code = (work: Promise<unknown>) =>
+    work.then(
+      () => null,
+      (error: unknown) => (error as { code?: string }).code,
+    );
+  expect(await code(fs.remove("/full"))).toBe("ENOTEMPTY");
+  expect(await code(fs.move("/other", "/full"))).toBe("ENOTEMPTY");
+  expect(nodes.has("/Home/Games/full")).toBe(true);
+  await fs.remove("/full/save");
+  await fs.remove("/full");
+  expect(nodes.has("/Home/Games/full")).toBe(false);
+});

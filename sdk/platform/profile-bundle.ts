@@ -75,6 +75,13 @@ export type ProfileBundleSectionSummaries = Record<
   ProfileBundleSectionSummary
 >;
 
+/** Whose archive it says it is: BIP-340 over its id and hash, both hex. The codec
+ * only checks its form (`profileBundleSigner` in `sdk/system` checks that it holds). */
+export interface ProfileBundleSignature {
+  readonly pubkey: string;
+  readonly sig: string;
+}
+
 export type ProfileBundleEvent =
   | { readonly kind: "head"; readonly header: ProfileBundleHeader }
   | { readonly kind: "section-start"; readonly section: ProfileBundleSection }
@@ -94,6 +101,8 @@ export type ProfileBundleEvent =
       readonly bundleId: string;
       readonly sections: ProfileBundleSectionSummaries;
       readonly sha256: string;
+      /** Null in an archive from an older Yore. */
+      readonly signature: ProfileBundleSignature | null;
     };
 
 const CHUNK_SIZE = 256 * 1024;
@@ -207,6 +216,13 @@ function isSafeNonNegative(value: unknown): value is number {
 
 function isSha256(value: unknown): value is string {
   return typeof value === "string" && /^[0-9a-f]{64}$/.test(value);
+}
+
+function validateSignature(value: unknown): ProfileBundleSignature {
+  const { pubkey, sig } = asObject(value, "profile bundle signature");
+  if (!isSha256(pubkey) || typeof sig !== "string" || !/^[0-9a-f]{128}$/.test(sig))
+    throw new TypeError("Invalid profile bundle signature");
+  return { pubkey, sig };
 }
 
 function base64(bytes: Uint8Array): string {
@@ -326,6 +342,11 @@ export async function* exportProfileBundle(
   sections: Readonly<Record<ProfileBundleSection, () => AsyncIterable<Uint8Array>>>,
   options?: {
     readonly verifyBeforeEnd?: () => Promise<void>;
+    /** Signs the hash over every line before the footer. */
+    readonly sign?: (bundle: {
+      readonly bundleId: string;
+      readonly sha256: string;
+    }) => Promise<ProfileBundleSignature>;
     readonly onSection?: (section: ProfileBundleSection, phase: "start" | "end") => void;
   },
 ): AsyncGenerator<Uint8Array> {
@@ -357,9 +378,10 @@ export async function* exportProfileBundle(
     options?.onSection?.(section, "end");
   }
   if (options?.verifyBeforeEnd) await options.verifyBeforeEnd();
-  yield encoder.encode(
-    `${JSON.stringify(["bundle-end", validHeader.bundleId, summary, bundleChain])}\n`,
-  );
+  const { bundleId } = validHeader;
+  const signature = await options?.sign?.({ bundleId, sha256: bundleChain });
+  const footer = ["bundle-end", bundleId, summary, bundleChain, ...(signature ? [signature] : [])];
+  yield encoder.encode(`${JSON.stringify(footer)}\n`);
 }
 
 async function* readLines(source: AsyncIterable<Uint8Array>): AsyncGenerator<string> {
@@ -410,7 +432,7 @@ export async function* parseProfileBundle(
       if (!header || activeSection !== null || sectionIndex !== PROFILE_BUNDLE_SECTIONS.length)
         throw new TypeError("Profile bundle ended before all sections completed");
       if (
-        line.length !== 4 ||
+        (line.length !== 4 && line.length !== 5) ||
         line[1] !== header.bundleId ||
         !isSha256(line[3]) ||
         line[3] !== bundleChain
@@ -425,12 +447,14 @@ export async function* parseProfileBundle(
         if (actual.bytes !== expected.bytes || actual.sha256 !== expected.sha256)
           throw new TypeError(`Profile bundle summary mismatch for ${section}`);
       }
+      const signature = line.length === 5 ? validateSignature(line[4]) : null;
       ended = true;
       yield {
         kind: "end",
         bundleId: header.bundleId,
         sections: summaries,
         sha256: bundleChain,
+        signature,
       };
       continue;
     }

@@ -90,6 +90,8 @@ export interface AnyControlInstance {
   preview?(
     project: ProjectDoc,
     onError: (message: string) => void,
+    /** Whether this code may run. */
+    mayRun: (code: readonly string[]) => Promise<boolean>,
   ): {
     stop(): void;
     update(props: Readonly<Record<string, PropValue>>): void;

@@ -234,6 +234,9 @@ async function openSample(file) {
   } catch {}
   const path = `/Home/Documents/Wrench/smoke-${file}`;
   await vfs.write(path, { type: "wrench", creator: "wrench", body: text });
+  // The user's own, as far as this drive goes: nothing here answers a question.
+  const { noteScriptEdited } = await import("/sdk/system/scripting.ts");
+  await noteScriptEdited(`smoke:${path}`, "", text);
   const registry = await import("/sdk/system/apps.ts");
   const app = await registry.loadAppModule("wrench");
   await app.openFile({ path });
@@ -1499,6 +1502,8 @@ await check("notes verbs", async () => {
         const pm = await import("/sdk/wren/runtime/project-model.ts");
         const dr = await import("/sdk/wren/droplets.ts");
         const project = pm.parseProject(text);
+        const { noteScriptEdited } = await import("/sdk/system/scripting.ts");
+        await noteScriptEdited("smoke-notes", "", text);
         const result = await dr.makeApp({
           sourceId: "smoke-notes",
           name: "Notes",

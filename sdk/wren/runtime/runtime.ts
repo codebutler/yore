@@ -912,8 +912,9 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
         throw new YoreError(`There is no ${name} in the project.`, "NOT_FOUND");
       }
     : externalResource;
-  // What it reads from the user's own library files as it starts; a made app
-  // has the texts it was made with, and those are part of its source.
+  // What it reads from the user's own library files as it starts. An embedder
+  // that reads them itself says so in its source: a made app has the texts it
+  // was made with, and Wrench those the user was asked about.
   const imported: string[] = [];
   const readLibrary: LibraryReader =
     info.readLibrary ??
@@ -952,7 +953,15 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       title: info.title,
       path: info.path,
       app: info.app,
-      ...(info.source ? { source: () => ({ text: "", ...info.source, imported }) } : {}),
+      ...(info.source
+        ? {
+            source: () => ({
+              text: "",
+              ...info.source,
+              imported: [...(info.source?.imported ?? []), ...imported],
+            }),
+          }
+        : {}),
       ...(info.packaged ? { packaged: true } : {}),
       ...(readResource ? { resource: readResource } : {}),
       // A terminal app's process streams are its Terminal (system/terminal).

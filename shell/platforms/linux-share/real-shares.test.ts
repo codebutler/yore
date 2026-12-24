@@ -16,6 +16,7 @@ import {
   connectSmbClient,
   type SmbByteStream,
   type SmbCredentials,
+  type SmbShareClient,
 } from "../../../sdk/system/smb/internal/smb-client.ts";
 import {
   buildSmb2NegotiateRequest,
@@ -29,6 +30,12 @@ import { realShares, type RealShare } from "./real-shares.ts";
 
 // (Files are reached through /proc.)
 const test = anywhere.skipIf(process.platform !== "linux");
+
+const isRefused = (asked: Promise<unknown>) =>
+  asked.then(
+    () => false,
+    () => true,
+  );
 
 let root = "";
 let shares: RealShare[] = [];
@@ -98,6 +105,12 @@ const enter = (credentials: SmbCredentials, options: { door?: SmbDoor } = { door
     connectTcp: () => Promise.resolve(wire(options)),
     forceDialect: "smb2",
   });
+/** Makes a file there. */
+async function upload(share: SmbShareClient, name: string, bytes: Uint8Array) {
+  const file = await share.openWriter(name, "new");
+  await file.write(0, bytes);
+  await file.close();
+}
 const ADA: SmbCredentials = { kind: "user", user: "Ada", password: "correct horse" };
 
 test("one who knows the password reads and changes the real files", async () => {
@@ -107,7 +120,7 @@ test("one who knows the password reads and changes the real files", async () => 
   expect(new TextDecoder().decode(await papers.readAll("NOTE.txt"))).toBe("what the owner wrote");
 
   await papers.mkdir("New");
-  await papers.writeAll("New\\a.txt", new TextEncoder().encode("by Ada"));
+  await upload(papers, "New\\a.txt", new TextEncoder().encode("by Ada"));
   await papers.rename("New\\a.txt", "New\\b.txt");
   expect(readFileSync(join(root, "Papers/New/b.txt"), "utf8")).toBe("by Ada");
   await papers.remove("New\\b.txt");
@@ -116,10 +129,10 @@ test("one who knows the password reads and changes the real files", async () => 
   await session.close();
 });
 
-test("a wrong password, a guest and somebody unknown stay out", () => {
-  expect(enter({ ...ADA, password: "wrong" })).rejects.toThrow();
-  expect(enter({ ...ADA, user: "Bob" })).rejects.toThrow();
-  expect(enter({ kind: "guest" })).rejects.toThrow();
+test("a wrong password, a guest and somebody unknown stay out", async () => {
+  expect(await isRefused(enter({ ...ADA, password: "wrong" }))).toBe(true);
+  expect(await isRefused(enter({ ...ADA, user: "Bob" }))).toBe(true);
+  expect(await isRefused(enter({ kind: "guest" }))).toBe(true);
   expect(wrong.length).toBeGreaterThanOrEqual(2);
 });
 
@@ -129,9 +142,9 @@ test("links are neither shown nor followed", async () => {
   expect(names).toContain("note.txt");
   expect(names).not.toContain("way-out");
   expect(names).not.toContain("up");
-  expect(papers.readAll("way-out")).rejects.toThrow();
-  expect(papers.readAll("up\\secret.txt")).rejects.toThrow();
-  expect(papers.writeAll("up\\new.txt", new Uint8Array(1))).rejects.toThrow();
+  expect(await isRefused(papers.readAll("way-out"))).toBe(true);
+  expect(await isRefused(papers.readAll("up\\secret.txt"))).toBe(true);
+  expect(await isRefused(papers.openWriter("up\\new.txt", "new"))).toBe(true);
   expect(readdirSync(root).sort()).toEqual(["Papers", "secret.txt"]);
 });
 
@@ -139,13 +152,13 @@ test("a folder to look at only stays as it is, and one no longer shared is gone"
   shares = shares.map((share) => ({ ...share, change: false }));
   const papers = await (await enter(ADA)).connectShare("Papers");
   expect((await papers.readAll("note.txt")).length).toBeGreaterThan(0);
-  expect(papers.writeAll("note.txt", new Uint8Array(1))).rejects.toThrow();
-  expect(papers.mkdir("New")).rejects.toThrow();
-  expect(papers.remove("note.txt")).rejects.toThrow();
-  expect(papers.rename("note.txt", "x.txt")).rejects.toThrow();
+  expect(await isRefused(papers.openWriter("note.txt", "there"))).toBe(true);
+  expect(await isRefused(papers.mkdir("New"))).toBe(true);
+  expect(await isRefused(papers.remove("note.txt"))).toBe(true);
+  expect(await isRefused(papers.rename("note.txt", "x.txt"))).toBe(true);
   expect(readFileSync(join(root, "Papers/note.txt"), "utf8")).toBe("what the owner wrote");
   shares = [];
-  expect(papers.readAll("note.txt")).rejects.toThrow();
+  expect(await isRefused(papers.readAll("note.txt"))).toBe(true);
 });
 
 const openToDelete = (server: ReturnType<typeof backend>, name: string) =>
@@ -173,7 +186,7 @@ test("only the file that was to be deleted is, and only while it may be", async 
   const { handleId: kept } = await openToDelete(server, "note.txt");
   await server.setDeleteOnClose(kept, true);
   shares = shares.map((share) => ({ ...share, change: false }));
-  expect(server.closeHandle(kept, false)).rejects.toThrow();
+  expect(await isRefused(server.closeHandle(kept, false))).toBe(true);
   expect(readFileSync(note, "utf8")).toBe("newer");
 });
 
@@ -182,7 +195,7 @@ test("a folder a link took the place of is not listed", async () => {
   const { handleId } = await openToDelete(server, "Old");
   renameSync(join(root, "Papers/Old"), join(root, "Papers/Older"));
   symlinkSync(root, join(root, "Papers/Old"));
-  expect(server.queryDirectory(handleId, "*")).rejects.toThrow();
+  expect(await isRefused(server.queryDirectory(handleId, "*"))).toBe(true);
 });
 
 /** Two or more messages as one. */
@@ -231,9 +244,7 @@ test("a connection keeps few in mind who only begin", async () => {
   const said: (number | undefined)[] = [];
   for (let i = 1n; i <= 5n; i++)
     said.push(parseSmb2Header((await server.handleMessage(setup(i, first))) ?? first)?.status);
-  expect(said.slice(0, 4)).toEqual(
-    Array.from({ length: 4 }, () => NTSTATUS.MORE_PROCESSING_REQUIRED),
-  );
+  expect(new Set(said.slice(0, 4))).toEqual(new Set([NTSTATUS.MORE_PROCESSING_REQUIRED]));
   expect(said[4]).toBe(NTSTATUS.INSUFFICIENT_RESOURCES);
 });
 

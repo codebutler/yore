@@ -1,7 +1,9 @@
 // What a file sent to a YoreNet neighbor holds, as the one text a write
 // carries: words as they are, and a picture as a data URL. Those are what every
-// version of Yore keeps as the same bytes, on every kind of disk; other bytes
-// have no form there yet and are refused, before anything is sent.
+// version of Yore keeps as the same bytes, on every kind of disk. Other bytes,
+// and more of them than one request carries, go in pieces (`openWriter` of the
+// source); to a computer that knows none of that they are refused, before
+// anything is sent.
 
 import { YoreError } from "../../../std/errors.ts";
 import { mimeForName } from "../../files/internal/mime.ts";
@@ -44,14 +46,14 @@ export async function sentBody(
       body = await wordsIn(content);
       if (body === null)
         throw new YoreError(
-          `“${name}” was not sent: only text and pictures can be sent to a neighbor for now`,
+          `“${name}” was not sent: that computer’s version of Yore takes only text and pictures`,
           "ENOTSUP",
         );
     }
   }
   if (body === null || body.length > MAX_BYTES)
     throw new YoreError(
-      `“${name}” was not sent: a neighbor takes files of up to ${String((MAX_BYTES * 3) / 4 / 1024)} KB`,
+      `“${name}” was not sent: that computer’s version of Yore takes files of up to ${String((MAX_BYTES * 3) / 4 / 1024)} KB`,
       "ETOOBIG",
     );
   return body;

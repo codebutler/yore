@@ -88,6 +88,7 @@ import { bindRemoteAppsHost } from "../../../sdk/platform/remote-apps.ts";
 import { linuxRemoteApps } from "../../../sdk/platform/native/linux/scripting-bus.ts";
 import { provideOpenWithChooser } from "../../../sdk/system/files/internal/open-with-chooser.ts";
 import {
+  linuxClosedFolders,
   linuxNamedFolders,
   linuxYoreFolders,
   mountedNeighbors,
@@ -486,6 +487,7 @@ export function linuxAppRoot(
     platformName: "linux-app",
     appData: own.appData,
     settings: own.settings,
+    closed: linuxClosedFolders(folders),
     bind: (app) => {
       running = { id: app.id, program: program ?? app.id };
       return bindLinuxAppSeams({

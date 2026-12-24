@@ -161,6 +161,20 @@ export function programSpec(program: Program): ProgramSpec {
   return read(program).spec;
 }
 
+/** Whether `program` is the desktop's own code or came with it: not asked, and
+ *  not kept from what only Yore's programs open. */
+export function cameWithYore(program: Program): boolean {
+  const { trusted, shipped } = read(program).spec;
+  return trusted === true || shipped === true;
+}
+
+/** Whether the user answers for the program's use of the network: not for the
+ *  desktop's own, what comes with it, or an app built to run alone. */
+export function answersAboutNetwork(program: Program): boolean {
+  const { trusted, shipped, packaged } = read(program).spec;
+  return !trusted && !shipped && !packaged;
+}
+
 /** Hand the program one launch: its listeners for that kind hear it now,
  *  or (a file or URL) the first one to subscribe does. */
 export function deliverIntent(program: Program, intent: ProgramIntent): void {

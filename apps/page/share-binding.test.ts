@@ -47,6 +47,24 @@ test("host seed awaits the captured checkpoint and subsequent push diffs from th
   }
 });
 
+test("the page hears of each binding as it begins", async () => {
+  const doc = new Y.Doc();
+  const calls: string[] = [];
+  const entry = {
+    collabStarted: () => void calls.push("started"),
+    collabRead: () => {
+      calls.push("read");
+      return "";
+    },
+    collabCheckpoint: () => Promise.resolve(""),
+    collabWrite: () => {},
+  };
+  for (let share = 0; share < 2; share++)
+    await createPageBinding(doc, entry, applyTextDiff).unobserve();
+  expect(calls).toEqual(["started", "read", "started", "read"]);
+  doc.destroy();
+});
+
 test("failed seed preserves checkpoint failure and publishes no stale HTML", async () => {
   const doc = new Y.Doc();
   const failure = { kind: "editor checkpoint failed" };

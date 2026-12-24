@@ -69,6 +69,7 @@ test("a dropped file keeps its own path; one with none is copied to the Desktop"
   const files = createRealFileSystem({
     ops: { ...bunRealFileOperations(() => Promise.resolve(null)), homeDirectory: () => root },
     appDataRoot: join(root, "support"),
+    closed: { yore: [] },
   });
   cleanups.push(bindFileSystem(files));
   await files.mkdir(desktop);
@@ -143,6 +144,7 @@ test("an app with a Preview draws Calendar's and Atlas's letters itself", async 
   cleanups.push(
     bindFileSystem(
       createRealFileSystem({
+        closed: { yore: [] },
         ops: { ...bunRealFileOperations(() => Promise.resolve(null)), homeDirectory: () => root },
         appDataRoot: join(root, "support"),
       }),

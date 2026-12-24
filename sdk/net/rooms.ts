@@ -33,6 +33,7 @@
 
 import type { JsonValue } from "../std/json-value.ts";
 import type { Program } from "../system/program/internal/program.ts";
+import { checkMayUseNetwork } from "../system/scripting/internal/program-network.ts";
 import { ensureOnline } from "../system/yorenet.ts";
 import { getTrystero, SELF } from "../system/yorenet/internal/fabric.ts";
 import { roomsWorkerTransport } from "../system/yorenet/internal/rooms-transport.ts";
@@ -54,7 +55,8 @@ export interface JoinOptions {
   readonly password?: string;
   /** Leaves the room when aborted (its program ended). */
   readonly signal?: AbortSignal;
-  /** The program joining (the caller supplies it): a program may not use
+  /** The program joining (the caller supplies it): the user is asked once
+   *  whether it may use the network, and a program may not use
    *  another `yore-` namespace than its own `yore-rooms` (those are the
    *  desktop's apps' rooms: Buzz, Mail, Beacon…). */
   readonly program?: Program;
@@ -519,6 +521,7 @@ export async function join(name: string, options: JoinOptions = {}): Promise<Roo
     throw new Error(
       `Rooms.join: "${app}" belongs to the desktop; a program's app may not start with "yore-".`,
     );
+  await checkMayUseNetwork(options.program);
   const remote = roomsWorkerTransport();
   let room: Room;
   if (remote && !options.program) {

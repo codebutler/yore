@@ -11,6 +11,9 @@ import {
   type Window,
 } from "../gui/toolkit.ts";
 import { blitCanvasPixels } from "../gui/canvas-surface.ts";
+import type { KeyStrokeSample } from "../gui/internal/widgets/widget.ts";
+import { windowSystem } from "../gui/internal/window-system.ts";
+import { chordMatches, formatShortcut, parseChord } from "../gui/shortcuts.ts";
 import { createUntappedPcmStream, type PcmStream } from "../platform/audio.ts";
 import {
   getClipboardText,
@@ -32,6 +35,14 @@ import {
 import { acquireRemoteDesktopDirectory } from "./remote-desktop-directory.ts";
 import { remotePoint } from "./remote-desktop/internal/geometry.ts";
 import { remoteKeyChord } from "./remote-desktop/internal/key-chord.ts";
+
+/** Leaves the picture. The one chord that is never sent as it is pressed: with
+ *  every other key, Escape and Tab included, going to the host, the keyboard
+ *  alone could not get out. */
+const LEAVE_CHORD = "ctrl+alt+home";
+const leaveChord = parseChord(LEAVE_CHORD);
+
+type ScreenKey = Omit<KeyStrokeSample, "inLocalControl">;
 
 /**
  * Displays and controls one Yore desktop. Given only its pinned host key,
@@ -70,6 +81,11 @@ export class RemoteDesktopSurface extends Widget {
   #asking = false;
   #fit = true;
   #pointerLocked = false;
+  #screenFocused = false;
+  /** Gives the keyboard back; set while the picture has it. */
+  #returnKeyboard: (() => void) | null = null;
+  /** The keys whose press was sent and whose release was not yet. */
+  readonly #heldKeys = new Map<string, ScreenKey>();
   #lastHostPoint: { x: number; y: number } = { x: 0, y: 0 };
   #clipboardSync = false;
   #audioEnabled = false;
@@ -404,6 +420,90 @@ export class RemoteDesktopSurface extends Widget {
     if (this.#asking) this.#reportStatus("Waiting for host to approve control…");
   }
 
+  /**
+   * Keeps every key for the host while the picture has the focus and may use
+   * them: it is asked before the desktop's own shortcuts. What opens over it (a
+   * dialog, a menu) is asked before it, and takes the focus too.
+   */
+  #syncKeyboard(): void {
+    const has = this.#control && this.#screenFocused;
+    if (has === (this.#returnKeyboard !== null)) return;
+    if (has) {
+      this.#returnKeyboard =
+        this.environment?.services.keyboard.push("remote-desktop", (event) => {
+          this.#key(event);
+          return true;
+        }) ?? (() => {});
+    } else {
+      const back = this.#returnKeyboard;
+      this.#returnKeyboard = null;
+      back?.();
+      // Their releases are heard here no more.
+      const held = [...this.#heldKeys.values()];
+      this.#heldKeys.clear();
+      for (const key of held)
+        this.#sendKey({
+          ...key,
+          kind: "up",
+          repeat: false,
+          composing: false,
+          shift: false,
+          alt: false,
+          ctrl: false,
+          meta: false,
+        });
+    }
+    this.#reportView();
+  }
+
+  #key(event: ScreenKey): void {
+    const id = event.code || event.key;
+    if (event.kind === "down") {
+      if (!event.composing) {
+        if (chordMatches(leaveChord, event)) {
+          this.#leaveScreen();
+          return;
+        }
+        // Where the browser holds the pointer it takes this Escape itself.
+        if (event.key === "Escape" && this.#pointerLocked) {
+          this.#unlockPointer();
+          return;
+        }
+      }
+      // The rest of a press that was not sent.
+      if (event.repeat && !this.#heldKeys.has(id)) return;
+      this.#heldKeys.set(id, event);
+    } else if (!this.#heldKeys.delete(id) && event.code) return;
+    this.#sendKey(event);
+  }
+
+  #sendKey(event: ScreenKey): void {
+    this.#connection?.key({
+      kind: event.kind,
+      key: event.key,
+      code: event.code,
+      keyCode: event.keyCode,
+      location: event.location,
+      repeat: event.repeat,
+      composing: event.composing,
+      modifiers: { shift: event.shift, alt: event.alt, ctrl: event.ctrl, meta: event.meta },
+    });
+  }
+
+  #unlockPointer(): void {
+    if (!this.#pointerLocked) return;
+    this.#exitScreenPointerLock();
+    this.#pointerLocked = false;
+    this.#connection?.reportPointerLock(false);
+    this.#changed();
+  }
+
+  /** Lets the pointer go and gives the keyboard to the toolbar. */
+  #leaveScreen(): void {
+    this.#unlockPointer();
+    if (!windowSystem(this.#window).focusToolbar()) this.#screen.blur();
+  }
+
   releaseControl(): void {
     if (this.#pointerLocked) {
       this.#exitScreenPointerLock();
@@ -500,6 +600,8 @@ export class RemoteDesktopSurface extends Widget {
     this.#hostCaps = null;
     this.#control = false;
     this.#heldPointers.clear();
+    this.#heldKeys.clear();
+    this.#syncKeyboard();
     this.#changed();
     if (notify) for (const handler of this.#closeHandlers) handler(reason);
   }
@@ -510,6 +612,12 @@ export class RemoteDesktopSurface extends Widget {
     if (!this.#fit) this.#screen.w(frame.pixels.width).h(frame.pixels.height);
     blitCanvasPixels(this.#screen, frame.pixels, 0, 0);
     this.#changed();
+    this.#reportView();
+  }
+
+  #reportView(): void {
+    const frame = this.#frame;
+    if (!frame) return;
     const streamSize =
       frame.pixels.width === frame.logicalWidth && frame.pixels.height === frame.logicalHeight
         ? ""
@@ -518,8 +626,12 @@ export class RemoteDesktopSurface extends Widget {
       this.#hostCaps && this.#hostCaps.viewers > 1
         ? ` · ${String(this.#hostCaps.viewers)} viewers`
         : "";
+    // First, so that a narrow status bar does not cut it off.
+    const way = this.#returnKeyboard
+      ? ` · ${formatShortcut(LEAVE_CHORD)} returns the keyboard`
+      : "";
     this.#reportStatus(
-      `${this.#control ? "Controlling" : "Viewing"} · ${String(frame.logicalWidth)} × ${String(frame.logicalHeight)}${streamSize}${viewers} · frame ${String(frame.number)}`,
+      `${this.#control ? "Controlling" : "Viewing"}${way} · ${String(frame.logicalWidth)} × ${String(frame.logicalHeight)}${streamSize}${viewers} · frame ${String(frame.number)}`,
     );
   }
 
@@ -533,10 +645,14 @@ export class RemoteDesktopSurface extends Widget {
     }
     this.#control = value;
     this.#asking = false;
-    if (!value) this.#heldPointers.clear();
+    if (!value) {
+      this.#heldPointers.clear();
+      this.#heldKeys.clear();
+    }
     if (this.#waits) this.#showWaits({ ...this.#waits, refused: false });
     this.#changed();
     this.#reportStatus(value ? "Controlling remote desktop" : "Viewing remote desktop");
+    this.#syncKeyboard();
   }
 
   #bindInput(): void {
@@ -619,29 +735,14 @@ export class RemoteDesktopSurface extends Widget {
       });
       return { type: "prevent-default" };
     });
+    screen.onFocusChange((focused) => {
+      this.#screenFocused = focused;
+      this.#syncKeyboard();
+    });
+    // Where the desktop's key stack is not asked first (`#syncKeyboard`).
     screen.onKeyStroke((event) => {
       if (!this.#control) return;
-      if (event.kind === "down" && event.key === "Escape" && !event.composing) {
-        if (this.#pointerLocked) {
-          this.#exitScreenPointerLock();
-          this.#pointerLocked = false;
-          this.#connection?.reportPointerLock(false);
-          this.#changed();
-          return { type: "consume" };
-        }
-        for (const handler of this.#controlLostHandlers) handler();
-        return { type: "consume" };
-      }
-      this.#connection?.key({
-        kind: event.kind,
-        key: event.key,
-        code: event.code,
-        keyCode: event.keyCode,
-        location: event.location,
-        repeat: event.repeat,
-        composing: event.composing,
-        modifiers: { shift: event.shift, alt: event.alt, ctrl: event.ctrl, meta: event.meta },
-      });
+      this.#key(event);
       return { type: "consume" };
     });
     screen.onTextInput((input) => {

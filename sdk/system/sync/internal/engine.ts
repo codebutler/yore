@@ -4,9 +4,8 @@ import { propertyAt } from "../../../std/record.ts";
 // optional encrypted Blossom offline blob & manifest relay.
 
 import { promiseFrom } from "../../../std/promise.ts";
+import { watch as vfsWatch, type FileWatch, folder } from "../../files.ts";
 import {
-  watch as vfsWatch,
-  type FileWatch,
   write as vfsWrite,
   mkdir as vfsMkdir,
   moveToTrash,
@@ -16,8 +15,7 @@ import {
   readBlob,
   openWrite,
   stat,
-  folder,
-} from "../../files.ts";
+} from "./own-files.ts";
 import { throughLink } from "../../files/links.ts";
 import { folderPolicyForPath } from "../../files/policy.ts";
 import { loadOrCreate, current } from "../../identity/internal/keys.ts";
@@ -83,6 +81,7 @@ import {
   isOwnName,
   isUnderRoot,
   joinRoot,
+  plainPath,
   relFromRoot,
   sanitizeRelPath,
 } from "./paths.ts";
@@ -944,15 +943,13 @@ async function takeHastyDeletions(session: Session): Promise<void> {
   publishShares();
 }
 
-const plain = (path: string) => path.normalize("NFC").toLowerCase();
-
 /** Where a file that is deleted under `rel` goes on under a name that differs
  *  only in how it is written, on a disk that takes both for one: null when it
  *  does not. */
 async function writtenOtherwise(session: Session, rel: string): Promise<string | null> {
   const { share } = session;
   const other = Object.values(share.synced).find(
-    (entry) => !entry.deleted && entry.path !== rel && plain(entry.path) === plain(rel),
+    (entry) => !entry.deleted && entry.path !== rel && plainPath(entry.path) === plainPath(rel),
   );
   if (!other) return null;
   const [a, b] = await Promise.all(
@@ -1727,7 +1724,8 @@ async function takeLocalChanges(session: Session, paths: readonly string[] | nul
     }
     // The file whose name stood in the way may be gone, or in the share now.
     const spelled = [...session.problems.entries()].flatMap(([path, why]) =>
-      why === "spelling" && rels?.some((rel) => (plain(path) + "/").startsWith(plain(rel) + "/"))
+      why === "spelling" &&
+      rels?.some((rel) => (plainPath(path) + "/").startsWith(plainPath(rel) + "/"))
         ? [path]
         : [],
     );

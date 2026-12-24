@@ -363,7 +363,7 @@ export const Wrench = {
   ): Promise<number> {
     return (await tell("wrench", "insertCode", args as JsonValue, options)) as number;
   },
-  /** Start the frontmost project (as F5 does). */
+  /** Start the frontmost project (as F5 does). One the user did not write or save themselves is asked about first. */
   async run(options?: TellOptions): Promise<void> {
     await tell("wrench", "run", undefined, options);
   },

@@ -5,12 +5,13 @@
 // room meta), refcounted so the Buzz coordinator and the IRC/OSCAR proxy
 // share one room. The room protocol on top is rooms.ts.
 
-import { ensureOnline } from "../../yorenet.ts";
+import { ensureOnline, networkState } from "../../yorenet.ts";
 import { getTrystero } from "../../yorenet/internal/fabric.ts";
 import { roomsWorkerTransport } from "../../yorenet/internal/rooms-transport.ts";
 import { proofOf, type ProofRoom, type RoomProof } from "../../yorenet/internal/peer-proof.ts";
 import { loadOrCreate } from "../../identity/internal/keys.ts";
 import { log } from "./debug.ts";
+import { lastingRoom, type Joined, type OnNetwork } from "./lasting-room.ts";
 
 const ROOM_PREFIX = "yore-buzz-room-";
 const APP_ID = "yore-buzz";
@@ -34,10 +35,16 @@ type ChatRoomHandle = {
 type ChatRoomDriver = {
   ensureOnline: () => Promise<unknown>;
   joinRoom: (config: { appId: string; password?: string }, name: string) => ChatRoomHandle;
+  /** Without it the network never goes. */
+  onNetwork?: OnNetwork;
 };
 const liveDriver: ChatRoomDriver = {
   ensureOnline,
   joinRoom: (config, name) => getTrystero().joinRoom(config, name) as unknown as ChatRoomHandle,
+  onNetwork: (fn) =>
+    networkState.on((next, previous) => {
+      if (previous !== undefined) fn(next === "online");
+    }),
 };
 
 type ChatRoomActions = {
@@ -112,20 +119,25 @@ export async function joinChatRoom(
     return existing;
   }
   const remote = driver === liveDriver ? roomsWorkerTransport() : null;
-  let room: ChatRoomHandle;
-  if (remote) {
-    const joined = await remote.join(transportName, {
-      app: APP_ID,
-      ...(privateRoom ? { password: privateRoom.signalSecret } : {}),
-    });
-    room = joined.native as unknown as ChatRoomHandle;
-  } else {
-    await driver.ensureOnline();
-    room = driver.joinRoom(
-      privateRoom ? { appId: APP_ID, password: privateRoom.signalSecret } : { appId: APP_ID },
-      transportName,
-    );
-  }
+  const join = async (): Promise<Joined> => {
+    const password = privateRoom ? { password: privateRoom.signalSecret } : {};
+    const room = remote
+      ? ((await remote.join(transportName, { app: APP_ID, ...password }))
+          .native as unknown as ChatRoomHandle)
+      : driver.joinRoom({ appId: APP_ID, ...password }, transportName);
+    const proof =
+      driver === liveDriver
+        ? proofOf(room as unknown as ProofRoom, {
+            app: APP_ID,
+            room: transportName,
+            key: async () => (await loadOrCreate()).signingPubkey,
+          })
+        : null;
+    return { room, proof };
+  };
+  if (!remote) await driver.ensureOnline();
+  const lasting = lastingRoom(await join(), join, driver.onNetwork ?? (() => () => {}));
+  const room = lasting.room as ChatRoomHandle;
   console.log("[Buzz] joined room", slug);
   const [sendChat, recvChat] = room.makeAction<unknown>("chat");
   const [sendPresence, recvPresence] = room.makeAction<unknown>("presence");
@@ -134,19 +146,11 @@ export async function joinChatRoom(
   const [sendBackfillReq, recvBackfillReq] = room.makeAction<unknown>("bfReq");
   const [sendBackfillResp, recvBackfillResp] = room.makeAction<unknown>("bfResp");
   const [sendRoomMeta, recvRoomMeta] = room.makeAction<unknown>("rmeta");
-  const proof =
-    driver === liveDriver
-      ? proofOf(room as unknown as ProofRoom, {
-          app: APP_ID,
-          room: transportName,
-          key: async () => (await loadOrCreate()).signingPubkey,
-        })
-      : null;
   const entry: JoinedRoomEntry = {
     slug,
     transportName,
     room,
-    proof,
+    proof: lasting.proof,
     refs: 1,
     actions: {
       sendChat,
@@ -192,15 +196,4 @@ export function listJoinedRooms() {
 
 export function getJoinedRoom(slug: string) {
   return joinedRooms.get(ROOM_PREFIX + slug);
-}
-
-/** Leaves every joined chat room at once (signing off). */
-export function leaveAllChatRooms(): void {
-  for (const [, entry] of joinedRooms) {
-    entry.proof?.stop();
-    try {
-      entry.room.leave();
-    } catch {}
-  }
-  joinedRooms.clear();
 }

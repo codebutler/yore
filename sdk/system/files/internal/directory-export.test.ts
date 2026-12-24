@@ -225,6 +225,7 @@ test("a folder with a link in it is not exported: the link may lead back to the 
     createRealFileSystem({
       ops: { ...bunRealFileOperations(), homeDirectory: () => home },
       appDataRoot: join(home, ".data"),
+      closed: { yore: [] },
     }),
   );
   const close = beginFileExports();

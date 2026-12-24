@@ -1,6 +1,7 @@
 // What a proof that changes does to the shells already open.
 
 import { afterAll, expect, mock, test } from "bun:test";
+import * as fabric from "../../yorenet/internal/fabric.ts";
 import * as peerProof from "../../yorenet/internal/peer-proof.ts";
 import { decidedProof, FakeRoom } from "../../yorenet/internal/testing/fake-connections.ts";
 import { hostLive } from "./p2p-wire.ts";
@@ -13,6 +14,7 @@ await mock.module("../../yorenet/internal/peer-proof.ts", () => ({
 }));
 const room = new FakeRoom();
 await mock.module("../../yorenet/internal/fabric.ts", () => ({
+  ...fabric,
   SELF: Symbol("self"),
   getTrystero: () => ({
     selfId: "me",

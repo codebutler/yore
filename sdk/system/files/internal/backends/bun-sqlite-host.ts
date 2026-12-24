@@ -61,6 +61,14 @@ function keepPrivate(path: string, create: boolean): void {
     }
 }
 
+/** Whether SQLite answered `code`, or a closer one of its kind. */
+const failedWith = (error: unknown, code: string): boolean =>
+  typeof error === "object" &&
+  error !== null &&
+  "code" in error &&
+  typeof error.code === "string" &&
+  (error.code === code || error.code.startsWith(`${code}_`));
+
 export const bunSqliteFileHost: SqliteFileHost = {
   open(path, { create, folder }) {
     if (create && folder) makePrivateFolder(path.slice(0, path.lastIndexOf("/")));
@@ -70,10 +78,6 @@ export const bunSqliteFileHost: SqliteFileHost = {
   isDirectory: async (path) => (await runtime().file(path).stat()).isDirectory(),
   exists: (path) => runtime().file(path).exists(),
   remove: (path) => runtime().file(path).delete(),
-  isBusy: (error) =>
-    typeof error === "object" &&
-    error !== null &&
-    "code" in error &&
-    typeof error.code === "string" &&
-    (error.code === "SQLITE_BUSY" || error.code.startsWith("SQLITE_BUSY_")),
+  isBusy: (error) => failedWith(error, "SQLITE_BUSY"),
+  isFull: (error) => failedWith(error, "SQLITE_FULL"),
 };

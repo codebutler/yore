@@ -6,12 +6,19 @@ import type { FileEntry, WriteRecord } from "../../files.ts";
 import { ShareHost, shareSpecs, type ShareVfs } from "./shares.ts";
 import { STYPE, type SmbServerBackend } from "./smb2.ts";
 import { SmbConnectionMux } from "./server-dispatch.ts";
-import { connectSmbClient, type SmbByteStream } from "./smb-client.ts";
+import { connectSmbClient, type SmbByteStream, type SmbShareClient } from "./smb-client.ts";
 import { SmbStatusError } from "./shares.ts";
 import { NTSTATUS } from "./types.ts";
 
 const enc = new TextEncoder();
 const dec = new TextDecoder();
+
+/** Makes a file there. */
+async function upload(share: SmbShareClient, name: string, data: Uint8Array): Promise<void> {
+  const file = await share.openWriter(name, "new");
+  await file.write(0, data);
+  await file.close();
+}
 
 function makeLoopbackPair(mux: SmbConnectionMux): SmbByteStream {
   let closed = false;
@@ -194,7 +201,7 @@ describe("Unified SMB Client <-> Server loopback", () => {
     const body = await share.readAll("Note.txt");
     expect(dec.decode(body)).toBe("loopback hello");
 
-    await share.writeAll("Upload.txt", enc.encode("uploaded by smb2 client"));
+    await upload(share, "Upload.txt", enc.encode("uploaded by smb2 client"));
     expect(dec.decode(files.get("/Home/Shared/Upload.txt")?._bytes)).toBe(
       "uploaded by smb2 client",
     );
@@ -242,12 +249,12 @@ describe("Unified SMB Client <-> Server loopback", () => {
     expect(list.map((e) => e.name)).toEqual(["Note.txt"]);
     expect(dec.decode(await share.readAll("Note.txt"))).toBe("loopback hello");
 
-    await share.writeAll("FromClient.txt", enc.encode("smb1 payload"));
+    await upload(share, "FromClient.txt", enc.encode("smb1 payload"));
     expect(dec.decode(files.get("/Home/Shared/FromClient.txt")?._bytes)).toBe("smb1 payload");
     expect((await share.stat("FromClient.txt"))?.size).toBe(12);
     expect(await share.stat("Client.txt")).toBeNull();
     const long = new Uint8Array(40_000).map((_, at) => at % 251);
-    await share.writeAll("Long.bin", long);
+    await upload(share, "Long.bin", long);
     expect(await share.readAll("Long.bin")).toEqual(long);
 
     await share.disconnect();
@@ -331,8 +338,8 @@ describe("Unified SMB Client <-> Server loopback", () => {
     const client = await open(true);
     const share = await client.connectShare("Shared");
     const names = async () => (await share.listDir("")).map((file) => file.name).sort();
-    await share.writeAll("\u00e5.txt", data);
-    await share.writeAll("\u65e5.txt", data);
+    await upload(share, "\u00e5.txt", data);
+    await upload(share, "\u65e5.txt", data);
     expect(await names()).toEqual(["Note.txt", "\u00e5.txt", "\u65e5.txt"]);
     expect((await share.stat("\u65e5.txt"))?.name).toBe("\u65e5.txt");
     expect(dec.decode(await share.readAll("\u65e5.txt"))).toBe("x");
@@ -352,7 +359,7 @@ describe("Unified SMB Client <-> Server loopback", () => {
     const refused: (() => Promise<unknown>)[] = [
       () => there.readAll("\u65e5.txt"),
       () => there.readRange("\u65e5.txt", 0, 1),
-      () => there.writeAll("\u65e5.txt", data),
+      () => upload(there, "\u65e5.txt", data),
       () => there.remove("\u65e5.txt"),
       () => there.remove("\u65e5", true),
       () => there.rename("\u65e5.txt", "a.txt"),
@@ -369,7 +376,7 @@ describe("Unified SMB Client <-> Server loopback", () => {
     }
     expect(sent).toBe(before);
     // A new file's letter would be another there: it looks, and does not write.
-    expect(await there.writeAll("\u00f8.txt", data).catch((e: unknown) => e)).toMatchObject({
+    expect(await upload(there, "\u00f8.txt", data).catch((e: unknown) => e)).toMatchObject({
       code: "EINVAL",
     });
     expect(await names()).toEqual(["Note.txt", "\u00e5.txt"]);
@@ -411,9 +418,9 @@ describe("Unified SMB Client <-> Server loopback", () => {
       });
       const share = await client.connectShare("Shared");
       full = true;
-      const failure = await share
-        .writeAll(`${String(wanted)}.txt`, enc.encode("x"))
-        .catch((e: unknown) => e);
+      const failure = await upload(share, `${String(wanted)}.txt`, enc.encode("x")).catch(
+        (e: unknown) => e,
+      );
       expect(failure).toBeInstanceOf(SmbStatusError);
       full = false;
       await client.close();

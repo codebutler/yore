@@ -1,7 +1,7 @@
 import { fixturePromise } from "../../../std/testing/promise.ts";
 import { expect, test } from "bun:test";
 import { isInRoom, installRoomStateForTest, leaveRoom } from "./rooms.ts";
-import { joinChatRoom, leaveAllChatRooms } from "./room-transport.ts";
+import { joinChatRoom } from "./room-transport.ts";
 
 test("leaving after YoreNet disconnect stops presence and releases the private transport", async () => {
   const slug = "disconnected-room";
@@ -64,6 +64,5 @@ test("leaving after YoreNet disconnect stops presence and releases the private t
     expect(goodbyeSends).toBe(0);
   } finally {
     if (isInRoom(slug)) await leaveRoom(slug);
-    leaveAllChatRooms();
   }
 });

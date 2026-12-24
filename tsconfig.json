@@ -49,6 +49,7 @@
     "sdk/platform/native/private-folder.ts",
     "shell/platforms/user-file-versions.ts",
     "sdk/platform/native/real-files.ts",
+    "sdk/platform/native/work-context.ts",
     "sdk/platform/native/real-file-attributes.ts",
     "sdk/platform/native/real-file-attributes-core.ts",
     "sdk/platform/native/real-file-blobs.ts",

@@ -17,6 +17,14 @@ import { YoreError } from "../../../std/errors.ts";
 import { mimeForName } from "../../files/internal/mime.ts";
 import { contentBlob } from "../../files/internal/record-content.ts";
 import { contentOf } from "../../files/internal/written-content.ts";
+import { writeWhole, type PieceWriter } from "../../files/internal/piece-writer.ts";
+import {
+  namesBeside,
+  putRightNotice,
+  restoreThere,
+  writeThere,
+  type FilesThere,
+} from "../../neighbors/internal/replace.ts";
 import type {
   NeighborCredentials,
   NeighborHost,
@@ -77,6 +85,55 @@ interface ActiveHostSession {
   readonly shares: readonly RpcShareInfo[];
   readonly mounted: Map<string, { readonly share: SmbShareClient; readonly readOnly: boolean }>;
 }
+
+/** What a server's refusal means to the one who writes. Windows 95, 98 and ME say
+ *  it with a DOS error (its class in the low byte, its code in the high word). */
+const CODES: Readonly<Record<number, string>> = {
+  [NTSTATUS.DISK_FULL]: "ENOSPC",
+  0x00700001: "ENOSPC", // ERRDOS, ERROR_DISK_FULL
+  0x00270003: "ENOSPC", // ERRHRD, ERRdiskfull
+  [NTSTATUS.ACCESS_DENIED]: "EACCES",
+  0x00050001: "EACCES", // ERRDOS, ERRnoaccess
+  [NTSTATUS.MEDIA_WRITE_PROTECTED]: "EROFS",
+  0x00130003: "EROFS", // ERRHRD, ERRnowrite
+  [NTSTATUS.SHARING_VIOLATION]: "EBUSY",
+  0x00200001: "EBUSY", // ERRDOS, ERRbadshare
+  [NTSTATUS.OBJECT_NAME_COLLISION]: "EEXIST",
+  0x00500001: "EEXIST", // ERRDOS, ERRfilexists
+  [NTSTATUS.OBJECT_NAME_NOT_FOUND]: "ENOENT",
+  [NTSTATUS.OBJECT_PATH_NOT_FOUND]: "ENOENT",
+  [NTSTATUS.OBJECT_NAME_INVALID]: "EINVAL",
+  [NTSTATUS.FILE_IS_A_DIRECTORY]: "EISDIR",
+};
+
+/** `work`, with a server's refusal as an error that says what it is. */
+const coded = <T>(work: Promise<T>): Promise<T> =>
+  work.catch((error: unknown) => {
+    if (error instanceof SmbStatusError)
+      throw new YoreError(error.message, CODES[error.status] ?? "EIO");
+    throw error;
+  });
+
+/** What is done with the files of a share, by path; `seen` hears of each that
+ *  is looked at. */
+const filesOf = (
+  share: SmbShareClient,
+  mtimeMs?: number,
+  seen?: (path: string, stat: SmbFileStat | null) => void,
+): FilesThere => ({
+  async size(path) {
+    const stat = await share.stat(path);
+    seen?.(path, stat);
+    if (stat?.isDir) throw new YoreError(`${path} is a folder`, "EISDIR");
+    return stat?.size ?? null;
+  },
+  open: (path, how) => share.openWriter(path, how, { mtimeMs }),
+  remove: (path) => share.remove(path),
+  rename: (from, to) => coded(share.renameBack(from, to)),
+  ...(share.oneStepReplace
+    ? { replace: (made: string, path: string) => share.rename(made, path, true) }
+    : {}),
+});
 
 const HOST_TTL_MS = 120_000;
 const PROBE_TIMEOUT_MS = 1200;
@@ -425,8 +482,17 @@ export class SmbNeighbors implements NeighborSource {
 
     try {
       const share = await active.session.connectShare(volumeId, password);
+      const volume = this.#volumeKey(hostId, volumeId);
+      const right = await restoreThere(
+        volume,
+        () => Promise.resolve(filesOf(share)),
+        (path) => namesBeside(path, "\\"),
+      );
       active.mounted.set(volumeId, { share, readOnly: false });
       this.#emitChange(hostId);
+      for (const file of right)
+        for (const fn of this.#noticeListeners)
+          fn(putRightNotice(file, (path) => path.replaceAll("\\", "/")));
       return { ok: true };
     } catch (err) {
       if (
@@ -451,6 +517,11 @@ export class SmbNeighbors implements NeighborSource {
     active.mounted.delete(volumeId);
     await m.share.disconnect().catch(() => {});
     this.#emitChange(hostId);
+  }
+
+  /** One disk there, also when its computer has another address the next time. */
+  #volumeKey(hostId: string, share: string): string {
+    return `smb:${(this.#hosts.get(hostId)?.name ?? hostId).toUpperCase()}:${share}`;
   }
 
   #resolveSharePath(
@@ -490,6 +561,52 @@ export class SmbNeighbors implements NeighborSource {
       modifiedAt: st.modifiedMs,
       createdAt: st.createdMs,
       ...(st.isDir ? {} : { mime: mimeForName(st.name) }),
+    };
+  }
+
+  /** Writes a file there: each piece is kept, or refused, as it is written. */
+  async #openWriter(
+    hostId: string,
+    remote: string,
+    append: boolean,
+    record: object,
+  ): Promise<PieceWriter> {
+    const { share, shareName, relPath } = this.#resolveSharePath(hostId, remote);
+    const { modifiedAt } = record as { modifiedAt?: unknown };
+    const mtimeMs = typeof modifiedAt === "number" ? modifiedAt : undefined;
+    const names = namesBeside(relPath, "\\");
+    /** What was seen last of the file beside its place, and of the one at it. */
+    const seen: { made: SmbFileStat | null; there: SmbFileStat | null } = {
+      made: null,
+      there: null,
+    };
+    const files = filesOf(share, mtimeMs, (path, stat) => {
+      if (path === names.made) seen.made = stat;
+      else if (path === relPath) seen.there = stat;
+    });
+    const place = { volume: this.#volumeKey(hostId, shareName), folder: "" };
+    const writer = await coded(writeThere(files, relPath, append, names, place));
+    return {
+      get size() {
+        return writer.size;
+      },
+      write: (bytes) => coded(writer.write(bytes)),
+      ...(writer.truncate
+        ? { truncate: (size: number) => coded(writer.truncate?.(size) ?? Promise.resolve()) }
+        : {}),
+      finish: () =>
+        coded(
+          (async () => {
+            await writer.finish();
+            const name = remote.slice(remote.lastIndexOf("/") + 1);
+            const parent = remote.slice(0, remote.lastIndexOf("/")) || `/${shareName}`;
+            // The one that was written: made beside its place, or at it.
+            const there = seen.made ?? seen.there;
+            if (!there) throw new YoreError(`${remote} is not there after writing it`, "EIO");
+            return this.#toRecord(hostId, shareName, parent, { ...there, name });
+          })(),
+        ),
+      drop: () => writer.drop(),
     };
   }
 
@@ -533,27 +650,17 @@ export class SmbNeighbors implements NeighborSource {
       };
     },
 
+    openWriter: (hostId, remote, { append, record }) =>
+      this.#openWriter(hostId, remote, append, record),
+
     write: async (hostId, remote, record) => {
-      const { share, shareName, relPath } = this.#resolveSharePath(hostId, remote);
-      const r = record as { modifiedAt?: number };
       const content = contentOf(record);
       if (content === null) throw new YoreError(`${remote} has no content to write`, "EINVAL");
       const { type } = record as { type?: string };
       const kept =
         typeof content === "string" ? contentBlob({ body: content, type, name: remote }) : content;
-      const bytes = new Uint8Array(await kept.arrayBuffer());
-      await share.writeAll(relPath, bytes, {
-        mtimeMs: typeof r.modifiedAt === "number" ? r.modifiedAt : undefined,
-      });
-      const parentRemote = remote.slice(0, remote.lastIndexOf("/")) || `/${shareName}`;
-      // What is there now, not what was sent.
-      const there = await share.stat(relPath);
-      if (there?.size !== bytes.length)
-        throw new YoreError(
-          `Only ${String(there?.size ?? 0)} of ${String(bytes.length)} bytes of ${remote} arrived`,
-          "EIO",
-        );
-      return this.#toRecord(hostId, shareName, parentRemote, there);
+      const writer = await this.#openWriter(hostId, remote, false, record);
+      return (await writeWhole(writer, kept)) as NeighborRecord;
     },
 
     mkdir: async (hostId, remote) => {

@@ -173,7 +173,7 @@ async function session(
     native,
     { engine: wasmYogaEngine, threaded: false },
     readAsset,
-    { appDataRoot: join(root, "support") },
+    { appDataRoot: join(root, "support"), closed: { yore: [] } },
     // As the Bun build gives them: with its native library.
     (options.bindings ?? (await appBindings(app))).map(
       (bind): SingleAppBinding =>

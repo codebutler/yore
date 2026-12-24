@@ -4,7 +4,7 @@
 // ends in a break, which names the blocks it stands in: Enter is one more
 // letter. Pure: a tree in, a sequence out, and back to the same HTML.
 
-import type { RichTextTreeNode } from "../../sdk/gui/rich-text-codec.ts";
+import type { RichTextTreeNode, RichTextTreePoint } from "../../sdk/gui/rich-text-codec.ts";
 import { wordSplices } from "../../sdk/net/yorelink/collab.ts";
 
 /** They stand for what is no letter. Where a text has one of them itself,
@@ -52,6 +52,9 @@ const INLINE = new Set(
   `SPAN B STRONG I EM U S STRIKE SUB SUP A FONT SMALL BIG BR IMG WBR INS DEL VAR CITE DFN CODE KBD
    SAMP TT MARK Q ABBR ACRONYM TIME DATA BDI BDO RUBY RB RT RP`.split(/\s+/u),
 );
+
+/** Whether an element is a block, whatever stands in it. */
+export const isBlockTag = (tag: string): boolean => !INLINE.has(tag);
 
 // ── Places ──
 
@@ -204,6 +207,8 @@ interface Raw {
   readonly runs: { readonly from: number; to: number; readonly chain: readonly Tree[] }[];
   readonly lines: Map<number, readonly Tree[]>;
   readonly atoms: Map<number, Tree>;
+  /** The text nodes, by where the letters of each begin. */
+  readonly words: Map<Tree, number>;
 }
 
 /** More than an element with attributes: art, a comment. */
@@ -214,7 +219,7 @@ const isOdd = (node: Tree): boolean =>
   Object.keys(node.attributeNamespaces ?? {}).length > 0;
 
 function rawOf(root: Tree): Raw {
-  const raw: Raw = { text: "", runs: [], lines: new Map(), atoms: new Map() };
+  const raw: Raw = { text: "", runs: [], lines: new Map(), atoms: new Map(), words: new Map() };
   const blocks = new Map<Tree, boolean>();
   const isBlock = (node: Tree): boolean => {
     let verdict = blocks.get(node);
@@ -238,7 +243,10 @@ function rawOf(root: Tree): Raw {
   /** Whether it put a letter there. */
   const inline = (node: Tree, chain: readonly Tree[]): boolean => {
     if (node.nodeType === 3) {
-      if (node.data) push(node.data, chain);
+      if (node.data) {
+        raw.words.set(node, raw.text.length);
+        push(node.data, chain);
+      }
       return !!node.data;
     }
     const start = raw.text.length;
@@ -269,6 +277,42 @@ function rawOf(root: Tree): Raw {
   };
   block(root, []);
   return raw;
+}
+
+// ── Places in a tree ──
+
+/** The letter that `point` stands before, null where it is not in a text. */
+export function letterAt(root: Tree, { path, offset }: RichTextTreePoint): number | null {
+  let node: Tree | undefined = root;
+  for (const index of path) node = node?.childNodes[index];
+  const from = node && rawOf(root).words.get(node);
+  return from === undefined ? null : from + offset;
+}
+
+/** Where `letter` begins in the texts of `root`, at the end of the text before
+ *  it if there is one. Null when `root` does not have these letters, and
+ *  between two that are not in a text. */
+export function pointAt(root: Tree, letters: string, letter: number): RichTextTreePoint | null {
+  const { text, words } = rawOf(root);
+  if (text !== letters) return null;
+  let found: { readonly node: Tree; readonly offset: number } | null = null;
+  for (const [node, from] of words) {
+    const offset = letter - from;
+    if (offset < 0) break;
+    if (offset > (node.data?.length ?? 0)) continue;
+    found = { node, offset };
+    if (offset > 0) break;
+  }
+  const path = found && pathTo(root, found.node);
+  return found && path ? { path, offset: found.offset } : null;
+}
+
+function pathTo(root: Tree, wanted: Tree): number[] | null {
+  for (const [index, child] of root.childNodes.entries()) {
+    const path = child === wanted ? [] : pathTo(child, wanted);
+    if (path) return [index, ...path];
+  }
+  return null;
 }
 
 /** Letters that are the same before (`from`) and after (`to`). */

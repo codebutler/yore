@@ -6,8 +6,8 @@ session: https://claude.ai/code/session_01RQEhxrytGPXJrKiSmPYFna
 tags: [page, yjs, collaboration, crdt]
 summary: >
   Page shared its document as HTML, and tags do not merge letter by letter. Now the
-  letters are shared, and each one knows its look. The hard part was a Yore that
-  does not know this yet.
+  letters are shared, each one knows its look, and the caret stays with them. The
+  hard part was a Yore that does not know this yet.
 ---
 
 Two people share a page. One makes "one two" bold, the other makes "two three"
@@ -68,6 +68,32 @@ letter. Reading leaves out what it cannot use, and never repairs the shared data
 since four computers that all repair make four repairs. What is left goes past
 the editor's own rules, like a pasted page.
 
+## Only where it changed
+
+The editor used to be given the whole page for every letter that somebody else
+typed. It put the caret back by counting, and a word that was still being composed,
+in Japanese for example, was broken off. Now it gets edits: these letters in this
+paragraph, this row in this table. A trial compares 4,800 random pages with
+the ones after them, and the edits must make exactly the second page.
+
+The caret goes with its letter. The editor can guess where that is from the text
+around it, and guesses well: it was wrong 21 times in 1,079. But the letters are Yjs
+letters, and Yjs knows where each one went. Asked instead of guessed, it was wrong
+never.
+
+## Two that only a reader found
+
+All trials were clean, and Fancy Text was still broken. A piece of it that was put
+in while a page was shared would have disappeared for everybody, its author too. It
+declares its XML namespace, my check of drawings took that for damage, and the
+drawings in my trials had no namespace. Somebody read the check and asked what the
+app really puts in.
+
+The other one was size. Sharing a page took over a second at eight thousand objects,
+and minutes at a hundred thousand, because each insert looked for its place from the
+start of the text. It is one step now, and takes 67 ms. The trial that found it was
+about something else: it printed nothing.
+
 ## What I would do again
 
 - **Test the merge, not the merges you thought of.** Three people, random edits,
@@ -77,6 +103,7 @@ the editor's own rules, like a pasted page.
   the older file. It lost letters in ways that its description did not mention.
 - **Ask what the data already says.** The version that a guest had seen did not
   have to be sent. It was there.
+- **Test with what the app makes.** Its own Fancy Text would have found in a second
+  what fifteen hundred random pages did not.
 
-The editor still takes each change as a whole page, so the caret and the undo
-list are as they were. That is the next step.
+Undo still starts again when somebody else's change comes in. That is the next step.

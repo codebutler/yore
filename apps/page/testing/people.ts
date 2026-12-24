@@ -5,8 +5,10 @@
 import {
   admitRichHtmlTree,
   decodeRichTextDocument,
+  editRichTree,
   richInnerHtml,
   richTextDocumentPolicy,
+  type RichTextEdit,
   type RichTextTreeNode,
 } from "../../../sdk/gui/rich-text-codec.ts";
 import { Y } from "../../../vendor/yjs/yjs.mjs";
@@ -17,6 +19,12 @@ import type { PageCheckpoint, PageContent, PageShareEntry } from "../share-bindi
 const policy = richTextDocumentPolicy(() => true);
 
 export const pageOf = (html: string): RichTextTreeNode => decodeRichTextDocument(html, policy).root;
+
+/** What a tree is, whichever objects and fields it is made of. */
+function shapeOf(node: RichTextTreeNode): unknown {
+  const { nodeType, tagName = "", namespace, data = "", attributes, childNodes } = node;
+  return [nodeType, tagName, namespace, data, Object.entries(attributes), childNodes.map(shapeOf)];
+}
 
 /** The editor as the sharing sees it. */
 export class HeadlessPage implements PageShareEntry {
@@ -35,6 +43,13 @@ export class HeadlessPage implements PageShareEntry {
   }
   set html(html: string) {
     this.tree = pageOf(html);
+  }
+
+  /** Edits have to make exactly the page that they are for. */
+  private make(edits: readonly RichTextEdit[], tree: RichTextTreeNode): void {
+    this.tree = edits.reduce(editRichTree, this.tree);
+    if (JSON.stringify(shapeOf(this.tree)) !== JSON.stringify(shapeOf(tree)))
+      throw new Error(`The edits make another page: ${this.html}`);
   }
 
   /** Changes the text between two marks of its HTML. */
@@ -59,7 +74,8 @@ export class HeadlessPage implements PageShareEntry {
     await Promise.resolve();
     if (this.html !== over.source) return null;
     this.given++;
-    this.tree = this.collabAdmit(content);
+    if ("tree" in content && content.edits) this.make(content.edits, content.tree);
+    else this.tree = this.collabAdmit(content);
     return this.html;
   };
   collabAdmit = (content: PageContent): RichTextTreeNode => admittedPage(content, policy);

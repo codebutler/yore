@@ -1,16 +1,20 @@
 // A page shared as itself (share-document.ts): the binding sends and shows it
-// through this. The editor still takes every change as a whole page.
+// through this. The editor is told which places changed and where the caret
+// is then.
 
 import { Y } from "../../vendor/yjs/yjs.mjs";
 import {
   checkedRichTextTree,
   richInnerHtml,
   type RichTextTreeNode,
+  type RichTextTreePoint,
+  type RichTextTreeSelection,
 } from "../../sdk/gui/rich-text-codec.ts";
 import type { PageCheckpoint, PageForm, PageFormOptions } from "./share-binding.ts";
 import { sharedPage, type ShownPage } from "./share-document.ts";
+import { editsBetween } from "./share-edits.ts";
 import { htmlForm, sharedHtml } from "./share-html.ts";
-import { sequenceOf, treeOf } from "./share-sequence.ts";
+import { type PageSequence, letterAt, pointAt, sequenceOf, treeOf } from "./share-sequence.ts";
 
 /** Whether `tree` is the same page after it was shared. One too deep or too
  *  large to be read is not. */
@@ -32,6 +36,34 @@ export function pageForm({ ydoc, own, entry, trace }: PageFormOptions): PageForm
   const hold = (html: string, tree: RichTextTreeNode) => {
     source = html;
     held = mine.shownAs(tree);
+  };
+  /** Where the selection of `at` is in `tree`, the page of `letters`: at the
+   *  letters it was at. Null when one of its ends is not in a text. */
+  const moved = (
+    { tree: old, selection }: PageCheckpoint,
+    tree: RichTextTreeNode,
+    { text }: PageSequence,
+  ): { readonly from: RichTextTreeSelection; readonly to: RichTextTreeSelection } | null => {
+    if (!held || !selection) return null;
+    const { sequence, at } = held;
+    const anchor = letterAt(old, selection.anchor);
+    const focus = letterAt(old, selection.focus);
+    if (anchor === null || focus === null) return null;
+    const pointOf = (letter: number, isStart: boolean): RichTextTreePoint | null => {
+      // What comes in at a caret comes after it, and what comes in at an end of
+      // a selection stays outside; a caret stays in its paragraph.
+      const side = isStart || letter === 0 || sequence.lines.has(letter - 1) ? "before" : "after";
+      const shared = at.get(side === "after" ? letter - 1 : letter);
+      const now = shared === undefined ? null : theirs.letterAt(mine.beside(shared, side));
+      return now === null ? null : pointAt(tree, text, now);
+    };
+    const to = {
+      anchor: pointOf(anchor, anchor < focus),
+      focus: pointOf(focus, focus < anchor),
+    };
+    return to.anchor && to.focus
+      ? { from: selection, to: { anchor: to.anchor, focus: to.focus } }
+      : null;
   };
   return {
     seed(at) {
@@ -56,8 +88,12 @@ export function pageForm({ ydoc, own, entry, trace }: PageFormOptions): PageForm
     next(at) {
       // One too large to be saved is not shown: the sharing ends, and the page
       // here stays as it is.
-      const tree = entry.collabAdmit({ tree: checkedRichTextTree(treeOf(theirs.read())) });
-      return richInnerHtml(tree) === richInnerHtml(at.tree) ? null : { tree };
+      const page = theirs.read();
+      const tree = entry.collabAdmit({ tree: checkedRichTextTree(treeOf(page)) });
+      if (richInnerHtml(tree) === richInnerHtml(at.tree)) return null;
+      const edits = editsBetween(at.tree, tree);
+      const selection = moved(at, tree, page);
+      return selection ? { tree, edits, selection } : { tree, edits };
     },
     shown(html, content, at) {
       const given = content && "tree" in content ? content.tree : at.tree;

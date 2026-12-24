@@ -1,5 +1,9 @@
 import { Y } from "../../vendor/yjs/yjs.mjs";
-import type { RichTextEdit, RichTextTreeNode } from "../../sdk/gui/rich-text-codec.ts";
+import type {
+  RichTextChange,
+  RichTextTreeNode,
+  RichTextTreeSelection,
+} from "../../sdk/gui/rich-text-codec.ts";
 import { YoreError } from "../../sdk/std/errors.ts";
 
 /** A document as HTML, with its tree where one says the same. */
@@ -14,7 +18,9 @@ export type PageContent =
       readonly tree: RichTextTreeNode;
       /** What makes the tree of the one the editor holds. It changes only those
        *  places then; without this the page is shown anew. */
-      readonly edits?: readonly RichTextEdit[];
+      readonly edits?: RichTextChange["edits"];
+      /** Where the selection the editor held comes to be with the edits. */
+      readonly selection?: RichTextChange["selection"];
     };
 
 /** What the editor holds. */
@@ -25,6 +31,7 @@ export interface PageCheckpoint {
   /** The tree's number in the editor, which edits of it are made for. Without
    *  one the editor takes whole pages only. */
   readonly at?: number;
+  readonly selection?: RichTextTreeSelection;
 }
 
 // Structural slice of PageEntry (apps/page/driver.ts) this binding

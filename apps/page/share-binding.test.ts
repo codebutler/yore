@@ -12,7 +12,11 @@ import { choosePageForm } from "./share-form.ts";
 import { htmlForm } from "./share-html.ts";
 import { isTooLarge } from "./share-size.ts";
 import { countedLetters, HeadlessPage, network, pageOf, randomFrom } from "./testing/people.ts";
-import { richInnerHtml } from "../../sdk/gui/rich-text-codec.ts";
+import {
+  richInnerHtml,
+  type RichTextTreeNode,
+  type RichTextTreePoint,
+} from "../../sdk/gui/rich-text-codec.ts";
 
 const NO_TREE = { nodeType: 11, namespace: null, attributes: {}, childNodes: [] };
 
@@ -543,4 +547,68 @@ test("a guest who first sees only the HTML for an older one waits for the page",
   expect(host.html).toBe("<p>One two</p>");
   await Promise.all([binding.unobserve(), sharing.unobserve()]);
   for (const one of [doc, theirs]) one.destroy();
+});
+
+/** The text node and offset after `mark` in a page. */
+function after(root: RichTextTreeNode, mark: string): RichTextTreePoint {
+  const find = (node: RichTextTreeNode, path: readonly number[]): RichTextTreePoint | null => {
+    const at = node.data?.indexOf(mark) ?? -1;
+    if (at >= 0) return { path, offset: at + mark.length };
+    for (const [index, child] of node.childNodes.entries()) {
+      const found = find(child, [...path, index]);
+      if (found) return found;
+    }
+    return null;
+  };
+  const found = find(root, []);
+  if (!found) throw new Error(`The page has no ${mark}`);
+  return found;
+}
+
+test("the caret stays behind its letter, whatever others do around it", async () => {
+  const cases: Record<string, readonly [before: string, after: string]> = {
+    "typed before it": ["<p>one two</p>", "<p>more one two</p>"],
+    "typed at it": ["<p>one two</p>", "<p>one t-wo</p>"],
+    "its word made bold": ["<p>one two</p>", "<p>one <b>two</b></p>"],
+    "its paragraph cut in two": ["<p>one two</p>", "<p>one</p><p> two</p>"],
+    "its paragraph joined with another": ["<p>a</p><p>one two</p>", "<p>aone two</p>"],
+  };
+  for (const [what, [html, next]] of Object.entries(cases)) {
+    const docs = [new Y.Doc(), new Y.Doc()] as const;
+    const net = network(docs);
+    const host = new HeadlessPage(html);
+    const guest = new HeadlessPage("");
+    const contents: PageContent[] = [];
+    const caret = () => ({ anchor: after(host.tree, "t"), focus: after(host.tree, "t") });
+    const entry: PageShareEntry = {
+      collabRead: host.collabRead,
+      collabAdmit: host.collabAdmit,
+      collabWritten: host.collabWritten,
+      collabCheckpointDocument: async () => ({
+        ...(await host.collabCheckpointDocument()),
+        selection: caret(),
+      }),
+      collabReceive: (content, over) => {
+        contents.push(content);
+        return host.collabReceive(content, over);
+      },
+    };
+    const bindings = [
+      createPageBinding({ ydoc: docs[0], entry, forms: choosePageForm }),
+      createPageBinding({ ydoc: docs[1], entry: guest, forms: choosePageForm }),
+    ] as const;
+    await bindings[0].seed();
+    for (const binding of bindings) binding.observe();
+    net.deliverAll();
+    await bindings[1].push();
+    const from = caret();
+    guest.html = next;
+    await bindings[1].push();
+    net.deliverAll();
+    await bindings[0].push();
+    expect([what, host.html]).toEqual([what, next]);
+    expect([what, contents]).toMatchObject([what, [{ selection: { from, to: caret() } }]]);
+    for (const binding of bindings) await binding.unobserve();
+    for (const doc of docs) doc.destroy();
+  }
 });

@@ -9,7 +9,7 @@
 // The names here are what every Yore on the other side reads: a change of what
 // they mean needs names of its own.
 
-import type { Y } from "../../vendor/yjs/yjs.mjs";
+import { Y } from "../../vendor/yjs/yjs.mjs";
 import {
   checkedRichTextTree,
   richInnerHtml,
@@ -246,6 +246,16 @@ export function sharedPage(doc: Y.Doc) {
     read,
     shownAs,
     write,
+    /** The place before or after one letter, wherever that goes. */
+    beside: (letter: number, side: "before" | "after") =>
+      Y.createRelativePositionFromTypeIndex(
+        text,
+        side === "after" ? letter + 1 : letter,
+        side === "after" ? -1 : 0,
+      ),
+    /** Which letter such a place, held in any copy, is before here. */
+    letterAt: (place: Y.RelativePosition): number | null =>
+      Y.createAbsolutePositionFromRelativePosition(place, doc)?.index ?? null,
   };
 }
 export type SharedPage = ReturnType<typeof sharedPage>;

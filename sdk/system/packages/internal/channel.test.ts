@@ -1,6 +1,7 @@
 import { fixturePromise } from "../../../std/testing/promise.ts";
 import { beforeAll, afterAll, test, expect } from "bun:test";
-import { askNobody, resolvePackageEntry, withinLimit } from "./channel.ts";
+import { askNobody, withinLimit } from "./ask-host.ts";
+import { resolvePackageEntry } from "./channel.ts";
 import { bindVfsFolders } from "../../testing/internal/folders.ts";
 
 // Services here ask the bound filesystem for their folders.

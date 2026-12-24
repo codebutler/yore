@@ -17,6 +17,7 @@
 // it inflates it; the image's sha256 identifies the published file.
 
 import type { PackageStatus } from "./status.ts";
+import { withinLimit } from "./ask-host.ts";
 import { isRecord } from "../../../std/record.ts";
 import { pageOrigin } from "../../../platform/lifecycle.ts";
 import {
@@ -79,7 +80,7 @@ function optionalUrl(value: unknown, base: URL): string | null {
 }
 
 export async function resolveChampagneRoot(
-  fetchImpl: (url: string, init: RequestInit) => Promise<Response> = fetch,
+  fetchImpl: (url: string, init: RequestInit) => Promise<Response> = withinLimit(),
 ): Promise<ChampagneRoot> {
   const base = new URL(champagneRootBase(), pageOrigin() || PRODUCTION_ORIGIN);
   const key = "yore.champagne.root.pointer." + base.href;

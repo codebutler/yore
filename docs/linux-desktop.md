@@ -1766,6 +1766,10 @@ A saved state is the console's own: one that the browser's build made of a NES
 game is not read here, as the core is another (its battery saves are). What a
 Famicom Disk System game writes to its disk (`.fds`) is not kept.
 
+A shaded solid (`MeshView`: Viewer's OBJ models, Wrench's Teapot, an app made with
+it) is no engine: a worker of the app draws it on the processor
+(`mesh-raster.ts`), wherever the app has no WebGL. There is none on Linux yet.
+
 ## Build
 
 Everything is built in a container (`Containerfile`), nothing in the guest.

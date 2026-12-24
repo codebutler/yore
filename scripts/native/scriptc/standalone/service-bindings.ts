@@ -48,6 +48,7 @@
 // | sessions host service (engines, | web-engine: Linux only (WebKit). The  |
 // |   web content)                  |   runtime's own sessions say "… is    |
 // |                                 |   not available in a standalone app"  |
+// | bindMeshHost (a MeshView)       | mesh: Linux only                      |
 // | bindQuickLaunch (the taskbar)   | quick-launch: Linux only, where the   |
 // |                                 |   desktop's pins are files it shares  |
 // | bindPortableLinkBase            | always bound by the session           |
@@ -232,6 +233,12 @@ export const SERVICE_BINDINGS: readonly ServiceBinding[] = [
   {
     service: "sdk/system/sync/internal/status.ts",
     binding: "shell/platforms/linux-app/services/sync.ts",
+    linuxOnly: true,
+  },
+  // A MeshView's solids, drawn in a worker.
+  {
+    service: "sdk/gui/internal/mesh-host.ts",
+    binding: "shell/platforms/linux-app/services/mesh.ts",
     linuxOnly: true,
   },
   // The user's web site and what else neighbors are served, by `yore-netd`.

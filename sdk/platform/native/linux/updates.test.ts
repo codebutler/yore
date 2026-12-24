@@ -7,6 +7,7 @@ import {
   counted,
   type Found,
   kernelReplaced,
+  oneAtATime,
   programReplaced,
   readFound,
   servedPackage,
@@ -98,7 +99,28 @@ test("a count that was overtaken does not write over what is newer", () => {
   const next = { ...known, waiting: [{ name: "a", version: "2", from: "1", size: 3 }] };
   expect(counted(known, known, next)).toBe(next);
   expect(counted(known, known, { ...known })).toBeNull();
+  expect(counted(known, { ...known }, next)).toBe(next);
   expect(counted(known, { ...known, checked: 6 }, next)).toBe("overtaken");
+});
+
+test("what is wanted while it runs is done once more at its end, not beside it", async () => {
+  const ends: (() => void)[] = [];
+  let again = 0;
+  const work = oneAtATime(
+    () => new Promise<void>((resolve) => void ends.push(resolve)),
+    () => again++,
+  );
+  const first = work();
+  await work();
+  await work();
+  expect([ends.length, again]).toEqual([1, 0]);
+  ends[0]?.();
+  await first;
+  expect(again).toBe(1);
+  const second = work();
+  ends[1]?.();
+  await second;
+  expect([ends.length, again]).toEqual([2, 1]);
 });
 
 test("what there is to go back to is kept with what was found", () => {

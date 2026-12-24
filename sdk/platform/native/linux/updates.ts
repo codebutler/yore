@@ -113,11 +113,35 @@ export function readFound(text: string): Found | null {
  *  when that is no news. It is "overtaken" when something else was found by its
  *  end (`now`): that is newer, and is not written over. */
 export function counted(known: Found, now: Found | null, next: Found): Found | "overtaken" | null {
-  if (now !== known) return "overtaken";
+  // (What is only read again from its file is another object, and no news.)
+  if (JSON.stringify(now) !== JSON.stringify(known)) return "overtaken";
   const same = (["waiting", "wayBack"] as const).every(
     (part) => JSON.stringify(next[part]) === JSON.stringify(known[part]),
   );
   return same ? null : next;
+}
+
+/** Runs `work` one at a time: wanted while it still runs, it calls `again` once,
+ *  at its end. */
+export function oneAtATime(work: () => Promise<void>, again: () => void): () => Promise<void> {
+  let running = false;
+  let wanted = false;
+  return async () => {
+    if (running) {
+      wanted = true;
+      return;
+    }
+    running = true;
+    try {
+      await work();
+    } finally {
+      running = false;
+      if (wanted) {
+        wanted = false;
+        again();
+      }
+    }
+  };
 }
 
 /** Whether the kernel that runs was taken away by an update: it can load no
@@ -382,7 +406,8 @@ export function linuxUpdates(options: {
     })());
 
   /** Packages were installed or removed, by whomever. */
-  const recount = async () => {
+  // (Two that wait for a slow server would overtake each other without end.)
+  const recount = oneAtATime(async () => {
     readKept();
     const known = found;
     if (known && !checking && existsSync(join(folder, "sync"))) {
@@ -393,10 +418,11 @@ export function linuxUpdates(options: {
       else if (next) keep(next);
     }
     await lookAtRestart();
-  };
+  }, settle);
   let settling: ReturnType<typeof setTimeout> | undefined;
-  const settle = () => {
+  function settle() {
     clearTimeout(settling);
+    if (ended) return;
     settling = setTimeout(() => {
       // Half an update is no state to count in: that its lock goes comes here too.
       const done = existsSync(join(DATABASE, "db.lck")) ? lookAtRestart() : recount();
@@ -404,7 +430,7 @@ export function linuxUpdates(options: {
         console.warn("[updates] what waits could not be counted:", String(error));
       });
     }, SETTLE_MS);
-  };
+  }
   const follow = (path: string, then: (name: string | null) => void) => {
     try {
       watchers.push(

@@ -272,6 +272,29 @@ describe("the Yore volume", () => {
     expect([...(await volume.read("/Home/Documents/b.txt", 0, 9))]).toEqual([0xff, 0xfe, 0x41]);
   });
 
+  test("a text comes back byte for byte, whatever it begins with", async () => {
+    const { volume, resolve } = await setup();
+    const yaml = "data:\n  a: 1, 2\n"; // YoreFS reads such a `body` as a data URL
+    await volume.create("/Home/Documents/a.yaml", 0o644);
+    await volume.write("/Home/Documents/a.yaml", 0, enc(yaml));
+    await volume.create("/Home/Documents/b.sb", 0o644);
+    await volume.write("/Home/Documents/b.sb", 0, enc(yaml));
+    await volume.rename("/Home/Documents/b.sb", "/Home/Documents/b.yaml");
+    for (const path of ["/Home/Documents/a.yaml", "/Home/Documents/b.yaml"]) {
+      await volume.listxattr(path); // what was written is in YoreFS first
+      expect(dec(await volume.read(path, 0, 99))).toBe(yaml);
+      expect(resolve(path)?.body ?? "").toBe("");
+      expect(resolve(path)?.blob).toBeInstanceOf(Blob);
+    }
+
+    const marked = new Uint8Array([0xef, 0xbb, 0xbf, 0x41]); // a byte order mark
+    await volume.create("/Home/Documents/c.sb", 0o644);
+    await volume.write("/Home/Documents/c.sb", 0, marked);
+    await volume.rename("/Home/Documents/c.sb", "/Home/Documents/c.csv");
+    expect(resolve("/Home/Documents/c.csv")?.type).toBe("txt");
+    expect([...(await volume.read("/Home/Documents/c.csv", 0, 9))]).toEqual([...marked]);
+  });
+
   test("a rename holds when the file cannot be made text, and a large file stays bytes", async () => {
     const { volume, resolve, failNextPatch } = await setup();
     await volume.create("/Home/Documents/a.sb", 0o644);

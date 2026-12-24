@@ -185,10 +185,12 @@ function fault(code: number, what: string, path: string): VolumeFault {
   return new VolumeFault(code, `${what}: ${path}`);
 }
 
-/** Bytes as text if they are valid UTF-8, else null. */
-function utf8(bytes: Uint8Array): string | null {
+/** Bytes as the text a record can keep for them (`body`), else null: they are
+ *  not UTF-8, or YoreFS would read the text as a data URL. */
+function bodyOf(bytes: Uint8Array): string | null {
   try {
-    return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+    const text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
+    return text.startsWith("data:") ? null : text;
   } catch {
     return null;
   }
@@ -208,7 +210,7 @@ function textBacked(e: Entry): boolean {
 /** The patch that gives `rec` these bytes, kept the way it already keeps them. */
 async function contentPatch(rec: Entry, content: Blob): Promise<Record<string, unknown>> {
   if (textBacked(rec)) {
-    const text = utf8(new Uint8Array(await content.arrayBuffer()));
+    const text = bodyOf(new Uint8Array(await content.arrayBuffer()));
     if (text !== null) return { body: text };
   }
   const mime = str(rec.mime) ?? "application/octet-stream";
@@ -640,7 +642,7 @@ export function createYoreVolume(
           const id = str(e?.id);
           if (!e || !id || !(e.blob instanceof Blob || Array.isArray(e.blobs))) return false;
           if ((await sizeOf(e, to)) > TEXT_MAX) return false;
-          const text = utf8(new Uint8Array(await (await files.readBlob(to)).arrayBuffer()));
+          const text = bodyOf(new Uint8Array(await (await files.readBlob(to)).arrayBuffer()));
           if (text === null) return false;
           await files.patchById(id, { type: "txt", body: text, hidden: dotted(to) });
           return true;

@@ -17,6 +17,9 @@ import {
 import type { AppVfs } from "../../files/internal/vfs-instance.ts";
 import { vfsAppDataFolder, vfsFolder } from "../../files/internal/vfs-folders.ts";
 import { DesktopWindowSystem } from "../../windows/internal/desktop-window-system.ts";
+import { bindDesktopWindowSystem } from "../../windows/internal/desktop-window-binding.ts";
+import { setNotifyWorkerTransport } from "../../notify/internal/transport.ts";
+import { documentSaved, documentSaveFailed } from "../../documents.ts";
 
 function deferred<T>() {
   let resolve!: (value: T | PromiseLike<T>) => void;
@@ -278,6 +281,39 @@ test("disposing document policy during confirmation prevents late save and delet
     expect(saves).toBe(0);
     expect(host.counts()).toEqual({ removed: 0, trashed: 0 });
   } finally {
+    host.mounts.dispose();
+    host.system.dispose();
+    host.environment.dispose();
+  }
+});
+
+test("the notice of a failed save goes with a save, and with the window", async () => {
+  const host = fixture({ confirmation: "confirmed" });
+  const unbind = bindDesktopWindowSystem(host.system);
+  const log: string[] = [];
+  const restore = setNotifyWorkerTransport({
+    show() {
+      log.push("shown");
+      return { dismiss: () => log.push("gone") };
+    },
+    progress: () => ({ update() {}, done() {}, dismiss() {} }),
+  });
+  const failure = Object.assign(new Error("ENOENT"), { code: "ENOENT" });
+  try {
+    const window = await host.mount();
+    documentSaveFailed(window, failure);
+    documentSaveFailed(window, failure);
+    expect(log).toEqual(["shown"]);
+    documentSaved(window);
+    expect(log).toEqual(["shown", "gone"]);
+    log.length = 0;
+    documentSaveFailed(window, failure);
+    expect(log).toEqual(["shown"]);
+    expect(await host.system.close(window)).toBe(true);
+    expect(log).toContain("gone");
+  } finally {
+    restore();
+    unbind();
     host.mounts.dispose();
     host.system.dispose();
     host.environment.dispose();

@@ -1338,6 +1338,10 @@ export function documentSaveFailed(win: DocWin, error: unknown): void {
     },
   );
   if (saveFailures.has(win)) saveFailures.set(win, shown);
+  // It is about this window, and its button acts on it: they go together.
+  win.own(() => {
+    shown.dismiss();
+  });
 }
 
 /** The window's save succeeded: a failure reported earlier is over. */

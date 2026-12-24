@@ -4,9 +4,10 @@
 
 import { afterAll, afterEach, beforeAll, beforeEach, expect, spyOn, test } from "bun:test";
 import { APP_TABLE } from "../../../../shell/app-table.ts";
+import { bindLifecycleHost } from "../../../platform/lifecycle.ts";
 import { bindAppRuntime } from "../../apps.ts";
 import * as dialog from "../../dialog.ts";
-import { hostnameProp, sharedPathsProp } from "../../neighbors/identity.ts";
+import { bindIdentityPersistence } from "../../identity/internal/identity-persistence.ts";
 import * as vnet from "../../vnet.ts";
 import * as Socket from "../../../net/socket.ts";
 import { bindFileSystem } from "../../files/internal/files-binding.ts";
@@ -58,6 +59,8 @@ let guestPort: ReturnType<typeof vnet.addPort>;
 let smb: Awaited<ReturnType<typeof wireSmb>>;
 let question: { mockRestore(): void };
 let releaseApps = () => {};
+let releaseLifecycle = () => {};
+let releaseIdentity = () => {};
 /** Whether the overlay's packet gate stands before the listeners. */
 let gate = true;
 const asked: string[] = [];
@@ -102,6 +105,31 @@ beforeAll(async () => {
   ({ createStack } = await loadTcpipTestModule());
   // The shipped manifests: their ports are what a desktop listens on.
   releaseApps = bindAppRuntime({ APPS: APP_TABLE } as never);
+  // The SMB server stores what guests wrote before the page goes.
+  releaseLifecycle = bindLifecycleHost({
+    isPageHidden: () => false,
+    onPageHide: () => () => {},
+    onVisibilityChange: () => () => {},
+    onUnhandledRejection: () => () => {},
+  });
+  // Who this computer is, and that it shares a folder: the SMB server reads it.
+  releaseIdentity = bindIdentityPersistence({
+    getIdentity: () =>
+      Promise.resolve({
+        nostrPrivKey: new Uint8Array(32).fill(1),
+        nostrPubkey: ME,
+        screenName: null,
+      }),
+    setIdentity: () => Promise.resolve(),
+    readNeighborIdentity: () =>
+      Promise.resolve({
+        pubkey: ME,
+        hostname: "MyPC",
+        sharedPaths: ["/Shared"],
+        sharingEnabled: true,
+      }),
+    writeNeighborIdentity: () => Promise.resolve(),
+  });
   vnet.setVnetTestIdentity(ME);
   setSelfKeyForTests(ME);
   setDocumentRendererForTests((html) => html);
@@ -153,8 +181,6 @@ beforeAll(async () => {
   guestPort = vnet.addPort(tap, { mac: "52:54:00:cb:77:01" });
 
   // The SMB server listens once a guest is there and a folder is shared.
-  hostnameProp.set("MyPC");
-  sharedPathsProp.set(["/Shared"]);
   smb = await wireSmb(() => {});
   await until(() => services.listServices().filter((s) => s.listening).length >= 19);
 });
@@ -211,6 +237,8 @@ afterAll(async () => {
   await resetGuestServicesForTests();
   services.resetServicesForTests();
   await guest.dispose();
+  releaseIdentity();
+  releaseLifecycle();
   releaseApps();
 });
 

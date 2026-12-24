@@ -120,7 +120,8 @@ test("a folder that really is Yore's own leaves the shared list, whoever put it 
   try {
     // One whose disk does not answer stays on it.
     expect((await neighborIdentity()).sharedPaths).toEqual(["/away", "/Shared"]);
-    for (const path of ["/link", "/Music"]) await addSharedPath(path);
+    expect(await addSharedPath("/link")).toBe("reserved");
+    expect(await addSharedPath("/Music")).toBe("added");
     expect(getSharedPathsSync()).toEqual(["/away", "/Shared", "/Music"]);
   } finally {
     release();
@@ -167,11 +168,11 @@ test("a folder that is unshared while its disk is asked stays unshared", async (
     await removeSharedPath("/Music");
     expect(store.neighbor()?.sharedPaths).toEqual(["/Shared"]);
     disk.answer();
-    await adding;
+    expect(await adding).toBe("unshared");
     expect(store.neighbor()?.sharedPaths).toEqual(["/Shared"]);
     expect(getSharedPathsSync()).toEqual(["/Shared"]);
     // Shared again after that, it is.
-    await addSharedPath("/slow");
+    expect(await addSharedPath("/slow")).toBe("added");
     expect(store.neighbor()?.sharedPaths).toEqual(["/Shared", "/slow"]);
   } finally {
     release();

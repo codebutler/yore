@@ -279,21 +279,22 @@ export function getSharedPathsSync() {
 }
 
 /** Puts the folder `path` on the list once `check` (its disk may take long)
- *  allows it, unless it was taken off meanwhile. */
+ *  allows it; "unshared" when it was taken off meanwhile, which counts. */
 export async function addSharedPath(
   path: string,
   check: () => Promise<void> = () => Promise.resolve(),
-): Promise<void> {
+): Promise<"added" | "reserved" | "unshared"> {
   syncIdentityLifetime();
   const mine = ++asked;
   const rec = cached ?? (await getIdentity());
   await check();
   const [shared] = shareable([path]);
-  if (shared === undefined || !(await ask(shared))) return;
+  if (shared === undefined || !(await ask(shared))) return "reserved";
+  const isWanted = () => (withdrawn.get(shared) ?? 0) < mine;
   await change(rec, (now) => {
-    const isWanted = (withdrawn.get(shared) ?? 0) < mine;
-    if (isWanted && !now.sharedPaths.includes(shared)) now.sharedPaths.push(shared);
+    if (isWanted() && !now.sharedPaths.includes(shared)) now.sharedPaths.push(shared);
   });
+  return isWanted() ? "added" : "unshared";
 }
 
 /** Takes the folder `path` off the list. No disk is asked: it is not shared any

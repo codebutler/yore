@@ -660,7 +660,7 @@ export function buildSharingTabs(): SharingTabsHandle {
       return;
     }
     await refreshFolders();
-    notify("Added " + picked + ".");
+    notify(result === "added" ? `Added ${picked}.` : `Sharing ${picked} was stopped meanwhile.`);
   }
 
   async function removeFolder(path: string): Promise<void> {

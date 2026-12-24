@@ -511,6 +511,7 @@ function createWorkerEnvironment(
       },
       scheduler: createWorkerScheduler(),
       selfPacedCanvases: () => workerSelfPacedCanvases,
+      longLines: environment.longLines,
       keyboard: keyboardPort,
       assets: {
         read: async (path: string, signal?: AbortSignal): Promise<Uint8Array> => {

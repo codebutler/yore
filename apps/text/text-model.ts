@@ -38,7 +38,7 @@ export function markdownPreviewNotice(text: string): string | null {
 /** A larger file is refused before its bytes are read. */
 export const FILE_LIMIT_BYTES = 256 * 1024 * 1024;
 /** A shorter line costs too little to count. */
-const LONG_LINE_UNITS = 16 * 1024;
+export const LONG_LINE_UNITS = 16 * 1024;
 /** What an editor may have laid out at once: the lines in view, and those it
  *  keeps from scrolling. */
 const LINES_LAID_OUT = 128;

@@ -12,6 +12,8 @@
 import { documentSaves, type DocumentSaves } from "../../sdk/system/documents/saves.ts";
 import type { FileBase } from "../../sdk/system/files.ts";
 import { Menu } from "../../sdk/gui/toolkit.ts";
+import { editorLaysOutWholeLines } from "../../sdk/gui/environment.ts";
+import { desktopEnvironment } from "../../sdk/system/environment.ts";
 import { itemAt } from "../../sdk/std/array.ts";
 import {
   stat as vfsStat,
@@ -89,6 +91,7 @@ import {
   statusCounts,
   FILE_LIMIT_BYTES,
   linesFit,
+  LONG_LINE_UNITS,
   WORD_WRAP_KEY,
   isReadingAloud,
 } from "./text-model.ts";
@@ -734,7 +737,7 @@ export function create() {
   }
 
   function withinLimits(body: string): string {
-    if (!linesFit(body))
+    if (!linesFit(body) && editorLaysOutWholeLines(desktopEnvironment()))
       throw new YoreError("This file has lines too long for Text. Try another app.", "EFBIG");
     return body;
   }
@@ -1019,10 +1022,10 @@ export function create() {
 
   async function newDoc(args: { text?: string } = {}): Promise<string> {
     bindLifecycleListeners();
+    const text = withinLimits(typeof args.text === "string" ? args.text : "");
     const { createDraft } = await import("../../sdk/system/documents.ts");
     const target = await createDraft(textDocumentCfg);
     await show(target);
-    const text = typeof args.text === "string" ? args.text : "";
     if (text) {
       const entry = liveTexts()
         .map((w) => getWindowInstance(w, textWindowInstanceKey))
@@ -1047,24 +1050,31 @@ export function create() {
     return entry;
   }
 
+  /** Refuses `text` where the document with it would not be within limits. */
+  function withinLimitsOf(entry: TextEntry, text: string): string {
+    // A short piece is no more than typing.
+    if (text.length >= LONG_LINE_UNITS) withinLimits(`${entry.view.editor.getValue()}\n${text}`);
+    return text;
+  }
+
   function insertText({ text }: { text: string }): void {
     const entry = writableFront();
     if (!entry) return;
-    entry.view.editor.insertAtCursor(text);
+    entry.view.editor.insertAtCursor(withinLimitsOf(entry, text));
     markDocumentEdited(entry.win);
   }
 
   function appendLine({ text }: { text: string }): void {
     const entry = writableFront();
     if (!entry) return;
-    entry.view.editor.appendLine(text);
+    entry.view.editor.appendLine(withinLimitsOf(entry, text));
     markDocumentEdited(entry.win);
   }
 
   function setContent({ text }: { text: string }): void {
     const entry = writableFront();
     if (!entry) return;
-    entry.view.editor.replaceAll(text);
+    entry.view.editor.replaceAll(withinLimits(text));
     markDocumentEdited(entry.win);
   }
 

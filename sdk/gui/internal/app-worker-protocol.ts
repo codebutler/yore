@@ -39,6 +39,7 @@ import type { ToolbarLabels } from "../toolbar-item.ts";
 import type { WorkerChromeIntent, WorkerToolbarState } from "./widgets/window.ts";
 import type { DrawingFrameTiming, DrawingTarget } from "../../platform/drawing/thread.ts";
 import type { CodeEditorHistory } from "../../platform/renderer/code-editor-contract.ts";
+import type { LongLineLayout } from "../../platform/ui-environment.ts";
 import type { EditingRequest } from "../../platform/renderer/editing-contract.ts";
 import type { JsonValue } from "../../std/json-value.ts";
 import type { HistoryLabel, HistoryTimeline } from "./history-timeline.ts";
@@ -664,6 +665,9 @@ export interface InitEnvironment {
   readonly colorScheme: "light" | "dark";
   readonly reducedMotion: boolean;
   readonly effectsAvailable: boolean;
+  /** Main's `UiEnvironmentServices.longLines`: an app may ask before its first
+   *  window. */
+  readonly longLines: LongLineLayout;
   readonly nativeWebContent?: boolean;
   readonly viewport: WorkerViewport;
   readonly workArea: WorkerWorkArea | null;

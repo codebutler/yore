@@ -188,7 +188,8 @@ export function createFileBlobs(
   return {
     held: () => files.size,
     async keepOld(was, old, copy) {
-      const held = files.get(keyOf(was));
+      const key = keyOf(was);
+      const held = files.get(key);
       if (!held) return;
       const at = copy ?? newName();
       let file: HeldDescriptor | null;
@@ -199,15 +200,16 @@ export function createFileBlobs(
         if (copy === null) rmSync(at, { force: true });
       }
       if (!file) throw new YoreError(`${at} cannot be read`, "EIO");
-      // (Nobody may want it any more.)
-      if (files.get(held.key) !== held) {
+      // (Nobody may want it any more, or it reads another copy already: the file
+      // is written under two of its names at once.)
+      if (files.get(key) !== held) {
         file.close();
         return;
       }
       renameSync(linkTo(file), held.link);
       held.file.close();
       held.file = file;
-      files.delete(held.key);
+      files.delete(key);
       held.key = keyOf(fstatSync(file.fd));
       files.set(held.key, held);
       used(held);

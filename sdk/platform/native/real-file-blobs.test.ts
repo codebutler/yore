@@ -121,3 +121,25 @@ linuxTest("a file that is written over where it is stays what it was to its Blob
   await writeOver(join(root, "not there"));
   expect(files.held()).toBe(0);
 });
+
+linuxTest(
+  "written over under two names at once, it keeps the copy that was made first",
+  async () => {
+    const files = createFileBlobs({ idleMs: 100 });
+    const path = join(root, "twice.img");
+    writeFileSync(path, "what it held");
+    const [first, second] = [`${path}.1`, `${path}.2`];
+    writeFileSync(first, "what it held");
+    // Read when the other write had begun.
+    writeFileSync(second, "what it is t");
+    const blob = await files.open(path, "");
+    const was = statSync(path);
+    await Promise.all([
+      files.keepOld(was, new Uint8Array(), first),
+      files.keepOld(was, new Uint8Array(), second),
+    ]);
+    writeFileSync(path, "what it holds now");
+    expect(await blob.text()).toBe("what it held");
+    expect(files.held()).toBe(1);
+  },
+);

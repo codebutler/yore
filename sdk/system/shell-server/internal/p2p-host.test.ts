@@ -110,7 +110,7 @@ beforeEach(() => {
 });
 // Every caller goes, and its shells with it: the next test has none of them.
 afterEach(() => {
-  for (const peerId of [...proven.keys()]) {
+  for (const peerId of proven.keys()) {
     proven.delete(peerId);
     hangUpUnproven(peerId);
   }

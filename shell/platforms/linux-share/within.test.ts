@@ -20,8 +20,11 @@ test("a shared folder is known once it is found, by where it really is", async (
   const given = [{ path: join(root, "way"), name: "Papers" }, { path: join(root, "gone") }];
   const looked = places.look(given.map(({ path }) => path));
   expect(places.of(given)).toEqual([]);
+  expect(places.isAwaited(join(root, "way"))).toBe(true);
   await looked;
   expect(changes).toBe(2);
+  expect(places.isAwaited(join(root, "way"))).toBe(false);
+  expect(places.isAwaited(join(root, "gone"))).toBe(false);
   expect(places.of(given)).toEqual([{ path: join(root, "Papers"), name: "Papers" }]);
 
   // One that is gone by the next look is given no more.

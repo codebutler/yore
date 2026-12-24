@@ -27,7 +27,7 @@ import {
 } from "../../../sdk/system/smb/internal/smb2.ts";
 import { NTSTATUS } from "../../../sdk/system/smb/internal/types.ts";
 import { realShares, type RealShare } from "./real-shares.ts";
-import { realFolder } from "./within.ts";
+import { RealFolders } from "./within.ts";
 
 // (Files are reached through /proc.)
 const test = anywhere.skipIf(process.platform !== "linux");
@@ -142,9 +142,10 @@ test("a folder is not shared where a link leads to a hidden one, now or later", 
   writeFileSync(join(root, ".keys/Papers/id"), "secret");
   symlinkSync(join(root, "Papers"), join(root, "given"));
   symlinkSync(join(root, ".keys/Papers"), join(root, "taken"));
-  expect(realFolder({ path: join(root, "given") })).toEqual({ path: join(root, "Papers") });
-  expect(realFolder({ path: join(root, "taken") })).toBeNull();
-  expect(realFolder({ path: join(root, ".keys") })).toBeNull();
+  const places = new RealFolders(() => {});
+  const shared = ["given", "taken", ".keys"].map((name) => ({ path: join(root, name) }));
+  await places.look(shared.map(({ path }) => path));
+  expect(places.of(shared)).toEqual([{ path: join(root, "Papers") }]);
 
   // The folder it is in becomes a link while it is shared.
   mkdirSync(join(root, "Work"));

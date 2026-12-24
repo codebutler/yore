@@ -69,7 +69,7 @@ export function buildStatusView(): StatusViewHandle {
       case "connecting":
         return "Connecting…";
       default:
-        return now.get().error ? `Offline — ${now.get().error}` : "Offline — connects on demand";
+        return now.get().error ? `Offline — ${now.get().error}` : "Offline";
     }
   });
   const dotColor = computed(() => {
@@ -217,9 +217,6 @@ export function buildStatusView(): StatusViewHandle {
 
   // ── shared little builders ──
 
-  const hint = (text: string) =>
-    new Text().style("inline").size(14).foreground(fg(0.55)).lineHeight(1.35).text(text);
-
   // ── hero: fabric status (no stat tiles — the StatusBar carries those) ──
 
   const connectBtn = new Button()
@@ -259,23 +256,20 @@ export function buildStatusView(): StatusViewHandle {
       new Box()
         .flexCol()
         .gap(1)
-        .child(new Text().style("bold").size(18).letterSpacing(0.04).text("YoreNet Fabric"))
+        .child(new Text().style("bold").size(18).letterSpacing(0.04).text("YoreNet"))
         .child(new Text().style("inline").size(14).foreground(fg(0.6)).bindText(stateLabel)),
     )
     .child(new Spacer())
     .child(connectBtn);
 
-  const autoConnect = new Checkbox("Automatically connect to YoreNet on boot")
+  const autoConnect = new Checkbox("Connect to YoreNet at startup")
     .checked(getAutoConnect())
     .onChange(setAutoConnect);
 
-  const startupPanel = new Frame("Startup")
-    .gap(6)
-    .child(autoConnect)
-    .child(hint("Applies on the next boot. Apps can still connect when needed."));
+  const startupPanel = new Frame("Startup").gap(6).child(autoConnect);
   const away = yoreNetAway();
   if (away) {
-    const goOn = new Checkbox("Go on with sync and the web site after I log out").enabled(false);
+    const goOn = new Checkbox("Keep sync and the web site on after I log out").enabled(false);
     const show = () =>
       away.read().then(
         (on) => {
@@ -296,19 +290,11 @@ export function buildStatusView(): StatusViewHandle {
         .catch(() => {});
     });
     void show();
-    startupPanel
-      .child(goOn)
-      .child(
-        hint(
-          "Also from when the computer starts, before anybody logs in. Shared folders, the shell and the desktop stay out of reach until you log in.",
-        ),
-      )
-      .child(hint("Other background services of yours keep running then, too."));
+    startupPanel.child(goOn);
   }
 
   const turnPanel = new Frame("TURN relay")
     .gap(6)
-    .child(hint("Use your own TURN server when direct connections cannot reach another desktop."))
     .child(turnUrl)
     .child(turnUser)
     .child(turnPassword)
@@ -318,8 +304,7 @@ export function buildStatusView(): StatusViewHandle {
         .gap(6)
         .child(new Button().text("Save").tint().onClick(saveTurn))
         .child(new Button().text("Remove").bindEnabled(turnConfigured).onClick(removeTurn)),
-    )
-    .child(hint("Stored on this computer. Reconnect YoreNet to apply changes."));
+    );
 
   // ── computer name (folded in from the retired Sharing app) ──
   // hostInput + saveHostname are declared above, near refresh().
@@ -357,11 +342,6 @@ export function buildStatusView(): StatusViewHandle {
             .tint()
             .onClick(() => void saveHostname()),
         ),
-    )
-    .child(
-      hint(
-        "How this computer appears to peers — under /Neighbors, on your web " + "site, everywhere.",
-      ),
     );
 
   // ── identity panel ──
@@ -375,7 +355,7 @@ export function buildStatusView(): StatusViewHandle {
       copyText(npub.get(), copyNpubBtn);
     });
 
-  const identityPanel = new Frame("This desktop's identity")
+  const identityPanel = new Frame("Identity")
     .look("panel")
     .gap(8)
     .child(
@@ -397,26 +377,6 @@ export function buildStatusView(): StatusViewHandle {
         )
         .child(new Badge().text("mock").background(warn(0.3)).mT(2).bindVisible(npubMock))
         .child(copyNpubBtn.flexNone()),
-    )
-    .child(
-      hint(
-        "The system identity key, created at Log On. Everything this desktop " +
-          "publishes — presence, mail, posts — is signed by it; on Nostr it " +
-          "appears as this npub.",
-      ),
-    )
-    .child(
-      hint(
-        "It is also the machine's address: file sharing, your web site and " +
-          "Remote Shell all identify this computer by this one key. The hex " +
-          "form is what appears in YoreNet URLs and yore6 addresses.",
-      ),
-    )
-    .child(
-      hint(
-        "App-level Nostr settings (relays, Blossom media servers, uploads) " +
-          "live in Chirp: Profile → Settings…",
-      ),
     );
 
   // ── status bar text (the ONLY place peers/rooms/traffic figures render) ──
@@ -424,7 +384,7 @@ export function buildStatusView(): StatusViewHandle {
   const statusBarText = computed(() => {
     const s = now.get();
     if (fabricState.get() !== "online") {
-      return fabricState.get() === "connecting" ? "Connecting to YoreNet…" : "Fabric offline";
+      return fabricState.get() === "connecting" ? "Connecting to YoreNet…" : "Offline";
     }
     const state = relayCount.get() ? "Online" : "Reconnecting";
     return `${state} — ${String(s.peerCount)} peer${s.peerCount === 1 ? "" : "s"} · ${String(s.roomCount)} room${s.roomCount === 1 ? "" : "s"} · sent ${formatBytes(s.txBytes)} · received ${formatBytes(s.rxBytes)}`;

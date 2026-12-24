@@ -127,7 +127,7 @@ const PUTER: WanProvider = {
   udp: true,
   requiresAuth: true,
   credentialLabel: "Puter API token",
-  note: "Create a token at puter.com dashboard → Account → API Tokens.",
+  note: "Get a token at puter.com ▸ Account ▸ API Tokens.",
   resolve: async (creds) => resolvePuter(creds?.password ?? ""),
 };
 
@@ -184,7 +184,6 @@ const CUSTOM: WanProvider = {
   udp: "unknown",
   requiresAuth: false,
   needsEndpoint: true,
-  note: "Any Wisp gateway you can reach — e.g. your own wisp-server. Pick v2 only if your relay negotiates the INFO/PROTOEXT handshake.",
   resolve: (_creds, ctx) => {
     return promiseFrom(() => {
       const checked = validateWispUrl(ctx?.custom?.url ?? "");

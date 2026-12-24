@@ -56,10 +56,6 @@ function flushPanel(title: string): Frame {
   return panel;
 }
 
-function hint(text: string): Text {
-  return new Text().size(13).lineHeight(1.4).foreground(fg(0.55)).text(text);
-}
-
 /** The tab where profiles are brought to the computer. */
 function buildImportTab(
   profile: NonNullable<ReturnType<typeof hostProfileImport>>,
@@ -115,19 +111,15 @@ export function buildProfileTransferTab(window: Window): ProfileTransferTab {
   const passphraseValidation = computed(() => {
     const pass = passphrase.get();
     const confirm = confirmPassphrase.get();
-    if (!pass && !confirm) return { ok: false, note: "Enter a 16–1024 character passphrase." };
+    if (!pass && !confirm) return { ok: false, note: "16 characters or more" };
     if (pass.length < 16)
       return {
         ok: false,
-        note: `Passphrase needs at least 16 characters (${String(pass.length)}/16).`,
+        note: `Too short: ${String(pass.length)} of 16 characters`,
       };
-    if (pass.length > 1024)
-      return { ok: false, note: "Passphrase must be at most 1024 characters." };
-    if (pass !== confirm) return { ok: false, note: "Passphrases do not match." };
-    return {
-      ok: true,
-      note: "Passphrase confirmed — identity keys will be encrypted with AES-256-GCM.",
-    };
+    if (pass.length > 1024) return { ok: false, note: "Too long: 1024 characters at most" };
+    if (pass !== confirm) return { ok: false, note: "The passphrases don’t match" };
+    return { ok: true, note: "" };
   });
 
   const canStartExport = computed(() => {
@@ -253,19 +245,13 @@ export function buildProfileTransferTab(window: Window): ProfileTransferTab {
     const grants = status.get()?.browserHostMounts ?? [];
     if (!grants.length) return "";
     const labels = grants.map((grant) => grant.name ?? grant.key).join(", ");
-    return `Browser folder grants (${labels}) cannot be copied directly. Their labels are included in the archive so you can reauthorize them on the native desktop.`;
+    return `Not in the archive: ${labels}. Choose these folders again on the new computer.`;
   });
 
   const unknownOwnerWarning = computed(() => {
     const unknown = status.get()?.unknownOwners ?? [];
     if (!unknown.length) return "";
-    return `Unrecognized storage owner(s) block export so no data is silently dropped: ${unknown.map((o) => o.name).join(", ")}.`;
-  });
-
-  const redownloadableNote = computed(() => {
-    const caches = status.get()?.redownloadableCaches ?? [];
-    if (!caches.length) return "";
-    return `Re-downloadable caches (${caches.map((c) => c.name).join(", ")}) are recorded in the manifest and skipped automatically on import.`;
+    return `Can’t export unknown data: ${unknown.map((o) => o.name).join(", ")}`;
   });
 
   const summaryPanel = flushPanel("Profile Storage")
@@ -316,15 +302,6 @@ export function buildProfileTransferTab(window: Window): ProfileTransferTab {
         .foreground(warn(0.95))
         .bindText(hostMountWarning)
         .bindVisible(computed(() => Boolean(hostMountWarning.get()))),
-    )
-    .child(
-      new Text()
-        .size(13)
-        .lineHeight(1.35)
-        .padX(10)
-        .foreground(fg(0.55))
-        .bindText(redownloadableNote)
-        .bindVisible(computed(() => Boolean(redownloadableNote.get()))),
     );
 
   // ── Browser Unified Atomic Export Panel ──
@@ -337,19 +314,11 @@ export function buildProfileTransferTab(window: Window): ProfileTransferTab {
   const receiptDetail = computed(() => {
     const r = receipt.get();
     if (!r) return "";
-    const deferFlag = r.hostMountGrants.length > 0 ? " --defer-host-mounts" : "";
-    return `SHA-256: ${r.sha256.slice(0, 16)}… · On Linux, open it in Settings ▸ Security ▸ Profile Transfer. On macOS: bun scripts/native/compose-profile-transfer.ts${deferFlag} ${r.filename} <new-profile-dir>`;
+    return `SHA-256: ${r.sha256.slice(0, 16)}…`;
   });
 
   const exportPanel = flushPanel("Export Profile Archive")
     .bindVisible(computed(() => status.get()?.canExport === true))
-    .child(
-      hint(
-        "Creates one verified .yoreprofile archive containing preferences, service databases, " +
-          "Home files and history, encrypted identity keys, Linux disks, local media, and NDK cache. " +
-          "Keep other apps idle while exporting.",
-      ).padX(10),
-    )
     .child(new Box().flexCol().gap(6).padX(10).child(passInput).child(confirmInput))
     .child(
       new Text()
@@ -357,7 +326,8 @@ export function buildProfileTransferTab(window: Window): ProfileTransferTab {
         .lineHeight(1.35)
         .padX(10)
         .foreground(fg(0.65))
-        .bindText(computed(() => passphraseValidation.get().note)),
+        .bindText(computed(() => passphraseValidation.get().note))
+        .bindVisible(computed(() => passphraseValidation.get().note !== "")),
     )
     .child(
       new Box()
@@ -432,7 +402,7 @@ export function buildProfileTransferTab(window: Window): ProfileTransferTab {
     }),
     (grant) =>
       grant.key === " empty"
-        ? new EmptyState("No imported folder grants need reauthorization.").padY(8)
+        ? new EmptyState("None").padY(8)
         : new Box()
             .flexRow()
             .gap(8)
@@ -488,7 +458,7 @@ export function buildProfileTransferTab(window: Window): ProfileTransferTab {
     }),
     (mount) =>
       mount.key === " empty"
-        ? new EmptyState("No native host folders are currently mounted.").padY(6)
+        ? new EmptyState("None").padY(6)
         : new Box()
             .flexRow()
             .gap(8)
@@ -519,12 +489,6 @@ export function buildProfileTransferTab(window: Window): ProfileTransferTab {
 
   const nativeMountsPanel = flushPanel("Imported Folder Grants")
     .bindVisible(computed(() => status.get()?.canReauthorizeHostMounts === true))
-    .child(
-      hint(
-        "Browser directory handles cannot transfer automatically. Choose each local folder on " +
-          "this computer to reauthorize and mount it, or dismiss it.",
-      ).padX(10),
-    )
     .child(pendingRows)
     .child(
       new Text()

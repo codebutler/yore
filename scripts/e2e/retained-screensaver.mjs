@@ -92,7 +92,7 @@ try {
   for (const name of saverNames.slice(0, 3)) {
     await checkboxFor(name).click();
   }
-  await win.getByText("Enable at least one saver to run when idle.", { exact: true }).waitFor();
+  await win.getByText("No saver chosen", { exact: true }).waitFor();
 
   await win.locator(".yore-close").click();
   await win.waitFor({ state: "hidden" });

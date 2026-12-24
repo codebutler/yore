@@ -44,7 +44,7 @@ try {
   });
 
   const win = page.locator('.yore-window[app="settings-yorenet"]');
-  await win.getByText("YoreNet Fabric", { exact: true }).waitFor();
+  await win.getByText("Computer Name", { exact: true }).waitFor();
   await page.waitForFunction(
     (selector) => getComputedStyle(document.querySelector(selector)).opacity === "1",
     '.yore-window[app="settings-yorenet"]',
@@ -52,16 +52,15 @@ try {
   await win.screenshot({ path: `${out}/pc-950-yorenet-status.png` });
 
   await win.getByRole("tab", { name: /File Sharing/ }).click();
-  await win.getByText("Peers can browse & drop files.", { exact: true }).waitFor();
+  await win.getByText("Add Folder…", { exact: true }).waitFor();
   await win.screenshot({ path: `${out}/pc-950-yorenet-sharing.png` });
 
   await win.getByRole("tab", { name: /Web Site/ }).click();
   await win.getByText("Total requests", { exact: true }).waitFor();
   await win.screenshot({ path: `${out}/pc-950-yorenet-web.png` });
   await win.getByRole("button", { name: "Live KV", exact: true }).click();
-  await win.getByText(/Live data\. Visitors interact with this/).waitFor();
+  await win.getByText("Clear all", { exact: true }).waitFor();
   await win.getByRole("button", { name: "Files", exact: true }).click();
-  await win.getByText(/Read-only here/).waitFor();
   const filesTree = win.getByRole("tree");
   await filesTree.getByRole("treeitem", { name: "index.html" }).click();
   assert.equal(

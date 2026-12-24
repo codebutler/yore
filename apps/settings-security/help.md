@@ -71,10 +71,12 @@ It then says what was brought, and what was not: packages and the disks of Linux
 
 One person on two computers at once: mail and messages go to the one that came online last, and only one of them shows its shared folders to neighbors. To have your files on several, use Settings ▸ Sync.
 
+To bring the archive to a Mac, run `bun scripts/native/compose-profile-transfer.ts <archive> <new profile folder>`; add `--defer-host-mounts` before the archive when it names folders of the old computer.
+
 In a web browser, **Export Profile Archive…** writes one verified `.yoreprofile` archive containing preferences, service databases, `/Home` files and version history (whether backed by OPFS or IndexedDB), encrypted identity keys, Linux disk journals, local media uploads, and the NDK cache.
 
 Choose a unique passphrase of 16 to 1024 characters to encrypt your identity keys inside the archive. Keep other apps idle while exporting — if any store changes mid-export, the export cancels cleanly rather than writing an inconsistent snapshot.
 
 The whole archive is signed with your identity, so that an import can tell that nothing in it was changed. An archive that was changed is refused. One from an older Yore has no signature, so nothing proves that it is yours: a new export brings more.
 
-On the native desktop, imported browser folder grants (`yore-host-mounts`) appear under **Imported Folder Grants**. Choose the matching local folder to reauthorize and mount it, or dismiss it.
+A browser’s right to a folder of the computer cannot be carried to another computer. On the native desktop, imported browser folder grants (`yore-host-mounts`) appear under **Imported Folder Grants**. Choose the matching local folder to reauthorize and mount it, or dismiss it.

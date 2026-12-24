@@ -282,7 +282,7 @@ export function appleTalkLine(status: AppleTalkStatus): string {
     case "off":
       return status.reason
         ? `Macs on the Yore LAN: off — ${status.reason}`
-        : "Macs on the Yore LAN: off — starts when a virtual machine joins the Yore LAN.";
+        : "Macs on the Yore LAN: off";
   }
 }
 
@@ -314,7 +314,7 @@ export function smbLine(status: SmbStatus): string {
     case "off":
       return status.reason
         ? `Windows / SMB on the Yore LAN: off — ${status.reason}`
-        : "Windows / SMB on the Yore LAN: off — starts when a virtual machine joins the Yore LAN.";
+        : "Windows / SMB on the Yore LAN: off";
   }
 }
 
@@ -328,14 +328,13 @@ const hint = (text: string): Text =>
   new Text().style("inline").size(13).lineHeight(1.45).foreground(fg(0.55)).text(text);
 
 // The header band shared by every service tab (File Sharing, Remote Shell,
-// and Web Site — see ./server-view.ts): icon + name + description on the
+// and Web Site — see ./server-view.ts): icon + name on the
 // left, live LED + labeled enable checkbox on the right. Exported so
 // server-view.ts's Web Site tab reuses the exact recipe with its own
 // "Serving" checkbox label instead of duplicating it.
 export function serviceHeader(opts: {
   icon: string;
   name: string;
-  desc: string;
   on: ReadSignal<boolean>;
   tooltip: string;
   /** Checkbox label — defaults to "Enabled"; Web Site uses "Serving". */
@@ -352,17 +351,7 @@ export function serviceHeader(opts: {
     .background(accent(0.08))
     .borderBottom(accent(0.25))
     .child(iconTile(opts.icon, 40, 22))
-    .child(
-      new Box()
-        .flexCol()
-        .gap(2)
-        .grow()
-        .minW(0)
-        .child(new Text().style("bold").size(18).letterSpacing(0.04).text(opts.name))
-        .child(
-          new Text().style("inline").size(14).lineHeight(1.35).foreground(fg(0.6)).text(opts.desc),
-        ),
-    )
+    .child(new Text().style("bold").size(18).letterSpacing(0.04).grow().minW(0).text(opts.name))
     .child(led(opts.on))
     .child(
       new Checkbox(opts.checkboxLabel ?? "Enabled")
@@ -513,7 +502,6 @@ export function buildSharingTabs(): SharingTabsHandle {
       serviceHeader({
         icon: "monitor",
         name: "Remote Desktop",
-        desc: "Let a neighbor request a view of this Yore desktop.",
         on: remoteOn,
         tooltip: "Allow Remote Desktop requests",
         onToggle: toggleRemote,
@@ -685,7 +673,6 @@ export function buildSharingTabs(): SharingTabsHandle {
   const fileSharingHeader = serviceHeader({
     icon: "folder",
     name: "File Sharing",
-    desc: "Your computer appears in Neighbors; peers browse the folders below.",
     on: enabled,
     tooltip: "Enable file sharing",
     onToggle: (on) => void toggleSharing(on),
@@ -700,7 +687,7 @@ export function buildSharingTabs(): SharingTabsHandle {
       return all.length ? all : [" empty"];
     }),
     (row) => {
-      if (row === " empty") return new EmptyState("No folders shared.").padY(8);
+      if (row === " empty") return new EmptyState("No shared folders").padY(8);
       const path = typeof row === "string" ? row : row.silent;
       return removableRow(
         "folder",
@@ -733,10 +720,10 @@ export function buildSharingTabs(): SharingTabsHandle {
       new Box()
         .flexNone()
         .flexRow()
+        .justify("end")
         .gap(8)
         .padX(14)
         .padT(6)
-        .child(hint("Peers can browse & drop files.").grow())
         .child(
           new Button()
             .icon("plus", "Add Folder…")
@@ -818,9 +805,6 @@ export function buildSharingTabs(): SharingTabsHandle {
   const remoteShellHeader = serviceHeader({
     icon: "terminal",
     name: "Remote Shell",
-    desc: onLan
-      ? "Guests telnet (:23) / ssh (:22) in; peers open a Remote tab (consent required)."
-      : "Someone at another computer opens one in its Terminal, once you let them.",
     on: shellOn,
     tooltip: "Allow remote shell",
     onToggle: (on) => {
@@ -828,21 +812,9 @@ export function buildSharingTabs(): SharingTabsHandle {
     },
   });
 
-  const shellHints = (
-    onLan
-      ? [
-          "Telnet (:23) is plaintext; ssh (:22) is encrypted and host-keyed — prefer " +
-            "ssh where possible. A YoreNet request asks you first, naming the " +
-            "requester, unless you trusted or blocked them below.",
-          "Off by default. SSH uses a persisted host key; with no password set, " +
-            "auth is open on the LAN (encrypted, host-keyed).",
-        ]
-      : [
-          "You are asked each time, unless you trusted or blocked them below. Whoever " +
-            "has a shell can do everything you can.",
-          "A shell ends when the screen locks or the screen saver starts.",
-        ]
-  ).map((text) => hint(text));
+  const shellDanger = onLan
+    ? "Machines on the Yore LAN get in without a password."
+    : "Whoever has a shell can do everything you can.";
 
   const shellAccessPanel = new Box()
     .flexCol()
@@ -854,7 +826,7 @@ export function buildSharingTabs(): SharingTabsHandle {
     .motion(["opacity"], 120)
     .bindOpacity(computed(() => (shellOn.get() ? 1 : 0.45)))
     .bindPointerEnabled(shellOn)
-    .children(shellHints)
+    .child(hint(shellDanger))
     .child(peerLists(shellPeers, forgetShellPeer, {}));
 
   const remoteShellWidget = new Box()

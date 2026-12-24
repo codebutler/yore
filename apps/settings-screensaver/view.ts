@@ -188,7 +188,7 @@ function screensaverView(
         .foreground(accent(0.9))
         .opacity(0.85)
         .size(16)
-        .text("Enable at least one saver to run when idle.")
+        .text("No saver chosen")
         .bindVisible(computed(() => !anyEnabled.get())),
     );
 
@@ -233,12 +233,10 @@ function screensaverView(
     .child(timeoutRow);
   if (asksForPassword())
     root.child(
-      new Checkbox("Ask for the password after it has played a minute")
-        .bindChecked(locks)
-        .onChange((on) => {
-          locks.set(on);
-          setSaverLocks(on);
-        }),
+      new Checkbox("Require password after one minute").bindChecked(locks).onChange((on) => {
+        locks.set(on);
+        setSaverLocks(on);
+      }),
     );
 
   return { root, refresh };

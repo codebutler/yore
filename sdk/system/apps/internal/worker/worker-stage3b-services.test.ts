@@ -869,7 +869,7 @@ test("settings-yorenet bridges fabric/sharing/remote-desktop/web services, openU
         textOf(desktop.windows[0]).includes("npub1testyorenetworkeridentity"),
     );
     const win = desktop.windows[0];
-    expect(textOf(win)).toContain("Fabric offline");
+    expect(textOf(win)).toContain("Offline");
 
     // 1. Click Connect -> yorenet.ensureOnline RPC -> bridged bus updates fabric state + relay count + status bar.
     const connectBtn = required(

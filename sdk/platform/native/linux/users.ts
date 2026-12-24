@@ -183,7 +183,9 @@ export function computerUsers(options: {
         (bus) => {
           if (stopped) return;
           for (const member of ["SessionNew", "SessionRemoved"])
-            stops.push(bus.subscribe({ path: MANAGER.path, member }, later));
+            stops.push(
+              bus.subscribe({ path: MANAGER.path, interface: MANAGER.interface, member }, later),
+            );
         },
         () => {},
       );

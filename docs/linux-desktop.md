@@ -1236,6 +1236,16 @@ Two switches give the same folders to others, over SMB, from Yore's own server
 only look. Links are neither shown nor followed. Files whose names begin with a dot
 are hidden files for the network and not there for machines.
 
+**A disk that does not answer** (a network share whose server is gone, a broken USB
+stick) stops only the folders on it. Whoever asks for something there gets an error
+after 20 seconds, 60 while something is being stored, and after 2 while it stays that
+way. In one folder at most eight things are under way (`folder-calls.ts`), so there
+are threads left for the others. What was given up can still end later: until it
+has, nothing else is changed in that folder, so an old write never lands on a newer
+one. The servers for machines and old Macs in the Machines app do the work on one
+folder in order (`folder-queues.ts`); when they stop, the user is told of each file
+that a disk did not take.
+
 How it runs: systemd holds the ports (`yore-share@<uid>.socket`,
 `yore-share-machines@<uid>.socket`, enabled by the switches, for which polkit asks
 an administrator) and starts `yore-share` as the user when somebody comes; it has no

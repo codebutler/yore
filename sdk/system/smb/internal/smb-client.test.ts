@@ -304,7 +304,7 @@ describe("Unified SMB Client <-> Server loopback", () => {
     expect(client.isOver?.()).toBe(true);
   });
 
-  test("a beginning somebody between has changed lets nobody in", async () => {
+  test("a beginning somebody between has changed lets nobody in", () => {
     let frames = 0;
     // (The time in the server's first answer, which nothing else looks at.)
     const { connect } = watched((frame) => {
@@ -339,7 +339,7 @@ describe("Unified SMB Client <-> Server loopback", () => {
     await client.close();
   });
 
-  test("a sealed answer that the session is over ends the connection", async () => {
+  test("a sealed answer that the session is over ends the connection", () => {
     const keys = {
       signing: new Uint8Array(16).fill(1),
       fromClient: new Uint8Array(16).fill(2),

@@ -604,7 +604,10 @@ async function handshakeSmb2(
       )
         return;
       if (status === NTSTATUS.ACCESS_DENIED) throw end(somebodyElse());
-      if (status !== NTSTATUS.SUCCESS) throw unconfirmed();
+      if (status !== NTSTATUS.SUCCESS)
+        throw unconfirmed(
+          new SmbStatusError(status ?? 0, `it answered 0x${(status ?? 0).toString(16)}`),
+        );
       const again = parseSmb2IoctlResponse(answer);
       if (!again || !constantTimeEqual(again, negotiateInfoAnswered(negResp)))
         throw end(somebodyElse());

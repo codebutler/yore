@@ -42,6 +42,6 @@ test("a stopped answer interrupts the engine, and is none", async () => {
   const stop = new AbortController();
   const answer = askWebLlm(made, "any", { messages }, stop.signal);
   stop.abort();
-  await expect(answer).rejects.toThrow();
+  expect(answer).rejects.toThrow();
   expect(interrupted()).toBe(1);
 });

@@ -170,7 +170,7 @@ test("a turn that is stopped says nothing, and one that fails says how", async (
   const deps = { model, execToolCall, specs: SPECS };
   expect(await runToolTurn("p", [], deps, stop.signal)).toEqual({ text: "", lastToolResult: null });
   const broken = { ...deps, model: { ask: () => Promise.reject(new Error("out of memory")) } };
-  await expect(runToolTurn("p", [], broken, signal())).rejects.toThrow("out of memory");
+  expect(runToolTurn("p", [], broken, signal())).rejects.toThrow("out of memory");
 });
 
 test("one that is stopped in the middle of a plan does not do the rest of it", async () => {

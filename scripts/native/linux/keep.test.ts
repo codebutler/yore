@@ -101,10 +101,10 @@ async function shutIn(keeper: string) {
   await until(() => existsSync(at("box")));
   const run = Bun.spawn(
     [
-      ...[keeper, "--read", at("model"), "--socket", at("sockets"), at("bin/check")],
-      ...[at("model"), at("sockets"), at("letter"), String(process.pid)],
-      ...[String(server.port), at("box")],
-    ],
+      [keeper, "--read", at("model"), "--socket", at("sockets"), at("bin/check")],
+      [at("model"), at("sockets"), at("letter"), String(process.pid)],
+      [String(server.port), at("box")],
+    ].flat(),
     { stdin: "pipe", stderr: "pipe" },
   );
   const said = await new Response(run.stdout).text();

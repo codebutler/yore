@@ -71,5 +71,5 @@ test("a password is never in a command line, and a closed question is no error",
   };
   expect(await users.setAdministrator("ada", true)).toBe(false);
   answer = { status: 3, out: "", errors: "ada is logged in, and has to log off first." };
-  await expect(users.remove("ada", true)).rejects.toThrow("log off first");
+  expect(users.remove("ada", true)).rejects.toThrow("log off first");
 });

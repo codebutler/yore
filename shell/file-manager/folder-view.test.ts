@@ -671,6 +671,26 @@ test("a file that grows keeps its tile", async () => {
   }
 });
 
+test("columns keep the rows of files nobody changed", async () => {
+  const folder = followed("columns");
+  try {
+    await folder.settle();
+    const row = () => {
+      const strip = folder.collection();
+      return strip instanceof ColumnBrowser ? strip.itemWidget("/Home/Docs/b.txt") : null;
+    };
+    const before = row();
+    expect(before).not.toBeNull();
+    await folder.change([folder.entry("b.txt"), folder.entry("c.txt")]);
+    expect(row()).toBe(before);
+    await folder.change([folder.entry("b.txt", 5000), folder.entry("c.txt")]);
+    expect(row()).not.toBeNull();
+    expect(row()).not.toBe(before);
+  } finally {
+    folder.close();
+  }
+});
+
 test("another size of the icons is not lost when others change the folder meanwhile", async () => {
   const folder = followed("icons");
   try {

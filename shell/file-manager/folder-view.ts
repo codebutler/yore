@@ -166,8 +166,8 @@ export type FolderViewMode = "icons" | "list" | "columns";
 interface FolderColumn {
   path: string;
   entries: FolderEntry[];
-  /** What the browser was given for this listing; the same list keeps the
-   *  column's rows and scroll. */
+  /** What the browser was given for this listing: one for each of `entries`. A
+   *  file that is as it was has the same one, and with it its row. */
   items: readonly ColumnBrowserItem[];
   labels: Map<string, IconGridLabel>;
   err: Error | null;
@@ -1783,34 +1783,45 @@ export function createFolderView(opts: {
         (listing.generation === null || listing.generation < existing.generation)
       )
         return existing;
+      const kept = existing?.path === listing.path ? existing : undefined;
+      const shown = new Map(
+        kept?.entries.map((entry, at) => [entry.path, { entry, item: kept.items[at] }]),
+      );
       const column: FolderColumn = {
         path: listing.path,
         entries: listing.entries,
-        labels: new Map(),
+        labels: kept?.labels ?? new Map<string, IconGridLabel>(),
         err: listing.err,
         generation: listing.generation ?? 0,
         items: listing.err
           ? []
           : listing.entries.map((entry) => {
               const selectable = isGridEntrySelectable(entry);
-              return {
+              const item = {
                 id: entry.path,
                 label: entry.label || entry.name || "",
                 branch: entry.type === "folder",
                 landable: selectable || entry.type === "folder",
                 muted: unmountedVolume(entry) || (!selectable && entry.type !== "folder"),
               };
+              const was = shown.get(entry.path);
+              // (Another choice of files dims others: the rows say so.)
+              if (
+                was?.item &&
+                sameEntry(was.entry, entry) &&
+                JSON.stringify(was.item) === JSON.stringify(item)
+              )
+                return was.item;
+              return item;
             }),
       };
-      // (Another choice of files dims others: the rows say so.)
       const isSame =
-        existing?.path === column.path &&
-        existing.err?.message === column.err?.message &&
-        sameEntries(existing.entries, column.entries) &&
-        JSON.stringify(existing.items) === JSON.stringify(column.items);
-      if (!isSame) return column;
-      existing.generation = column.generation;
-      return existing;
+        kept?.err?.message === column.err?.message &&
+        kept?.items.length === column.items.length &&
+        column.items.every((item, at) => item === kept.items[at]);
+      if (!kept || !isSame) return column;
+      kept.generation = column.generation;
+      return kept;
     });
     columns = next;
     syncColumnMarks();
@@ -1845,7 +1856,11 @@ export function createFolderView(opts: {
       .minW(0)
       .nowrap()
       .ellipsis();
-    column.labels.set(entry.path, label);
+    const { labels } = column;
+    labels.set(entry.path, label);
+    label.own(() => {
+      if (labels.get(entry.path) === label) labels.delete(entry.path);
+    });
     row.leading(rowGlyph(entry, strip)).child(label);
     wireRowTransfer(
       row,

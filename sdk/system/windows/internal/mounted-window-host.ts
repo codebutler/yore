@@ -102,7 +102,7 @@ export function createMountedWindowHost(options: MountedWindowHostOptions = {}):
           },
           win,
         );
-      const announced = comesInactive ? announceInactiveWindow() : null;
+      const announced = comesInactive ? announceInactiveWindow(win.label()) : null;
       const pending = (announced ? announced.then(mount) : mount()).then(
         () => {
           // Its frame was made before it knew its title (and the title may

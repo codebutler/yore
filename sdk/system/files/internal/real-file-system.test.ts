@@ -396,6 +396,39 @@ test("rename, move, copy and remove act on the real files", async () => {
   expect(await fs.statById(id)).toBeNull();
 });
 
+test("what a copy had to leave in a folder goes when the folder is looked at, and nothing else", async () => {
+  const records = createMemoryRealFileRecords();
+  fs = createRealFileSystem({
+    ops: testOps(root, home),
+    appDataRoot: appData,
+    closed: { yore: [] },
+    records,
+  });
+  const share = join(home, "Share");
+  const put = async (name: string, ...files: string[]) => {
+    await mkdir(join(share, name), { recursive: true });
+    for (const file of files) await writeFile(join(share, name, file), "half");
+  };
+  await put(".yore-write-1-1-left", "film");
+  await put(".yore-write-1-2-empty");
+  // Somebody put something of their own into this one.
+  await put(".yore-write-1-3-used", "film", "notes");
+  await put(".yore-write-1-4-other", "film");
+  await put("films", "film");
+  const gone = ["left", "empty", "used"].map((name, i) => `.yore-write-1-${String(i + 1)}-${name}`);
+  for (const name of [...gone, "films", "nothing"]) records.setUnfinished(join(share, name), true);
+  records.setUnfinished(join(home, "Elsewhere", "film"), true);
+  await fs.list(share);
+  while (records.unfinished().length > 1) await Bun.sleep(5);
+  expect(records.unfinished()).toEqual([join(home, "Elsewhere", "film")]);
+  expect((await readdir(share)).sort()).toEqual([
+    ".yore-write-1-3-used",
+    ".yore-write-1-4-other",
+    "films",
+  ]);
+  expect(await readdir(join(share, "films"))).toEqual(["film"]);
+});
+
 test("a move, a rename and a patched name never replace another file unasked", async () => {
   const docs = `${home}/Documents`;
   const id = (await fs.writeText(`${docs}/a.txt`, "a")).id ?? "";

@@ -634,7 +634,7 @@ export function keepYoreFiles(ops: RealFileOperations, given: Given): KeptFiles 
           program(),
         ),
       move: (from, to, options = {}, { was, into, unchanged, replaces, begun } = {}) => {
-        const { onMade, run } = lettingGo(options, from, to);
+        const { onMade, onPart, run } = lettingGo(options, from, to);
         return using(
           [
             { path: from, as: "itself", alone: true, was, unchanged },
@@ -656,6 +656,7 @@ export function keepYoreFiles(ops: RealFileOperations, given: Given): KeptFiles 
             const copies = await ops.move(source, target, {
               ...options,
               onMade,
+              onPart,
               isMeant: (copied) => isSeen(copied, its, shared),
             });
             return { stat: await asMade(copies.get("")?.made ?? item, target, end), copies };
@@ -665,7 +666,7 @@ export function keepYoreFiles(ops: RealFileOperations, given: Given): KeptFiles 
         );
       },
       copy: (from, to, { was, into, copied } = {}, watch = {}) => {
-        const { onMade, run } = lettingGo(watch, from, to);
+        const { onMade, onPart, run } = lettingGo(watch, from, to);
         return using(
           [
             { path: from, as: "itself", was },
@@ -674,7 +675,7 @@ export function keepYoreFiles(ops: RealFileOperations, given: Given): KeptFiles 
             { path: from, as: "open", judged: true },
           ],
           async ([source = from, target = to], [, end = to]) => {
-            const copies = await ops.copy(source, target, { ...watch, onMade });
+            const copies = await ops.copy(source, target, { ...watch, onMade, onPart });
             const made = copies.get("")?.made;
             if (!made) throw new YoreError(`ENOENT: ${to}`, "ENOENT");
             await copied?.({ from: source, to: target, copies, setAttribute });

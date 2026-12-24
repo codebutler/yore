@@ -819,6 +819,7 @@ async function staged<T>(
     return await withNewFolder(folder, async (inside) => {
       isUsed = true;
       steps.made("part");
+      steps.part(basename(folder), "there");
       // (By its own name: a server that does not take it says which file it was.)
       const place = join(inside, basename(to));
       try {
@@ -837,6 +838,7 @@ async function staged<T>(
         if (codeOf(error) !== "ENOENT") leftBehind(error);
       });
     if (!isLeft && !isDone) steps.made("nothing");
+    if (isUsed) steps.part(basename(folder), isLeft ? "stays" : "gone");
   }
 }
 

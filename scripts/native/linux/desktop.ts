@@ -1363,8 +1363,8 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
               focusedPid: () => made.focusedPid(),
               programs: () => made.programs(),
               askingPermission: (pid) => made.askingPermission(pid),
-              opensInactive: (pid) => {
-                made.opensInactive(pid);
+              opensInactive: (pid, title) => {
+                made.opensInactive(pid, title);
               },
               forgetCopied: (ms) => {
                 clipboard.forget(ms);

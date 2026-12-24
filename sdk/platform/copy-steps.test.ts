@@ -22,7 +22,7 @@ async function stopped(made: CopyMade, end?: (reject: (error: unknown) => void) 
   return running;
 }
 
-const UNFINISHED = "An unfinished copy of “a” is still in “Share”.";
+const UNFINISHED = "The unfinished copy of “a” in “Share” is removed later.";
 
 test("a copy that is stopped and does not end is let go of, and what there is of it said", async () => {
   expect(await stopped("nothing")).toBe("AbortError");
@@ -38,4 +38,36 @@ test("one that ends in time says what it could not take back", async () => {
   };
   expect(await stopped("nothing", end)).toBe("AbortError");
   expect(await stopped("part", end)).toBe(UNFINISHED);
+});
+
+test("the folder of one that is let go of is told of, and that it is gone after all", async () => {
+  const left: [name: string, stays: boolean][] = [];
+  const stop = new AbortController();
+  const work = Promise.withResolvers<string>();
+  const { onMade, onPart, run } = lettingGo(
+    {
+      signal: stop.signal,
+      stoppingMs: 5,
+      onLeft: (name, stays) => void left.push([name, stays]),
+    },
+    "/home/films/a",
+    "/mnt/Share/a",
+  );
+  const running = run(() => work.promise).catch(() => "let go of");
+  onPart("part-1", "there");
+  onMade("part");
+  stop.abort();
+  expect(await running).toBe("let go of");
+  expect(left.splice(0)).toEqual([["part-1", true]]);
+  onMade("nothing");
+  onPart("part-1", "gone");
+  expect(left.splice(0)).toEqual([["part-1", false]]);
+  work.resolve("done");
+  // Of one that ends by itself only what stays is told.
+  const other = lettingGo({ onLeft: (name, stays) => void left.push([name, stays]) }, "/a", "/b/a");
+  other.onPart("part-2", "there");
+  other.onPart("part-2", "gone");
+  expect(left).toEqual([]);
+  other.onPart("part-3", "stays");
+  expect(left).toEqual([["part-3", true]]);
 });

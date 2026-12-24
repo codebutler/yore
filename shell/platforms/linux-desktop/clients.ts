@@ -417,8 +417,9 @@ export interface LinuxClients {
   keepsAwake(): ScreenHolder | null;
   /** Until released, a window of process `pid` asks for a permission. */
   askingPermission(pid: number): () => void;
-  /** The next window of process `pid` leaves the keyboard where it is. */
-  opensInactive(pid: number): void;
+  /** The window `title` that process `pid` opens now leaves the keyboard where it
+   *  is; without a title its next one does. */
+  opensInactive(pid: number, title: string): void;
   /** Whether `root` is a window of such a program. */
   asksPermission(root: WidgetId): boolean;
   /** Lets process `pid` bring a window of its own forward: the one it asks
@@ -444,8 +445,13 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
   const permissions = new Set<{ readonly pid: number }>();
   /** The windows of programs that ask, under what another program shows. */
   let behind: ReadonlySet<Toplevel> = new Set();
-  /** Until when the next window of a program comes by itself, by process. */
-  const inactive = new Map<number, number>();
+  /** The windows that programs said come by themselves, and until when that is
+   *  waited for. */
+  let inactive: readonly {
+    readonly pid: number;
+    readonly title: string;
+    readonly until: number;
+  }[] = [];
   /** The room panels keep now. */
   let kept: readonly { readonly edge: Edge; readonly size: number }[] = [];
   let struts: (() => void)[] = [];
@@ -1229,8 +1235,15 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     // (Those it opens with it are made after it.) And the next one of a program
     // whose window the user just closed, a question they answered say. None that
     // its program says comes by itself.
-    const comesInactive = !parent && performance.now() < (inactive.get(top.pid) ?? 0);
-    if (!parent) inactive.delete(top.pid);
+    // (By its title: the user may have opened another of the program's.)
+    inactive = inactive.filter(({ until }) => performance.now() < until);
+    const announced = parent
+      ? undefined
+      : inactive.find(
+          ({ pid, title: its }) => pid === top.pid && (!its || its === top.title.trim()),
+        );
+    inactive = inactive.filter((each) => each !== announced);
+    const comesInactive = announced !== undefined;
     const next = !comesInactive && isAwaited(top);
     const first = [...toplevels.values()].every(
       (each) => each === top || each.pid !== top.pid || !each.win,
@@ -2204,8 +2217,9 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
         clearQuestion();
       };
     },
-    opensInactive(pid) {
-      inactive.set(pid, performance.now() + INACTIVE_MS);
+    opensInactive(pid, title) {
+      const until = performance.now() + INACTIVE_MS;
+      inactive = [...inactive, { pid, title: title.trim(), until }];
     },
     asksPermission: (root) =>
       permissions.size > 0 &&

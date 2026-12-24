@@ -239,7 +239,7 @@ window the user last pressed on or switched to can have the pointer, while it
 has the keyboard and the pointer is on it; a window that opens or comes forward
 on its own waits for a press. A Yore app says beforehand of a window that comes by
 itself (how far a copy is) that it leaves the keyboard where it is
-(`OpenInactive`); it comes in front all the same. A key the desktop keeps (the Start menu's, one that
+(`OpenInactive`, by the window's title); it comes in front all the same. A key the desktop keeps (the Start menu's, one that
 switches windows), a saver and the lock screen free the pointer until the next
 press or switch, whatever the program does. Panels and launchers never have it.
 Pointer acceleration is always in what is told, and the place a program would

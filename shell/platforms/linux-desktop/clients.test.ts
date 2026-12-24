@@ -634,8 +634,14 @@ test("a window that comes by itself leaves the keyboard where it is, once", asyn
   await make();
   say({ type: "focus-requested", id: 1, earned: true });
   calls.length = 0;
-  clients.opensInactive(1);
+  clients.opensInactive(1, "Copying Files");
+  // The user opens another one in that moment.
+  appear(4, 1);
+  say({ type: "title", id: 4, title: "Documents" });
+  await make();
+  expect(calls).toContain("keyboard 4");
   appear(2, 1);
+  say({ type: "title", id: 2, title: "Copying Files" });
   await make();
   expect(calls).not.toContain("keyboard 2");
   // The user goes to it.

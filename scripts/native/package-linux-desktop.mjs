@@ -146,6 +146,7 @@ export function treeProblems(root) {
     "usr/lib/yore/yore-launch",
     "usr/lib/yore/yore-pam-helper",
     "usr/lib/yore/yore-keep",
+    "usr/lib/yore/yore-apart",
     "usr/lib/yore/libyore-skia.so",
     "usr/lib/yore/libyore-yoga.so",
     "usr/lib/yore/libyore-rtc.so",

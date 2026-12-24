@@ -34,6 +34,8 @@ pub struct Clipboard {
     next: Vec<(String, Arc<[u8]>)>,
     /// Counts the copies.
     copies: u64,
+    /// The last copy of a program kept apart: whose, and which one it was.
+    pub(super) apart: Option<(u32, u64)>,
     /// A program left: what it had copied may have gone with it.
     pub(super) someone_left: Arc<AtomicBool>,
 }

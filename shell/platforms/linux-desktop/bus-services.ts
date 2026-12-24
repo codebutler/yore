@@ -17,7 +17,7 @@ import {
 } from "../../../sdk/platform/native/linux/dbus/connection.ts";
 import { fileSockets } from "../../../sdk/platform/native/linux/dbus/files.ts";
 import type { NamedIcons } from "./named-icons.ts";
-import { openDrives } from "../../../sdk/platform/native/linux/drives.ts";
+import { hearDrivesLeave, openDrives } from "../../../sdk/platform/native/linux/drives.ts";
 import { bindDriveHost, type DriveHost } from "../../../sdk/platform/drives.ts";
 import { bindFileServersHost } from "../../../sdk/platform/file-servers.ts";
 import { linuxFileServers } from "../../../sdk/platform/native/linux/file-servers-bus.ts";
@@ -487,10 +487,12 @@ export function startBusServices(options: BusServicesOptions): BusServices {
       printing.dispose();
     };
   });
+  start("drives that leave", session, hearDrivesLeave);
   let mountWaiting = () => {};
   start("drives", system, (bus) => {
     const drives = openDrives({
       bus: () => Promise.resolve(bus),
+      session: () => session,
       uid: userInfo().uid,
       // Nobody is there to have plugged it in: a file system can attack what
       // reads it.

@@ -404,6 +404,10 @@ test(
         await writeFile(join(b.root, "Letter.txt"), "Dear all, hello");
         await writeFile(left("Letter.txt"), "Dear all, hello");
       }
+      // Of a long name only the end is kept.
+      const long = `Trip/${"a very long name ".repeat(9)}.txt`;
+      await writeFile(join(b.root, long), "long");
+      await writeFile(left(long), "long");
       // One that was not whole yet is nobody's.
       await writeFile(temporaryFor(join(b.root, "Letter.txt")), "from the");
       await b.ask("start");
@@ -411,8 +415,13 @@ test(
       await pair.rest();
       const copy = "Trip/plan (from Laptop).txt";
       const files = await b.files();
-      expect(files).toMatchObject({ "Trip/plan.txt": "plan", [copy]: "saved here in that moment" });
-      expect(Object.keys(files)).toHaveLength(3);
+      expect(files).toEqual({
+        ...letter,
+        ...(role ? {} : { "Letter.txt": "Dear all, hello" }),
+        "Trip/plan.txt": "plan",
+        [copy]: "saved here in that moment",
+        [long]: "long",
+      });
       const names = await readdir(b.root, { recursive: true });
       expect(names.filter((name) => isExchanged(basename(name)))).toEqual([]);
       expect((await b.status()).conflicts.map(({ path }) => path)).toEqual([copy]);

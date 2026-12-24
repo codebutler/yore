@@ -30,6 +30,8 @@ import { createRealFileSystem } from "./real-file-system.ts";
 import { bunRealFileOperations } from "../../../platform/native/real-files.ts";
 import { withinFolders } from "../../../platform/native/open-folders.ts";
 import { createFileBlobs } from "../../../platform/native/real-file-blobs.ts";
+import { driveGone, driveLeaving, driveStays } from "../../../platform/drives.ts";
+import type { Window } from "../../../gui/toolkit.ts";
 import { bunRealFileAttributes } from "../../../platform/native/real-file-attributes.ts";
 import type { RealFileHold, RealFileOperations, RealStat } from "../../../platform/real-files.ts";
 import {
@@ -1975,6 +1977,114 @@ test("where only held files can be found, an open document is followed after a s
   writeFileSync(`${home}/Documents/other.txt`, "x");
   await linux.list(`${home}/Documents`);
   expect(open.size).toBe(held);
+});
+
+test("a drive that is ejected is let go of, but for what a window has open", async () => {
+  const drive = join(root, "HOLIDAY");
+  mkdirSync(drive);
+  const base = testOps(root, home);
+  const open = new Set<string>();
+  const ops: RealFileOperations = {
+    ...base,
+    pathNeedsHold: true,
+    async hold(path) {
+      const held = (await base.hold?.(path)) ?? null;
+      if (!held) return null;
+      open.add(basename(path));
+      return {
+        ...held,
+        close() {
+          open.delete(basename(path));
+          held.close();
+        },
+      };
+    },
+  };
+  // The drive's folder is on the disk of everything else here, as one is
+  // that stays when its drive is gone: the disk's own files are kept.
+  const files = createRealFileSystem({ ops, appDataRoot: appData, closed: { yore: [] } });
+  const list = join(drive, "Packing list.txt");
+  const journal = join(drive, "Diary.txt");
+  const other = join(home, "Documents", "other.txt");
+  for (const path of [list, journal, other]) writeFileSync(path, "socks");
+  const id = (await files.stat(list))?.id ?? "";
+  await files.stat(other);
+  const diary = (await files.stat(journal))?.id ?? "";
+  expect([...open].sort()).toEqual(["Diary.txt", "Packing list.txt", "other.txt"]);
+
+  const closing: (() => void)[] = [];
+  const window = { app: () => "text", own: (stop: () => void) => closing.push(stop) };
+  // (Without a history the session is refused; the window has the file.)
+  await files
+    .beginSessionById(diary, { window: window as unknown as Window })
+    .catch(() => undefined);
+  await driveLeaving(drive);
+  expect([...open].sort()).toEqual(["Diary.txt", "other.txt"]);
+  // It is the same document when it is looked at again.
+  expect((await files.stat(list))?.id).toBe(id);
+
+  for (const close of closing) close();
+  await driveLeaving(drive);
+  expect([...open]).toEqual(["other.txt"]);
+});
+
+test("a file let go of keeps its id while its drive stays, with or without a birth time", async () => {
+  const drive = join(root, "HOLIDAY");
+  mkdirSync(drive);
+  for (const births of [true, false]) {
+    const volume = fakeVolume(births).ops;
+    const open = new Set<string>();
+    const ops: RealFileOperations = {
+      ...volume,
+      pathNeedsHold: true,
+      // Only a held file is found, as on Linux.
+      pathOfInode: async (device, inode) => {
+        const path = await volume.pathOfInode(device, inode);
+        return path !== null && open.has(path) ? path : null;
+      },
+      async hold(path) {
+        const held = (await volume.hold?.(path)) ?? null;
+        if (!held) return null;
+        open.add(path);
+        return {
+          ...held,
+          close() {
+            open.delete(path);
+            held.close();
+          },
+        };
+      },
+    };
+    const files = createRealFileSystem({ ops, appDataRoot: appData, closed: { yore: [] } });
+    const list = join(drive, `list-${String(births)}.txt`);
+    writeFileSync(list, "socks");
+    const id = (await files.stat(list))?.id ?? "";
+    await driveLeaving(drive);
+    expect(open.size).toBe(0);
+    expect(await files.pathFor(id)).toBe(list);
+    // It was not ejected: the file is found again wherever it goes.
+    await driveStays(drive);
+    expect([...open]).toEqual([list]);
+    expect((await files.stat(list))?.id).toBe(id);
+    // A look alone holds it again too.
+    await driveLeaving(drive);
+    expect((await files.stat(list))?.id).toBe(id);
+    expect([...open]).toEqual([list]);
+    // Once the drive is gone, another may have a file with that number.
+    await driveLeaving(drive);
+    await driveGone(drive);
+    const next = (await files.stat(list))?.id ?? "";
+    expect(next === id).toBe(births);
+    // With no birth time one that changed meanwhile is not certain.
+    await driveLeaving(drive);
+    writeFileSync(list, "socks and shoes");
+    expect(await files.pathFor(next)).toBe(births ? list : null);
+    await driveStays(drive);
+    expect([...open]).toEqual(births ? [list] : []);
+    // A listing, which holds nothing, gives it no id of before either.
+    const [listed] = (await files.list(drive)).filter((entry) => entry.path === list);
+    expect(listed?.id === next).toBe(births);
+  }
 });
 
 test("a file with no birth time gets no id recorded, but keeps its display fields", async () => {

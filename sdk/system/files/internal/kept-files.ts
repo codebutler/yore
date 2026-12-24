@@ -39,6 +39,7 @@
 import { YoreError } from "../../../std/errors.ts";
 import { lettingGo, type CopyWatch } from "../../../platform/copy-steps.ts";
 import type {
+  IsContent,
   RealFileOperations,
   RealMoving,
   RealFileSource,
@@ -205,6 +206,8 @@ export interface KeptOperations extends Omit<
     bytes: Uint8Array | RealFileSource,
     how?: Pick<Use, "was" | "into" | "unchanged"> & {
       readonly holds?: (stat: RealStat) => boolean;
+      /** See `RealFileOperations.write`; asked with `unchanged`. */
+      readonly isOld?: IsContent | undefined;
     },
   ): Promise<RealWritten>;
   append(path: string, bytes: Uint8Array, seen?: Pick<Use, "was" | "into">): Promise<RealStat>;
@@ -612,14 +615,14 @@ export function keepYoreFiles(ops: RealFileOperations, given: Given): KeptFiles 
               return ops.openBlob(at, type);
             })
         : undefined,
-      write: (path, bytes, { was, into, unchanged, holds } = {}) =>
+      write: (path, bytes, { was, into, unchanged, holds, isOld } = {}) =>
         using(
           // (A link that came there after the look is another item.)
           [{ path, as: unchanged ? "itself" : "open", was, into, unchanged }],
           ([at = path], [place = path]) => {
             if (!unchanged || was === undefined) return ops.write(at, bytes, holds);
             const shared = given.isShared?.(place) ?? false;
-            return ops.write(at, bytes, holds, (item) => isSeen(item, was, shared, true));
+            return ops.write(at, bytes, holds, (item) => isSeen(item, was, shared, true), isOld);
           },
           program(),
         ),

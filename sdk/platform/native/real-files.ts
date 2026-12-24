@@ -52,6 +52,7 @@ import {
   withFolder,
 } from "./open-folders.ts";
 import { copyYoreAttributes } from "./real-file-attribute-copy.ts";
+import type { FileBlobs } from "./real-file-blobs.ts";
 import {
   copyRealItem,
   folderOnDisk,
@@ -317,9 +318,8 @@ export interface BunRealFileOptions {
   /** How a file is opened to hold it (`openHeld` when none). */
   readonly openHeld?: (path: string) => Promise<HeldDescriptor | null>;
   /** Large files as Blobs that read them. A Bun host on Linux passes
-   *  `createFileBlobs()`'s (real-file-blobs.ts); without it they are read
-   *  whole. */
-  readonly openBlob?: RealFileOperations["openBlob"];
+   *  `createFileBlobs()` (real-file-blobs.ts); without it they are read whole. */
+  readonly blobs?: Pick<FileBlobs, "open" | "keepOld"> | null;
   /** `inodePath` finds only files this process holds (RealFileOperations'
    *  `pathNeedsHold`). */
   readonly inodePathNeedsHold?: boolean;
@@ -392,7 +392,7 @@ export function bunRealFileOperations(
       };
     });
   const attributes = options.attributes ?? null;
-  const { openBlob } = options;
+  const blobs = options.blobs ?? null;
   const tools: MoveTools = {
     renameNew: options.renameNew,
     exchange: options.exchange,
@@ -622,13 +622,13 @@ export function bunRealFileOperations(
         }
       }
     },
-    ...(openBlob
+    ...(blobs
       ? {
           async openBlob(path: string, type: string) {
-            if (!isExact(path)) return openBlob(path, type);
+            if (!isExact(path)) return blobs.open(path, type);
             const file = await openToRead(path);
             try {
-              return await openBlob((await wayOf(file)) ?? path, type);
+              return await blobs.open((await wayOf(file)) ?? path, type);
             } finally {
               await file.close();
             }
@@ -645,7 +645,7 @@ export function bunRealFileOperations(
         return null;
       }
     },
-    async write(path, content, holds = () => false, isMeant) {
+    async write(path, content, holds = () => false, isMeant, isOld) {
       const meant =
         isMeant &&
         ((item: Stats | null) => !item?.isSymbolicLink() && isMeant(item && realStat(item)));
@@ -683,8 +683,7 @@ export function bunRealFileOperations(
           before,
           await bytesOf(content),
           (file) => written(file, target, holds),
-          undefined,
-          meant,
+          { isMeant: meant, isOld, keepOld: blobs?.keepOld },
         );
         return closed(target, made, content);
       }
@@ -712,7 +711,7 @@ export function bunRealFileOperations(
         } finally {
           await file.close();
         }
-        if (meant) await replaceMeant(temp, target, meant, tools);
+        if (meant) await replaceMeant(temp, target, meant, tools, isOld);
         else await rename(temp, target);
         await folderOnDisk(dirname(target));
         return await closed(target, made, content);

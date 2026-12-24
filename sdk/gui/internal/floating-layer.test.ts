@@ -2,6 +2,7 @@
 import { test, expect } from "bun:test";
 import {
   besideTaskbar,
+  onTaskbarEdge,
   clampMenuMaxWidth,
   computePlacement,
   fitFloating,
@@ -216,6 +217,39 @@ test("what opens from the taskbar itself may lie over it", () => {
   const reaching = { left: 300, top: 860, width: 60, height: 24 };
   expect(besideTaskbar(SCREEN, work, reaching)).toEqual(work);
   expect(besideTaskbar(SCREEN, work, point(700, 871))).toEqual(work);
+});
+
+test("a menu of the taskbar stands on its edge, over none of its icons", () => {
+  const at = (x: number, y: number) => ({ left: x, right: x, top: y, bottom: y });
+  const menu = (work: typeof SCREEN, x: number, y: number, height = 90) => {
+    const edge = onTaskbarEdge(SCREEN, work, at(x, y));
+    return edge && fitFloating(edge.bounds, 120, height, edge.placement, SCREEN);
+  };
+  const bottom = { left: 0, top: 0, width: 1440, height: 872 };
+  for (const y of [872, 885, 899])
+    expect(menu(bottom, 700, y)).toMatchObject({ left: 700, top: 872 - 90, side: "above" });
+  // At the end of the bar it stays on the screen.
+  expect(menu(bottom, 1430, 885)).toMatchObject({ left: 1440 - 120 - 8, top: 872 - 90 });
+  // A long one scrolls, still off the bar.
+  const long = menu(bottom, 700, 885, 2000);
+  expect(long).toMatchObject({ top: 8, maxHeight: 864 });
+  const top = { left: 0, top: 28, width: 1440, height: 872 };
+  expect(menu(top, 700, 27)).toMatchObject({ left: 700, top: 28, side: "below" });
+  const left = { left: 60, top: 0, width: 1380, height: 900 };
+  expect(menu(left, 20, 300)).toMatchObject({ left: 60, top: 300, side: "right" });
+  const right = { left: 0, top: 0, width: 1380, height: 900 };
+  expect(menu(right, 1400, 300)).toMatchObject({ left: 1380 - 120, top: 300, side: "left" });
+});
+
+test("a menu opened anywhere else is not the taskbar's", () => {
+  const at = { left: 700, right: 700, top: 871, bottom: 871 };
+  const work = { left: 0, top: 0, width: 1440, height: 872 };
+  expect(onTaskbarEdge(SCREEN, work, at)).toBeNull();
+  // A button that reaches under it, no taskbar, and one nobody measured yet.
+  expect(onTaskbarEdge(SCREEN, work, { ...at, top: 860, bottom: 884 })).toBeNull();
+  expect(onTaskbarEdge(SCREEN, null, at)).toBeNull();
+  const none = { left: 0, top: 0, width: 0, height: 0 };
+  expect(onTaskbarEdge(SCREEN, none, at)).toBeNull();
 });
 
 test("a screen of its own keeps its whole area, and no taskbar takes nothing", () => {

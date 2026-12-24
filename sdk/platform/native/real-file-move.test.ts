@@ -39,6 +39,7 @@ import { bindCopyRangeHost } from "../copy-range.ts";
 import { copySteps } from "../copy-steps.ts";
 import {
   isExchanged,
+  mayBeOf,
   nameToUser,
   type RealFileAttributes,
   type RealFileOperations,
@@ -54,6 +55,7 @@ import {
   openAsSeen,
   replaceMeant,
   rewriteInPlace,
+  type RewriteOptions,
   temporaryFor,
   type Exchange,
   type MoveTools,
@@ -489,6 +491,13 @@ test("what is not whole yet says at its end which file it is", async () => {
   expect(Buffer.byteLength(basename(temporaryFor(`/a/${long}`)))).toBeLessThanOrEqual(143);
   expect(says(`/a/${long}`)).toMatch(/^é+\.txt$/);
   expect(nameToUser("Letter.txt")).toBe("Letter.txt");
+  // Whose it can be: of a long name only the end is there.
+  const mayBe = (path: string, own: string) => mayBeOf(basename(temporaryFor(path)), own);
+  expect(mayBe("/a/Letter.txt", "Letter.txt")).toBe(true);
+  expect(mayBe("/a/Letter.txt", "My Letter.txt")).toBe(false);
+  expect(mayBe(`/a/${long}`, long)).toBe(true);
+  expect(mayBe(`/a/${long}`, `${long}x`)).toBe(false);
+  expect(mayBeOf("Letter.txt", "My Letter.txt")).toBe(false);
   // A copy has its own name in a folder of ours.
   await writeFile(at("a"), "a");
   let under = "";
@@ -610,7 +619,9 @@ describe("whoever else can change the folder", () => {
     await handle.close();
     const cut = spyOn(handles, "truncate").mockRejectedValue(new Error("the disk is gone"));
     try {
-      const saved = rewriteInPlace(at("a"), was, new TextEncoder().encode("new"), done, "mine-");
+      const saved = rewriteInPlace(at("a"), was, new TextEncoder().encode("new"), done, {
+        owner: "mine-",
+      });
       expect(await saved.then(() => "saved", String)).toContain("what it held is in");
     } finally {
       cut.mockRestore();
@@ -621,9 +632,54 @@ describe("whoever else can change the folder", () => {
     expect((await stat(at(kept, "a"))).mode & 0o777).toBe(0o640);
     // One that goes well leaves nothing.
     await rm(at(kept), { recursive: true });
-    await rewriteInPlace(at("a"), was, new TextEncoder().encode("new"), done, "mine-");
+    await rewriteInPlace(at("a"), was, new TextEncoder().encode("new"), done, { owner: "mine-" });
     expect(await names()).toEqual(["a"]);
     expect(await text(at("a"))).toBe("new");
+  });
+
+  test("who reads the file gets what it held before a byte is written", async () => {
+    await writeFile(at("a"), "old");
+    const was = await lstat(at("a"));
+    const write = (keepOld: RewriteOptions["keepOld"]) =>
+      rewriteInPlace(at("a"), was, new TextEncoder().encode("new"), done, { keepOld });
+    const refused = write(() => Promise.reject(new Error("no room")));
+    expect(await refused.then(() => "saved", String)).toContain("no room");
+    expect(await names()).toEqual(["a"]);
+    const heard: string[] = [];
+    await write(async (file, old, copy) => {
+      expect(file.ino).toBe(was.ino);
+      heard.push(await text(at("a")), new TextDecoder().decode(old), await text(copy ?? ""));
+    });
+    expect(heard).toEqual(["old", "old", "old"]);
+    expect(await text(at("a"))).toBe("new");
+    expect(await names()).toEqual(["a"]);
+  });
+
+  test("a save while it is asked what the file holds is not written over", async () => {
+    await writeFile(at("a"), "old");
+    const was = await lstat(at("a"));
+    const heard: string[] = [];
+    const write = (isOld: RewriteOptions["isOld"], keepOld?: RewriteOptions["keepOld"]) =>
+      code(
+        rewriteInPlace(at("a"), was, new TextEncoder().encode("new"), done, {
+          isMeant: ({ size }) => size === was.size,
+          isOld: async (content) => {
+            heard.push(await content.text());
+            return (await isOld?.(content)) ?? true;
+          },
+          keepOld,
+        }),
+      );
+    // One that shows in the file itself, and one of the same size, before it is asked.
+    const longer = async () => writeFile(at("a"), "longer").then(() => true);
+    expect(await write(longer)).toBe("EBUSY");
+    expect(await text(at("a"))).toBe("longer");
+    await writeFile(at("a"), "old");
+    const isOld = async (content: Blob) => (await content.text()) === "old";
+    expect(await write(isOld, () => writeFile(at("a"), "own"))).toBe("EBUSY");
+    expect(await text(at("a"))).toBe("own");
+    expect(heard).toEqual(["old", "own"]);
+    expect(await names()).toEqual(["a"]);
   });
 
   test("a copy is made in the folder of its own, whatever gets that one's name", async () => {
@@ -661,20 +717,15 @@ describe("whoever else can change the folder", () => {
     const warned = spyOn(console, "warn").mockImplementation(() => {});
     let own = "";
     try {
-      await rewriteInPlace(
-        at("a"),
-        await lstat(at("a")),
-        new TextEncoder().encode("new"),
-        done,
-        "",
-        () => {
+      await rewriteInPlace(at("a"), await lstat(at("a")), new TextEncoder().encode("new"), done, {
+        isMeant: () => {
           own = readdirSync(root).find((each) => each.startsWith(".yore-write-")) ?? "";
           renameSync(at(own), at("aside"));
           mkdirSync(at(own));
           writeFileSync(at(own, "a"), "another's");
           return true;
         },
-      );
+      });
     } finally {
       warned.mockRestore();
     }
@@ -937,6 +988,39 @@ describe("a file takes the place of the one that was looked at", () => {
       expect(await names()).toEqual(["Letter.txt", "came"]);
     });
   }
+
+  test("what it held is asked about before it is deleted, once it is not in the way", async () => {
+    const hears = async (tools: MoveTools, answer: boolean) => {
+      const was = await lstat(at("Letter.txt"));
+      const heard: string[] = [];
+      await writeFile(at("came"), "from elsewhere");
+      const replaced = replaceMeant(
+        at("came"),
+        at("Letter.txt"),
+        isLetter(was),
+        tools,
+        async (old) => {
+          heard.push(await old.text());
+          return answer;
+        },
+      );
+      return { failed: await code(replaced), heard, left: await besides() };
+    };
+    const swaps = { renameNew: bunRenameNew(), exchange: bunExchange() };
+    // It was saved in the moment between, with the size and the time it had: it
+    // has its name again.
+    expect(await hears(swaps, false)).toEqual({ failed: "EBUSY", heard: ["as it was"], left: [] });
+    expect(await text(at("Letter.txt"))).toBe("as it was");
+    expect(await hears(swaps, true)).toMatchObject({ heard: ["as it was"], left: [] });
+    expect(await text(at("Letter.txt"))).toBe("from elsewhere");
+    // Where two names cannot be exchanged it stays beside the new one.
+    await writeFile(at("Letter.txt"), "saved");
+    const { heard, left } = await hears({ renameNew: bunRenameNew() }, false);
+    expect(heard).toEqual(["saved"]);
+    expect(await text(at("Letter.txt"))).toBe("from elsewhere");
+    expect(await Promise.all(left.map((name) => text(at(name))))).toEqual(["saved"]);
+    expect((await hears({ renameNew: bunRenameNew() }, true)).left).toEqual(left);
+  });
 
   /** The name that what was set aside has by now. */
   const besides = async () =>

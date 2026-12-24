@@ -310,9 +310,12 @@ export function create() {
       id: TRAY_ID,
       label: "Stickies",
       icon: "px-sticker",
+      menu: new Menu().replaceItems([
+        new Menu("New Sticky").onClick(() => track(createSticky(null))),
+        new Menu().separator(),
+        new Menu("Quit").onClick(() => quitStickies()),
+      ]),
     });
-    tray.onClick(TRAY_ID, openTrayMenu);
-    tray.onContextMenu(TRAY_ID, openTrayMenu);
     refreshTray();
   }
   function refreshTray(): void {
@@ -325,22 +328,6 @@ export function create() {
       : liveStickyWindows().filter(isWinVisible).length;
     const label = count ? `Stickies (${String(count)})` : "Stickies";
     tray.update(TRAY_ID, { label });
-  }
-  function openTrayMenu(e: { x: number; y: number } | undefined): void {
-    const x = e?.x ?? 0;
-    const y = e?.y ?? 0;
-    openMenu(
-      {
-        menu: new Menu().replaceItems([
-          new Menu("New Sticky").onClick(() => track(createSticky(null))),
-          new Menu().separator(),
-          new Menu("Quit").onClick(() => quitStickies()),
-        ]),
-        x,
-        y,
-      },
-      desktopEnvironment(),
-    );
   }
   async function quitStickies(): Promise<void> {
     const { quitApp } = await import("../../sdk/system/apps.ts");

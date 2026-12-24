@@ -44,3 +44,15 @@ export function desktopWorkArea(at?: DesktopRect): DesktopRect | null {
 export function normalFrameOf(frameId: string): DesktopRect | null {
   return sources[sources.length - 1]?.normalFrame(frameId) ?? null;
 }
+
+const covers = new Set<object>();
+
+/** Something lies over the taskbar and its whole screen (a film, a game, a
+ *  presentation), until the returned function is called. */
+export function coverTaskbar(): () => void {
+  const cover = {};
+  covers.add(cover);
+  return () => void covers.delete(cover);
+}
+
+export const taskbarIsCovered = (): boolean => covers.size > 0;

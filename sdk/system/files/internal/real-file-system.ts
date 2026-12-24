@@ -31,6 +31,7 @@ import type { CopyWatch } from "../../../platform/copy-steps.ts";
 import { filePanelHost } from "../../../platform/file-panels.ts";
 import {
   REAL_WRITE_TEMP_PREFIX,
+  type IsContent,
   type RealFileHold,
   type RealFileOperations,
   type RealMoving,
@@ -73,7 +74,7 @@ import {
 } from "./kept-files.ts";
 import { mimeForName } from "./mime.ts";
 import { hasOnlySeen, notAsSeen, type Sight } from "./sight.ts";
-import { driveHost } from "../../../platform/drives.ts";
+import { driveHost, onDriveLeaving } from "../../../platform/drives.ts";
 import { fileServersHost } from "../../../platform/file-servers.ts";
 import { withRemovableMounts } from "./removable-mounts.ts";
 import { contentBlob } from "./record-content.ts";
@@ -727,14 +728,87 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     letGo(id);
     if (stat.createdAt === undefined) bound.add(id);
     kept.set(id, hold);
+    resting.delete(id);
     for (const [oldest] of kept) {
       if (kept.size <= HOLD_LIMIT) break;
-      // Let go, it proves nothing: its id names nothing from now on, but
-      // for a file whose birth time still does.
-      if (bound.has(oldest)) retire(oldest);
-      else letGo(oldest);
+      release(oldest);
     }
   }
+
+  /** `id`'s file is held no more. That proves nothing then: the id names
+   *  nothing from now on, but for a file whose birth time still does. */
+  function release(id: string): void {
+    if (bound.has(id)) retire(id);
+    else letGo(id);
+  }
+
+  // The files let go of so that their drive can be ejected, as they were then,
+  // the last HOLD_LIMIT of them. Each keeps its id: until it is held again (its
+  // drive may stay) a file that looks the same is that file. Not once the drive
+  // is gone: the next may have one with the same number.
+  const resting = new Map<string, { readonly path: string; readonly stat: RealStat }>();
+
+  /** Whether `id` rests, and the file `stat` describes is its file. */
+  function restsAt(id: string, stat: RealStat): boolean {
+    const was = resting.get(id)?.stat;
+    return (
+      was !== undefined &&
+      inodeKey(was) === inodeKey(stat) &&
+      (stat.createdAt !== undefined || signatureOf(was) === signatureOf(stat))
+    );
+  }
+
+  function rest(id: string): void {
+    const stat = kept.get(id)?.stat() ?? null;
+    const path = seen.get(id)?.path;
+    if (!stat || stat.links === 0 || path === undefined) {
+      release(id);
+      return;
+    }
+    letGo(id);
+    resting.delete(id);
+    resting.set(id, { path, stat });
+    for (const [oldest] of resting) {
+      if (resting.size <= HOLD_LIMIT) break;
+      resting.delete(oldest);
+    }
+  }
+
+  // A file that is held only to be found again keeps its drive from being
+  // ejected. One that a window has open stays: the drive is in use.
+  const letDriveGo = async (folder: string): Promise<void> => {
+    await opening;
+    const device = async (path: string) => (await ops.stat(path).catch(() => null))?.device;
+    // A folder that is there without its drive (it went already, and has a
+    // line in /etc/fstab) is on the disk below, whose files stay.
+    const [drive, below] = await Promise.all([device(folder), device(dirname(folder))]);
+    for (const id of new Set([...kept.keys(), ...urls.keys()])) {
+      const isThere =
+        (seen.get(id)?.path.startsWith(`${folder}/`) ?? false) ||
+        (drive !== undefined && drive !== below && kept.get(id)?.stat()?.device === drive);
+      if (!isThere || windowSessions.isOpen(id)) continue;
+      dropUrl(id);
+      if (kept.has(id)) rest(id);
+    }
+  };
+  const restingIn = (folder: string) =>
+    [...resting].filter(([, { path }]) => path.startsWith(`${folder}/`));
+  onDriveLeaving({
+    letGo: letDriveGo,
+    async takeBack(folder) {
+      for (const [id, { path }] of restingIn(folder)) {
+        const stat = await ops.stat(path).catch(() => null);
+        if (stat && restsAt(id, stat)) await holdId(id, path, stat);
+      }
+    },
+    forget(folder) {
+      for (const [id] of restingIn(folder)) {
+        resting.delete(id);
+        release(id);
+      }
+      return Promise.resolve();
+    },
+  });
 
   function letGo(id: string): void {
     kept.get(id)?.close();
@@ -754,18 +828,19 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
   }
 
   /** Whether the file at `id`'s inode is certainly the file `id` was given
-   *  to. Birth times settle it in the inode key. With none, only a held
-   *  file does. Folders are never replaced by a save. */
+   *  to. Birth times settle it in the inode key. With none, only a held file
+   *  does, or one that rests. Folders are never replaced by a save. */
   function stillHolds(id: string, stat: RealStat): boolean {
     if (stat.createdAt !== undefined || stat.kind === "directory") return true;
-    return heldAt(id, stat);
+    return heldAt(id, stat) || restsAt(id, stat);
   }
 
   /** Whether the file `stat` describes is certainly not `id`'s: on a volume
-   *  without birth times, the file `id` holds was deleted or is another. */
+   *  without birth times, the file `id` holds, or held until its drive was to be
+   *  ejected, was deleted or is another. */
   function disproved(id: string, stat: RealStat): boolean {
     if (stat.createdAt !== undefined || stat.kind !== "file") return false;
-    return kept.has(id) && !heldAt(id, stat);
+    return (kept.has(id) && !heldAt(id, stat)) || (resting.has(id) && !restsAt(id, stat));
   }
 
   /** When the file `id` lost its last name, if this backend held it then. (Not
@@ -791,6 +866,7 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     const end = endOf(id);
     if (end !== null) ended.set(id, end);
     letGo(id);
+    resting.delete(id);
     const held = current.get(id);
     if (held && canonical.get(inodeKey(held)) === id) canonical.delete(inodeKey(held));
     current.delete(id);
@@ -1023,6 +1099,7 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     if (old && canonical.get(inodeKey(old)) === id) canonical.delete(inodeKey(old));
     gone.delete(id);
     ended.delete(id);
+    resting.delete(id);
     // Kept even when the id is the inode's own: a document back at its first
     // inode number (a host that gives numbers out again) is still the
     // document, whatever the records say about where it was.
@@ -1253,7 +1330,7 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
       if (hold) {
         // Handed out before and not held now: it may name another file by
         // now, so this one gets an id of its own, held from here.
-        if (bound.has(id)) {
+        if (bound.has(id) && !restsAt(id, stat)) {
           retire(id);
           id = idFor(stat, path);
         }
@@ -2259,6 +2336,8 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
   interface Seen {
     readonly item: RealStat | null;
     readonly folder: RealStat;
+    /** Whether a file holds what the item held. */
+    readonly isOld?: IsContent | undefined;
   }
 
   /** How a program writes `record`. */
@@ -2329,6 +2408,7 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
       made = await ops.write(path, bytes, {
         was: before && { ...before, exact: how.id !== undefined },
         unchanged: asSeen !== undefined,
+        isOld: asSeen?.isOld,
         // (A new file has only the folder to go by, where a link to nothing leads.)
         into:
           asSeen?.folder ??
@@ -3315,27 +3395,38 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
   }
 
   // ── What was seen before ─────────────────────────────────────────────
-  async function sightOf(path: string): Promise<Sight> {
+  async function sightOf(path: string, isOld?: IsContent): Promise<Sight> {
     path = normalize(path);
     const around = await ops.stat(dirname(path));
     // (That it cannot be looked into does not say that nothing is there.)
     if (around?.link?.broken === "closed")
       throw new YoreError(`EACCES: ${dirname(path)} cannot be looked into`, "EACCES");
     const folder = ledTo(around);
-    return sighted(path, folder, folder && (await ops.stat(path)));
+    return sighted(path, folder, folder && (await ops.stat(path)), isOld);
   }
 
-  function sighted(path: string, folder: RealStat | null, item: RealStat | null): Sight {
+  function sighted(
+    path: string,
+    folder: RealStat | null,
+    item: RealStat | null,
+    isOld?: IsContent,
+  ): Sight {
+    // A time in whole seconds may be FAT's, and two saves in one of its steps look
+    // alike. (Any other is as good as a number of its own.)
+    const isRough =
+      item?.kind === "file" && !item.link && Number.isInteger((item.modifiedAt ?? 0) / 1000);
     /** Runs `change` for what was seen. */
     const forSeen = <T>(change: (seen: Seen) => Promise<T>, other = path): Promise<T> =>
       inOrder(order, [path, other], async () => {
         if (!folder) throw notFound(`parent not found: ${dirname(path)}`);
-        return change({ item, folder });
+        return change({ item, folder, isOld });
       });
     const isAt = async (at: string): Promise<boolean> => {
       const now = item && (await ops.stat(at).catch(() => null));
       // (By its size and its time, too, where the system gives it another number.)
-      return now !== null && isSeen(own(now), item && own(item), true, true);
+      if (now === null || !isSeen(own(now), item && own(item), true, true)) return false;
+      if (!isRough || !isOld) return true;
+      return readBlob(at).then(isOld, () => false);
     };
     return {
       item: item && {
@@ -3373,7 +3464,7 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
         const to = join(dirname(path), name);
         return forSeen(async (seen) => {
           await move(path, to, {}, { asSeen: seen });
-          return { left: sighted(path, folder, null), there: sighted(to, folder, item) };
+          return { left: sighted(path, folder, null), there: sighted(to, folder, item, isOld) };
         }, to);
       },
       moveToTrash: (inside) =>

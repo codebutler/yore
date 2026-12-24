@@ -1,6 +1,6 @@
 // Sync over real files of which some answer late, or cannot be looked at.
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, realpath, rm, symlink, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { bunRealFileOperations } from "../../../platform/native/real-files.ts";
@@ -70,6 +70,27 @@ test("links that cannot be followed are links, and hold up nothing", async () =>
   } finally {
     await links.open();
   }
+});
+
+test("a file saved twice in one step of its disk's time is read again", async () => {
+  const path = join(share, "a.txt");
+  const now = Math.floor(Date.now() / 1000);
+  const save = async (text: string, seconds: number) => {
+    await writeFile(path, text);
+    await utimes(path, seconds, seconds);
+  };
+  const hashes = async (seconds: number) => {
+    await save("one", seconds);
+    const before = await walk();
+    await save("two", seconds);
+    const after = await walkLocalTree(share, "me", () => 1, Object.fromEntries(before.entries));
+    return [before, after].map(({ entries }) => entries.get("a.txt")?.hash);
+  };
+  const [one, two] = await hashes(now);
+  expect(two).not.toBe(one);
+  // Long after a save its time says enough: all the files are not read each time.
+  const [first, still] = await hashes(now - 3600);
+  expect(still).toBe(first);
 });
 
 test("what cannot be looked at is not taken for deleted", async () => {

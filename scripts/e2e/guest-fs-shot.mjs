@@ -155,9 +155,9 @@ await page.evaluate(async () => {
   const win = document.querySelector('.yore-window[app="filer"]');
   if (win instanceof HTMLElement) win.style.display = "none";
   const { loadLinuxApp } = await import("/scripts/e2e/lib/linux-app.ts");
-  const linux = await loadLinuxApp();
-  linux.openTrayMenu({ x: 560, y: 590 });
+  (await loadLinuxApp()).ensureTray();
 });
+await page.getByRole("button", { name: "Linux", exact: true }).click();
 await page.waitForTimeout(400);
 // Hover "Applications" to open the category flyout, then "Games".
 await page.locator(".yore-context-menu-item", { hasText: "Applications" }).first().hover();

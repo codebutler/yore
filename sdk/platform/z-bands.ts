@@ -10,8 +10,8 @@
 //
 // Bands, bottom to top:
 //   background < desktop < sticky < windowBase < alwaysOnTop < dockGuide
-//   < modal < taskbar < vignette < presentation < curtain < question < dialog
-//   < inSight < tooltip < menu < asked < saver < crash < lock
+//   < modal < notification < taskbar < vignette < presentation < curtain < question
+//   < dialog < inSight < tooltip < menu < asked < saver < crash < lock
 //
 // Ordinary windows count up from `windowBase` and wrap before `alwaysOnTop`;
 // always-on-top windows count up from `alwaysOnTop` and wrap before
@@ -30,6 +30,9 @@ export const Z_LAYERS = Object.freeze({
   /** DockLayout's drag guides (compass, drop tint, ghost). */
   dockGuide: 790,
   modal: 800,
+  /** Notifications: over every window, and under what the taskbar opens (the
+   *  Start menu, the volume), which the user has just asked for. */
+  notification: 950,
   taskbar: 1000,
   vignette: 1800,
   /** A full-screen presentation (Slide's Present): over the windows, the

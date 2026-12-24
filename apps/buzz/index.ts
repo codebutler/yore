@@ -35,7 +35,6 @@ import {
   remove as removeTray,
   update as updateTray,
   onClick as onTrayClick,
-  onContextMenu as onTrayContextMenu,
 } from "../../sdk/system/tray.ts";
 import { openContextMenu } from "../../sdk/gui/menu.ts";
 import { activityProp } from "../../sdk/system/awareness.ts";
@@ -289,23 +288,17 @@ export function create() {
   function refreshTrayLabel(): void {
     updateTray("buzz", { label: trayLabel() });
   }
+  const trayMenu = new Menu().add(new Menu("Quit").onClick(() => quitApp("buzz")));
   function ensureTrayIcon(): void {
     addTray({
       id: "buzz",
       label: trayLabel(),
       icon: "px-buzz",
+      menu: trayMenu,
     });
     onTrayClick("buzz", () => {
       observeBuzzFailure(toggleAppVisibility("buzz"), "[buzz] tray visibility failed");
     });
-    onTrayContextMenu("buzz", (e) =>
-      openContextMenu(
-        e.x,
-        e.y,
-        new Menu().add(new Menu("Quit").onClick(() => quitApp("buzz"))),
-        desktopEnvironment(),
-      ),
-    );
   }
 
   // ── sign-on window ───────────────────────────────────────────────────────

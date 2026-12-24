@@ -676,6 +676,9 @@ export interface InitEnvironment {
   readonly pageSearch: string;
   readonly pageOrigin: string;
   readonly pageHref: string;
+  /** The web address of this desktop (`portableLinkBase()`), or null where
+   *  main has none bound. */
+  readonly linkBase: string | null;
   readonly automated: boolean;
   readonly colorScheme: "light" | "dark";
   readonly reducedMotion: boolean;

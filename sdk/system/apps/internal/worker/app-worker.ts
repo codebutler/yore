@@ -38,6 +38,7 @@ import type { WidgetEventResponse } from "../../../../platform/renderer/types.ts
 import { bindStorageHost, type KeyValueStorage } from "../../../../platform/storage-host.ts";
 import { bindMobileHost } from "../../../../platform/mobile.ts";
 import { bindLifecycleHost } from "../../../../platform/lifecycle.ts";
+import { bindPortableLinkBase } from "../../../../platform/portable-link-base.ts";
 import { Box } from "../../../../gui/internal/widgets/box.ts";
 import { TOPIC_BEFORE_CLOSE } from "../../../windows/internal/window-system-events.ts";
 import { getPreviewRenderer } from "../../../mail/previews.ts";
@@ -285,6 +286,7 @@ let releaseDesktopArea: (() => void) | null = null;
 let releaseShellViewport: (() => void) | null = null;
 let releaseBusBridge: (() => void) | null = null;
 let releaseLifecycleHost: (() => void) | null = null;
+let releaseLinkBase: (() => void) | null = null;
 let pageHidden = false;
 const pageHideListeners = new Set<() => void>();
 const visibilityListeners = new Set<(hidden: boolean) => void>();
@@ -929,6 +931,7 @@ function bindSeams(environment: InitEnvironment, context: AppFactoryContext): vo
       post({ kind: "bus-sub", kindOf: "property", topic, active: true });
     },
   });
+  if (environment.linkBase !== null) releaseLinkBase = bindPortableLinkBase(environment.linkBase);
   releaseLifecycleHost = bindLifecycleHost({
     onUnhandledRejection: () => () => {},
     isPageHidden: () => pageHidden,
@@ -1351,6 +1354,8 @@ async function releaseAppServices(): Promise<void> {
     releaseBusBridge = null;
     releaseLifecycleHost?.();
     releaseLifecycleHost = null;
+    releaseLinkBase?.();
+    releaseLinkBase = null;
     pageHideListeners.clear();
     visibilityListeners.clear();
     mirroredStorage = null;

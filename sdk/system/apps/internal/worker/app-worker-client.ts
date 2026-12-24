@@ -43,6 +43,7 @@ import {
   pageOrigin,
   pageSearch,
 } from "../../../../platform/lifecycle.ts";
+import { portableLinkBase } from "../../../../platform/portable-link-base.ts";
 import type { KeyInput } from "../../../../platform/keyboard.ts";
 import type { UiEnvironment, UiMount } from "../../../../platform/ui-environment.ts";
 import type { WidgetId } from "../../../../platform/renderer/types.ts";
@@ -2247,6 +2248,7 @@ export function spawnAppWorker(
           pageSearch: safePage(pageSearch, ""),
           pageOrigin: safePage(pageOrigin, ""),
           pageHref: safePage(pageHref, ""),
+          linkBase: safePage<string | null>(portableLinkBase, null),
           automated: safePage(isAutomatedBrowser, false),
           colorScheme: prefs?.colorScheme ?? "light",
           reducedMotion: prefs?.reducedMotion ?? false,

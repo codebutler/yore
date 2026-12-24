@@ -115,6 +115,20 @@ test("the desktop asks, Enter is no, and one let in meanwhile is not asked about
     dispose() {},
   };
   releases.push(askAboutStrangers(strangers, 5));
+  const until = async (so: () => boolean) => {
+    while (!so()) await Bun.sleep(1);
+  };
+  const question = async (): Promise<Window> => {
+    for (;;) {
+      const win = windows[0];
+      if (win && asksPermission(windowSystem(win).frameId())) {
+        windows.length = 0;
+        return win;
+      }
+      await Bun.sleep(1);
+    }
+  };
+  /** What came without need, a while after it would have. */
   const shown = async () => {
     await Bun.sleep(40);
     return windows.splice(0);
@@ -126,8 +140,7 @@ test("the desktop asks, Enter is no, and one let in meanwhile is not asked about
   expect(await shown()).toEqual([]);
 
   asked.set([KEYS]);
-  const [first] = await shown();
-  if (!first) throw new Error("Nobody was asked");
+  const first = await question();
   // Nothing that is sent answers it, from before it shows until it is gone.
   expect(told).toEqual(["asks, 0 shown"]);
   const root = windowSystem(first).frameId();
@@ -138,23 +151,22 @@ test("the desktop asks, Enter is no, and one let in meanwhile is not asked about
   expect(said(first)).toContain("•••");
   // The button that has the keys, for Enter and for Escape.
   expect(first.pressWindowAction("cancel")).toBe(true);
-  await Bun.sleep(20);
+  await until(() => answers.length > 0 && told.length > 1);
   expect(answers).toEqual([`leave ${KEYS.address}`]);
   expect(told).toEqual(["asks, 0 shown", "over"]);
   expect(asksPermission(root)).toBe(false);
 
   // Each has a question of its own, and one does not take another's away.
   asked.set([KEYS]);
-  const [keys] = await shown();
+  const keys = await question();
   asked.set([{ ...PAD, isKeyboard: false }, KEYS]);
-  const [mouse] = await shown();
-  if (!keys || !mouse) throw new Error("Nobody was asked");
+  const mouse = await question();
   expect(said(keys)).toContain("482913");
   // It covers the keyboard's question, for which there may be no other keyboard;
   // a mouse has no number itself.
   expect(said(mouse)).toContain("Field Keys\n482913");
   expect(said(mouse)).not.toContain("100007");
   asked.set([KEYS]);
-  await Bun.sleep(20);
+  await until(() => !mouse.isVisible());
   expect([keys.isVisible(), mouse.isVisible()]).toEqual([true, false]);
 });

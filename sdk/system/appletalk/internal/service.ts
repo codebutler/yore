@@ -24,6 +24,7 @@
 // One step at a time, never two at once: every change reconciles through one
 // queue.
 
+import type { MayServe } from "../../sharing/internal/where-it-leads.ts";
 import type { StationClient, StationHandlers } from "./client.ts";
 import { dbg, debugOn, engineLogLevel } from "./debug.ts";
 import type { DesktopDb } from "./desktop-db.ts";
@@ -158,7 +159,7 @@ export interface ServiceDeps {
   };
   vfs: VolumeVfs;
   /** See VolumeHostOptions. */
-  mayServe?: (path: string) => Promise<boolean>;
+  mayServe?: MayServe;
   /** Persistent Desktop database (FPOpenDT / dt* calls 0x50–0x57). */
   desktopDb?: DesktopDb;
   /** A station worker client; throws when this host binds no workers. */

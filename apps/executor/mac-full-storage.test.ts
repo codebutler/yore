@@ -46,7 +46,9 @@ async function macWithLetter(change: Partial<MacVfsApi> = {}) {
   await vfs.checkpoint(`${DISK}/Letter`, { label: "first" });
 
   const told: string[] = [];
-  const storage: MacStorage = { onFull: () => void told.push("full") };
+  const storage: MacStorage = {
+    onFailed: (isFull) => void told.push(isFull ? "full" : "failed"),
+  };
   const files = {
     ...vfs,
     throwAway: (path: string, was: string) => vfs.moveToTrash(path, was),
@@ -115,6 +117,42 @@ test("a file that can't go to the Trash is not deleted", async () => {
     expect(refused).toBe(true);
     expect(await names("/Home/Trash")).toEqual([]);
     await isWhole(`${DISK}/${ENGINE_NAME}`);
+  } finally {
+    await vfs.dispose();
+  }
+});
+
+test("a delete that is refused is told, whatever the reason", async () => {
+  const { vfs, mac, told, storage, isWhole } = await macWithLetter({
+    throwAway: () => Promise.reject(new Error("no Trash")),
+  });
+  try {
+    storage.hasFailed = true;
+    await mac.remove("Letter").catch(() => {});
+    await mac.remove("Letter").catch(() => {});
+    expect(told).toEqual(["failed"]);
+    await isWhole(`${DISK}/Letter`);
+  } finally {
+    await vfs.dispose();
+  }
+});
+
+// How many Mac programs save: a new file, the old one deleted, the new one
+// renamed to its name.
+test("a save into a new file that did not fit leaves the old one in the Trash", async () => {
+  const { vfs, mac, told, fill, names, isWhole } = await macWithLetter();
+  try {
+    await fill(10);
+    await mac.write("Letter temp", 0, bytes("cut"));
+    await mac.write("Letter temp", 3, bytes(TEXT)).catch(() => {});
+    await mac.remove("Letter");
+    await mac.move("Letter temp", "Letter");
+
+    expect(told).toEqual(["full"]);
+    expect(await names(DISK)).toEqual(["Letter"]);
+    expect(await vfs.readText(`${DISK}/Letter`)).toBe("cut");
+    expect(await names("/Home/Trash")).toEqual(["Letter"]);
+    await isWhole("/Home/Trash/Letter");
   } finally {
     await vfs.dispose();
   }

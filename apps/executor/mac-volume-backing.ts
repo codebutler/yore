@@ -81,8 +81,11 @@ export interface MacStorage {
   hasFailed?: boolean;
   /** One failed for want of room. */
   isFull?: boolean;
-  /** Called the first time there is no room. */
-  onFull?(): void;
+  /** The user has been told, by `onFailed`. */
+  isTold?: boolean;
+  /** Called for the first write that failed, and for the first one that failed for
+   *  want of room. */
+  onFailed?(isFull: boolean): void;
   /** The Mac is off, and the types or forks of these files are still not stored.
    *  True: try again. */
   onUnsaved?(names: readonly string[], isFull: boolean): Promise<boolean>;
@@ -167,9 +170,11 @@ export function macVolumeBacking(
 ): MacVolumeBacking {
   const failed = (error: unknown): void => {
     storage.hasFailed = true;
-    if (!isNoRoom(error) || storage.isFull) return;
-    storage.isFull = true;
-    storage.onFull?.();
+    const isNews = isNoRoom(error) && !storage.isFull;
+    if (isNews) storage.isFull = true;
+    if (storage.isTold && !isNews) return;
+    storage.isTold = true;
+    storage.onFailed?.(storage.isFull === true);
   };
   /** A folder or a new name is also refused for other reasons, every day. */
   const ifNoRoom = (error: unknown): never => {
@@ -306,7 +311,7 @@ export function macVolumeBacking(
       await vfs.throwAway(at, abs(origins.get(relative(path)) ?? path));
     } catch (error) {
       console.warn("[executor] not deleted, since it can't go to the Trash:", path, error);
-      if (isNoRoom(error)) failed(error);
+      failed(error); // the program may stop at this, and the user is to know why
       throw new VfsError("EIO", path);
     }
     inner.invalidatePath(at);

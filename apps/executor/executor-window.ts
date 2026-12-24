@@ -354,11 +354,11 @@ export function createExecutorDriver(
       mounts: initial,
       dataBytes: YORE_VFS_DATA_BYTES,
       storage: {
-        onFull: () =>
-          void notify("Some changes were not saved. Delete files to make room.", {
-            title: "Storage Full",
-            timeout: 0,
-          }),
+        onFailed: (isFull) =>
+          void notify(
+            `Some changes were not saved.${isFull ? " Delete files to make room." : ""}`,
+            { title: isFull ? "Storage Full" : "Not Saved", timeout: 0 },
+          ),
         onUnsaved: ([name = "", ...others], isFull) =>
           confirmDialog(
             `The changes to ${quotedName(name) || "a file"}${others.length ? ` and ${String(others.length)} more` : ""} were not saved.${isFull ? " Delete files to make room." : ""}`,

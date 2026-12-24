@@ -2537,6 +2537,9 @@ export function create() {
     }, APPLY_DELAY_MS);
   }
 
+  /** The windows whose Apply Code Changes waits for the user's answer. */
+  const applyWaits = new WeakSet<WrenchEntry>();
+
   /** Apply the editor's code to the running program. `explicit` is the
    *  Apply Code Changes button: it reports a compile error in Output and asks
    *  about a restart. A typing pause applies silently when it can, leaves
@@ -2548,7 +2551,9 @@ export function create() {
     if (!run) return;
     if (entry.unasked) {
       // What somebody else put in waits for the user, and Apply asks about it.
-      if (!explicit || entry.asking) return;
+      // Another Apply is the same one; a start or tests that ask answer it too.
+      if (!explicit || applyWaits.has(entry)) return;
+      applyWaits.add(entry);
       try {
         let asked: string;
         do asked = (await allowedRunText(entry)).text;
@@ -2556,6 +2561,8 @@ export function create() {
       } catch (error) {
         await sayNotStarted(entry, error);
         return;
+      } finally {
+        applyWaits.delete(entry);
       }
       if (entry.run !== run) return;
       entry.unasked = false;

@@ -25,6 +25,7 @@
 #include "m_argv.h"
 #include "m_config.h"
 #include "m_controls.h"
+#include "m_misc.h"
 #include "opl.h"
 
 #include "emscripten.h"
@@ -59,6 +60,10 @@ char *SDL_GetPrefPath(const char *organisation, const char *program) {
   (void)program;
   return strdup(saves);
 }
+
+/// Where it writes what it reads back at once, each song among it. It says /tmp
+/// itself, where this may not write, and where another Doom's song would be.
+char *M_TempFile(const char *name) { return M_StringJoin(saves, name, NULL); }
 
 /// Ends as it does when it is told to in its menu: its settings are kept, and
 /// the others in its match are told.

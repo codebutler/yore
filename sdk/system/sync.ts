@@ -245,6 +245,7 @@ export async function joinShare(invite: string, options: SyncOptions = {}): Prom
   } catch {
     params = null;
   }
+  if (!params) throw new Error("Sync.joinShare: that is not a sync invite.");
   const { name, secret, hostPubkey, role, writeKey, writePubkey } = params;
   return here(async ({ sharesMod, keysMod }) =>
     share(

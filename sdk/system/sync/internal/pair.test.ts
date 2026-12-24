@@ -1068,6 +1068,31 @@ test.each([
 );
 
 test(
+  "files that an older Yore makes and deletes again are not counted together",
+  async () => {
+    const files = many(12);
+    const pair = await together(files);
+    const { a, b } = pair;
+    b.outgoing = older;
+    // Under other names, and under the same once more.
+    for (const names of ["a", "b", "b"]) {
+      const made = Array.from({ length: 8 }, (_, n) => `${names}${String(n)}.tmp`);
+      for (const name of made) await b.write(name, `${name} ${String(Math.random())}`);
+      await pair.rest();
+      expect(Object.keys(await a.files())).toHaveLength(20);
+      await b.asOneDeletion(async () => {
+        for (const name of made) await b.remove(name);
+      });
+      await pair.rest();
+      expect(await stopOf(a)).toBeUndefined();
+      expect(await a.files()).toEqual(files);
+    }
+    expect((await a.share()).hastyTaken).toBeUndefined();
+  },
+  LIMIT,
+);
+
+test(
   "an older Yore that knows of a file is not taken to have had it",
   async () => {
     const pair = await together(letter);

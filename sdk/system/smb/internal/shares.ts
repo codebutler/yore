@@ -325,6 +325,8 @@ export class ShareHost {
   readonly #makeRoom?: () => Promise<void>;
 
   readonly #handles = new Map<number, OpenHandle>();
+  /** Those that are being closed: what they hold may not be stored yet. */
+  readonly #ending = new Set<OpenHandle>();
   /** VFS record ids created by guests during this server run (drop-box ownership). */
   readonly #dropped = new Set<string>();
   /** What this run has stored in the user's files. */
@@ -635,6 +637,7 @@ export class ShareHost {
         const h = turn.isGivenUp ? this.#handles.get(opened.handleId) : undefined;
         if (h) {
           this.#handles.delete(h.id);
+          h.deleteOnClose = false;
           await this.#finalizeHandle(h, true);
         }
         return opened;
@@ -955,11 +958,12 @@ export class ShareHost {
 
   /** Mark what a handle has open for deletion on close (FileDispositionInformation). */
   setDeleteOnClose(handleId: number, del: boolean): Promise<void> {
-    return this.#runOn("setDelete", handleId, async (h) => {
+    return this.#runOn("setDelete", handleId, async (h, turn) => {
       const { entry, vfsPath } = await this.#validateHandle(h);
       await this.#mustBeTheirs(h.share, entry, vfsPath);
       if (del && h.isDir) await this.#changesIn(h.share).mustBeEmpty(vfsPath);
-      h.deleteOnClose = del;
+      // (The guest was told that it failed.)
+      if (!turn.isGivenUp) h.deleteOnClose = del;
     });
   }
 
@@ -1138,7 +1142,9 @@ export class ShareHost {
         turn.going();
       }
     });
-    this.#tellSilent([...this.#handles.values()].filter((h) => silent.includes(h.share.path)));
+    this.#tellSilent(
+      [...this.#handles.values(), ...this.#ending].filter((h) => silent.includes(h.share.path)),
+    );
   }
 
   /** Tells the user what of these files is not stored, for their disk hangs. */
@@ -1172,7 +1178,9 @@ export class ShareHost {
     }
   }
 
+  /** Lets go of a handle that is not among the open ones any more. */
   async #finalizeHandle(h: OpenHandle, abort: boolean): Promise<SmbFileStat | null> {
+    this.#ending.add(h);
     try {
       if (!h.vfsId) return null;
       if (h.deleteOnClose) {
@@ -1204,6 +1212,7 @@ export class ShareHost {
       return entry ? this.#statOf(h.share, entry) : null;
     } finally {
       this.#bufferedBytes = Math.max(0, this.#bufferedBytes - (h.buffer?.length ?? 0));
+      this.#ending.delete(h);
       h.buffer = null;
       h.blob = null;
       h.dirEntries = null;
@@ -1332,20 +1341,17 @@ export class ShareHost {
   async close(): Promise<void> {
     this.#stopping = true;
     this.#held.stop();
-    const under = new Set<OpenHandle>();
     await this.#queues.end(async (holds, turn) => {
       for (const h of this.#handles.values()) {
         if (turn.isGivenUp) return;
         if (!holds(h.share.path)) continue;
-        under.add(h);
         this.#handles.delete(h.id);
         await this.#finalizeHandle(h, true).catch(() => {});
-        under.delete(h);
         turn.going();
       }
     });
     // (What is left is on disks that did not answer.)
-    this.#tellSilent([...under, ...this.#handles.values()]);
+    this.#tellSilent([...this.#ending, ...this.#handles.values()]);
     this.#handles.clear();
     this.#held.tellCutShort();
   }

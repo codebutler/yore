@@ -505,6 +505,8 @@ export class VolumeHost {
   readonly #vfs: VolumeVfs;
   readonly #volumes = new Map<number, Volume>();
   readonly #forks = new Map<number, Fork>();
+  /** Those that are being closed: what they hold may not be stored yet. */
+  readonly #ending = new Set<Fork>();
   readonly #sessions = new Map<string, Promise<{ readonly id: string; end(): Promise<void> }>>();
   #nextFork = 1;
   readonly #log: (line: string) => void;
@@ -550,7 +552,8 @@ export class VolumeHost {
     this.#queues = new FolderQueues(
       options.volumes.map(({ path }) => path),
       {
-        times: { silentMs },
+        // (A test's file is stored as fast as anything else.)
+        times: { silentMs, ...(options.callTimeoutMs !== undefined && { storeMs: silentMs }) },
         onStuck: (folders, isStuck) => {
           this.#warn(`${folders.join(", ")} ${isStuck ? "does not answer" : "answers again"}`);
         },
@@ -667,7 +670,9 @@ export class VolumeHost {
       }
     });
     this.#tellSilent(
-      [...this.#forks.values()].filter(({ volume }) => silent.includes(volume.spec.path)),
+      [...this.#forks.values(), ...this.#ending].filter(({ volume }) =>
+        silent.includes(volume.spec.path),
+      ),
     );
   }
 
@@ -840,26 +845,23 @@ export class VolumeHost {
    *      before the stop goes on;
    *   3. forks still open (the engine is gone) are stored and released, and
    *      the file sessions end.
-   * A folder whose disk hangs has CALL_TIMEOUT_MS for each file, and holds up
-   * no other. What it did not take is not stored, and the user is told so.
+   * A folder whose disk hangs has some time for each file (folder-queues.ts),
+   * and holds up no other. What it did not take is not stored, and the user is told so.
    */
   async close(): Promise<void> {
     this.#closing = true;
     this.#held.stop();
-    const under = new Set<Fork>();
     const silent = await this.#queues.end(async (holds, turn) => {
       for (const [handle, fork] of this.#forks) {
         if (turn.isGivenUp) return;
         if (!holds(fork.volume.spec.path)) continue;
-        under.add(fork);
         this.#forks.delete(handle);
         await this.#end(fork, false).catch(() => {});
-        under.delete(fork);
         turn.going();
       }
     });
     if (silent.length) this.#warn(`stopping: ${silent.join(", ")} did not answer`);
-    this.#tellSilent([...under, ...this.#forks.values()]);
+    this.#tellSilent([...this.#ending, ...this.#forks.values()]);
     this.#forks.clear();
     this.#held.tellCutShort();
     const sessions = [...this.#sessions.values()];
@@ -1007,7 +1009,7 @@ export class VolumeHost {
             volume.dropped.has(node.cnid) &&
             (!write ||
               (await this.#isMachines(node)) ||
-              (!blob.size && this.#changes.isBegun(idOf(node))))
+              (!blob.size && this.#changesIn(volume).isBegun(idOf(node))))
           );
         const held = new HeldFile(blob.size > 0, isOlder);
         const fork: Fork = { volume, node, rsrc, write, blob: null, buffer: null, held };
@@ -1291,11 +1293,13 @@ export class VolumeHost {
 
   /** Stores what a fork still holds and lets it go. */
   async #end(fork: Fork, isFinished: boolean): Promise<void> {
+    this.#ending.add(fork);
     let isStored = false;
     try {
       await this.#held.end(fork, isFinished);
       isStored = isFinished;
     } finally {
+      this.#ending.delete(fork);
       fork.buffer = null;
       fork.blob = null;
       // What is beside the file is the user's from here on, once the file's
@@ -1602,7 +1606,8 @@ export class VolumeHost {
       await this.#sessionOpts(idOf(node), node.path),
     );
     // (Its contents are as they were.)
-    if (before && this.#changes.isAsLeft(before)) this.#changes.left(now);
+    const changes = this.#changesIn(volume);
+    if (before && changes.isAsLeft(before)) changes.left(now);
     volume.invalidate(node.parent);
     return `${node.path} ${code(0)}/${code(4)} flags 0x${flags.toString(16)}`;
   }

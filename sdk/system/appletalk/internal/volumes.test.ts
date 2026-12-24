@@ -955,4 +955,16 @@ describe("a disk that hangs", () => {
     t.answer();
     await t.server().stored();
   });
+
+  test("the stop tells of one that is being closed when it comes", async () => {
+    const t = await two();
+    t.hang();
+    expect(await t.close(t.forks[0])).toBe(AFP.miscErr);
+    await t.host.close();
+    expect(t.notices.filter((text) => text.startsWith("Not Saved"))).toEqual([
+      "Not Saved: “Letter” was not saved. Save it again on the machine.",
+    ]);
+    t.answer();
+    await t.server().stored();
+  });
 });

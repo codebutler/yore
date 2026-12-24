@@ -433,7 +433,7 @@ describe("a disk that hangs", () => {
       isShared: () => true,
       tell: ({ title, text }) => notices.push(`${title}: ${text}`),
       storeTimes: { quietMs: 10_000, latestMs: 10_000, retryMs: 10_000 },
-      folderTimes: { silentMs: 60, stuckMs: 20 },
+      folderTimes: { silentMs: 60, storeMs: 60, stuckMs: 20 },
     });
     const letter = async (shareName: string) => {
       const { handleId } = await host.open({
@@ -479,5 +479,19 @@ describe("a disk that hangs", () => {
       "Not Saved: “Letter.txt” was not saved. Save it again on the machine.",
     ]);
     answer();
+  });
+
+  test("the stop tells of one that is being closed when it comes", async () => {
+    for (const cutOff of [false, true]) {
+      const { host, notices, handles, answer } = await two();
+      // (Nobody waits for the second: its connection has ended.)
+      if (cutOff) await host.closeSessionHandles("smb-1:1");
+      else await expectSmbStatus(host.closeHandle(handles[0]), NTSTATUS.CANCELLED);
+      await host.close();
+      expect(notices.filter((text) => text.startsWith("Not Saved"))).toEqual([
+        "Not Saved: “Letter.txt” was not saved. Save it again on the machine.",
+      ]);
+      answer();
+    }
   });
 });

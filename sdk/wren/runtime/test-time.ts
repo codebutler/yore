@@ -16,7 +16,7 @@ export interface TestTime {
   readonly binding: ServiceBinding<typeof TimeFormat>;
   /** The same writer, for the fakes that write times themselves (test-calendar.ts). */
   readonly text: ClockText;
-  /** The hours it began with (between tests). Who listens goes with its VM. */
+  /** The hours it began with and no one listening (between tests). */
   reset(): void;
 }
 
@@ -55,6 +55,7 @@ export function createTestTime(reader: TimeReader = ENGLISH): TestTime {
     }),
     reset() {
       chosen = null;
+      handlers.clear();
     },
   };
 }

@@ -200,7 +200,12 @@ shipped app too.
 It asks what PAM asks: a finger may do in place of the password, and a second
 question comes after the first. Its window is the login screen's
 (`log-on-screen.ts`). A drive plugged in while it is up is mounted after it
-(`mountWaiting`, `drives.ts`). A desktop that crashes locked starts again locked.
+(`mountWaiting`, `drives.ts`).
+A desktop that crashes locked starts again locked, and so does one that cannot tell:
+`yore-session` writes "open" at the login, and only that word lets the next desktop
+start open. Each login of a user has a folder of its own for this
+(`$XDG_RUNTIME_DIR/yore/session-…`, named in `YORE_SESSION`; `own-login.ts`), so a
+second one neither opens nor locks the first.
 Where the user has several keyboard layouts it shows the one in use beside the
 password; a press on it or Ctrl+Alt+Space goes to the next. Where none of them
 can type Latin letters, the login's own (or the US one) is there too while it is
@@ -586,7 +591,9 @@ computer starts: with `--away` it is known by its name, but has no neighbors' fo
 shares no file, and gives nobody the desktop or a shell. The next login takes over from
 it. All other services of the user stay as well, which is systemd's way (Settings says
 so); `yore-session` ends the keyring, which would stay open in memory, however the
-login ends. Of two logins of one user, the last to end does that. A home folder that is
+login ends. Of two logins of one user, the last to end does that. The services have one
+`WAYLAND_DISPLAY` for both, that of the login which began last; when a login ends, the
+desktop of the other one says its own again. A home folder that is
 locked until the user logs in has nothing to serve before.
 
 `yore-netd` itself asks logind whether the user is there, at its start and from

@@ -28,6 +28,33 @@ of your background services going or none, so any others you have set up (with
 locked when you log out. If your home folder is
 locked until then, nothing can go on before your first login.
 
+### The icons in the tray
+
+**Sharing** (the share icon) is there while File Sharing, the Web Site, Remote
+Shell or Remote Desktop is on. Point at it to read which are on and who is
+connected. It takes on a colour while somebody is, and for half a minute after
+somebody came for a file or a page. (On Linux it counts only those who came for
+files or pages.) A click opens its menu:
+
+- **File Sharing**, **Web Site**, **Remote Shell** and **Remote Desktop**: a
+  check mark says that it is on, and a click turns it on or off. Under the
+  first two you read who is browsing or visiting.
+- **Sharing Settings…** opens these settings.
+
+With none of the four on, the icon is gone; turn them on here.
+
+In YoreOS, whoever sees your desktop or has a shell is in this menu too, with
+**Revoke Control**, **Stop Sharing Screen** and **Disconnect**. On Linux they
+are not in it: they have an icon of their own, a red screen, which is there only
+during a visit. Its menu,
+**From Other Computers**, names each of them, with **Revoke Control** for one
+who uses your desktop and **Disconnect** to end the visit.
+
+**YoreNet** (the modem) is in the tray of YoreOS, not yet on Linux. Its colour
+says whether you are offline, connecting or online. A click opens or closes the
+Status window; a right click has **Connect…** or **Disconnect**, and
+**Status…**.
+
 ### TURN relay
 
 If a direct connection cannot reach another desktop, enter a TURN URL,

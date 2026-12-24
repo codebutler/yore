@@ -1,11 +1,17 @@
 import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
-import { expect, test } from "bun:test";
-import { mkdtemp, rm } from "node:fs/promises";
+import { expect, spyOn, test } from "bun:test";
+import { mkdir, mkdtemp, readdir, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { bunRealFileOperations } from "../../sdk/platform/native/real-files.ts";
+import { sleepingFiles } from "../../sdk/platform/sleeping-files.fixture.ts";
+import * as dialogs from "../../sdk/system/dialog.ts";
+import * as notices from "../../sdk/system/notify.ts";
+import { bindFileSystem } from "../../sdk/system/files/internal/files-binding.ts";
+import { createRealFileSystem } from "../../sdk/system/files/internal/real-file-system.ts";
 import { createNativeVfs } from "../../sdk/system/apps/internal/native-app-vfs.ts";
 import { applicationVfs } from "../../sdk/system/files/internal/vfs-instance.ts";
-import { duplicateFile, renameFile } from "./file-operations.ts";
+import { confirmEmptyTrash, duplicateFile, renameFile } from "./file-operations.ts";
 
 test("Filer rename protects collisions and duplicate/trash/restore preserve exact bytes and IDs", async () => {
   const root = await mkdtemp(join(tmpdir(), "yore-filer-"));
@@ -248,5 +254,52 @@ test("a failed child read removes the incomplete directory without changing the 
   } finally {
     await owner.dispose();
     await rm(root, { recursive: true });
+  }
+});
+
+test("Empty Trash deletes all it can, and names what stayed", async () => {
+  const root = await realpath(await mkdtemp(join(tmpdir(), "yore-empty-trash-")));
+  const trash = join(root, "Trash");
+  await mkdir(join(trash, "folder"), { recursive: true });
+  for (const name of ["a.txt", "asleep", "bad", "folder/b.txt", "z.txt"])
+    await writeFile(join(trash, name), name);
+  await mkdir(join(root, "Documents"));
+  await symlink("../Documents", join(trash, "link"));
+  await symlink("nothing", join(trash, "nowhere"));
+  const { ops, ...files } = sleepingFiles({
+    ...bunRealFileOperations(() => Promise.resolve(null)),
+    homeDirectory: () => root,
+  });
+  const release = bindFileSystem(
+    createRealFileSystem({
+      ops,
+      appDataRoot: join(root, "app-data"),
+      folders: { trash },
+      closed: { yore: [] },
+    }),
+  );
+  files.break(join(trash, "bad"));
+  files.sleep(join(trash, "asleep"));
+  const said: string[] = [];
+  const confirm = spyOn(dialogs, "confirmDialog").mockResolvedValue(true);
+  const notify = spyOn(notices, "notify").mockImplementation((text) => {
+    said.push(text);
+    return { dismiss() {} } as ReturnType<typeof notices.notify>;
+  });
+  try {
+    await confirmEmptyTrash();
+    expect((await readdir(trash)).sort()).toEqual(["asleep", "bad"]);
+    expect(said).toEqual(["Couldn’t delete “asleep” and “bad” from the Trash."]);
+    // What a link led to is not in the Trash.
+    expect(await readdir(root)).toContain("Documents");
+    files.wake(join(trash, "asleep"));
+    await confirmEmptyTrash();
+    expect(await readdir(trash)).toEqual(["bad"]);
+    expect(said.slice(1)).toEqual(["Couldn’t delete “bad” from the Trash."]);
+  } finally {
+    confirm.mockRestore();
+    notify.mockRestore();
+    release();
+    await rm(root, { recursive: true, force: true });
   }
 });

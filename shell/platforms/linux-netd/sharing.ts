@@ -66,7 +66,7 @@ export async function startSharingService(
     }),
   ];
   const shell = user && startRemoteShell(user);
-  await web.start();
+  await web.startWeb();
   return async () => {
     for (const stop of quiet) stop();
     served.stop();

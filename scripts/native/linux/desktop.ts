@@ -149,8 +149,8 @@ import { bindDesktopApps } from "../../../shell/platforms/linux-desktop/remote-a
 import { showLogOffDialog } from "../../../shell/boot-session.ts";
 import { scaleStep, stepScale } from "../../../shell/platforms/linux-desktop/scale-keys.ts";
 import {
+  allowControl,
   askingKey,
-  controlKey,
   mayNotAsk,
   savedControl,
   setPermission,
@@ -1238,7 +1238,7 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
             questions,
             saved: {
               get: savedControl,
-              allow: (digest, name) => setPermission(controlKey(digest, name), "always"),
+              allow: allowControl,
             },
             tray,
             notify(text) {

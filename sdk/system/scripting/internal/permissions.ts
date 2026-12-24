@@ -381,8 +381,8 @@ export function emulatedKey(access: EmulatedAccess, digest: string, name: string
 }
 
 /** The saved-decision key for a program that may use the mouse and keyboard
- *  without a question: the SHA-256 of the secret it was given for that, and
- *  its name then. */
+ *  without a question: the SHA-256 of what it was given to come back with, a
+ *  secret and what it may use and see, and its name then. */
 export function controlKey(digest: string, name: string): string {
   return `control:${digest}/${name}`;
 }
@@ -455,11 +455,23 @@ export interface PermissionsWorkerTransport {
 
 let permissionsTransport: PermissionsWorkerTransport | null = null;
 
-/** What the user saved for the program with this secret's digest, whatever it
- *  is called now; null when nothing is. */
+/** What the user saved for the program that brings back what has this digest,
+ *  whatever it is called now; null when nothing is. */
 export async function savedControl(digest: string): Promise<SavedPermission | null> {
   const all = await loadPermissions();
   return all.find(({ appId }) => appId.startsWith(controlKey(digest, "")))?.value ?? null;
+}
+
+/** Saves that it may, and forgets the digest it had before. */
+export async function allowControl(
+  digest: string,
+  name: string,
+  instead: string | null,
+): Promise<void> {
+  await setPermission(controlKey(digest, name), "always");
+  if (instead === null || instead === digest) return;
+  for (const { appId } of await loadPermissions())
+    if (appId.startsWith(controlKey(instead, ""))) await setPermission(appId, "ask");
 }
 
 /** Whether the user does not want to be asked by this program, whatever it is

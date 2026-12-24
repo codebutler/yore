@@ -105,7 +105,8 @@ beforeEach(async () => {
     }),
     saved: {
       get: (digest) => Promise.resolve(saved.get(digest) ?? null),
-      allow(digest) {
+      allow(digest, _name, instead) {
+        if (instead !== null) saved.delete(instead);
         saved.set(digest, "always");
         return Promise.resolve();
       },
@@ -409,4 +410,30 @@ test("Always is offered to one that asks for it, and holds for what was allowed"
   saved.clear();
   await begin("helper", "/x", again);
   expect(asked).toHaveLength(4);
+});
+
+test("what a program brings back is good only as it was given", async () => {
+  answer = "always";
+  const lasting = { types: new Variant("u", 2), persist_mode: new Variant("u", 2) };
+  const { results } = await begin("helper", "/s", lasting);
+  const [maker, form, held] = results["restore_data"] as [string, number, Variant];
+  const [secret, , seen] = held.value as [string, number, string];
+  await portal.call({
+    destination: "yore",
+    path: "/s",
+    interface: "org.freedesktop.impl.portal.Session",
+    member: "Close",
+  });
+  // The program's settings say now that it was the keyboard too, and a screen.
+  answer = "deny";
+  for (const [at, [devices, screen]] of [[7, seen] as const, [2, "screen:A"] as const].entries()) {
+    const widened = new Variant("(sus)", [secret, devices, screen]);
+    const { status } = await begin("helper", `/again${String(at)}`, {
+      ...lasting,
+      types: new Variant("u", devices),
+      restore_data: new Variant("(suv)", [maker, form, widened]),
+    });
+    expect(status).toBe(1);
+  }
+  expect(asked).toHaveLength(3);
 });

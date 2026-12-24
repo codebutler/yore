@@ -141,11 +141,12 @@ export function createProgramControl(options: {
   ask(question: Shown, signal: AbortSignal): AskedVisit;
   /** When a program may have the user asked. */
   readonly questions: ProgramQuestions;
-  /** What the user allowed for good, by the digest of the program's secret;
-   *  Settings may have made a "never" of it, or have forgotten it (null). */
+  /** What the user allowed for good, by the digest of what the program brings
+   *  back; Settings may have made a "never" of it, or have forgotten it (null). */
   readonly saved: {
     get(digest: string): Promise<"always" | "never" | null>;
-    allow(digest: string, name: string): Promise<void>;
+    /** `instead`: the one it takes the place of. */
+    allow(digest: string, name: string, instead: string | null): Promise<void>;
   };
   readonly tray: { add(icon: TrayIconSpec): void; remove(id: string): void };
   notify(text: string): void;
@@ -181,7 +182,12 @@ export function createProgramControl(options: {
     pointer: () => options.pointer(),
   });
 
-  const digestOf = (secret: string) => createHash("sha256").update(secret).digest("hex");
+  /** Of all of it: what it may use and see is not for the program's settings to
+   *  say, wherever they are kept. */
+  const digestOf = ({ secret, devices, seen }: Remembered) =>
+    createHash("sha256")
+      .update(JSON.stringify([secret, devices, seen]))
+      .digest("hex");
   /** Without a name of its own a program cannot be told from another. */
   const canLast = (session: Session) => session.lasts && session.opened.app !== "";
 
@@ -266,8 +272,8 @@ export function createProgramControl(options: {
     const sees = cast.wants(opened);
     const signal = AbortSignal.any([closed, opened.ended]);
     const { before } = session;
-    const saved =
-      before && canLast(session) ? await options.saved.get(digestOf(before.secret)) : null;
+    const brought = before && canLast(session) ? digestOf(before) : null;
+    const saved = brought && (await options.saved.get(brought));
     if (saved === "never") return null;
     // Not for more than was allowed then.
     const known =
@@ -294,11 +300,14 @@ export function createProgramControl(options: {
     let lasting: Remembered | null = null;
     if (answer === "always") {
       const secret = before && saved ? before.secret : randomBytes(32).toString("hex");
-      if (!known) await options.saved.allow(digestOf(secret), name);
-      if (over()) return null;
       const devices = known ? before.devices : session.devices;
       const seen = shown ? lastingId(shown.share.id) : known ? before.seen : "";
       lasting = { secret, devices, seen };
+      const digest = digestOf(lasting);
+      // (Another screen may have been chosen, though it was known.)
+      if (!known || digest !== brought)
+        await options.saved.allow(digest, name, saved ? brought : null);
+      if (over()) return null;
     }
     if (shown) session.streams.set(shown.share.node, shown.share);
     if (known) options.notify(`${name} uses your ${wordsFor(session.devices)} now.`);

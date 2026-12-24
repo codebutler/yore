@@ -432,10 +432,19 @@ export function createBrushDriver(
         to,
       );
     },
-    { file: entry.id, isBusy: () => entry.drawing || drawingPointer !== null },
+    {
+      file: entry.id,
+      isBusy: () => entry.drawing || drawingPointer !== null,
+      holds: () => (unreadable || entry.win.isClosed() ? undefined : encodeBoard()),
+    },
   );
   /** The file holds something Brush cannot show: it is left as it is. */
   let unreadable = false;
+
+  function encodeBoard(): Uint8Array {
+    const encoded = encodeSave(currentBase());
+    return typeof encoded === "string" ? bytesFromImageSource(encoded) : encoded;
+  }
 
   function setUnreadable(on: boolean, error?: unknown): void {
     if (unreadable === on) return;
@@ -464,7 +473,7 @@ export function createBrushDriver(
         if (entry.saveTimer) saveClock.clearTimeout(entry.saveTimer);
         entry.saveTimer = null;
         acceptedSaveRevision = saveRevision;
-        saves.loaded(rec, new Uint8Array());
+        saves.loaded(rec);
       };
       if (!ifUnedited) take();
       body = rec.body || "";
@@ -531,8 +540,7 @@ export function createBrushDriver(
       // Snapshot and PNG encoding complete synchronously before the
       // window can release its host-owned surface. The immutable body is then
       // serialized behind every previously accepted write.
-      const encoded = encodeSave(currentBase());
-      bytes = typeof encoded === "string" ? bytesFromImageSource(encoded) : encoded;
+      bytes = encodeBoard();
     } catch (error) {
       // Capturing a newer immutable snapshot failed, but every older accepted
       // write still owns the VFS until it settles. Chain the exact capture

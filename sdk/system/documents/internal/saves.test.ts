@@ -319,6 +319,31 @@ test("a shared document is never changed without asking", async () => {
   expect([state.shown, state.asked, state.reloads]).toEqual(["theirs again", 2, 2]);
 });
 
+test("a window that never said what it would write replaces nothing with nothing", async () => {
+  for (const picture of [undefined, "the board"])
+    for (const answer of ["mine", "theirs"] as const) {
+      const written: string[] = [];
+      const saves = saveQueue<string>(
+        (content) => {
+          written.push(content);
+          return Promise.resolve({ modifiedAt: 3, size: 3 });
+        },
+        undefined,
+        () => ({
+          isShared: () => true,
+          flush: () => Promise.resolve(),
+          ask: () => Promise.resolve(answer),
+          release: () => Promise.resolve(),
+          reload: () => Promise.resolve(),
+        }),
+        () => picture,
+      );
+      saves.loaded({ modifiedAt: 1, size: 1 });
+      await saves.fileChanged(() => Promise.resolve({ modifiedAt: 2, size: 2 }));
+      expect(written).toEqual(picture ? [picture] : []);
+    }
+});
+
 test("what could not be saved is not replaced by what others wrote", async () => {
   const { state, elsewhere, heard } = contested(["theirs"]);
   elsewhere("theirs");

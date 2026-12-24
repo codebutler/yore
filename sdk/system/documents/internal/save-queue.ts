@@ -10,8 +10,10 @@ import type { AskedSave, SaveAnswer } from "../../files/internal/answered-save.t
 
 export interface DocumentSaves<T = string> {
   /** The window shows the file as `file` was when it was read, which it would
-   *  write back as `content`: until that differs, there is nothing to save. */
-  loaded(file: FileBase | null | undefined, content: T): void;
+   *  write back as `content`: until that differs, there is nothing to save. A
+   *  window that can't say what it would write leaves it out, and gives nothing
+   *  in its place, which could be written. */
+  loaded(file: FileBase | null | undefined, content?: T): void;
   /** The file could not be read, or is not what this app writes: the window
    *  shows an empty document, `content`, and the user is told. Until a load
    *  succeeds, saving anything else fails rather than write over the file. */
@@ -70,6 +72,7 @@ export function saveQueue<T = string>(
     failed: () => {},
   },
   changed: () => ChangedFile | null | undefined = () => null,
+  holds: () => T | undefined = () => undefined,
 ): DocumentSaves<T> {
   let tail: Promise<void> = Promise.resolve();
   let waiting = 0;
@@ -104,6 +107,17 @@ export function saveQueue<T = string>(
     file.modifiedAt === base.modifiedAt &&
     file.size === base.size &&
     file.generation === base.generation;
+
+  /** What the window holds now, or else what it last wanted to save. */
+  async function latest(): Promise<T | undefined> {
+    let now: T | undefined;
+    try {
+      now = holds();
+    } catch (error) {
+      console.warn("[document] the window can't say what it holds:", error);
+    }
+    return now ?? (await Promise.resolve(newest).catch(() => undefined));
+  }
 
   /** Writes `content`, or does what the user says when another program has
    *  changed the file. False: the window shows the file instead. */
@@ -145,7 +159,7 @@ export function saveQueue<T = string>(
     }
     await asker.release();
     // The window goes on until now: its latest is the version that is kept.
-    const mine = (await Promise.resolve(newest).catch(() => undefined)) ?? content;
+    const mine = (await latest()) ?? content;
     await write(mine, base, answer);
     reads++;
     reloading = "instead";
@@ -268,7 +282,7 @@ export function saveQueue<T = string>(
         const held = newest === undefined ? saved : await Promise.resolve(newest).catch(() => {});
         // (A window whose save failed holds what is nowhere else.)
         if (!asker.isShared()) return held === saved ? reload(asker) : undefined;
-        const shown = held ?? saved;
+        const shown = (await latest()) ?? saved;
         if (shown === undefined) return;
         try {
           if (await asked(asker, shown)) told.saved();

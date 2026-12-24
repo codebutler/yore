@@ -26,10 +26,14 @@ export function documentSaves<T = string>(
   {
     file,
     isBusy = () => false,
+    holds,
     ...also
   }: Partial<Pick<SaveTold, "saved" | "failed">> & {
     file?: string | null | undefined;
     isBusy?: () => boolean;
+    /** What the window holds now: for an app that can't tell `loaded` what it
+     *  would write. */
+    holds?: () => T | undefined;
   } = {},
 ): DocumentSaves<T> {
   let isComposing = () => false;
@@ -53,6 +57,7 @@ export function documentSaves<T = string>(
       },
     },
     () => changedFile(win, isInTheMiddle),
+    holds,
   );
   if (file) {
     isComposing = composingIn(win);

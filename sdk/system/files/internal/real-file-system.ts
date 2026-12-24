@@ -2017,17 +2017,24 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     return how.id === undefined ? onItsItem(now) : now();
   }
 
-  /** `stat`, of a file that `seen` was reached by a link to. */
-  const through = (seen: RealStat | null, stat: RealStat): RealStat =>
-    seen?.link ? { ...stat, link: seen.link } : stat;
+  /** `stat`, of a file that was written through the link that `seen` was reached
+   *  by, which leads there now. */
+  function through(seen: RealStat | null, stat: RealStat): RealStat {
+    if (!seen?.link) return stat;
+    const { broken: _broken, ...link } = seen.link;
+    return { ...stat, link };
+  }
 
   async function writeNow(path: string, bytes: Uint8Array, how: WriteHow): Promise<Written> {
     const { asSeen } = how;
     // A broken link is written through: what it leads to is a new file. (Not
     // where the link was what was seen, see `Sight.write`.)
-    const before = asSeen
+    const found = asSeen
       ? asSeen.item
-      : ledTo(how.id === undefined ? await ops.stat(path) : await documentAt(how.id, path));
+      : how.id === undefined
+        ? await ops.stat(path)
+        : await documentAt(how.id, path);
+    const before = asSeen ? found : ledTo(found);
     if (before?.kind === "directory") throw new YoreError(`EISDIR: ${path}`, "EISDIR");
     const id = how.id ?? (before ? idFor(before, path) : null);
     // The document keeps its id across the replacement, in this session and
@@ -2053,7 +2060,7 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     }
     how.did?.();
     const { hold } = made;
-    const after = through(before, made.stat);
+    const after = through(found, made.stat);
     unclaimed.delete(path);
     const written = id ?? idFor(after, path);
     if (id) await carry(id, record, before, path, after, hold);

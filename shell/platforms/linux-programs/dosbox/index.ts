@@ -8,10 +8,11 @@ import type { AppFactoryContext } from "../../../../sdk/system/apps.ts";
 import { openFileDialog, openFolderDialog } from "../../../../sdk/system/dialog.ts";
 import { confirmPermission } from "../../../../sdk/system/dialog/internal/open-dialog.ts";
 import { appDataFolder, folder as userFolder } from "../../../../sdk/system/files.ts";
+import { folderKind, isSharedPlace } from "../../../../sdk/system/files/internal/files-binding.ts";
 import { toolkitApp } from "../../../../sdk/system/windows/toolkit-app.ts";
 import type { Window } from "../../../../sdk/gui/toolkit.ts";
 import { startApart } from "../shelf/apart.ts";
-import { isFolder, isIn, unpack } from "../shelf/folders.ts";
+import { copyFolder, isFolder, unpack } from "../shelf/folders.ts";
 import { holdFolder } from "../shelf/held.ts";
 import { openShelf, type ShelfItem } from "../shelf/shelf.ts";
 import { buildShelfView, type ShelfView } from "../shelf/view.ts";
@@ -21,6 +22,8 @@ import { diskOf, dosPath, isDosProgram, programsIn, type FoundProgram } from "./
 const APP = "dosbox";
 const PROMPT = "prompt";
 const PROGRAM = "program";
+/** Where it was copied from. */
+const FROM = "from";
 
 export function create(context: AppFactoryContext) {
   /** Where the games that came in an archive are. */
@@ -78,24 +81,41 @@ export function create(context: AppFactoryContext) {
     programs.set(new Map([...programs.get(), [item.id, found]]));
   };
 
-  const add = (name: string, { folder, program }: FoundProgram): string => {
+  const add = (name: string, { folder, program, from }: FoundProgram): string => {
     // The same program again is the game that is there.
     const same = shelf.items
       .get()
       .find((item) => item.place === folder && item.values[PROGRAM] === program);
     if (same) return same.id;
-    return shelf.add({ name, place: folder, menu: true, values: { [PROGRAM]: program } });
+    return shelf.add({
+      name,
+      place: folder,
+      menu: true,
+      values: { [PROGRAM]: program, ...(from === undefined ? {} : { [FROM]: from }) },
+    });
   };
+
+  /** The game that was copied from there: it has what was saved in it, and stays
+   *  as it is when that is another by now. Removed, it is copied anew. */
+  const copyOf = (from: string) => shelf.items.get().find((item) => item.values[FROM] === from)?.id;
 
   /** Adds the game in `folder`; throws when there is none. */
   const addFolder = async (given: string): Promise<string> => {
     const folder = await realpath(given);
-    // A game writes to its disk, and new games are unpacked in there.
-    if (isIn(folder, await realpath(games()).catch(games)))
-      throw new Error("That folder holds all your games. Choose one game’s folder.");
+    // A game writes to its disk, and there is one game to a disk.
+    if (folderKind(folder) === "wide")
+      throw new Error(`${folder} holds other things too. Choose one game’s folder.`);
+    const known = copyOf(folder);
+    if (known) return known;
     const [program] = await programsIn(folder);
     if (!program) throw new Error(`No DOS program found in ${folder}.`);
-    return add(basename(given), { folder, program });
+    // Others write to one that is on another computer.
+    if (!isSharedPlace(folder)) return add(basename(given), { folder, program });
+    return add(basename(given), {
+      folder: await copyFolder(folder, games()),
+      program,
+      from: folder,
+    });
   };
 
   /** Adds the archive or the program `file`, once the user agreed to what the
@@ -109,6 +129,8 @@ export function create(context: AppFactoryContext) {
       .get()
       .find((item) => join(item.place, String(item.values[PROGRAM] ?? "")) === file);
     if (known) return known.id;
+    const copied = copyOf(file);
+    if (copied !== undefined) return copied;
     const found = await diskOf(file, games(), (folder) =>
       confirmPermission(`It can change the files in “${basename(folder)}”.`, {
         title: `Run ${name}?`,

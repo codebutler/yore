@@ -74,6 +74,7 @@ import {
   type Whereabouts,
 } from "./real-file-versions.ts";
 import { createWindowSessions } from "./window-sessions.ts";
+import type { FolderKind } from "./files-binding.ts";
 import { checkAppDataId } from "./vfs-folders.ts";
 import type { VfsEvent, VfsListener } from "./vfs-instance.ts";
 import {
@@ -120,6 +121,10 @@ export interface RealFileSystemOptions {
   /** Folders with Yore's own things, beside the app data, that no emulated
    *  program is shown: the settings, the services' records. */
   readonly yoreFolders?: readonly string[];
+  /** Whether a folder is the top of a disc, or too wide to be one program's. */
+  readonly folderKind?: (path: string) => FolderKind | null;
+  /** Whether a real path is on another computer, whoever mounted it here. */
+  readonly isShared?: (path: string) => boolean;
 }
 
 export type RealLauncher = {
@@ -2250,6 +2255,8 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
         return `${home}/Documents`;
       case "desktop":
         return `${home}/Desktop`;
+      case "downloads":
+        return `${home}/Downloads`;
       case "music":
         return `${home}/Music`;
       case "movies":
@@ -2446,6 +2453,8 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     appDataFolder,
     appDataRoot: () => appDataRoot,
     yoreFolders: () => options.yoreFolders ?? [],
+    ...(options.folderKind ? { folderKind: options.folderKind } : {}),
+    ...(options.isShared ? { isShared: options.isShared } : {}),
     mayOpen: (path: string) => guard.open(normalize(path)),
     mayGive: (path: string) => guard.give(normalize(path)),
     picked: (program: Program, paths: readonly string[]) => guard.picked(program, paths),

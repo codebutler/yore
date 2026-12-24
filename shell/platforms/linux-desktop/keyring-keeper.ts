@@ -34,6 +34,8 @@ export interface KeyringKeeper {
   saveAgain(name: string): Promise<"asked" | "locked" | "nothing">;
   /** Says it to the user: only when it is another than before. */
   tell(unsaved: Unsaved): void;
+  /** Nothing is in the keyring's memory alone: each time it was looked. */
+  settled?(): void;
   readonly signal: AbortSignal;
   readonly againMs?: number;
   readonly write?: WriteWhole;
@@ -52,8 +54,9 @@ export async function mendKeyrings(options: {
   /** Has a keyring that runs start again. */
   restart(): Promise<unknown>;
   /** Says what became of the files. `startOver` puts those that are lost out of
-   *  the keyring's way. */
-  tell(found: Tended, startOver: () => Promise<void>): void;
+   *  the keyring's way. `isLoaded`: the keyring has those that were mended, or
+   *  will have them as it starts now. */
+  tell(found: Tended, startOver: () => Promise<void>, isLoaded: boolean): void;
 }): Promise<void> {
   const { folder, copies, atLogin } = options;
   const known = await options.known();
@@ -69,14 +72,15 @@ export async function mendKeyrings(options: {
     !now?.paths.some((path) => isFileOf(name, path));
   const mended = found.mended.filter(({ name }) => isLeftOut(known)(name));
   const lost = found.lost.filter(isLeftOut(known));
-  options.tell({ ...found, mended, lost }, async () => {
-    const now = await options.known();
-    setBrokenAside(folder, lost.filter(isLeftOut(now)));
-  });
   const isAllLeftOut =
     mended.length === found.mended.length &&
     lost.length === found.lost.length &&
     notWritten.every(isLeftOut(known));
+  const startOver = async () => {
+    const now = await options.known();
+    setBrokenAside(folder, lost.filter(isLeftOut(now)));
+  };
+  options.tell({ ...found, mended, lost }, startOver, isAllLeftOut);
   if (known && mended.length && isAllLeftOut) await options.restart();
 }
 
@@ -135,6 +139,7 @@ export function keepKeyrings(keeper: KeyringKeeper): void {
     }
     if (unsaved.size) say(why);
     else if (["full", "locked", "failing"].includes(said)) say(end);
+    if (!unsaved.size && !signal.aborted) keeper.settled?.();
   };
 
   let timer: ReturnType<typeof setTimeout> | undefined;

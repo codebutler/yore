@@ -1700,6 +1700,8 @@ export class SkiaRichText {
       this.#paragraphCache.dispose();
       this.#cacheContext = context;
     }
+    const cache = color === services.color ? this.#paragraphCache : undefined;
+    cache?.beginLayout();
     return prepareSkiaRichProfile(
       {
         editingLayoutAsync: (request) =>
@@ -1721,7 +1723,7 @@ export class SkiaRichText {
         },
       },
       look,
-      color === services.color ? this.#paragraphCache : undefined,
+      cache,
     );
   }
 

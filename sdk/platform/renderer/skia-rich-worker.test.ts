@@ -620,6 +620,46 @@ test("background geometry is ready on the first paint and unchanged paragraphs s
   }
 });
 
+test("a document of more paragraphs than are kept beside it is not shaped again", async () => {
+  const h = harness();
+  const cache = new SkiaRichParagraphCache();
+  let shaped = 0;
+  const service: typeof h.service = {
+    ...h.service,
+    editingLayoutAsync: (request) => {
+      shaped++;
+      return h.service.editingLayoutAsync(request);
+    },
+  };
+  const lines = Array.from({ length: 700 }, (_, index) => `<p>Line ${String(index)}</p>`);
+  const prepare = (html: string) => {
+    cache.beginLayout();
+    return prepareSkiaRichProfile(
+      service,
+      h.root(html),
+      320,
+      { color: () => kit.BLACK, icon: () => {} },
+      new AbortController().signal,
+      undefined,
+      undefined,
+      cache,
+    );
+  };
+  const first = await prepare(lines.join(""));
+  const whole = shaped;
+  lines[3] = "<p>Another line</p>";
+  const second = await prepare(lines.join(""));
+  first.dispose();
+  try {
+    expect(whole).toBeGreaterThanOrEqual(700);
+    expect(shaped - whole).toBe(whole / 700);
+  } finally {
+    second.dispose();
+    cache.dispose();
+    await h.dispose();
+  }
+});
+
 for (const spans of [520, 1000, 1500])
   test(`rich background batch retains all ${String(spans)} answers through first paint`, async () => {
     const h = harness();

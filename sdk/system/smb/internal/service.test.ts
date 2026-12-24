@@ -382,6 +382,11 @@ describe("SmbService & SmbPeerGateway", () => {
       expect((await dial(`10.0.2.${String(20 + count())}`)).gone).toEqual([]);
     expect((await dial("10.0.2.200")).gone).toEqual([3]);
     expect(count()).toBe(MOST_CONNECTIONS);
+    // An engine that takes its time lets in no more than as many again.
+    for (let i = 0; i < 2 * MOST_CONNECTIONS; i++) lan.dialTcp(445, true, `10.0.3.${String(i)}`);
+    expect(count()).toBe(2 * MOST_CONNECTIONS);
+    await settled();
+    expect(count()).toBe(MOST_CONNECTIONS);
     await service.dispose();
   });
 

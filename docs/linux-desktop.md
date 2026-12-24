@@ -1613,9 +1613,15 @@ but for Executor's "with my files":
   (below). It is not asked about: it is one of the few of Apple's system that the
   app offers. The Public folder is not given to it, whatever else leads there: what
   is in it goes to the neighbors, and the program is to have no network. A document
-  from anywhere else is on a third disk, alone and only to read. Text it copies goes to the clipboard, and comes from it, as with any program
-  kept apart; the engine hands it to Apple's own pasteboard (its
-  `docs/pasteboard.md`).
+  from anywhere else is on a third disk, alone and only to read. Text it copies goes
+  to the clipboard, and comes from it, as with any program kept apart; the engine
+  hands it to Apple's own pasteboard (its `docs/pasteboard.md`).
+
+**The clipboard of a program kept apart** (`server/apart.rs`). It is handed what was
+copied last when the user presses Ctrl+V, and never what was copied before: if there is
+no text or picture for it, it is told that there is nothing, so that it does not paste
+what it has from earlier. What it copied itself is not handed back to it. When a copy
+of its own does not count, because the user has gone on to another window, it is told.
 
 **A home folder of its own** (`shelf/home.ts`). No Mac program sees the user's. It
 has one that Yore keeps for it, empty at first, and in it the user's folders for

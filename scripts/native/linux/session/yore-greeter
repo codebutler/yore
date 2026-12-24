@@ -156,21 +156,27 @@ no_monitor() {
 }
 # No monitor is no fault: Yore's login screen has nothing to be on, and the
 # login in text is there until one comes, should the sockets be wrong. Ends the
-# script when somebody logged in with it.
+# script when somebody logged in with it. One that fails is not taken again, and
+# with none left Yore's is tried, monitor or not.
+broken="" blind=""
 until_monitor() {
+  text=""
+  for name in tuigreet agreety; do
+    case $broken in *"$name"*) continue ;; esac
+    if command -v "$name" >/dev/null; then text=$name && break; fi
+  done
+  [ -n "$text" ] || { blind=1 && return; }
   say "no monitor: a login in text until there is one"
   (: >"$run/text") 2>/dev/null
   take_display text
   # A program in the background has the terminal's keys only from here.
-  if command -v tuigreet >/dev/null; then
+  if [ "$text" = tuigreet ]; then
     tuigreet --time --sessions /usr/share/wayland-sessions --cmd yore-session <&3 &
-  elif command -v agreety >/dev/null; then
-    agreety --max-failures 1000 --cmd yore-session <&3 &
   else
-    sleep 2
-    return
+    agreety --max-failures 1000 --cmd yore-session <&3 &
   fi
   screen=$! came=""
+  [ -z "$stopping" ] || end_screen &
   while kill -0 "$screen" 2>/dev/null; do
     sleep 1
     no_monitor && continue
@@ -187,7 +193,7 @@ until_monitor() {
   # It was ended in the middle of its work: the terminal is as it had it.
   stty sane <&3 2>/dev/null
   cancel_login
-  [ -n "$came" ] || sleep 2
+  [ -n "$came" ] || broken="$broken $text"
 }
 exec 3<&0
 stopping=""
@@ -198,8 +204,10 @@ stop() {
 trap stop TERM INT HUP
 
 while :; do
+  # greetd may have been stopped while there was nothing to end.
+  [ -z "$stopping" ] || exit 0
   rm -f "$run/beat" "$run/started" "$run/ready" "$run/text"
-  if no_monitor; then
+  if [ -z "$blind" ] && no_monitor; then
     until_monitor
     continue
   fi
@@ -209,6 +217,7 @@ while :; do
   (: >>"$log") 2>/dev/null || log=/dev/null
   HOME="$state" yore-compositor --login "$run" >>"$log" 2>&1 &
   screen=$!
+  [ -z "$stopping" ] || end_screen &
   watch &
   watcher=$!
   while :; do wait "$screen"; status=$?; kill -0 "$screen" 2>/dev/null || break; done

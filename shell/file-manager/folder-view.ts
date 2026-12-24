@@ -95,6 +95,7 @@ import {
   volumeAt,
 } from "../../sdk/system/neighbors/internal/service.ts";
 import { neighborPanelSpec, neighborStatePanel, volumePanelSpec } from "./neighbor-state-panel.ts";
+import { dateTimeText } from "../../sdk/system/time-format.ts";
 
 interface FolderViewHost {
   child: (widget: Widget) => unknown;
@@ -1046,12 +1047,7 @@ export function createFolderView(opts: {
           id: r.path,
           cells: compactList
             ? [nameCell, kindText, sizeText]
-            : [
-                nameCell,
-                kindText,
-                sizeText,
-                r.modifiedAt ? new Date(r.modifiedAt).toLocaleString() : "—",
-              ],
+            : [nameCell, kindText, sizeText, r.modifiedAt ? dateTimeText(r.modifiedAt) : "—"],
           sortKeys: compactList
             ? [
                 (r.label || r.name || "").toLowerCase(),

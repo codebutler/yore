@@ -100,6 +100,8 @@ export function createScreenPixels(host: {
   scale(): number;
   onFrame(listener: (picture: Surface, changed: OutputDamage) => void): () => void;
   drawFrame(): void;
+  /** Has frames drawn though the screens are off, until the answer is called. */
+  watch(): () => void;
   pointer(): DrawnPointer | null;
 }): ScreenPixels {
   const { kit, renderer } = host;
@@ -194,13 +196,15 @@ export function createScreenPixels(host: {
   /** Draws a frame, and answers with what `take` makes of it. */
   const drawn = <T>(take: (picture: Surface) => T): Promise<T> =>
     new Promise((resolve, reject) => {
+      const unwatch = host.watch();
       const end = () => {
         clearTimeout(limit);
         stop();
+        unwatch();
       };
       const limit = setTimeout(() => {
         end();
-        reject(new Error("The screens are off, or show another session"));
+        reject(new Error("The screens show another session, or nothing can be drawn"));
       }, FRAME_WAIT_MS);
       const stop = host.onFrame((picture) => {
         end();
@@ -251,9 +255,7 @@ export function createScreenPixels(host: {
               ? [{ x: left, y: top, width: right - left, height: bottom - top }]
               : [];
           });
-    const data = new Uint8Array(
-      parts.reduce((sum, part) => sum + part.width * part.height * 4, 0),
-    );
+    const data = new Uint8Array(parts.reduce((sum, part) => sum + part.width * part.height * 4, 0));
     const put = (from: Surface, left: number, top: number): boolean => {
       let at = 0;
       for (const part of parts) {
@@ -299,6 +301,7 @@ export function createScreenPixels(host: {
         told = true;
         changed();
       };
+      const unwatch = host.watch();
       const stop = host.onFrame((picture, now) => {
         missed = unionDamage(missed, now, { width: picture.width(), height: picture.height() });
         tell();
@@ -310,8 +313,7 @@ export function createScreenPixels(host: {
             return await drawn((picture) => {
               const seen = area();
               const made =
-                seen &&
-                patch(picture, seen, limits, (at) => (at === place ? missed : FULL_DAMAGE));
+                seen && patch(picture, seen, limits, (at) => (at === place ? missed : FULL_DAMAGE));
               if (!made) return null;
               ({ place } = made);
               missed = NO_DAMAGE;
@@ -323,18 +325,28 @@ export function createScreenPixels(host: {
             tell();
           }
         },
-        stop,
+        stop() {
+          stop();
+          unwatch();
+        },
       };
     },
     next(source, options, heard) {
-      const stop = host.onFrame((picture) => {
+      // It may be the only one to see it.
+      const unwatch = host.watch();
+      const unhear = host.onFrame((picture) => {
         stop();
         heard(take(picture, source, options));
       });
+      const stop = () => {
+        unhear();
+        unwatch();
+      };
       return stop;
     },
     follow(source, options, heard) {
       const release = source.kind === "window" ? renderer.watchRoot(source.root) : () => {};
+      const unwatch = host.watch();
       const least = 1000 / options.fps;
       let last = -Infinity;
       let late: ReturnType<typeof setTimeout> | undefined;
@@ -364,6 +376,7 @@ export function createScreenPixels(host: {
           clearTimeout(late);
           stop();
           release();
+          unwatch();
         },
       };
     },

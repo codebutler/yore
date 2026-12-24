@@ -7,10 +7,10 @@ import {
   isWritablePath,
   list as vfsList,
   move as vfsMove,
+  readBlob,
   remove as vfsRemove,
   stat as vfsStat,
   write as vfsWrite,
-  writeBlob,
 } from "../../files.ts";
 import type { FileIcon } from "../../files/internal/entries.ts";
 import { isFileInside } from "../../files/internal/files-binding.ts";
@@ -24,9 +24,11 @@ import {
   KIND_STAT,
   KIND_WRITE,
   MAX_BYTES,
+  MAX_LABEL,
   MAX_PART_BYTES,
 } from "./protocol.ts";
-import { isInside, sharedTarget, webAddress, wordsIn } from "./remote-content.ts";
+import { isInside, NOT_FILES, sharedTarget, webAddress, wordsIn } from "./remote-content.ts";
+import type { Share } from "./strangers.ts";
 
 // The peer-visible root, asked at call time (the filesystem binds later).
 export function home(): string {
@@ -63,12 +65,22 @@ interface SanitizedEntry {
   creator?: string;
 }
 
+/** Who sends a new file. */
+export interface Sender {
+  /** Room for so many bytes; null for somebody who is known here. */
+  room(bytes: number): Promise<Share | null>;
+  /** Makes an empty file, which they may still fill in pieces: a program often
+   *  makes a file first. Returns its id. */
+  makeEmpty(localPath: string, file: { type: string; creator?: string }): Promise<string>;
+}
+
 /** The answer to a request about files, or null for one that is none. */
 export async function answerFiles(
   kind: unknown,
   remotePath: string,
   payload: unknown,
   shared: SharedPaths,
+  from: Sender,
 ): Promise<HostResp | null> {
   switch (kind) {
     case KIND_LIST:
@@ -80,7 +92,7 @@ export async function answerFiles(
     case KIND_BYTES:
       return doBytes(remotePath, payload, shared);
     case KIND_WRITE:
-      return doWrite(remotePath, payload, shared);
+      return doWrite(remotePath, payload, shared, from);
     default:
       return null;
   }
@@ -99,7 +111,7 @@ export function normalizeRemote(p: unknown) {
   return "/" + out.join("/");
 }
 
-function toLocal(remotePath: string) {
+export function toLocal(remotePath: string) {
   return remotePath === "/" ? home() : home() + remotePath;
 }
 
@@ -171,7 +183,7 @@ async function doList(remotePath: string, shared: SharedPaths): Promise<HostResp
   };
 }
 
-async function doStat(remotePath: string, shared: SharedPaths): Promise<HostResp> {
+export async function doStat(remotePath: string, shared: SharedPaths): Promise<HostResp> {
   if (remotePath === "/") {
     return { ok: true, data: { name: "", type: "folder", path: "/", modifiedAt: 0 } };
   }
@@ -258,7 +270,8 @@ async function doBytes(remotePath: string, asked: unknown, shared: SharedPaths):
   if (!entry) return { ok: false, error: "ENOENT" };
   if (entry.type === "folder") return { ok: false, error: "EISDIR" };
   const { bytes, size } = await readPart(entry.path, at, count);
-  return { ok: true, data: { bytes: bytesToBase64(bytes ?? new Uint8Array()), size } };
+  const { modifiedAt } = entry;
+  return { ok: true, data: { bytes: bytesToBase64(bytes ?? new Uint8Array()), size, modifiedAt } };
 }
 
 /** Up to `count` bytes of a file from `at`, and what it says of itself: it is
@@ -297,35 +310,40 @@ async function readPart(
   }
 }
 
-/** What is no file: a neighbor may leave none of these. */
-const NOT_FILES = new Set([
-  "folder",
-  "alias",
-  "shortcut",
-  "app",
-  "game",
-  "wallpaper",
-  "saver",
-  "screensaver",
-]);
+/** Why a neighbor may not make a file at `remotePath`, or null. Writes are
+ *  scoped to <sharedRoot>/<filename>: no subfolders, sanitized basename. */
+export async function refusedThere(
+  remotePath: string,
+  shared: SharedPaths,
+): Promise<string | null> {
+  const parent = sharedParentOf(remotePath, shared);
+  if (!parent) return "EROFS";
+  const rel = remotePath.slice(parent.length + 1);
+  if (!rel || rel.includes("/")) return "EROFS";
+  if (rel === ".." || rel === ".") return "EINVAL";
+  if (rel.length > MAX_LABEL) return "ENAMETOOLONG";
+  const localPath = toLocal(remotePath);
+  if (!(await isFileInside(localPath, toLocal(parent)))) return "EROFS";
+  // Defense in depth: confirm the VFS agrees this is writable.
+  return isWritablePath(localPath) ? null : "EROFS";
+}
+
+export function failed(what: string, error: unknown): HostResp {
+  const code = error && typeof error === "object" && "code" in error ? error.code : null;
+  if (typeof code === "string") return { ok: false, error: code };
+  console.warn(`[net-fs/host] ${what} failed:`, error);
+  return { ok: false, error: "EINTERNAL" };
+}
 
 async function doWrite(
   remotePath: string,
   recordPayload: unknown,
   shared: SharedPaths,
+  from: Sender,
 ): Promise<HostResp> {
-  // Writes are scoped to <sharedRoot>/<filename>. No subfolders, no
-  // overwrite, sanitized basename.
-  const parent = sharedParentOf(remotePath, shared);
-  if (!parent) return { ok: false, error: "EROFS" };
-  const rel = remotePath.slice(parent.length + 1);
-  if (!rel || rel.includes("/")) return { ok: false, error: "EROFS" };
-  if (rel === ".." || rel === ".") return { ok: false, error: "EINVAL" };
-
+  const refused = await refusedThere(remotePath, shared);
+  if (refused) return { ok: false, error: refused };
   const localPath = toLocal(remotePath);
-  if (!(await isFileInside(localPath, toLocal(parent)))) return { ok: false, error: "EROFS" };
-  // Defense in depth: confirm the VFS agrees this is writable.
-  if (!isWritablePath(localPath)) return { ok: false, error: "EROFS" };
 
   if (!recordPayload || typeof recordPayload !== "object") {
     return { ok: false, error: "EINVAL" };
@@ -344,31 +362,53 @@ async function doWrite(
     if (existing) return { ok: false, error: "EEXIST" };
   } catch {}
 
-  const type = typeof rp.type === "string" ? rp.type : "page";
-  if (NOT_FILES.has(type)) return { ok: false, error: "EINVAL" };
   // A peer's body is inline text; anything else is not a note it can send.
   if (body != null && typeof body !== "string") return { ok: false, error: "EINVAL" };
-  const record: { type: string; body: string; creator?: string } = {
-    type,
-    body: body ?? "",
-  };
-  if (typeof rp.creator === "string") record.creator = rp.creator;
+  for (const label of [rp.type, rp.creator])
+    if (typeof label === "string" && label.length > MAX_LABEL)
+      return { ok: false, error: "EINVAL" };
+  const type = typeof rp.type === "string" ? rp.type : "page";
+  if (NOT_FILES.has(type)) return { ok: false, error: "EINVAL" };
+  const says = { type, ...(typeof rp.creator === "string" ? { creator: rp.creator } : {}) };
 
-  // It is given its name only once it is whole, and only while nothing else has
-  // that name: whatever took it since the look above is not written over.
-  const extension = /\.[^./]{1,16}$/.exec(rel)?.[0] ?? "";
-  const whole = `${toLocal(parent)}/.yore-write-${crypto.randomUUID()}${extension}`;
+  let share: Share | null = null;
   try {
-    // A file that is no text comes as a data URL, and is written as the bytes.
-    const data = record.type === "file" ? /^data:[^,]*;base64,(.*)$/s.exec(record.body) : null;
-    if (data?.[1] !== undefined) await writeBlob(whole, base64ToBytes(data[1]));
-    else await vfsWrite(whole, record);
-    await vfsMove(whole, localPath);
-    return { ok: true, data: { path: remotePath } };
-  } catch (e) {
+    const bytes = new TextEncoder().encode(body ?? "").length;
+    share = await from.room(bytes);
+    const id = body ? await writeNew(localPath, says, body) : await from.makeEmpty(localPath, says);
+    if (id) await share?.kept(id, localPath, bytes);
+    const { size } = await readBlob(localPath);
+    return { ok: true, data: { path: remotePath, size } };
+  } catch (error) {
+    return failed("write", error);
+  } finally {
+    share?.free();
+  }
+}
+
+/** Writes a new file and returns its id. It is given its name only once it is
+ *  whole, and only while nothing else has that name. */
+async function writeNew(
+  localPath: string,
+  says: { type: string; creator?: string },
+  body: string,
+): Promise<string | undefined> {
+  const slash = localPath.lastIndexOf("/");
+  const extension = /\.[^./]{1,16}$/.exec(localPath)?.[0] ?? "";
+  const whole = `${localPath.slice(0, slash)}/.yore-write-${crypto.randomUUID()}${extension}`;
+  // A file that is no text comes as a data URL, and is written as the bytes.
+  const data = says.type === "file" ? /^data:[^,]*;base64,(.*)$/s.exec(body)?.[1] : undefined;
+  try {
+    if (data === undefined) await vfsWrite(whole, { ...says, body });
+    else {
+      const bytes = base64ToBytes(data);
+      const mime = mimeForName(localPath.slice(slash + 1));
+      const blob = new Blob([bytes], { type: mime });
+      await vfsWrite(whole, { ...says, blob, mime, size: bytes.length });
+    }
+    return (await vfsMove(whole, localPath)).id;
+  } catch (error) {
     await vfsRemove(whole).catch(() => undefined);
-    const code = e && typeof e === "object" && "code" in e ? (e as { code: string }).code : null;
-    if (code !== "EEXIST") console.warn("[net-fs/host] write failed:", e);
-    return { ok: false, error: code ?? "EINTERNAL" };
+    throw error;
   }
 }

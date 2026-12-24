@@ -9,6 +9,7 @@
 //   usr/lib/yore/session/netd/         yore-netd, YoreNet's own process
 //   usr/lib/yore/session/mounts/       yore-mounts, the file servers'
 //   usr/lib/yore/session/share/        yore-share, the file server
+//   usr/lib/yore/session/search/       yore-search, what is in files
 //   usr/lib/yore/session/updates/      yore-updates, which installs updates (root)
 //   usr/bin/yore-session               the login session around it
 //   usr/bin/yore-greeter               the login screen, for greetd (yore-login-screen on)
@@ -264,6 +265,10 @@ export async function buildLinuxDesktop(root: string, sources?: string): Promise
       ["yore-mounts.service", "lib/systemd/user/yore-mounts.service"],
       ["yore-devices.service", "lib/systemd/user/yore-devices.service"],
       ["70-yore-devices.rules", "lib/udev/rules.d/70-yore-devices.rules"],
+      ["yore-search.service", "lib/systemd/user/yore-search.service"],
+      ["yore-search-look.service", "lib/systemd/user/yore-search-look.service"],
+      ["yore-search-look.timer", "lib/systemd/user/yore-search-look.timer"],
+      ["computer.yore.Search.service", "share/dbus-1/services/computer.yore.Search.service"],
       [
         "computer.yore.FileServers.service",
         "share/dbus-1/services/computer.yore.FileServers.service",
@@ -282,12 +287,16 @@ export async function buildLinuxDesktop(root: string, sources?: string): Promise
       ],
       ["computer.yore.Updates.conf", "share/dbus-1/system.d/computer.yore.Updates.conf"],
       ["computer.yore.updates.policy", "share/polkit-1/actions/computer.yore.updates.policy"],
+      ["computer.yore.users.policy", "share/polkit-1/actions/computer.yore.users.policy"],
+      ["yore-users", "lib/yore/yore-users"],
+      ["yore-own-picture", "lib/yore/yore-own-picture"],
     ] as const) {
       mkdirSync(dirname(join(usr, to)), { recursive: true });
       cpSync(join(session, name), join(usr, to));
     }
     await buildService(usr, "netd", sources, NETD_FILES);
     await buildService(usr, "mounts", sources);
+    await buildService(usr, "search", sources, ["vendor/pdfium/pdfium.wasm"]);
     await buildService(usr, "updates", sources);
     await buildService(usr, "share", sources);
     // The pictures of the start, light and dark, for each scale of the login.

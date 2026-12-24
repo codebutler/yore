@@ -7,7 +7,7 @@
 import { computed, signal, untrack } from "../../std/signal.ts";
 import { documentInlines, type Block, type StyledDocument } from "../styled-document.ts";
 import type { Run } from "../styled-text.ts";
-import { FILES, isWebAddress, SITE } from "../../platform/web-address.ts";
+import { isWebAddress } from "../../platform/web-address.ts";
 import { Button } from "./widgets/button.ts";
 import { Notice } from "./widgets/notice.ts";
 import { Text } from "./widgets/text.ts";
@@ -34,44 +34,6 @@ export function hasWebPictures(document: StyledDocument): boolean {
     }
   };
   return document.blocks.some(inBlock);
-}
-
-/** Whether HTML text seems to load something from the web. It only decides
- *  whether there is something to offer: `heldPage` does not depend on it. */
-export function mentionsWebContent(html: string): boolean {
-  // Where a link leads is not loaded.
-  let loaded = html.replace(/<a\b[^<>]*>/gi, "");
-  if (SITE) loaded = loaded.replaceAll(`${SITE}/`, "/");
-  if (/media-proxy\?|<(?:i?frame|object|embed)\b/i.test(loaded)) return true;
-  return /(?:\b(?:srcset|src|poster|background|data|href)\s*=\s*|url\(\s*|@import\s*)["']?\s*(?:https?:)?[\\/]{2}/i.test(
-    loaded,
-  );
-}
-
-/** A doctype a page begins with: only these spaces are none of its text. */
-const DOCTYPE = /^[\t\n\f\r ]*<!doctype[^>]*>/i;
-/** What a page can ask for more with, a page inside it included; the desktop's own stylesheets, as it writes
- *  them (`wrapMarkdownHtml`), are kept. */
-const ASKS_FOR_MORE =
-  /(<link rel="stylesheet" href="[\w-][\w./-]*">)|<(?:link|meta|base|iframe|frame|frameset|fencedframe|object|embed)(?=[\s/>])/gi;
-
-/** The page with nothing loaded from the web: only what is in its own text and
- *  what comes with Yore.
- *  The policy is the first thing in it that is read, after the doctype, which
- *  keeps the page's rendering mode. It does not cover what a <link> asks the
- *  browser to prepare (a connection, a name looked up), nor going to another
- *  page, which a <meta> or a script can do; so there are none of these, and no
- *  page inside it, which could have them in its own text. */
-export function heldPage(html: string): string {
-  const doctype = DOCTYPE.exec(html)?.[0] ?? "";
-  return (
-    doctype +
-    `<meta http-equiv="Content-Security-Policy" content="script-src 'none'; frame-src 'none'; object-src 'none'; default-src data: blob: 'unsafe-inline' ${FILES.join(" ")}">` +
-    '<meta http-equiv="x-dns-prefetch-control" content="off">' +
-    html
-      .slice(doctype.length)
-      .replace(ASKS_FOR_MORE, (_tag, ours: string | undefined) => ours ?? "<wbr")
-  );
 }
 
 /** Whose document it is: `key` tells them apart, `name` is shown. */

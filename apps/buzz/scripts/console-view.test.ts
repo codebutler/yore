@@ -1,7 +1,7 @@
 import { required as requiredFixtureValue } from "../../../sdk/std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { RecordingRenderer, type WidgetNode } from "../../../sdk/gui/widget-kernel.ts";
-import { Tree, Window } from "../../../sdk/gui/toolkit.ts";
+import { Button, Tree, Window } from "../../../sdk/gui/toolkit.ts";
 import { recordingWindowEnvironment } from "../../../sdk/gui/test-environment.ts";
 import { windowSystem } from "../../../sdk/gui/internal/window-system.ts";
 import { buildConsoleView } from "./console-view.ts";
@@ -73,6 +73,42 @@ test("Buzz Console renders VMs and an inspector tree and submits Wren", async ()
   expect(view.handle.root.lifecycle).toBe("mounted");
   expect(view.handle.root.childNodes).toHaveLength(0);
   expect(renderer.unmounts).toHaveLength(0);
+});
+
+test("Buzz Console names each script that does not respond, with a button that ends it", () => {
+  const renderer = new RecordingRenderer();
+  const ended: string[] = [];
+  const view = buildConsoleView(
+    recordingWindow(renderer),
+    () => {},
+    () => {},
+    (name) => ended.push(name),
+  );
+  const buttons = () => descendants(view.handle.root).filter((node) => node instanceof Button);
+  view.handle.setNotResponding(["greet.wren", "dice.wren"]);
+  view.handle.root.flush();
+  expect(descendants(view.handle.root).map((node) => node.state.content.text)).toContain(
+    "dice.wren is not responding.",
+  );
+  expect(buttons().map((node) => node.state.semantics.label)).toEqual([
+    "End greet.wren",
+    "End dice.wren",
+  ]);
+  renderer.emit({
+    type: "press",
+    id: requiredFixtureValue(buttons()[1], "the second script's End").id,
+    button: 0,
+    clientX: 0,
+    clientY: 0,
+    clickCount: 1,
+    pointerType: "mouse",
+    bounds: { left: 0, top: 0, right: 80, bottom: 20, width: 80, height: 20 },
+    modifiers: { shift: false, ctrl: false, alt: false, meta: false },
+  });
+  expect(ended).toEqual(["dice.wren"]);
+  view.handle.setNotResponding([]);
+  expect(buttons()).toEqual([]);
+  view.dispose();
 });
 
 for (const route of ["submit", "select"] as const) {

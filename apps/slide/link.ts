@@ -35,6 +35,7 @@ export async function executeLink(win: SlideWin, link: SlideLink | null | undefi
       go: (i: number) => {
         entry.goto(i);
       },
+      parent: () => win,
       count: stack.cards.length,
       current: () => entry.stack?.current ?? 0,
     });

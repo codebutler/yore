@@ -1499,6 +1499,12 @@ modules:
       import "std/time" for Date
       import "system/contacts" for AddressBookCard
       import "system/mail" for Mail, MailItem, MailPeer
+      import "std/signal" for Signal
+      import "system/time-format" for TimeFormat
+
+      // Whether the user's clocks have twelve hours, followed as they choose.
+      var TwelveHours = Signal.new(TimeFormat.usesTwelveHours())
+      TimeFormat.onHoursChange { TwelveHours.set(TimeFormat.usesTwelveHours()) }
 
       // The compose verb's arguments, as the app declares them.
       record ComposeArgs {
@@ -1609,9 +1615,10 @@ modules:
 
         static clock(ms as Num) as String {
           var d = Date.fromEpoch(ms)
+          var rest = "%(MailView.pad(d.minute)):%(MailView.pad(d.second))"
+          if (!TwelveHours.value) return "%(d.hour):%(rest)"
           var hour = d.hour % 12 == 0 ? 12 : d.hour % 12
-          var half = d.hour < 12 ? "AM" : "PM"
-          return "%(hour):%(MailView.pad(d.minute)):%(MailView.pad(d.second)) %(half)"
+          return "%(hour):%(rest) %(d.hour < 12 ? "AM" : "PM")"
         }
 
         static pad(n as Num) as String { n < 10 ? "0%(n)" : n.toString }

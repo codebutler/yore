@@ -139,16 +139,19 @@ export function treeProblems(root) {
     "usr/bin/yore-compositor",
     "usr/bin/yore-netd",
     "usr/bin/yore-mounts",
+    "usr/bin/yore-search",
     "usr/bin/yore-updates",
     "usr/bin/yore-share",
     "usr/lib/yore/bun",
     "usr/lib/yore/yore-launch",
     "usr/lib/yore/yore-pam-helper",
+    "usr/lib/yore/yore-keep",
     "usr/lib/yore/libyore-skia.so",
     "usr/lib/yore/libyore-yoga.so",
     "usr/lib/yore/libyore-rtc.so",
     "usr/lib/yore/libyore-cast.so",
     "usr/lib/yore/libyore-media.so",
+    "usr/lib/yore/llama/llama-server",
     "usr/lib/yore/libyore-web.so",
     "usr/lib/yore/web/libyore-web-process.so",
     "usr/lib/yore/libyore-fuse.so",
@@ -161,6 +164,8 @@ export function treeProblems(root) {
     "usr/lib/yore/engines/doom1.wad",
     "usr/lib/yore/yore-media",
     "usr/lib/yore/libyore-usb.so",
+    // (yore-search reads documents with it.)
+    "usr/lib/yore/assets/vendor/pdfium/pdfium.wasm",
     "usr/lib/udev/rules.d/70-yore-devices.rules",
     "usr/share/wayland-sessions/yore.desktop",
     "usr/share/xdg-desktop-portal/portals/yore.portal",
@@ -176,6 +181,9 @@ export function treeProblems(root) {
     "usr/share/dbus-1/system-services/computer.yore.Updates.service",
     "usr/share/dbus-1/system.d/computer.yore.Updates.conf",
     "usr/share/polkit-1/actions/computer.yore.updates.policy",
+    "usr/share/polkit-1/actions/computer.yore.users.policy",
+    "usr/lib/yore/yore-users",
+    "usr/lib/yore/yore-own-picture",
     "usr/bin/yore-login-screen",
     "usr/lib/yore/greetd/greetd-options",
     "usr/lib/yore/greetd/greetd.conf",
@@ -289,7 +297,8 @@ async function main(args) {
   );
   const problems = treeProblems(root);
   if (existsSync(join(lib, "yore.aot"))) problems.push(...programProblems(lib));
-  for (const file of readdirSync(lib).filter((name) => /\.so(\.|$)|^bun$/.test(name))) {
+  const natives = readdirSync(lib).filter((name) => /\.so(\.|$)|^bun$/.test(name));
+  for (const file of [...natives, "llama/llama-server"]) {
     if (!statSync(join(lib, file)).isFile()) continue;
     const { stdout } = spawnSync("ldd", [join(lib, file)], { encoding: "utf8" });
     for (const line of stdout.split("\n"))

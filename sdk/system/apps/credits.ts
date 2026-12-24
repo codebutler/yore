@@ -343,6 +343,15 @@ export const CREDITS = {
     url: "https://github.com/mlc-ai/web-llm",
     licenseFiles: ["vendor/web-llm/LICENSE"],
   },
+  llamaCpp: {
+    name: "llama.cpp",
+    version: "1.2.0",
+    description: "Runs language models on the processor (on Linux).",
+    license: "MIT",
+    copyright: "Copyright (c) 2023-2026 The ggml authors",
+    url: "https://github.com/ggml-org/llama.cpp",
+    licenseFiles: ["vendor/llama/LICENSE", "vendor/llama/LICENSE.others"],
+  },
   vercelAiSdk: {
     name: "Vercel AI SDK & Zod",
     version: "6.0.0 / 4.0.5",

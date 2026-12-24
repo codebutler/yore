@@ -816,6 +816,12 @@ pub fn is_shown() -> bool {
     .unwrap_or(false)
 }
 
+/// Whether the display is this session's own and shows nothing now: its
+/// screens are off, or another session has them. A nested one never says so.
+pub fn is_dark() -> bool {
+    with(|display| display.state.asleep || !display.state.active).unwrap_or(false)
+}
+
 /// Whether a screen has yet to show the last frame.
 pub fn in_flight() -> bool {
     with(|display| {

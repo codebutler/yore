@@ -79,6 +79,10 @@ export interface FileVolume {
   space?(signal: AbortSignal): Promise<{ readonly total: number; readonly free: number }>;
 }
 
+const settled = async (file: OpenedFile, asked: boolean, signal: AbortSignal): Promise<void> => {
+  await file.settle?.(asked, signal);
+};
+
 export interface Limits {
   /** The longest one question may take, in ms. */
   readonly answer: number;
@@ -561,8 +565,8 @@ export function createFileServer(
     try {
       const done = await work(file);
       // Nobody else hears whether it is kept.
-      const { settle } = file;
-      if (settle) await ask(stopped, (signal) => settle(false, signal), { within: limits.change });
+      if (file.settle)
+        await ask(stopped, (signal) => settled(file, false, signal), { within: limits.change });
       return done;
     } finally {
       await ask(null, (signal) => file.close(signal), { always: true }).catch(() => {});
@@ -758,9 +762,8 @@ export function createFileServer(
         // For one that did not look at what its writes said.
         handle.failed = null;
         if (failed) throw failed;
-        const { settle } = file;
-        if (settle)
-          await ask(stopped, (signal) => settle(opcode === OP.FSYNC, signal), {
+        if (file.settle)
+          await ask(stopped, (signal) => settled(file, opcode === OP.FSYNC, signal), {
             within: limits.change,
           });
         return EMPTY;

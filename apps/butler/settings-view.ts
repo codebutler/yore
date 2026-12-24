@@ -16,16 +16,19 @@ import type { Window } from "../../sdk/gui/toolkit.ts";
 import { mountView, type MountedView } from "../../sdk/gui/view.ts";
 
 export interface ButlerSettingsState {
+  /** The models there are now. */
+  models: SelectEntry[];
   model: string;
   tools: boolean;
   engine: string;
   voice: boolean;
+  /** Whether there can be proactive tips on this desktop. */
+  tips: boolean;
   proactive: "off" | "tray" | "tips";
   proactiveVoice: boolean;
 }
 
 export interface ButlerSettingsOpts {
-  modelOptions: SelectEntry[];
   engineOptions: SelectEntry[];
   proactiveOptions: SelectEntry[];
   onModel: (id: string) => void;
@@ -46,7 +49,7 @@ interface ButlerSettingsViewControls {
 }
 
 function settingsView(window: Window, opts: ButlerSettingsOpts): ButlerSettingsViewControls {
-  const modelSel = new Select(opts.modelOptions).onChange((value) => {
+  const modelSel = new Select([]).onChange((value) => {
     opts.onModel(value);
   });
   const modelRow = new Box().flexCol().gap(2).child(new Text("Model")).child(modelSel);
@@ -99,10 +102,12 @@ function settingsView(window: Window, opts: ButlerSettingsOpts): ButlerSettingsV
   return {
     root,
     refresh(state) {
-      modelSel.value(state.model);
+      modelSel.entries(state.models).value(state.model);
       toolsBox.checked(state.tools);
       engineSel.value(state.engine);
       voiceBox.checked(state.voice);
+      for (const row of [proactiveRow, proactiveVoiceBox, resetDismissedBtn])
+        row.hidden(!state.tips);
       proactiveSel.value(state.proactive);
       proactiveVoiceBox.checked(state.proactiveVoice);
     },

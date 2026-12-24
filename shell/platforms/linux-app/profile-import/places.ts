@@ -147,7 +147,7 @@ const NAME_BYTES = 240;
 
 /** A name a real folder can have: never a path, never none. */
 export function realName(name: string, mime = ""): string {
-  let clean = [...name]
+  let clean = Array.from(name)
     .map((char) =>
       char === "/" || char === "\0" ? "-" : char < " " || char === "\u007f" ? " " : char,
     )
@@ -161,7 +161,8 @@ export function realName(name: string, mime = ""): string {
     stem += ending;
     ending = "";
   }
-  while (Buffer.byteLength(stem + ending) > NAME_BYTES) stem = [...stem].slice(0, -1).join("");
+  while (Buffer.byteLength(stem + ending) > NAME_BYTES)
+    stem = Array.from(stem).slice(0, -1).join("");
   return stem + ending;
 }
 
@@ -169,7 +170,7 @@ export function realName(name: string, mime = ""): string {
 function trailOf(items: ReadonlyMap<string, ArchivedItem>, item: ArchivedItem): string[] | null {
   const names: string[] = [];
   const seen = new Set<string>();
-  for (let at: ArchivedItem | undefined = item; at; at = items.get(at.parentId ?? "")) {
+  for (let at: ArchivedItem | undefined = item; at; at = items.get(at.parentId)) {
     if (at.parentId === null) return names.reverse();
     if (seen.has(at.id) || seen.size > DEEPEST) return null;
     seen.add(at.id);
@@ -192,12 +193,18 @@ const aside = (
   path: [places.beside, "Set Aside", ...trail].join("/"),
 });
 
-/** Where `item` goes. `own`: the archive is proven to be the user's. */
+/** Whose the archive is: proven to be the user's, said by the user to be so
+ *  (nobody signed it, and they opened its keys), or neither. Of one they say is
+ *  theirs only letters, contacts, chats and their like come to their places: what
+ *  would be given to others, or be read by other programs, waits for proof. */
+export type Whose = "own" | "said" | "unproven";
+
+/** Where `item` goes. */
 export function placeOf(
   item: ArchivedItem,
   items: ReadonlyMap<string, ArchivedItem>,
   places: RealPlaces,
-  own: boolean,
+  whose: Whose,
 ): Place {
   const trail = trailOf(items, item);
   if (!trail) return { kind: "left", why: "trash" };
@@ -225,7 +232,7 @@ export function placeOf(
       PROGRAMS.test(name)
     )
       return aside(trail, places, true);
-    if (data.ofPeople && !own) return aside(trail, places, true, "unproven");
+    if (data.ofPeople && whose === "unproven") return aside(trail, places, true, "unproven");
     const rest = inApp.join("/");
     return { kind: "app", app, rest, path: `${places.appData(app)}/${rest}` };
   }
@@ -235,8 +242,8 @@ export function placeOf(
   if (first === RUNS_PAGES || isHidden || STARTERS.test(name))
     return isFolder ? { kind: "left", why: "desktop" } : aside(trail, places, false);
   const spreads = Object.hasOwn(SPREADS, first) ? SPREADS[first] : undefined;
-  const why = spreads ?? (isNamed || own ? undefined : "unproven");
-  if (why === "synced" || (why && !own))
+  const why = spreads ?? (isNamed || whose === "own" ? undefined : "unproven");
+  if (why === "synced" || (why && whose !== "own"))
     return isFolder ? { kind: "left", why: "desktop" } : aside(trail, places, false, why);
   // Other programs read some names there that are not hidden: Node looks for
   // `node_modules` in every folder above a project.

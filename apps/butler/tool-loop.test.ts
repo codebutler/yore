@@ -1,13 +1,12 @@
 import { fixturePromise } from "../../sdk/std/testing/promise.ts";
-// Harness for the tool-turn loop, driven by a SCRIPTED MOCK ENGINE — no
-// WebGPU, no weights, no model. The model's judgment can't be tested without a
-// GPU, but every bug this loop has actually had was in OUR code (dropping a
-// legitimately-repeated call, passing the grammar schema as an object instead
-// of a string, not stripping <think>, mis-threading the native tool loop), and
-// a canned engine exercises all of it. Each test below pins one of those.
+// Harness for the tool-turn loop, driven by a SCRIPTED MOCK MODEL — no
+// weights, nothing that runs them. The model's judgment can't be tested without a
+// real one, but every bug this loop has actually had was in OUR code (dropping
+// a legitimately-repeated call), and canned answers exercise all of it.
 
 import { describe, expect, test } from "bun:test";
-import { runGrammarToolTurn, runNativeToolTurn, type EngineChatRequest } from "./tool-loop.ts";
+import type { LanguageModelRequest } from "../../sdk/system/language-models.ts";
+import { conversation, runToolTurn } from "./tool-loop.ts";
 
 const SPECS = [
   {
@@ -25,32 +24,18 @@ const SPECS = [
   },
 ];
 
-// A mock engine whose create() returns the next scripted message and records
+// A mock model whose ask() returns the next scripted answer and records
 // every request it received (so a test can assert on what the loop sent).
-function mockEngine(
-  messages: (
-    | {
-        content: string;
-        tool_calls: { id: string; function: { name: string; arguments: string } }[];
-      }
-    | { content: string; tool_calls?: undefined }
-  )[],
-) {
+function mockModel(answers: string[]) {
   let i = 0;
-  const requests: EngineChatRequest[] = [];
+  const requests: LanguageModelRequest[] = [];
   return {
     requests,
-    chat: {
-      completions: {
-        create: (req: EngineChatRequest) => {
-          return fixturePromise(() => {
-            requests.push(req);
-            const msg = messages[i++] ?? { content: "" };
-            return { choices: [{ message: msg }] };
-          });
-        },
-      },
-    },
+    ask: (request: LanguageModelRequest) =>
+      fixturePromise(() => {
+        requests.push(request);
+        return answers[i++] ?? "";
+      }),
   };
 }
 
@@ -74,32 +59,27 @@ const dec = (
     name: string;
     arguments: { app: string; verb?: string; args?: object; window?: string };
   }[],
-) => ({
-  content: JSON.stringify(obj),
-}); // a decision message
+) => JSON.stringify(obj); // a decision
 const signal = () => new AbortController().signal;
 
-describe("runGrammarToolTurn", () => {
-  test("single call → executes, then replies; schema is passed as a STRING", async () => {
-    const engine = mockEngine([
+describe("runToolTurn", () => {
+  test("single call → executes, then replies; only the decision has a schema", async () => {
+    const model = mockModel([
       dec([{ name: "open_app", arguments: { app: "calc" } }]),
       dec([]),
-      { content: "The calculator is open." },
+      "The calculator is open.",
     ]);
     const { calls, execToolCall } = recorder(() => "Opened calc.");
-    const out = await runGrammarToolTurn(
-      "persona",
-      [],
-      { engine, execToolCall, specs: SPECS },
-      signal(),
-    );
+    const out = await runToolTurn("persona", [], { model, execToolCall, specs: SPECS }, signal());
 
     expect(calls).toEqual([{ name: "open_app", arguments: { app: "calc" } }]);
     expect(out.text).toBe("The calculator is open.");
     expect(out.lastToolResult).toBe("Opened calc.");
-    // Regression: WebLLM's compileJSONSchema throws on an object — must be a string.
-    expect(typeof engine.requests[0].response_format?.schema).toBe("string");
-    expect(engine.requests[0].response_format?.type).toBe("json_object");
+    expect(model.requests.map((request) => request.schema !== undefined)).toEqual([
+      true,
+      true,
+      false,
+    ]);
   });
 
   test("a legitimately REPEATED call is NOT deduped (calc 1+1 presses '1' twice)", async () => {
@@ -109,79 +89,39 @@ describe("runGrammarToolTurn", () => {
       { name: "tell_app", arguments: { app: "calc", verb: "1" } }, // same as first — must still run
       { name: "tell_app", arguments: { app: "calc", verb: "=" } },
     ];
-    const engine = mockEngine([dec(plan), dec([]), { content: "2" }]);
+    const model = mockModel([dec(plan), dec([]), "2"]);
     const { calls, execToolCall } = recorder();
-    await runGrammarToolTurn("p", [], { engine, execToolCall, specs: SPECS }, signal());
+    await runToolTurn("p", [], { model, execToolCall, specs: SPECS }, signal());
     expect(calls.length).toBe(4); // all four, including BOTH "1" presses
     expect(calls.filter((c) => c.arguments.verb === "1").length).toBe(2);
   });
 
-  test("<think> block before the decision JSON still parses (not read as [])", async () => {
-    const engine = mockEngine([
-      { content: '<think>\n\n</think>\n[{"name":"open_app","arguments":{"app":"calc"}}]' },
-      dec([]),
-      { content: "done" },
-    ]);
-    const { calls, execToolCall } = recorder();
-    await runGrammarToolTurn("p", [], { engine, execToolCall, specs: SPECS }, signal());
-    expect(calls).toEqual([{ name: "open_app", arguments: { app: "calc" } }]);
-  });
-
   test("identical whole plan two steps running → stops (no re-execute)", async () => {
     const plan = [{ name: "open_app", arguments: { app: "calc" } }];
-    const engine = mockEngine([dec(plan), dec(plan), { content: "done" }]);
+    const model = mockModel([dec(plan), dec(plan), "done"]);
     const { calls, execToolCall } = recorder();
-    await runGrammarToolTurn("p", [], { engine, execToolCall, specs: SPECS }, signal());
+    await runToolTurn("p", [], { model, execToolCall, specs: SPECS }, signal());
     expect(calls.length).toBe(1); // executed once, the repeat is the stuck-loop stop
   });
 
   test("empty decision → no tools, reply only", async () => {
-    const engine = mockEngine([dec([]), { content: "Hello!" }]);
+    const model = mockModel([dec([]), "Hello!"]);
     const { calls, execToolCall } = recorder();
-    const out = await runGrammarToolTurn("p", [], { engine, execToolCall, specs: SPECS }, signal());
+    const out = await runToolTurn("p", [], { model, execToolCall, specs: SPECS }, signal());
     expect(calls).toEqual([]);
     expect(out.text).toBe("Hello!");
   });
 
   test("tool errors flow back as results and the loop still replies", async () => {
-    const engine = mockEngine([
+    const model = mockModel([
       dec([{ name: "tell_app", arguments: { app: "calc", verb: "bogus" } }]),
       dec([]),
-      { content: "That verb doesn't exist." },
+      "That verb doesn't exist.",
     ]);
     const { execToolCall } = recorder(() => "Error: UNKNOWN_VERB");
-    const out = await runGrammarToolTurn("p", [], { engine, execToolCall, specs: SPECS }, signal());
+    const out = await runToolTurn("p", [], { model, execToolCall, specs: SPECS }, signal());
     expect(out.lastToolResult).toBe("Error: UNKNOWN_VERB");
     expect(out.text).toBe("That verb doesn't exist.");
-  });
-});
-
-describe("runNativeToolTurn", () => {
-  test("drives the OpenAI tool_calls loop and threads role:'tool' results", async () => {
-    const engine = mockEngine([
-      {
-        content: "",
-        tool_calls: [{ id: "c1", function: { name: "open_app", arguments: '{"app":"calc"}' } }],
-      },
-      { content: "Opened the calculator." },
-    ]);
-    const { calls, execToolCall } = recorder(() => "Opened calc.");
-    const out = await runNativeToolTurn(
-      "persona",
-      [],
-      { engine, execToolCall, specs: SPECS },
-      signal(),
-    );
-
-    expect(calls).toEqual([{ name: "open_app", arguments: { app: "calc" } }]);
-    expect(out.text).toBe("Opened the calculator.");
-    // Native path passes `tools` + tool_choice, never a grammar schema.
-    expect(engine.requests[0].tools?.[0].function.name).toBe("open_app");
-    expect(engine.requests[0].tool_choice).toBe("auto");
-    expect(engine.requests[0].response_format).toBeUndefined();
-    // The executed result is fed back as a role:"tool" message keyed by id.
-    const toolMsg = engine.requests[1].messages.find((m: { role: string }) => m.role === "tool");
-    expect(toolMsg).toMatchObject({ tool_call_id: "c1", content: "Opened calc." });
   });
 });
 
@@ -200,9 +140,9 @@ describe("windowed tell_app (issue #440)", () => {
         arguments: { app: "text", verb: "appendLine", args: { text: "hi" }, window: "Draft 1" },
       },
     ];
-    const engine = mockEngine([dec(plan), dec([]), { content: "Appended to both drafts." }]);
+    const model = mockModel([dec(plan), dec([]), "Appended to both drafts."]);
     const { calls, execToolCall } = recorder(() => "OK: text.appendLine succeeded.");
-    const out = await runGrammarToolTurn("p", [], { engine, execToolCall, specs: SPECS }, signal());
+    const out = await runToolTurn("p", [], { model, execToolCall, specs: SPECS }, signal());
     // Both calls execute (same verb, different window ≠ a duplicate) with the
     // selector intact — nothing in the loop strips or rewrites arguments.
     expect(calls.map((c) => c.arguments.window)).toEqual(["Draft 3", "Draft 1"]);
@@ -210,14 +150,73 @@ describe("windowed tell_app (issue #440)", () => {
   });
 });
 
-for (const response of [null, undefined, {}, { choices: [] }, { choices: [{}] }]) {
-  test(`partial engine reply ${JSON.stringify(response)} retains empty-reply handling`, async () => {
-    const engine = { chat: { completions: { create: () => Promise.resolve(response) } } };
-    for (const run of [runGrammarToolTurn, runNativeToolTurn]) {
-      const { calls, execToolCall } = recorder();
-      const result = await run("persona", [], { engine, execToolCall, specs: SPECS }, signal());
-      expect(result.text).toBe("");
-      expect(calls).toEqual([]);
-    }
+test("an answer of nothing is an empty reply, and runs no tool", async () => {
+  const { calls, execToolCall } = recorder();
+  const model = mockModel([]);
+  const result = await runToolTurn("p", [], { model, execToolCall, specs: SPECS }, signal());
+  expect(result.text).toBe("");
+  expect(calls).toEqual([]);
+});
+
+test("a turn that is stopped says nothing, and one that fails says how", async () => {
+  const { execToolCall } = recorder();
+  const stop = new AbortController();
+  const model = {
+    ask: () => {
+      stop.abort();
+      return Promise.reject(stop.signal.reason as Error);
+    },
+  };
+  const deps = { model, execToolCall, specs: SPECS };
+  expect(await runToolTurn("p", [], deps, stop.signal)).toEqual({ text: "", lastToolResult: null });
+  const broken = { ...deps, model: { ask: () => Promise.reject(new Error("out of memory")) } };
+  expect(runToolTurn("p", [], broken, signal())).rejects.toThrow("out of memory");
+});
+
+test("one that is stopped in the middle of a plan does not do the rest of it", async () => {
+  const stop = new AbortController();
+  const { calls, execToolCall } = recorder(() => {
+    stop.abort();
+    return "OK";
   });
-}
+  const call = { name: "open_app", arguments: { app: "calc" } };
+  const model = mockModel([JSON.stringify([call, { ...call, arguments: { app: "clock" } }])]);
+  await runToolTurn("P", [], { model, execToolCall, specs: SPECS }, stop.signal);
+  expect(calls).toHaveLength(1);
+});
+
+test("two turns of one side after each other are one", () => {
+  expect(
+    conversation("s", [
+      { role: "user", content: "a" },
+      { role: "user", content: "b" },
+      { role: "assistant", content: "c" },
+    ]),
+  ).toEqual([
+    { role: "system", content: "s" },
+    { role: "user", content: "a\n\nb" },
+    { role: "assistant", content: "c" },
+  ]);
+});
+
+test("what a tool read is in the log only when it is asked for", async () => {
+  for (const logResults of [false, true]) {
+    const said: unknown[] = [];
+    const { execToolCall } = recorder(() => "a secret note");
+    const answers = [JSON.stringify([{ name: "open_app", arguments: { app: "calc" } }]), "[]"];
+    await runToolTurn(
+      "P",
+      [],
+      {
+        model: mockModel(answers),
+        execToolCall,
+        specs: SPECS,
+        log: (...words) => said.push(...words),
+        logResults,
+      },
+      signal(),
+    );
+    expect(JSON.stringify(said).includes("a secret note")).toBe(logResults);
+    expect(JSON.stringify(said)).toContain("open_app");
+  }
+});

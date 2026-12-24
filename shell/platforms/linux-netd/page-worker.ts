@@ -8,10 +8,9 @@ import { bindWasmHost, isWasmMemory } from "../../../sdk/platform/wasm.ts";
 import { serveWrenWorker } from "../../../sdk/wren/vm-worker-runtime.ts";
 import type { Request, Response } from "../../../sdk/wren/worker-protocol.ts";
 import { nodeWorkerScope } from "../../../scripts/native/node-worker.ts";
+import { outputLimit } from "./page-output.ts";
 
 const MEMORY = 64 * 1024 * 1024;
-/** Far more than a page may have (`MAX_BYTES`), in characters. */
-const OUTPUT = 4 * 1024 * 1024;
 
 bindWasmHost({
   async instantiate(url, imports) {
@@ -36,13 +35,12 @@ bindWasmHost({
 });
 
 const scope = nodeWorkerScope<Exclude<Request, { type: "surface" }> | SurfaceMessage, Response>();
-let said = 0;
+const count = outputLimit();
 serveWrenWorker<SurfaceMessage>(
   {
     ...scope,
     postMessage(message, transfer) {
-      if (message.type === "write" && (said += message.text.length) > OUTPUT)
-        throw new Error("It writes too much");
+      count(message);
       scope.postMessage(message, transfer);
     },
   },

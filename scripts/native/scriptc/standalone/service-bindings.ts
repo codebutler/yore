@@ -265,6 +265,21 @@ export const SERVICE_BINDINGS: readonly ServiceBinding[] = [
     linuxOnly: true,
   },
   {
+    service: "sdk/platform/system-clock.ts",
+    binding: "shell/platforms/linux-app/services/system-clock.ts",
+    linuxOnly: true,
+  },
+  {
+    service: "sdk/platform/computer-users.ts",
+    binding: "shell/platforms/linux-app/services/computer-users.ts",
+    linuxOnly: true,
+  },
+  {
+    service: "sdk/platform/system-locale.ts",
+    binding: "shell/platforms/linux-app/services/system-locale.ts",
+    linuxOnly: true,
+  },
+  {
     service: "sdk/platform/battery.ts",
     binding: "shell/platforms/linux-app/services/battery.ts",
     linuxOnly: true,
@@ -296,6 +311,18 @@ export const SERVICE_BINDINGS: readonly ServiceBinding[] = [
   {
     service: "sdk/platform/secrets.ts",
     binding: "shell/platforms/linux-app/services/secrets.ts",
+    linuxOnly: true,
+  },
+  // Packages that are files of their own (Butler's models), in a folder.
+  {
+    service: "sdk/system/packages/internal/file-store.ts",
+    binding: "shell/platforms/linux-app/services/package-files.ts",
+    linuxOnly: true,
+  },
+  // The language models a program of its own runs, and Ollama's.
+  {
+    service: "sdk/platform/language-models.ts",
+    binding: "shell/platforms/linux-app/services/language-models.ts",
     linuxOnly: true,
   },
   // The computers yore-netd finds, and what they offer.

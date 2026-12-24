@@ -98,9 +98,9 @@ icon says which one.
 
 Camera use is harder to know. Linux has no list of who is looking through a
 camera, so the desktop asks the kernel to say when the device is opened, and then
-looks for the process that holds it. That is honest and incomplete. A program that
-gets its picture through PipeWire does not hold the device; PipeWire does, and
-PipeWire is the name shown.
+looks for the process that holds it. With PipeWire that process is always
+PipeWire, whichever program gets the picture, so it has to be asked who that is.
+That turned out to be [a story of its own](2026-12-23-a-camera-that-is-in-use-for-nobody.md).
 
 ## A switch that was too quick
 

@@ -63,6 +63,7 @@ import { KIND_INFO, KIND_GET, KIND_POST } from "../../sdk/system/web/protocol.ts
 import { buildFileNodes, loadKvRows } from "./server-store.ts";
 import { serviceHeader } from "./sharing-view.ts";
 import { bindWidget } from "../../sdk/gui/reactive.ts";
+import { dateTimeText } from "../../sdk/system/time-format.ts";
 
 // Promise rejection handlers forward the logger's opaque completion; keep
 // runtime console member lookup, receiver and promise adoption unchanged.
@@ -332,7 +333,7 @@ export function buildServerTab(cx: ViewCx, opts: ServerTabOpts): ServerTabHandle
       versions.length === 0
         ? [new Menu("No history").enabled(false)]
         : versions.map((v) =>
-            new Menu(`${new Date(v.ts).toLocaleString()} — ${String(v.value)}`).onClick(
+            new Menu(`${dateTimeText(v.ts)} — ${String(v.value)}`).onClick(
               () => void kvRestore(k, v.value),
             ),
           ),

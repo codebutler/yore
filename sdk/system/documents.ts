@@ -118,6 +118,7 @@ export {
   setWindowHistory as setDocumentHistory,
   setWindowRevert as setDocumentRevert,
 } from "./windows/internal/window-policy-state.ts";
+import { dateTimeText, timeText } from "./time-format.ts";
 
 // Shared structural shape of the yore-window/yore-window handle every document
 // app (Page, Sheet, Text, Paint, …) passes through this module. Each app's
@@ -294,16 +295,14 @@ function createDocumentCommands(win: DocWin, documentCfg: DocumentCfg): Document
       const inode = windowSystem(win).instanceKey();
       if (!inode) return [];
       return found.versions.slice(0, REVERT_MENU_LIMIT).map((v) =>
-        new Menu(
-          v.label
-            ? `${v.label} — ${new Date(v.ts).toLocaleString()}`
-            : new Date(v.ts).toLocaleString(),
-        ).onClick(() => {
-          // The policy's predicate again: the row may be older than a
-          // collaboration session that began since.
-          if (!revertAllowed(win)) return;
-          void doRevert(win, documentCfg, String(inode), v.vid, v.ts, v.label);
-        }),
+        new Menu(v.label ? `${v.label} — ${dateTimeText(v.ts)}` : dateTimeText(v.ts)).onClick(
+          () => {
+            // The policy's predicate again: the row may be older than a
+            // collaboration session that began since.
+            if (!revertAllowed(win)) return;
+            void doRevert(win, documentCfg, String(inode), v.vid, v.ts, v.label);
+          },
+        ),
       );
     }),
   );
@@ -808,7 +807,7 @@ export function showDocumentHistory(win: DocWin): void {
  *  "Restore “Sent to Ada”" for a named version. */
 export function restoreStepLabel(ts: number, name?: string | null) {
   return {
-    label: name ? `Restore “${name}”` : `Restore ${new Date(ts).toLocaleTimeString()}`,
+    label: name ? `Restore “${name}”` : `Restore ${timeText(ts, { seconds: true })}`,
     icon: "reload",
   };
 }

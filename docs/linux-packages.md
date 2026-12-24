@@ -162,6 +162,11 @@ are. So a change to a recipe needs a higher `pkgver` or `pkgrel`, or nobody gets
   its `pkgrel` is higher: what is served may be a stranger's, and a name is never used
   twice. Computers that have it keep it. An update without it is out sooner, as Wine
   need not be built for it.
+- `yore-wine` needs `yore-wine-fex`, so it is left out where that is.
+- What builds them is other people's code. Each is built in a container with a volume and
+  a folder of its own, away from `yore-desktop`, and only its one package is taken from
+  there. `add-packages.sh` names the folders each may have files in. Another one, which a
+  new version of an engine may bring, has to be added there first.
 
 Without publishing, `scripts/native/linux/build-wine.sh <folder>` and
 `build-emulators.sh <folder> executor pumpkin champagne` build them.

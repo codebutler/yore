@@ -16,6 +16,23 @@ export const TOPIC_AWARENESS = "yore.awareness";
 
 export const awarenessProp = busProperty(TOPIC_AWARENESS, emptySnapshot());
 
+let reports = 0;
+
+/** A desktop that tells what the user does calls this as it begins; the
+ *  function it answers with ends that. */
+export function reportAwareness(): () => void {
+  reports++;
+  let over = false;
+  return () => {
+    if (!over) reports--;
+    over = true;
+  };
+}
+
+/** Whether this desktop tells what the user does. An app that is a program of
+ *  its own hears only of itself. */
+export const isAwarenessReported = (): boolean => reports > 0;
+
 function patch(partial: Partial<AwarenessSnapshot>): void {
   const cur = awarenessProp.get();
   awarenessProp.set({

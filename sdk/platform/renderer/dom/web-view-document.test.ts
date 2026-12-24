@@ -5,7 +5,7 @@ import {
   withDesktopWebChrome,
   withNavigationReports,
 } from "./web-view-document.ts";
-import { NAVIGATION_REPORT, reportedNavigation } from "./web-view-navigation.ts";
+import { NAVIGATION_REPORT, reportNavigation, reportedNavigation } from "./web-view-navigation.ts";
 
 test("desktop chrome keeps authored HTML and embeds the renderer scrollbar face", () => {
   const html = "<html><head><title>Preview</title></head><body><p>Page</p></body></html>";
@@ -68,4 +68,38 @@ test("only a well-formed report is a navigation", () => {
     expect(said(bad)).toBeNull();
   for (const message of [null, "x", { type: "link", href: "/a" }])
     expect(reportedNavigation(message)).toBeNull();
+});
+
+test("a link of any kind is reported and not followed", () => {
+  const heard: Record<string, (event: unknown) => void> = {};
+  const reports: unknown[] = [];
+  reportNavigation(
+    {
+      addEventListener: (type: string, listener: (event: unknown) => void) => {
+        heard[type] = listener;
+      },
+    } as unknown as Document,
+    (navigation) => reports.push(navigation),
+  );
+  /** Whether a press in what matches `selector` is still the browser's. */
+  const press = (selector: string, attributes: Record<string, string>) => {
+    let followed = true;
+    const link = { getAttribute: (name: string) => attributes[name] ?? null };
+    heard.click?.({
+      target: {
+        closest: (asked: string) => (asked.split(", ").includes(selector) ? link : null),
+      },
+      preventDefault: () => {
+        followed = false;
+      },
+    });
+    return followed;
+  };
+  expect(press("a[href]", { href: "/a" })).toBe(false);
+  expect(press("area[href]", { href: "/b" })).toBe(false);
+  expect(press("svg a", { "xlink:href": "/c" })).toBe(false);
+  expect(press("svg a", {})).toBe(false);
+  expect(press("math [*|href]", { href: "/d" })).toBe(false);
+  expect(press("p", {})).toBe(true);
+  expect(reports).toEqual(["/a", "/b", "/c", "/d"].map((href) => ({ type: "link", href })));
 });

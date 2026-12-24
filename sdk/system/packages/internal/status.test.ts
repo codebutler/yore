@@ -1,6 +1,6 @@
 import { fixturePromise } from "../../../std/testing/promise.ts";
 import { beforeAll, afterAll, expect, test } from "bun:test";
-import { listedHere, pkgStatus, publishedOf } from "./status.ts";
+import { isForStore, listedHere, pkgStatus, publishedOf } from "./status.ts";
 import { NO_FILE_STORE, bindPackageFileStore, requirePackageFileStore } from "./file-store.ts";
 import type { Pkg } from "./status.ts";
 import { bindVfsFolders } from "../../testing/internal/folders.ts";
@@ -43,6 +43,17 @@ test("a bound store is the one status and install use, until it is unbound", () 
   expect(requirePackageFileStore()).toBe(store);
   unbind();
   expect(() => requirePackageFileStore()).toThrow(NO_FILE_STORE);
+});
+
+test("a files package is offered only where the store is of its kind", () => {
+  const web = { kind: "files" };
+  const file = { kind: "files", keptIn: "folder" } as const;
+  const folder = { keeps: "folder" } as const;
+  expect([isForStore(web, {}), isForStore(file, {})]).toEqual([true, false]);
+  expect([isForStore(web, folder), isForStore(file, folder)]).toEqual([false, true]);
+  // With no store at all the browser's are shown, as not available.
+  expect([isForStore(web, null), isForStore(file, null)]).toEqual([true, false]);
+  expect([isForStore({}, folder), isForStore({ kind: "remote-image" }, {})]).toEqual([true, true]);
 });
 
 test("published: known true or false only from the host; unknown is null", () => {

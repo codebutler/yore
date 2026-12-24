@@ -7906,7 +7906,7 @@ One pinned Remote Desktop connection as a Canvas-backed retained widget. Add it 
 - `onStatus(_)` → `net/remote-desktop-client.RemoteDesktopViewer.onStatus` — `onStatus(fn as Fn(RemoteDesktopViewerStatusEvent))`. Reports connection and frame status, immediately and on change.
 - `onClose(_)` → `net/remote-desktop-client.RemoteDesktopViewer.onClose` — `onClose(fn as Fn(RemoteDesktopViewerCloseEvent))`. Reports a finished or rejected connection.
 - `onChange(_)` → `net/remote-desktop-client.RemoteDesktopViewer.onChange` — `onChange(fn as Fn(RemoteDesktopViewerChangeEvent))`. Reports toolbar-relevant state changes.
-- `onControlLost(_)` → `net/remote-desktop-client.RemoteDesktopViewer.onControlLost` — `onControlLost(fn as Fn(RemoteDesktopViewerControlLostEvent))`. Reports the local Escape route or a revoked control grant.
+- `onControlLost(_)` → `net/remote-desktop-client.RemoteDesktopViewer.onControlLost` — `onControlLost(fn as Fn(RemoteDesktopViewerControlLostEvent))`. Reports that control has ended, whichever side ended it.
 
 ## RemoteDesktopHostItem (value, import "net/remote-desktop-client")
 
@@ -10249,6 +10249,18 @@ The size of a frame: its painter's, in pixels.
 
 - `width` — `width as Num`. How wide.
 - `height` — `height as Num`. How tall.
+
+## TimeFormat (service, import "system/time-format")
+
+How the user reads the time: with twelve hours or with twenty-four.
+
+- `static hourChoice()` → `system/time-format.TimeFormat.hourChoice` — `hourChoice() as "auto" or "12" or "24"`. What the user chose: "12", "24", or "auto" for what their language has.
+- `static setHourChoice(_)` → `system/time-format.TimeFormat.setHourChoice` — `setHourChoice(choice as "auto" or "12" or "24")`. Chooses the clock's hours for every program.
+- `static usesTwelveHours()` → `system/time-format.TimeFormat.usesTwelveHours` — `usesTwelveHours() as Bool`. Whether times are written with twelve hours, and AM or PM.
+- `static timeText(_)` → `system/time-format.TimeFormat.timeText` — `timeText(ms as Num) as String`. The time of day of a moment (milliseconds since 1970): "2:05 PM" or "14:05".
+- `static timeText(_,_)` → `system/time-format.TimeFormat.timeText` — `timeText(ms as Num, options as TimeTextOptions) as String`. The time of day of a moment (milliseconds since 1970): "2:05 PM" or "14:05".
+- `static dateTimeText(_)` → `system/time-format.TimeFormat.dateTimeText` — `dateTimeText(ms as Num) as String`. The day and the time of a moment (milliseconds since 1970), as the user's language writes them.
+- `static onHoursChange(_)` → `system/time-format.TimeFormat.onHoursChange` — `onHoursChange(handler as Fn())`. Calls handler each time the user chooses other hours.
 
 ## Tray (service, import "system/tray")
 

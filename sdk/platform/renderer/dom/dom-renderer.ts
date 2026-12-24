@@ -2053,6 +2053,7 @@ function applyContent(
       element.removeAttribute("srcdoc");
       element.src = source;
     } else if (hasDocument && changes.webDocument !== undefined) {
+      if (changes.webHeld) setInert(element, "loading", true);
       element.removeAttribute("src");
       const page = changes.webDesktopChrome
         ? withDesktopWebChrome(changes.webDocument)
@@ -2195,8 +2196,9 @@ function applyControl(attachment: Attachment, changes: Partial<ControlState>): v
 }
 
 /** Why a subtree is inert: the semantic flag, a disabled element with no
- *  native disabled state, or both. */
-const inertReasons = new WeakMap<HTMLElement, { semantic: boolean; disabled: boolean }>();
+ *  native disabled state, or a held page (`webHeld`) that is not loaded. */
+type InertReason = "semantic" | "disabled" | "loading";
+const inertReasons = new WeakMap<HTMLElement, Partial<Record<InertReason, boolean>>>();
 
 /** Whether a browser focuses `element` without a tabindex (a control, a link,
  *  an editable region). */
@@ -2207,11 +2209,11 @@ function nativelyFocusable(element: HTMLElement): boolean {
   );
 }
 
-function setInert(subtree: HTMLElement, reason: "semantic" | "disabled", on: boolean): void {
-  const reasons = inertReasons.get(subtree) ?? { semantic: false, disabled: false };
+function setInert(subtree: HTMLElement, reason: InertReason, on: boolean): void {
+  const reasons = inertReasons.get(subtree) ?? {};
   reasons[reason] = on;
   inertReasons.set(subtree, reasons);
-  subtree.inert = reasons.semantic || reasons.disabled;
+  subtree.inert = Object.values(reasons).includes(true);
 }
 
 function applySemantics(
@@ -3059,6 +3061,14 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
       window.removeEventListener("message", onMessage);
     });
     attachment.capabilityDisposers.push(wireIframeNav(frame, onNavigation));
+    // After it, so the page's links are heard of from its first press on.
+    const usable = () => {
+      setInert(frame, "loading", false);
+    };
+    frame.addEventListener("load", usable);
+    attachment.capabilityDisposers.push(() => {
+      frame.removeEventListener("load", usable);
+    });
   }
   if (snapshot.kind === "rich-text-editor") {
     const profile = snapshot.state.content.richTextProfile;

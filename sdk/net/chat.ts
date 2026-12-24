@@ -225,11 +225,7 @@ export class ChatRoom {
 
   /** Who is in the room now (not counting this desktop's user). */
   members(): ChatMember[] {
-    // Of two who go by one key the proven one is said, whoever came first.
-    const members = roomMembers(this.#slug);
-    const proven = new Set(members.flatMap((m) => (m.unproven ? [] : [m.pubkey])));
-    const shown = members.filter((m) => !m.unproven || !proven.has(m.pubkey));
-    return shown.map((m) => ({
+    return roomMembers(this.#slug).map((m) => ({
       pubkey: m.pubkey,
       screenName: m.screenName,
       unproven: m.unproven,

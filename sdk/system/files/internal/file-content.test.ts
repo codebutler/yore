@@ -258,7 +258,7 @@ test("the native composition reads site records and retains a URL until overwrit
         blob: new Blob(["<p>page</p>"], { type }),
       });
       const page = await vfs.readURL("/Home/Documents/page.html");
-      expect(page).toStartWith("data:text/html;base64,");
+      expect(page).toMatch(/^data:text\/html(;charset=utf-8)?;base64,/);
       expect(await (await fetch(page)).text()).toBe("<p>page</p>");
       await vfs.remove("/Home/Documents/page.html");
     }

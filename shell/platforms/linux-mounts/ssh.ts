@@ -125,7 +125,11 @@ export async function connectSsh(server: SshServer, folder: string): Promise<Byt
   writeFileSync(script, ASKPASS, { mode: 0o700 });
   await promisify(execFile)("mkfifo", ["-m", "600", question, answer]);
   const settings = [
-    ...["-T", "-x", "-a", "-p", String(port)],
+    "-T",
+    "-x",
+    "-a",
+    "-p",
+    String(port),
     ...(user ? ["-l", user] : []),
     ...Object.entries({
       ConnectTimeout: String(CONNECT_S),
@@ -232,7 +236,8 @@ export async function connectSsh(server: SshServer, folder: string): Promise<Byt
     }
   };
   answerAll()
-    .finally(() => Promise.all([asks.close(), tells.close()]))
+    .catch(() => {})
+    .then(() => Promise.all([asks.close(), tells.close()]))
     .catch(() => {});
   child.stderr.on("data", (bytes: Uint8Array) => {
     said = (said + new TextDecoder().decode(bytes)).slice(-4000);

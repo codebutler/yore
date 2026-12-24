@@ -280,7 +280,7 @@ describe("SmbService & SmbPeerGateway", () => {
     // Writes to YoreNet peer shares MUST be refused with MEDIA_WRITE_PROTECTED
     let writeStatus = 0;
     try {
-      await docs.writeAll("Hack.txt", enc.encode("nope"));
+      await docs.openWriter("Hack.txt", "new");
     } catch (err) {
       if (err instanceof SmbStatusError) writeStatus = err.status;
     }

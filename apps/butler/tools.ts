@@ -1,17 +1,37 @@
 import { promiseFrom } from "../../sdk/std/promise.ts";
-// Tools Butler can call, defined via Vercel AI SDK's tool() helper.
-// streamText() handles all of:
-//   - injecting tool signatures into the model's chat template
-//   - parsing tool_call blocks from the streamed output
-//   - dispatching to execute()
-//   - feeding tool results back as 'tool' messages
-//   - the multi-step loop (capped via stopWhen: stepCountIs(N))
-// Schema validation runs through Zod 4 — both signature checks for the
-// model and runtime validation of arguments before execute() fires.
+// Tools Butler can call, defined via Vercel AI SDK's tool() helper: a
+// description and a Zod schema for the model, and what runs. The loop that
+// asks a model which to call is tool-loop.ts; the arguments are checked against
+// the schema (tool-adapter.ts) before execute() fires.
 
 import { tool, z } from "../../vendor/ai/ai.mjs";
 import { now } from "../../sdk/std/time.ts";
 import type { JsonValue } from "../../sdk/std/json-value.ts";
+
+/** Every app that has a window open but Butler, in whatever process it runs. */
+export async function openApps(): Promise<
+  {
+    app: string;
+    label: string;
+    windows: { id: string; title: string; minimized: boolean }[];
+  }[]
+> {
+  const { list, windows } = await import("../../sdk/system/scripting/apps.ts");
+  const running = (await list()).filter((app) => app.isRunning && app.id !== "butler");
+  const open = await Promise.all(
+    running.map(async ({ id, label }) => ({
+      app: id,
+      label,
+      // One that ends while it is asked has none.
+      windows: (await windows(id).catch(() => [])).map((w) => ({
+        id: w.id,
+        title: w.label || label,
+        minimized: w.minimized,
+      })),
+    })),
+  );
+  return open.filter((app) => app.windows.length > 0);
+}
 
 export const TOOLS = {
   get_time: tool({
@@ -47,21 +67,7 @@ export const TOOLS = {
       "List what is CURRENTLY OPEN on the desktop — each running app with its open windows: {id, title, minimized}. Call this to see the current state before opening or editing something, so you don't open a second window or duplicate work. Pass a window's id or title as tell_app's `window` argument to drive that exact window. Returns [] when nothing is open.",
     inputSchema: z.object({}),
     execute: async () => {
-      const { listRunningProcesses } = await import("../../sdk/system/apps.ts");
-      const { windows: appScriptWindows } = await import("../../sdk/system/scripting/apps.ts");
-      const open = await Promise.all(
-        listRunningProcesses()
-          .filter((p) => p.id !== "butler" && p.windowCount > 0)
-          .map(async (p) => {
-            const wins = (await appScriptWindows(p.id)).map((w) => ({
-              id: w.id,
-              title: w.label || p.label,
-              minimized: w.minimized,
-            }));
-            return { app: p.id, label: p.label, windows: wins };
-          }),
-      );
-      return JSON.stringify(open);
+      return JSON.stringify(await openApps());
     },
   }),
 

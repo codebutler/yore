@@ -95,19 +95,29 @@ test("a folder is deleted only when the server says clearly that nothing is in i
     said(),
   ];
   for (const answer of unclear) {
-    const { volume, asked, close } = await serve({
+    const web = await serve({
       "PROPFIND1 /dav/old/": answer,
       "PROPFIND0 /dav/old": said(FOLDER),
       "PROPFIND0 /dav/new": said(about("/dav/new", null)),
     });
-    await expect(volume.removeFolder("/old", signal)).rejects.toThrow();
-    await expect(volume.rename("/new", "/old", true, signal)).rejects.toThrow();
-    expect(asked.filter((each) => /^(DELETE|MOVE)/.test(each))).toEqual([]);
-    await close();
+    expect(web.volume.removeFolder("/old", signal)).rejects.toThrow();
+    expect(web.volume.rename("/new", "/old", true, signal)).rejects.toThrow();
+    expect(web.asked.filter((each) => /^(DELETE|MOVE)/.test(each))).toEqual([]);
+    await web.close();
   }
   const { volume, asked } = await serve({ "PROPFIND1 /dav/old/": said(FOLDER) });
   await volume.removeFolder("/old", signal);
   expect(asked).toContain("DELETE /dav/old/");
+});
+
+test("a folder that came into a file's place is not deleted with all that is in it", async () => {
+  const { volume, asked } = await serve({
+    "PROPFIND0 /dav/a": said(about("/dav/a", 3)),
+    "PROPFIND0 /dav/b": said(about("/dav/b/", null)),
+  });
+  expect(volume.remove("/b", signal)).rejects.toMatchObject({ code: "EISDIR" });
+  await volume.remove("/a", signal);
+  expect(asked.filter((each) => each.startsWith("DELETE"))).toEqual(["DELETE /dav/a"]);
 });
 
 test("only a server that says there is nothing has a new file made", async () => {
@@ -118,7 +128,7 @@ test("only a server that says there is nothing has a new file made", async () =>
     "PUT /dav/b": { status: 201 },
   });
   const ways = { read: true, write: true, create: "any" } as const;
-  await expect(volume.open("/a", ways, signal)).rejects.toMatchObject({ code: "EACCES" });
+  expect(volume.open("/a", ways, signal)).rejects.toMatchObject({ code: "EACCES" });
   expect(asked).not.toContain("PUT /dav/a");
   await volume.open("/b", ways, signal);
   expect(asked).toContain("PUT /dav/b");
@@ -135,7 +145,7 @@ test("a file that came here in part is not sent back", async () => {
     },
   });
   const file = await volume.open("/a", { read: true, write: true }, signal);
-  await expect(file.write(0, new Uint8Array([65]), signal)).rejects.toThrow();
+  expect(file.write(0, new Uint8Array([65]), signal)).rejects.toThrow();
   await file.close(signal);
   expect(asked.filter((each) => each.startsWith("PUT"))).toEqual([]);
 });
@@ -147,19 +157,19 @@ test("a file the server does not take is kept", async () => {
   });
   // (Making it is refused already.)
   const ways = { read: false, write: true, create: "new" } as const;
-  await expect(volume.open("/a", ways, signal)).rejects.toMatchObject({ code: "ENOSPC" });
+  expect(volume.open("/a", ways, signal)).rejects.toMatchObject({ code: "ENOSPC" });
   const second = await serve({
     "PROPFIND0 /dav/a": said(about("/dav/a", 0)),
     "PUT /dav/a": { status: 507 },
   });
   const file = await second.volume.open("/a", { read: false, write: true }, signal);
   await file.write(0, new TextEncoder().encode("hello"), signal);
-  await expect(file.close(signal)).rejects.toMatchObject({ code: "ENOSPC" });
+  expect(file.close(signal)).rejects.toMatchObject({ code: "ENOSPC" });
   expect(unsent).toEqual([]);
   expect(second.unsent).toEqual([{ path: "/a", text: "hello" }]);
 });
 
 test("a server that calls the folder something else is not connected to", async () => {
-  const { check } = await serve({ "PROPFIND0 /dav": said(about("/files/", null)) });
-  await expect(check()).rejects.toThrow("/files/");
+  const web = await serve({ "PROPFIND0 /dav": said(about("/files/", null)) });
+  expect(web.check()).rejects.toThrow("/files/");
 });

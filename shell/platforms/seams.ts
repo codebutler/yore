@@ -172,6 +172,18 @@ export const SEAMS = [
     unbound: PROBED,
   },
   {
+    seam: "bindTextIndexHost",
+    module: "sdk/platform/text-index.ts",
+    // yore-search's, which Filer's Find and Settings ▸ Security ask.
+    owner: {
+      yoreos: "unavailable",
+      "macos-app": "unavailable",
+      "ios-app": "unavailable",
+      "linux-app": "platform",
+    },
+    unbound: PROBED,
+  },
+  {
     seam: "bindFileServersHost",
     module: "sdk/platform/file-servers.ts",
     // yore-mounts', as Filer's Places and the Chooser show them.
@@ -350,6 +362,39 @@ export const SEAMS = [
     unbound: PROBED,
   },
   {
+    seam: "bindSystemClockHost",
+    module: "sdk/platform/system-clock.ts",
+    owner: {
+      yoreos: "unavailable",
+      "macos-app": "unavailable",
+      "ios-app": "unavailable",
+      "linux-app": "platform",
+    },
+    unbound: PROBED,
+  },
+  {
+    seam: "bindComputerUsersHost",
+    module: "sdk/platform/computer-users.ts",
+    owner: {
+      yoreos: "unavailable",
+      "macos-app": "unavailable",
+      "ios-app": "unavailable",
+      "linux-app": "platform",
+    },
+    unbound: PROBED,
+  },
+  {
+    seam: "bindSystemLocaleHost",
+    module: "sdk/platform/system-locale.ts",
+    owner: {
+      yoreos: "unavailable",
+      "macos-app": "unavailable",
+      "ios-app": "unavailable",
+      "linux-app": "platform",
+    },
+    unbound: PROBED,
+  },
+  {
     seam: "bindBatteryHost",
     module: "sdk/platform/battery.ts",
     owner: {
@@ -380,6 +425,18 @@ export const SEAMS = [
       "ios-app": "unavailable",
       "linux-app": "platform",
     },
+    unbound: PROBED,
+  },
+  {
+    seam: "bindLanguageModelHost",
+    module: "sdk/platform/language-models.ts",
+    owner: {
+      yoreos: "platform",
+      "macos-app": "unavailable",
+      "ios-app": "unavailable",
+      "linux-app": "platform",
+    },
+    adapters: ["shell/bootstrap-language-models.ts"],
     unbound: PROBED,
   },
   {
@@ -1136,7 +1193,7 @@ export const SEAMS = [
       yoreos: "platform",
       "macos-app": "unavailable",
       "ios-app": "unavailable",
-      "linux-app": "unavailable",
+      "linux-app": "platform",
     },
     adapters: ["shell/bootstrap-packages.ts"],
     unbound: PROBED,

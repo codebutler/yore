@@ -10,12 +10,12 @@ import { desktopEnvironment } from "../sdk/system/environment/internal/ui-enviro
 // shortcut. The orchestrator owns WHEN to run (idle policy, config, pool) and
 // drives this via runSaver()/stopSaver().
 //
-// A saver is a VISUAL LAYER (sibling of wallpapers/games via startApp), not a
+// A saver is a VISUAL LAYER (sibling of wallpapers/games via startVisual), not a
 // dialog — which is why this is its own runtime and NOT built on the dialog/
 // modal host: a modal floats a widget above a dimmed background, whereas a
 // saver's full-screen visual IS the content.
 
-import { startApp, stopApp, currentVisualId } from "../sdk/system/apps.ts";
+import { startVisual, stopApp, currentVisualId } from "../sdk/system/apps.ts";
 import { screensaverActive } from "../sdk/system/screensaver/internal/active.ts";
 import { ScreensaverBackdrop } from "../sdk/gui/desktop.ts";
 import type { KeyboardBroker } from "../sdk/platform/keyboard.ts";
@@ -325,7 +325,7 @@ export async function runSaver(
   // guard window so a trailing combo key can't fire a shortcut. Reused if a
   // recent dismiss left it installed.
   try {
-    await startApp(id);
+    await startVisual(id);
   } catch (err) {
     console.error("[screensaver] failed to start", id, err);
     if (run.activeOwner === setup) {

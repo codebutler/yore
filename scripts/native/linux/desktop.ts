@@ -44,6 +44,7 @@ import { openLinuxKeyboard } from "../../../sdk/platform/native/linux/keyboard.t
 import { listLayouts } from "../../../sdk/platform/native/linux/keyboard-layouts.ts";
 import { onPointerSettingsChange, pointerSettings } from "../../../sdk/system/input.ts";
 import { followKeyboard, ownKeyboard } from "../../../shell/platforms/linux-desktop/typing.ts";
+import { createUninstaller } from "../../../shell/platforms/linux-desktop/uninstall.ts";
 import { keepOutOfDumps } from "../../../sdk/platform/native/linux/core-dumps.ts";
 import { privateFolder } from "../../../sdk/platform/native/private-folder.ts";
 import { makeUserFolders, type XdgFolders } from "../../../sdk/platform/native/linux/xdg.ts";
@@ -118,6 +119,8 @@ import { startAutostart } from "../../../shell/platforms/linux-desktop/autostart
 import { bindSystemSoundHost } from "../../../sdk/platform/system-sound.ts";
 import { restoreAudioPreferences } from "../../../sdk/system/audio/internal/volume.ts";
 import { useComputerCalendar } from "../../../sdk/std/internal/calendar.ts";
+import { onHoursChange, usesTwelveHours } from "../../../sdk/system/time-format.ts";
+import { tellTimeZone, useComputerFormats } from "../../../sdk/platform/native/linux/formats.ts";
 import { bindFileSystem } from "../../../sdk/system/files/internal/files-binding.ts";
 import { createRealFileSystem } from "../../../sdk/system/files/internal/real-file-system.ts";
 import { bindIdentityPersistence } from "../../../sdk/system/identity/internal/identity-persistence.ts";
@@ -160,6 +163,7 @@ import { askAboutVisit } from "../../../shell/platforms/linux-desktop/visit-ques
 import { visitSocket } from "../../../sdk/platform/native/linux/visit-wire.ts";
 import { createVisitorGate } from "../../../shell/platforms/linux-desktop/visitor-gate.ts";
 import { screensaverActive } from "../../../sdk/system/screensaver/internal/active.ts";
+import { drawsInTheDark } from "../../../shell/platforms/linux-desktop/seen.ts";
 import { createScreenPixels } from "../../../shell/platforms/linux-desktop/screen-pixels.ts";
 import { openPipeWireCast } from "../../../sdk/platform/native/linux/cast.ts";
 import { windowSystem } from "../../../sdk/gui/internal/window-system.ts";
@@ -186,6 +190,7 @@ import {
   reserveStrut,
   workingArea,
 } from "../../../sdk/system/windows/internal/index.ts";
+import { glyphForApp } from "../../../sdk/system/icons.ts";
 import { pictureDecoder } from "../../../shell/platforms/linux-desktop/pictures.ts";
 import { ACCENT_SWATCHES } from "../../../sdk/system/appearance/internal/accent-prefs.ts";
 import { createIconTheme } from "../../../sdk/platform/native/linux/icon-theme.ts";
@@ -243,6 +248,7 @@ function announceSession(display: string, x11: string | null): void {
   };
   const names = ["WAYLAND_DISPLAY", "XDG_CURRENT_DESKTOP", "XDG_SESSION_TYPE"];
   if (x11) names.push("DISPLAY");
+  names.push(...Object.keys(process.env).filter((name) => /^(?:LANG|LC_[A-Z]+)$/.test(name)));
   const run = (command: string, args: readonly string[]) =>
     new Promise<void>((done) => {
       execFile(command, [...args], { env: environment }, (error) => {
@@ -295,6 +301,9 @@ function followPointerSettings(display: LinuxDisplay): () => void {
 /** A little more than the display settings give the user to say that they see
  *  the monitors. */
 const TRIAL_LIMIT_MS = 18_000;
+/** The time between two pictures of a wallpaper or saver where the processor
+ *  draws in place of a GPU. */
+const SOFTWARE_PICTURE_MS = 50;
 
 function asMonitors(screens: readonly LinuxScreen[]): Monitor[] {
   const list = screens.map(asMonitor);
@@ -355,6 +364,7 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
     });
     push(useComputerCalendar());
     push(bindStorageHost(stored.storage));
+    push(useComputerFormats());
     push(bindStoragePersistence(nativeStoragePersistence));
     if (options.display) {
       push(followMonitorChoices(options.display));
@@ -457,6 +467,10 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
     push(bindPdfEngine(pdf.engine));
 
     let server: WaylandServer | null = null;
+    /** Hears each turn whether what is drawn is on a screen. */
+    let onSeen: ((seen: boolean) => void) | null = null;
+    /** The screens are another session's. */
+    let elsewhere = false;
     let surfaces: ClientSurfaces | null = null;
     const running = () => {
       if (!server) throw new Error("The Wayland server is not running");
@@ -485,8 +499,10 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
       layout: platform.layout,
       readAsset: assets,
       size: options.size,
-      turned() {
+      drawsInTheDark: () => drawsInTheDark(options.display, elsewhere),
+      turned(seen) {
         options.display?.showPointer();
+        onSeen?.(seen);
       },
       workerSurfaces(_app, window) {
         const { geometry } = window.poll().geometry;
@@ -531,6 +547,14 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
         /** Says that this login's startup items have run. */
         const begun = join(runtime, "yore/begun");
         const systemBus = Promise.resolve().then(() => connectDBus(systemBusAddress()));
+        systemBus.then(
+          (bus) => {
+            if (!end.signal.aborted) end.signal.addEventListener("abort", tellTimeZone(bus));
+          },
+          () => {
+            // No system bus: nothing changes the zone.
+          },
+        );
         const computer = createComputer({ bus: () => systemBus, ask: askDespite });
         const sessionEnd = createSessionEnd({
           windows: () => clients?.windows() ?? [],
@@ -725,8 +749,6 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
               return true;
             }),
           );
-          /** Another session has the screens. */
-          let elsewhere = false;
           const gate = createVisitorGate({
             away: () => elsewhere || lock.locked() || screensaverActive.get(),
           });
@@ -824,6 +846,11 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
               XDG_CURRENT_DESKTOP: "Yore",
             };
           };
+          const uninstaller = createUninstaller({
+            data: folders.data,
+            environment,
+            all: () => programs?.all().values() ?? [],
+          });
           releases.push(
             provideStartMenuItems(() =>
               Promise.resolve(linuxStartMenuItems(installed(), folders.home)),
@@ -859,6 +886,7 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
                         {
                           showAs: (pid, layer) => shown().showAs(pid, layer),
                           obstacles: getObstacleRects,
+                          isSeen: () => surface.isSeen(),
                           taken: roomTaken,
                           onInput(heard: (sample: RawInputSample) => void) {
                             return observed.observers.onInput(heard);
@@ -867,6 +895,7 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
                         kind,
                         launch,
                       ),
+                    rows: (entry) => uninstaller.items(entry),
                     changed: () => {
                       if (programs) programIcons.update(programs.all());
                     },
@@ -944,6 +973,7 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
             free: workingArea,
             bare: () => activeSemanticWindow() === null && !typing(),
             shut: () => screen?.active() ?? lock.locked(),
+            pictureMs: () => (running().software() ? SOFTWARE_PICTURE_MS : 0),
             holdPointer(hold) {
               surface.peer.relativeMouse(hold === "locked");
               options.display?.confinePointer(hold === "locked" ? null : hold);
@@ -957,8 +987,12 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
             },
           });
           clients = made;
+          onSeen = (seen) => {
+            made.seen(seen);
+          };
           releases.push(
             () => {
+              onSeen = null;
               made.dispose();
             },
             surface.onFrame(() => {
@@ -1053,6 +1087,7 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
             drawFrame: () => {
               surface.drawFrame();
             },
+            watch: () => surface.watch(),
             pointer: () => surface.pointer(),
           });
           /** What `yore-netd` has a visitor's picture and input over. Without
@@ -1125,6 +1160,10 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
             computer,
             takesPowerKey: options.display !== null,
             nameOf,
+            iconOf(app) {
+              const { app: id, unknown } = installed().identify(app, 0);
+              return unknown ? null : glyphForApp(id);
+            },
             programOf(pid) {
               const { label, unknown } = installed().identify("", pid);
               return unknown ? null : label;
@@ -1142,9 +1181,21 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
               look: () => {
                 const { colorScheme, accent } = surface.preferences.read();
                 const swatch = ACCENT_SWATCHES.find((each) => each.id === accent);
-                return { dark: colorScheme === "dark", accent: swatch?.rgb ?? [0, 0, 0] };
+                return {
+                  dark: colorScheme === "dark",
+                  accent: swatch?.rgb ?? [0, 0, 0],
+                  twelveHours: usesTwelveHours(),
+                };
               },
-              onLook: (changed) => surface.preferences.subscribe(changed),
+              onLook(changed) {
+                const stop = surface.preferences.subscribe(changed);
+                const ended = new AbortController();
+                onHoursChange(changed, { signal: ended.signal });
+                return () => {
+                  stop();
+                  ended.abort();
+                };
+              },
             },
             askPrint: (request, asker, closed) => apps.askPrint(request, asker, closed),
             library: options.library,

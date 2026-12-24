@@ -6,6 +6,7 @@ import {
   chmod,
   link,
   lstat,
+  mkdir,
   mkdtemp,
   readdir,
   readFile,
@@ -70,6 +71,30 @@ test("a save through a symlink writes its target and keeps the link", async () =
   expect((await lstat(link_)).isSymbolicLink()).toBe(true);
   expect(await readFile(target, "utf8")).toBe("two");
   expect((await readdir(root)).sort()).toEqual(["link.txt", "target.txt"]);
+});
+
+test("the place of a path is where it really leads", async () => {
+  const { placeOf } = ops();
+  const file = join(root, "folder", "file.txt");
+  await mkdir(join(root, "folder"));
+  await writeFile(file, "one");
+  await symlink(join(root, "folder"), join(root, "to folder"));
+  await symlink("folder/file.txt", join(root, "to file"));
+  await symlink(join(root, "to file"), join(root, "to link"));
+  expect(await placeOf(file)).toBe(file);
+  expect(await placeOf(join(root, "to folder", "file.txt"))).toBe(file);
+  expect(await placeOf(join(root, "to link"))).toBe(file);
+  // The link itself, wherever the folder it is in really is.
+  expect(await placeOf(join(root, "to link"), true)).toBe(join(root, "to link"));
+  // What is not there yet is where it would be made, through a link as well.
+  expect(await placeOf(join(root, "to folder", "new", "a.txt"))).toBe(
+    join(root, "folder", "new", "a.txt"),
+  );
+  await symlink("to folder/made", join(root, "to nothing"));
+  expect(await placeOf(join(root, "to nothing"))).toBe(join(root, "folder", "made"));
+  await symlink("ring b", join(root, "ring a"));
+  await symlink("ring a", join(root, "ring b"));
+  await expect(placeOf(join(root, "ring a"))).rejects.toMatchObject({ code: "ELOOP" });
 });
 
 test("a save of a hard-linked file writes in place: every name sees it", async () => {

@@ -89,6 +89,12 @@ export interface RealFileOperations {
   /** Opens the regular file at `path` to hold it (see RealFileHold); null
    *  when it is not one or cannot be opened. */
   hold?(path: string): Promise<RealFileHold | null>;
+  /** The one real path of what `path` leads to: every link followed, `..`
+   *  and the host's other spellings of a path resolved, and names spelled as
+   *  they are stored. Something not there yet, or a link to nothing, is where
+   *  it would be made. With `itself`, a link at `path` is not followed: what a
+   *  move or a removal takes is the link. */
+  placeOf(path: string, itself?: boolean): Promise<string>;
   /** Where the inode is now, or null when it has no path. */
   pathOfInode(device: number, inode: number): Promise<string | null>;
   isWritable(path: string): Promise<boolean>;

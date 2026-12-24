@@ -7,10 +7,9 @@ import { defaultSyncRoot, libraryRoot } from "./folders.ts";
 import { buildSyncJoinUrl, roomIdForSecret } from "../invite.ts";
 
 export interface HastyTaken {
-  /** Its key in `peerClocks`. */
+  /** The key in `peerClocks` of the computer that told of it. */
   from: string;
   at: number;
-  files: number;
 }
 
 export interface ShareRecord {
@@ -41,9 +40,9 @@ export interface ShareRecord {
   /** Files that were not there at the last look, and when that was: deleted
    *  only once a second look says the same. */
   missing?: Record<string, number>;
-  /** Files that went to the Trash unasked, by the computer whose Yore told of it
-   *  and does not ask: when, and how many. */
-  hastyTaken?: HastyTaken[];
+  /** Files that went to the Trash unasked, by path: the last time, and for the
+   *  computer whose Yore told of it and does not ask. */
+  hastyTaken?: Record<string, HastyTaken>;
   /** The text of the folder's `.syncignore` as it was last read. */
   ignoreList?: string;
   /** Lists that were in force here before one from elsewhere that ignores

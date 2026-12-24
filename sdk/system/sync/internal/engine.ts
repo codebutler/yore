@@ -26,6 +26,7 @@ import {
   HASTY_COUNT_MS,
   MANY_DELETIONS,
   MANY_DELETIONS_PART,
+  SHORT_LIVED_MS,
   MAX_FILE_BYTES,
   REQ_TIMEOUT_MS,
   ROOM_CHECK_MS,
@@ -112,6 +113,7 @@ const RELAY_PEER_PREFIX = "relay:";
 export const syncTimes = {
   deletionConfirmMs: DELETION_CONFIRM_MS,
   hastyCountMs: HASTY_COUNT_MS,
+  shortLivedMs: SHORT_LIVED_MS,
   stoppedRetryMs: STOPPED_RETRY_MS,
   stoppedRetryMaxMs: STOPPED_RETRY_MAX_MS,
   /** How long somebody may take over the next piece of a file. */
@@ -134,8 +136,8 @@ interface HeldDeletions {
   question: number;
   from: PeerInfo;
   entries: Map<string, SyncEntry>;
-  /** What the count began with: files in the Trash already. */
-  trashed: number;
+  /** The files the count began with, in the Trash already. */
+  trashed: readonly string[];
 }
 
 interface Session {
@@ -384,6 +386,7 @@ function stopView(share: ShareRecord, session?: Session): { stopped?: ShareStop 
     return { stopped: { question, why, files, folders, known } };
   }
   if (!session?.held) return {};
+  const trashed = session.held.trashed.filter((path) => isGone(share, path)).length;
   return {
     stopped: {
       question: session.held.question,
@@ -391,10 +394,14 @@ function stopView(share: ShareRecord, session?: Session): { stopped?: ShareStop 
       files: [...session.held.entries.values()].filter((e) => e.type === "file").length,
       known: liveFiles(share, session.ignore),
       from: session.held.from.hostname,
-      ...(session.held.trashed ? { trashed: session.held.trashed } : {}),
+      ...(trashed ? { trashed } : {}),
     },
   };
 }
+
+/** Whether a file that went to the Trash has not come back. The mark of its
+ *  deletion says nothing: it is cleared away as soon as everybody has it. */
+const isGone = (share: ShareRecord, path: string): boolean => !shared(share, path);
 
 /** How many files the share is known to hold. */
 function liveFiles(share: ShareRecord, ignore: SyncIgnoreMatcher): number {
@@ -651,7 +658,7 @@ function noteHad(session: Session, peer: PeerInfo, entry: Pick<SyncEntry, "path"
  *  written anew. */
 function noteMade({ made }: Session, remote: SyncEntry, ours: SyncEntry | null): void {
   const now = Date.now();
-  const since = now - syncTimes.hastyCountMs;
+  const since = now - syncTimes.shortLivedMs;
   for (const [path, at] of made) {
     if (at > since) break;
     made.delete(path);
@@ -941,29 +948,30 @@ async function applyRemoteDeletions(
   return told;
 }
 
-/** Notes how many files of `gone` are lost here, beside what `recent` says:
- *  one that goes on under another name, or has its like, is not, nor is one
- *  that was only made a while ago. */
+/** Notes the files of `gone` that are lost here, beside what `recent` says: one
+ *  that goes on under another name, or has its like, is not, nor is one that
+ *  was only made for a moment. */
 function noteHastyTaken(
   { share, made }: Session,
-  recent: readonly HastyTaken[],
+  recent: Readonly<Record<string, HastyTaken>>,
   gone: readonly { ours: SyncEntry; from: PeerInfo }[],
 ): void {
   const here = new Set<string>();
   for (const { type, hash, deleted } of Object.values(share.synced))
     if (type === "file" && !deleted) here.add(hash);
-  const lost = new Map<string, number>();
-  for (const { ours, from } of gone)
-    if (ours.type === "file" && !here.has(ours.hash) && !made.has(ours.path))
-      lost.set(computer(from), (lost.get(computer(from)) ?? 0) + 1);
   const at = Date.now();
-  share.hastyTaken = [...recent, ...Array.from(lost, ([from, files]) => ({ from, at, files }))];
-  if (!share.hastyTaken.length) delete share.hastyTaken;
+  const since = at - syncTimes.shortLivedMs;
+  const taken = new Map(Object.entries(recent));
+  for (const { ours, from } of gone)
+    if (ours.type === "file" && !here.has(ours.hash) && !((made.get(ours.path) ?? 0) > since))
+      taken.set(ours.path, { from: computer(from), at });
+  if (taken.size) share.hastyTaken = Object.fromEntries(taken);
+  else delete share.hastyTaken;
 }
 
 /** Takes the deletions that waited, or asks the user when they are many: with
- *  what the same computers had deleted here a while ago, which nobody was asked
- *  about. */
+ *  what the same computers had deleted here a while ago and is still gone, which
+ *  nobody was asked about. */
 async function takeHastyDeletions(session: Session): Promise<void> {
   if (!(await rootHolds(session))) return;
   const { share } = session;
@@ -977,14 +985,18 @@ async function takeHastyDeletions(session: Session): Promise<void> {
   session.hasty.clear();
   const files = going.filter(({ ours }) => ours.type === "file").length;
   const since = Date.now() - syncTimes.hastyCountMs;
-  const recent = (share.hastyTaken ?? []).filter(({ at }) => at > since);
+  const recent = Object.fromEntries(
+    Object.entries(share.hastyTaken ?? {}).filter(
+      ([path, { at }]) => at > since && isGone(share, path),
+    ),
+  );
   const by = new Set(going.map(({ from }) => computer(from)));
-  const before = recent.reduce((sum, taken) => sum + (by.has(taken.from) ? taken.files : 0), 0);
-  const known = liveFiles(share, session.ignore) + before;
+  const before = Object.keys(recent).filter((path) => by.has(recent[path]?.from ?? ""));
+  const known = liveFiles(share, session.ignore) + before.length;
   const first = going[0];
   if (
     first &&
-    (session.held || (files > 0 && manyDeleted(files + before, known, DELETION_LIMITS)))
+    (session.held || (files > 0 && manyDeleted(files + before.length, known, DELETION_LIMITS)))
   ) {
     const entries = new Map(session.held?.entries);
     for (const { remote } of going) entries.set(remote.path, remote);

@@ -266,10 +266,13 @@ function withWideWindow(
     gesture: () => void;
     covers: (on: boolean) => void;
   }) => void,
+  { oneSize = false } = {},
 ) {
   const host = recordingWindowEnvironment(834, 1210);
   try {
-    const win = new Window({ frame: { name: "Filer" } }).child(new Box());
+    const win = new Window({
+      frame: { name: "Filer", noResize: oneSize, noMaximize: oneSize },
+    }).child(new Box());
     host.environment.mount(win);
     let resize = (_width: number, _height: number) => {};
     let gesture = () => {};
@@ -299,7 +302,11 @@ function withWideWindow(
         return () => {};
       },
     };
-    placeWindow(win, { ...REQUEST, width: 860, height: 500 }, placement);
+    placeWindow(
+      win,
+      { ...REQUEST, width: 860, height: 500, noResize: oneSize },
+      placement,
+    );
     body({
       win,
       resize: (width, height) => {
@@ -328,6 +335,19 @@ test("an opening window too wide for the work area is fitted once its size arriv
     resize(900, 500);
     expect(frameSystem(win).authoredGeometry()).toMatchObject({ left: 40, width: 900 });
   });
+});
+
+test("a window too large to fit stays where its program puts it after it opened", () => {
+  withWideWindow(
+    ({ win, resize }) => {
+      resize(860, 1300);
+      expect(frameSystem(win).authoredGeometry()).toMatchObject({ left: 0, top: 0 });
+      win.setGeometry({ left: -20, top: 20 });
+      resize(870, 1300);
+      expect(frameSystem(win).authoredGeometry()).toMatchObject({ left: -20, top: 20 });
+    },
+    { oneSize: true },
+  );
 });
 
 const RESTORED = { left: 120, top: 80, width: 600, height: 400 };

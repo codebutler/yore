@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
 import { chordMatches, parseChord } from "../../sdk/gui/shortcuts.ts";
 import { emit } from "../../sdk/system/bus.ts";
 import {
@@ -6,7 +6,7 @@ import {
   onTakeDesignNotes,
   takeDesignNotes,
 } from "../../sdk/system/design-notes.ts";
-import { isDesignNoteChord } from "./index.ts";
+import { initDesignNotes, isDesignNoteChord } from "./index.ts";
 
 const key = { code: "Enter", ctrl: true, alt: true, shift: true, meta: false };
 
@@ -34,4 +34,16 @@ test("the app starts the mode, and a message on the bus does not", () => {
   release();
   takeDesignNotes();
   expect(started).toBe(1);
+});
+
+test("a key that cannot be set up does not stop the desktop's start", () => {
+  // No desktop is installed here, so there is no keyboard to ask.
+  const logged = spyOn(console, "error").mockImplementation(() => {});
+  try {
+    const release = initDesignNotes();
+    expect(logged.mock.calls.map((call) => String(call[0]))).toEqual(["[design-notes] no key"]);
+    release();
+  } finally {
+    logged.mockRestore();
+  }
 });

@@ -87,6 +87,8 @@ import {
   markdownPreviewNotice,
   LIVE_MARKDOWN_PREVIEW_LIMIT_UNITS,
   statusCounts,
+  FILE_LIMIT_BYTES,
+  linesFit,
   WORD_WRAP_KEY,
   isReadingAloud,
 } from "./text-model.ts";
@@ -707,21 +709,34 @@ export function create() {
   // Read the file body off VFS so the editor's initial doc is the file's
   // content (native docs store `body` inline; files that arrived another way —
   // terminal redirect, drag-in — are generic records whose bytes live in a blob).
+  // One that would use up the memory is refused here, before an editor holds it.
   async function readFileBody(
     id: string,
     path: string,
   ): Promise<{ file: FileBase; body: string; undecoded: boolean }> {
     const rec = await readById(id);
-    if (typeof rec.body === "string") return { file: rec, body: rec.body, undecoded: false };
+    if (typeof rec.body === "string")
+      return { file: rec, body: withinLimits(rec.body), undecoded: false };
     const blob = path ? await vfsReadBlob(path) : null;
     if (!blob) throw new YoreError(`File content unavailable: ${path}`, "ENOENT");
+    if (blob.size > FILE_LIMIT_BYTES)
+      throw new YoreError("This file is too large for Text. Try another app.", "EFBIG");
     const bytes = await blob.arrayBuffer();
+    let body: string;
+    let undecoded = false;
     try {
-      const body = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
-      return { file: rec, body, undecoded: false };
+      body = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
     } catch {
-      return { file: rec, body: new TextDecoder().decode(bytes), undecoded: true };
+      body = new TextDecoder().decode(bytes);
+      undecoded = true;
     }
+    return { file: rec, body: withinLimits(body), undecoded };
+  }
+
+  function withinLimits(body: string): string {
+    if (!linesFit(body))
+      throw new YoreError("This file has lines too long for Text. Try another app.", "EFBIG");
+    return body;
   }
 
   // ── Collab ─────────────────────────────────────────────────────────────

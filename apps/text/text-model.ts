@@ -35,6 +35,37 @@ export function markdownPreviewNotice(text: string): string | null {
   return null;
 }
 
+/** A larger file is refused before its bytes are read. */
+export const FILE_LIMIT_BYTES = 256 * 1024 * 1024;
+/** A shorter line costs too little to count. */
+const LONG_LINE_UNITS = 16 * 1024;
+/** What an editor may have laid out at once: the lines in view, and those it
+ *  keeps from scrolling. */
+const LINES_LAID_OUT = 128;
+/** UTF-16 units in the longest lines together. A line is laid out whole, and
+ *  that takes 150 to 190 bytes a unit (measured in CanvasKit), twice over while
+ *  it is edited. */
+export const LONG_LINES_LIMIT_UNITS = 2 * 1024 * 1024;
+
+/** Whether the lines of `text` can be laid out without using up the memory. A
+ *  large file of ordinary lines can: only what shows is laid out. */
+export function linesFit(text: string): boolean {
+  if (text.length <= LONG_LINES_LIMIT_UNITS) return true;
+  const long: number[] = [];
+  for (let from = 0; from <= text.length; ) {
+    const newline = text.indexOf("\n", from);
+    const to = newline < 0 ? text.length : newline;
+    // A lone CR ends a line too.
+    if (to - from >= LONG_LINE_UNITS)
+      for (const { length } of text.slice(from, to).split("\r"))
+        if (length >= LONG_LINE_UNITS) long.push(length);
+    from = to + 1;
+  }
+  long.sort((a, b) => b - a);
+  const units = long.slice(0, LINES_LAID_OUT).reduce((sum, length) => sum + length, 0);
+  return units <= LONG_LINES_LIMIT_UNITS;
+}
+
 export function pathLabel(path: string | null | undefined): string {
   if (!path) return "Text";
   const base = path.slice(path.lastIndexOf("/") + 1);

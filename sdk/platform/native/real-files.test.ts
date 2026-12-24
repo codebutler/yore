@@ -16,6 +16,7 @@ import {
   rm,
   stat,
   symlink,
+  utimes,
   writeFile,
   type FileHandle,
 } from "node:fs/promises";
@@ -382,6 +383,34 @@ test("a hold is the opener's descriptor, and a FIFO is never held", async () => 
   // check) leaves nothing held.
   const refusing = bunRealFileOperations(macInodePath, { openHeld: () => Promise.resolve(null) });
   expect(await refusing.hold?.(join(root, "b.txt"))).toBeNull();
+});
+
+test("a save tells the time the file has once it is closed, and never that of other bytes", async () => {
+  const path = join(root, "c.txt");
+  const time = new Date(1_700_000_000_000);
+  /** Saves "mine" while `run` has the file, between its last look and its close. */
+  const saving = async (run: (at: string) => Promise<void>) => {
+    const files = bunRealFileOperations(macInodePath, {
+      async openHeld(at) {
+        await run(at);
+        return null;
+      },
+    });
+    const { stat: told } = await files.write(path, bytes("mine"), () => true);
+    return { told, now: await files.stat(path) };
+  };
+  // (As a server does it. Over nothing first, then over the file.)
+  for (let saves = 0; saves < 2; saves++) {
+    const { told, now } = await saving((at) => utimes(at, time, time));
+    expect(told.modifiedAt).toBe(time.getTime());
+    expect(told).toEqual(now ?? told);
+  }
+  const { told, now } = await saving(async (at) => {
+    await writeFile(at, "THEY");
+    await utimes(at, time, time);
+  });
+  expect([told.inode, now?.modifiedAt]).toEqual([now?.inode ?? 0, time.getTime()]);
+  expect(told.modifiedAt).not.toBe(time.getTime());
 });
 
 test("a device or a pipe is there, and is never read", async () => {

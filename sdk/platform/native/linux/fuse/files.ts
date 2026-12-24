@@ -11,6 +11,7 @@
 //   stranger's word: a name that is no name is not shown, and a link leads
 //   nowhere outside its own folder.
 import { YoreError } from "../../../../std/errors.ts";
+import { areTwoEntries } from "../../two-entries.ts";
 import {
   answerBytes,
   cString,
@@ -88,7 +89,7 @@ export interface Limits {
   readonly answer: number;
   /** The same for a whole folder's listing. */
   readonly list: number;
-  /** The same for what changes a file's bytes. Longer than `answer` only for
+  /** The same for what changes a file's bytes or name. Longer than `answer` only for
    *  one that has to send all of the file, and ends by itself when the other
    *  side says nothing. */
   readonly change: number;
@@ -142,6 +143,8 @@ interface Handle {
 }
 
 const utf8 = new TextEncoder();
+const looksLike = (one: FileFacts, other: FileFacts): boolean =>
+  one.kind === other.kind && one.size === other.size && one.modifiedAt === other.modifiedAt;
 const childOf = (folder: string, name: string) =>
   folder === "/" ? `/${name}` : `${folder}/${name}`;
 const parentOf = (path: string) => path.slice(0, path.lastIndexOf("/")) || "/";
@@ -600,10 +603,42 @@ export function createFileServer(
       await ask(stopped, async (signal) => volume.setModified?.(node.path, at, signal));
   }
 
+  /** Whether `from` and `there`, which is at `to`, are two items for certain.
+   *  `before`: what `from` was before `there` was asked for. */
+  async function areTwo(
+    [from, before]: readonly [string, FileFacts],
+    [to, there]: readonly [string, FileFacts],
+    stopped: AbortSignal,
+  ): Promise<boolean> {
+    // What differs is not one, unless it was changed between the two answers.
+    // (An ETag says nothing here: some servers make it from the name.)
+    if (!looksLike(before, there)) {
+      const after = await ask(stopped, (signal) => volume.stat(from, signal));
+      if (after && looksLike(before, after)) return true;
+    }
+    // Not what was listed for the kernel: that may show a name that is gone.
+    return areTwoEntries(from, to, async (folder) => {
+      const items = await ask(stopped, (signal) => volume.list(folder, signal), {
+        within: limits.list,
+      });
+      return items.map(({ name }) => name);
+    });
+  }
+
   async function rename(from: string, to: string, replace: boolean, stopped: AbortSignal) {
     await Promise.all([closed(from), closed(to)]);
+    // Under two spellings of one name the server could delete the item itself:
+    // it is not asked for that, whoever wants it.
+    const before = replace ? await ask(stopped, (signal) => volume.stat(from, signal)) : null;
+    if (replace && !before) throw new YoreError(from, "ENOENT");
+    const there = await ask(stopped, (signal) => volume.stat(to, signal));
+    if (there && !(before && (await areTwo([from, before], [to, there], stopped))))
+      throw new YoreError(to, "EEXIST");
     try {
-      await ask(stopped, (signal) => volume.rename(from, to, replace, signal));
+      // (It may take several requests, each with a limit of its own.)
+      await ask(stopped, (signal) => volume.rename(from, to, replace, signal), {
+        within: limits.change,
+      });
     } finally {
       changed();
     }

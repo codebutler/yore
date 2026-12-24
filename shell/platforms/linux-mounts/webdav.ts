@@ -17,6 +17,7 @@ import { YoreError } from "../../../sdk/std/errors.ts";
 import { plainName } from "../../../sdk/std/plain-name.ts";
 import type { RemoteFolder } from "./servers.ts";
 import { writeAll } from "../../../sdk/platform/native/write-all.ts";
+import { replaceInSteps, type SayAside, type Steps } from "./replace.ts";
 import { stageFiles, type KeepUnsent } from "./staged.ts";
 import {
   changeTime,
@@ -297,12 +298,14 @@ export async function webFolders(server: WebServer): Promise<readonly string[]> 
 }
 
 /** `scratch`: where the files that are written to are meanwhile; `keepUnsent`:
- *  where one goes that the server did not take. */
+ *  where one goes that the server did not take. `sayAside`: a file has another
+ *  name than it should. */
 export function openWebFolder(
   server: WebServer,
   folder: string,
   scratch: string,
   keepUnsent: KeepUnsent,
+  sayAside: SayAside,
 ): RemoteFolder {
   const client = webClient(server);
   const top = partsOf(folder);
@@ -488,11 +491,35 @@ export function openWebFolder(
       : openRemote(parts, found.size);
   }
 
-  const volume: FileVolume = {
-    async stat(path, signal) {
-      const found = await stat(partsAt(path), signal);
-      return found && factsOf(found);
+  /** Never onto another. (Told that it may, many servers first delete what has
+   *  the name, which can be the very file.) */
+  const move = (from: string, to: string, signal?: AbortSignal) =>
+    client.tell({
+      method: "MOVE",
+      path: written(partsAt(from)),
+      headers: { Destination: client.origin + written(partsAt(to)), Overwrite: "F" },
+      ...(signal ? { signal } : {}),
+    });
+  const look = async (path: string, signal?: AbortSignal) => {
+    const found = await stat(partsAt(path), signal);
+    return found && factsOf(found);
+  };
+  // (Once begun they are all taken, whoever stops waiting.)
+  const steps: Steps = {
+    move: (from, to) => move(from, to),
+    look: (path) => look(path),
+    async remove(path, kind) {
+      const parts = partsAt(path);
+      if (kind === "folder" && !(await isEmpty(parts))) throw notEmpty();
+      await client.tell({
+        method: "DELETE",
+        path: written(parts) + (kind === "folder" ? "/" : ""),
+      });
     },
+  };
+
+  const volume: FileVolume = {
+    stat: look,
     list: (path, signal) => list(partsAt(path), signal),
     open,
     async makeFolder(path, signal) {
@@ -522,17 +549,12 @@ export function openWebFolder(
       staged.lost(path);
     },
     async rename(from, to, replace, signal) {
-      const [old, now] = [partsAt(from), partsAt(to)];
+      const now = partsAt(to);
       const there = replace ? await stat(now, signal) : null;
       if (there?.isFolder && !(await isEmpty(now, signal))) throw notEmpty();
       await staged.keep(to);
-      await client.tell({
-        method: "MOVE",
-        path: written(old),
-        // (Only what was seen is replaced.)
-        headers: { Destination: client.origin + written(now), Overwrite: there ? "T" : "F" },
-        signal,
-      });
+      if (there) await replaceInSteps(steps, from, to, sayAside);
+      else await move(from, to, signal);
       staged.lost(to);
       staged.moved(from, to);
     },

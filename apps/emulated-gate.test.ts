@@ -99,7 +99,8 @@ test("only the gates give a program the user’s files", () => {
 
 test("every drive is made of the one view", () => {
   // What each drive serves from: in the Executor app the mounts say it.
-  const made = found(/\b(?:vfsSyncBacking|macVolumeBacking)\((\w+(?:\.\w+)?)/g);
+  // A backing that wraps what it was given ({ ...vfs, … }) still serves from it.
+  const made = found(/\b(?:vfsSyncBacking|macVolumeBacking)\(\s*(?:\{\s*\.\.\.)?(\w+(?:\.\w+)?)/g);
   expect(made.filter((it) => /^apps\/(berrrywine|executor)\//.test(it))).toEqual([
     "apps/berrrywine/wine-worker-shell.ts: programView",
     "apps/berrrywine/wine-worker-shell.ts: programView",

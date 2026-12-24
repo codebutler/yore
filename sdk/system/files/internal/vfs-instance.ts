@@ -10,7 +10,9 @@ import type {
   WriteOptions,
   PatchOptions,
   MkdirOptions,
+  ItemOptions,
   MoveOptions,
+  RenameOptions,
   CheckpointOptions,
   SessionOptions,
 } from "../../files.ts";
@@ -887,13 +889,18 @@ export function createVfsInstance(options: VfsInstanceOptions) {
   // mount boundaries — e.g. dragging a local file into /Neighbors/<peer>/Drop
   // Box. Source need not be writable (read-only mounts are valid sources);
   // destination must be writable.
-  async function copy(srcPath: string, dstPath: string): Promise<FileEntry> {
+  async function copy(
+    srcPath: string,
+    dstPath: string,
+    item: ItemOptions = {},
+  ): Promise<FileEntry> {
     srcPath = normalize(srcPath);
     dstPath = normalize(dstPath);
     const rec = await stat(srcPath);
     if (!rec) {
       throw new YoreError(`No such file: ${srcPath}`, "ENOENT");
     }
+    requireItem(item.id, rec, srcPath);
     if (rec.type === "folder") {
       if (srcPath === "/" || dstPath === srcPath || dstPath.startsWith(srcPath + "/"))
         throw new YoreError("Cannot copy a folder into itself", "EINVAL");
@@ -1445,13 +1452,20 @@ export function createVfsInstance(options: VfsInstanceOptions) {
     return made.url;
   }
 
-  async function remove(path: string) {
+  /** Refuses `rec`, which is at `path`, when it is not the item `id`. */
+  function requireItem(id: string | undefined, rec: FileEntry | null, path: string): void {
+    if (id !== undefined && rec?.id !== id)
+      throw new YoreError(`EBUSY: ${path} is another item by now`, "EBUSY");
+  }
+
+  async function remove(path: string, item: ItemOptions = {}) {
     path = normalize(path);
     const backend = writableBackend("remove", path);
     const sub = subPathFor(backend, path);
     // Capture id before delete so subscribers can identify the gone record.
     const rec = (await backend.fs.stat(sub)) as FileEntry | null;
     const id = rec?.id;
+    requireItem(item.id, rec, path);
     if (!backend.fs.remove) throw new TypeError("Backend does not implement remove");
     await backend.fs.remove(sub);
     notifyChange(path, { kind: "remove", id });
@@ -1578,15 +1592,13 @@ export function createVfsInstance(options: VfsInstanceOptions) {
   // `parentId`) override the existing values. Id stays the same.
   async function renameById(
     id: string,
-    {
-      name,
-      parentId,
-      overwrite,
-    }: { name?: string; parentId?: string | null; overwrite?: boolean } = {},
+    { name, parentId, overwrite }: RenameOptions = {},
   ): Promise<FileEntry> {
     if (isListingId(id)) erofs("renameById", id);
     const backend = backendForId(id);
     if (!backend) throw new Error("ENOENT: id " + id);
+    if (parentId && backendForId(parentId) !== backend)
+      throw new YoreError(`EXDEV: ${id} can't be moved to another place's folder`, "EXDEV");
     if (!backend.fs.statById) throw new TypeError("Backend does not implement statById");
     const before = (await backend.fs.statById(id)) as FileEntry | null;
     if (!before) throw new Error("ENOENT: id " + id);
@@ -1795,10 +1807,11 @@ export function createVfsInstance(options: VfsInstanceOptions) {
 
   // `was`: where the item goes back to, and what it is called in the Trash,
   // when a program has renamed it on the way.
-  async function moveToTrash(path: string, was = path): Promise<string> {
+  async function moveToTrash(path: string, was = path, item: ItemOptions = {}): Promise<string> {
     path = normalize(path);
     was = normalize(was);
     const rec = await read(path);
+    requireItem(item.id, rec, path);
     const base = basename(was);
     const name = await uniqueName(TRASH, base);
     const dst = TRASH + "/" + name;

@@ -29,8 +29,11 @@ import {
   alertDialog,
   confirmDialog,
   customDialog,
+  progressDialog,
   type DialogParent,
 } from "../../sdk/system/dialog.ts";
+import { stat } from "../../sdk/system/files.ts";
+import { reachFolder } from "./reach-folder.ts";
 
 const isWanted = (error: unknown) => error instanceof YoreError && error.code === "EACCES";
 /** What a failure says, with a full stop. */
@@ -211,8 +214,13 @@ export async function openFileServer(
         return await servers.connect(writeServerAddress(address), login);
       } catch (error) {
         if (error instanceof YoreError && error.code === UNKNOWN_SERVER) {
-          // (Said yes to already, it would be another one by now.)
-          if (trust || !(await askTrust(host, error.message, parent))) return null;
+          if (trust)
+            throw new YoreError(
+              `${host} answered with another key this time. Try again`,
+              "EPROTO",
+              { cause: error },
+            );
+          if (!(await askTrust(host, error.message, parent))) return null;
           trust = error.message;
           login = { ...(login ?? { user: name, password: "", remember: false }), trust };
           continue;
@@ -251,6 +259,62 @@ export async function openFileDevice(
     await alertDialog(sentence(error), { title: label, parent });
     return null;
   }
+}
+
+/** How long a menu waits for the folder it is about. */
+const ANSWER_MS = 4000;
+
+/** What is at `path`, or null when it does not say in time. */
+export async function statInTime(path: string): ReturnType<typeof stat> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<null>((resolve) => {
+    timer = setTimeout(() => {
+      resolve(null);
+    }, ANSWER_MS);
+  });
+  try {
+    return await Promise.race([stat(path).catch(() => null), late]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** What a server says that is there, and does not let us in. */
+const REFUSED: ReadonlySet<unknown> = new Set(["EACCES", "EPERM"]);
+
+/** Whether the folder that a server is here answers, however late. While it does
+ *  not, the user is told, and may give it up. It is given up when `closed`
+ *  aborts. */
+export function reachFileServer(
+  { label, path }: Pick<FileServer, "label"> & { readonly path: string },
+  parent: DialogParent,
+  closed: AbortSignal,
+): Promise<boolean> {
+  const answers = () =>
+    stat(path).then(
+      (entry) => entry !== null,
+      // (That it is refused is said where the folder is shown.)
+      (error: unknown) => REFUSED.has((error as { code?: unknown } | null)?.code),
+    );
+  return reachFolder(answers, {
+    closed,
+    opening(onCancel) {
+      const shown = progressDialog(
+        { title: "Open Folder", message: `Opening “${label}”…` },
+        onCancel,
+      );
+      return () => {
+        shown.close();
+      };
+    },
+    away: (signal) =>
+      confirmDialog(`“${label}” isn’t responding.`, {
+        title: "Can’t Open Folder",
+        okLabel: "Try Again",
+        parent,
+        signal,
+      }),
+  });
 }
 
 /** Whether this computer can have a server's folder as one of its own. */

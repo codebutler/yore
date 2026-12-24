@@ -94,7 +94,29 @@ export interface RealMoveOptions {
   /** Where the new name is on another volume, copy the item there, and then
    *  remove it here. (Rejects with `EXDEV` otherwise.) */
   readonly acrossVolumes?: boolean;
+  /** Asked there of the item that was copied, before anything is removed: when
+   *  it is not the one meant, nothing has moved (`EBUSY`). */
+  readonly isMeant?: (item: RealStat) => boolean;
 }
+
+/** What a write made, told of the file itself and not of what has its name by
+ *  then. */
+export interface RealWritten {
+  readonly stat: RealStat;
+  /** The file held open, when that was asked for and can be. */
+  readonly hold: RealFileHold | null;
+}
+
+/** One item's copy (`made`), and what the original was when it was copied: other
+ *  programs may have changed it since it was looked at before. */
+export interface RealCopy {
+  readonly was: RealStat;
+  readonly made: RealStat;
+}
+
+/** What was copied, told of the copies themselves: each by the way to it in the
+ *  item, "" the item itself. Empty where nothing had to be. */
+export type RealCopies = ReadonlyMap<string, RealCopy>;
 
 /** Runs `run`, which moves the item at `from` to `to`, on the real places of
  *  both; rejects, and runs nothing, where that may not be. */
@@ -164,21 +186,22 @@ export interface RealFileOperations {
    *  written through (its target is replaced, the link stays); a file with
    *  several hard links is rewritten in place and keeps its inode. Yore
    *  attributes are carried to the replacement before it is renamed into
-   *  place; other extended attributes and the creation date are not. */
-  write(path: string, bytes: Uint8Array): Promise<void>;
-  /** Appends to the file, creating it when missing. */
-  append(path: string, bytes: Uint8Array): Promise<void>;
-  /** Cuts the file to its first `length` bytes, in place. */
-  truncate?(path: string, length: number): Promise<void>;
+   *  place; other extended attributes and the creation date are not.
+   *  `holds`: whether to hold the file it made. */
+  write(path: string, bytes: Uint8Array, holds?: (stat: RealStat) => boolean): Promise<RealWritten>;
+  /** Appends to the file, creating it when missing; resolves with what it is. */
+  append(path: string, bytes: Uint8Array): Promise<RealStat>;
+  /** Cuts the file to its first `length` bytes, in place; the same. */
+  truncate?(path: string, length: number): Promise<RealStat>;
   mkdir(path: string, recursive: boolean): Promise<void>;
   /** Gives the item at `from` the name `to`, in one step. Another item that
    *  has that name is never replaced (`EEXIST`) unless `overwrite` says so; a
    *  new spelling of the item's own name is no other item. */
-  move(from: string, to: string, options?: RealMoveOptions): Promise<void>;
+  move(from: string, to: string, options?: RealMoveOptions): Promise<RealCopies>;
   /** Copies the item at `from`, a folder with all that is in it, to a new item
    *  at `to`: all of it, or nothing. A link is copied as a link: one that
    *  leads somewhere in the folder leads there in the copy. */
-  copy(from: string, to: string): Promise<void>;
+  copy(from: string, to: string): Promise<RealCopies>;
   /** Removes a file, a folder whose listing is empty, or a link (never what
    *  it leads to). */
   remove(path: string): Promise<void>;

@@ -763,8 +763,8 @@ export async function readURL(path: string) {
 /**
  * Deletes the item at path for good, with its version history. Moving it to the Trash is kinder: `moveToTrash`.
  */
-export async function remove(path: string) {
-  return fileOperation("remove")(path);
+export async function remove(path: string, item?: ItemOptions) {
+  return fileOperation("remove")(path, item);
 }
 
 /**
@@ -814,6 +814,17 @@ export interface RenameOptions {
    *  Without it the rename aborts with `EEXIST`. A folder that holds something
    *  is never replaced: the rename aborts with `ENOTEMPTY`. */
   overwrite?: boolean;
+  /** Where the files are the computer's own and the new folder is on another
+   *  drive, copy the item there, and then remove it here. Without it the rename
+   *  aborts with `EXDEV`. */
+  acrossVolumes?: boolean;
+}
+
+/** Which item an operation on a path is for. */
+export interface ItemOptions {
+  /** The id of the item that has to be at the path. Another one that is there
+   *  by now is left alone, and the operation aborts with `EBUSY`. */
+  id?: string;
 }
 
 /** Deletes the entry with id for good. Nothing happens if it is already gone. */
@@ -838,9 +849,9 @@ export async function removeById(id: string) {
  */
 export async function renameById(
   id: string,
-  { name, parentId, overwrite }: RenameOptions = {},
+  { name, parentId, overwrite, acrossVolumes }: RenameOptions = {},
 ): Promise<FileEntry> {
-  return fileOperation("renameById")(id, { name, parentId, overwrite });
+  return fileOperation("renameById")(id, { name, parentId, overwrite, acrossVolumes });
 }
 
 /** The saved versions of the file with id, newest first (see `listVersions`). */
@@ -1176,8 +1187,8 @@ export async function uniqueName(parent: string, base: string): Promise<string> 
  * await restoreFromTrash(inTrash); // back where it was
  * ```
  */
-export async function moveToTrash(path: string): Promise<string> {
-  return fileOperation("moveToTrash")(path);
+export async function moveToTrash(path: string, item?: ItemOptions): Promise<string> {
+  return fileOperation("moveToTrash")(path, undefined, item);
 }
 
 /** Moves an item out of the Trash to where it was (beside it, if that name is taken); returns its path. */

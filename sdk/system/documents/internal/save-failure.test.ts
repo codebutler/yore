@@ -35,6 +35,18 @@ test("a lossy recovery export says so, and is never called a copy", () => {
   expect(notice.text).toContain("not a Page document");
 });
 
+test("a document whose folder is another by now offers a copy", () => {
+  const notice = saveFailureNotice(
+    "settings",
+    "Text",
+    Object.assign(new Error("EMOVED"), { code: "EMOVED" }),
+    { format: "txt", full: true },
+    "Plain Text",
+  );
+  expect(notice.action).toBe("Save a Copy…");
+  expect(notice.text).toContain("Its folder was replaced.");
+});
+
 test("without a recovery export the notice still says the edits are not saved", () => {
   const notice = saveFailureNotice(
     "x",

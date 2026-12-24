@@ -211,7 +211,7 @@ export const bindings: readonly ServiceBinding[] = [
     },
     readURL: async (a, _c) => await M.readURL(a.path),
     remove: async (a, _c) => {
-      await M.remove(a.path);
+      await M.remove(a.path, ((r) => (r == null ? undefined : { ...compact(r) }))(a.item));
     },
     statById: async (a, _c) => {
       const r = await M.statById(a.id);
@@ -349,7 +349,8 @@ export const bindings: readonly ServiceBinding[] = [
       return nul(r);
     },
     uniqueName: async (a, _c) => await M.uniqueName(a.parent, a.base),
-    moveToTrash: async (a, _c) => await M.moveToTrash(a.path),
+    moveToTrash: async (a, _c) =>
+      await M.moveToTrash(a.path, ((r) => (r == null ? undefined : { ...compact(r) }))(a.item)),
     restoreFromTrash: async (a, _c) => await M.restoreFromTrash(a.trashPath),
     emptyTrash: async (_a, _c) => {
       await M.emptyTrash();

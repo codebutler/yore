@@ -37,6 +37,10 @@ record FileRecord {
   creator as String or Null
 }
 
+record ItemOptions {
+  id as String or Null
+}
+
 record ListOptions {
   hidden as Bool or Null
 }
@@ -67,6 +71,7 @@ record RenameOptions {
   name as String or Null
   parentId as String or Null
   overwrite as Bool or Null
+  acrossVolumes as Bool or Null
 }
 
 record RestoreOptions {
@@ -223,6 +228,10 @@ class Files {
   // the Trash is kinder: `moveToTrash`.
   static remove(path as String)
 
+  // Deletes the item at path for good, with its version history. Moving it to
+  // the Trash is kinder: `moveToTrash`.
+  static remove(path as String, item as ItemOptions)
+
   // The entry with id (it survives renames and moves), or null if it is gone.
   static statById(id as String) as FileEntry or Null
 
@@ -347,6 +356,9 @@ class Files {
 
   // Moves the item at path to the Trash and returns its path there.
   static moveToTrash(path as String) as String
+
+  // Moves the item at path to the Trash and returns its path there.
+  static moveToTrash(path as String, item as ItemOptions) as String
 
   // Moves an item out of the Trash to where it was (beside it, if that name
   // is taken); returns its path.

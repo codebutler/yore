@@ -784,7 +784,7 @@ export function create() {
     const name = pathLabel(entry.path);
     if (isUnloved(name, body)) {
       try {
-        await vfsRemove(entry.path);
+        await vfsRemove(entry.path, { id: entry.id });
       } catch (e) {
         console.error("[stickies] delete failed:", e);
       }
@@ -798,7 +798,7 @@ export function create() {
     });
     if (!ok) return;
     try {
-      await vfsMoveToTrash(entry.path);
+      await vfsMoveToTrash(entry.path, { id: entry.id });
     } catch (e) {
       console.error("[stickies] move-to-trash failed:", e);
     }

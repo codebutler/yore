@@ -10,7 +10,6 @@ import {
 } from "node:fs";
 import {
   access,
-  appendFile,
   lstat,
   mkdir,
   open,
@@ -24,9 +23,7 @@ import {
   stat,
   statfs,
   symlink,
-  truncate,
   unlink,
-  writeFile,
   constants,
   type FileHandle,
 } from "node:fs/promises";
@@ -39,6 +36,8 @@ import {
   type RealFileOperations,
   type RealName,
   type RealStat,
+  type RealWritten,
+  type RealCopies,
 } from "../real-files.ts";
 import { YoreError } from "../../std/errors.ts";
 import {
@@ -60,6 +59,7 @@ import {
   openAsSeen,
   rewriteInPlace,
   temporaryFor,
+  type Copies,
   type MoveTools,
   type RenameNew,
 } from "./real-file-move.ts";
@@ -82,6 +82,14 @@ function realStat(info: Stats): RealStat {
     ...(info.isFile() && info.nlink > 1 ? { links: info.nlink } : {}),
   };
 }
+
+const realCopies = (copies: Copies): RealCopies =>
+  new Map(
+    Array.from(copies, ([way, { was, made }]) => [
+      way,
+      { was: realStat(was), made: realStat(made) },
+    ]),
+  );
 
 function code(error: unknown): unknown {
   return typeof error === "object" && error !== null ? (error as { code?: unknown }).code : null;
@@ -230,6 +238,53 @@ export function openHeld(path: string): Promise<HeldDescriptor | null> {
   });
 }
 
+/** The file that is open as `held`, until it is let go. */
+function holding(held: HeldDescriptor): RealFileHold {
+  let closed = false;
+  return {
+    stat() {
+      if (closed) return null;
+      try {
+        const now = fstatSync(held.fd);
+        return { ...realStat(now), links: now.nlink, changedAt: now.ctimeMs };
+      } catch {
+        return null;
+      }
+    },
+    async read(at, count) {
+      const bytes = new Uint8Array(count);
+      let length = 0;
+      while (length < count && !closed) {
+        const read = await new Promise<number>((resolve, reject) => {
+          readDescriptor(
+            held.fd,
+            bytes,
+            length,
+            count - length,
+            at + length,
+            (error, bytesRead) => {
+              if (error) reject(error);
+              else resolve(bytesRead);
+            },
+          );
+        });
+        if (!read) break;
+        length += read;
+      }
+      return bytes.subarray(0, length);
+    },
+    close() {
+      if (closed) return;
+      closed = true;
+      try {
+        held.close();
+      } catch {
+        // Already gone: nothing left to let go.
+      }
+    },
+  };
+}
+
 export interface BunRealFileOptions {
   /** How a folder is watched (`node:fs` `watch` when none). The event "lost"
    *  says that not everything could be told. */
@@ -337,6 +392,58 @@ export function bunRealFileOperations(
       await file.close();
     }
   };
+  /** What the open file is; `path` where the system has no way to it. */
+  const statOpen = async (file: FileHandle, path: string): Promise<RealStat> =>
+    realStat(await stat((await wayOf(file)) ?? path));
+  /** What was written into `file`, which nobody can put another in the place of. */
+  const written = async (
+    file: FileHandle,
+    path: string,
+    holds: (stat: RealStat) => boolean,
+  ): Promise<RealWritten> => {
+    const way = (await wayOf(file)) ?? path;
+    const now = realStat(await stat(way));
+    const held = holds(now) ? await openHold(way).catch(() => null) : null;
+    if (!held) return { stat: now, hold: null };
+    const hold = holding(held);
+    const its = hold.stat();
+    if (its?.device === now.device && its.inode === now.inode) return { stat: now, hold };
+    hold.close();
+    return { stat: now, hold: null };
+  };
+  /** `made` as it is once it is closed, which on another computer may be what
+   *  sets its time. What has its name by now is another when its number is;
+   *  and where the time is another, whoever wrote those bytes set it. */
+  const closed = async (
+    path: string,
+    made: RealWritten,
+    bytes: Uint8Array,
+  ): Promise<RealWritten> => {
+    const info = await lstat(path).catch(() => null);
+    if (!info?.isFile()) return made;
+    const now = realStat(info);
+    if (now.device !== made.stat.device || now.inode !== made.stat.inode) return made;
+    if (now.size !== bytes.length) return made;
+    if (now.modifiedAt === made.stat.modifiedAt) return { ...made, stat: now };
+    const file = await openAsSeen(path, info).catch(() => null);
+    if (!file) return made;
+    try {
+      const same = Buffer.compare(await file.readFile(), bytes) === 0;
+      const after = await lstat(path).catch(() => null);
+      const isThat = after !== null && sameInode(after, info) && after.mtimeMs === info.mtimeMs;
+      return same && isThat ? { ...made, stat: now } : made;
+    } catch {
+      return made;
+    } finally {
+      await file.close();
+    }
+  };
+  /** The same for one that only grew or was cut. */
+  const closedAt = async (path: string, made: RealStat): Promise<RealStat> => {
+    const info = await stat(path).catch(() => null);
+    const now = info && realStat(info);
+    return now?.device === made.device && now.inode === made.inode ? now : made;
+  };
   return {
     ...(attributes
       ? {
@@ -391,13 +498,17 @@ export function bunRealFileOperations(
       }
     },
     async truncate(path, length) {
-      if (!isExact(path)) return truncate(path, length);
-      const file = await openAsSeen(path, await lstat(path), constants.O_RDWR);
+      const file = isExact(path)
+        ? await openAsSeen(path, await lstat(path), constants.O_RDWR)
+        : await open(path, "r+");
+      let made: RealStat;
       try {
         await file.truncate(length);
+        made = await statOpen(file, path);
       } finally {
         await file.close();
       }
+      return closedAt(path, made);
     },
     async space(path) {
       for (let at = path; ; at = dirname(at)) {
@@ -437,7 +548,7 @@ export function bunRealFileOperations(
         return null;
       }
     },
-    async write(path, bytes) {
+    async write(path, bytes, holds = () => false) {
       // A symlink is saved through: its target gets the bytes and the link
       // stays a link. (A dangling link's target is created by writing
       // through it.)
@@ -449,8 +560,15 @@ export function bunRealFileOperations(
           target = await realpath(path);
         } catch (error) {
           if (code(error) !== "ENOENT") throw error;
-          await writeFile(path, bytes);
-          return;
+          const file = await open(path, "w");
+          let made: RealWritten;
+          try {
+            await file.writeFile(bytes);
+            made = await written(file, path, holds);
+          } finally {
+            await file.close();
+          }
+          return closed(await realpath(path).catch(() => path), made, bytes);
         }
       }
       const before = await stat(target).catch((error: unknown) => {
@@ -460,10 +578,13 @@ export function bunRealFileOperations(
       // A file with several names (hard links) is one file: replacing it
       // would split the names apart, so it is rewritten in place.
       if (before && before.nlink > 1) {
-        await rewriteInPlace(target, before, bytes);
-        return;
+        const made = await rewriteInPlace(target, before, bytes, (file) =>
+          written(file, target, holds),
+        );
+        return closed(target, made, bytes);
       }
       const temp = temporaryFor(target);
+      let made: RealWritten | null = null;
       try {
         // Nobody else reads the replacement of a private file, not even
         // before it has the original's permissions.
@@ -483,41 +604,47 @@ export function bunRealFileOperations(
           // On the disk before it has the name: a computer that stops now
           // has the old document or the new one, and never an empty file.
           await handleOnDisk(file);
+          made = await written(file, temp, holds);
         } finally {
           await file.close();
         }
         await rename(temp, target);
         await folderOnDisk(dirname(target));
+        return await closed(target, made, bytes);
       } catch (error) {
+        made?.hold?.close();
         await rm(temp, { force: true });
         throw error;
       }
     },
     async append(path, bytes) {
-      if (!isExact(path)) return appendFile(path, bytes);
       const { O_WRONLY, O_APPEND, O_CREAT, O_NOFOLLOW, O_NONBLOCK } = constants;
       const file = await open(
         path,
-        O_WRONLY | O_APPEND | O_CREAT | O_NOFOLLOW | O_NONBLOCK,
+        O_WRONLY | O_APPEND | O_CREAT | O_NONBLOCK | (isExact(path) ? O_NOFOLLOW : 0),
         0o666,
       ).catch((error: unknown) => {
-        throw code(error) === "ELOOP" ? anotherByNow(path) : error;
+        throw code(error) === "ELOOP" && isExact(path) ? anotherByNow(path) : error;
       });
+      let made: RealStat;
       try {
         await file.appendFile(bytes);
+        made = await statOpen(file, path);
       } finally {
         await file.close();
       }
+      return closedAt(path, made);
     },
     async mkdir(path, recursive) {
       if (recursive) await inFolderMade(path, () => Promise.resolve());
       else await mkdir(path);
     },
-    async move(from, to, how = {}) {
-      await moveRealItem(from, to, how, tools);
+    async move(from, to, { isMeant, ...how } = {}) {
+      const asked = isMeant && ((was: Stats) => isMeant(realStat(was)));
+      return realCopies(await moveRealItem(from, to, how, tools, asked));
     },
     async copy(from, to) {
-      await copyRealItem(from, to, tools);
+      return realCopies(await copyRealItem(from, to, tools));
     },
     async link(path, target) {
       await symlink(target, path);
@@ -538,49 +665,7 @@ export function bunRealFileOperations(
         held.close();
         return null;
       }
-      let closed = false;
-      return {
-        stat() {
-          if (closed) return null;
-          try {
-            const now = fstatSync(held.fd);
-            return { ...realStat(now), links: now.nlink, changedAt: now.ctimeMs };
-          } catch {
-            return null;
-          }
-        },
-        async read(at, count) {
-          const bytes = new Uint8Array(count);
-          let length = 0;
-          while (length < count && !closed) {
-            const read = await new Promise<number>((resolve, reject) => {
-              readDescriptor(
-                held.fd,
-                bytes,
-                length,
-                count - length,
-                at + length,
-                (error, bytesRead) => {
-                  if (error) reject(error);
-                  else resolve(bytesRead);
-                },
-              );
-            });
-            if (!read) break;
-            length += read;
-          }
-          return bytes.subarray(0, length);
-        },
-        close() {
-          if (closed) return;
-          closed = true;
-          try {
-            held.close();
-          } catch {
-            // Already gone: nothing left to let go.
-          }
-        },
-      };
+      return holding(held);
     },
     placeOf: (path, itself) => placeOf(path, itself),
     pathOfInode: inodePath,

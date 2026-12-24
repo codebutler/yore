@@ -159,9 +159,29 @@ files; no program opens those. Between the look at a path and its use another
 program may put a link in the place of a folder in it. So an operation on a file
 holds the folder of the item open, refuses it when a link led there, and reaches
 the item through it (`open-folders.ts`); a copy or a removal of a folder goes on
-in the same way, and so does the Trash. What this does not stop: another app that
-a script was allowed to control opens files as itself, and a path that is handed
-to another process is looked up again there.
+in the same way, and so does the Trash. An item is changed only if it is the one
+that was meant: a document is the file that was opened, wherever its folder is by
+then, so its save finds it again when the folder got another name, and is refused
+(`EMOVED`: the window offers Save a Copy…) when another item stands where it was;
+the one that has its name now is not touched (`isSeen`, `documentAt`). A document
+window renames, moves, copies and throws away its file by its id too, and what
+"Replace?" was asked about is what goes to the Trash (`document-move.ts`). The
+folder that a new, moved or restored item goes into is held to in the same way
+(`into`). What was written, moved or copied is told of the item itself, not of
+what has its name a moment later. A file's size and time are read again once it
+is closed, which on another computer may be what sets them, and count only when
+that same file still holds what was written.
+A move to another volume says of each file what it was when it was copied: one
+that another program wrote to on the way is refused at the window's next save, as
+anywhere (`ECHANGED`), one that changes later is not removed, and a file put in
+the place of the one that was meant does not go.
+In a folder of another computer a file may have another number at each look, so a
+file given by its path is told there by its volume, size and time; a folder and a
+document are still known by their numbers. Yore's own mounts of another Yore
+number a file by its path: a folder exchanged on that computer is noticed only
+when the file's time or size is not what the window last saw (`ECHANGED`). What
+this does not stop: another app that a script was allowed to control opens files
+as itself, and a path that is handed to another process is looked up again there.
 
 **Letting others in.** A program that did not come with Yore can turn file
 sharing, the web site and the remote shell off, not on (`letting-in.ts`). Remote

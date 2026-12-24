@@ -261,14 +261,23 @@ export async function createDraft(documentCfg: DocumentCfg): Promise<string> {
   return path;
 }
 
+/** The file a document window shows, by its id. */
+export function documentId(win: {
+  instanceKey(): string | number | null | undefined;
+}): string | null {
+  const id = win.instanceKey();
+  return id ? String(id) : null;
+}
+
+/** Where that file is now. */
 export async function currentPath(
   win: { instanceKey(): string | number | null | undefined },
   vfs: Pick<AppVfs, "pathFor">,
 ): Promise<string | null> {
-  const id = win.instanceKey();
+  const id = documentId(win);
   if (!id) return null;
   try {
-    return await vfs.pathFor(String(id));
+    return await vfs.pathFor(id);
   } catch {
     return null;
   }
@@ -381,14 +390,16 @@ export async function removeDocumentDraft(
 ): Promise<boolean> {
   if (!current()) return false;
   const vfs = requiredVfs(documentCfg);
+  const id = documentId(windowSystem(win));
   const path = await currentPath(windowSystem(win), vfs);
   if (!current()) return false;
-  if (!path || !isDraftPath(documentCfg, path)) return false;
+  if (!id || !path || !isDraftPath(documentCfg, path)) return false;
+  // This file, there: neither another one, nor this one where it was saved to.
   if (isWindowDocumentEdited(win)) {
     // It opens again with the app (`restoreDrafts`).
     if (isSessionEnding()) return false;
-    await vfs.moveToTrash(path);
-  } else await vfs.remove(path);
+    await vfs.moveToTrash(path, path, { id });
+  } else await vfs.remove(path, { id });
   return true;
 }
 

@@ -743,7 +743,7 @@ export function create() {
         // format this one refuses) must not block the app: it goes to the
         // Trash, where it stays recoverable, and the launch carries on.
         if (isDraftPath(wrenchDocumentCfg, startPath)) {
-          await trashUnreadableDraft(startPath, loaded.message);
+          await trashUnreadableDraft(startPath, id, loaded.message);
           return false;
         }
         await alertDialog(`Wrench can’t open ${pathLabel(startPath)}.\n\n${loaded.message}`, {
@@ -859,10 +859,10 @@ export function create() {
     return true;
   }
 
-  async function trashUnreadableDraft(path: string, message: string): Promise<void> {
+  async function trashUnreadableDraft(path: string, id: string, message: string): Promise<void> {
     console.warn("[wrench] moving unreadable draft to the Trash:", path, message);
     try {
-      await vfsMoveToTrash(path);
+      await vfsMoveToTrash(path, { id });
     } catch (error) {
       console.error("[wrench] could not trash unreadable draft:", error);
     }

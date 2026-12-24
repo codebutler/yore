@@ -31,9 +31,11 @@ export function saveFailureNotice(
       ? "The file was replaced or removed."
       : code === "ECHANGED"
         ? "Another program changed the file."
-        : code === "EROFS" || code === "EACCES" || code === "EPERM"
-          ? "The file is read-only."
-          : "Something went wrong.";
+        : code === "EMOVED"
+          ? "Its folder was replaced."
+          : code === "EROFS" || code === "EACCES" || code === "EPERM"
+            ? "The file is read-only."
+            : "Something went wrong.";
   const kept = "Closing the window loses them.";
   if (!recovery || !formatLabel)
     return {

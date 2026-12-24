@@ -229,7 +229,11 @@ export function assertRichWorkerSnapshot(value: unknown): asserts value is RichW
   if (
     !workerRecord(value.presentation) ||
     !tree(value.presentation.root, checked) ||
-    !treeSelection(value.selection, value.presentation.root)
+    !treeSelection(value.selection, value.presentation.root) ||
+    !integer(value.at) ||
+    !workerRecord(value.current) ||
+    !tree(value.current.root, checked) ||
+    !treeSelection(value.currentSelection, value.current.root)
   )
     throw new Error("Invalid rich worker selection");
   if (!labels(value.undo) || !labels(value.redo) || !history(value.history))

@@ -50,6 +50,47 @@ export interface RichTextTreeSelection {
   readonly focus: RichTextTreePoint;
 }
 
+/** One change of a document tree. A path names a node by its place in each node
+ * above it; the root's is empty. Of several edits each addresses the tree the
+ * ones before it have made. */
+export type RichTextEdit =
+  /** Other letters in one text node. */
+  | {
+      readonly type: "text";
+      readonly path: readonly number[];
+      readonly from: number;
+      readonly to: number;
+      readonly text: string;
+    }
+  /** An element's attributes, all of them. */
+  | {
+      readonly type: "attributes";
+      readonly path: readonly number[];
+      readonly attributes: Readonly<Record<string, string>>;
+    }
+  /** Other children in one node, from one place to another. */
+  | {
+      readonly type: "children";
+      readonly path: readonly number[];
+      readonly from: number;
+      readonly to: number;
+      readonly children: readonly RichTextTreeNode[];
+    };
+
+/** What others changed in the document an editor shows. */
+export interface RichTextChange {
+  /** Which tree the edits are made in: the `at` of the state it came with. */
+  readonly at: number;
+  readonly edits: readonly RichTextEdit[];
+  /** Where the selection comes to be: while it is still `from`, in the tree
+   *  before the edits, it becomes `to`, in the tree after them. Without this,
+   *  and when it has moved meanwhile, it stays at the letters it is at. */
+  readonly selection?: {
+    readonly from: RichTextTreeSelection;
+    readonly to: RichTextTreeSelection;
+  };
+}
+
 /** One worker-confirmed presentation. Hosts retain this revision with geometry
  * and selection observations; they do not infer it from displayed text. */
 export interface RichTextTreePresentation {
@@ -242,6 +283,14 @@ export interface RichTextDocumentSnapshot {
   readonly tree: RichTextTreeNode;
 }
 
+/** A document with the number its tree has in the editor that gave it, and the
+ * selection in that tree. The number is another whenever the tree is, whoever
+ * changed it; while text is composed, the tree is the one without it. */
+export interface RichTextState extends RichTextDocumentSnapshot {
+  readonly at: number;
+  readonly selection: RichTextTreeSelection;
+}
+
 /** A document others changed, as HTML or as its tree. */
 export type RichTextReceipt =
   | { readonly html: string }
@@ -253,7 +302,8 @@ export type RichTextReceipt =
 
 export type RichTextAction =
   | { readonly type: "read-html" }
-  /** Capture HTML and its structural tree from the same accepted revision. */
+  /** Capture HTML, its structural tree and the selection in it from the same
+   *  accepted revision. */
   | { readonly type: "checkpoint-document" }
   /** Await edits accepted before this request and return their HTML snapshot. */
   | { readonly type: "checkpoint-html"; readonly standalone?: boolean }
@@ -277,6 +327,10 @@ export type RichTextAction =
       readonly content: RichTextReceipt;
       readonly over: string;
     }
+  /** Make others' changes where they are: answered with null, and nothing
+   *  changed, when the editor holds another tree than the one they are for, or
+   *  when they reach a paragraph that text is being composed in. */
+  | { readonly type: "apply-change"; readonly change: RichTextChange }
   | { readonly type: "read-offset-text" }
   | { readonly type: "read-plain-text" }
   | { readonly type: "history-action"; readonly action: "undo" | "redo" }
@@ -365,8 +419,9 @@ export type RichTextAction =
 export type RichTextResult =
   | {
       readonly type: "document-snapshot-task";
-      readonly value: Promise<RichTextDocumentSnapshot>;
+      readonly value: Promise<RichTextState>;
     }
+  | { readonly type: "nullable-state-task"; readonly value: Promise<RichTextState | null> }
   | { readonly type: "nullable-string-task"; readonly value: Promise<string | null> }
   | { readonly type: "history"; readonly value: RichTextHistory | null }
   | { readonly type: "tree-task"; readonly value: Promise<RichTextTreeNode> }

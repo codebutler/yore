@@ -6748,6 +6748,10 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
         assertActive();
         return controller.receiveOver(content, over);
       },
+      applyChange: async (change) => {
+        assertActive();
+        return controller.applyChange(change);
+      },
       input: async (command) => {
         assertActive();
         const readOnly = widgetKernel(node).state.control.readOnly ?? false;

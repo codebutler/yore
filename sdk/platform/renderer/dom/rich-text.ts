@@ -35,8 +35,12 @@ import {
   buildRichTextProjection,
   normalizeRootBlockHit,
   readSelectionEndpoints,
+  type ShownRichText,
 } from "./rich-text-projection.ts";
+import { richTextState } from "../rich-text-state.ts";
 import type {
+  RichTextChange,
+  RichTextState,
   RichTextTreePoint,
   RichTextTreePresentation,
   RichTextTreeSelection,
@@ -336,6 +340,10 @@ export class RichTextSurface {
     collapsed: boolean;
     projection: Awaited<ReturnType<typeof buildRichTextProjection>>;
   } | null = null;
+  /** The projection the editor holds, which the next one goes on from. Null
+   * before the first, and after an install that did not finish: then the next
+   * one is made whole. */
+  private mountedProjection: ShownRichText | null = null;
   private sharedOwned = false;
   private requireSharedInput(): RichTextInputReceiver {
     if (!this.sharedInput) throw new TypeError("Rich text input is not attached");
@@ -682,8 +690,10 @@ export class RichTextSurface {
     });
     if (this.isDisposed()) throw this.retiredError;
     if (!this.sharedOwned) throw new Error("Rich text surface requires a shared owner attachment");
+    const shown = this.mountedProjection;
     const projection = await buildRichTextProjection(this.editor.ownerDocument, value.root, {
       signal,
+      ...(shown ? { shown } : {}),
     });
     if (this.isDisposed()) throw this.retiredError;
     return () => {
@@ -693,7 +703,11 @@ export class RichTextSurface {
       });
       if (this.isDisposed()) throw this.retiredError;
       if (signal.aborted) throw signal.reason;
+      if (this.mountedProjection !== shown)
+        throw new Error("Rich projection was made over one that is gone");
+      this.mountedProjection = null;
       projection.install(this.editor);
+      this.mountedProjection = projection;
       this.editor.toggleAttribute("data-empty-document", isEmptyRichPage(value.root));
       richTextDebug("projection:installed", {
         revision: value.revision,
@@ -1119,6 +1133,15 @@ export class RichTextSurface {
     return received && received.current.source;
   }
 
+  /** Null when the document holds another tree than the change is for, or when
+   * the change reaches a paragraph that text is being composed in. */
+  async applyChange(change: RichTextChange): Promise<RichTextState | null> {
+    if (this.isDisposed()) throw this.retiredError;
+    const changed = await this.requireSharedOwner().applyChange(change);
+    if (this.isDisposed()) throw this.retiredError;
+    return changed && richTextState(changed);
+  }
+
   /** Capture the operations accepted before this call. Shared persistence uses
    * committed source bytes, never the provisional view or host serialization. */
   async checkpointHtml(standalone = false): Promise<string> {
@@ -1183,12 +1206,12 @@ export class RichTextSurface {
   }
 
   /** The HTML projection and tree are read from one committed worker revision. */
-  async checkpointDocument(): Promise<{ readonly html: string; readonly tree: RichTextTreeNode }> {
+  async checkpointDocument(): Promise<RichTextState> {
     if (this.isDisposed()) throw this.retiredError;
     if (!this.sharedOwner) throw new Error("Rich document checkpoint requires a shared owner port");
     const snapshot = await this.sharedOwner.flush();
     if (this.isDisposed()) throw this.retiredError;
-    return { html: snapshot.current.source, tree: snapshot.current.root };
+    return richTextState(snapshot);
   }
 
   /** The currently presented immutable shared document tree. */
@@ -2346,6 +2369,7 @@ export class RichTextSurface {
     const css: { highlights?: HighlightRegistry } = CSS;
     this.disposed = true;
     this.sharedView = null;
+    this.mountedProjection = null;
     css.highlights?.delete(`${this.highlightName}-selection`);
     this.selectionStyle?.remove();
     this.selectionStyle = null;

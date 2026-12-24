@@ -7,6 +7,7 @@ import type {
 import type { RichWorkerSnapshot } from "./rich-editing-contract.ts";
 import type { EditingSessionId } from "../../gui/internal/editing-session-contract.ts";
 import type {
+  RichTextChange,
   RichTextFormatCommand,
   RichTextReceipt,
   RichTextTreePresentation,
@@ -48,6 +49,10 @@ export interface RichEditingHost {
    * with nothing changed, when the document is no longer `over` or text is
    * being composed in it. */
   receiveOver(content: RichTextReceipt, over: string): Promise<RichWorkerSnapshot | null>;
+  /** Make others' changes where they are: null, with nothing changed, when the
+   * document holds another tree than the one they are for, or when they reach a
+   * paragraph that text is being composed in. */
+  applyChange(change: RichTextChange): Promise<RichWorkerSnapshot | null>;
   input(command: RichEditingInput): Promise<RichWorkerSnapshot>;
   apply(request: RichEditingRequest): Promise<RichWorkerSnapshot>;
   format(command: RichTextFormatCommand, value?: string): Promise<RichWorkerSnapshot>;

@@ -1,11 +1,15 @@
 import { richEmbedLayoutAttributes } from "../../../platform/renderer/rich-text-style.ts";
 import { isRichEmbed } from "../../../platform/renderer/rich-text-embeds.ts";
+import { sameRichTree } from "../../../platform/renderer/rich-text-same.ts";
+import { carryRichSelection, editRichTree } from "./change.ts";
 import { movedOffset } from "./moved-offset.ts";
 import { richReplacementRanges } from "../../../platform/renderer/rich-text-replacements.ts";
 import { normalizeRichPasteHtml } from "../../../platform/renderer/rich-paste-normalize.ts";
 import type { RichDocumentSnapshot } from "../../../platform/renderer/rich-editing-contract.ts";
 export type { RichDocumentSnapshot } from "../../../platform/renderer/rich-editing-contract.ts";
 import type {
+  RichTextChange,
+  RichTextEdit,
   RichTextTreeSelection,
   RichTextTreePoint,
 } from "../../../platform/renderer/rich-text-contract.ts";
@@ -15,8 +19,9 @@ import {
   richSelectionOffsets,
   richSelectionPoints,
   richTreePoint,
+  sameRichTreeSelection,
 } from "./selection.ts";
-import { buildOffsetMap, type OffsetMapOpts } from "../../../platform/text-offsets.ts";
+import { BLOCK_TAGS, buildOffsetMap, type OffsetMapOpts } from "../../../platform/text-offsets.ts";
 import { enforceRichFontMark, setRichInlineMark, type RichInlineMark } from "./marks.ts";
 import { replaceRichRange, richTextLeaf, richPasteNodes } from "./range.ts";
 import { validEditingBidi, type EditingSelection } from "../editing-session-contract.ts";
@@ -26,29 +31,6 @@ import {
   type RichHtmlNode,
   type RichHtmlPolicy,
 } from "../../../platform/renderer/rich-text-html.ts";
-
-/** Paths index structural children, never serialized markup or offset text. */
-export type RichNodePath = readonly number[];
-export type RichTreeEdit =
-  | {
-      readonly type: "text";
-      readonly path: RichNodePath;
-      readonly from: number;
-      readonly to: number;
-      readonly text: string;
-    }
-  | {
-      readonly type: "attributes";
-      readonly path: RichNodePath;
-      readonly attributes: Readonly<Record<string, string>>;
-    }
-  | {
-      readonly type: "children";
-      readonly path: RichNodePath;
-      readonly from: number;
-      readonly to: number;
-      readonly children: readonly RichHtmlNode[];
-    };
 
 interface HistoryEntry {
   readonly id: number;
@@ -156,41 +138,6 @@ export function receiveRichTreeDocument(
   );
 }
 
-function sameRecord(
-  left: Readonly<Record<string, string>> | undefined,
-  right: Readonly<Record<string, string>> | undefined,
-): boolean {
-  const a = left ?? {},
-    b = right ?? {};
-  const keys = Object.keys(a);
-  return keys.length === Object.keys(b).length && keys.every((key) => a[key] === b[key]);
-}
-
-function sameRichTree(left: RichHtmlNode, right: RichHtmlNode): boolean {
-  if (left === right) return true;
-  if (
-    left.nodeType !== right.nodeType ||
-    left.data !== right.data ||
-    left.tagName !== right.tagName ||
-    left.namespace !== right.namespace ||
-    !sameRecord(left.attributes, right.attributes) ||
-    !sameRecord(left.attributeNamespaces, right.attributeNamespaces) ||
-    left.childNodes.length !== right.childNodes.length
-  )
-    return false;
-  if (Boolean(left.templateContent) !== Boolean(right.templateContent)) return false;
-  if (
-    left.templateContent &&
-    right.templateContent &&
-    !sameRichTree(left.templateContent, right.templateContent)
-  )
-    return false;
-  return left.childNodes.every((child, index) => {
-    const other = right.childNodes[index];
-    return other !== undefined && sameRichTree(child, other);
-  });
-}
-
 function receiveAdmittedDocument(
   state: RichDocumentState,
   received: RichDocumentState,
@@ -230,38 +177,79 @@ function receiveAdmittedDocument(
   });
 }
 
+/** Make what others changed where it is, all of it or, when any of it cannot
+ * be made, nothing. The history starts again, as after a document that is
+ * received whole: a step of it would put back the tree before the change. */
+export function changeRichDocument(
+  state: RichDocumentState,
+  change: Pick<RichTextChange, "edits" | "selection">,
+  options: RichDocumentOptions,
+): RichDocumentState {
+  const { edits, selection: given } = change;
+  let { root } = state.current;
+  const shown =
+    state.current.treeSelection ??
+    richSelectionPoints(root, state.current.selection, options.offsets);
+  const moved = given && sameRichTreeSelection(given.from, shown) ? given.to : null;
+  // Nothing to make: the history still fits this tree.
+  if (!edits.length)
+    return moved
+      ? selectRichDocument(
+          state,
+          state.revision,
+          richSelectionOffsets(root, moved, options.offsets),
+          options,
+          moved,
+        )
+      : state;
+  let carried = shown;
+  for (const edit of edits) {
+    carried = carryRichSelection(root, carried, edit, options.offsets);
+    root = editRichTree(root, edit);
+  }
+  const admitted = admitRichHtmlTree(root, options.policy);
+  if (!sameRichTree(admitted.root, root))
+    throw new Error("Rich change makes a tree no document can hold");
+  const treeSelection = settledSelection(admitted.root, moved ?? carried, options.offsets);
+  return Object.freeze({
+    revision: state.revision + 1,
+    current: Object.freeze({
+      html: admitted.html,
+      root: admitted.root,
+      source: admitted.html,
+      selection: richSelectionOffsets(admitted.root, treeSelection, options.offsets),
+      treeSelection,
+    }),
+    undo: Object.freeze([]),
+    redo: Object.freeze([]),
+  });
+}
+
+/** A caret between paragraphs goes into the one beside it, where text belongs. */
+function settledSelection(
+  root: RichHtmlNode,
+  selection: RichTextTreeSelection,
+  offsets: OffsetMapOpts | undefined,
+): RichTextTreeSelection {
+  const { anchor, focus } = selection;
+  const node = resolveRichTreePoint(root, focus);
+  if (
+    !sameRichTreeSelection(selection, { anchor, focus: anchor }) ||
+    !node.childNodes.some((child) => BLOCK_TAGS.has(child.tagName ?? ""))
+  )
+    return freezeSelection(selection);
+  return richSelectionPoints(root, richSelectionOffsets(root, selection, offsets), offsets);
+}
+
+function freezeSelection({ anchor, focus }: RichTextTreeSelection): RichTextTreeSelection {
+  const freezePoint = (point: RichTextTreePoint) =>
+    Object.freeze({ path: Object.freeze([...point.path]), offset: point.offset });
+  return Object.freeze({ anchor: freezePoint(anchor), focus: freezePoint(focus) });
+}
+
 function assertRevision(state: RichDocumentState, revision: number) {
   if (revision !== state.revision) throw new Error("Rich transaction has a stale base revision");
 }
-function range(from: number, to: number, length: number) {
-  if (!Number.isInteger(from) || !Number.isInteger(to) || from < 0 || to < from || to > length)
-    throw new Error("Rich structural edit range is invalid");
-}
-function updateAt(
-  root: RichHtmlNode,
-  path: RichNodePath,
-  update: (node: RichHtmlNode) => RichHtmlNode,
-): RichHtmlNode {
-  const visit = (node: RichHtmlNode, depth: number): RichHtmlNode => {
-    if (depth === path.length) return update(node);
-    const index = path[depth];
-    if (
-      index === undefined ||
-      !Number.isInteger(index) ||
-      index < 0 ||
-      index >= node.childNodes.length
-    )
-      throw new Error("Rich structural edit path is invalid");
-    return {
-      ...node,
-      childNodes: node.childNodes.map((child, i) =>
-        i === index ? visit(child, depth + 1) : child,
-      ),
-    };
-  };
-  return visit(root, 0);
-}
-
 /** Atomic document transaction. Steps address the result of preceding steps.
  * Parsing, policy or selection failures leave the input state and history intact.
  * This leaf runs in the document owner; host/session admission stays in the
@@ -271,7 +259,7 @@ export function transactRichDocument(
   transaction: {
     readonly baseRevision: number;
     readonly label: string;
-    readonly edits: readonly RichTreeEdit[];
+    readonly edits: readonly RichTextEdit[];
     readonly selection: EditingSelection;
     readonly treeSelection?: RichTextTreeSelection;
   },
@@ -279,30 +267,7 @@ export function transactRichDocument(
 ): RichDocumentState {
   assertRevision(state, transaction.baseRevision);
   let root = state.current.root;
-  for (const edit of transaction.edits)
-    root = updateAt(root, edit.path, (node) => {
-      if (edit.type === "text") {
-        if (node.nodeType !== 3) throw new Error("Rich text edit requires a text leaf");
-        const text = node.data ?? "";
-        range(edit.from, edit.to, text.length);
-        return { ...node, data: text.slice(0, edit.from) + edit.text + text.slice(edit.to) };
-      }
-      if (edit.type === "attributes") {
-        if (node.nodeType !== 1) throw new Error("Rich attribute edit requires an element");
-        return { ...node, attributes: edit.attributes };
-      }
-      if (node.nodeType !== 1 && node.nodeType !== 11)
-        throw new Error("Rich child edit requires a container");
-      range(edit.from, edit.to, node.childNodes.length);
-      return {
-        ...node,
-        childNodes: [
-          ...node.childNodes.slice(0, edit.from),
-          ...edit.children,
-          ...node.childNodes.slice(edit.to),
-        ],
-      };
-    });
+  for (const edit of transaction.edits) root = editRichTree(root, edit);
   const parsed = transaction.edits.length ? admitRichHtmlTree(root, options.policy) : state.current;
   const selection = selectionFor(parsed.root, transaction.selection, options);
   let treeSelection: RichTextTreeSelection | undefined;
@@ -310,12 +275,7 @@ export function transactRichDocument(
     const mapped = richSelectionOffsets(parsed.root, transaction.treeSelection, options.offsets);
     if (mapped.anchor !== selection.anchor || mapped.focus !== selection.focus)
       throw new Error("Rich structural selection does not match document offsets");
-    const freezePoint = (point: RichTextTreePoint) =>
-      Object.freeze({ path: Object.freeze([...point.path]), offset: point.offset });
-    treeSelection = Object.freeze({
-      anchor: freezePoint(transaction.treeSelection.anchor),
-      focus: freezePoint(transaction.treeSelection.focus),
-    });
+    treeSelection = freezeSelection(transaction.treeSelection);
   }
 
   if (parsed.html === state.current.html) {

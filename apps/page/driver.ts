@@ -774,15 +774,18 @@ export function createPageDriver(entry: PageEntry, initial?: PageFile): PageDriv
   };
   entry.collabRead = () => surface.getHtml();
   entry.collabCheckpointDocument = async () => {
-    const { html, tree } = await surface.checkpointDocument();
-    return { source: html, tree };
+    const { html, tree, at } = await surface.checkpointState();
+    return { source: html, tree, at };
   };
   entry.collabAdmit = (content) => admittedPage(content, documentPolicy);
   entry.collabWritten = (at) => writtenPage(at, documentPolicy);
   entry.collabReceive = async (content, over) => {
     let html: string | null;
     try {
-      html = await surface.receiveOver(pageReceipt(content, documentPolicy), over);
+      if ("tree" in content && content.edits && over.at !== undefined) {
+        const changed = await surface.applyChange({ at: over.at, edits: content.edits });
+        html = changed && changed.html;
+      } else html = await surface.receiveOver(pageReceipt(content, documentPolicy), over.source);
     } catch (error) {
       if (!active()) throw retiredError;
       throw error;

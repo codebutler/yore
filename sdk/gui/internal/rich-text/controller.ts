@@ -7,7 +7,10 @@ import type {
 import { richFormatInput } from "./format-command.ts";
 import type { RichTextFormatCommand } from "../../../platform/renderer/rich-text-contract.ts";
 import type { RichSelectionFragment } from "../../../platform/renderer/rich-editing-contract.ts";
+import { isRichEmbed } from "../../../platform/renderer/rich-text-embeds.ts";
+import { reachesSelection } from "./change.ts";
 import type {
+  RichTextChange,
   RichTextReceipt,
   RichTextTreeNode,
   RichTextTreePresentation,
@@ -133,6 +136,34 @@ export class RichEditingController {
         return Promise.resolve(current);
       }
       return this.#receiveNow(content);
+    });
+    return receipt.isTaken ? snapshot : null;
+  }
+
+  /** Others' changes, made where they are and after the input already accepted.
+   * Null, and nothing changed, when the document is another tree than theirs by
+   * then, or when they reach a paragraph that text is being composed in. */
+  async applyChange(change: RichTextChange): Promise<RichWorkerSnapshot | null> {
+    const receipt = { isTaken: true };
+    const snapshot = await this.#afterOpen(() => {
+      const current = this.#current;
+      if (!current) throw new Error("Rich change requires a presented document");
+      if (
+        current.at !== change.at ||
+        (current.state.composing &&
+          reachesSelection(current.current, change.edits, { isEmbed: isRichEmbed }))
+      ) {
+        receipt.isTaken = false;
+        return Promise.resolve(current);
+      }
+      return this.#worker.apply(
+        {
+          session: this.session,
+          baseRevision: current.state.revision,
+          command: { type: "receive-change", ...change },
+        },
+        true,
+      );
     });
     return receipt.isTaken ? snapshot : null;
   }

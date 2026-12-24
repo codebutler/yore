@@ -5,9 +5,11 @@ import type { KeyInput } from "../../../platform/keyboard.ts";
 import type { StyledDocument } from "../../styled-document.ts";
 import { fromRichTextBlocks, toRichTextBlocks } from "../document-blocks.ts";
 import type {
+  RichTextChange,
   RichTextDocumentSnapshot,
   RichTextInputSample,
   RichTextReceipt,
+  RichTextState,
   RichTextTreeNode,
 } from "../../../platform/renderer/rich-text-contract.ts";
 import type {
@@ -365,6 +367,37 @@ export class RichTextEditor extends Widget {
     const result = this.#result({ type: "receive-over", content, over });
     if (result.type !== "nullable-string-task")
       throw new Error("renderer returned no rich-text receipt");
+    return result.value;
+  }
+
+  /**
+   * The document for changes to be made in: with the number of its tree and the selection in it.
+   *
+   * @wren-ts-only It goes with applyChange, whose changes hold parts of a document tree Wren's
+   * value format cannot represent yet.
+   */
+  async checkpointState(): Promise<RichTextState> {
+    const result = this.#result({ type: "checkpoint-document" });
+    if (result.type !== "document-snapshot-task")
+      throw new Error("renderer returned no rich-text document checkpoint");
+    return result.value;
+  }
+
+  /**
+   * Make what others changed in the paragraphs it is in: all of it, or nothing. The rest of the
+   * document, the selection and a text that is being composed elsewhere stay as they are. Answers
+   * with the document now, or with null when it is no longer the tree the change is for, or when
+   * the change reaches a paragraph that text is being composed in. A change no document can hold
+   * is refused with an error. The undo history starts again.
+   *
+   * @wren-ts-only The edits hold parts of a document tree, a recursive worker data structure
+   * Wren's value format cannot represent yet; Wren receives a changed document whole, through
+   * receiveHtml.
+   */
+  async applyChange(change: RichTextChange): Promise<RichTextState | null> {
+    const result = this.#result({ type: "apply-change", change });
+    if (result.type !== "nullable-state-task")
+      throw new Error("renderer returned no rich-text change");
     return result.value;
   }
 

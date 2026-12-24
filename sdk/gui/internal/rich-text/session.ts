@@ -31,7 +31,9 @@ import {
   type EditingProtocolState,
   type EditingState,
 } from "../editing-session-contract.ts";
+import { reachesSelection } from "./change.ts";
 import {
+  changeRichDocument,
   createRichDocument,
   createRichDocumentFromTree,
   joinRichDocumentSteps,
@@ -76,6 +78,9 @@ export class RichEditingSession {
     | null = null;
   #protocol: EditingProtocolState;
   readonly #options: RichDocumentOptions;
+  /** The number of the tree that is held. It counts on from one of this
+   * session's own, so that a number from another session is none of its. */
+  #at = Math.floor(Math.random() * 2 ** 40);
   /** When the letter before was typed, while nothing else was done since. */
   #typedAt: number | null = null;
 
@@ -99,6 +104,7 @@ export class RichEditingSession {
       session: this.#protocol.session,
       sequence: this.#protocol.lastSequence,
       ended: this.#protocol.ended,
+      at: this.#at,
       document: this.#document,
       typingFont: this.#typingFont,
       presentation: this.#composition?.document.current ?? this.#document.current,
@@ -156,6 +162,7 @@ export class RichEditingSession {
       command.type !== "read" &&
       command.type !== "receive-document" &&
       command.type !== "receive-tree" &&
+      command.type !== "receive-change" &&
       command.type !== "load-document" &&
       command.type !== "load-tree" &&
       command.type !== "read-selection-fragment" &&
@@ -166,7 +173,9 @@ export class RichEditingSession {
       throw new Error("Rich editing document is read only");
     if (
       this.#composition &&
-      !["read", "preedit", "commit-composition", "cancel-composition"].includes(command.type)
+      !["read", "receive-change", "preedit", "commit-composition", "cancel-composition"].includes(
+        command.type,
+      )
     )
       throw new Error("Rich composition must finish before another editing command");
     const before = this.#document;
@@ -208,6 +217,33 @@ export class RichEditingSession {
           command.adoptEquivalentStructure,
         );
         break;
+      case "receive-change": {
+        if (command.at !== this.#at) throw new Error("Rich change is made in another tree");
+        if (composition && reachesSelection(before.current, command.edits, this.#options.offsets))
+          throw new Error("Rich change reaches the text that is being composed");
+        next = changeRichDocument(before, command, this.#options);
+        if (composition) {
+          // The same letters over the document as it is now.
+          const { anchor, focus } = composition.document.current.selection;
+          const { selection } = next.current;
+          composition = Object.freeze({
+            ...previewRichComposition(
+              next,
+              composition.text,
+              Math.min(anchor, focus) - composition.range.start,
+              Math.abs(focus - anchor),
+              this.#options,
+              typingFont,
+            ),
+            origin: {
+              ...composition.origin,
+              text: buildOffsetMap(next.current.root, this.#options.offsets).text,
+              selection,
+            },
+          });
+        }
+        break;
+      }
       case "read-selection-fragment": {
         typedAt = this.#typedAt;
         const selection =
@@ -589,6 +625,7 @@ export class RichEditingSession {
       if (!observed.accepted) throw new Error("Rich document projection was rejected");
       // Publish both only after policy, transaction, offset and protocol checks
       // succeed. A thrown callback leaves the previous owner snapshot intact.
+      if (next.current.root !== before.current.root) this.#at++;
       this.#document = next;
       this.#typingFont = typingFont;
       this.#composition = composition;

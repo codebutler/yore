@@ -659,14 +659,42 @@ export class SkiaRichParagraph {
   }
 }
 
+/** Shapes kept beside those of the document that is shown. */
+const PARAGRAPH_CACHE_ENTRIES = 512;
+
 /** Editor-owned reuse across immutable tree revisions. A cache lease is separate
  * from each document's lease; aborting an old presentation cannot retire a shape
- * used by the next one. Capacity refusals are cheap and are never retained. */
+ * used by the next one. Capacity refusals are cheap and are never retained.
+ *
+ * A document is laid out from its first paragraph to its last, so what was used
+ * longest ago is what is asked for next: one of more paragraphs than are kept
+ * would find none of them again. What the last layout used stays, therefore,
+ * however many that is; its document holds the same shapes meanwhile. */
 export class SkiaRichParagraphCache {
   readonly #entries = new Map<string, Map<string, SkiaRichParagraph>>();
-  readonly #lru = new Map<SkiaRichParagraph, { source: string; key: string; cost: number }>();
+  readonly #lru = new Map<
+    SkiaRichParagraph,
+    { source: string; key: string; cost: number; pass: number }
+  >();
   #units = 0;
   #epoch = 0;
+  #pass = 0;
+  /** A layout of the whole document begins. */
+  beginLayout(): void {
+    this.#pass++;
+    while (this.#hasSpare()) this.#removeOldest();
+  }
+  /** More than are kept, and the oldest is of neither this layout nor the last. */
+  #hasSpare(): boolean {
+    if (this.#lru.size < PARAGRAPH_CACHE_ENTRIES) return false;
+    const oldest = this.#lru.values().next().value;
+    return oldest !== undefined && (this.#pass === 0 || oldest.pass < this.#pass - 1);
+  }
+  #removeOldest(): void {
+    const oldest = this.#lru.keys().next().value;
+    if (!oldest) throw new Error("Rich paragraph cache has no eviction candidate");
+    this.#remove(oldest);
+  }
   async prepare(
     text: Pick<SkiaText, "editingLayoutAsync">,
     source: string,
@@ -717,7 +745,7 @@ export class SkiaRichParagraphCache {
       const entry = this.#lru.get(hit);
       if (!entry) throw new Error("Rich paragraph cache lost its access-order entry");
       this.#lru.delete(hit);
-      this.#lru.set(hit, entry);
+      this.#lru.set(hit, { ...entry, pass: this.#pass });
       return hit.retain();
     }
     if (hit) this.#remove(hit);
@@ -726,13 +754,10 @@ export class SkiaRichParagraphCache {
     const cost = source.length + key.length;
     if (cost > TEXT_RASTER_NATIVE_UNIT_LIMIT) return value;
     while (
-      this.#lru.size &&
-      (this.#lru.size >= 512 || this.#units + cost > TEXT_RASTER_NATIVE_UNIT_LIMIT)
-    ) {
-      const oldest = this.#lru.keys().next().value;
-      if (!oldest) throw new Error("Rich paragraph cache has no eviction candidate");
-      this.#remove(oldest);
-    }
+      this.#hasSpare() ||
+      (this.#lru.size && this.#units + cost > TEXT_RASTER_NATIVE_UNIT_LIMIT)
+    )
+      this.#removeOldest();
     let entries = this.#entries.get(source);
     if (!entries) {
       entries = new Map();
@@ -743,7 +768,7 @@ export class SkiaRichParagraphCache {
     if (previous) this.#remove(previous);
     if (!this.#entries.has(source)) this.#entries.set(source, entries);
     entries.set(key, value.retain());
-    this.#lru.set(value, { source, key, cost });
+    this.#lru.set(value, { source, key, cost, pass: this.#pass });
     this.#units += cost;
     return value;
   }

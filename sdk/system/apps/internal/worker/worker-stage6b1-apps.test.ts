@@ -876,6 +876,14 @@ test("apps/scribe runs in a real worker: Wren bindings bootstrap, Run VM + Scree
       dropletCalls.push(String(inode));
       return "/Home/Applications/hello.wap";
     },
+    "droplets.noteScriptEdited": async (...args) => {
+      const { noteScriptEdited } = await import("../../../scripting.ts");
+      await noteScriptEdited(...(args as Parameters<typeof noteScriptEdited>));
+    },
+    "droplets.wasWrittenHere": async (source) => {
+      const { wasWrittenHere } = await import("../../../scripting.ts");
+      return wasWrittenHere(source as Parameters<typeof wasWrittenHere>[0]);
+    },
     "audio.beep": async (opts) => {
       const { beep } = await import("../../../audio.ts");
       beep((opts as Parameters<typeof beep>[0] | undefined) ?? {});

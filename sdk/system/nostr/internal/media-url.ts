@@ -14,7 +14,8 @@ export function mediaProxyUrl(remoteUrl: string): string {
     throw new Error("mediaProxyUrl: only http(s) allowed");
   }
   // From this file's place, so previews under a folder and app workers have it.
-  const out = new URL("../../../../media-proxy", import.meta.url);
+  // Not named as a file here: it is none, and a packaged app's build looks for those.
+  const out = new URL("media-proxy", new URL("../../../../", import.meta.url));
   out.searchParams.set("url", remoteUrl);
   return out.pathname + out.search;
 }

@@ -104,7 +104,8 @@ test("an app that shows a solid is given the worker that draws it, on Linux", as
   expect(named(await reachedBindings(program, rows("wap", true)))).toContain("mesh.ts");
   expect(named(await reachedBindings(viewer, rows("manifest", false)))).not.toContain("mesh.ts");
   const { programs } = packagedWorkers(["shell/platforms/linux-app/services/mesh.ts"]);
-  expect(programs).toEqual(["sdk/platform/renderer/mesh-worker.ts"]);
+  // Beside the renderer's own, which whatever starts a worker carries.
+  expect(programs).toContain("sdk/platform/renderer/mesh-worker.ts");
 });
 
 test("an app that speaks is given speech", async () => {

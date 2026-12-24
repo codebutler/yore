@@ -40,6 +40,8 @@ module("sdk/platform/lifecycle.ts", {
   isPageHidden: () => false,
   onPageHide: () => () => {},
   onVisibilityChange: () => () => {},
+  isOnScreen: () => true,
+  onScreenChange: () => () => {},
 });
 module("sdk/system/environment/internal/boot-flags.ts", { desktopRendererChoice: () => "dom" });
 module("shell/desktop-runtime.ts", { createDesktopRuntime: async () => {
@@ -105,6 +107,8 @@ module("sdk/platform/lifecycle.ts", {
   isPageHidden: () => false,
   onPageHide: () => () => {},
   onVisibilityChange: () => () => {},
+  isOnScreen: () => true,
+  onScreenChange: () => () => {},
 });
 module("sdk/system/environment/internal/boot-flags.ts", { desktopRendererChoice: () => "dom" });
 module("shell/browser-host-platform.ts", { browserHostPlatform: {} });

@@ -20,6 +20,9 @@
 //   icon, desktop position and history stay) and removes the copy. Exchange
 //   swaps two records' contents the same way, putting the first back if the
 //   second fails.
+// * **A deleted document goes to the Trash**, and one that is deleted and
+//   made again is the same document (index.ts passes the files through
+//   `keepFiles`). So after a remove or a rename a name may have another id.
 // * **Bytes are kept the way the record keeps them.** A text record (`body`)
 //   stays text while the bytes are UTF-8; its size is its text's byte length,
 //   never a stored `size` (editors that save `body` don't update one).
@@ -127,7 +130,7 @@ export interface VolumeFiles {
   patchById(id: string, partial: object): Promise<Entry>;
   mkdir(path: string): Promise<Entry>;
   remove(path: string): Promise<unknown>;
-  move(from: string, to: string): Promise<unknown>;
+  move(from: string, to: string, opts?: { readonly overwrite: boolean }): Promise<unknown>;
   pathFor(id: string): Promise<string | null>;
   isWritablePath(path: string): boolean;
   isUserReadOnly(path: string): boolean;
@@ -585,8 +588,11 @@ export function createYoreVolume(
         const writing = pending.get(path);
         if (writing?.timer) clearTimeout(writing.timer);
         pending.delete(path);
+        await settle("/"); // it may be the old form of a file that is being written
         await files.remove(path);
-        map.forget(keyFor(e, path));
+        // In the Trash, or under its old name again, it keeps its number.
+        const id = str(e.id);
+        if (!id || (await files.pathFor(id)) === null) map.forget(keyFor(e, path));
         touched(path, parentOf(path));
       }),
 
@@ -617,8 +623,10 @@ export function createYoreVolume(
         const dst = found?.e ?? null;
         const srcId = str(src.id);
         const reHide = async (path: string) => {
-          if (srcId && (src.hidden === true) !== dotted(path))
-            await files.patchById(srcId, { hidden: dotted(path) });
+          const e = await files.stat(path);
+          const id = str(e?.id);
+          if (id && (e?.hidden === true) !== dotted(path))
+            await files.patchById(id, { hidden: dotted(path) });
         };
         if (dst && srcId !== null && str(dst.id) === srcId) {
           await files.move(from, to); // the same file, its name in another case or form

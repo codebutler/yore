@@ -25,6 +25,7 @@ import {
   foldExtfsFolders,
   keepsFinderInfo,
   mergeExtfsSeeds,
+  type ExtfsDocument,
   type MacFinderInfo,
 } from "../../../sdk/lib/emulator/basilisk.ts";
 import { acquireSlot, releaseSlot } from "../../../sdk/lib/emscripten.ts";
@@ -40,6 +41,7 @@ import {
   exists as vfsExists,
   list as vfsList,
   mkdir as vfsMkdir,
+  move as vfsMove,
   patch as vfsPatch,
   readBlob,
   readFork,
@@ -49,6 +51,7 @@ import {
   type FileRecord,
   folder as namedFolder,
 } from "../../../sdk/system/files.ts";
+import { keepFiles } from "../../../sdk/system/emulated/keep.ts";
 import { ensureAudio } from "../../../sdk/system/audio/device.ts";
 import { getClipboardText as getPcClipboardText } from "../../../sdk/system/clipboard.ts";
 import type { Backend, MachineDevice, Profile, VmHandle } from "./backend-types.ts";
@@ -163,10 +166,40 @@ async function mkdirs(root: string, parts: string[]): Promise<void> {
   }
 }
 
+/** Whether the file at `path` is `doc` already. */
+async function isStored(
+  path: string,
+  current: MacFields,
+  doc: ExtfsDocument,
+  finder: Partial<MacFinderInfo>,
+): Promise<boolean> {
+  if (
+    !Object.entries(finder).every(
+      ([key, value]) => (current[key as keyof MacFields] ?? 0) === value,
+    )
+  )
+    return false;
+  const same = (a: Uint8Array | null, b: Uint8Array | null) =>
+    (a?.length ?? 0) === (b?.length ?? 0) && (a ?? []).every((byte, i) => byte === b?.[i]);
+  return (
+    same(await bytesOf(await readBlob(path)), doc.data) &&
+    same(await bytesOf(await readFork(path, "rsrc")), doc.rsrc)
+  );
+}
+
 /** Folds what the engine left in /Shared into records: one per Mac file,
  *  its forks and Finder info on the record, the Mac's invisible files in the
- *  hidden folder. Nothing is deleted from the user's Documents. */
+ *  hidden folder. Nothing is deleted from the user's Documents, and a document
+ *  the Mac has changed keeps the version before. */
 async function flushExtfsToHome(files: BasiliskExtfsFile[]): Promise<void> {
+  const documents = keepFiles({
+    stat: vfsStat,
+    readBlob,
+    write: vfsWrite,
+    remove: vfsRemove,
+    move: vfsMove,
+    patch: vfsPatch,
+  });
   const plain = files.filter((f) => !f.dir);
   const dirs = files.filter((f) => f.dir).map((f) => f.relPath);
   const docs = foldExtfsFiles(plain, dirs);
@@ -188,23 +221,35 @@ async function flushExtfsToHome(files: BasiliskExtfsFile[]): Promise<void> {
     const root = doc.invisible ? extfsHiddenRoot() : namedFolder("documents");
     await mkdirs(root, parts.slice(0, -1));
     const path = `${root}/${doc.relPath}`;
-    const blob = new Blob([doc.data.slice()]);
     const current = await vfsStat(path).catch(() => null);
     const keepMac = keepsFinderInfo(doc, {
       exists: !!current,
       macFields: typeof (current as MacFields | null)?.macType === "string",
     });
+    const finder = keepMac ? finderFields(doc.finder) : {};
     try {
-      await vfsWrite(path, {
-        type: "file",
-        blob,
-        mime: current?.mime ?? "application/octet-stream",
-        size: blob.size,
-        origName: parts[parts.length - 1],
-        versioning: false,
-        forks: doc.rsrc ? { rsrc: new Blob([doc.rsrc.slice()]) } : null,
-        ...(keepMac ? finderFields(doc.finder) : {}),
-      } as FileRecord);
+      const stored =
+        current && (await isStored(path, current as MacFields, doc, finder).catch(() => false));
+      if (!stored) {
+        const blob = new Blob([doc.data.slice()]);
+        const record = {
+          type: "file",
+          blob,
+          mime: current?.mime ?? "application/octet-stream",
+          size: blob.size,
+          origName: parts[parts.length - 1],
+          forks: doc.rsrc ? { rsrc: new Blob([doc.rsrc.slice()]) } : null,
+          ...finder,
+        } as FileRecord;
+        if (doc.invisible) await vfsWrite(path, { ...record, versioning: false });
+        else {
+          // Earlier sessions wrote documents as files that keep no versions, and such
+          // a file has none of what it holds now either.
+          if ((current as { versioning?: unknown } | null)?.versioning === false)
+            await vfsPatch(path, { versioning: true });
+          await documents.write(path, record);
+        }
+      }
       // A file the Mac made visible again leaves the hidden folder (the
       // hidden folder is ours; a visible file is never removed).
       if (!doc.invisible) {

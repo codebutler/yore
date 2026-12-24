@@ -68,6 +68,7 @@ import {
   refuseNetwork,
   type KeyPress,
 } from "../../sdk/system/emulated.ts";
+import { keepFiles } from "../../sdk/system/emulated/keep.ts";
 import { createPcmPlayer } from "../../sdk/system/audio/device.ts";
 import { workingArea } from "../../sdk/system/windows/state.ts";
 import { onPointer } from "../../sdk/system/screen.ts";
@@ -370,7 +371,7 @@ export function createExecutorDriver(
   // Created BEFORE the worker spawns, so the mounts are serviceable the
   // moment main()'s MacVolumes scan touches them.
   function startMacServicer(vfs: VfsModule): SharedArrayBuffer {
-    const all = { ...vfs, throwAway } as unknown as SubscribableMacVfs & MacVfsApi;
+    const all = { ...keepFiles(vfs), throwAway } as unknown as SubscribableMacVfs & MacVfsApi;
     const initial: MacMount[] = start.mounts(all);
     if (nativeProfileDir)
       initial.push({

@@ -281,6 +281,40 @@ esac`,
     expect(pc.login()).toEqual([screen, 0]);
   });
 
+  test("with no monitor, what fails is not taken again, and Yore's comes last", () => {
+    const turns = [`${starts}; exit 0`];
+    const alone = (options: Parameters<typeof computer>[0]) => {
+      const pc = computer({ turns, ...options });
+      pc.socket("card0-HDMI-A-1", "disconnected");
+      return pc.login();
+    };
+    expect(alone({ tuigreet: "exit 1" })).toEqual(["text", "cancel", "agreety", 0]);
+    expect(alone({ tuigreet: "exit 1", agreety: "exit 1" })).toEqual([
+      "text",
+      "cancel",
+      "agreety",
+      "cancel",
+      screen,
+      0,
+    ]);
+    expect(alone({ tuigreet: null, agreety: null })).toEqual([screen, 0]);
+  }, 30_000);
+
+  test("greetd being stopped between two login screens starts no other", async () => {
+    const pc = computer({ turns: ["exit 70", `${shown}; exec /bin/sleep 60`] });
+    // It waits a while after the first fault.
+    writeFileSync(
+      join(pc.home, "sleep"),
+      `#!/bin/sh\n[ "$1" != 5 ] || : > "${pc.home}/waits"\nexec /bin/sleep "0.$1"\n`,
+    );
+    const script = spawn(shell[0] ?? "", [...shell.slice(1), SCRIPT], { env: pc.env });
+    const ended = new Promise((resolve) => script.on("exit", resolve));
+    while (!existsSync(join(pc.home, "waits"))) await Bun.sleep(5);
+    script.kill("SIGTERM");
+    expect(await ended).toBe(0);
+    expect(pc.said()).toEqual([screen]);
+  });
+
   test("greetd being stopped stops it, with the login screen", async () => {
     const pc = computer({ turns: [`${shown}; exec /bin/sleep 60`] });
     const script = spawn(shell[0] ?? "", [...shell.slice(1), SCRIPT], { env: pc.env });

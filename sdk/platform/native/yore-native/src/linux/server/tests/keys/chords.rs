@@ -395,3 +395,120 @@ fn a_modifier_let_go_as_its_window_closes_is_not_held_in_the_next() {
         assert!(second.down.is_empty(), "{long} ms: {:?}", second.down);
     }
 }
+
+#[test]
+fn a_letter_typed_twice_while_the_keyboard_changes_hands_is_let_go_in_between() {
+    at_any_time(
+        |desk, long| {
+            desk.palette(long);
+            desk.hold(A, 560 + long, 25);
+            desk.hold(A, 600 + long, 60);
+        },
+        |editor, case| {
+            let typed: Vec<_> = editor
+                .typed
+                .iter()
+                .map(|typed| (typed.1, typed.2))
+                .collect();
+            assert_eq!(typed, [(A, 0), (A, 0)], "{case}");
+        },
+    );
+}
+
+/// An input method that has the keyboard once and for all. It takes every
+/// letter typed while a text field is on, and says nothing of that.
+fn keeper(server: &mut Server) -> Program {
+    let mut program = Program::connect(server);
+    let manager = program.wire.bind("zwp_input_method_manager_v2");
+    let (method, grab) = (program.wire.id(), program.wire.id());
+    let create = [Object(program.seat), Object(method)];
+    program.wire.say(manager, 0, &create);
+    program.wire.say(method, 5, &[Object(grab)]);
+    assert!(program.wire.is_answered(server));
+    program
+}
+
+#[test]
+fn a_letter_an_input_method_took_is_not_typed_again() {
+    for the_window_goes in [false, true] {
+        let mut desk = Desk::new();
+        let method = keeper(&mut desk.server);
+        let mut editor = Editor::connect(&mut desk.server, Opens::Palette);
+        desk.server.state.activate(Some(editor.window));
+        desk.edit(480, &mut [&mut editor], None);
+        // Its text field is turned off, and on again.
+        editor.open = Some((editor.surface, None));
+        editor.say_field();
+        desk.hold(A, 500, 40);
+        desk.edit(600, &mut [&mut editor], None);
+        editor.open = None;
+        editor.say_field();
+        desk.hold(Z, 700, 40);
+        desk.edit(800, &mut [&mut editor], None);
+        assert!(editor.typed.is_empty());
+        if the_window_goes {
+            desk.server.state.activate(None);
+        } else {
+            drop(method);
+        }
+        desk.edit(1000, &mut [&mut editor], None);
+        // The first came while no field was on: that one nobody read.
+        let typed = [(editor.surface, A, 0)];
+        assert_eq!(editor.typed, typed, "{the_window_goes}");
+    }
+}
+
+#[test]
+fn a_letter_typed_in_a_field_that_is_on_for_a_moment_is_typed() {
+    let mut desk = Desk::new();
+    // It looks after all that: the field is off, on, and off again.
+    let mut method = Fcitx::connect(&mut desk.server, 300);
+    let mut editor = Editor::connect(&mut desk.server, Opens::Palette);
+    desk.server.state.activate(Some(editor.window));
+    desk.hold(A, 505, 30);
+    desk.edit(480, &mut [&mut editor], Some(&mut method));
+    for (open, until) in [(true, 500), (false, 550), (true, 1000)] {
+        editor.open = open.then_some((editor.surface, None));
+        editor.say_field();
+        desk.edit(until, &mut [&mut editor], Some(&mut method));
+    }
+    assert_eq!(editor.typed, [(editor.surface, A, 0)]);
+    assert!(editor.down.is_empty());
+}
+
+#[test]
+fn a_modifier_a_program_holds_stays_held_as_an_input_method_ends() {
+    const HOLDS_SHIFT: i32 = 1;
+    let mut desk = Desk::new();
+    let method = keeper(&mut desk.server);
+    let mut editor = Editor::connect(&mut desk.server, Opens::Palette);
+    desk.server.state.activate(Some(editor.window));
+    desk.edit(100, &mut [&mut editor], None);
+
+    let mut typist = Program::connect(&mut desk.server);
+    let manager = typist.wire.bind("zwp_virtual_keyboard_manager_v1");
+    let keyboard = typist.wire.id();
+    let create = [Object(typist.seat), Object(keyboard)];
+    typist.wire.say(manager, 0, &create);
+    set_keymap(&mut desk.server, &mut typist.wire, keyboard);
+    let types = |typist: &mut Program, server: &mut Server, key: u32, state: i32| {
+        let key = [Number(0), Number(key as i32), Number(state)];
+        typist.wire.say(keyboard, 1, &key);
+        let held = [state * HOLDS_SHIFT, 0, 0, 0].map(Number);
+        typist.wire.say(keyboard, 2, &held);
+        assert!(typist.wire.is_answered(server));
+    };
+    // No keyboard has the second of these.
+    types(&mut typist, &mut desk.server, SHIFT, 1);
+    types(&mut typist, &mut desk.server, 768, 1);
+    desk.edit(200, &mut [&mut editor], None);
+    assert_eq!((editor.down.clone(), editor.modifiers), (vec![SHIFT], 1));
+
+    drop(method);
+    desk.edit(300, &mut [&mut editor], None);
+    assert_eq!((editor.down.clone(), editor.modifiers), (vec![SHIFT], 1));
+
+    types(&mut typist, &mut desk.server, SHIFT, 0);
+    desk.edit(400, &mut [&mut editor], None);
+    assert_eq!((editor.down.clone(), editor.modifiers), (vec![], 0));
+}

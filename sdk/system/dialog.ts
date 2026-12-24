@@ -431,12 +431,18 @@ export class ProgressDialog {
   }
 }
 
+/** How wide the window of a progress dialog with a changing text is. */
+const ONE_LINE_WIDTH = 340;
+
 /** What `Dialog.progress` shows. */
 export interface ProgressDialogOptions {
   /** The window's title. */
   title?: string;
   /** The text over the bar. */
   message?: string;
+  /** Keeps the text on one line and the window at one size, for a text that
+   *  changes (a file's name). What does not fit is cut. */
+  oneLine?: boolean;
   /** The cancel button's label (default "Cancel"). */
   cancelLabel?: string;
   /** The owner's lifetime: when it aborts the window closes without calling
@@ -462,7 +468,7 @@ export interface PromptOptions {
 /**
  * Opens a "please wait" window with a progress bar, which stays until closed.
  *
- * It does not block the desktop. The Cancel button (or the window's close
+ * It does not block the desktop. The Cancel button (or Escape, or the close
  * box) calls onCancel once and closes the window; `close()` is the
  * success path and does not call it.
  *
@@ -489,7 +495,7 @@ export interface PromptOptions {
  * @wren-callback onCancel once
  */
 export function progressDialog(
-  { title, message = "", cancelLabel, signal }: ProgressDialogOptions = {},
+  { title, message = "", oneLine, cancelLabel, signal }: ProgressDialogOptions = {},
   onCancel?: () => void,
 ): ProgressDialog {
   let settled = false;
@@ -531,7 +537,11 @@ export function progressDialog(
       if (mobile) bodyBox.padX(20).padY(20);
       const label = new Text().text(message);
       labelRef = label;
-      const bar = new Progress().w("100%");
+      if (oneLine) {
+        label.ellipsis();
+        if (!mobile) bodyBox.w(ONE_LINE_WIDTH);
+      }
+      const bar = new Progress().chunky().w("100%");
       barRef = bar;
       if (pendingFrac !== undefined) bar.value(pendingFrac == null ? null : pendingFrac * 100);
       bodyBox.child(label).child(bar);
@@ -540,7 +550,7 @@ export function progressDialog(
       if (mobile) {
         btnsBox.padT(12).padX(16).padBSafeArea(12).gap(10);
       }
-      const cancelBtn = new Button(cancelLabel || "Cancel").dialog({ mobile });
+      const cancelBtn = new Button(cancelLabel || "Cancel").cancelButton(true).dialog({ mobile });
       cancelBtn.onClick(() => {
         doCancel();
       });

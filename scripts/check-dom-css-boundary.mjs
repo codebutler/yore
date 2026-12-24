@@ -13,6 +13,7 @@ export const CONTENT_SOURCES = new Map([
   ["apps/omnia/store.ts", "Encyclopedia contents document passed to isolated HtmlView"],
   ["apps/surf/store.ts", "Surf WebView documents (about and error pages)"],
   ["apps/page/export.ts", "Serialized HTML file export, not desktop chrome"],
+  ["sdk/gui/internal/web-access.ts", "The document a WebView shows in place of a refused page"],
   ["sdk/std/internal/markdown-source.ts", "Standalone Markdown/HTML reader documents"],
   ["sdk/platform/native/web-document-host.ts", "Isolated HTTP web document font assets"],
   ["sdk/system/web/internal/directory-page.ts", "HTTP directory response document"],

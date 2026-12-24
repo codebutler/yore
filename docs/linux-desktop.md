@@ -206,6 +206,24 @@ password; a press on it or Ctrl+Alt+Space goes to the next. Where none of them
 can type Latin letters, the login's own (or the US one) is there too while it is
 locked.
 
+**Who draws, and when.** An app draws its next frame once the compositor has
+shown the last one (`wl_surface.frame`, asked for in `client-frames.cc`), and its
+process sleeps until then. So one that nobody sees draws nothing: under a saver,
+minimized, or while the screens are off. In the dark the desktop answers no frame
+at all, tells every program that its windows are suspended, and starts no saver;
+a key or the mouse brings it all back. Somebody who looks from another computer, and
+a program that films the screen, count as seeing it: for them the desktop and its
+programs draw on while the screens are off (`LinuxSurfaceHost.watch`). They keep
+neither the screens on nor the lock away. A saver is opaque, so what is under it is
+not drawn either. Where the processor draws in place of a GPU, a wallpaper or
+saver gets a frame every 50 ms at most (`SOFTWARE_PICTURE_MS`,
+`scripts/native/linux/desktop.ts`), whichever it is. Of a frame only what differs
+from the last one is drawn, in the program and in the desktop: the program
+compares its two lists of drawing commands (`drawing/picture-change.ts`), and the
+desktop goes by the damage the program names. A picture with layers or more than
+400 commands is drawn whole. Finished frames are still copied whole, once in the
+program and once to the screen.
+
 **Programs' passwords** are kept by oo7 (`org.freedesktop.secrets`, the Secret
 Service that libsecret speaks), a package Yore's depends
 on. It comes with no file by which the bus could start it, so the desktop has
@@ -364,7 +382,8 @@ chose so (Power settings). A program that keeps the screen on (over Wayland,
 `org.freedesktop.ScreenSaver`, the portal, or a logind lock on `idle` of this
 user or the system; Power settings names them) puts the
 dark and the sleep off, but never a lock that is already due, and does not light
-a dark screen. What lights the screen does nothing else. Another user's session at the
+a dark screen. What lights the screen does nothing else. The login screen turns the
+screens off after ten minutes too (`linux-greeter/rest.ts`), and never sleeps. Another user's session at the
 screens is left alone.
 
 **Keyboards, mice and touchpads** (`sdk/system/input.ts`, `typing.ts`). The
@@ -442,7 +461,20 @@ One that is not shown (Do Not Disturb, or a program that is off) is closed as
 expired, so that a program that waits goes on. The last fifty are kept in memory
 and given to Settings over `computer.yore.Desktop`; one marked `transient` is not
 kept. A critical one breaks through Do Not Disturb. The desktop's own (a battery
-running out) do not pass here and are always shown.
+running out) do not pass here and are always shown. Above the text stands who
+sent it, with the icon of the installed program its desktop entry names, else the
+one the notification names. A picture that comes with it (`image-data`,
+`image-path`, or a file as its icon where the program is known) stands beside the
+text (`notice-pictures.ts`). A file that may never answer is not waited for: the
+notification shows, and the picture joins it if it comes within two seconds.
+
+**What plays** (`players.ts`, `playing-tray.ts`). The programs that say what they
+play (MPRIS: browsers, music and video players) share one tray icon, with the
+title, Pause or Play, Next, Previous and the program's window. It and the
+keyboard's play keys are for the same player: of those that play the one that
+began last, else the one heard last. It is there once something has played and
+goes when the player stops or ends. Yore's own apps are left out, since they show
+in the tray themselves what they play.
 
 **Printing** (`sdk/platform/printing.ts`, `sdk/platform/native/linux/cups/`) is
 CUPS's: Yore speaks IPP to its socket and hears what changed over D-Bus. Printers
@@ -1251,8 +1283,15 @@ everything else, move `identity.sqlite3` and its `-wal` and `-shm` away while
 nobody is logged in.
 
 Letters are drawn at the screen's own density at every scale. The UI's pixel font
-has sixteen rows to its size and is used at 14 pixels, so its edges are softened,
-at 100 % as at 125 and 150, and least at 200, in a browser too. Lines and borders
+(VT323) has twelve and a half rows to its size and is used at 14 pixels, so its
+edges are softened at 100 %, and least at 200, in a browser too. At a scale that is
+not whole, from 125 %, a pixel face is fitted to the screen instead
+(`sdk/platform/native/skia/pixel-letters.h`): every stroke begins on a whole pixel
+and strokes of one width have one width, while each letter stands where it was
+measured, so no line changes its length. The painter knows a pixel face by its
+outlines, whose lines are all level or upright. Left as they were are letters with
+less than 1.15 pixels to a row (VT323 under 12 pixels at 125 %), where `@` and `M`
+would close up, those over 64 pixels, and slanted ones. Lines and borders
 are whole pixels of the screen at every scale (`renderer/device-grid.ts`). A screen's scale comes from the density it reports, or from the
 user's choice in Appearance. A virtual machine's screen always reports 100 dpi,
 so `yore.scale=2` on the kernel command line names the scale there:
@@ -1555,7 +1594,7 @@ protocol `xx-zones` (`server/zones.rs`), which any program may use.
 Debug: the desktop's log is `~/.local/state/yore/desktop.log`.
 `YORE_FRAME_DEBUG=1` logs frames, `YORE_RESIZE_DEBUG=1` how many frames of each
 resize had a picture that did not fit its window, `YORE_SKIA_OUTPUT_DAMAGE_VERIFY=1` checks each
-partial frame, `YORE_SKIA_OUTPUT_DAMAGE=0` draws every frame whole.
+partial frame, in the desktop or in the app it is given to, `YORE_SKIA_OUTPUT_DAMAGE=0` draws every frame whole.
 `YORE_TURN_DEBUG=1` says of each turn of the loop over 50 ms what it was spent
 on, `YORE_INPUT_DEBUG=1` which keys were 20 ms late, and where.
 
@@ -1636,7 +1675,7 @@ they saved with what was typed.
 - File servers: SMB with encryption, Kerberos, a web folder whose certificate the
   computer does not trust or that wants a digest password, and the times of files
   on web servers other than Nextcloud and ownCloud.
-- The login screen does not turn idle screens off and offers no X11 session.
+- The login screen offers no X11 session.
 - Touch, pens and touchpad swipes for other programs. A tablet's pen moves the pointer
   to the edge of the screen and no further while a program holds the pointer;
   with Yore in another desktop's window, a held pointer is not kept inside.

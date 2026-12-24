@@ -28,6 +28,8 @@ export interface Rest {
   touched(): boolean;
   /** Looks whether it is time for something; to be called every second or so. */
   look(): void;
+  /** Whether this turned the screens off, and they are. */
+  isDark(): boolean;
 }
 
 export function createRest(options: RestOptions): Rest {
@@ -94,5 +96,6 @@ export function createRest(options: RestOptions): Rest {
         options.doze();
       }
     },
+    isDark: () => darkAt !== null,
   };
 }

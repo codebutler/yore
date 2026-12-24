@@ -99,9 +99,11 @@ export async function pkgStatus(pkg: Pkg): Promise<PackageStatus> {
 export async function loadPackageRows(): Promise<Row[]> {
   const store = packageFileStore();
   const pkgs = await Promise.all(
-    listPackages().filter((p) => isForStore(p, store)).map(async (p) =>
-      p.channel || p.kind === "remote-image" ? resolvePackageEntry(p.pkgId, { stat }) : p,
-    ),
+    listPackages()
+      .filter((p) => isForStore(p, store))
+      .map(async (p) =>
+        p.channel || p.kind === "remote-image" ? resolvePackageEntry(p.pkgId, { stat }) : p,
+      ),
   );
   const statuses = await Promise.all(pkgs.map(pkgStatus));
   return pkgs.map((pkg, i) => {

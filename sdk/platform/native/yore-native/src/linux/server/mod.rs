@@ -1345,22 +1345,32 @@ pub extern "C" fn ys_wl_command(op: c_int, id: u32, a: f64, b: f64, c: f64, d: f
     })
 }
 
-/// The surface's pictures, lowest first: 12 numbers each (the picture, 1 when
-/// it is opaque, its size in pixels, the part of it shown, and where on the
-/// surface). Returns how many there are.
+/// The surface's pictures, lowest first: 16 numbers each (the picture, 1 when
+/// it is opaque, its size in pixels, the part of it shown, where on the
+/// surface, and the part that changed since they were last taken). `take`
+/// takes them, when there is room for all. Returns how many there are.
 ///
 /// # Safety
 /// `out` must be valid for `bytes` bytes.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ys_wl_layers(id: u32, out: *mut f64, bytes: usize) -> c_int {
+pub unsafe extern "C" fn ys_wl_layers(
+    id: u32,
+    take: c_int,
+    out: *mut f64,
+    bytes: usize,
+) -> c_int {
     main_boundary(-1, || {
         with_server(|server| {
             let state = &mut server.state;
             let Some(shown) = state.shown.get(&id) else {
                 return Ok(0);
             };
-            let layers = surfaces::layers(&shown.surface.clone(), state);
+            let surface = shown.surface.clone();
+            let layers = surfaces::layers(&surface, state);
             let room = bytes / (Layer::VALUES * size_of::<f64>());
+            if take != 0 && layers.len() <= room {
+                surfaces::taken(&surface);
+            }
             for (index, layer) in layers.iter().take(room).enumerate() {
                 let values = layer.values();
                 unsafe {
@@ -1389,6 +1399,14 @@ pub extern "C" fn ys_wl_image(host: u32, picture: u32, opaque: c_int) -> u32 {
                 .ok_or_else(|| "the client picture is gone".to_string())?;
             super::shared::image_of(host, picture, opaque)
         })
+    })
+}
+
+/// Whether the processor draws in place of a GPU.
+#[unsafe(no_mangle)]
+pub extern "C" fn ys_wl_software() -> c_int {
+    main_boundary(-1, || {
+        with_server(|_| Ok(c_int::from(super::gl::is_software())))
     })
 }
 

@@ -21,7 +21,10 @@ const messages = [{ role: "user" as const, content: "open Mail" }];
 
 test("the schema goes to WebLLM as a string: its grammar compiler throws on an object", async () => {
   const { made, requests } = engine("[]");
-  await askWebLlm(made, "Llama-3.2-3B-Instruct-q4f16_1-MLC", { messages, schema: { type: "array" } });
+  await askWebLlm(made, "Llama-3.2-3B-Instruct-q4f16_1-MLC", {
+    messages,
+    schema: { type: "array" },
+  });
   expect(requests[0]).toEqual({
     messages,
     response_format: { type: "json_object", schema: '{"type":"array"}' },

@@ -219,10 +219,7 @@ export function createScriptSession(
 }
 
 // One-shot convenience for author-mode test clicks: single-use session.
-export async function runScript(
-  src: string,
-  api: Parameters<typeof createScriptSession>[0],
-) {
+export async function runScript(src: string, api: Parameters<typeof createScriptSession>[0]) {
   const session = createScriptSession(api);
   try {
     await session.run(src);

@@ -45,6 +45,7 @@ import {
   presentLinuxSurface,
   type LinuxSurfaceSession,
 } from "../../../shell/platforms/linux-desktop/surface.ts";
+import { createLoginRest } from "../../../shell/platforms/linux-greeter/rest.ts";
 import { createStrangers } from "../../../shell/platforms/linux-desktop/strangers.ts";
 import type { AssetReader } from "../../../shell/platforms/macos-app/window.ts";
 import type { PackagedAppPlatform } from "../../../shell/platforms/macos-app/run.ts";
@@ -240,6 +241,23 @@ export async function runLinuxLogin(options: LinuxLoginOptions): Promise<Greeter
             process.off(name, terminate);
           });
         }
+        const { display } = options;
+        const rest =
+          display &&
+          createLoginRest({
+            sleep: (dark) => {
+              display.sleep(dark);
+            },
+            isLit: () => surface.isLit(),
+          });
+        if (rest) {
+          const looking = setInterval(() => {
+            rest.look();
+          }, 1000);
+          stops.push(() => {
+            clearInterval(looking);
+          });
+        }
         const held = new Set<number>();
         const holds = (keys: ReadonlySet<number>) => [...keys].some((each) => held.has(each));
         const dispose = () => {
@@ -308,6 +326,7 @@ export async function runLinuxLogin(options: LinuxLoginOptions): Promise<Greeter
           flush() {},
           take(event) {
             if (strangers?.take(event)) return true;
+            if (rest?.take(event.values)) return true;
             const { values } = event;
             const kind = values[0];
             if (kind === KEY_DOWN || kind === KEY_UP)

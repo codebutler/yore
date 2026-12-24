@@ -34,10 +34,13 @@ pub struct Layer {
     /// The part of the picture shown, in its pixels.
     from: Rectangle<f64, BufferCoord>,
     to: Rectangle<i32, Logical>,
+    /// The part of the picture that changed since it was last taken, in its
+    /// pixels.
+    news: Rectangle<i32, BufferCoord>,
 }
 
 impl Layer {
-    pub const VALUES: usize = 12;
+    pub const VALUES: usize = 16;
 
     pub fn values(&self) -> [f64; Self::VALUES] {
         [
@@ -53,6 +56,10 @@ impl Layer {
             f64::from(self.to.loc.y),
             f64::from(self.to.size.w),
             f64::from(self.to.size.h),
+            f64::from(self.news.loc.x),
+            f64::from(self.news.loc.y),
+            f64::from(self.news.size.w),
+            f64::from(self.news.size.h),
         ]
     }
 }
@@ -64,6 +71,28 @@ struct Uploaded {
     number: u32,
     opaque: bool,
     commit: Option<CommitCounter>,
+    /// What changed since the desktop last took it.
+    news: Option<Rectangle<i32, BufferCoord>>,
+}
+
+impl Uploaded {
+    /// `damage` changed; none: all of it.
+    fn changed(
+        &mut self,
+        damage: Option<&[Rectangle<i32, BufferCoord>]>,
+        size: (c_int, c_int),
+    ) {
+        let whole = Rectangle::from_size(size.into());
+        let Some(damage) = damage else {
+            self.news = Some(whole);
+            return;
+        };
+        self.news = damage
+            .iter()
+            .filter_map(|rect| rect.intersection(whole))
+            .chain(self.news)
+            .reduce(Rectangle::merge);
+    }
 }
 
 type UploadedCell = RefCell<Uploaded>;
@@ -215,6 +244,15 @@ fn upload_one(states: &SurfaceData, state: &mut State) -> Result<bool, String> {
     if let Ok(shared) = get_dmabuf(buffer) {
         let buffers = state.gpu_buffers.as_mut().ok_or("no GPU buffers here")?;
         let picture = buffers.picture(shared)?;
+        let opaque = said || !has_alpha(smithay::backend::allocator::Buffer::format(shared).code);
+        let size = (picture.width, picture.height);
+        let same = kept.commit.is_some()
+            && kept.opaque == opaque
+            && kept
+                .picture
+                .as_ref()
+                .is_some_and(|held| (held.width, held.height) == size);
+        kept.changed(same.then_some(&damage[..]), size);
         if !kept
             .picture
             .as_ref()
@@ -223,13 +261,13 @@ fn upload_one(states: &SurfaceData, state: &mut State) -> Result<bool, String> {
             kept.number = number(&picture, state);
             kept.picture = Some(picture);
         }
-        kept.opaque = said || !has_alpha(smithay::backend::allocator::Buffer::format(shared).code);
+        kept.opaque = opaque;
         kept.commit = Some(commit);
         return Ok(true);
     }
     let (width, height, format, opaque, pixel) = describe(buffer)?;
     let opaque = opaque || said;
-    let mut whole = opaque != kept.opaque;
+    let mut whole = opaque != kept.opaque || pixel.is_some();
     if kept.picture.as_ref().is_none_or(|picture| {
         (picture.width, picture.height, picture.format) != (width, height, format)
     }) {
@@ -243,6 +281,7 @@ fn upload_one(states: &SurfaceData, state: &mut State) -> Result<bool, String> {
     let Some(picture) = kept.picture.clone() else {
         return Ok(false);
     };
+    kept.changed((!whole).then_some(&damage[..]), (width, height));
     let all = [(0, 0, width, height)];
     let rects: Vec<_> = if whole {
         all.to_vec()
@@ -305,6 +344,15 @@ fn describe(buffer: &WlBuffer) -> Result<Described, String> {
     .map_err(|_| "not a buffer this desktop can read".to_string())?
 }
 
+/// The desktop has the pictures of the tree: what changes from here on is news.
+pub fn taken(surface: &WlSurface) {
+    walk(surface, |states, _, _| {
+        if let Some(kept) = states.data_map.get::<UploadedCell>() {
+            kept.borrow_mut().news = None;
+        }
+    });
+}
+
 /// The tree's layers, lowest first, relative to its window geometry.
 pub fn layers(surface: &WlSurface, state: &mut State) -> Vec<Layer> {
     upload(surface, state);
@@ -339,6 +387,7 @@ pub fn layers(surface: &WlSurface, state: &mut State) -> Vec<Layer> {
                     .into(),
             ),
             to: Rectangle::new(at - origin, view.dst),
+            news: kept.news.unwrap_or_default(),
         });
     });
     out

@@ -2,6 +2,7 @@
 // client's surface in a Canvas handed over as one an engine draws, and each
 // frame of it is the client's own texture, with nothing copied. A surface
 // with subsurfaces, or that shows a part of its buffer, is composed first.
+import type { CanvasChange } from "../../../drawing/picture-change.ts";
 import type { SkiaImage } from "../../../renderer/skia-api.ts";
 import type { SkiaWorkerSurfaces } from "../../../renderer/skia-renderer.ts";
 import type { createNativeSkiaFromBindings, NativeSkiaWindow } from "../../skia/objects.ts";
@@ -22,6 +23,25 @@ export function showsWhole(layer: WaylandLayer, size: WaylandSize): boolean {
     to.width === size.width &&
     to.height === size.height
   );
+}
+
+/** What `layer` changes on a canvas that shows `before`, both whole; null: all
+ *  of it. */
+export function layerChange(
+  before: WaylandLayer | null,
+  layer: WaylandLayer,
+): CanvasChange | null {
+  const { width, height } = layer.size;
+  if (
+    before?.size.width !== width ||
+    before.size.height !== height ||
+    before.opaque !== layer.opaque
+  )
+    return null;
+  const { x, y, width: across, height: down } = layer.news;
+  const boxes =
+    across > 0 && down > 0 ? [{ left: x, top: y, right: x + across, bottom: y + down }] : [];
+  return { width, height, boxes };
 }
 
 /** How many pixels a composed picture has to each logical one: the sharpest
@@ -69,6 +89,10 @@ export function createClientSurfaces<Rest extends SkiaWorkerSurfaces>(options: {
     fresh: boolean;
     /** The last picture could not be made, and that was told. */
     failed: boolean;
+    /** The one picture the canvas shows, when it shows it whole. */
+    shown: WaylandLayer | null;
+    /** What the last picture taken changed; null: all of it. */
+    change: CanvasChange | null;
     readonly onFrame: () => void;
   }
   const leases = new Map<number, Lease>();
@@ -124,6 +148,8 @@ export function createClientSurfaces<Rest extends SkiaWorkerSurfaces>(options: {
           size: { width, height },
           fresh: true,
           failed: false,
+          shown: null,
+          change: null,
           onFrame,
         };
         leases.set(id, lease);
@@ -131,17 +157,21 @@ export function createClientSurfaces<Rest extends SkiaWorkerSurfaces>(options: {
           transfer: { type: "canvas-worker-transfer", width, height, displayPaced: true },
           take() {
             if (!lease.fresh || leases.get(id) !== lease) return null;
-            const layers = options.server().layers(id);
+            const layers = options.server().layers(id, true);
             const [only] = layers;
             // Unmapped since: the last picture stays until the window goes.
             if (!only) return null;
             lease.fresh = false;
+            const before = lease.shown;
+            lease.shown = lease.change = null;
             try {
-              const image =
-                layers.length === 1 && showsWhole(only, lease.size)
-                  ? imageOf(only)
-                  : compose(layers, lease.size);
+              const alone = layers.length === 1 && showsWhole(only, lease.size);
+              const image = alone ? imageOf(only) : compose(layers, lease.size);
               lease.failed = false;
+              if (alone) {
+                lease.change = layerChange(before, only);
+                lease.shown = only;
+              }
               return image;
             } catch (error) {
               // One program's picture: the desktop is drawn without the news.
@@ -151,6 +181,7 @@ export function createClientSurfaces<Rest extends SkiaWorkerSurfaces>(options: {
               return null;
             }
           },
+          changed: () => lease.change,
           close() {
             if (leases.get(id) === lease) leases.delete(id);
           },

@@ -100,6 +100,8 @@ export function createScreenPixels(host: {
   scale(): number;
   onFrame(listener: (picture: Surface, changed: OutputDamage) => void): () => void;
   drawFrame(): void;
+  /** Has frames drawn though the screens are off, until the answer is called. */
+  watch(): () => void;
   pointer(): DrawnPointer | null;
 }): ScreenPixels {
   const { kit, renderer } = host;
@@ -194,13 +196,15 @@ export function createScreenPixels(host: {
   /** Draws a frame, and answers with what `take` makes of it. */
   const drawn = <T>(take: (picture: Surface) => T): Promise<T> =>
     new Promise((resolve, reject) => {
+      const unwatch = host.watch();
       const end = () => {
         clearTimeout(limit);
         stop();
+        unwatch();
       };
       const limit = setTimeout(() => {
         end();
-        reject(new Error("The screens are off, or show another session"));
+        reject(new Error("The screens show another session, or nothing can be drawn"));
       }, FRAME_WAIT_MS);
       const stop = host.onFrame((picture) => {
         end();
@@ -299,6 +303,7 @@ export function createScreenPixels(host: {
         told = true;
         changed();
       };
+      const unwatch = host.watch();
       const stop = host.onFrame((picture, now) => {
         missed = unionDamage(missed, now, { width: picture.width(), height: picture.height() });
         tell();
@@ -323,7 +328,10 @@ export function createScreenPixels(host: {
             tell();
           }
         },
-        stop,
+        stop() {
+          stop();
+          unwatch();
+        },
       };
     },
     next(source, options, heard) {
@@ -335,6 +343,7 @@ export function createScreenPixels(host: {
     },
     follow(source, options, heard) {
       const release = source.kind === "window" ? renderer.watchRoot(source.root) : () => {};
+      const unwatch = host.watch();
       const least = 1000 / options.fps;
       let last = -Infinity;
       let late: ReturnType<typeof setTimeout> | undefined;
@@ -364,6 +373,7 @@ export function createScreenPixels(host: {
           clearTimeout(late);
           stop();
           release();
+          unwatch();
         },
       };
     },

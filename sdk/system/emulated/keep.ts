@@ -3,9 +3,9 @@
 
 import { folder } from "../files.ts";
 import { fileOperation } from "../files/internal/files-binding.ts";
-import { keptFiles, type KeptFiles } from "./internal/kept.ts";
+import { keptFiles, type KeptFiles, type KeptIds } from "./internal/kept.ts";
 
-export type { KeptFiles } from "./internal/kept.ts";
+export type { KeptFiles, KeptIds } from "./internal/kept.ts";
 
 /**
  * `files` for one run of a program that knows no Trash: a file it deletes, or
@@ -13,17 +13,22 @@ export type { KeptFiles } from "./internal/kept.ts";
  * however the program saves; of one that can have no versions, the old goes to the
  * Trash. Make one for each run, for all the program's drives.
  */
-export function keepFiles<F extends KeptFiles>(files: F): F {
-  return keptFiles(files, {
-    folder() {
-      try {
-        return folder("trash");
-      } catch {
-        return null; // not every platform has it among its folders
-      }
+export function keepFiles<F extends KeptFiles>(files: F, ids?: KeptIds): F {
+  return keptFiles(
+    files,
+    {
+      folder() {
+        try {
+          return folder("trash");
+        } catch {
+          return null; // not every platform has it among its folders
+        }
+      },
+      put: (path) => fileOperation("moveToTrash")(path),
+      restore: (path) => fileOperation("restoreFromTrash")(path),
+      keepVersion: async (path) => (await fileOperation("checkpoint")(path)) !== null,
     },
-    put: (path) => fileOperation("moveToTrash")(path),
-    restore: (path) => fileOperation("restoreFromTrash")(path),
-    keepVersion: async (path) => (await fileOperation("checkpoint")(path)) !== null,
-  });
+    undefined,
+    ids,
+  );
 }

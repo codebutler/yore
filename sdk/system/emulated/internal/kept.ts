@@ -66,11 +66,22 @@ const isLink = (it: DriveRecord) => typeof it.linkTarget === "string" || it.type
 const isPlain = (it: DriveRecord | null): it is DriveRecord =>
   it !== null && it.type !== "folder" && !isLink(it);
 
+/** For one that knows its files by their ids, not by their paths alone. */
+export interface KeptIds {
+  /** Whether a file the program has just made is its own still: not where the user
+   *  has changed it meanwhile, nor while something has it open under its id. */
+  isItsOwn(path: string, file: object): Promise<boolean>;
+  /** The file with the id `old` is the one at `path` now, with what the program's
+   *  new file `made` had, which is gone. No `made`: it is about to be written. */
+  joined(path: string, old: unknown, made?: unknown): void;
+}
+
 /** `files` for one program, from its start to its end. */
 export function keptFiles<F extends KeptFiles>(
   files: F,
   trash: Trash,
   now: () => number = () => performance.now(),
+  ids: KeptIds = { isItsOwn: () => Promise.resolve(true), joined() {} },
 ): F {
   /** When the program made its files, by their ids. */
   const made = new Map<unknown, number>();
@@ -86,9 +97,9 @@ export function keptFiles<F extends KeptFiles>(
 
   /** Whether the program has just made it: it may go for good, and it may become
    *  another file, for its own history is that of a moment. */
-  const isPassing = (it: DriveRecord) => {
+  const isPassing = async (path: string, it: DriveRecord): Promise<boolean> => {
     const time = isLink(it) ? undefined : made.get(it.id);
-    return time !== undefined && now() - time < JUST_MADE_MS;
+    return time !== undefined && now() - time < JUST_MADE_MS && (await ids.isItsOwn(path, it));
   };
 
   /** Whether what the file at `path` holds is in its history: it may be written
@@ -167,21 +178,30 @@ export function keptFiles<F extends KeptFiles>(
       { ...(back && staying(back, record)), ...record },
       ...rest,
     );
-    const id = back ? undefined : (await stat(path))?.id;
-    if (id !== undefined) made.set(id, now());
+    if (back) ids.joined(path, back.id);
+    else {
+      const id = (await stat(path))?.id;
+      if (id !== undefined) made.set(id, now());
+    }
     return done;
   }
 
   async function remove(path: string): Promise<void> {
     const it = await stat(path);
     const bin = trash.folder();
-    if (!it || it.type === "folder" || isPassing(it) || (bin !== null && within(path, bin))) {
+    if (
+      !it ||
+      it.type === "folder" ||
+      (bin !== null && within(path, bin)) ||
+      (await isPassing(path, it))
+    ) {
       await files.remove(path);
       return;
     }
     const before = calledBefore.get(it.id);
     const next = before !== undefined && before !== path ? await stat(before) : null;
-    const isSave = before !== undefined && isPlain(it) && isPlain(next) && isPassing(next);
+    const isSave =
+      before !== undefined && isPlain(it) && isPlain(next) && (await isPassing(before, next));
     if (!isSave || !(await hasVersion(path))) {
       await throwAway(path, it);
       return;
@@ -190,6 +210,7 @@ export function keptFiles<F extends KeptFiles>(
     await fill(path, it, before, next);
     await files.move(path, before, { overwrite: true });
     calledBefore.delete(it.id);
+    ids.joined(before, it.id, next.id);
   }
 
   async function move(from: string, to: string, opts?: MoveOver): Promise<unknown> {
@@ -199,16 +220,19 @@ export function keptFiles<F extends KeptFiles>(
     if (!it || it.type === "folder" || from === to || isItself || there?.type === "folder")
       return files.move(from, to, opts);
     if (there && !opts?.overwrite) return files.move(from, to, opts); // refused there
-    if (isPlain(it) && isPassing(it)) {
+    const isNew = await isPassing(from, it);
+    if (isPlain(it) && isNew) {
       const old = there ?? (await bringBack(to));
       if (isPlain(old) && (!there || (await hasVersion(to)))) {
         await fill(to, old, from, it);
-        return files.remove(from);
+        await files.remove(from);
+        ids.joined(to, old.id, it.id);
+        return undefined;
       }
     }
-    if (there && !isPassing(there)) await throwAway(to, there);
+    if (there && !(await isPassing(to, there))) await throwAway(to, there);
     const done = await files.move(from, to, opts);
-    if (it.id !== undefined && !isPassing(it)) {
+    if (it.id !== undefined && !isNew) {
       const before = calledBefore.get(it.id) ?? from;
       if (before === to) calledBefore.delete(it.id);
       else calledBefore.set(it.id, before);

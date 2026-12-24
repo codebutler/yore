@@ -9,14 +9,15 @@ const RESTS_MS = 300;
 const EVERY_MS = 1000;
 
 /** Calls `changed` when the file `id` may be another than it was, until the
- *  window closes; `look` says how it is then. While `isBusy` it waits. */
+ *  window closes; `look` says how it is then. While `isBusy` it waits. What it
+ *  returns has it look without having heard of anything. */
 export function watchFile(
   win: Pick<DocWin, "own">,
   id: string,
   changed: (look: () => Promise<FileBase | null>) => Promise<void>,
   files: { readonly statById: typeof statById; readonly watch: typeof watch },
   isBusy: () => boolean = () => false,
-): void {
+): () => void {
   let timer: ReturnType<typeof setTimeout> | null = null;
   let last = -Infinity;
   let isTelling = false;
@@ -61,6 +62,7 @@ export function watchFile(
     if (timer !== null) clearTimeout(timer);
     watching.cancel();
   });
+  return soon;
 }
 
 /** Whether a file is still as it was. */

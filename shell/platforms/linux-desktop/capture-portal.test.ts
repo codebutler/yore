@@ -46,7 +46,7 @@ function setUp(
     questions,
     confirm:
       confirm ??
-      (({ signal: _signal, ...asked }) => {
+      (({ signal: _signal, takenAway: _takenAway, ...asked }) => {
         confirmed.push(asked);
         return Promise.resolve(true);
       }),
@@ -169,6 +169,25 @@ test("what goes wrong with a question is no answer that the portal could keep", 
   expect(
     call("/", "AccessDialog", ["/r/1", "cheese", "", "Use the camera?", "", "", NONE]),
   ).rejects.toThrow("not asked");
+});
+
+test("what a visitor takes away is no answer that the portal could keep", () => {
+  let gone: AbortSignal | undefined;
+  const { call } = setUp({}, ({ signal, takenAway }) => {
+    gone = signal;
+    takenAway?.();
+    return Promise.resolve(false);
+  });
+  expect(
+    call("/", "AccessDialog", ["/r/1", "cheese", "", "Use the camera?", "", "", NONE]),
+  ).rejects.toThrow("taken away");
+  expect(gone?.aborted).toBe(true);
+});
+
+test("the user's own no is one", async () => {
+  const { call } = setUp({}, () => Promise.resolve(false));
+  const args = ["/r/1", "cheese", "", "Use the camera?", "", "", NONE];
+  expect((await call("/", "AccessDialog", args))?.[0]).toBe(1);
 });
 
 test("a caller that closes its request takes away what the user is asked", async () => {

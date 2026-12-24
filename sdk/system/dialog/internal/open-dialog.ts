@@ -72,6 +72,7 @@ export function openDialog({
   modal = true,
   agree = [],
   grants = agree.length > 0,
+  takenAway,
   defaultButton = "ok",
 }: {
   title?: string;
@@ -96,6 +97,9 @@ export function openDialog({
   /** Its answer gives a permission: only whoever is at the computer answers it
    *  (permission-questions.ts). A question with `agree` is one. */
   grants?: boolean;
+  /** Such a question is taken away by someone who does not sit here. Its
+   *  `signal` closes it then: it has no answer. */
+  takenAway?: (() => void) | undefined;
   /** The button Enter presses, which has the focus and looks chosen when the
    *  dialog opens. "none" for a question whose OK gives something away. */
   defaultButton?: "ok" | "cancel" | "none";
@@ -309,7 +313,7 @@ export function openDialog({
           dialogWin.initialFocus(okBtn);
         }
         if (grants) {
-          await markPermission(dialogWin, windowSystem(dialogWin).frameId());
+          await markPermission(dialogWin, windowSystem(dialogWin).frameId(), takenAway);
           // Called off, or answered, while the desktop was told.
           const early = earlyClose as { readonly value: unknown } | null;
           if (signal?.aborted || early) {
@@ -561,8 +565,9 @@ export function customDialog({
 }
 
 /** `customDialog` for a question whose answer gives a permission. */
-export const permissionDialog = (options: CustomDialogOptions): CustomDialog =>
-  makeCustomDialog(openDialog({ ...options, mode: "custom", grants: true }));
+export const permissionDialog = (
+  options: CustomDialogOptions & { readonly takenAway?: (() => void) | undefined },
+): CustomDialog => makeCustomDialog(openDialog({ ...options, mode: "custom", grants: true }));
 
 /** `confirmDialog` for one. */
 export const confirmPermission = (

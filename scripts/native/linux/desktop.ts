@@ -181,7 +181,10 @@ import {
 } from "../../../shell/platforms/linux-desktop/visit-port.ts";
 import { askAboutVisit } from "../../../shell/platforms/linux-desktop/visit-question.ts";
 import { visitSocket } from "../../../sdk/platform/native/linux/visit-wire.ts";
-import { createVisitorGate } from "../../../shell/platforms/linux-desktop/visitor-gate.ts";
+import {
+  createProgramGate,
+  createVisitorGate,
+} from "../../../shell/platforms/linux-desktop/visitor-gate.ts";
 import { screensaverActive } from "../../../sdk/system/screensaver/internal/active.ts";
 import { drawsInTheDark } from "../../../shell/platforms/linux-desktop/seen.ts";
 import { createScreenPixels } from "../../../shell/platforms/linux-desktop/screen-pixels.ts";
@@ -193,7 +196,10 @@ import { beginLaunch } from "../../../sdk/system/apps/internal/launching.ts";
 import { TOPIC_WINDOW_OPENED } from "../../../sdk/system/windows/internal/index.ts";
 import { confirmDialog } from "../../../sdk/system/dialog.ts";
 import { askToAllow } from "../../../sdk/system/dialog/internal/ask-to-allow.ts";
-import { asksPermission } from "../../../sdk/system/dialog/internal/permission-questions.ts";
+import {
+  asksPermission,
+  takeQuestionAway,
+} from "../../../sdk/system/dialog/internal/permission-questions.ts";
 import { notify } from "../../../sdk/system/notify.ts";
 import { screenReaderOn } from "../../../sdk/system/screen-reader.ts";
 import { stat } from "../../../sdk/system/files.ts";
@@ -809,6 +815,7 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
           const gate = createVisitorGate({
             away: () => elsewhere || lock.locked() || screensaverActive.get(),
           });
+          const programGate = createProgramGate(gate, () => screen?.isDark() ?? false);
           releases.push(bindPrivateContentHost({ keep: (cancel) => gate.keepPrivate(cancel) }));
           const unfollowSaver = screensaverActive.on(() => {
             gate.changed();
@@ -1087,6 +1094,9 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
                   },
                 }
               : {}),
+            darkChanged: () => {
+              programGate.changed();
+            },
             lock,
             observed,
             ...(keyMonitor ? { readerKeys: keyMonitor } : {}),
@@ -1240,7 +1250,7 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
             activationToken: () => tokens.make(),
           });
           const control = createProgramControl({
-            gate,
+            gate: programGate,
             keyboard,
             screens,
             pointer: () => surface.pointer(),
@@ -1452,6 +1462,7 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
             },
             typing: () => lock.locked(),
             asksPermission: (root) => asksPermission(root) || made.asksPermission(root),
+            takeQuestionAway,
             readable: () => (lock.locked() ? lock.root() : "all"),
             flush: () => {
               made.flush();

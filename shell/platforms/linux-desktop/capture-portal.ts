@@ -225,16 +225,24 @@ export function capturePortal(
                 const asked = properties(given);
                 const label = (name: string, otherwise: string) =>
                   text(asked[name]).replaceAll(/_(.)/g, "$1") || otherwise;
+                // A visitor may take it away, and the portal is to keep nothing of that.
+                const away = new AbortController();
+                const over = AbortSignal.any([signal, away.signal]);
                 // (Not offered here not to be asked again: the portal keeps a no.)
-                const yes = await options.questions.ask(programOf(text(app)), signal, () =>
+                const yes = await options.questions.ask(programOf(text(app)), over, () =>
                   options.confirm({
                     title: text(title),
                     body: [text(subtitle), text(body)].filter(Boolean).join("\n\n"),
                     agree: label("grant_label", "Allow"),
                     refuse: label("deny_label", "Don't Allow"),
-                    signal,
+                    signal: over,
+                    takenAway() {
+                      away.abort();
+                    },
                   }),
                 );
+                if (away.signal.aborted)
+                  throw refused("It was taken away before the user answered");
                 if (yes === null) throw refused("The user is not asked now");
                 return [yes ? DONE : CANCELLED, NOTHING];
               },

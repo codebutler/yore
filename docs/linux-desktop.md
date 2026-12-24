@@ -1278,12 +1278,14 @@ screen, to pick a colour, to take a picture, and the portal's own ("Allow … to
 Take Screenshots?"). One of a program at a time. After a no the next has Don't
 Ask Again, which Settings ▸ Security lists ("ask you for anything") and forgets.
 After three in a row that were not agreed to, the program is refused for five
-minutes and nobody is asked. All programs the portal knows no name of count as
-one, and their Don't Ask Again holds until the user logs off.
+minutes and nobody is asked; the first question after that has Don't Ask Again.
+All programs the portal knows no name of count as one, and their Don't Ask Again
+holds until the user logs off.
 
 Refused so is an error on the bus and no answer: the portal keeps any answer to
 a question of its own but yes as a no for good. So is one the program took away
-before the user answered, and one that failed (`isKept` in `portal-request.ts`).
+before the user answered, one that a visitor's Escape took away, and one that
+failed (`isKept` in `portal-request.ts`).
 
 Only the portal is heard (`fromPortal` in `portal-session.ts`): another program
 on the bus could name whichever one it liked. A question can be agreed to only
@@ -1309,9 +1311,11 @@ What it does comes in where a visitor's input does, by the visitors' gate
 while the desktop asks for a password or whether another program may do this. A
 press or a key at the computer takes from it what it holds, and does not end it.
 It is no sign of a user either: the saver, the dark and the lock come as if nobody
-were there (`person` in `remote-input.ts`). A program that needs the screen to stay
-on asks for that (`Inhibit`), and the tray shows that it does.
-One program at a time, and none is asked about while someone uses the desktop from
+were there (`person` in `remote-input.ts`). The dark ends it too, a minute before
+the lock, and none begins until somebody lights the screen (`createProgramGate`);
+a person's visit from another computer goes on, for what they do lights it. Always
+Allow is no exception to any of it. A program that needs the screen to stay on asks
+for that (`Inhibit`), and the tray shows that it does. One program at a time, and none is asked about while someone uses the desktop from
 another computer.
 
 Neither a visitor nor a program answers a question that gives a permission: to
@@ -1322,9 +1326,10 @@ where it is made (`permissionDialog`, `askToAllow`, `confirmPermission`,
 through to a window with the mark: no press, no key, and not the pointer either. A
 Yore app that asks in a window of its own says so to the desktop first
 (`AskPermission`). Everything else is reached. A visitor's Escape takes such a
-question away, as it does the desktop's question for a password: that is a no for
-this once, and nothing of it is kept. A program's Escape does not. Not marked are
-the panels of Settings, the choice of a file, and what a screen reader presses:
+question away, as it does the desktop's question for a password: whoever asked is
+told no for this once, and nothing of it is kept. For a question whose no would be
+kept (`takenAway`), the asker is told that it was not answered. A program's Escape
+takes nothing away. Not marked are the panels of Settings, the choice of a file, and what a screen reader presses:
 the mark keeps a permission from being given by one press, and does not hold back
 a program that has the keyboard and can type in a terminal.
 

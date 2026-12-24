@@ -18,6 +18,8 @@ let asked: { who: string; why: string } | null;
 let calls: string[];
 let options: ScreenOptions;
 let dark: boolean;
+/** What it said of the dark, each time that changed. */
+let darks: boolean[];
 /** Whether the keys are a screen reader's. */
 let read: boolean;
 
@@ -34,6 +36,7 @@ beforeEach(() => {
   asked = null;
   calls = [];
   dark = false;
+  darks = [];
   read = false;
   setScreenReader(false);
   options = {
@@ -71,6 +74,7 @@ beforeEach(() => {
       lockChanged: (on) => calls.push(on ? "no keyboard" : "the keyboard back"),
       keyTaken: (evdev, down) => calls.push(`${String(evdev)} ${down ? "down" : "up"}, unheard`),
     },
+    darkChanged: () => void darks.push(screen.isDark()),
     power: (over) => calls.push(over ? "power, locked" : "power"),
     now: () => Date.now(),
   };
@@ -388,6 +392,15 @@ test("the power key is the desktop's: no program hears it, and one that woke it 
   jest.advanceTimersByTime(600_000);
   key(6);
   expect(said()).toHaveLength(4);
+});
+
+test("the dark is told of as it comes and goes, and a program does not end it", () => {
+  jest.advanceTimersByTime(600_000);
+  expect(darks).toEqual([true]);
+  screen.take({ ...event(6), person: false });
+  expect(darks).toEqual([true]);
+  screen.take({ ...event(6), person: true });
+  expect(darks).toEqual([true, false]);
 });
 
 test("so with a press, and with a locked screen's password", () => {

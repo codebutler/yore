@@ -2,8 +2,8 @@
 // (`org.freedesktop.impl.portal.RemoteDesktop`): the user is asked by the
 // program's name, an icon stands in the tray for as long as it lasts, and what
 // the program does comes in where a visitor's input does, by the visitors' gate
-// (visitor-gate.ts): never on a locked screen, under a saver, or while a
-// password is asked for. One program at a time.
+// (visitor-gate.ts): never on a locked or a dark screen, under a saver, or while
+// a password is asked for. One program at a time.
 import { createHash, randomBytes } from "node:crypto";
 import { Color, Menu } from "../../../sdk/gui/toolkit.ts";
 import type { DesktopRect } from "../../../sdk/platform/desktop-area.ts";
@@ -255,7 +255,7 @@ export function createProgramControl(options: {
           `${name} wants to use your ${wordsFor(session.devices)}.`,
           `Whoever uses them ${WHAT_THEY_CAN}`,
           ...(sees ? ["What it may see of the screen is asked next."] : []),
-          "It ends when the screen locks or the screen saver starts, with Ctrl+Alt+Home, or from its icon in the tray.",
+          "It ends when the screen locks or goes dark or the screen saver starts, with Ctrl+Alt+Home, or from its icon in the tray.",
           ...(lasts
             ? [
                 `Always Allow lets it in from now on without asking, also when nobody is here.${

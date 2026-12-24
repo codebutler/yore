@@ -71,7 +71,12 @@ test("after some in a row nobody is asked for a while", async () => {
   // Another program is not the one that asked.
   expect(await ask("yes", { app: "other", name: "Other" })).toBe("yes");
   time = 5 * 60_000;
+  // They need not wait for another no to be rid of it.
+  expect(await ask(false)).toBe(false);
+  expect(offered.at(-1)).toBeDefined();
   expect(await ask("yes")).toBe("yes");
+  expect(await ask("yes")).toBe("yes");
+  expect(offered.at(-1)).toBeUndefined();
 });
 
 test("a question its program takes away counts, and one nobody was asked does not", async () => {

@@ -6,8 +6,9 @@
 // they are, and nothing may be put in their place.
 
 const NEWER =
-  "Your files were last used by a newer Yore. This one cannot open them, " +
-  "and has changed nothing. Reload to get the newest Yore.";
+  "Your files were last used by a newer Yore, and this one cannot open them. " +
+  "Reload to get the newest Yore. Your files are safe and untouched: " +
+  "if this message comes back, a newer Yore will open them again soon.";
 
 /** The error to give up with, for the one the browser gave. */
 export function homeDatabaseError(error: DOMException | null): Error {

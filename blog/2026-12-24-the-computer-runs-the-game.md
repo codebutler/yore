@@ -147,11 +147,39 @@ After that there were pictures to look at: a letter typed in TeachText, a Mac
 terminal talking to a server, TextEdit of Mac OS X with a sentence copied in from
 Linux, and Vexed on both Palms.
 
-## What nobody has seen yet
+## On a whole desktop
 
-All of that was in the small Linux, the engines by themselves. When this was
-written, no game had been started from its shelf on a whole Yore desktop, in the
-sandbox described above.
+All of that was in the small Linux, the engines by themselves. Then DOSBox, ScummVM
+and Executor ran on a whole Yore desktop, in the sandbox described above. A DOS game
+came out of its archive and started under its own name, Beneath a Steel Sky played
+and kept its saved game, and the Mac's menus opened. Three things did not go well.
+
+- A game with an accent in its name had no sound and then hung. The little program
+  that carries the sound was started without a language, and took the name for
+  broken text.
+- ScummVM's own Add Folder said there was no video device. It has to open a window
+  for that, and only the game's start had told it how.
+- Alt+Enter ends DOSBox. The full screen we had asked for does not get along with
+  the layer that stands in for the old SDL. Its own setting does.
+
+Champagne and the Palm have not been seen there yet.
+
+## Somebody else's folder
+
+One question was still open: what if the program is on another computer? Neighbors
+share folders, and so do file servers. The question "may it run?" is about what the
+program is now. Between the answer and the start, whoever owns the other
+computer can put something else there.
+
+Yore knew neighbors' shares by a path that only the browser's version has. On Linux
+they are somewhere else, so a program at the top of a share was given all of the
+share. The file system is asked now, and it says for each place whether others write
+there. A program from such a place is copied here first, with its folder. The copy is
+what the question is about, and what starts.
+
+The same place had a second fault: Downloads was known by its English name. In a
+Spanish home, a program that came with the browser had all of `~/Descargas` for its
+own.
 
 Some things are known to be missing. The system's DOSBox is an old one, without
 saved states and without the smooth scaling of the browser's. Nothing in a sandbox
@@ -165,6 +193,8 @@ Mac OS X program and the rest of the desktop.
   into that folder from outside is outside the sandbox, with all their rights.
 - **Look at who writes the list.** A rule about what a program may see is worth
   nothing if the program helps to write it.
+- **Copy first, then ask.** An answer about something that others can change is an
+  answer about something else a moment later.
 - **Do the work inside.** Where it was possible to let the sandboxed side copy a
   file, a whole class of questions went away.
 - **What works in WebAssembly may only be tolerated there.** Address zero can be

@@ -44,12 +44,12 @@ export interface WriteThroughClient {
   remove(rel: string): unknown;
   mkdir(rel: string): unknown;
   move(src: string, dst: string): unknown;
+  list(rel: string): Array<{ name: string; type: "file" | "dir" }>;
 }
 
-/** The read+write client the Z:\ (host) drive drives — adds the live-read ops
- *  (`list`/`read`) to the write slice. */
+/** The read+write client the Z:\ (host) drive drives — adds the live read to
+ *  the write slice. */
 export interface HostFsClient extends WriteThroughClient {
-  list(rel: string): Array<{ name: string; type: "file" | "dir" }>;
   read(rel: string, offset: number, length: number): Uint8Array;
 }
 
@@ -57,12 +57,14 @@ export interface HostFsClient extends WriteThroughClient {
  *  subset mirror.ts's GuestFs covers. */
 export interface LiveGuestFs extends GuestFs {
   closeHandle(handle: number): unknown;
-  copyFile(src: string, dst: string, failIfExists?: number): unknown;
+  copyFile(src: string, dst: string, failIfExists?: number | boolean): unknown;
   getFileAttributes(path: string): number;
   findFirstFile(pattern: string): { handle: number; entry: unknown };
   _resolvePath(p: string): string;
   _parentDir(p: string): string;
   _fileName(p: string): string;
+  /** What SHFileOperation finds at a path: "file", "dir" or "". */
+  _shellPathKind(p: string): string;
   /** Drive letter → GetDriveType value for drives beyond C: and D:; what
    *  GetLogicalDrives and the Open dialog's drive list enumerate. */
   driveTypes?: Map<string, number>;
@@ -78,6 +80,9 @@ export interface LiveFsHandle {
 const EMPTY = new Uint8Array(0);
 const FILE_ATTR = 0x20; // FILE_ATTRIBUTE_ARCHIVE (what VirtualFS uses for real files)
 const DRIVE_FIXED = 3; // GetDriveType
+const CREATE_NEW = 1; // CreateFile's disposition
+const ERROR_READ_FAULT = 30;
+const ERROR_FILE_EXISTS = 80;
 
 /** Where a routed guest path persists: which client + the client-relative path. */
 interface Route {
@@ -107,13 +112,15 @@ export function wrapLiveFs(
   };
 
   // Best-effort: a persist failure (quota, a racing eject) must not crash the
-  // guest — the in-memory op already succeeded, this is a side effect. Matches
-  // the old async mirror's fire-and-forget durability.
-  const safe = (label: string, fn: () => void): void => {
+  // guest. What the guest is then told is each caller's: an operation that
+  // takes something away afterwards needs to know.
+  const safe = (label: string, fn: () => void): boolean => {
     try {
       fn();
+      return true;
     } catch (e) {
       console.warn(`[wine] live-fs ${label} failed:`, e);
+      return false;
     }
   };
 
@@ -144,18 +151,18 @@ export function wrapLiveFs(
   // when the file actually shrank (the backing write is a read-modify-write, so
   // a shrink would leave a stale tail) — so a new / same-size / grown save is a
   // single write (one version snapshot), not two.
-  const flushPath = (norm: string): void => {
+  // False when it could not be written: it then stays dirty, and is tried again
+  // at the next close and at the end.
+  const flushPath = (norm: string): boolean => {
     dirty.delete(norm);
     const r = route(norm);
-    if (!r) return; // excluded / no client — never persisted
+    if (!r) return true; // excluded / no client — never persisted
     const data = vfs.files.get(norm)?.data ?? EMPTY;
-    safe("write", () => {
+    const put = (): void => {
       let prevSize = -1;
-      try {
-        prevSize = r.client.stat(r.rel)?.size ?? -1;
-      } catch {
-        prevSize = -1;
-      }
+      const prev = statAt(r);
+      if (prev?.type === "dir") throw new Error(`a folder is in the way: ${r.rel}`);
+      if (prev) prevSize = prev.size;
       const cap = Math.max(1, r.client.capacity);
       if (data.length === 0) {
         r.client.write(r.rel, 0, EMPTY); // create / keep an empty file
@@ -165,6 +172,67 @@ export function wrapLiveFs(
         }
       }
       if (prevSize > data.length) r.client.truncate(r.rel, data.length);
+    };
+    const written = safe("write", () => {
+      try {
+        put();
+      } catch (e) {
+        // The shell's copy makes folders that only the guest knows of.
+        if (!makeParents(r)) throw e;
+        put();
+      }
+    });
+    if (!written) dirty.add(norm);
+    return written;
+  };
+
+  const statAt = (r: Route): ReturnType<WriteThroughClient["stat"]> => {
+    try {
+      return r.client.stat(r.rel);
+    } catch {
+      return null;
+    }
+  };
+
+  // Whether a folder on the way to `r` was missing and is there now.
+  const makeParents = (r: Route): boolean => {
+    let made = false;
+    for (let at = r.rel.indexOf("/"); at > 0; at = r.rel.indexOf("/", at + 1)) {
+      const dir = r.rel.slice(0, at);
+      try {
+        if (r.client.stat(dir)) continue;
+        r.client.mkdir(dir);
+        made = true;
+      } catch {
+        return false;
+      }
+    }
+    return made;
+  };
+
+  // What the desktop has at a guest path now. The guest's own Map can be behind
+  // it: C:\ was read when the program started, Z:\ when it was last listed.
+  const onDesktop = (norm: string): "file" | "dir" | null => {
+    const r = route(norm);
+    return (r && statAt(r)?.type) ?? null;
+  };
+
+  // Whether a name the guest takes for free is taken on the desktop.
+  const takenUnseen = (norm: string): boolean =>
+    !vfs.files.has(norm) && !vfs.dirs.has(norm) && onDesktop(norm) !== null;
+
+  // Have a file's bytes in the Map before they are copied or moved off. Those
+  // of a Z:\ file are the desktop's, unless the guest has it open or has
+  // written to it. False when they cannot be had.
+  const fetched = (norm: string): boolean => {
+    if (!hostDrive || !isHostPath(norm)) return true;
+    const { drive } = hostDrive;
+    if (!drive.isUnread(norm)) {
+      if (dirty.has(norm)) return true;
+      for (const h of vfs.handles.values()) if (h.path === norm && !h.closed) return true;
+    }
+    return safe("read", () => {
+      drive.fetchFile(norm);
     });
   };
 
@@ -192,6 +260,12 @@ export function wrapLiveFs(
       }
       return oAttrs(path);
     };
+
+    const oKind = vfs._shellPathKind.bind(vfs);
+    vfs._shellPathKind = (path) => {
+      vfs.getFileAttributes(path); // (for what it brings in)
+      return oKind(path);
+    };
   }
 
   // ── Write-through wrappers (both drives) ────────────────────────────────────
@@ -211,7 +285,11 @@ export function wrapLiveFs(
       safe("read", () => {
         hostDrive.drive.hydrateFile(norm);
       });
+      // Opened all the same it would read as empty, and be saved as that.
+      if (hostDrive.drive.isUnread(norm)) return { handle: 0, error: ERROR_READ_FAULT };
     }
+    if (creation === CREATE_NEW && takenUnseen(norm))
+      return { handle: 0, error: ERROR_FILE_EXISTS };
     const existed = vfs.files.has(norm);
     const result = oCreate(path, access, creation);
     const h = result.handle;
@@ -225,7 +303,10 @@ export function wrapLiveFs(
       creation === 2 || creation === 5 || ((creation === 1 || creation === 4) && !existed);
     if (h && changed) {
       const fh = vfs.handles.get(h >>> 0);
-      if (fh) dirty.add(fh.path);
+      if (fh) {
+        dirty.add(fh.path);
+        hostDrive?.drive.own(fh.path);
+      }
     }
     return result;
   };
@@ -247,38 +328,73 @@ export function wrapLiveFs(
     return oClose(h);
   };
 
+  // The desktop's file goes only where the guest's delete is one of a file:
+  // `remove` takes a folder too, with all that is in it.
   const oDelete = vfs.deleteFile.bind(vfs);
   vfs.deleteFile = (path) => {
     const norm = resolve(path);
-    const r = oDelete(path);
+    const deleted = Boolean(oDelete(path));
+    if (deleted) dirty.delete(norm);
     const rt = route(norm);
-    if (rt) safe("remove", () => rt.client.remove(rt.rel));
-    dirty.delete(norm);
-    return r;
+    if (!rt || onDesktop(norm) !== "file") return deleted;
+    safe("remove", () => rt.client.remove(rt.rel));
+    return true;
   };
 
+  // A file is taken from the desktop only once it is written at its new place.
   const oMove = vfs.moveFile.bind(vfs);
   vfs.moveFile = (src, dst) => {
     const nSrc = resolve(src);
     const nDst = resolve(dst);
-    const r = oMove(src, dst);
+    if (nSrc === nDst) return oMove(src, dst); // another case, which is not kept
+    vfs.getFileAttributes(src); // (a Z:\ file not listed so far)
+    if (!vfs.files.has(nSrc) || onDesktop(nDst) === "dir") return false;
     const rSrc = route(nSrc);
     const rDst = route(nDst);
-    if (rSrc && rDst && rSrc.client === rDst.client) {
-      safe("move", () => rSrc.client.move(rSrc.rel, rDst.rel));
-    } else {
-      if (rDst) flushPath(nDst); // renamed in from an excluded/other area → write dst
-      if (rSrc) safe("remove", () => rSrc.client.remove(rSrc.rel)); // src no longer here → drop it
+    if (
+      rSrc &&
+      rDst &&
+      rSrc.client === rDst.client &&
+      !dirty.has(nSrc) && // unwritten bytes are not there to be moved
+      safe("move", () => rSrc.client.move(rSrc.rel, rDst.rel))
+    ) {
+      dirty.delete(nDst);
+      hostDrive?.drive.renamed(nSrc, nDst);
+      return oMove(src, dst);
+    }
+    if (!fetched(nSrc)) return false;
+    const was = vfs.files.get(nDst);
+    const wasDirty = dirty.has(nDst);
+    if (!oMove(src, dst)) return false;
+    if (!flushPath(nDst)) {
+      oMove(dst, src);
+      if (was) vfs.files.set(nDst, was);
+      if (!wasDirty) dirty.delete(nDst);
+      return false;
     }
     dirty.delete(nSrc);
-    return r;
+    hostDrive?.drive.own(nDst);
+    // What moves to where nothing is kept (C:\WINDOWS, C:\TEMP) stays here too.
+    if (rSrc && rDst) safe("remove", () => rSrc.client.remove(rSrc.rel));
+    return true;
   };
 
+  // A copy that could not be written is none: the original may go next.
   const oCopy = vfs.copyFile.bind(vfs);
   vfs.copyFile = (src, dst, failIfExists) => {
-    const r = oCopy(src, dst, failIfExists);
-    if (r) flushPath(resolve(dst));
-    return r;
+    const nDst = resolve(dst);
+    if (!fetched(resolve(src)) || (failIfExists && takenUnseen(nDst))) return false;
+    const was = vfs.files.get(nDst);
+    const wasDirty = dirty.has(nDst);
+    if (!oCopy(src, dst, failIfExists)) return false;
+    if (!flushPath(nDst)) {
+      if (was) vfs.files.set(nDst, was);
+      else vfs.files.delete(nDst);
+      if (!wasDirty) dirty.delete(nDst);
+      return false;
+    }
+    hostDrive?.drive.own(nDst);
+    return true;
   };
 
   const oMkdir = vfs.createDirectory.bind(vfs);
@@ -289,12 +405,24 @@ export function wrapLiveFs(
     return r;
   };
 
+  // An empty one only, as RemoveDirectory has it: the desktop's `remove` takes
+  // what is inside too, and the guest may not know of it.
+  const isEmpty = (r: Route): boolean => {
+    try {
+      return r.client.list(r.rel).length === 0;
+    } catch {
+      return false;
+    }
+  };
   const oRmdir = vfs.removeDirectory.bind(vfs);
   vfs.removeDirectory = (path) => {
-    const r = oRmdir(path);
-    const rt = route(resolve(path));
-    if (rt) safe("rmdir", () => rt.client.remove(rt.rel));
-    return r;
+    const norm = resolve(path);
+    vfs.getFileAttributes(path); // (a Z:\ folder not listed so far)
+    const rt = onDesktop(norm) === "dir" ? route(norm) : null;
+    if (rt && !isEmpty(rt)) return false;
+    const removed = oRmdir(path);
+    if (removed && rt) safe("rmdir", () => rt.client.remove(rt.rel));
+    return removed;
   };
 
   // Register the Z: drive: its root, so paths under it resolve, and its
@@ -382,6 +510,20 @@ function makeHostDrive(vfs: LiveGuestFs, client: HostFsClient) {
     return parentRel === "" ? base : parentRel + "/" + base;
   }
 
+  // A host file's bytes as they are now. Throws when they cannot be read.
+  function fetchFile(norm: string): void {
+    const rel = fileRealRel(norm);
+    if (rel === null) return;
+    if (client.stat(rel)?.type !== "file") {
+      // Gone since it was listed. What the guest read of it, it may keep.
+      if (stubs.delete(norm)) vfs.files.delete(norm);
+      return;
+    }
+    const data = readAll(client, rel);
+    vfs.files.set(norm, { data, attrs: vfs.files.get(norm)?.attrs ?? FILE_ATTR });
+    stubs.delete(norm);
+  }
+
   return {
     /** Rel path for any host guest path (existing or new), or null. */
     relFor: (norm: string): string | null => fileRealRel(norm),
@@ -392,15 +534,24 @@ function makeHostDrive(vfs: LiveGuestFs, client: HostFsClient) {
     /** Pull an existing host file's real bytes into the Map (open time), so the
      *  vendored readFile / MapViewOfFile read live /Home content. */
     hydrateFile(norm: string): void {
-      const existing = vfs.files.get(norm);
-      if (existing && !stubs.has(norm)) return; // already have real bytes
-      const rel = fileRealRel(norm);
-      if (rel === null) return;
-      const st = client.stat(rel);
-      if (!st || st.type !== "file") return;
-      const bytes = readAll(client, rel, st.size);
-      vfs.files.set(norm, { data: bytes, attrs: FILE_ATTR });
+      if (vfs.files.has(norm) && !stubs.has(norm)) return; // already have real bytes
+      fetchFile(norm);
+    },
+
+    fetchFile,
+
+    /** Whether the Map has only the name of a file, and no bytes. */
+    isUnread: (norm: string): boolean => stubs.has(norm) && vfs.files.has(norm),
+
+    /** What the guest put at a path is no placeholder. */
+    own(norm: string): void {
       stubs.delete(norm);
+    },
+
+    /** A file moved within the drive, its bytes read or not. */
+    renamed(src: string, dst: string): void {
+      if (stubs.delete(src)) stubs.add(dst);
+      else stubs.delete(dst);
     },
 
     /** Make a host path's existence visible to getFileAttributes (dir vs file). */
@@ -418,20 +569,25 @@ function makeHostDrive(vfs: LiveGuestFs, client: HostFsClient) {
   };
 }
 
-/** Read a file whole through the client, looping under the per-round capacity so
- *  a file larger than one SAB payload still hydrates completely. */
-function readAll(client: HostFsClient, rel: string, size: number): Uint8Array {
-  if (size <= 0) return EMPTY;
+/** Read a file whole through the client, a round's capacity at a time, until it
+ *  gives no more: a size that was noted down may be an old one. */
+function readAll(client: HostFsClient, rel: string): Uint8Array {
   const cap = Math.max(1, client.capacity);
-  const out = new Uint8Array(size);
-  let off = 0;
-  while (off < size) {
-    const chunk = client.read(rel, off, Math.min(cap, size - off));
-    if (!chunk.length) break; // short read — stop rather than spin
-    out.set(chunk.subarray(0, Math.min(chunk.length, size - off)), off);
-    off += chunk.length;
+  const parts: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const part = client.read(rel, size, cap);
+    if (!part.length) break;
+    parts.push(part);
+    size += part.length;
   }
-  return off === size ? out : out.subarray(0, off);
+  const out = new Uint8Array(size);
+  let at = 0;
+  for (const part of parts) {
+    out.set(part, at);
+    at += part.length;
+  }
+  return out;
 }
 
 /**

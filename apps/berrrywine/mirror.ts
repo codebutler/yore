@@ -16,7 +16,7 @@
 export interface GuestFs {
   files: Map<string, { data: Uint8Array; attrs: number }>;
   dirs: Set<string>;
-  handles: Map<number, { path: string }>;
+  handles: Map<number, { path: string; closed?: boolean }>;
   writeFile(handle: number, data: Uint8Array, n: number): { ok: boolean; bytesWritten: number };
   createFile(path: string, access: number, creation: number): number;
   /** The open every path takes: the guest's CreateFile import and createFile. */

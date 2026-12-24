@@ -163,6 +163,9 @@ function makeVfs(): LiveGuestFs {
       files.delete(norm(src));
       return true;
     },
+    _shellPathKind(path: string): string {
+      return files.has(norm(path)) ? "file" : dirs.has(norm(path)) ? "dir" : "";
+    },
     copyFile(src: string, dst: string): boolean {
       const entry = files.get(norm(src));
       if (!entry) return false;
@@ -201,7 +204,13 @@ function makeClient(capacity = 1024): WriteThroughClient & {
     failWrite: false,
     stat(rel: string) {
       const b = store.get(rel);
+      if (!b && dirsMade.includes(rel)) return { type: "dir" as const, size: 0 };
       return b ? { type: "file" as const, size: b.length } : null;
+    },
+    list(rel: string) {
+      return [...store.keys()]
+        .filter((key) => key.startsWith(`${rel}/`))
+        .map((key) => ({ name: key.slice(rel.length + 1), type: "file" as const }));
     },
     write(rel: string, offset: number, bytes: Uint8Array) {
       if (self.failWrite) throw new Error("EIO");
@@ -433,6 +442,7 @@ function makeHostClient(capacity = 1024): HostFsClient & {
   seedFile(rel: string, bytes: Uint8Array): void;
   seedDir(rel: string): void;
   reads: number;
+  broken?: "read" | "write";
 } {
   const store = new Map<string, Uint8Array>(); // real-case rel → bytes
   const dirSet = new Set<string>();
@@ -447,6 +457,7 @@ function makeHostClient(capacity = 1024): HostFsClient & {
     dirSet,
     capacity,
     reads: 0,
+    broken: undefined as "read" | "write" | undefined,
     seedFile(rel: string, bytes: Uint8Array) {
       store.set(rel, bytes);
       for (let p = parentOf(rel); p; p = parentOf(p)) dirSet.add(p);
@@ -471,10 +482,12 @@ function makeHostClient(capacity = 1024): HostFsClient & {
     },
     read(rel: string, offset: number, length: number) {
       self.reads++;
+      if (self.broken === "read") throw new Error("EIO");
       const b = store.get(relOf(rel)) ?? new Uint8Array(0);
       return b.slice(offset, Math.min(b.length, offset + length));
     },
     write(rel: string, offset: number, bytes: Uint8Array) {
+      if (self.broken === "write") throw new Error("EROFS");
       const r = relOf(rel);
       const existing = store.get(r) ?? new Uint8Array(0);
       const out = new Uint8Array(Math.max(existing.length, offset + bytes.length));
@@ -492,6 +505,8 @@ function makeHostClient(capacity = 1024): HostFsClient & {
     },
     remove(rel: string) {
       const r = relOf(rel);
+      // As the desktop's does: a folder with all that is in it.
+      for (const key of store.keys()) if (key.startsWith(`${r}/`)) store.delete(key);
       store.delete(r);
       dirSet.delete(r);
     },
@@ -670,4 +685,133 @@ test("Z: is a fixed drive Win32 programs enumerate (real VirtualFS)", () => {
   const vfs = loadVirtualFs();
   wrapLiveFs(vfs, { host: makeHostClient() });
   expect(vfs.driveTypes?.get("z")).toBe(3);
+});
+
+// ── What a move, a copy and a delete may take away ───────────────────────────
+// Over the real VirtualFS: which of its methods calls which matters here.
+
+const PHOTO = new Uint8Array([1, 2, 3, 4, 5, 6, 7]);
+
+function liveDrives() {
+  const vfs = loadVirtualFs();
+  const exe = makeClient();
+  const host = makeHostClient(3);
+  host.seedFile("Home/Pictures/Photo.bmp", PHOTO);
+  wrapLiveFs(vfs, { exe, host });
+  vfs.findFirstFile("z:\\home\\pictures\\*"); // a dialog's listing: names, no bytes
+  return { vfs, exe, host };
+}
+
+test("Z: a file that was only listed is moved to C: with its bytes", () => {
+  const { vfs, exe, host } = liveDrives();
+  expect(vfs.moveFile("Z:\\Home\\Pictures\\Photo.bmp", "C:\\photo.bmp")).toBe(true);
+  expect(exe.store.get("photo.bmp")).toEqual(PHOTO);
+  expect(host.store.has("Home/Pictures/Photo.bmp")).toBe(false);
+});
+
+test("Z: a file that was only listed is copied to C: with its bytes", () => {
+  const { vfs, exe, host } = liveDrives();
+  expect(vfs.copyFile("Z:\\Home\\Pictures\\Photo.bmp", "C:\\photo.bmp", 1)).toBe(true);
+  expect(exe.store.get("photo.bmp")).toEqual(PHOTO);
+  expect(host.store.get("Home/Pictures/Photo.bmp")).toEqual(PHOTO);
+});
+
+test("Z: a file that was only listed can be read after a move within the drive", () => {
+  const { vfs, host } = liveDrives();
+  const there = "Z:\\Home\\Pictures\\Lake.bmp";
+  expect(vfs.moveFile("Z:\\Home\\Pictures\\Photo.bmp", there)).toBe(true);
+  expect(host.reads).toBe(0); // the desktop moves it
+  expect(vfs.createFileResult(there, 0x80000000, 3).handle).not.toBe(0);
+  expect(vfs.files.get(there.toLowerCase())?.data).toEqual(PHOTO);
+});
+
+test("a file moves as the desktop has it now, not as the guest once read it", () => {
+  const { vfs, exe, host } = liveDrives();
+  const { handle } = vfs.createFileResult("Z:\\Home\\Pictures\\Photo.bmp", 0x80000000, 3);
+  vfs.closeHandle(handle);
+  const newer = new Uint8Array([9, 9, 9, 9]);
+  host.seedFile("Home/Pictures/Photo.bmp", newer);
+  expect(vfs.moveFile("Z:\\Home\\Pictures\\Photo.bmp", "C:\\photo.bmp")).toBe(true);
+  expect(exe.store.get("photo.bmp")).toEqual(newer);
+});
+
+test("a file that cannot be read is neither opened, copied nor moved", () => {
+  const { vfs, exe, host } = liveDrives();
+  const photo = "Z:\\Home\\Pictures\\Photo.bmp";
+  host.broken = "read";
+  expect(vfs.createFileResult(photo, 0x80000000, 3)).toEqual({ handle: 0, error: 30 });
+  expect(vfs.copyFile(photo, "C:\\photo.bmp", 0)).toBe(false);
+  expect(vfs.moveFile(photo, "C:\\photo.bmp")).toBe(false);
+  expect(exe.store.size).toBe(0);
+  expect(host.store.get("Home/Pictures/Photo.bmp")).toEqual(PHOTO);
+});
+
+test("a file that cannot be written at its new place stays where it is", () => {
+  const { vfs, exe, host } = liveDrives();
+  const photo = "Z:\\Home\\Pictures\\Photo.bmp";
+  exe.failWrite = true;
+  expect(vfs.moveFile(photo, "C:\\photo.bmp")).toBe(false);
+  expect(vfs.copyFile(photo, "C:\\photo.bmp", 0)).toBe(false);
+  expect(vfs.files.has("c:\\photo.bmp")).toBe(false);
+  expect(vfs.files.has(photo.toLowerCase())).toBe(true);
+  expect(host.store.get("Home/Pictures/Photo.bmp")).toEqual(PHOTO);
+});
+
+test("a file moved to a folder that is not kept stays on the desktop", () => {
+  const { vfs, host } = liveDrives();
+  const photo = "Z:\\Home\\Pictures\\Photo.bmp";
+  expect(vfs.moveFile(photo, "C:\\WINDOWS\\TEMP\\p.bmp")).toBe(true);
+  expect(host.store.get("Home/Pictures/Photo.bmp")).toEqual(PHOTO);
+});
+
+test("a name is taken when the desktop has it, known to the guest or not", () => {
+  const { vfs, exe, host } = liveDrives();
+  exe.store.set("late.txt", PHOTO); // put there since the program started
+  host.seedFile("Home/Documents/Late.txt", PHOTO); // in a folder never listed
+  for (const late of ["C:\\late.txt", "Z:\\Home\\Documents\\Late.txt"]) {
+    expect(vfs.createFileResult(late, 0x40000000, 1)).toEqual({ handle: 0, error: 80 });
+    expect(vfs.copyFile("Z:\\Home\\Pictures\\Photo.bmp", late, 1)).toBe(false);
+  }
+  expect(host.store.get("Home/Pictures/Photo.bmp")).toEqual(PHOTO);
+});
+
+test("a folder is not deleted as a file, nor while something is in it", () => {
+  const { vfs, exe, host } = liveDrives();
+  vfs.deleteFile("Z:\\Home\\Pictures");
+  vfs.removeDirectory("Z:\\Home\\Pictures");
+  expect(host.store.get("Home/Pictures/Photo.bmp")).toEqual(PHOTO);
+
+  vfs.createDirectory("C:\\data");
+  exe.store.set("data/late.txt", PHOTO); // the guest does not know of it
+  expect(vfs.removeDirectory("C:\\data")).toBe(false);
+  expect(exe.store.has("data/late.txt")).toBe(true);
+
+  vfs.deleteFile("Z:\\Home\\Pictures\\Photo.bmp");
+  expect(vfs.removeDirectory("Z:\\Home\\Pictures")).toBe(true);
+  expect(host.dirSet.has("Home/Pictures")).toBe(false);
+});
+
+test("a file is read to its end, whatever size was noted down", () => {
+  const { vfs, host } = liveDrives();
+  const stat = host.stat.bind(host);
+  host.stat = (rel) => {
+    const st = stat(rel);
+    return st?.type === "file" ? { ...st, size: 2 } : st;
+  };
+  vfs.createFileResult("Z:\\Home\\Pictures\\Photo.bmp", 0x80000000, 3);
+  expect(vfs.files.get("z:\\home\\pictures\\photo.bmp")?.data).toEqual(PHOTO);
+});
+
+test("what could not be written is tried again at the end", () => {
+  const vfs = makeVfs();
+  const client = makeClient();
+  const live = wrapVfsWriteThrough(vfs, client);
+  client.failWrite = true;
+  const h = vfs.createFile("c:\\x.dat", 0, 2);
+  vfs.writeFile(h, PHOTO, PHOTO.length);
+  vfs.closeHandle(h);
+  expect(client.store.has("x.dat")).toBe(false);
+  client.failWrite = false;
+  live.flush();
+  expect(client.store.get("x.dat")).toEqual(PHOTO);
 });

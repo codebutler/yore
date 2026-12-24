@@ -66,7 +66,8 @@ function computer(
       { mode: 0o755 },
     );
   };
-  for (const name of ["useradd", "usermod", "gpasswd", "chown", "crontab"]) tool(name);
+  for (const name of ["useradd", "usermod", "gpasswd", "chown", "crontab", "atq", "atrm"])
+    tool(name);
   tool("userdel", `sed -i.old "/^grace:/d" "${root}/etc/passwd"`);
   tool("chpasswd", `cat >"${root}/password"`);
   tool("passwd", 'echo "$2 P"');

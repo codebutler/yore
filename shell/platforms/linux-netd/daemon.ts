@@ -42,7 +42,7 @@ import { bunRealFileOperations } from "../../../sdk/platform/native/real-files.t
 import { nativePeerConnectionClass } from "../../../sdk/platform/native/rtc/peer-connection.ts";
 import { writeAll } from "../../../sdk/platform/native/write-all.ts";
 import { bindNetworkHost } from "../../../sdk/platform/network-host.ts";
-import { bindRealFileOperations } from "../../../sdk/platform/real-files.ts";
+import { bindRealFileOperations, nameToUser } from "../../../sdk/platform/real-files.ts";
 import { createWorkContext } from "../../../sdk/platform/native/work-context.ts";
 import { bindCallingContext } from "../../../sdk/system/program/internal/calling.ts";
 import { bindServiceStorageHost } from "../../../sdk/platform/service-storage-host.ts";
@@ -459,9 +459,10 @@ export async function runYoreNetDaemon(options: {
     const notices = busNotices(() => Promise.resolve(bus), { id: "filer", name: "Neighbors" });
     const unsent = async (path: string, file: WrittenFile, error: unknown) => {
       console.warn("[yore-netd] a file was not taken:", path, error);
-      const kept = await keepIn(folders.user.downloads, basename(path), file);
+      const name = nameToUser(basename(path));
+      const kept = await keepIn(folders.user.downloads, name, file);
       notices.show(`It is kept as ${kept}.`, {
-        title: `“${basename(path)}” could not be put on the other computer`,
+        title: `“${name}” could not be put on the other computer`,
         timeout: 0,
       });
     };

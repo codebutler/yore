@@ -206,7 +206,7 @@ while :; do sleep 0.05; done`,
   await programs.stopAll(false);
   expect(readFileSync(said, "utf8")).toBe("ended\n");
   await programs.stopAll(true);
-  expect(readFileSync(said, "utf8")).toBe("--user stop app-yore-*.scope\n");
+  expect(readFileSync(said, "utf8")).toBe("--user stop app-yore-*.scope app-yoreguest-*.scope\n");
   programs.dispose();
 });
 

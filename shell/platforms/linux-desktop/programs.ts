@@ -664,7 +664,7 @@ export function startLinuxPrograms(options: LinuxProgramsOptions): LinuxPrograms
         (await new Promise<boolean>((resolve) => {
           execFile(
             systemctl,
-            ["--user", "stop", "app-yore-*.scope"],
+            ["--user", "stop", "app-yore-*.scope", "app-yoreguest-*.scope"],
             { timeout: STOP_MS, env: options.environment() },
             (error) => {
               resolve(!error || error.killed === true);

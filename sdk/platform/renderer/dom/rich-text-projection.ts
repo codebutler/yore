@@ -260,49 +260,25 @@ function arrange(parent: Node, children: readonly Node[]): void {
   dropUntilStaying();
 }
 
-/** Prepare the worker's admitted tree without parsing HTML or modifying the
- * mounted host. The caller installs the fragment only if its owner/revision is
- * still current. Cancellation preserves its original reason. Large trees yield
- * between batches; a single DOM operation is not a hard frame-time guarantee.
- *
- * Over the projection its host shows (`shown`) only what differs is made:
- * paragraphs that stay keep their elements, and one with other text keeps its
- * element and gets the text. Installing it is the only change to the host. */
-export async function buildRichTextProjection(
-  document: Document,
+interface Staying {
+  readonly was: RichTextTreeNode;
+  /** A paragraph that is the same in all of it. */
+  readonly isWhole: boolean;
+}
+
+const isBlock = (node: RichTextTreeNode) =>
+  node.nodeType === 1 && node.namespace === htmlNamespace && BLOCK_TAGS.has(node.tagName ?? "");
+
+/** What stays: each node of the tree `root` beside the one of `shown` whose
+ * place it takes. A whole paragraph that stays is neither measured nor made
+ * again. */
+async function findStaying(
+  shown: RichTextTreeNode,
   root: RichTextTreeNode,
-  options: {
-    readonly signal?: AbortSignal;
-    readonly yieldTask?: () => Promise<void>;
-    readonly shown?: ShownRichText;
-  } = {},
-) {
-  const check = () => {
-    if (options.signal?.aborted) throw options.signal.reason;
-  };
-  check();
-  if (root.nodeType !== 11) throw new Error("Rich projection requires a fragment root");
-  const pause = options.yieldTask ?? (() => new Promise<void>((resolve) => setTimeout(resolve, 0)));
-  let batch = 0;
-  let started = performance.now();
-  const yieldIfNeeded = async () => {
-    if (++batch >= 256 || performance.now() - started >= 8) {
-      await pause();
-      check();
-      batch = 0;
-      started = performance.now();
-    }
-  };
-  // What stays: each node of the tree beside the one whose place it takes. A
-  // whole paragraph that stays is neither measured nor made again.
-  const { shown } = options;
-  const staying = new WeakMap<
-    RichTextTreeNode,
-    { readonly was: RichTextTreeNode; readonly isWhole: boolean }
-  >();
-  const isBlock = (node: RichTextTreeNode) =>
-    node.nodeType === 1 && node.namespace === htmlNamespace && BLOCK_TAGS.has(node.tagName ?? "");
-  const comparing: [RichTextTreeNode, RichTextTreeNode][] = shown ? [[shown.root, root]] : [];
+  yieldIfNeeded: () => Promise<void>,
+): Promise<WeakMap<RichTextTreeNode, Staying>> {
+  const staying = new WeakMap<RichTextTreeNode, Staying>();
+  const comparing: [RichTextTreeNode, RichTextTreeNode][] = [[shown, root]];
   while (comparing.length) {
     const pair = comparing.pop();
     if (!pair) break;
@@ -363,6 +339,261 @@ export async function buildRichTextProjection(
       staying.set(after, { was: before, isWhole: false });
     }
   }
+  return staying;
+}
+
+interface PreparedRichText {
+  readonly document: Document;
+  readonly root: RichTextTreeNode;
+  readonly signal: AbortSignal | undefined;
+  /** The host, when it shows the page this one goes on from. */
+  readonly mounted: Node | undefined;
+  readonly fragment: DocumentFragment;
+  readonly nodes: WeakMap<RichTextTreeNode, Node>;
+  readonly sources: WeakMap<Node, RichTextTreeNode>;
+  readonly parents: WeakMap<RichTextTreeNode, { parent: RichTextTreeNode; index: number }>;
+  readonly displayedText: WeakMap<RichTextTreeNode, string>;
+  readonly cappedText: WeakMap<RichTextTreeNode, { remaining: number }>;
+  readonly cappedBlocks: WeakSet<RichTextTreeNode>;
+  readonly cappedNodes: readonly { source: RichTextTreeNode; target: Text }[];
+  readonly cappedParagraphCount: number;
+  readonly capacityElements: readonly { source: RichTextTreeNode; target: Element }[];
+  // What installing does to nodes that are shown now.
+  readonly arranged: readonly { target: Node; children: Node[] }[];
+  readonly retexted: readonly { target: Text; data: string }[];
+  readonly recut: readonly { target: Element; isCut: boolean }[];
+}
+
+/** What is made, to show and to ask while it is shown. It lives as long as its
+ * page, so it is made here, where nothing knows of the page before it: a
+ * function keeps what the one around it was given, and each page would keep all
+ * that came before. */
+function preparedProjection({
+  document,
+  root,
+  signal,
+  mounted,
+  fragment,
+  nodes,
+  sources,
+  parents,
+  displayedText,
+  cappedText,
+  cappedBlocks,
+  cappedNodes,
+  cappedParagraphCount,
+  capacityElements,
+  arranged,
+  retexted,
+  recut,
+}: PreparedRichText) {
+  const check = () => {
+    signal?.throwIfAborted();
+  };
+  let installed = false;
+  let echo: {
+    anchorNode: Node | null;
+    anchorOffset: number;
+    focusNode: Node | null;
+    focusOffset: number;
+  } | null = null;
+  const point = (node: Node, offset: number): RichTextTreePoint => {
+    let source = sources.get(node);
+    if (!source) throw new Error("Rich selection targets an unowned node");
+    const path: number[] = [];
+    const boundary = source;
+    while (source !== root) {
+      const entry = parents.get(source);
+      if (!entry || nodes.get(entry.parent)?.childNodes[entry.index] !== nodes.get(source))
+        throw new Error("Rich selection tree changed outside its owner");
+      path.push(entry.index);
+      source = entry.parent;
+    }
+    const result = { path: path.reverse(), offset };
+    resolveRichTreePoint(root, result);
+    if (
+      (boundary.nodeType === 3 || boundary.nodeType === 8) &&
+      node.nodeValue !== (displayedText.get(boundary) ?? boundary.data ?? "")
+    )
+      throw new Error("Rich selection text changed outside its owner");
+    if (boundary.nodeType !== 3 && boundary.nodeType !== 8) {
+      if (
+        node.childNodes.length !== boundary.childNodes.length ||
+        [offset - 1, offset].some(
+          (index) =>
+            index >= 0 &&
+            index < boundary.childNodes.length &&
+            node.childNodes[index] !==
+              nodes.get(requiredAt(boundary.childNodes, index, "Rich source child")),
+        )
+      )
+        throw new Error("Rich selection tree changed outside its owner");
+    }
+    return result;
+  };
+  return Object.freeze({
+    install(host: Element): void {
+      check();
+      if (installed) throw new Error("Rich projection is already installed");
+      if (mounted) {
+        if (mounted !== host) throw new Error("Rich projection is over another host");
+        for (const { target, data } of retexted) target.data = data;
+        for (const { target, isCut } of recut) markCut(target, isCut);
+        for (const { target, children } of arranged) arrange(target, children);
+      } else host.replaceChildren(fragment);
+      markCut(host, cappedBlocks.has(root));
+      nodes.set(root, host);
+      sources.set(host, root);
+      installed = true;
+    },
+    /** Standalone export resolves live colours while the bounded projection is
+     * mounted, then restores source text only after its clone is detached. */
+    expandDetachedSource(): void {
+      check();
+      if (!installed) throw new Error("Rich projection is not installed");
+      const host = nodes.get(root) as Element;
+      if (host.isConnected) throw new Error("Rich export must detach before restoring source text");
+      richTextCapacityDebug("export", { paragraphs: cappedParagraphCount });
+      for (const { source, target } of cappedNodes) target.data = source.data ?? "";
+      for (const { source, target } of capacityElements) {
+        const original = propertyAt(source.attributes, "data-yore-rich-capacity");
+        if (original === undefined) target.removeAttribute("data-yore-rich-capacity");
+        else target.setAttribute("data-yore-rich-capacity", original);
+      }
+      host.removeAttribute("data-yore-rich-capacity");
+    },
+    caret(value: RichTextTreePoint): Range {
+      check();
+      if (!installed) throw new Error("Rich projection is not installed");
+      const source = resolveRichTreePoint(root, value);
+      const node = nodes.get(source);
+      if (!node) throw new Error("Rich caret has no projected node");
+      const range = document.createRange();
+      range.setStart(
+        node,
+        node.nodeType === 3 && cappedText.has(source)
+          ? Math.min(value.offset, (node as Text).length)
+          : value.offset,
+      );
+      range.collapse(true);
+      return range;
+    },
+    select(selection: Selection, value: RichTextTreeSelection): void {
+      check();
+      if (!installed) throw new Error("Rich projection is not installed");
+      const point = (value: RichTextTreePoint) => {
+        const source = resolveRichTreePoint(root, value);
+        const node = nodes.get(source);
+        if (!node || !node.isConnected) throw new Error("Rich selection node is not mounted");
+        const length =
+          node.nodeType === 3 || node.nodeType === 8
+            ? (node as CharacterData).length
+            : node.childNodes.length;
+        const capacity = node.nodeType === 3 && cappedText.has(source) ? source.data : undefined;
+        if (node.nodeType === 3 && cappedText.has(source) && capacity === undefined)
+          throw new Error("Capped rich text node has no source data");
+        if (
+          !Number.isInteger(value.offset) ||
+          value.offset < 0 ||
+          value.offset > (capacity === undefined ? length : capacity.length)
+        )
+          throw new Error("Rich selection boundary is invalid");
+        return { node, offset: Math.min(value.offset, length) };
+      };
+      const anchor = point(value.anchor),
+        focus = point(value.focus);
+      selection.setBaseAndExtent(anchor.node, anchor.offset, focus.node, focus.offset);
+      // Record actual browser endpoints, including grapheme/block normalization.
+      echo = {
+        anchorNode: selection.anchorNode,
+        anchorOffset: selection.anchorOffset,
+        focusNode: selection.focusNode,
+        focusOffset: selection.focusOffset,
+      };
+    },
+    /** Call on a user pointer/navigation intention before observing selection.
+     * Otherwise repeated selectionchange echoes retain the worker's logical caret. */
+    releaseSelectionEcho(): void {
+      check();
+      echo = null;
+    },
+    readSelection(
+      selection: Selection,
+      shadowRoots: readonly ShadowRoot[] = [],
+    ):
+      | { readonly type: "echo" | "outside" }
+      | { readonly type: "selection"; readonly selection: RichTextTreeSelection } {
+      check();
+      if (!installed) throw new Error("Rich projection is not installed");
+      const host = nodes.get(root);
+      if (!host || !host.isConnected) throw new Error("Rich selection host is not mounted");
+      const endpoints = readSelectionEndpoints(selection, host, shadowRoots);
+      if (!endpoints) return { type: "outside" };
+
+      const observed = {
+        anchor: point(endpoints.anchorNode, endpoints.anchorOffset),
+        focus: point(endpoints.focusNode, endpoints.focusOffset),
+      };
+      if (
+        echo &&
+        echo.anchorNode === endpoints.anchorNode &&
+        echo.anchorOffset === endpoints.anchorOffset &&
+        echo.focusNode === endpoints.focusNode &&
+        echo.focusOffset === endpoints.focusOffset
+      )
+        return { type: "echo" };
+      echo = null;
+      return { type: "selection", selection: observed };
+    },
+    point(node: Node, offset: number): RichTextTreePoint {
+      check();
+      if (!installed) throw new Error("Rich projection is not installed");
+      return point(node, offset);
+    },
+    root,
+    nodeFor: (source: RichTextTreeNode) => nodes.get(source),
+    excerptOf: (source: RichTextTreeNode) => displayedText.get(source),
+    isCut: (source: RichTextTreeNode) => cappedBlocks.has(source),
+  });
+}
+
+/** Prepare the worker's admitted tree without parsing HTML or modifying the
+ * mounted host. The caller installs the fragment only if its owner/revision is
+ * still current. Cancellation preserves its original reason. Large trees yield
+ * between batches; a single DOM operation is not a hard frame-time guarantee.
+ *
+ * Over the projection its host shows (`shown`) only what differs is made:
+ * paragraphs that stay keep their elements, and one with other text keeps its
+ * element and gets the text. Installing it is the only change to the host. */
+export async function buildRichTextProjection(
+  document: Document,
+  root: RichTextTreeNode,
+  options: {
+    readonly signal?: AbortSignal;
+    readonly yieldTask?: () => Promise<void>;
+    readonly shown?: ShownRichText;
+  } = {},
+) {
+  const { signal, shown } = options;
+  const check = () => {
+    signal?.throwIfAborted();
+  };
+  check();
+  if (root.nodeType !== 11) throw new Error("Rich projection requires a fragment root");
+  const pause = options.yieldTask ?? (() => new Promise<void>((resolve) => setTimeout(resolve, 0)));
+  let batch = 0;
+  let started = performance.now();
+  const yieldIfNeeded = async () => {
+    if (++batch >= 256 || performance.now() - started >= 8) {
+      await pause();
+      check();
+      batch = 0;
+      started = performance.now();
+    }
+  };
+  const staying = shown
+    ? await findStaying(shown.root, root, yieldIfNeeded)
+    : new WeakMap<RichTextTreeNode, Staying>();
   // Measure each inline paragraph from the admitted tree without copying its
   // text. A paragraph can span many inline nodes; limiting individual text
   // nodes would still let a single long paragraph reach browser layout.
@@ -571,169 +802,23 @@ export async function buildRichTextProjection(
     await yieldIfNeeded();
   }
   check();
-  let installed = false;
-  let echo: {
-    anchorNode: Node | null;
-    anchorOffset: number;
-    focusNode: Node | null;
-    focusOffset: number;
-  } | null = null;
-  const point = (node: Node, offset: number): RichTextTreePoint => {
-    let source = sources.get(node);
-    if (!source) throw new Error("Rich selection targets an unowned node");
-    const path: number[] = [];
-    const boundary = source;
-    while (source !== root) {
-      const entry = parents.get(source);
-      if (!entry || nodes.get(entry.parent)?.childNodes[entry.index] !== nodes.get(source))
-        throw new Error("Rich selection tree changed outside its owner");
-      path.push(entry.index);
-      source = entry.parent;
-    }
-    const result = { path: path.reverse(), offset };
-    resolveRichTreePoint(root, result);
-    if (
-      (boundary.nodeType === 3 || boundary.nodeType === 8) &&
-      node.nodeValue !== (displayedText.get(boundary) ?? boundary.data ?? "")
-    )
-      throw new Error("Rich selection text changed outside its owner");
-    if (boundary.nodeType !== 3 && boundary.nodeType !== 8) {
-      if (
-        node.childNodes.length !== boundary.childNodes.length ||
-        [offset - 1, offset].some(
-          (index) =>
-            index >= 0 &&
-            index < boundary.childNodes.length &&
-            node.childNodes[index] !==
-              nodes.get(requiredAt(boundary.childNodes, index, "Rich source child")),
-        )
-      )
-        throw new Error("Rich selection tree changed outside its owner");
-    }
-    return result;
-  };
-  return Object.freeze({
-    install(host: Element): void {
-      check();
-      if (installed) throw new Error("Rich projection is already installed");
-      if (mounted) {
-        if (mounted !== host) throw new Error("Rich projection is over another host");
-        for (const { target, data } of retexted) target.data = data;
-        for (const { target, isCut } of recut) markCut(target, isCut);
-        for (const { target, children } of arranged) arrange(target, children);
-      } else host.replaceChildren(fragment);
-      markCut(host, cappedBlocks.has(root));
-      nodes.set(root, host);
-      sources.set(host, root);
-      installed = true;
-    },
-    /** Standalone export resolves live colours while the bounded projection is
-     * mounted, then restores source text only after its clone is detached. */
-    expandDetachedSource(): void {
-      check();
-      if (!installed) throw new Error("Rich projection is not installed");
-      const host = nodes.get(root) as Element;
-      if (host.isConnected) throw new Error("Rich export must detach before restoring source text");
-      richTextCapacityDebug("export", { paragraphs: cappedParagraphCount });
-      for (const { source, target } of cappedNodes) target.data = source.data ?? "";
-      for (const { source, target } of capacityElements) {
-        const original = propertyAt(source.attributes, "data-yore-rich-capacity");
-        if (original === undefined) target.removeAttribute("data-yore-rich-capacity");
-        else target.setAttribute("data-yore-rich-capacity", original);
-      }
-      host.removeAttribute("data-yore-rich-capacity");
-    },
-    caret(value: RichTextTreePoint): Range {
-      check();
-      if (!installed) throw new Error("Rich projection is not installed");
-      const source = resolveRichTreePoint(root, value);
-      const node = nodes.get(source);
-      if (!node) throw new Error("Rich caret has no projected node");
-      const range = document.createRange();
-      range.setStart(
-        node,
-        node.nodeType === 3 && cappedText.has(source)
-          ? Math.min(value.offset, (node as Text).length)
-          : value.offset,
-      );
-      range.collapse(true);
-      return range;
-    },
-    select(selection: Selection, value: RichTextTreeSelection): void {
-      check();
-      if (!installed) throw new Error("Rich projection is not installed");
-      const point = (value: RichTextTreePoint) => {
-        const source = resolveRichTreePoint(root, value);
-        const node = nodes.get(source);
-        if (!node || !node.isConnected) throw new Error("Rich selection node is not mounted");
-        const length =
-          node.nodeType === 3 || node.nodeType === 8
-            ? (node as CharacterData).length
-            : node.childNodes.length;
-        const capacity = node.nodeType === 3 && cappedText.has(source) ? source.data : undefined;
-        if (node.nodeType === 3 && cappedText.has(source) && capacity === undefined)
-          throw new Error("Capped rich text node has no source data");
-        if (
-          !Number.isInteger(value.offset) ||
-          value.offset < 0 ||
-          value.offset > (capacity === undefined ? length : capacity.length)
-        )
-          throw new Error("Rich selection boundary is invalid");
-        return { node, offset: Math.min(value.offset, length) };
-      };
-      const anchor = point(value.anchor),
-        focus = point(value.focus);
-      selection.setBaseAndExtent(anchor.node, anchor.offset, focus.node, focus.offset);
-      // Record actual browser endpoints, including grapheme/block normalization.
-      echo = {
-        anchorNode: selection.anchorNode,
-        anchorOffset: selection.anchorOffset,
-        focusNode: selection.focusNode,
-        focusOffset: selection.focusOffset,
-      };
-    },
-    /** Call on a user pointer/navigation intention before observing selection.
-     * Otherwise repeated selectionchange echoes retain the worker's logical caret. */
-    releaseSelectionEcho(): void {
-      check();
-      echo = null;
-    },
-    readSelection(
-      selection: Selection,
-      shadowRoots: readonly ShadowRoot[] = [],
-    ):
-      | { readonly type: "echo" | "outside" }
-      | { readonly type: "selection"; readonly selection: RichTextTreeSelection } {
-      check();
-      if (!installed) throw new Error("Rich projection is not installed");
-      const host = nodes.get(root);
-      if (!host || !host.isConnected) throw new Error("Rich selection host is not mounted");
-      const endpoints = readSelectionEndpoints(selection, host, shadowRoots);
-      if (!endpoints) return { type: "outside" };
-
-      const observed = {
-        anchor: point(endpoints.anchorNode, endpoints.anchorOffset),
-        focus: point(endpoints.focusNode, endpoints.focusOffset),
-      };
-      if (
-        echo &&
-        echo.anchorNode === endpoints.anchorNode &&
-        echo.anchorOffset === endpoints.anchorOffset &&
-        echo.focusNode === endpoints.focusNode &&
-        echo.focusOffset === endpoints.focusOffset
-      )
-        return { type: "echo" };
-      echo = null;
-      return { type: "selection", selection: observed };
-    },
-    point(node: Node, offset: number): RichTextTreePoint {
-      check();
-      if (!installed) throw new Error("Rich projection is not installed");
-      return point(node, offset);
-    },
+  return preparedProjection({
+    document,
     root,
-    nodeFor: (source: RichTextTreeNode) => nodes.get(source),
-    excerptOf: (source: RichTextTreeNode) => displayedText.get(source),
-    isCut: (source: RichTextTreeNode) => cappedBlocks.has(source),
+    signal,
+    mounted,
+    fragment,
+    nodes,
+    sources,
+    parents,
+    displayedText,
+    cappedText,
+    cappedBlocks,
+    cappedNodes,
+    cappedParagraphCount,
+    capacityElements,
+    arranged,
+    retexted,
+    recut,
   });
 }

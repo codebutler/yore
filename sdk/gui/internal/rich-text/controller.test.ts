@@ -290,8 +290,17 @@ test("others' changes are made where they are, unless the tree is another or tex
       command: { type: "select", selection: { anchor: 7, focus: 7 } },
     });
     // A selection alone leaves the tree the same one.
+    expect(controller.presented?.at).toBe(opened.at);
+    // Nothing to make takes no step of the user's away.
+    const typed = await controller.input({ type: "insert-text", text: "!" });
+    expect(typed.history.undo).toHaveLength(1);
+    const same = await controller.applyChange({ at: typed.at, edits: [] });
+    expect(same?.history.undo).toEqual(typed.history.undo);
+    expect(same?.at).toBe(typed.at);
+    const { at: before } = await controller.input({ type: "undo" });
+
     const changed = await controller.applyChange({
-      at: opened.at,
+      at: before,
       edits: [text([0, 0], "> "), text([1, 0], "> ")],
     });
     expect(changed?.current.html).toBe("<p>&gt; one</p><p>&gt; two</p>");
@@ -299,10 +308,10 @@ test("others' changes are made where they are, unless the tree is another or tex
     expect(changed?.history.undo).toEqual([]);
 
     // Made for the tree before.
-    expect(await controller.applyChange({ at: opened.at, edits: [text([0, 0], "x")] })).toBeNull();
+    expect(await controller.applyChange({ at: before, edits: [text([0, 0], "x")] })).toBeNull();
     // All of it, or nothing.
     const { at } = controller.presented ?? opened;
-    expect(at).not.toBe(opened.at);
+    expect(at).not.toBe(before);
     expect(
       controller.applyChange({ at, edits: [text([0, 0], "x"), text([7, 0], "x")] }),
     ).rejects.toThrow("Rich structural edit path is invalid");

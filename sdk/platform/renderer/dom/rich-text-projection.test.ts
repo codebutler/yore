@@ -275,6 +275,28 @@ const at = (made: { childNodes: Made[] }, ...path: number[]): Made => {
   return node;
 };
 
+test("a page that is shown keeps none of those before it", async () => {
+  const { document, host } = pageDocument();
+  const editor = host() as unknown as Element;
+  const refs: WeakRef<RichTextTreeNode>[] = [];
+  const show = async (shown: Awaited<ReturnType<typeof buildRichTextProjection>> | null) => {
+    const root = sent(page(paragraph("one"), paragraph(`two ${String(refs.length)}`)));
+    refs.push(new WeakRef(root));
+    const next = await buildRichTextProjection(document, root, shown ? { shown } : {});
+    next.install(editor);
+    return next;
+  };
+  let shown = await show(null);
+  while (refs.length < 100) shown = await show(shown);
+  for (let i = 0; i < 5; i++) {
+    Bun.gc(true);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  }
+  // The collector may take a few for ones in use; before, all of them were.
+  expect(refs.filter((ref) => ref.deref()).length).toBeLessThanOrEqual(10);
+  expect(shown.root).toBe(refs.at(-1)?.deref() as RichTextTreeNode);
+});
+
 test("a change keeps every element it does not touch", async () => {
   const { document, host } = pageDocument();
   const shown = host();

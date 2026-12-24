@@ -190,6 +190,18 @@ export function changeRichDocument(
   const shown =
     state.current.treeSelection ??
     richSelectionPoints(root, state.current.selection, options.offsets);
+  const moved = given && sameRichTreeSelection(given.from, shown) ? given.to : null;
+  // Nothing to make: the history still fits this tree.
+  if (!edits.length)
+    return moved
+      ? selectRichDocument(
+          state,
+          state.revision,
+          richSelectionOffsets(root, moved, options.offsets),
+          options,
+          moved,
+        )
+      : state;
   let carried = shown;
   for (const edit of edits) {
     carried = carryRichSelection(root, carried, edit, options.offsets);
@@ -198,11 +210,7 @@ export function changeRichDocument(
   const admitted = admitRichHtmlTree(root, options.policy);
   if (!sameRichTree(admitted.root, root))
     throw new Error("Rich change makes a tree no document can hold");
-  const treeSelection = settledSelection(
-    admitted.root,
-    given && sameRichTreeSelection(given.from, shown) ? given.to : carried,
-    options.offsets,
-  );
+  const treeSelection = settledSelection(admitted.root, moved ?? carried, options.offsets);
   return Object.freeze({
     revision: state.revision + 1,
     current: Object.freeze({

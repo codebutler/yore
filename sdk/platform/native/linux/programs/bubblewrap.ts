@@ -215,7 +215,7 @@ export function openSandbox(
       "/tmp",
       ...DEVICES.flatMap((name) => ["--dev-bind-try", `/dev/${name}`, `/dev/${name}`]),
       // The driver finds the card in these.
-      ["/sys/dev", "/sys/devices", "/sys/class", "/sys/bus"].flatMap((path) => [
+      ...["/sys/dev", "/sys/devices", "/sys/class", "/sys/bus"].flatMap((path) => [
         "--ro-bind-try",
         path,
         path,

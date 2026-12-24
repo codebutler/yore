@@ -1785,7 +1785,7 @@ but for Executor's "with my files":
   app offers. The Public folder and those the user shares are not given to it,
   whatever else leads there: what is in them goes to the neighbors, and the program
   is to have no network. The list is read as it is when the program starts
-  (`neighbors/internal/shared-list.ts`), without the user's keys. A document
+  (`neighbors/internal/shared-list.ts`), which does not ask for the user's keys. A document
   from anywhere else is on a third disk, alone and only to read. Text it copies goes
   to the clipboard, and comes from it, as with any program kept apart; the engine
   hands it to Apple's own pasteboard (its `docs/pasteboard.md`).

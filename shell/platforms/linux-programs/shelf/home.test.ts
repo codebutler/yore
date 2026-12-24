@@ -97,6 +97,10 @@ test("a folder that is listed as shared is not given, there or not, nor one with
       { path: join(home, "Documents"), empty: [join(home, "Documents/Work")] },
       ...all.slice(1),
     ]);
+  // A link to one that is not there, and one that leads to itself.
+  await symlink("Documents/Work/New", join(home, "Plans"));
+  await symlink("Circle", join(home, "Circle"));
+  expect(await givenWith("Plans", "Circle")).toEqual(await givenWith("Documents/Work"));
   // A name that leads to all of the home folder.
   await symlink(home, join(home, "Everything"));
   expect(await givenWith("Everything")).toEqual([]);

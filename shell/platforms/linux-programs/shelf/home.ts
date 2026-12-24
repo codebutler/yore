@@ -3,8 +3,8 @@
 // in their places. What the program makes beside those, and whatever it calls
 // it, stays in its own: nothing reads a `.bash_profile` from there.
 import { randomBytes } from "node:crypto";
-import { lstat, mkdir, realpath, rename } from "node:fs/promises";
-import { basename, dirname, join } from "node:path";
+import { lstat, mkdir, readlink, realpath, rename } from "node:fs/promises";
+import { basename, dirname, join, resolve } from "node:path";
 import type {
   SandboxCover,
   SandboxFolder,
@@ -47,11 +47,16 @@ export async function documentFolders(
   return given.filter(({ path }) => !given.some((it) => it.path !== path && isIn(it.path, path)));
 }
 
-/** Where `path` is, or would be once somebody makes it. */
-async function realPlace(path: string): Promise<string> {
+/** Where `path` is, or would be once somebody makes it: a link may lead to what
+ *  is not there. After `links` of them, as many as Linux follows, it is a circle. */
+async function realPlace(path: string, links = 40): Promise<string> {
   const real = await realpath(path).catch(() => null);
   if (real !== null || path === "/") return real ?? path;
-  return join(await realPlace(dirname(path)), basename(path));
+  const parent = await realPlace(dirname(path), links);
+  const target = links > 0 ? await readlink(path).catch(() => null) : null;
+  return target === null
+    ? join(parent, basename(path))
+    : realPlace(resolve(parent, target), links - 1);
 }
 
 /** What is hidden from a program that is to have no way out: `hidden`, and what

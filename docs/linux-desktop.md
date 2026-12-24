@@ -388,8 +388,9 @@ A copy has the password that the keyring had when it was made. The next one has
 the new password; should an older one ever be put back, the question at login asks
 for the old password, and offers to change it. When Yore changed the password and
 the file opens with it, the copies that have the old one are removed (a
-`<file>.broken-1` is not). After `passwd` with oo7's
-module it goes with the next two changes.
+`<file>.broken-1` is not): a `<file>.yore-copy-2` that is there right after that
+opens with the new one only. After `passwd` with oo7's module they go with the
+next two changes.
 
 *Not covered:* a program hears from oo7 that its password is saved, and only
 the desktop's notification says otherwise. The last password of a keyring that was

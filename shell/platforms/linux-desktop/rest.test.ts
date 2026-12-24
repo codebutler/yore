@@ -20,6 +20,8 @@ let dark: boolean;
 let held: boolean;
 let battery: boolean;
 let done: string[];
+/** Since when a picture is on the screens. */
+let picture: number | null;
 let rest: Rest;
 
 /** Lets `seconds` pass, looking each second. */
@@ -35,12 +37,14 @@ beforeEach(() => {
   at = 0;
   dark = held = battery = false;
   done = [];
+  picture = 0;
   rest = createRest({
     darken(on) {
       dark = on;
       done.push(on ? "off" : "on");
     },
     isLit: () => !dark,
+    shownSince: () => picture,
     isHeld: () => held,
     isOnBattery: () => battery,
     lock: () => void done.push("lock"),
@@ -191,6 +195,43 @@ test("whoever is there to answer is not locked out", () => {
   expect(done).toEqual(["off", "on"]);
   pass(1);
   expect(done).toEqual(["off", "on", "off"]);
+});
+
+test("a press before the picture could be read was meant for the dark", () => {
+  const blind = () => [rest.isBlind("pointer"), rest.isBlind("key")];
+  expect(blind()).toEqual([false, false]);
+  pass(600);
+  rest.light();
+  // The desktop has not heard yet that the last picture is gone.
+  expect(blind()).toEqual([true, true]);
+  picture = null;
+  at += 3000;
+  // The pointer moved: that changes nothing.
+  expect(rest.touched()).toBe(false);
+  expect(blind()).toEqual([true, true]);
+  picture = at;
+  at += 999;
+  expect(blind()).toEqual([true, true]);
+  at += 1;
+  expect(blind()).toEqual([false, false]);
+
+  // Lit by the user, who then types a password, or clicks what is there.
+  pass(600);
+  picture = null;
+  expect(rest.touched()).toBe(true);
+  expect(blind()).toEqual([true, false]);
+  picture = at;
+  expect(blind()).toEqual([false, false]);
+});
+
+test("screens that never say they have a picture do not keep the presses", () => {
+  pass(600);
+  picture = null;
+  rest.light();
+  at += 4999;
+  expect(rest.isBlind("pointer")).toBe(true);
+  at += 1;
+  expect(rest.isBlind("pointer")).toBe(false);
 });
 
 test("never is never", () => {

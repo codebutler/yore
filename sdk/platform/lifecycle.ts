@@ -9,6 +9,10 @@ export interface LifecycleHost {
   isPageHidden(): boolean;
   onPageHide(callback: () => void): Dispose;
   onVisibilityChange(callback: (hidden: boolean) => void): Dispose;
+  /** Whether what is drawn now is on a screen that is on, where the host knows:
+   *  not while the screens are off, nor before the first picture after that. */
+  isOnScreen?(): boolean;
+  onScreenChange?(callback: () => void): Dispose;
 }
 
 /** The page address and browser fault stream, when the selected host has one. */
@@ -73,6 +77,13 @@ export function onPageHide(fn: () => void): Dispose {
 }
 export function onVisibilityChange(fn: (hidden: boolean) => void): Dispose {
   return host().onVisibilityChange(fn);
+}
+/** Whether the user could see what is drawn now; true where the host cannot tell. */
+export function isOnScreen(): boolean {
+  return host().isOnScreen?.() ?? true;
+}
+export function onScreenChange(fn: () => void): Dispose {
+  return host().onScreenChange?.(fn) ?? (() => {});
 }
 export function onBrowserOffline(fn: () => void): Dispose {
   const network = networkHost();

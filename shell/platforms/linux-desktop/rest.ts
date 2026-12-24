@@ -8,6 +8,9 @@ const LOCK_AFTER_MS = 60_000;
 const SETTLE_MS = 5000;
 /** How long a question that lit the screens keeps them so, unanswered. */
 const QUESTION_MS = 60_000;
+/** How long after a question's first picture a press may still be meant for the
+ *  dark. */
+const READ_MS = 1000;
 /** How soon it tries again to sleep, when a program stood against it. */
 const AGAIN_MS = 60_000;
 
@@ -16,6 +19,8 @@ export interface RestOptions {
   darken(dark: boolean): void;
   /** Whether what the desktop draws is on the screens. */
   isLit(): boolean;
+  /** Since when a picture is on them, by `now`; null while they have none. */
+  shownSince?(): number | null;
   /** Whether a program keeps the screen on: a movie plays. */
   isHeld(): boolean;
   isOnBattery(): boolean;
@@ -31,6 +36,11 @@ export interface Rest {
   /** Lights the screens for a question. That is nobody at the computer: a lock
    *  that is due comes all the same, and they go off again when nobody does. */
   light(): void;
+  /** Whether the screens were lit so lately that whoever presses something did
+   *  not see what is there: they have no picture yet. One that a question lit has
+   *  to be readable first, and a key counts too: both were meant to light them.
+   *  (The user's own next key is what they went on to type.) */
+  isBlind(press: "key" | "pointer"): boolean;
   /** Looks whether it is time for something; to be called every second or so. */
   look(): void;
   /** Whether this turned the screens off, and they are. */
@@ -48,6 +58,8 @@ export function createRest(options: RestOptions): Rest {
   let lockAt: number | null = null;
   /** When a question lit the screens, until the user does something. */
   let litAt: number | null = null;
+  /** When and by whom they were lit last. */
+  let lit: { readonly at: number; readonly by: "question" | "user" } | null = null;
   let triedAt = -Infinity;
   /** Since when it runs on its battery. */
   let unpluggedAt: number | null = null;
@@ -67,6 +79,7 @@ export function createRest(options: RestOptions): Rest {
       last = now();
       if (darkAt === null) return false;
       darkAt = null;
+      lit = { at: now(), by: "user" };
       options.darken(false);
       return true;
     },
@@ -74,7 +87,20 @@ export function createRest(options: RestOptions): Rest {
       if (darkAt === null) return;
       darkAt = null;
       litAt = now();
+      lit = { at: litAt, by: "question" };
       options.darken(false);
+    },
+    isBlind(press) {
+      if (!lit || !options.shownSince || (press === "key" && lit.by === "user")) return false;
+      const since = options.shownSince();
+      // (Screens that never say they have a picture do not take the presses away
+      // for good. One from before they went dark, not yet known to be gone, is none.)
+      const blind =
+        since === null || since < lit.at
+          ? now() - lit.at < SETTLE_MS
+          : lit.by === "question" && now() - since < READ_MS;
+      if (!blind) lit = null;
+      return blind;
     },
     look() {
       lockIfDue();
@@ -107,6 +133,7 @@ export function createRest(options: RestOptions): Rest {
       ) {
         darkAt = now();
         litAt = null;
+        lit = null;
         lockAt ??= darkAt + LOCK_AFTER_MS;
         options.darken(true);
       }

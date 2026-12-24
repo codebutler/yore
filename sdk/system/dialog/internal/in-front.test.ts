@@ -30,6 +30,8 @@ let releases: (() => void)[];
 let mounted: Window[];
 let hidden = false;
 let pageShown: (hidden: boolean) => void;
+let onScreen = true;
+let screenChanged: () => void;
 let locked = false;
 let lockChanged: () => void;
 /** The waits that run; the test lets the second pass. */
@@ -37,6 +39,7 @@ let waits: { ms: number; done: () => void }[];
 
 beforeEach(() => {
   hidden = false;
+  onScreen = true;
   locked = false;
   lockChanged = () => {};
   mounted = [];
@@ -70,6 +73,11 @@ beforeEach(() => {
       onPageHide: () => () => {},
       onVisibilityChange(changed) {
         pageShown = changed;
+        return () => {};
+      },
+      isOnScreen: () => onScreen,
+      onScreenChange(changed) {
+        screenChanged = changed;
         return () => {};
       },
     }),
@@ -262,6 +270,25 @@ test("nobody reads it under a locked screen", async () => {
   expect(enabled(win)).toEqual(["Deny"]);
   pass();
   expect(enabled(win)).toHaveLength(2);
+});
+
+test("on a dark screen it waits for the picture, then for the second", async () => {
+  onScreen = false;
+  void messageDialog("Let in?", { buttons: ["Allow", "Deny"], agree: ["Allow"], modal: false });
+  await settle();
+  const win = required(mounted[0], "the dialog");
+  expect(enabled(win)).toEqual(["Deny"]);
+  expect(waits).toEqual([]);
+  onScreen = true;
+  screenChanged();
+  expect(enabled(win)).toEqual(["Deny"]);
+  pass();
+  expect(enabled(win)).toHaveLength(2);
+  // And each time it goes dark.
+  onScreen = false;
+  screenChanged();
+  expect(enabled(win)).toEqual(["Deny"]);
+  expect(waits).toEqual([]);
 });
 
 test("without the option every button works at once", async () => {

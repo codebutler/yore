@@ -538,6 +538,7 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
       readAsset: assets,
       size: options.size,
       drawsInTheDark: () => drawsInTheDark(options.display, elsewhere),
+      ownScreens: options.display !== null,
       turned(seen) {
         options.display?.showPointer();
         onSeen?.(seen);
@@ -645,6 +646,8 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
               onPageHide: (callback) => surface.onSuspend(callback),
               isPageHidden: () => false,
               onVisibilityChange: () => () => {},
+              isOnScreen: () => surface.shownSince() !== null,
+              onScreenChange: (callback) => surface.onShownChange(callback),
             }),
           );
           releases.push(
@@ -1086,8 +1089,11 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
                   rest: {
                     darken: (dark: boolean) => {
                       display.sleep(dark);
+                      // The loop may be asleep, and is to know at once.
+                      surface.drawFrame();
                     },
                     isLit: () => surface.isLit(),
+                    shownSince: () => surface.shownSince(),
                     isOnBattery: () => battery(),
                     doze() {
                       computer.doze().catch((error: unknown) => {

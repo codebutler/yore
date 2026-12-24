@@ -14,5 +14,7 @@ export function showChanges(
   read: FileBase,
   reload: () => Promise<void>,
 ): void {
-  watchFile(win, id, reloading(read, reload), { statById, watch });
+  const lookNow = watchFile(win, id, reloading(read, reload), { statById, watch });
+  // (It may have changed while the window read it.)
+  lookNow();
 }

@@ -23,7 +23,7 @@ function watched(
       return { cancel: () => void listeners.delete(fn) };
     },
   };
-  watchFile(
+  const look = watchFile(
     {
       own: (release: () => void) => {
         close = release;
@@ -42,6 +42,7 @@ function watched(
       close();
     },
     listening: () => listeners.size,
+    look,
   };
 }
 
@@ -91,6 +92,26 @@ test("a file that goes on changing is heard about once a second", async () => {
   const last = times;
   await pass(5000);
   expect(times).toBe(last);
+});
+
+test("what changed before the window listened is heard when it asks, and not once it is closed", async () => {
+  const shown: string[] = [];
+  const { look, close } = watched(
+    reloading({ modifiedAt: 1, size: 3 }, () => {
+      shown.push("again");
+      return Promise.resolve();
+    }),
+  );
+  await pass(3000);
+  expect(shown).toEqual([]);
+  look();
+  await pass(300);
+  look();
+  await pass(3000);
+  expect(shown).toEqual(["again"]);
+  close();
+  look();
+  expect(jest.getTimerCount()).toBe(0);
 });
 
 test("only a change of what the file holds counts", async () => {

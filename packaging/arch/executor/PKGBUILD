@@ -10,7 +10,9 @@ pkgdesc="Runs programs of the classic Mac OS"
 arch=(aarch64)
 url="https://github.com/codebutler/executor"
 license=(MIT)
-depends=(boost-libs gcc-libs wayland)
+# By the files where the number counts: makepkg writes in the one it was built
+# with, and no update to another is made without a new build of this.
+depends=(libboost_filesystem.so libboost_program_options.so libreadline.so gcc-libs wayland)
 makedepends=(bison boost cmake git ninja perl python ruby wayland-protocols)
 options=(!debug)
 

@@ -601,7 +601,10 @@ export class Synth {
       backend: this.#backend,
       midi: song,
       onEnd: () => {
-        if (this.#song?.loop) void this.#start();
+        if (this.#song?.loop)
+          this.#start().catch((error: unknown) => {
+            console.error("[audio] a song did not start again:", error);
+          });
         else {
           this.#backend.stop();
           for (const fn of this.#ended) fn();

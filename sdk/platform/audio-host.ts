@@ -13,6 +13,15 @@ export interface PcmClip {
   readonly data: Float32Array<ArrayBuffer>;
   readonly at: number;
 }
+/** This computer has nothing to play sound on now. It may have later, so who
+ *  gets this tries again at the next sound and keeps no failure. */
+export class NoSoundOutputError extends Error {
+  readonly code = "NO_SOUND_OUTPUT";
+  constructor(cause?: unknown) {
+    super("This computer has no sound output", { cause });
+    this.name = "NoSoundOutputError";
+  }
+}
 export interface AudioHost {
   readonly analysis?: AudioAnalysisReader;
   ensure(): void;

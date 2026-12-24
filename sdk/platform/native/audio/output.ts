@@ -1,10 +1,13 @@
 import { PcmProducer } from "./producer.ts";
 import { AudioHistory, nativeAudioAnalysis } from "./analysis.ts";
-import type { AudioHost } from "../../audio-host.ts";
+import { NoSoundOutputError, type AudioHost } from "../../audio-host.ts";
 import type { PcmClip } from "../../audio-host.ts";
 
 export interface AudioDriver {
   ensure(): void;
+  /** Looks for the computer's sound system anew, at the next `open`: the last
+   *  one found nothing to play on. Nothing happens while a stream is open. */
+  renew(): void;
   open(rate: number, channels: number): number;
   format(stream: number, rate: number, channels: number): void;
   put(stream: number, data: Float32Array): void;
@@ -15,6 +18,10 @@ export interface AudioDriver {
   close(stream: number): void;
   dispose(): void;
 }
+
+/** For how many seconds a computer that had no sound output is taken to have
+ *  none. Every sound asks for one, and to look anew takes a moment. */
+const NONE_FOR = 2;
 
 /** SDL owns consumption on its audio thread. Finite clips are queued in full; the desktop pump only retires drained owners. */
 /** A native audio output: SDL streams the device consumes on its own
@@ -64,10 +71,28 @@ export function createAudioOutput(driver: AudioDriver, now = () => performance.n
     }
     throw error;
   }
+  /** The last failure to get an output, and until when it is the answer. */
+  let none: { readonly error: unknown; readonly until: number } | null = null;
+  function acquire<T>(get: () => T): T {
+    if (none) {
+      if (now() < none.until) throw none.error;
+      driver.renew();
+    }
+    try {
+      const got = get();
+      none = null;
+      return got;
+    } catch (error) {
+      none = { error, until: now() + NONE_FOR };
+      throw error;
+    }
+  }
   function ensure() {
     alive();
     if (!started) {
-      driver.ensure();
+      acquire(() => {
+        driver.ensure();
+      });
       started = true;
     }
   }
@@ -123,7 +148,7 @@ export function createAudioOutput(driver: AudioDriver, now = () => performance.n
         }
         ensure();
         if (!owner.handle) {
-          const handle = driver.open(rate, channels.length);
+          const handle = acquire(() => driver.open(rate, channels.length));
           try {
             driver.gain(handle, gain);
           } catch (error) {
@@ -206,7 +231,15 @@ export function createAudioOutput(driver: AudioDriver, now = () => performance.n
     readonly queuedBytes: number;
     readonly gains: number[];
   } = {
-    ensure,
+    ensure() {
+      // Getting ready is no sound yet: one with nothing to play it on says so
+      // when it is played.
+      try {
+        ensure();
+      } catch (error) {
+        if (!(error instanceof NoSoundOutputError)) throw error;
+      }
+    },
     analysis,
     subscribe(callback) {
       alive();

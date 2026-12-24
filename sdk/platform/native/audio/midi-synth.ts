@@ -13,6 +13,8 @@ class TaskMidiSynth implements MidiSynthBackend {
   readonly #soundFont: string;
   #task: AudioTask | null = null;
   #disposed = false;
+  /** The failure last told: each note of a silent computer meets the same one. */
+  #told: unknown = null;
   #playing = false;
   /** The song's place as last told, or where it was put. */
   #position = 0;
@@ -152,6 +154,8 @@ class TaskMidiSynth implements MidiSynthBackend {
 
   #failed(error: unknown): void {
     this.#playing = false;
+    if (error === this.#told) return;
+    this.#told = error;
     console.error("[midi-synth]", error);
   }
 }

@@ -1,6 +1,7 @@
 import { required as requireFixture } from "../../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { renderTone } from "../../tone-renderer.ts";
+import { NoSoundOutputError } from "../../audio-host.ts";
 import { createAudioOutput, type AudioDriver } from "./output.ts";
 
 function fixture() {
@@ -8,6 +9,7 @@ function fixture() {
   const streams = new Map<number, { gain: number; data: Float32Array[]; queued: number }>();
   const driver: AudioDriver = {
     ensure() {},
+    renew() {},
     open() {
       const id = ++next;
       streams.set(id, { gain: 1, data: [], queued: 0 });
@@ -315,5 +317,47 @@ test("whenBusy hears the first player open, not later ones, and again after all 
   unwatch();
   host.createPlayer().close();
   expect(busy).toBe(2);
+  host.dispose();
+});
+
+test("a computer without sound is asked anew after a while, and then heard", () => {
+  const { driver, streams } = fixture();
+  let time = 0;
+  let there = false;
+  let asked = 0;
+  let renewed = 0;
+  const open = driver.open.bind(driver);
+  driver.renew = () => renewed++;
+  driver.open = (rate, channels) => {
+    asked++;
+    if (!there) throw new NoSoundOutputError();
+    return open(rate, channels);
+  };
+  const host = createAudioOutput(driver, () => time);
+  const beep = () => {
+    host.playPcm({ sampleRate: 48000, at: 0, data: new Float32Array([1]) });
+  };
+  expect(beep).toThrow("This computer has no sound output");
+  there = true;
+  // The next sound at once gets the same answer, without asking.
+  expect(beep).toThrow("This computer has no sound output");
+  expect([asked, renewed, host.resources]).toEqual([1, 0, 0]);
+  time = 3;
+  beep();
+  expect([asked, renewed, streams.size]).toEqual([2, 1, 1]);
+  host.dispose();
+});
+
+test("getting ready without a sound system is quiet; the sound itself says so", () => {
+  const { driver } = fixture();
+  driver.ensure = () => {
+    throw new NoSoundOutputError();
+  };
+  const host = createAudioOutput(driver, () => 0);
+  host.ensure();
+  expect(host.state).toBe(null);
+  expect(() => {
+    host.playPcm({ sampleRate: 48000, at: 0, data: new Float32Array([1]) });
+  }).toThrow("This computer has no sound output");
   host.dispose();
 });

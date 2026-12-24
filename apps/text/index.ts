@@ -492,7 +492,14 @@ export function create() {
         const e = getEntry();
         if (!e) return;
         if (speakingSignal.get() === e) stopSpeaking();
-        else void speakDocument(e);
+        else
+          speakDocument(e).catch((error: unknown) => {
+            console.error("[text] speaking failed:", error);
+            void alertDialog(error instanceof Error ? error.message : String(error), {
+              title: "Speak",
+              parent: e.win,
+            }).catch(reportDialogFailure);
+          });
       },
       onShare: () => {
         const e = getEntry();

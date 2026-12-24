@@ -3,6 +3,7 @@
 // login manager's, a fault of the desktop's), which still gives them a moment.
 // Programs lose the display with the desktop, so all of it is before the
 // desktop itself starts to end.
+import type { SavingProgram } from "../../../sdk/platform/native/linux/still-saving.ts";
 import { signal, type ReadSignal } from "../../../sdk/std/signal.ts";
 
 /** What the user ends the session for: "restart" is the desktop alone,
@@ -32,6 +33,8 @@ export interface OpenWindow {
 
 export interface SessionEndOptions {
   windows(): readonly OpenWindow[];
+  /** The programs that are still saving a file, with a window or without. */
+  saving(): readonly SavingProgram[];
   /** Asks a window to close, as its close button does. */
   close(id: number): void;
   /** Tells one of Yore's apps to quit. */
@@ -103,6 +106,8 @@ export function createSessionEnd(options: SessionEndOptions): SessionEnd {
       if (own) quitting.add(pid);
       // Closing a dialog would answer it, not close the program.
       else if (!child) options.close(id);
+    // (A service is not told: the session may stay after all.)
+    for (const { pid, isApp } of options.saving()) if (isApp) quitting.add(pid);
     for (const pid of quitting) options.quit(pid);
 
     /** The programs still open, by name. */
@@ -114,11 +119,17 @@ export function createSessionEnd(options: SessionEndOptions): SessionEnd {
     try {
       while (answer === null && !calledOff.aborted) {
         const now = options.windows();
+        const saving = options.saving();
+        const isOpen = now.length > 0 || saving.length > 0;
         // One of Yore's may still be writing after its last window.
-        if (!now.length && ![...quitting].some((pid) => options.isRunning(pid))) return true;
-        const names = [...new Set(now.map((each) => each.label))];
+        if (!isOpen && ![...quitting].some((pid) => options.isRunning(pid))) return true;
+        const saves = new Set(saving.map(({ label }) => label));
+        const names = [
+          ...new Set(now.map(({ label }) => label).filter((label) => !saves.has(label))),
+          ...saving.map(({ label, file }) => `${label}: still saving ${file}`),
+        ];
         if (names.join("\n") !== open.get().join("\n")) open.set(names);
-        if (!asked && now.length && performance.now() >= late) {
+        if (!asked && isOpen && performance.now() >= late) {
           asked = true;
           options.ask(purpose, open, AbortSignal.any([closed.signal, calledOff])).then(
             (go) => {
@@ -130,8 +141,8 @@ export function createSessionEnd(options: SessionEndOptions): SessionEnd {
             },
           );
         }
-        // One with no window left has nothing to ask the user.
-        if (!now.length && performance.now() >= late) return true;
+        // One that has no window left and saves nothing has nothing to ask the user.
+        if (!isOpen && performance.now() >= late) return true;
         await new Promise((resolve) => setTimeout(resolve, lookMs));
       }
       return answer === true;

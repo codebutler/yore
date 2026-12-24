@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import type { SavingProgram } from "../../../sdk/platform/native/linux/still-saving.ts";
 import type { ReadSignal } from "../../../sdk/std/signal.ts";
 import { sayEach } from "./say-each.ts";
 import { createSessionEnd, type OpenWindow } from "./session-end.ts";
@@ -22,6 +23,7 @@ function setUp(
 ) {
   const log: string[] = [];
   const running = new Set(open.map((each) => each.pid));
+  const saving: SavingProgram[] = [];
   const asked: {
     readonly programs: ReadSignal<readonly string[]>;
     readonly gone: AbortSignal;
@@ -35,6 +37,7 @@ function setUp(
   };
   const end = createSessionEnd({
     windows: () => [...open],
+    saving: () => [...saving],
     close: (id) => void log.push(`close ${String(id)}`),
     quit: (pid) => void log.push(`quit ${String(pid)}`),
     isRunning: (pid) => running.has(pid),
@@ -61,7 +64,7 @@ function setUp(
     graceMs: options.graceMs ?? 20,
     lookMs: 1,
   });
-  return { log, asked, shut, open, running, end };
+  return { log, asked, shut, open, running, saving, end };
 }
 
 const until = async (done: () => boolean) => {
@@ -110,6 +113,57 @@ test("those that stay open are named, and the user may do without them", async (
   question?.answer(true);
   await done;
   expect(log.slice(-3)).toEqual(["ask restart", "stop", "end restart"]);
+});
+
+test("a program that is still saving is waited for, with a window or without", async () => {
+  const { end, asked, saving, running, log } = setUp([]);
+  saving.push(
+    { pid: 100, label: "Machines", file: "“letter”", isApp: true },
+    { pid: 200, label: "File Sharing", file: "“budget”", isApp: false },
+  );
+  running.add(100);
+  const done = end.ask("logoff");
+  // Of the two only the app is told to end: the session may stay after all.
+  expect(log).toEqual(["quit 100"]);
+  await until(() => asked.length === 1);
+  const names = () => asked[0]?.programs.get();
+  expect(names()).toEqual([
+    "Machines: still saving “letter”",
+    "File Sharing: still saving “budget”",
+  ]);
+  saving.shift();
+  running.clear();
+  await until(() => names()?.length === 1);
+  expect(log).not.toContain("stop");
+  saving.length = 0;
+  await done;
+  expect(asked[0]?.gone.aborted).toBe(true);
+  expect(log.slice(-2)).toEqual(["stop", "end logoff"]);
+});
+
+test("a disk that never answers holds the session no longer than the user wants", async () => {
+  const { end, asked, open, saving, log } = setUp([window(1, "Machines", { own: true })]);
+  saving.push({ pid: 100, label: "Machines", file: "“letter”", isApp: true });
+  const done = end.ask("shutdown");
+  await until(() => asked.length === 1);
+  // Its window says no more than that.
+  expect(asked[0]?.programs.get()).toEqual(["Machines: still saving “letter”"]);
+  open.length = 0;
+  await Bun.sleep(50);
+  expect(log).not.toContain("stop");
+  asked[0]?.answer(true);
+  await done;
+  expect(log.slice(-3)).toEqual(["shutdown", "stop", "end logoff"]);
+});
+
+test("one of Yore's with no window that saves nothing gets its moment and no more", async () => {
+  const { end, asked, open, running, log } = setUp([window(1, "Text", { own: true })]);
+  const done = end.ask("logoff");
+  open.length = 0;
+  await done;
+  expect(running.size).toBe(1);
+  expect(asked).toEqual([]);
+  expect(log).toEqual(["quit 100", "stop", "end logoff"]);
 });
 
 test("the question goes away when the last program closes", async () => {

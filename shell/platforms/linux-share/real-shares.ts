@@ -20,6 +20,7 @@ import {
   type FileHandle,
 } from "node:fs/promises";
 import { dirname } from "node:path";
+import type { WhileSaving } from "../../../sdk/platform/native/linux/still-saving.ts";
 import type { RenameNew } from "../../../sdk/platform/native/real-file-move.ts";
 import { areTwoEntries } from "../../../sdk/platform/native/two-entries.ts";
 import { volumeKind } from "../../../sdk/platform/native/volume-kind.ts";
@@ -69,6 +70,8 @@ export interface RealSharesOptions {
   readonly hidden: boolean;
   /** Renames only where nothing has the name; null where the system cannot. */
   readonly renameNew: RenameNew | null;
+  /** Runs what changes a file, so that others hear of it. */
+  readonly whileSaving?: WhileSaving;
   /** How long a disk may not answer; tests say less. */
   readonly times?: Partial<FolderTimes>;
 }
@@ -156,6 +159,12 @@ export function realShares(options: RealSharesOptions): SmbServerBackend {
     },
   });
 
+  /** (Taking a file away saves nothing.) */
+  const saving = <T>(open: Open, kind: CallKind, work: () => Promise<T>): Promise<T> =>
+    options.whileSaving && kind.changes && !open.removed && !open.isFolder
+      ? options.whileSaving(open.path, work)
+      : work();
+
   const shareOf = (name: string) =>
     options.shares().find((share) => sameSmbName(share.name, name)) ?? null;
   const isShown = (name: string) => options.hidden || !name.startsWith(".");
@@ -183,9 +192,12 @@ export function realShares(options: RealSharesOptions): SmbServerBackend {
     kind: CallKind,
     work: (open: Open, turn: CallTurn) => Promise<T>,
   ): Promise<T> =>
-    told(async () =>
-      calls.run(opened(id).share.path, kind, async (turn) => work(opened(id), turn)),
-    );
+    told(async () => {
+      const open = opened(id);
+      return saving(open, kind, () =>
+        calls.run(open.share.path, kind, async (turn) => work(opened(id), turn)),
+      );
+    });
   /** Does a call on the shared folder `name`. */
   const onShare = <T>(
     name: string,
@@ -315,9 +327,8 @@ export function realShares(options: RealSharesOptions): SmbServerBackend {
    *  answers. (A disk may store what was written only now.) */
   const close = (open: Open): Promise<SmbFileStat | null> => {
     const changes = open.removed || (open.does & WRITE) !== 0;
-    return calls.run(open.share.path, { changes, stays: true, isLong: changes }, () =>
-      closeNow(open),
-    );
+    const kind = { changes, stays: true, isLong: changes };
+    return saving(open, kind, () => calls.run(open.share.path, kind, () => closeNow(open)));
   };
   async function closeNow(open: Open): Promise<SmbFileStat | null> {
     try {

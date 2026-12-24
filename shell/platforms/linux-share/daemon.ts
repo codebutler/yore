@@ -31,6 +31,7 @@ import {
   type ListeningWorker,
 } from "../../../sdk/platform/native/linux/listening.ts";
 import { BRIDGE, isOwnBridge } from "../../../sdk/platform/native/linux/qemu/network.ts";
+import { StillSaving } from "../../../sdk/platform/native/linux/still-saving.ts";
 import { bunRenameNew } from "../../../sdk/platform/native/real-file-rename.ts";
 import { toNetBiosName } from "../../../sdk/system/smb/internal/netbios.ts";
 import { MOST_CONNECTIONS, MOST_FROM_ONE } from "../../../sdk/system/smb/internal/limits.ts";
@@ -104,6 +105,8 @@ export async function serveShares(options: {
   readonly file: string;
   /** Hears who is in, each time that changes. */
   readonly tell?: (addresses: readonly string[]) => void;
+  /** Hears what is being saved. */
+  readonly saves?: StillSaving;
   readonly ended: AbortSignal;
   readonly idleMs?: number;
 }): Promise<void> {
@@ -157,6 +160,7 @@ export async function serveShares(options: {
     shares: () => folders,
     hidden: !isMachines,
     renameNew: bunRenameNew(),
+    ...(options.saves && { whileSaving: options.saves.during }),
   });
   const wrong = refusals();
   const doorFor = (address: string): SmbDoor => ({
@@ -327,6 +331,8 @@ export async function serveShares(options: {
     stop();
     for (const socket of connections.keys()) socket.destroy();
     options.tell?.([]);
+    // What was being written is not cut off.
+    await options.saves?.settled(LAST_MS);
   }
 }
 
@@ -363,6 +369,7 @@ export async function main(
       sockets,
       worker: makeWorker(),
       file: descriptionFile(runtime),
+      saves: new StillSaving(runtime, { label: "File Sharing" }),
       ...(kind === "network" && {
         tell: (addresses) => {
           writePrivately(connectedFile(runtime), addresses);

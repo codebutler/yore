@@ -1,13 +1,21 @@
 import { expect, test } from "bun:test";
-import { waitInSight } from "./quit-wait.ts";
+import { waitInSight, type QuitWaitTimes } from "./quit-wait.ts";
 
-const TIMES = { quietMs: 40, nothingMs: 40, lookMs: 5 };
+const TIMES = { quietMs: 40, endingMs: 40, nothingMs: 40, lookMs: 5 };
 const later = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 /** A save that goes on, and what the user sees of it. */
-function setup(file: string | null = "“Letter”") {
+function setup(file: string | null = "“Letter”", times: Partial<QuitWaitTimes> = {}) {
   const { promise, resolve } = Promise.withResolvers<void>();
-  const state = { file, isAwaited: true, seen: [] as string[], press: () => {}, givenUp: 0 };
+  const state = {
+    file,
+    isAwaited: true,
+    seen: [] as string[],
+    press: () => {},
+    givenUp: 0,
+    isSessionEnding: false,
+    told: [] as (string | null)[],
+  };
   const waited = waitInSight(
     {
       done: promise,
@@ -17,6 +25,8 @@ function setup(file: string | null = "“Letter”") {
         resolve();
       },
       isAwaited: () => state.isAwaited,
+      isSessionEnding: () => state.isSessionEnding,
+      tell: (saved) => void state.told.push(saved),
       show: (text, giveUp) => {
         state.seen.push(text);
         state.press = giveUp;
@@ -26,7 +36,7 @@ function setup(file: string | null = "“Letter”") {
         };
       },
     },
-    TIMES,
+    { ...TIMES, ...times },
   );
   return { state, waited, end: resolve };
 }
@@ -79,4 +89,16 @@ test("nobody is told while the program is still in use", async () => {
   expect(state.seen[1]).toBe("closed");
   end();
   await waited;
+});
+
+test("while the session ends the window comes sooner, and the desktop hears of the file at once", async () => {
+  const { state, waited, end } = setup("“Letter”", { quietMs: 60_000 });
+  expect(state.told).toEqual(["“Letter”"]);
+  await later(60);
+  expect(state.seen).toEqual([]);
+  state.isSessionEnding = true;
+  await until(() => state.seen.length === 1);
+  end();
+  await waited;
+  expect(state.told.at(-1)).toBeNull();
 });

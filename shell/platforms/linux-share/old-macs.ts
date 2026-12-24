@@ -35,6 +35,9 @@ export interface OldMacsOptions {
     hasWindow(): boolean;
     /** Opens the window that says what is still being stored. */
     readonly show: QuitWait["show"];
+    /** Tells the desktop what is being stored after the last Mac has gone. */
+    readonly tell?: QuitWait["tell"];
+    readonly isSessionEnding?: QuitWait["isSessionEnding"];
   };
   /** Tests bring their own. */
   readonly spawn?: ServiceDeps["spawn"];
@@ -129,6 +132,8 @@ export function withOldMacs(
         // (Another Mac may have been started meanwhile.)
         isAwaited: () => isQuitting || (!plugged.size && !options.app.hasWindow()),
         show: options.app.show,
+        tell: options.app.tell,
+        isSessionEnding: options.app.isSessionEnding,
       },
       options.quitTimes,
     );

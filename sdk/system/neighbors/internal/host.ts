@@ -86,6 +86,18 @@ interface ReqPayload {
 /** What depends on whose computer asks. The others are answered at once. */
 const BY_WHOM: ReadonlySet<unknown> = new Set([KIND_WRITE, KIND_PUT, KIND_THUMBNAIL]);
 
+/** Runs `work`, which saves the file at `path` for a neighbor. */
+type WhileSaving = <T>(path: string, work: () => Promise<T>) => Promise<T>;
+const unheard: WhileSaving = (_path, work) => work();
+let whileSaving = unheard;
+/** Has all that saves a neighbor's file run by `run`, so that others hear of it. */
+export function useWhileSaving(run: WhileSaving): () => void {
+  whileSaving = run;
+  return () => {
+    if (whileSaving === run) whileSaving = unheard;
+  };
+}
+
 let started = false;
 /** False where the others may only know this computer: no file is shared then,
  *  whatever is set. */
@@ -317,7 +329,8 @@ async function handleRequest(input: unknown, peerId: string | typeof SELF) {
       respond(await doPut(who, peerId, remotePath, payload.payload));
       return;
     }
-    const result = await answerFiles(payload.kind, remotePath, payload.payload, shared, from);
+    const answer = () => answerFiles(payload.kind, remotePath, payload.payload, shared, from);
+    const result = await (payload.kind === KIND_WRITE ? whileSaving(remotePath, answer) : answer());
     if (result?.ok && payload.kind === KIND_LIST) watches.watch(peerKey(peerId), remotePath);
     respond(result ?? { ok: false, error: "EINVAL" });
   } catch (e) {
@@ -353,7 +366,10 @@ async function doPut(
   };
   try {
     const target = toLocal(remotePath);
-    return { ok: true, data: await arrivals.take(who, peerKey(peerId), target, piece, may) };
+    const data = await whileSaving(target, () =>
+      arrivals.take(who, peerKey(peerId), target, piece, may),
+    );
+    return { ok: true, data };
   } catch (error) {
     return failed("put", error);
   }

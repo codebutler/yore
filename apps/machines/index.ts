@@ -237,10 +237,14 @@ export function createMachines(context: AppFactoryContext) {
     const final = finalizing.get(id);
     if (final) return final;
     const prev = flushing.get(id) ?? Promise.resolve();
-    const work = prev.then(
-      () => persistVmBody(id, handle, opts),
-      () => persistVmBody(id, handle, opts),
-    );
+    const save = () => {
+      const body = () => persistVmBody(id, handle, opts);
+      return prev.then(body, body);
+    };
+    const name = using.get(id)?.name ?? "Machine";
+    const host = opts.mode === "final" && handle ? machineHost() : null;
+    // (The windows are closed by then.)
+    const work = host?.whileSaving ? host.whileSaving(name, save) : save();
     flushing.set(id, work);
     if (opts.destroy) finalizing.set(id, work);
     observeMachinesFailure(
@@ -1150,12 +1154,12 @@ export function createMachines(context: AppFactoryContext) {
       if (failed.get(id) === win) failed.delete(id);
       if (!handle) return;
       stopAutosave(id);
-      endUse();
       const saving = persistVm(id, handle, {
         mode: "final",
         lock,
         destroy: true,
       });
+      endUse();
       vmRetirement.own(saving);
       observeMachinesFailure(saving, "[machines] power-off failed");
       const runningVm = running.get(id);

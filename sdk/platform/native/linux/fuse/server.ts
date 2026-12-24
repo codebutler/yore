@@ -7,6 +7,7 @@ import { mkdir, open, unlink, type FileHandle } from "node:fs/promises";
 import { join } from "node:path";
 import { YoreError } from "../../../../std/errors.ts";
 import { writeAll } from "../../write-all.ts";
+import type { WhileSaving } from "../still-saving.ts";
 import {
   answerBytes,
   cString,
@@ -121,6 +122,8 @@ export function createFuseServer(
     /** Takes a file whose close was answered and that could not be saved
      *  after all: whoever wrote it may have deleted the original. */
     unsent(path: string, file: WrittenFile, error: unknown): Promise<void>;
+    /** Runs the save of a file, so that others hear of it. */
+    readonly whileSaving?: WhileSaving;
     /** Where new files are until they are saved: a folder on a disk. */
     readonly scratch: string;
     readonly uid: number;
@@ -253,7 +256,8 @@ export function createFuseServer(
   async function save(draft: Draft): Promise<void> {
     try {
       if (draft.spoilt) throw draft.spoilt;
-      await volume.create(draft.path, draft);
+      const send = () => volume.create(draft.path, draft);
+      await (options.whileSaving?.(draft.path, send) ?? send());
       draft.owed = false;
     } catch (error) {
       await handBack(draft, error);

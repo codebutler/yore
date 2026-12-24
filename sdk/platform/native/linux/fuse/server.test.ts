@@ -62,6 +62,7 @@ function setup(
   /** What a program has open still. */
   const open = new Set<string>();
   const unsent: string[] = [];
+  const saving: string[] = [];
   const server = createFuseServer(volume, {
     uid: 1000,
     gid: 100,
@@ -71,6 +72,10 @@ function setup(
       unsent.push(`${path} ${String((await file.read(0, 100)).length)}`);
     },
     ...(other.unsent && { unsent: other.unsent }),
+    whileSaving(path, work) {
+      saving.push(path);
+      return work();
+    },
     scratch,
   });
   let unique = 7n;
@@ -99,7 +104,7 @@ function setup(
     return answer;
   };
   const lookup = (node: bigint, name: string) => get(LOOKUP, node, utf8.encode(`${name}\0`));
-  return { files, open, unsent, server, ask, get, lookup };
+  return { files, open, unsent, saving, server, ask, get, lookup };
 }
 
 /** A body of little-endian fields: a bigint is 64 bits, a number 32. */
@@ -331,7 +336,7 @@ test("a file saved aside is taken under the name it is given, or not at all", as
 });
 
 test("a hidden file whose close was answered already is saved before the end, or handed back", async () => {
-  const { files, get, unsent, server } = setup({ "/": null });
+  const { files, get, unsent, saving, server } = setup({ "/": null });
   const save = async (name: string, bytes: Uint8Array) => {
     const made = await get(CREATE, 1n, body(1, 0o644, 0, 0, utf8.encode(`${name}\0`)));
     const node = made.view.getBigUint64(0, true);
@@ -342,6 +347,7 @@ test("a hidden file whose close was answered already is saved before the end, or
   await save(".env", utf8.encode("key"));
   await save(".refused", new Uint8Array([0xff, 1]));
   await server.finish(1000);
+  expect(saving).toEqual(["/.env", "/.refused"]);
   expect(text.decode(files["/.env"] ?? undefined)).toBe("key");
   expect(unsent).toEqual(["/.refused 2"]);
 });

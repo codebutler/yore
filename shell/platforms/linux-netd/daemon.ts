@@ -19,6 +19,7 @@ import { linuxComputerName } from "../../../sdk/platform/native/linux/computer-n
 import { hearDrivesLeave } from "../../../sdk/platform/native/linux/drives.ts";
 import { createXdgTrash } from "../../../sdk/platform/native/linux/trash.ts";
 import { mountedVolumes } from "../../../sdk/platform/native/linux/mounts.ts";
+import { StillSaving } from "../../../sdk/platform/native/linux/still-saving.ts";
 import { watchFolder } from "../../../sdk/platform/native/linux/folder-watch.ts";
 import { onAwake } from "../../../sdk/platform/native/linux/login-session.ts";
 import { bindFilePanelHost } from "../../../sdk/platform/file-panels.ts";
@@ -64,6 +65,7 @@ import { stoppedShareWords } from "../../../sdk/system/sharing/internal/reserved
 import * as neighbors from "../../../sdk/system/neighbors/internal/bootstrap.ts";
 import { UNPROVEN } from "../../../sdk/system/yorenet/internal/peer-proof.ts";
 import * as client from "../../../sdk/system/neighbors/internal/client.ts";
+import { useWhileSaving } from "../../../sdk/system/neighbors/internal/host.ts";
 import { useThumbnailMaker } from "../../../sdk/system/neighbors/internal/host-thumbnails.ts";
 import { getRoster, getUnproven } from "../../../sdk/system/neighbors/internal/lobby.ts";
 import type { NetFsProxyEntry } from "../../../sdk/system/neighbors/internal/proxy-vfs.ts";
@@ -392,8 +394,13 @@ export async function runYoreNetDaemon(options: {
       pictures.dispose();
     });
     push(useThumbnailMaker(pictures.source));
+    const saves = folders.runtime ? new StillSaving(folders.runtime, { label: "YoreNet" }) : null;
     // The site has its name from here, so also when no file is shared.
     await neighbors.startNeighbors({ files: whole });
+    if (saves) {
+      push(useWhileSaving(saves.during));
+      push(() => saves.settled(LAST_FILES_MS));
+    }
     push(neighbors.stop);
     push(() => disconnect());
     const unpublish =
@@ -490,6 +497,7 @@ export async function runYoreNetDaemon(options: {
         createFuseServer(volume, {
           ...host,
           unsent,
+          ...(saves && { whileSaving: saves.during }),
           scratch: join(folders.cache, "yore/to-neighbors"),
         }),
       options.fuse,

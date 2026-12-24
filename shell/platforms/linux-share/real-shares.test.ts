@@ -41,6 +41,8 @@ const isRefused = (asked: Promise<unknown>) =>
 let root = "";
 let shares: RealShare[] = [];
 const wrong: string[] = [];
+/** The files that were being saved. */
+const saved = new Set<string>();
 
 beforeEach(() => {
   root = realpathSync(mkdtempSync(join(tmpdir(), "yore-share-")));
@@ -51,6 +53,7 @@ beforeEach(() => {
   symlinkSync(root, join(root, "Papers/up"));
   shares = [{ name: "Papers", path: join(root, "Papers"), change: true }];
   wrong.length = 0;
+  saved.clear();
 });
 afterEach(() => {
   rmSync(root, { recursive: true, force: true });
@@ -65,6 +68,10 @@ const backend = () =>
     shares: () => shares,
     hidden: true,
     renameNew: null,
+    whileSaving(path, work) {
+      saved.add(path);
+      return work();
+    },
   });
 const door: SmbDoor = {
   passwordOf: (user) => (user.toLowerCase() === "ada" ? ntPasswordHash("correct horse") : null),
@@ -119,9 +126,10 @@ test("one who knows the password reads and changes the real files", async () => 
   expect((await session.listShares()).map(({ name }) => name)).toEqual(["Papers", "IPC$"]);
   const papers = await session.connectShare("Papers");
   expect(new TextDecoder().decode(await papers.readAll("NOTE.txt"))).toBe("what the owner wrote");
-
   await papers.mkdir("New");
+  expect([...saved]).toEqual([]);
   await upload(papers, "New\\a.txt", new TextEncoder().encode("by Ada"));
+  expect([...saved]).toEqual([join(root, "Papers/New/a.txt")]);
   await papers.rename("New\\a.txt", "New\\b.txt");
   expect(readFileSync(join(root, "Papers/New/b.txt"), "utf8")).toBe("by Ada");
   await papers.remove("New\\b.txt");

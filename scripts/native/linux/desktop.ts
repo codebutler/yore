@@ -245,6 +245,7 @@ import {
   type LinuxPrograms,
 } from "../../../shell/platforms/linux-desktop/programs.ts";
 import { isRunning } from "../../../sdk/platform/native/linux/scopes.ts";
+import { stillSaving } from "../../../sdk/platform/native/linux/still-saving.ts";
 import { linuxStartMenuItems } from "../../../shell/platforms/linux-desktop/start-menu.ts";
 import {
   outputDamageTotals,
@@ -618,6 +619,8 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
         const computer = createComputer({ bus: () => systemBus, ask: askDespite });
         const sessionEnd = createSessionEnd({
           windows: () => clients?.windows() ?? [],
+          // In another desktop's window, those that save are that one's.
+          saving: () => (options.display ? stillSaving(runtime) : []),
           close: (id) => clients?.close(id),
           quit(pid) {
             try {

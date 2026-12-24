@@ -6,11 +6,18 @@
 export interface QuitWaitTimes {
   /** How long the user waits without a word. */
   readonly quietMs: number;
+  /** The same while the session ends: it asks about programs after 3 seconds. */
+  readonly endingMs: number;
   /** How long it goes on when no file is left to store. */
   readonly nothingMs: number;
   readonly lookMs: number;
 }
-export const QUIT_WAIT_TIMES: QuitWaitTimes = { quietMs: 5000, nothingMs: 2000, lookMs: 250 };
+export const QUIT_WAIT_TIMES: QuitWaitTimes = {
+  quietMs: 5000,
+  endingMs: 1000,
+  nothingMs: 2000,
+  lookMs: 250,
+};
 
 /** The window, as long as it is there. */
 export interface QuitWaitWindow {
@@ -23,10 +30,14 @@ export interface QuitWait {
   readonly done: Promise<void>;
   /** The file that is being stored, as the user is told it; null for none. */
   saving(): string | null;
+  /** Hears it at each look, before the user does, and null at the end. */
+  tell?(file: string | null): void;
   /** Ends the wait: `done` resolves soon. */
   giveUp(): void;
   /** Whether the user waits for it: the program quits, or shows nothing else. */
   isAwaited(): boolean;
+  /** Whether that is because the session ends. */
+  isSessionEnding?(): boolean;
   /** Opens the window. `giveUp` is its button. */
   show(text: string, giveUp: () => void): QuitWaitWindow;
 }
@@ -35,7 +46,7 @@ export async function waitInSight(
   wait: QuitWait,
   times: Partial<QuitWaitTimes> = {},
 ): Promise<void> {
-  const { quietMs, nothingMs, lookMs } = { ...QUIT_WAIT_TIMES, ...times };
+  const { quietMs, endingMs, nothingMs, lookMs } = { ...QUIT_WAIT_TIMES, ...times };
   let isDone = false;
   const done = wait.done.then(() => {
     isDone = true;
@@ -58,7 +69,10 @@ export async function waitInSight(
     return !isDone;
   };
   try {
+    wait.tell?.(wait.saving());
     while (await next()) {
+      const file = wait.saving();
+      wait.tell?.(file);
       if (!wait.isAwaited()) {
         since = nothing = null;
         hide();
@@ -66,8 +80,7 @@ export async function waitInSight(
       }
       const now = performance.now();
       since ??= now;
-      if (now - since < quietMs) continue;
-      const file = wait.saving();
+      if (now - since < (wait.isSessionEnding?.() ? endingMs : quietMs)) continue;
       if (file === null) {
         // Nothing would be lost, and there is nothing to tell.
         nothing ??= now;
@@ -89,6 +102,7 @@ export async function waitInSight(
       }
     }
   } finally {
+    wait.tell?.(null);
     hide();
   }
 }

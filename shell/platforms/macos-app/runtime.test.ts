@@ -5,7 +5,7 @@ import { afterEach, expect, test } from "bun:test";
 import { mkdir, mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { Box, type Window } from "../../../sdk/gui/toolkit.ts";
+import { Box, Window } from "../../../sdk/gui/toolkit.ts";
 import { recordingWindowEnvironment } from "../../../sdk/gui/test-environment.ts";
 import { bunRealFileOperations } from "../../../sdk/platform/native/real-files.ts";
 import { bindStorageHost } from "../../../sdk/platform/storage-host.ts";
@@ -151,16 +151,28 @@ function openQueue(runtime: { readonly signal: AbortSignal }) {
   return { opened, requests };
 }
 
-async function openedProbe() {
+async function openedProbe(isMade = false) {
   const runtime = await fixture([]);
   await runtime.open();
   for (let i = 0; i < 100 && !appWindows("probe").length; i++) await Bun.sleep(10);
-  const [win] = appWindows("probe");
+  let [win] = appWindows("probe");
   if (!win) throw new Error("the app opened no window");
+  if (isMade) {
+    // The app's only window is one built in code, whose Unload saves.
+    const first = win;
+    win = new Window().title("Made").onUnload(() => Bun.sleep(50));
+    await win.show(null, undefined, undefined, { app: "probe" }, runtime.environment);
+    await closeWindow(first);
+    for (let i = 0; i < 100 && getProc("probe").ending(); i++) await Bun.sleep(10);
+    expect(appWindows("probe")).toEqual([win]);
+  }
   return { runtime, win, ...openQueue(runtime) };
 }
 
+const MADE = "its last window, made by a program, ";
 const ENDS: Record<string, (win: Window) => unknown> = {
+  [`${MADE}is closed`]: (win) => closeWindow(win),
+  [`${MADE}closes itself`]: (win) => win.close(),
   "its last window is closed": (win) => closeWindow(win),
   "its last window is closed and saves first": (win) => {
     setWindowCloseAction(win, async () => {
@@ -176,7 +188,7 @@ const ENDS: Record<string, (win: Window) => unknown> = {
 };
 for (const [how, leave] of Object.entries(ENDS))
   test(`the app takes nothing more from the moment ${how}`, async () => {
-    const { runtime, win, opened, requests } = await openedProbe();
+    const { runtime, win, opened, requests } = await openedProbe(how.startsWith(MADE));
     await requests.push({ kind: "file", value: "/before" });
     const taken: string[] = [];
     const left = leave(win);

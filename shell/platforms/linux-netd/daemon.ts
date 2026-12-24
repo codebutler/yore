@@ -3,7 +3,8 @@
 // folders the user shares, and shows theirs as files under
 // `$XDG_RUNTIME_DIR/yore/neighbors`. It has no window; Settings reads and
 // switches it over the session bus.
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync } from "node:fs";
+import { mkdir, open, unlink } from "node:fs/promises";
 import { spawnSync } from "node:child_process";
 import { basename, join, parse } from "node:path";
 import {
@@ -19,7 +20,10 @@ import { watchFolder } from "../../../sdk/platform/native/linux/folder-watch.ts"
 import { onAwake } from "../../../sdk/platform/native/linux/login-session.ts";
 import { bindFilePanelHost } from "../../../sdk/platform/file-panels.ts";
 import { mountFuse } from "../../../sdk/platform/native/linux/fuse/mount.ts";
-import { createFuseServer } from "../../../sdk/platform/native/linux/fuse/server.ts";
+import {
+  createFuseServer,
+  type WrittenFile,
+} from "../../../sdk/platform/native/linux/fuse/server.ts";
 import { linuxInodePath } from "../../../sdk/platform/native/linux/inode-path.ts";
 import type { XdgFolders } from "../../../sdk/platform/native/linux/xdg.ts";
 import {
@@ -33,6 +37,7 @@ import { createFileBlobs } from "../../../sdk/platform/native/real-file-blobs.ts
 import { bunRenameNew } from "../../../sdk/platform/native/real-file-rename.ts";
 import { bunRealFileOperations } from "../../../sdk/platform/native/real-files.ts";
 import { nativePeerConnectionClass } from "../../../sdk/platform/native/rtc/peer-connection.ts";
+import { writeAll } from "../../../sdk/platform/native/write-all.ts";
 import { bindNetworkHost } from "../../../sdk/platform/network-host.ts";
 import { bindRealFileOperations } from "../../../sdk/platform/real-files.ts";
 import { bindServiceStorageHost } from "../../../sdk/platform/service-storage-host.ts";
@@ -76,20 +81,38 @@ const RETRY_LONGEST_MS = 5 * 60_000;
 /** How long the end waits for files on their way to a neighbor. */
 const LAST_FILES_MS = 5000;
 
-/** Writes `bytes` into `folder` as `name`, or as the next free name like it;
- *  the path it got. */
-export function keepIn(folder: string, name: string, bytes: Uint8Array): string {
-  mkdirSync(folder, { recursive: true });
+/** Opens a new file in `folder` as `name`, or as the next free name like it. */
+async function openNew(folder: string, name: string) {
+  await mkdir(folder, { recursive: true });
   const { name: stem, ext } = parse(name);
   for (let nth = 1; ; nth++) {
     const path = join(folder, nth === 1 ? name : `${stem} ${String(nth)}${ext}`);
     try {
-      writeFileSync(path, bytes, { flag: "wx" });
-      return path;
+      return { path, out: await open(path, "wx") };
     } catch (error) {
       if ((error as { code?: string }).code !== "EEXIST" || nth > 999) throw error;
     }
   }
+}
+
+/** Copies `file` into `folder` as `name`, or as the next free name like it; the
+ *  path it got. */
+export async function keepIn(folder: string, name: string, file: WrittenFile): Promise<string> {
+  const { path, out } = await openNew(folder, name);
+  try {
+    for (let at = 0; at < file.length; ) {
+      const bytes = await file.read(at, 1024 * 1024);
+      if (!bytes.length) throw new Error("it ended early");
+      await writeAll(out, bytes, at);
+      at += bytes.length;
+    }
+  } catch (error) {
+    await unlink(path);
+    throw error;
+  } finally {
+    await out.close();
+  }
+  return path;
 }
 
 const files: NeighborFiles = {
@@ -110,6 +133,7 @@ const files: NeighborFiles = {
   readPart: async (pubkey, path, at, count) =>
     (await client.readPart(pubkey, path, at, count))?.bytes ?? null,
   write: client.write,
+  openPut: client.openPut,
 };
 
 /** Keeps the computer connected as the user has it set, or `always`: from the
@@ -386,19 +410,23 @@ export async function runYoreNetDaemon(options: {
     mkdirSync(folder, { recursive: true, mode: 0o700 });
     // A program was told its file is there, and may have deleted its own.
     const notices = busNotices(() => Promise.resolve(bus), { id: "filer", name: "Neighbors" });
-    const unsent = (path: string, bytes: Uint8Array, error: unknown) => {
+    const unsent = async (path: string, file: WrittenFile, error: unknown) => {
       console.warn("[yore-netd] a file was not taken:", path, error);
-      const kept = keepIn(folders.user.downloads, basename(path), bytes);
+      const kept = await keepIn(folders.user.downloads, basename(path), file);
       notices.show(`It is kept as ${kept}.`, {
         title: `“${basename(path)}” could not be put on the other computer`,
         timeout: 0,
       });
-      return Promise.resolve();
     };
     const mount = await mountFuse(
       folder,
       "yore-neighbors",
-      (host) => createFuseServer(neighborsVolume(files), { ...host, unsent }),
+      (host) =>
+        createFuseServer(neighborsVolume(files), {
+          ...host,
+          unsent,
+          scratch: join(folders.cache, "yore/to-neighbors"),
+        }),
       options.fuse,
     );
     push(() => mount.unmount(true));

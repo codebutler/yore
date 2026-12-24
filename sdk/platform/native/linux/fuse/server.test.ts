@@ -1,7 +1,14 @@
-import { expect, spyOn, test } from "bun:test";
+import { afterAll, expect, spyOn, test } from "bun:test";
+import { mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { YoreError } from "../../../../std/errors.ts";
 import { createFuseServer, type FuseEntry, type FuseVolume } from "./server.ts";
 
+const scratch = mkdtempSync(join(tmpdir(), "yore-fuse-"));
+afterAll(() => {
+  rmSync(scratch, { recursive: true, force: true });
+});
 const utf8 = new TextEncoder();
 const text = new TextDecoder();
 const [LOOKUP, FORGET, GETATTR, SETATTR, OPEN, READ, WRITE, RELEASE, FLUSH] = [
@@ -39,10 +46,10 @@ function setup(files: Record<string, Uint8Array | null> = {}) {
       ),
     read: (path, at, count) =>
       Promise.resolve((files[path] ?? new Uint8Array(0)).subarray(at, at + count)),
-    create(path, bytes) {
-      if (bytes[0] === 0xff) return Promise.reject(new YoreError(path, "EOFFLINE"));
+    async create(path, file) {
+      const bytes = await file.read(0, file.length);
+      if (bytes[0] === 0xff) throw new YoreError(path, "EOFFLINE");
       files[path] = bytes;
-      return Promise.resolve();
     },
   };
   const answers: Uint8Array[] = [];
@@ -54,10 +61,10 @@ function setup(files: Record<string, Uint8Array | null> = {}) {
     gid: 100,
     reply: (answer) => answers.push(answer),
     isOpen: (path) => Promise.resolve(open.has(path)),
-    unsent(path, bytes) {
-      unsent.push(`${path} ${String(bytes.length)}`);
-      return Promise.resolve();
+    async unsent(path, file) {
+      unsent.push(`${path} ${String((await file.read(0, 100)).length)}`);
     },
+    scratch,
   });
   let unique = 7n;
   /** Sends a request as the kernel does; its answer's error and body. */
@@ -204,6 +211,43 @@ test("a new file longer than the volume takes is EFBIG; one of another's cannot 
   expect((await get(SETATTR, theirs, body(8, 0, 0n, 0n))).error).toBe(-1);
 });
 
+test("a file of which a write failed goes nowhere, unless it begins anew", async () => {
+  const { files, get, lookup, unsent } = setup({ "/": null });
+  const make = async (name: string) => {
+    const made = await get(CREATE, 1n, body(1, 0o644, 0, 0, utf8.encode(`${name}\0`)));
+    const node = made.view.getBigUint64(0, true);
+    const handle = handleOf(made);
+    await get(WRITE, node, write(handle, 0n, utf8.encode("the first part")));
+    expect((await get(WRITE, node, write(handle, 1000n, new Uint8Array(1)))).error).toBe(-27);
+    return { node, handle };
+  };
+  const cut = await make("cut");
+  expect((await get(FLUSH, cut.node, close(cut.handle))).error).toBe(-27);
+  await get(RELEASE, cut.node, close(cut.handle));
+  expect((await lookup(1n, "cut")).error).toBe(-2);
+  expect([files["/cut"], unsent]).toEqual([undefined, []]);
+
+  const again = await make("again");
+  expect((await get(SETATTR, again.node, body(8, 0, 0n, 0n))).error).toBe(0);
+  await get(WRITE, again.node, write(again.handle, 0n, utf8.encode("short")));
+  expect((await get(FLUSH, again.node, close(again.handle))).error).toBe(0);
+  expect(text.decode(files["/again"] ?? undefined)).toBe("short");
+});
+
+test("what a new file holds meanwhile has no name on this computer's disk", async () => {
+  const { files, get } = setup({ "/": null });
+  const made = await get(CREATE, 1n, body(1, 0o644, 0, 0, utf8.encode("a\0")));
+  const node = made.view.getBigUint64(0, true);
+  const handle = handleOf(made);
+  await get(WRITE, node, write(handle, 0n, utf8.encode("abcdef")));
+  expect(readdirSync(scratch)).toEqual([]);
+  // Cut, and then longer again: what was cut off does not come back.
+  await get(SETATTR, node, body(8, 0, 0n, 2n));
+  await get(WRITE, node, write(handle, 4n, utf8.encode("x")));
+  await get(FLUSH, node, close(handle));
+  expect(text.decode(files["/a"] ?? undefined)).toBe("ab\0\0x");
+});
+
 test("a file the kernel forgot is known again by its name", async () => {
   const { ask, get, lookup } = setup({ "/": null, "/a": utf8.encode("a") });
   const node = (await lookup(1n, "a")).view.getBigUint64(0, true);
@@ -226,6 +270,7 @@ test("a failure with no code of its own is EIO, and is told", async () => {
       gid: 0,
       isOpen: () => Promise.resolve(false),
       unsent: () => Promise.resolve(),
+      scratch,
       reply: (answer) => replies.push(answer),
     },
   );

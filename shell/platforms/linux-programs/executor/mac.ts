@@ -160,7 +160,7 @@ export async function macCommand(options: MacOptions): Promise<MacCommand> {
     const { folder } = start;
     // The neighbors' are there, where others write while it runs.
     if (isIn(runtime, folder))
-      throw new Error("No program can run from that folder. Copy it to one of yours first.");
+      throw new Error("Programs can’t run from this folder. Copy it to a folder of your own.");
     const known = withFiles ? inGiven(folder, home, documents) : null;
     const isKept = hidden.some((it) => isIn(it, folder));
     const place = known === null ? folderOnDisk(folder, isKept) : `${HOME}/${known}`;

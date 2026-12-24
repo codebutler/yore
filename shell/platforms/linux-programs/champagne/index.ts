@@ -4,7 +4,7 @@
 import { mkdirSync, realpathSync } from "node:fs";
 import { realpath } from "node:fs/promises";
 import { homedir } from "node:os";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { GUEST_APPS, programFor } from "../../../../apps/champagne/apps.ts";
 import { privatePlaces } from "../../../../sdk/platform/native/linux/programs/wide-folder.ts";
 import { xdgFolders } from "../../../../sdk/platform/native/linux/xdg.ts";
@@ -47,13 +47,17 @@ export function create(context: AppFactoryContext) {
   /** Asks to download Mac OS X, and does. */
   async function download(parent?: DialogParent): Promise<boolean> {
     const root = await resolveChampagneRoot().catch((error: unknown) => {
-      if (error instanceof ChampagneRootUnavailableError && error.reason === "unpublished")
-        throw new Error("Mac OS X is not published yet.");
-      throw error;
+      if (!(error instanceof ChampagneRootUnavailableError)) throw error;
+      throw new Error(
+        error.reason === "unpublished"
+          ? "Mac OS X can’t be downloaded yet."
+          : "The server does not answer. Check your connection and try again.",
+        { cause: error },
+      );
     });
     const size = await systemSize(root, ended.signal);
     const agreed = await confirmDialog(
-      `Its programs need Mac OS X 10.6, which is not on this computer.\n\n${byteSize(root.bytes)} to download, ${byteSize(size)} on the disk.`,
+      `${byteSize(root.bytes)} to download, ${byteSize(size)} on the disk.`,
       {
         title: "Download Mac OS X?",
         okLabel: "Download",
@@ -111,7 +115,10 @@ export function create(context: AppFactoryContext) {
     },
     async start(item, names, file) {
       const system = await installedSystem(systemFolder);
-      if (!system) throw new Error("Mac OS X is not there.");
+      if (!system)
+        throw new Error(
+          "Mac OS X is not on this computer. Start the program again to download it.",
+        );
       if (!runtime) throw new Error("There is no session to show its windows in.");
       const hidden = await withShared(
         home,
@@ -174,12 +181,11 @@ export function create(context: AppFactoryContext) {
       if (!entry?.path) return;
       const program = programFor(entry.path);
       if (!program)
-        await alertDialog("None of its programs opens this kind of file.", { title: TITLE });
+        await alertDialog(`No program here can open “${basename(entry.path)}”.`, { title: TITLE });
       else if (shelf.running.get().has(program.id))
-        await alertDialog(
-          `${program.name} is running, and takes a document only when it starts. Open this one from its own File menu.`,
-          { title: program.name },
-        );
+        await alertDialog(`Quit ${program.name}, then open “${basename(entry.path)}” again.`, {
+          title: `${program.name} is running`,
+        });
       else await shelf.play(program.id, undefined, entry.path);
     },
     async onQuit() {

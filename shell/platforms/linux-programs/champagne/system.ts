@@ -42,13 +42,18 @@ export interface PieceHead {
   readonly size: number;
 }
 
+const damaged = () => new Error("The download is damaged. Try again later.");
+const unanswered = (cause: unknown) =>
+  new Error("The server does not answer. Check your connection and try again.", { cause });
+const full = (cause?: unknown) =>
+  new Error("The disk is full. Delete files to make room.", { cause });
+
 export function readPieceHead(bytes: Uint8Array): PieceHead {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const name = new TextDecoder().decode(bytes.subarray(0, 8));
   const [piece, count] = [view.getUint32(8, true), view.getUint32(12, true)];
   const size = Number(view.getBigUint64(16, true));
-  if (name !== "CHPIECE1" || !piece || count !== Math.ceil(size / piece))
-    throw new Error("What the server has is no system image.");
+  if (name !== "CHPIECE1" || !piece || count !== Math.ceil(size / piece)) throw damaged();
   return { piece, count, size };
 }
 
@@ -60,11 +65,11 @@ export function readPieceTable(bytes: Uint8Array, { count }: PieceHead, end: num
   let next = HEADER + count * ENTRY;
   for (let n = 0; n < count; n++) {
     const at = Number(view.getBigUint64(n * ENTRY, true));
-    if (at !== next) throw new Error("The system image is not whole.");
+    if (at !== next) throw damaged();
     starts.push(at);
     next = at + view.getUint32(n * ENTRY + 8, true);
   }
-  if (next !== end) throw new Error("The system image is not whole.");
+  if (next !== end) throw damaged();
   return [...starts, end];
 }
 
@@ -75,9 +80,10 @@ async function part(get: Fetch, url: string, start: number, end: number, signal:
   const response = await get(url, {
     headers: { Range: `bytes=${String(start)}-${String(end - 1)}` },
     signal,
+  }).catch((error: unknown) => {
+    throw signal.aborted ? error : unanswered(error);
   });
-  if (response.status !== 206 || !response.body)
-    throw new Error(`The server did not send it (HTTP ${String(response.status)}).`);
+  if (response.status !== 206 || !response.body) throw unanswered(response.status);
   return response;
 }
 
@@ -103,14 +109,18 @@ export async function* cut(
       now = new Uint8Array(lengths[++n] ?? 0);
     }
   }
-  if (n < lengths.length) throw new Error("The connection ended.");
+  if (n < lengths.length) throw unanswered("the connection ended");
 }
 
 /** A disk that is full may take a part of what it is given. */
 async function writeWhole(file: FileHandle, bytes: Uint8Array, at: number): Promise<void> {
   for (let done = 0; done < bytes.length; ) {
-    const { bytesWritten } = await file.write(bytes, done, bytes.length - done, at + done);
-    if (!bytesWritten) throw new Error("The disk takes no more.");
+    const { bytesWritten } = await file
+      .write(bytes, done, bytes.length - done, at + done)
+      .catch((error: unknown) => {
+        throw (error as { code?: unknown } | null)?.code === "ENOSPC" ? full(error) : error;
+      });
+    if (!bytesWritten) throw full();
     done += bytesWritten;
   }
 }
@@ -158,14 +168,14 @@ export async function fetchSystem(
   folder: string,
   { progress, signal, get = fetch }: FetchSystemOptions,
 ): Promise<void> {
-  if (!root.seed) throw new Error("The server has no system for this version.");
+  if (!root.seed) throw damaged();
   await mkdir(folder, { recursive: true });
   const { url, bytes } = root;
   const head = readPieceHead(await whole(part(get, url, 0, HEADER, signal)));
   const table = await whole(part(get, url, HEADER, HEADER + head.count * ENTRY, signal));
   const starts = readPieceTable(table, head, bytes);
   const seed = await get(root.seed, { signal });
-  if (!seed.ok) throw new Error(`The server did not send it (HTTP ${String(seed.status)}).`);
+  if (!seed.ok) throw unanswered(seed.status);
   const seedText = await seed.text();
   readSeed(seedText);
 
@@ -182,7 +192,7 @@ export async function fetchSystem(
     const needed = head.size - done * head.piece;
     if (bavail * bsize < needed + SPARE)
       throw new Error(
-        `Mac OS X takes ${byteSize(needed)} more on the disk, and ${byteSize(bavail * bsize)} are free.`,
+        `It needs ${byteSize(needed + SPARE)}, and ${byteSize(bavail * bsize)} are free. Delete files to make room.`,
       );
     for (let tries = 0; done < head.count; ) {
       const before = done;
@@ -193,8 +203,7 @@ export async function fetchSystem(
           // It knows by a sum whether they are the bytes that were packed.
           const raw = await promisify(inflate)(packed);
           const at = done * head.piece;
-          if (raw.length !== Math.min(head.piece, head.size - at))
-            throw new Error("The system image is not whole.");
+          if (raw.length !== Math.min(head.piece, head.size - at)) throw damaged();
           await writeWhole(file, raw, at);
           progress(++done / head.count);
           if (done % KEPT === 0) await file.datasync();
@@ -238,7 +247,7 @@ function isSeedEntry(value: unknown): value is SeedEntry {
 
 /** What `text` says a new Mac's disk has on it, each after the folder it is in. */
 export function readSeed(text: string): readonly SeedEntry[] {
-  const wrong = new Error("What the server has is no Mac’s disk.");
+  const wrong = damaged();
   const list: unknown = JSON.parse(text);
   if (!Array.isArray(list)) throw wrong;
   const folders = new Set(["/"]);

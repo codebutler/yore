@@ -110,7 +110,7 @@ export function create(context: AppFactoryContext) {
     if (!(await shelf.ready(win))) return null;
     const { shown, besides } = await roomIn(userFolder("home"), libraryFolders());
     const beside = await besides(folder);
-    if (!beside) throw new Error(`ScummVM is not shown ${folder}. Choose a folder of yours in it.`);
+    if (!beside) throw new Error(`ScummVM can’t use “${folder}”. Choose another folder.`);
     const before = new Set(shelf.items.get().map(({ id }) => id));
     await runApart(
       [...shown, ...beside, { from: kept, to: kept, writable: true }],

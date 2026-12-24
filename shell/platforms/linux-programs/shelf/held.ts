@@ -54,7 +54,7 @@ export function holdFolder(path: string, own: string): number {
   if (isIn(own, path) || folderKind(path) !== "wide") return held;
   closeSync(held);
   throw new Error(
-    `A program gets the whole folder it is in, and ${path} holds other things too. Put it in a folder of its own.`,
+    `“${basename(path) || path}” holds other files too. Put the program in a folder of its own.`,
   );
 }
 

@@ -4,6 +4,7 @@
 // protocol messages, overlay mounts, keyboard grabs, and RPC proxies all run
 // across a real worker boundary.
 
+import { YoreError } from "../../../../std/errors.ts";
 import { expect, test } from "bun:test";
 import { RecordingRenderer, type WidgetNode } from "../../../../gui/widget-kernel.ts";
 import { Window, windowSystem } from "../../../../gui/internal/widgets/window.ts";
@@ -485,7 +486,11 @@ test("settings-screensaver mirrors eligibleSavers, PageHost saver=0, and persist
   const configCalls: unknown[] = [];
   const previewCalls: unknown[] = [];
   const releaseSaver = setScreensaverWorkerTransport({
-    getConfig: () => ({ timeoutSec: 120, enabled: { "bouncing-logo": true, pipes: true } }),
+    getConfig: () => ({
+      timeoutSec: 120,
+      enabled: { "bouncing-logo": true, pipes: true },
+      locks: true,
+    }),
     setConfig: (patch) => {
       configCalls.push(patch);
     },
@@ -703,8 +708,12 @@ test("settings-sync proxies sync.*, promptDialog, openFolderDialog, clipboard, a
   });
 
   const promptParents: Array<Window | undefined> = [];
+  const alerts: string[] = [];
   const releaseDialogs = setDialogWorkerTransport({
-    alert: () => fixturePromise(() => undefined),
+    alert: (message) =>
+      fixturePromise(() => {
+        alerts.push(message);
+      }),
     confirm: () => fixturePromise(() => true),
     message: () => fixturePromise(() => null),
     prompt: (_msg, opts) =>
@@ -762,6 +771,8 @@ test("settings-sync proxies sync.*, promptDialog, openFolderDialog, clipboard, a
       ),
     "sync.joinShare": (link) =>
       fixturePromise(() => {
+        if (String(link).includes("s=overlaps"))
+          throw new YoreError("/Home/Sync overlaps /Home, which is synced already", "EEXIST");
         joinedLinks.push(link as string);
         const entry = {
           id: "share-2",
@@ -908,12 +919,18 @@ test("settings-sync proxies sync.*, promptDialog, openFolderDialog, clipboard, a
     await until(() => deviceJoins.length === 1 && textOf(win).includes("Studio Notes"));
     expect(deviceJoins[0]).toEqual({ deviceId: "dev-studio", roomId: "room-studio-notes" });
 
-    // openUrl accepts a plain string across the worker RPC boundary and joins via sync.joinShare.
-    await app.openUrl?.("sync:join?s=abc&k=xyz");
-    await until(
-      () => joinedLinks.includes("sync:join?s=abc&k=xyz") && textOf(win).includes("Joined Share"),
-    );
-    expect(joinedLinks).toEqual(["sync:join?s=abc&k=xyz"]);
+    // openUrl accepts a plain string across the worker RPC boundary, asks, and joins via
+    // sync.joinShare.
+    const invite = `sync:join?s=abc&k=${"ab".repeat(32)}`;
+    await app.openUrl?.(invite);
+    await until(() => joinedLinks.includes(invite) && textOf(win).includes("Joined Share"));
+    expect(joinedLinks).toEqual([invite]);
+
+    // Why main could not join crosses to the app, which says so.
+    await app.openUrl?.(invite.replace("s=abc", "s=overlaps"));
+    expect(alerts).toEqual([
+      "The synced folder could not be joined. The folder on this computer is in another synced folder, or holds one.",
+    ]);
   } finally {
     await handle.terminate();
     releaseDesktopServices();

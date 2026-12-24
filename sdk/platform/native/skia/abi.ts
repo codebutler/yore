@@ -296,6 +296,7 @@ export const symbols = {
     args: ["u32", "buffer", "buffer_length", "buffer", "buffer_length"],
     returns: "i32",
   },
+  ys_host_files_drag: { args: ["u32", "buffer", "buffer_length"], returns: "i32" },
   ys_host_file_export_pending: { args: ["u32"], returns: "i32" },
   ys_host_print_pdf: {
     args: [

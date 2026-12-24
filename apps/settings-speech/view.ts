@@ -6,6 +6,7 @@
 // this window is a view onto them, so Text's Voice submenu and this panel
 // stay in sync.
 
+import { errorText } from "../../sdk/std/errors.ts";
 import { notify } from "../../sdk/system/notify.ts";
 import { signal, computed } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
@@ -86,7 +87,7 @@ function speechView(
     voice.unlock(); // button click = user gesture
     void voice.speak(text).catch((error: unknown) => {
       console.error("[speech] playback failed", error);
-      notify(String(error), { title: "Speech failed" });
+      notify(errorText(error), { title: "Speech failed" });
     });
   }
 

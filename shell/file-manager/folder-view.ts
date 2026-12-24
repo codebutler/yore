@@ -1,4 +1,7 @@
+import { isAliasEntry } from "../../sdk/system/files/internal/alias-entry.ts";
 import { mountedEnvironmentOf } from "../../sdk/gui/environment.ts";
+import { effect, untrack } from "../../sdk/std/signal.ts";
+import { hiddenFilesShown, shownEntries } from "../../sdk/system/files/hidden.ts";
 import { isMobile, isTouch } from "../../sdk/system/environment.ts";
 import { notify } from "../../sdk/system/notify.ts";
 import { commitFileTileRename, fileTileWidth, makeFileTile } from "../../sdk/gui/desktop.ts";
@@ -97,6 +100,8 @@ export interface FolderViewHandle {
   currentPath: () => string;
   navigate: (path: string) => void;
   setViewMode: (mode: string) => void;
+  /** The files that can be picked from now on (`fileAccept`). */
+  setFileAccept: (accept: string | undefined) => void;
   /** The icon view's picture size, in pixels (glyphs and thumbnails). */
   setIconSize: (px: number) => void;
   getSelection: () => Set<string>;
@@ -295,10 +300,10 @@ export function applySyncGlyph(glyph: GlyphSpec | null, state: PathSyncState): G
   return glyph;
 }
 
-function kindLabel(entry: { type: string }) {
-  if (entry.type === "folder") return "Folder";
-  if (entry.type === "alias") return "Alias";
+function kindLabel(entry: { type: string; target?: unknown }) {
   if (entry.type === "shortcut") return "Shortcut";
+  if (isAliasEntry(entry)) return "Alias";
+  if (entry.type === "folder") return "Folder";
   return entry.type || "File";
 }
 
@@ -547,7 +552,7 @@ export function createFolderView(opts: {
   }
 
   async function listFolderEntries(path: string): Promise<FolderEntry[]> {
-    const entries = (await vfsList(path)) as unknown as FolderEntry[];
+    const entries = shownEntries((await vfsList(path)) as unknown as FolderEntry[]);
     // Neighbors is a sibling of Yore Computer in the places sidebar.
     return path === "/" ? entries.filter((entry) => entry.path !== "/Neighbors") : entries;
   }
@@ -700,7 +705,7 @@ export function createFolderView(opts: {
         selectable: isGridEntrySelectable(entry),
         dimmed: entry.type !== "folder" && !isGridEntrySelectable(entry),
         title: (entry.label || entry.name) as string,
-        isAlias: entry.type === "alias" || entry.type === "shortcut",
+        isAlias: isAliasEntry(entry),
         isShared: entry.type === "folder" && isSharedPath(entry.path),
         glyph: undefined as GlyphSpec | null | undefined,
       })),
@@ -813,12 +818,20 @@ export function createFolderView(opts: {
     if (!same) notifySelection();
   }
 
+  let fileAccept = opts.fileAccept;
+  function setFileAccept(next: string | undefined): void {
+    if (next === fileAccept) return;
+    fileAccept = next;
+    setSelection([]);
+    refresh();
+  }
+
   function isGridEntrySelectable(entry: FolderEntry): boolean {
     if (entry.type === "folder") return acceptFolders;
     return (
       (!selectableTypes || selectableTypes.includes(entry.type)) &&
       acceptsFile(
-        opts.fileAccept,
+        fileAccept,
         entry.name || entry.path.slice(entry.path.lastIndexOf("/") + 1),
         typeof entry.mime === "string" ? entry.mime : undefined,
       )
@@ -1191,7 +1204,7 @@ export function createFolderView(opts: {
       overlayOffset: -2,
       inside: 18,
       badge: 9,
-      isAlias: entry.type === "alias" || entry.type === "shortcut",
+      isAlias: isAliasEntry(entry),
       isShared: entry.type === "folder" && isSharedPath(entry.path),
       isSyncing: isActivelySyncing(syncStatus),
     });
@@ -1662,9 +1675,19 @@ export function createFolderView(opts: {
     render();
   }
 
+  // Showing or hiding hidden files changes what every folder holds.
+  let hiddenShown = untrack(() => hiddenFilesShown().get());
+  const hiddenEffect = effect(() => {
+    const now = hiddenFilesShown().get();
+    if (now === hiddenShown) return;
+    hiddenShown = now;
+    untrack(refresh);
+  });
+
   function destroy() {
     if (destroyed) return;
     destroyed = true;
+    hiddenEffect();
     renderGeneration += 1;
     iconGrid = null;
     resetColumns();
@@ -1684,6 +1707,7 @@ export function createFolderView(opts: {
     currentPath: () => currentPath,
     navigate,
     setViewMode,
+    setFileAccept,
     setIconSize,
     getSelection,
     setSelection,

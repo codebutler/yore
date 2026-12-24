@@ -54,6 +54,11 @@ import { YoreError } from "../../../std/errors.ts";
 import type { ThumbnailAsk } from "../../files/internal/file-thumbnail.ts";
 import type { BackendFs, HeadReader } from "../../files/internal/mount-table.ts";
 import type { WriteCtx } from "../../files/internal/file-records.ts";
+import {
+  statedSize,
+  type PieceWriter,
+  type PieceWriterAsk,
+} from "../../files/internal/piece-writer.ts";
 import { sendableRecord } from "../../files/internal/written-content.ts";
 
 /** Where a host stands. "connected" means its folder lists what it offers;
@@ -237,8 +242,8 @@ export interface NeighborHostFs {
    *  body in its records (a classic Mac's data fork). With it the VFS reads
    *  through the source; without it, through the record, as for YoreNet. */
   readBlob?(host: string, remote: string): Promise<Blob>;
-  /** Ranged reads of a large file (Quick Look, uploads); readBlob is the
-   *  fallback when absent. */
+  /** Ranged reads of a large file (Quick Look, uploads, copies); readBlob is
+   *  the fallback when absent. A source may have it without readBlob. */
   openReadSource?(host: string, remote: string): Promise<NeighborReadSource>;
   /** A named fork of a file whose records say its length but do not carry
    *  its bytes (`forkLengths`): a classic Mac's resource fork. Null when
@@ -252,9 +257,17 @@ export interface NeighborHostFs {
    *  have none (they are not read whole for an icon). */
   thumbnail?(host: string, remote: string, ask: ThumbnailAsk): Promise<Blob | null>;
   /** Within one host only; a move between hosts is refused before this. */
-  move?(host: string, srcRemote: string, dstRemote: string): Promise<NeighborRecord | null>;
+  move?(
+    host: string,
+    srcRemote: string,
+    dstRemote: string,
+    opts: { readonly overwrite: boolean },
+  ): Promise<NeighborRecord | null>;
   /** A file is made there once and whole, and cannot be changed later. */
   readonly writesOnce?: boolean;
+  /** Writes a file there piece by piece (`BackendFs.openWriter`). Null when
+   *  this host only takes files whole. */
+  openWriter?(host: string, remote: string, ask: PieceWriterAsk): Promise<PieceWriter | null>;
   /** Synchronous, from what the source already holds (the VFS asks per
    *  record while reshaping a listing), asked only inside a mounted,
    *  writable volume. Absent: nothing of the source's is writable. */
@@ -422,7 +435,11 @@ export type NeighborsFs = BackendFs & {
   writesOnce(sub: string): boolean;
   mkdir(sub: string, opts?: object): Promise<object | null>;
   patch(sub: string, partial?: object, ctx?: WriteCtx): Promise<object | null>;
-  move(srcSub: string, dstSub?: string): Promise<object | null>;
+  move(
+    srcSub: string,
+    dstSub?: string,
+    opts?: { readonly overwrite?: boolean },
+  ): Promise<object | null>;
   remove(sub: string): Promise<void>;
   isWritablePath(sub: string): boolean;
   ownsId(id: string): boolean;
@@ -1329,10 +1346,30 @@ export function createNeighborsFs(options: NeighborsFsOptions): NeighborsFs {
     const { segment, remote } = splitSub(sub);
     const placed = segment === null ? null : await settled(() => resolve(segment));
     const missing = () => new YoreError(`No such file: ${sub}`, "ENOENT");
-    if (!placed || remote === "/" || !placed.state.source.fs.readBlob) throw missing();
+    const fs = placed?.state.source.fs;
+    if (!placed || remote === "/" || !(fs?.readBlob || fs?.openReadSource)) throw missing();
     const vol = await volumeOf(placed, remote);
     if (!vol?.mounted || remote === rootOf(vol)) throw missing();
     return { ...placed, remote };
+  }
+
+  /** Whether `sub` is a file's place in a mounted volume of a host that has
+   *  what `how` asks of its source. Never asks the network. */
+  function reads(sub: string, how: (fs: NeighborHostFs) => boolean): boolean {
+    const { segment, remote } = splitSub(sub);
+    if (segment === null || remote === "/") return false;
+    const placed = resolve(segment);
+    if (!placed || !how(placed.state.source.fs) || !isConnected(placed)) return false;
+    const vol = volumeFor(volumeCache.get(keyOf(placed)), remote);
+    return !!vol?.mounted && remote !== rootOf(vol);
+  }
+
+  /** What a host says it has of a file that was sent, held to what was. */
+  function arrived(sub: string, made: NeighborRecord, sent: number): NeighborRecord {
+    const size = made["size"];
+    if (typeof size === "number" && size !== sent)
+      throw new YoreError(`Only ${String(size)} of ${String(sent)} bytes of ${sub} arrived`, "EIO");
+    return made;
   }
 
   async function idTarget(id: string): Promise<{ segment: string; remote: string } | null> {
@@ -1404,13 +1441,28 @@ export function createNeighborsFs(options: NeighborsFsOptions): NeighborsFs {
       // Its content comes in one of two forms, whoever wrote it in whichever.
       const sent = sendableRecord(record) as { blob?: Blob };
       const made = await fs.write(placed.host.id, remote, sent, ctx);
-      const size = made["size"];
-      if (sent.blob && typeof size === "number" && size !== sent.blob.size)
-        throw new YoreError(
-          `Only ${String(size)} of ${String(sent.blob.size)} bytes of ${sub} arrived`,
-          "EIO",
-        );
-      return stamp(segment, made);
+      return stamp(segment, sent.blob ? arrived(sub, made, sent.blob.size) : made);
+    },
+
+    async openWriter(sub: string, ask: PieceWriterAsk): Promise<PieceWriter | null> {
+      const t = await target(sub);
+      const { fs } = t.state.source;
+      if (!isWritablePath(sub)) throwErofs(sub);
+      const writer = await fs.openWriter?.(t.host.id, t.remote, ask);
+      if (!writer) return null;
+      return {
+        get size() {
+          return writer.size;
+        },
+        write: (bytes) => writer.write(bytes),
+        ...(writer.truncate ? { truncate: async (size) => writer.truncate?.(size) } : {}),
+        async finish() {
+          const { size } = writer;
+          const made = (await writer.finish()) as NeighborRecord;
+          return stamp(t.segment, arrived(sub, made, size));
+        },
+        drop: () => writer.drop(),
+      };
     },
 
     writesOnce(sub: string) {
@@ -1434,14 +1486,16 @@ export function createNeighborsFs(options: NeighborsFsOptions): NeighborsFs {
       return rec ? stamp(t.segment, rec) : null;
     },
 
-    async move(srcSub: string, dstSub?: string) {
+    async move(srcSub: string, dstSub?: string, opts?: { readonly overwrite?: boolean }) {
       const src = await target(srcSub);
       const fs = src.state.source.fs;
       if (!fs.move || dstSub === undefined) throwErofs(srcSub);
       const dst = splitSub(dstSub);
       if (dst.segment !== src.segment || !isWritablePath(srcSub) || !isWritablePath(dstSub))
         throwErofs(srcSub);
-      const rec = await fs.move(src.host.id, src.remote, dst.remote);
+      const rec = await fs.move(src.host.id, src.remote, dst.remote, {
+        overwrite: opts?.overwrite === true,
+      });
       return rec ? stamp(src.segment, rec) : null;
     },
 
@@ -1478,12 +1532,14 @@ export function createNeighborsFs(options: NeighborsFsOptions): NeighborsFs {
     },
     async renameById(id: string, opts?: object) {
       const sub = await byIdTarget(id);
-      const o = (opts ?? {}) as { name?: unknown; parentId?: unknown };
+      const o = (opts ?? {}) as { name?: unknown; parentId?: unknown; overwrite?: unknown };
       // A rename in place only: a move by id names a parent this composite
       // would have to resolve too, and nothing asks for it yet.
       if (typeof o.name !== "string" || !o.name || o.name.includes("/") || o.parentId != null)
         throwErofs("id " + id);
-      return this.move(sub, sub.slice(0, sub.lastIndexOf("/") + 1) + o.name);
+      return this.move(sub, sub.slice(0, sub.lastIndexOf("/") + 1) + o.name, {
+        overwrite: o.overwrite === true,
+      });
     },
 
     async pathFor(id: string) {
@@ -1492,14 +1548,9 @@ export function createNeighborsFs(options: NeighborsFsOptions): NeighborsFs {
       return t ? localPath(t.segment, t.remote) : null;
     },
 
-    readsBytes(sub: string) {
-      const { segment, remote } = splitSub(sub);
-      if (segment === null || remote === "/") return false;
-      const placed = resolve(segment);
-      if (!placed?.state.source.fs.readBlob || !isConnected(placed)) return false;
-      const vol = volumeFor(volumeCache.get(keyOf(placed)), remote);
-      return !!vol?.mounted && remote !== rootOf(vol);
-    },
+    readsBytes: (sub: string) => reads(sub, (fs) => !!fs.readBlob),
+
+    readsRanges: (sub: string) => reads(sub, (fs) => !!fs.openReadSource),
 
     async readBlob(sub: string) {
       const t = await readTarget(sub);
@@ -1511,7 +1562,27 @@ export function createNeighborsFs(options: NeighborsFsOptions): NeighborsFs {
     async openReadSource(sub: string) {
       const t = await readTarget(sub);
       const fs = t.state.source.fs;
-      if (fs.openReadSource) return fs.openReadSource(t.host.id, t.remote);
+      if (fs.openReadSource) {
+        const source = await fs.openReadSource(t.host.id, t.remote);
+        const close = () => source.close();
+        let size: number;
+        try {
+          size = statedSize(source.size, sub);
+        } catch (error) {
+          await close();
+          throw error;
+        }
+        return {
+          size,
+          async read(offset: number, length: number) {
+            const bytes = await source.read(offset, length);
+            if (bytes.length > length)
+              throw new YoreError(`More of ${sub} came than was asked for`, "EIO");
+            return bytes;
+          },
+          close,
+        };
+      }
       // A source with readBlob only: the whole file, read from in ranges.
       if (!fs.readBlob) throw new Error("Neighbor source has no blob reader");
       const blob = await fs.readBlob(t.host.id, t.remote);

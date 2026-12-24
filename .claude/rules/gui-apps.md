@@ -1601,9 +1601,12 @@ again; it replaced ComboBox; two ways to fill it, no options face:
   Wren scripts call (`parent` makes it a sheet on your window). **Floating layer (`sdk/gui/internal/widgets/surface.ts`):**
   `Surface` (fixed body-mounted host — z-bands per the yore-window scheme,
   `raise()`, `dismissOn({outside, escape})`), `openPopover({anchor, content,
-  placement?, matchWidth?, boundary?, dismissOnEscape?})` (anchored, edge-flipped, shadow-sealed content
+  placement?, matchWidth?, boundary?, dismissOnEscape?, keyboard?})` (anchored, edge-flipped, shadow-sealed content
   adopting the layered base sheets so compiled widget states win over
-  document-level base.css). Programs open a `Menu` through **`sdk/gui/menu.ts`**
+  document-level base.css; `keyboard: "opener"` for one driven by the field
+  under it, suggestions or a hint: where a popover is a window of its own it
+  would take the keyboard, and the field lose what is typed. `openListbox` is
+  one always). Programs open a `Menu` through **`sdk/gui/menu.ts`**
   (`openMenu`/`openContextMenu`/`closeAllMenus`); the engine — submenus,
   keyboard nav + typeahead, keepOpen, live redraw of an open level when its
   tree changes — is private (`sdk/gui/internal/menu-engine.ts`), built on this Surface/

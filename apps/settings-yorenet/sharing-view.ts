@@ -7,6 +7,7 @@
 // broadcasts hello + invalidates /Neighbors exactly like the retired app.
 // Model ops live in sdk/system/sharing.ts; this file is widgets + signals only.
 
+import { errorText } from "../../sdk/std/errors.ts";
 import { signal, computed, type ReadSignal } from "../../sdk/std/signal.ts";
 import {
   Box,
@@ -24,6 +25,7 @@ import {
   Text,
   Badge,
 } from "../../sdk/gui/toolkit.ts";
+import { canOffer } from "../../sdk/system/yorenet-connection.ts";
 import { onCleanup } from "../../sdk/gui/view.ts";
 import {
   getSharingEnabled,
@@ -509,7 +511,7 @@ export function buildSharingTabs(): SharingTabsHandle {
                 notify("Remote Desktop invite copied. Viewing still needs your approval.");
               })
               .catch((error: unknown) => {
-                notify(String(error));
+                notify(errorText(error));
               });
           }),
         )
@@ -646,7 +648,7 @@ export function buildSharingTabs(): SharingTabsHandle {
   const fileSharingHeader = serviceHeader({
     icon: "folder",
     name: "File Sharing",
-    desc: "Your computer appears in /Neighbors; peers browse the folders below.",
+    desc: "Your computer appears in Neighbors; peers browse the folders below.",
     on: enabled,
     tooltip: "Enable file sharing",
     onToggle: (on) => void toggleSharing(on),
@@ -762,9 +764,10 @@ export function buildSharingTabs(): SharingTabsHandle {
     .grow()
     .minH(0)
     .child(fileSharingHeader)
-    .child(foldersBlock)
-    .child(appleTalkRow)
-    .child(smbRow);
+    .child(foldersBlock);
+  // Only where the desktop itself keeps the virtual network its machines are on.
+  if (canOffer("virtual-lan")) fileSharingWidget.child(appleTalkRow).child(smbRow);
+  else for (const row of [appleTalkRow, smbRow]) row.dispose();
 
   // ── Remote Shell tab ──
 

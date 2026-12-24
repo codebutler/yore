@@ -40,7 +40,7 @@ import {
   type CloseEffect,
   type OpenEffect,
 } from "./appearance/internal/window-effects.ts";
-import { windowEffects } from "../platform/renderer/window-effects.ts";
+import { windowEffectsAvailable } from "../platform/renderer/window-effects.ts";
 import { desktopPictureProp } from "./appearance/internal/desktop-picture.ts";
 import { BUNDLED_PICTURES, bundledPicturePath } from "./appearance/internal/bundled-pictures.ts";
 
@@ -134,5 +134,5 @@ export function openEffects(): OpenEffect[] {
 
 /** Whether the window effects can play on this desktop (they need windows drawn as textures). */
 export function effectsAvailable(): boolean {
-  return windowEffects().hostsEnabled();
+  return windowEffectsAvailable();
 }

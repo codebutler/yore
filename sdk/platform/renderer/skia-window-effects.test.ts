@@ -4,7 +4,7 @@ import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import init from "../../../vendor/canvaskit/canvaskit.cjs";
-import { Box } from "../../gui/toolkit.ts";
+import { Box, Window } from "../../gui/toolkit.ts";
 import { SkiaWidgetRenderer, type SkiaTree } from "./skia-renderer.ts";
 import { SkiaWindowEffects } from "./skia-window-effects.ts";
 import { SkiaDesktopEffects } from "./skia-desktop-effects.ts";
@@ -16,6 +16,7 @@ import {
 } from "./output-damage.ts";
 import type { EffectMeshResource, SkiaEffectMeshBackend } from "./skia-effect-mesh.ts";
 import type { Rect } from "./types.ts";
+import { WINDOW_PACED_MORPH_MS, windowMoveProgress, windowPacedStep } from "./window-motion.ts";
 import { SkiaText } from "./skia-text.ts";
 import { themePalette } from "../theme-palette.ts";
 
@@ -180,14 +181,13 @@ test("a wobble leaves out companions that are not shown, and drops one that clos
   }
 });
 
-function mountTree(width = 100, height = 100) {
+function mountTree(width = 100, height = 100, root: Box | Window = new Box().w(width).h(height)) {
   const surface = requireFixture(
     kit.MakeSurface(width, height),
     "skia-window-effects.test.ts:168: expected kit.MakeSurface(width, height)",
   );
   const text = new SkiaText(kit, { ui: face });
   const renderer = new SkiaWidgetRenderer();
-  const root = new Box().w(width).h(height);
   const mounted = root.mount(renderer, {
     kit,
     surface,
@@ -207,7 +207,7 @@ function mountTree(width = 100, height = 100) {
       },
     },
   });
-  const tree = renderer.tree(root.id);
+  const tree = renderer.tree(root instanceof Window ? root.frameId() : root.id);
   tree.flush();
   return {
     surface,
@@ -260,6 +260,193 @@ test("a running genie reports full", () => {
     paint();
     expect(effects.animating).toBe(true);
     expect(effects.outputDamage()).toBe(FULL_DAMAGE);
+  } finally {
+    effects.dispose();
+    view.dispose();
+  }
+});
+
+test("a paced window's animation goes on until its last picture is there", () => {
+  const view = mountTree();
+  const clock = { now: 0 };
+  const { effects } = effectsFor(view.tree, clock);
+  const paint = () => {
+    effects.paint(view.surface.getCanvas(), [view.tree], 1, 100, 100, (tree, canvas) => {
+      tree.paintCached(canvas);
+    });
+  };
+  let ended = 0;
+  let drawn: Rect | null = { left: 0, top: 0, width: 100, height: 100 };
+  view.tree.pacer = {
+    frame: (wanted) => ({ frame: drawn ?? wanted, waiting: drawn !== null }),
+    end: () => void ended++,
+  };
+  try {
+    paint();
+    void effects.morphResize(view.root.id, () => {
+      view.root.w(50).h(50);
+      view.tree.flush();
+    });
+    paint();
+    clock.now = 5000;
+    paint();
+    // Its time is over, and it is still as large as its picture.
+    expect({ running: effects.animating, ended }).toEqual({ running: true, ended: 0 });
+    expect(view.tree.effectGeometry).toMatchObject({ width: 100, height: 100 });
+    // Its pictures come again: it goes the rest of its way, at its own pace.
+    drawn = null;
+    clock.now = 5016;
+    paint();
+    expect(effects.animating).toBe(true);
+    while (effects.animating && clock.now < 5500) {
+      clock.now += 16;
+      paint();
+    }
+    expect({ running: effects.animating, ended }).toEqual({ running: false, ended: 1 });
+    expect(view.tree.effectGeometry).toBeNull();
+  } finally {
+    effects.dispose();
+    view.dispose();
+  }
+});
+
+test("a paced window's animation takes no leap while its program draws", () => {
+  const win = new Window({
+    frame: { name: "paced", noTitlebar: true, left: 0, top: 0, width: 100, height: 100 },
+  });
+  const view = mountTree(100, 100, win);
+  win.reveal(false);
+  // Nobody holds its first paint back here.
+  view.tree.noteShown(false);
+  view.tree.flush();
+  const clock = { now: 0 };
+  const { effects } = effectsFor(view.tree, clock);
+  const paint = () => {
+    effects.paint(view.surface.getCanvas(), [view.tree], 1, 100, 100, (tree, canvas) => {
+      tree.paintCached(canvas);
+    });
+  };
+  // A program that takes 133 ms to its first picture and 33 to each other.
+  let picture = { left: 0, top: 0, width: 100, height: 100 };
+  let ask: { frame: typeof picture; due: number } | null = null;
+  let pictures = 0;
+  view.tree.pacer = {
+    frame: (wanted) => {
+      if (ask && clock.now >= ask.due) {
+        picture = ask.frame;
+        ask = null;
+        pictures++;
+      }
+      if (!ask && wanted.width !== picture.width)
+        ask = { frame: { ...wanted }, due: clock.now + (pictures ? 33 : 133) };
+      return { frame: picture, waiting: ask !== null };
+    },
+    end() {},
+  };
+  try {
+    paint();
+    void effects.morphResize(win.frameId(), () => {
+      win.setGeometry({ width: 50, height: 50 });
+    });
+    let last = 100;
+    let leap = 0;
+    while (clock.now === 0 || effects.animating) {
+      paint();
+      const width = view.tree.effectGeometry?.width ?? (effects.animating ? last : 50);
+      leap = Math.max(leap, last - width);
+      last = width;
+      clock.now += 16;
+      expect(clock.now).toBeLessThan(600);
+    }
+    expect(last).toBe(50);
+    // No more than a quarter of its 50 pixels' way at once.
+    expect(leap).toBeLessThan(12.5);
+    expect(pictures).toBeGreaterThan(7);
+  } finally {
+    effects.dispose();
+    view.dispose();
+  }
+});
+
+test("a picture that comes late is not caught up with in one step", () => {
+  expect([16, 40, 60, 100].map(windowPacedStep)).toEqual([16, 40, 40, 50]);
+  // A third of a second late, it still goes on no further than the longest
+  // step: a fifth of the way there.
+  expect(windowPacedStep(300)).toBe(60);
+  expect(windowPacedStep(5000)).toBe(60);
+  let leap = 0;
+  for (let at = 0; at <= WINDOW_PACED_MORPH_MS; at += 5)
+    leap = Math.max(
+      leap,
+      windowMoveProgress(Math.min(1, (at + windowPacedStep(300)) / WINDOW_PACED_MORPH_MS)) -
+        windowMoveProgress(at / WINDOW_PACED_MORPH_MS),
+    );
+  expect(leap).toBeLessThan(0.4);
+});
+
+test("an animation that turns back goes on from where the window is", async () => {
+  const win = new Window({
+    frame: { name: "turning", noTitlebar: true, left: 0, top: 0, width: 100, height: 100 },
+  });
+  const view = mountTree(100, 100, win);
+  win.reveal(false);
+  view.tree.noteShown(false);
+  view.tree.flush();
+  const clock = { now: 0 };
+  const { effects } = effectsFor(view.tree, clock);
+  const paint = () => {
+    effects.paint(view.surface.getCanvas(), [view.tree], 1, 100, 100, (tree, canvas) => {
+      tree.paintCached(canvas);
+    });
+  };
+  const to = (size: number) =>
+    effects.morphResize(win.frameId(), () => {
+      win.setGeometry({ width: size, height: size });
+    });
+  let ended = 0;
+  view.tree.pacer = {
+    frame: (wanted) => ({ frame: wanted, waiting: false }),
+    end: () => void ended++,
+  };
+  const width = () => view.tree.rect(win.frameId()).width;
+  try {
+    paint();
+    const first = to(50);
+    paint();
+    for (const now of [16, 32, 48, 64, 80, 96, 112, 128]) {
+      clock.now = now;
+      paint();
+    }
+    const there = width();
+    expect(there).toBeGreaterThan(50);
+    expect(there).toBeLessThan(100);
+    void to(100);
+    await first;
+    // Not at the end of the way it left, before or after the next frame.
+    expect({ width: width(), ended }).toEqual({ width: there, ended: 0 });
+    paint();
+    let last = width();
+    expect(Math.abs(last - there)).toBeLessThan(5);
+    while (effects.animating) {
+      clock.now += 16;
+      paint();
+      expect(width()).toBeGreaterThanOrEqual(last);
+      last = width();
+      expect(clock.now).toBeLessThan(2000);
+    }
+    expect({ width: width(), ended, own: view.tree.effectGeometry }).toEqual({
+      width: 100,
+      ended: 1,
+      own: null,
+    });
+    // One that never starts leaves nothing of the way behind.
+    void to(50);
+    paint();
+    clock.now += 60;
+    paint();
+    void to(100);
+    effects.dispose();
+    expect(view.tree.effectGeometry).toBeNull();
   } finally {
     effects.dispose();
     view.dispose();

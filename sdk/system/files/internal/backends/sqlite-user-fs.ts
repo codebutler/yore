@@ -1,4 +1,5 @@
 import { promiseFrom } from "../../../../std/promise.ts";
+import { YoreError } from "../../../../std/errors.ts";
 import { createSqliteOwner } from "./sqlite-owner.ts";
 import type { SqliteDatabase, SqliteFileHost, SqliteRow } from "./sqlite-host.ts";
 import type { LedgerStore } from "../version-ledger.ts";
@@ -25,6 +26,7 @@ export const NATIVE_SQLITE_USER_FS_SCHEMA_VERSION = 2;
 export const NATIVE_SQLITE_USER_FS_CODEC_VERSION = 1;
 
 const APPLICATION_ID = 0x59554653; // "YUFS"
+const BUSY_TIMEOUT_MS = 5000;
 const RECORD_INVARIANTS = new Set(["id", "parentId", "name", "type", "modifiedAt"]);
 
 type BlobProvenance = {
@@ -77,8 +79,15 @@ function enqueue<T>(queue: StorageQueue, operation: () => Promise<T> | T): Promi
   return result;
 }
 
+/** What a program is told of a failed write: that there is no more room, by name. */
+const named = (error: unknown, host: SqliteFileHost): unknown =>
+  host.isFull(error)
+    ? new YoreError("There is no more room on this disk.", "ENOSPC", { cause: error })
+    : error;
+
 function transact<T, Transaction>(
   queue: StorageQueue,
+  host: SqliteFileHost,
   openDatabase: () => Promise<SqliteDatabase>,
   writable: boolean,
   createTransaction: (
@@ -89,7 +98,9 @@ function transact<T, Transaction>(
   operation: (transaction: Transaction) => Promise<T>,
 ): Promise<T> {
   return enqueue(queue, async () => {
-    const sql = await openDatabase();
+    const sql = await openDatabase().catch((error: unknown) => {
+      throw named(error, host);
+    });
     let active = true;
     let begun = false;
     const persistedAfterCommit = new Set<BlobProvenance>();
@@ -112,6 +123,8 @@ function transact<T, Transaction>(
         try {
           sql.exec("ROLLBACK");
         } catch (rollbackError) {
+          // When it is full, SQLite has taken the transaction back already.
+          if (host.isFull(error)) throw named(error, host);
           throw new AggregateError(
             [error, rollbackError],
             "Native SQLite userFS operation and rollback both failed",
@@ -119,7 +132,7 @@ function transact<T, Transaction>(
           );
         }
       }
-      throw error;
+      throw named(error, host);
     }
   });
 }
@@ -299,45 +312,58 @@ function verifySchema(database: SqliteDatabase, version = NATIVE_SQLITE_USER_FS_
 }
 
 function initializeOrVerifySchema(database: SqliteDatabase) {
-  const applicationId = readPragmaNumber(database, "application_id");
-  const userVersion = readPragmaNumber(database, "user_version");
-  const tables = database
-    .query("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'")
-    .all();
-  if (applicationId === 0 && userVersion === 0 && tables.length === 0) {
-    database.exec("BEGIN IMMEDIATE");
-    try {
-      createSchema(database);
-      database.exec("COMMIT");
-    } catch (error) {
-      try {
-        database.exec("ROLLBACK");
-      } catch {
-        // Preserve the schema creation failure.
-      }
-      throw error;
-    }
+  const isOurs = () => readPragmaNumber(database, "application_id") === APPLICATION_ID;
+  const version = () => readPragmaNumber(database, "user_version");
+  if (isOurs() && version() === NATIVE_SQLITE_USER_FS_SCHEMA_VERSION) {
+    verifySchema(database);
+    return;
   }
-  if (applicationId === APPLICATION_ID && userVersion === 1) {
-    verifySchema(database, 1);
-    database.exec("BEGIN IMMEDIATE");
-    try {
+  // Several programs may open it at once. The first makes or upgrades it while
+  // the others wait here, so what it is counts only from here on.
+  database.exec("BEGIN IMMEDIATE");
+  try {
+    const tables = database
+      .query("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'")
+      .all();
+    if (
+      readPragmaNumber(database, "application_id") === 0 &&
+      version() === 0 &&
+      tables.length === 0
+    ) {
+      createSchema(database);
+    } else if (isOurs() && version() === 1) {
+      verifySchema(database, 1);
       addHistorySchema(database);
       database
         .query("UPDATE metadata SET value = ? WHERE key = 'schema_version'")
         .run(String(NATIVE_SQLITE_USER_FS_SCHEMA_VERSION));
       database.exec(`PRAGMA user_version = ${String(NATIVE_SQLITE_USER_FS_SCHEMA_VERSION)}`);
-      database.exec("COMMIT");
-    } catch (error) {
-      try {
-        database.exec("ROLLBACK");
-      } catch (cleanup) {
-        throw new AggregateError([error, cleanup], "History migration and rollback failed");
-      }
-      throw error;
     }
+    verifySchema(database);
+    database.exec("COMMIT");
+  } catch (error) {
+    try {
+      database.exec("ROLLBACK");
+    } catch {
+      // On a full disk SQLite has taken it back already; the caller closes the
+      // database in any case. What went wrong first is what counts.
+    }
+    throw error;
   }
-  verifySchema(database);
+}
+
+/** Switches to WAL. Where two programs do that at once, SQLite tells one at once
+ *  that the database is busy, whatever its busy timeout: it tries again. */
+async function writeAheadLog(database: SqliteDatabase, host: SqliteFileHost): Promise<unknown> {
+  const deadline = performance.now() + BUSY_TIMEOUT_MS;
+  for (;;) {
+    try {
+      return database.query("PRAGMA journal_mode = WAL").get()?.journal_mode;
+    } catch (error) {
+      if (!host.isBusy(error) || performance.now() >= deadline) throw error;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
 }
 
 export function createSqliteUserFsStorage({
@@ -402,15 +428,12 @@ export function createSqliteUserFsStorage({
       // persistent WAL mode must wait until the schema/application id proves
       // this is our database.
       opened.exec("PRAGMA foreign_keys = ON");
-      opened.exec("PRAGMA busy_timeout = 5000");
+      opened.exec(`PRAGMA busy_timeout = ${String(BUSY_TIMEOUT_MS)}`);
       if (readPragmaNumber(opened, "foreign_keys") !== 1) {
         throw new Error("Native SQLite userFS could not enable foreign keys");
       }
       initializeOrVerifySchema(opened);
-      const journal = opened.query("PRAGMA journal_mode = WAL").get() as {
-        journal_mode?: unknown;
-      } | null;
-      if (journal?.journal_mode !== "wal") {
+      if ((await writeAheadLog(opened, host)) !== "wal") {
         throw new Error("Native SQLite userFS could not enable WAL mode");
       }
       opened.exec("PRAGMA synchronous = FULL");
@@ -1185,7 +1208,8 @@ export function createSqliteUserFsStorage({
           const encoded = encodeRecord(rootRecord);
           sql
             .query(
-              "INSERT INTO records(id, parent_id, name, type, modified_at, payload) VALUES (?, ?, ?, ?, ?, ?)",
+              // Another program may have made it since.
+              "INSERT INTO records(id, parent_id, name, type, modified_at, payload) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO NOTHING",
             )
             .run(
               rootRecord.id,
@@ -1198,22 +1222,26 @@ export function createSqliteUserFsStorage({
         } else {
           validateRecord(decodeRecord(sql, row));
         }
+      }).catch((error: unknown) => {
+        throw named(error, host);
       }),
     prepareInput,
     read: (operation) =>
       transact(
         queue,
+        host,
         openDatabase,
         false,
         // A readonly ledger must not receive the write transaction's Blob set.
         (sql, assertActive) => createReadTransaction(sql, assertActive),
         operation,
       ),
-    write: (operation) => transact(queue, openDatabase, true, createWriteTransaction, operation),
+    write: (operation) =>
+      transact(queue, host, openDatabase, true, createWriteTransaction, operation),
     async importVersionSnapshot(input) {
       const prepared = await prepareInput({ snapshot: input.snapshot });
       const snapshot = prepared.snapshot as UserRecord;
-      await transact(queue, openDatabase, true, createWriteTransaction, (transaction) =>
+      await transact(queue, host, openDatabase, true, createWriteTransaction, (transaction) =>
         transaction.importVersionSnapshot({ ...input, snapshot }),
       );
     },

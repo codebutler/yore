@@ -10,6 +10,7 @@ import { RecordingRenderer } from "../widget-kernel.ts";
 import { Box } from "./widgets/box.ts";
 import { Button } from "./widgets/button.ts";
 import { Input } from "./widgets/input.ts";
+import { ListView } from "./widgets/list-view.ts";
 import { VectorCanvas } from "./widgets/vector-canvas.ts";
 import { widgetKernel } from "./widget-kernel-access.ts";
 import { Window } from "./widgets/window.ts";
@@ -501,4 +502,52 @@ test("unclaimed content releases shared text-area and code-editor editing owners
       mounted.dispose();
     }
   }
+});
+
+// Closing, moving or resizing a window is not a press on its content: the
+// caret stays where it was, so a sheet the close button opened gives the
+// keyboard back to the editor.
+test("a press on the window's own chrome leaves the caret in its content", () => {
+  const renderer = new RecordingRenderer();
+  const field = new Input();
+  const content = new Box();
+  const titlebar = new TestWidgetNode("window-titlebar");
+  const body = new TestWidgetNode("window-body");
+  body.append(new Box().children([field, content]));
+  const root = new TestWidgetNode("box");
+  root.append(titlebar);
+  root.append(body);
+  const mounted = root.mount(renderer, "chrome-focus");
+  mounted.selectInputLead(true);
+  try {
+    const inputs = requiredFixtureValue(renderer.mounts[0], "chrome focus mount").inputs;
+    inputs.observeFocus({ id: field.id, focused: true });
+    press(inputs, titlebar.id);
+    expect(renderer.focusRequests).toEqual([]);
+    press(inputs, content.id);
+    expect(renderer.focusRequests.map((request) => request.id)).toEqual([null]);
+  } finally {
+    mounted.dispose();
+  }
+});
+
+test("picking from a list of suggestions leaves the focus with the field they are for", () => {
+  const press = (keysWithOpener: boolean) => {
+    const renderer = new RecordingRenderer();
+    let picked: unknown = null;
+    const list = new ListView<string>()
+      .rows([{ id: "string", label: "String" }])
+      .onChange((id) => (picked = id));
+    const floater = widgetKernel(new Box().child(list)).interactions({ keysWithOpener });
+    const mounted = widgetKernel(floater).mount(renderer, "suggestions");
+    list.flush();
+    const inputs = requiredFixtureValue(renderer.mounts[0], "suggestions mount").inputs;
+    const row = requiredFixtureValue(list.childNodes.at(0), "the row");
+    inputs.event({ type: "pointer", id: row.id, phase: "down", ...sample(true) } as never);
+    inputs.event({ type: "press", id: row.id, clickCount: 1, ...sample(false) } as never);
+    mounted.dispose();
+    return { picked, focused: renderer.focusRequests.some((request) => request.id === list.id) };
+  };
+  expect(press(true)).toEqual({ picked: "string", focused: false });
+  expect(press(false)).toEqual({ picked: "string", focused: true });
 });

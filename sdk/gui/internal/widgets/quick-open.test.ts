@@ -1,5 +1,11 @@
 import { expect, test } from "bun:test";
-import { quickOpenMatches, quickOpenMode, type QuickOpenItem } from "./quick-open.ts";
+import { ListViewRow } from "./list-view-row.ts";
+import {
+  fillQuickOpenRow,
+  quickOpenMatches,
+  quickOpenMode,
+  type QuickOpenItem,
+} from "./quick-open.ts";
 
 const row = (label: string): QuickOpenItem<string> => ({ id: label, label });
 const symbols = [row("Form1"), row("Startup")];
@@ -36,4 +42,15 @@ test("keywords are searched after the label but never marked", () => {
   expect(found[0].marks).toEqual([10, 11, 12, 13, 14, 15]);
   expect(found[1].marks).toEqual([]);
   expect(quickOpenMatches("tunnel", items).map((m) => m.item.id)).toEqual(["b"]);
+});
+
+test("a row's marked label is one text, so the spaces beside the marks stay", () => {
+  const target = new ListViewRow();
+  fillQuickOpenRow(target, { id: "wrap", label: "Word Wrap" }, [0, 1, 2, 3]);
+  const label = target.childNodes.find((child) => child.state.content.styledText);
+  expect(label?.state.content.styledText).toMatchObject({
+    text: "Word Wrap",
+    ranges: [{ start: 0, end: 4, format: { weight: "bold" } }],
+  });
+  expect(label?.childNodes).toEqual([]);
 });

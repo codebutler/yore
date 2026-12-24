@@ -6,7 +6,9 @@
 
 import { signal, foregroundColor as fg, type Window, Segmented } from "../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
+import { hasSystemProcesses } from "../../sdk/system/processes.ts";
 import { buildProcessesTab } from "./view-processes.ts";
+import { buildSystemProcessesTab } from "./view-system-processes.ts";
 import { buildPerformanceTab } from "./view-performance.ts";
 import { buildVfsTab } from "./view-vfs.ts";
 import { buildBusTab } from "./view-bus.ts";
@@ -69,6 +71,6 @@ function buildTab(id: string, win: Window) {
     case "registry":
       return buildRegistryTab(win);
     default:
-      return buildProcessesTab();
+      return hasSystemProcesses() ? buildSystemProcessesTab() : buildProcessesTab();
   }
 }

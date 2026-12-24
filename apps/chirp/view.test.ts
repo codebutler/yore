@@ -8,6 +8,9 @@ import {
   type ServiceStorageHost,
 } from "../../sdk/platform/service-storage-host.ts";
 import { createTestServiceStorage } from "../../sdk/platform/service-storage-test-fixture.ts";
+import { bindPortableLinkBase } from "../../sdk/platform/portable-link-base.ts";
+import { bindAppRuntime } from "../../sdk/system/apps.ts";
+import type { AppRuntime } from "../../sdk/system/apps/internal/app-runtime.ts";
 import { createChirpStore, type ChirpEvent } from "./store.ts";
 import { buildChirpView, type ChirpViewOpts } from "./view.ts";
 import type { ComposeRequest } from "./compose-view.ts";
@@ -330,3 +333,36 @@ for (const mime of ["audio/mpeg", "video/mp4"]) {
     }
   });
 }
+
+test("a stranger's web link opens as the page it is, never the internal URL it wraps", async () => {
+  const opened: string[] = [];
+  const app = (scheme: string) => ({ label: scheme, kind: "app", icon: "px-app", scheme });
+  const releases = [
+    bindPortableLinkBase("https://desktop.test/"),
+    bindAppRuntime({
+      APPS: { browser: app("https"), folders: app("sync") },
+      loadAppModule: (id: string) =>
+        Promise.resolve({ openUrl: (url: URL) => void opened.push(`${id} ${url.href}`) }),
+    } as unknown as AppRuntime),
+  ];
+  const link = "https://evil.test/#link=sync%3Ajoin%3Fs%3D1";
+  const pk = "ab".repeat(32);
+  const f = fixture();
+  f.store.ingestProfile({ author: pk, ts: 1, links: [link] });
+  try {
+    f.root.visible(true);
+    f.view.openProfileByPk(pk);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const row = nodes(f.root).find((node) =>
+      node.childNodes.some(
+        (child) => child instanceof Text && child.getText().includes("evil.test"),
+      ),
+    );
+    f.press(required(row, "the profile's link"));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(opened).toEqual([`browser ${link}`]);
+  } finally {
+    f.dispose();
+    for (const release of releases) release();
+  }
+});

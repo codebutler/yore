@@ -309,6 +309,8 @@ export function installWorkerServiceProxies(options: {
   cleanups.push(
     setUrlsWorkerTransport({
       dispatchUrl: (raw) => call<boolean>("urls", "dispatchUrl", [raw]),
+      openWebUrl: (raw) => call<boolean>("urls", "openWebUrl", [raw]),
+      openLinkUrl: (href) => call<boolean>("urls", "openLinkUrl", [href]),
     }),
   );
   cleanups.push(
@@ -652,10 +654,12 @@ export function installWorkerServiceProxies(options: {
   let screensaverState: {
     timeoutSec: number | null;
     enabled: Record<string, boolean>;
+    locks: boolean;
     active: boolean;
   } = {
     timeoutSec: environment.screensaver.config.timeoutSec,
     enabled: { ...environment.screensaver.config.enabled },
+    locks: environment.screensaver.config.locks,
     active: environment.screensaver.active,
   };
   cleanups.push(
@@ -663,9 +667,11 @@ export function installWorkerServiceProxies(options: {
       getConfig: (): SaverConfig => ({
         timeoutSec: screensaverState.timeoutSec,
         enabled: { ...screensaverState.enabled },
+        locks: screensaverState.locks,
       }),
       setConfig: (partial) => {
         if (partial.timeoutSec !== undefined) screensaverState.timeoutSec = partial.timeoutSec;
+        if (partial.locks !== undefined) screensaverState.locks = partial.locks;
         if (partial.enabled) {
           for (const [id, on] of Object.entries(partial.enabled)) screensaverState.enabled[id] = on;
         }
@@ -1011,6 +1017,7 @@ export function installWorkerServiceProxies(options: {
     setWebStorageWorkerTransport({
       kvGet: (key) => call("webStorage", "kvGet", [key]),
       kvSet: (key, value) => callVoid("webStorage", "kvSet", [key, value]),
+      kvKeep: (writes) => callVoid("webStorage", "kvKeep", [writes]),
       kvDelete: (key) => callVoid("webStorage", "kvDelete", [key]),
       kvClear: () => callVoid("webStorage", "kvClear", []),
       kvSnapshot: () => call<Record<string, unknown>>("webStorage", "kvSnapshot", []),
@@ -2138,6 +2145,7 @@ export function installWorkerServiceProxies(options: {
       screensaverState = {
         timeoutSec: next.config.timeoutSec,
         enabled: { ...next.config.enabled },
+        locks: next.config.locks,
         active: next.active,
       };
     },

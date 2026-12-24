@@ -43,10 +43,11 @@ export class RemoteDesktopDiscovery {
 
   /** Begins watching advertisements; a viewer may outlive this picker. */
   async start(): Promise<void> {
-    if (this.#closed || this.#release) return;
     const isClosed = () => this.#closed;
+    const isStarted = () => this.#release !== null;
+    if (isClosed() || isStarted()) return;
     await this.#access?.check();
-    if (isClosed() || this.#release) return;
+    if (isClosed() || isStarted()) return;
     const lease = await acquireRemoteDesktopDirectory();
     const { directory } = lease;
     const release = lease.release.bind(lease);
@@ -244,7 +245,7 @@ export class RemoteDesktopViewer {
     return this;
   }
 
-  /** Reports the local Escape route or a revoked control grant. */
+  /** Reports that control has ended, whichever side ended it. */
   onControlLost(handler: () => void): this {
     this.#controlLostHandlers.add(handler);
     return this;

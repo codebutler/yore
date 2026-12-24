@@ -11,6 +11,7 @@ test("a second remote image drives the package service and Settings from its own
     pkgId: "test-image",
     kind: "remote-image",
     title: "Test image",
+    alone: true,
     bytes: 0,
     version: "seed",
     resolve: () =>

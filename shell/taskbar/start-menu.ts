@@ -24,8 +24,22 @@ import { isNarrowViewport } from "./responsive.ts";
 import { notifyMenuItemHover } from "../../sdk/gui/internal/menu-engine.ts";
 import { controlBounds } from "../../sdk/platform/display.ts";
 import { onStartMenuCloseRequest } from "../../sdk/platform/shell-state.ts";
-import type { StartMenuDependencies, createStartMenu } from "./start-menu-instance.ts";
+import type {
+  StartMenuDependencies,
+  StartMenuItem,
+  createStartMenu,
+} from "./start-menu-instance.ts";
 export const TOPIC_START_MENU_OPENED = "yore.startmenu.opened";
+let platformItems: (() => Promise<StartMenuItem[]>) | null = null;
+/** Puts a platform's own programs and places at the top of the Start menu, in
+ *  place of Yore's volumes; read each time it opens. Returns the release. */
+export function provideStartMenuItems(items: () => Promise<StartMenuItem[]>): () => void {
+  if (platformItems) throw new Error("The Start menu's items are already provided");
+  platformItems = items;
+  return () => {
+    if (platformItems === items) platformItems = null;
+  };
+}
 export const startMenuDependencies = {
   desktopEnvironment,
   get appsById() {
@@ -57,6 +71,7 @@ export const startMenuDependencies = {
   controlBounds,
   scheduleFrame: (callback) => desktopEnvironment().services.scheduler.frame(callback),
   onStartMenuCloseRequest,
+  platformItems: () => platformItems?.() ?? null,
 } satisfies Omit<
   StartMenuDependencies,
   "isQlPinned" | "pinToQuickLaunch" | "unpinFromQuickLaunch" | "findPinByTarget"

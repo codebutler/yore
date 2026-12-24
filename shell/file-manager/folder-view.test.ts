@@ -2,7 +2,7 @@ import { recordingEnvironment } from "../../sdk/gui/test-environment.ts";
 import * as files from "../../sdk/system/files.ts";
 import * as apps from "../../sdk/system/apps.ts";
 import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
-import { expect, spyOn, test } from "bun:test";
+import { expect, spyOn, test, beforeAll, afterAll } from "bun:test";
 import { Box, ColumnBrowser, DataTable, IconGrid, Window } from "../../sdk/gui/toolkit.ts";
 import { RecordingRenderer, type WidgetNode } from "../../sdk/gui/widget-kernel.ts";
 import { bindAppRuntime } from "../../sdk/system/apps.ts";
@@ -20,6 +20,22 @@ import {
   columnStripReusable,
   selectionShownInListing,
 } from "./folder-view.ts";
+import { bindStorageHost, type KeyValueStorage } from "../../sdk/platform/storage-host.ts";
+
+let unbindStorage = () => {};
+beforeAll(() => {
+  const local: KeyValueStorage = {
+    get: () => null,
+    set: () => {},
+    delete: () => {},
+    clear: () => {},
+    entries: () => [],
+  };
+  unbindStorage = bindStorageHost({ local, session: local, onLocalChange: () => () => {} });
+});
+afterAll(() => {
+  unbindStorage();
+});
 
 function findGrid(node: WidgetNode): IconGrid | null {
   if (node instanceof IconGrid) return node;

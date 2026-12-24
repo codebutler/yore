@@ -1239,6 +1239,35 @@ test("a flip, a close fade, a reveal and a morph compose bounded frames that mat
   d.check();
 });
 
+test("a window on its way to another size reports the sizes it passes through, in order", async () => {
+  const d = desk(640, 420);
+  const a = d.window(30, 20, "A");
+  await d.settle();
+  let now = 0;
+  const effects = drawnEffects(d, () => now);
+  const widths: number[] = [];
+  a.root.onResize((sample) => {
+    if (sample.id === a.root.id) widths.push(sample.width);
+  });
+  d.full();
+  await d.settle();
+  const before = widths.at(-1) ?? 0;
+  widths.length = 0;
+  void effects.morphResize(a.tree.scene.rootId, () =>
+    a.root.setGeometry({ width: 500, height: 300 }),
+  );
+  for (let frame = 0; frame < 12; frame++) {
+    d.full();
+    await Promise.resolve();
+    now += 30;
+  }
+  expect(widths.length).toBeGreaterThan(4);
+  // Never its destination first.
+  expect(widths[0]).toBeLessThan(before + 50);
+  expect(widths).toEqual([...widths].sort((x, y) => x - y));
+  expect(effects.animating).toBe(false);
+});
+
 test("a sheet that slides its parent composes bounded frames that match", async () => {
   const d = desk(640, 420);
   const parent = d.window(60, 40, "Parent");

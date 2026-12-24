@@ -58,6 +58,7 @@ export function windowSystemDouble(overrides: Partial<WindowSystem>): WindowSyst
     applyWorkerToolbar: overrides.applyWorkerToolbar ?? missing("applyWorkerToolbar"),
     removeWorkerToolbarItem:
       overrides.removeWorkerToolbarItem ?? missing("removeWorkerToolbarItem"),
+    focusToolbar: overrides.focusToolbar ?? missing("focusToolbar"),
     canCollapse: overrides.canCollapse ?? missing("canCollapse"),
     setTiled: overrides.setTiled ?? missing("setTiled"),
     openCommandPalette: overrides.openCommandPalette ?? missing("openCommandPalette"),
@@ -91,9 +92,11 @@ export function windowSystemDouble(overrides: Partial<WindowSystem>): WindowSyst
     captureFrameTransition: overrides.captureFrameTransition ?? missing("captureFrameTransition"),
     reveal: overrides.reveal ?? missing("reveal"),
     toggleCollapse: overrides.toggleCollapse ?? missing("toggleCollapse"),
+    setPacer: overrides.setPacer ?? missing("setPacer"),
     setDragClamp: overrides.setDragClamp ?? missing("setDragClamp"),
     setSnapToGrid: overrides.setSnapToGrid ?? missing("setSnapToGrid"),
     setCarried: overrides.setCarried ?? missing("setCarried"),
+    beginDrag: overrides.beginDrag ?? missing("beginDrag"),
     settleGeometry: overrides.settleGeometry ?? missing("settleGeometry"),
   };
 }

@@ -58,6 +58,9 @@ const save = (value: Record<string, Published>) => {
 };
 const safeName = (name: string) => name.replace(/[/\\:*?"<>|\n\r\t]+/g, " ").trim() || "Calendar";
 
+/** The user's folder for sharing, as neighbors see it ("/Shared"). */
+const publicFolder = () => namedFolder("shared").slice(namedFolder("home").length);
+
 export function publicationIsShared(path: string): boolean {
   return (
     fileSharing.get() &&
@@ -78,10 +81,10 @@ export async function publishCalendar(
   if (!fileSharing.get()) await setFileSharing(true);
   if (!sharedFolders.get().length) {
     await mkdir(namedFolder("shared"));
-    await shareFolder("/Shared");
+    await shareFolder(publicFolder());
   }
   const roots = sharedFolders.get();
-  const root = roots.includes("/Shared") ? "/Shared" : roots[0];
+  const root = roots.includes(publicFolder()) ? publicFolder() : roots[0];
   if (root === undefined) return "No shared folder is available for calendars.";
   const dir = `${namedFolder("home")}${root}/Calendars`;
   const existing = await stat(dir);

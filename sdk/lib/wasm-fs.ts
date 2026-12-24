@@ -27,7 +27,7 @@ type TreeFile = { path: string; bytes: Uint8Array };
 // inferred types are looser (optional/any fields), so this is the minimal
 // structural view readVfsTree actually touches (path/name for tree-walking,
 // type to tell folder from file).
-type VfsListEntry = { type: string; name: string; path: string };
+type VfsListEntry = { type: string; name: string; path: string; linkTarget?: unknown };
 
 // vfs/index.ts's inferred mkdir signature takes `opts` as required (it's
 // optional at runtime). Retype locally until that module's own conversion
@@ -77,7 +77,8 @@ export async function readVfsTree(
     for (const e of entries) {
       const rel = prefix ? prefix + "/" + e.name : e.name;
       if (e.type === "folder") {
-        await walk(e.path, rel);
+        // (Not through a link, which may lead back up.)
+        if (!e.linkTarget) await walk(e.path, rel);
       } else {
         if (filter && !filter(rel, e)) continue;
         try {

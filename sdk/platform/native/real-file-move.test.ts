@@ -1,0 +1,381 @@
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import {
+  chmod,
+  chown,
+  link,
+  lstat,
+  mkdir,
+  mkdtemp,
+  open,
+  readdir,
+  readFile,
+  readlink,
+  realpath,
+  rename,
+  rm,
+  stat,
+  symlink,
+  utimes,
+  writeFile,
+} from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { execFileSync } from "node:child_process";
+import { basename, dirname, join } from "node:path";
+import type { RealFileOperations, RealMoveOptions } from "../real-files.ts";
+import {
+  copyOpenFile,
+  modeOfCopy,
+  modeOfMoved,
+  openAsSeen,
+  rewriteInPlace,
+  type RenameNew,
+} from "./real-file-move.ts";
+import { bunRenameNew } from "./real-file-rename.ts";
+import { bunRealFileOperations } from "./real-files.ts";
+
+const PREFIX = "yore-real-move-";
+let root = "";
+beforeEach(async () => {
+  root = await realpath(await mkdtemp(join(tmpdir(), PREFIX)));
+});
+afterEach(async () => {
+  // Only ever the folder made above.
+  if (dirname(root) !== (await realpath(tmpdir())) || !basename(root).startsWith(PREFIX))
+    throw new Error(`${root} is not the test's own folder`);
+  await rm(root, { recursive: true, force: true });
+});
+
+const operations = (renameNew: RenameNew | null) =>
+  bunRealFileOperations(() => Promise.resolve(null), { renameNew });
+const at = (...names: string[]) => join(root, ...names);
+const text = (path: string) => readFile(path, "utf8");
+const code = (call: Promise<unknown>) =>
+  call.then(
+    () => "done",
+    (error: unknown) => (error as { code?: unknown }).code,
+  );
+const names = async (path = root) => (await readdir(path)).sort();
+
+/** Whether the test's volume tells capitals apart. */
+async function tellsCase(): Promise<boolean> {
+  await writeFile(at("probe"), "");
+  const found = await lstat(at("PROBE")).catch(() => null);
+  await rm(at("probe"));
+  return found === null;
+}
+
+// The kernel's one-step rename, and what a volume without one gets.
+for (const [name, renameNew] of [
+  ["one step", bunRenameNew()],
+  ["a claimed name", null],
+  ["a volume that cannot", () => "EINVAL"],
+] as const)
+  describe(`move (${name})`, () => {
+    let ops: RealFileOperations;
+    beforeEach(() => {
+      ops = operations(renameNew);
+    });
+
+    test("gives an item a new name, a folder with what is in it", async () => {
+      await writeFile(at("a"), "a");
+      await mkdir(at("folder"));
+      await writeFile(at("folder", "in"), "in");
+      await symlink("nowhere", at("link"));
+      await ops.move(at("a"), at("b"));
+      await ops.move(at("folder"), at("moved"));
+      await ops.move(at("link"), at("moved", "link"));
+      expect(await names()).toEqual(["b", "moved"]);
+      expect(await text(at("b"))).toBe("a");
+      expect(await text(at("moved", "in"))).toBe("in");
+      expect(await readlink(at("moved", "link"))).toBe("nowhere");
+    });
+
+    test("never replaces another item, whatever the two are", async () => {
+      await writeFile(at("file"), "file");
+      await writeFile(at("other"), "other");
+      await mkdir(at("folder"));
+      await mkdir(at("empty"));
+      await symlink("nowhere", at("link"));
+      for (const from of ["file", "folder", "link"])
+        for (const to of ["other", "empty", "link"])
+          if (from !== to) expect(await code(ops.move(at(from), at(to)))).toBe("EEXIST");
+      expect(await names()).toEqual(["empty", "file", "folder", "link", "other"]);
+      expect(await text(at("other"))).toBe("other");
+      expect(await readlink(at("link"))).toBe("nowhere");
+    });
+
+    test("replaces a file when it is told to", async () => {
+      await writeFile(at("a"), "a");
+      await writeFile(at("b"), "b");
+      await ops.move(at("a"), at("b"), { overwrite: true });
+      expect(await names()).toEqual(["b"]);
+      expect(await text(at("b"))).toBe("a");
+    });
+
+    test("spells an item's own name another way", async () => {
+      await writeFile(at("notes"), "n");
+      await mkdir(at("folder"));
+      await ops.move(at("notes"), at("Notes"));
+      await ops.move(at("folder"), at("Folder"));
+      expect(await names()).toEqual(["Folder", "Notes"]);
+      if (await tellsCase()) return;
+      // And another item's, never.
+      await writeFile(at("letter"), "l");
+      expect(await code(ops.move(at("letter"), at("NOTES")))).toBe("EEXIST");
+    });
+
+    test("two names of one file are two items", async () => {
+      await writeFile(at("a"), "a");
+      await link(at("a"), at("b"));
+      expect(await code(ops.move(at("a"), at("b")))).toBe("EEXIST");
+      expect(await names()).toEqual(["a", "b"]);
+    });
+
+    test("says what is not there", async () => {
+      expect(await code(ops.move(at("gone"), at("b")))).toBe("ENOENT");
+      await writeFile(at("a"), "a");
+      expect(await code(ops.move(at("a"), at("no", "folder")))).toBe("ENOENT");
+      expect(await names()).toEqual(["a"]);
+    });
+  });
+
+describe("move to another volume", () => {
+  const across: RealMoveOptions = { acrossVolumes: true };
+  let ops: RealFileOperations;
+  beforeEach(async () => {
+    await mkdir(at("here"));
+    await mkdir(at("there"));
+    // The folders `here` and `there` stand for two volumes.
+    const real = bunRenameNew();
+    const volume = (path: string) => path.slice(root.length + 1).split("/")[0];
+    ops = operations((from, to) => {
+      if (volume(from) !== volume(to)) return "EXDEV";
+      return real ? real(from, to) : "ENOSYS";
+    });
+  });
+
+  test("is refused unless it is asked for", async () => {
+    await writeFile(at("here", "a"), "a");
+    expect(await code(ops.move(at("here", "a"), at("there", "a")))).toBe("EXDEV");
+    expect(await names(at("there"))).toEqual([]);
+  });
+
+  test("takes a file with its permissions and dates", async () => {
+    await writeFile(at("here", "a"), "a");
+    await chmod(at("here", "a"), 0o440);
+    await utimes(at("here", "a"), 1000, 2000);
+    await ops.move(at("here", "a"), at("there", "b"), across);
+    expect(await names(at("here"))).toEqual([]);
+    expect(await names(at("there"))).toEqual(["b"]);
+    expect(await text(at("there", "b"))).toBe("a");
+    const now = await stat(at("there", "b"));
+    expect(now.mode & 0o777).toBe(0o440);
+    expect(now.mtimeMs).toBe(2_000_000);
+  });
+
+  test("takes a folder with all that is in it, links as links", async () => {
+    await writeFile(at("precious"), "precious");
+    await mkdir(at("here", "f", "sub"), { recursive: true });
+    await writeFile(at("here", "f", "sub", "file"), "file");
+    await symlink("sub/file", at("here", "f", "inside"));
+    await symlink("nowhere", at("here", "f", "dangling"));
+    await symlink("../../precious", at("here", "f", "outside"));
+    await symlink(at("precious"), at("here", "f", "absolute"));
+    await chmod(at("here", "f"), 0o750);
+    await ops.move(at("here", "f"), at("there", "f"), across);
+    expect(await names(at("here"))).toEqual([]);
+    expect(await names(at("there"))).toEqual(["f"]);
+    const f = at("there", "f");
+    expect((await stat(f)).mode & 0o777).toBe(0o750);
+    expect(await text(join(f, "sub", "file"))).toBe("file");
+    expect(await readlink(join(f, "inside"))).toBe("sub/file");
+    expect(await readlink(join(f, "dangling"))).toBe("nowhere");
+    expect(await text(join(f, "outside"))).toBe("precious");
+    expect(await text(join(f, "absolute"))).toBe("precious");
+    expect(await text(at("precious"))).toBe("precious");
+  });
+
+  test("never replaces another item there", async () => {
+    await writeFile(at("here", "a"), "a");
+    await writeFile(at("there", "a"), "other");
+    expect(await code(ops.move(at("here", "a"), at("there", "a"), across))).toBe("EEXIST");
+    expect(await text(at("here", "a"))).toBe("a");
+    expect(await text(at("there", "a"))).toBe("other");
+    expect(await names(at("there"))).toEqual(["a"]);
+  });
+
+  test("leaves everything as it was when the original cannot be removed", async () => {
+    await writeFile(at("here", "a"), "a");
+    await chmod(at("here"), 0o500);
+    try {
+      expect(await code(ops.move(at("here", "a"), at("there", "a"), across))).toBe("EACCES");
+    } finally {
+      await chmod(at("here"), 0o700);
+    }
+    expect(await text(at("here", "a"))).toBe("a");
+    expect(await names(at("there"))).toEqual([]);
+  });
+
+  test("leaves a folder with a pipe in it where it is", async () => {
+    await mkdir(at("here", "f"));
+    await writeFile(at("here", "f", "a"), "a");
+    execFileSync("mkfifo", [at("here", "f", "pipe")]);
+    expect(await code(ops.move(at("here", "f"), at("there", "f"), across))).toBe("ENOTSUP");
+    expect(await names(at("here", "f"))).toEqual(["a", "pipe"]);
+    expect(await names(at("there"))).toEqual([]);
+  });
+});
+
+describe("copy", () => {
+  test("copies a folder's links as links, which lead where they led in the copy", async () => {
+    const ops = operations(bunRenameNew());
+    await writeFile(at("outside"), "outside");
+    await mkdir(at("f", "sub"), { recursive: true });
+    await writeFile(at("f", "sub", "file"), "original");
+    await symlink("sub/file", at("f", "inside"));
+    await symlink("../../f/sub", at("f", "sub", "round"));
+    await symlink("sub/later", at("f", "dangling"));
+    await symlink("../outside", at("f", "out"));
+    await symlink(at("f", "sub"), at("f", "absolute"));
+    await mkdir(at("deep"));
+    await ops.copy(at("f"), at("deep", "copy"));
+    const copy = at("deep", "copy");
+    expect(await names(copy)).toEqual(["absolute", "dangling", "inside", "out", "sub"]);
+    expect(await readlink(join(copy, "inside"))).toBe("sub/file");
+    expect(await readlink(join(copy, "dangling"))).toBe("sub/later");
+    expect(await readlink(join(copy, "absolute"))).toBe(at("f", "sub"));
+    expect(await text(join(copy, "out"))).toBe("outside");
+    expect(await realpath(join(copy, "sub", "round"))).toBe(join(copy, "sub"));
+    // What the copy's own link leads to is the copy's.
+    await writeFile(join(copy, "inside"), "changed");
+    expect(await text(at("f", "sub", "file"))).toBe("original");
+  });
+
+  test("is all of it or nothing, and never over another item", async () => {
+    const ops = operations(bunRenameNew());
+    await mkdir(at("f"));
+    await writeFile(at("f", "a"), "a");
+    execFileSync("mkfifo", [at("f", "pipe")]);
+    expect(await code(ops.copy(at("f"), at("copy")))).toBe("ENOTSUP");
+    expect(await names()).toEqual(["f"]);
+    await writeFile(at("other"), "other");
+    expect(await code(ops.copy(at("f", "a"), at("other")))).toBe("EEXIST");
+    expect(await text(at("other"))).toBe("other");
+    expect(await code(ops.copy(at("f"), at("f", "in")))).toBe("EINVAL");
+  });
+});
+
+describe("whoever else can change the folder", () => {
+  test("a copy of another's program does not run as whoever copied it", async () => {
+    const was = { mode: 0o106755, uid: 1, gid: 2 };
+    expect(modeOfCopy(was, { uid: 1, gid: 2 })).toBe(0o6755);
+    expect(modeOfCopy(was, { uid: 3, gid: 2 })).toBe(0o755);
+    expect(modeOfCopy(was, { uid: 1, gid: 3 })).toBe(0o755);
+    expect(modeOfCopy({ ...was, mode: 0o41777 }, { uid: 3, gid: 3 })).toBe(0o1777);
+    // A plain copy has the group of its folder, whatever the original's is.
+    const own = (await stat(root)).gid;
+    const group = (process.getgroups?.() ?? []).find((id) => id !== own);
+    if (group === undefined) return;
+    const ops = operations(bunRenameNew());
+    await writeFile(at("program"), "p");
+    await mkdir(at("f"));
+    await writeFile(at("f", "program"), "p");
+    for (const path of [at("program"), at("f", "program"), at("f")]) {
+      await chown(path, (await stat(root)).uid, group);
+      await chmod(path, 0o6755);
+    }
+    await ops.copy(at("program"), at("copy"));
+    await ops.copy(at("f"), at("folder"));
+    for (const path of [at("copy"), at("folder"), at("folder", "program")]) {
+      const now = await stat(path);
+      if (now.gid !== group) expect(now.mode & 0o7777).toBe(0o755);
+    }
+  });
+
+  test("what a group may do with a moved item is not another group's to do", async () => {
+    const was = { mode: 0o100640, uid: 1, gid: 2 };
+    expect(modeOfMoved(was, { uid: 1, gid: 2 })).toBe(0o640);
+    expect(modeOfMoved(was, { uid: 3, gid: 2 })).toBe(0o640);
+    expect(modeOfMoved(was, { uid: 1, gid: 3 })).toBe(0o600);
+    expect(modeOfMoved({ ...was, mode: 0o775 }, { uid: 3, gid: 3 })).toBe(0o755);
+    expect(modeOfMoved({ ...was, mode: 0o705 }, { uid: 3, gid: 3 })).toBe(0o705);
+    // One of the user's own groups is carried.
+    const own = (await stat(root)).gid;
+    const group = (process.getgroups?.() ?? []).find((id) => id !== own);
+    if (group === undefined) return;
+    const real = bunRenameNew();
+    const ops = operations((from, to) =>
+      from === at("shared") ? "EXDEV" : real ? real(from, to) : "ENOSYS",
+    );
+    await writeFile(at("shared"), "s");
+    await chown(at("shared"), (await stat(root)).uid, group);
+    await chmod(at("shared"), 0o640);
+    await ops.move(at("shared"), at("moved"), { acrossVolumes: true });
+    const now = await stat(at("moved"));
+    expect([now.gid, now.mode & 0o777]).toEqual([group, 0o640]);
+  });
+
+  test("a folder's permissions and dates are given to the copy, not to what took its name", async () => {
+    await mkdir(at("here", "f"), { recursive: true });
+    await mkdir(at("there"));
+    await mkdir(at("victim"));
+    await chmod(at("here", "f"), 0o755);
+    await chmod(at("victim"), 0o700);
+    const before = await stat(at("victim"));
+    const real = bunRenameNew();
+    const ops = operations((from, to) => {
+      if (from === at("here", "f")) return "EXDEV";
+      const said = real ? real(from, to) : "ENOSYS";
+      // Someone puts a link where the copy has just come.
+      execFileSync("mv", [to, `${to}-aside`]);
+      execFileSync("ln", ["-s", at("victim"), to]);
+      return said;
+    });
+    if (!real) return;
+    for (const [name, call] of [
+      ["copy", () => ops.copy(at("here", "f"), at("there", "copy"))],
+      ["moved", () => ops.move(at("here", "f"), at("there", "moved"), { acrossVolumes: true })],
+    ] as const) {
+      const original = await stat(at("here", "f"));
+      await call();
+      const after = await stat(at("victim"));
+      expect([after.mode, after.mtimeMs]).toEqual([before.mode, before.mtimeMs]);
+      const copy = await stat(at("there", `${name}-aside`));
+      expect(copy.mode & 0o777).toBe(0o755);
+      if (name === "moved") expect(copy.mtimeMs).toBe(Math.trunc(original.mtimeMs));
+    }
+  });
+
+  test("only the file that was looked at is read or written", async () => {
+    await writeFile(at("secret"), "secret");
+    await writeFile(at("a"), "a");
+    const was = await lstat(at("a"));
+    await rename(at("a"), at("aside"));
+    await symlink(at("secret"), at("a"));
+    expect(await code(openAsSeen(at("a"), was))).toBe("EBUSY");
+    expect(await code(rewriteInPlace(at("a"), was, new Uint8Array([1])))).toBe("EBUSY");
+    expect(await text(at("secret"))).toBe("secret");
+    await rm(at("a"));
+    execFileSync("mkfifo", [at("a")]);
+    expect(await code(openAsSeen(at("a"), was))).toBe("EBUSY");
+    await rm(at("a"));
+    await writeFile(at("a"), "another");
+    expect(await code(openAsSeen(at("a"), was))).toBe("EBUSY");
+    expect(await names()).toEqual(["a", "aside", "secret"]);
+  });
+
+  test("an open file is copied whole, by the system or byte by byte", async () => {
+    const bytes = new Uint8Array(2_500_000).map((_, i) => i % 251);
+    await writeFile(at("big"), bytes);
+    const file = await open(at("big"), "r");
+    try {
+      await copyOpenFile(file, at("system"), at("big"));
+      await copyOpenFile(file, at("bytes"), null);
+      await copyOpenFile(file, at("refused"), at("nowhere"));
+    } finally {
+      await file.close();
+    }
+    for (const name of ["system", "bytes", "refused"])
+      expect(Buffer.compare(await readFile(at(name)), bytes)).toBe(0);
+  });
+});

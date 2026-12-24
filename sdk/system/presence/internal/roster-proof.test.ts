@@ -37,6 +37,7 @@ await mock.module("../../yorenet/internal/fabric.ts", () => ({
 await mock.module("../../yorenet.ts", () => ({
   ensureOnline: () => Promise.resolve(),
   noteActivity() {},
+  networkState: { on: () => () => {} },
 }));
 await mock.module("../../identity/internal/keys.ts", () => ({
   ...keysModule,

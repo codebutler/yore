@@ -12,6 +12,7 @@ import type { SyncVfs } from "../../../../system/kernel/internal/wasi/sync-vfs.t
 
 import { YoreError } from "../../../../std/errors.ts";
 import type * as VfsModule from "../../../../system/files.ts";
+import { moveOne, removeOne } from "../../../../system/emulated/internal/folder.ts";
 
 const TYPE_DIR = "dir";
 const TYPE_FILE = "file";
@@ -85,7 +86,8 @@ export function createVfsAdapter(vfs: typeof VfsModule) {
 
   const list = async (path: string): Promise<ReturnType<SyncVfs["list"]>> => {
     if (path === DEV_DIR) return [{ name: "null", type: TYPE_FILE }];
-    const entries = await vfs.list(path);
+    // `ls` leaves the hidden ones out itself, and `rm -r` has to see them.
+    const entries = await vfs.list(path, { hidden: true });
     return entries.map((e) => {
       if (e.name === undefined) throw new TypeError("Directory entry has no name");
       return { name: e.name, type: e.type === "folder" ? TYPE_DIR : TYPE_FILE };
@@ -151,19 +153,10 @@ export function createVfsAdapter(vfs: typeof VfsModule) {
       if (!parentStat) throw new YoreError(`Missing parent: ${parent}`, "ENOENT");
       if (parentStat.type !== TYPE_DIR)
         throw new YoreError(`Not a directory: ${parent}`, "ENOTDIR");
-      const target = await stat(dst);
-      if (target) {
-        if (source.type === TYPE_DIR && target.type !== TYPE_DIR)
-          throw new YoreError("Not a directory", "ENOTDIR");
-        if (source.type !== TYPE_DIR && target.type === TYPE_DIR)
-          throw new YoreError("Is a directory", "EISDIR");
-        if (target.type === TYPE_DIR && (await list(dst)).length)
-          throw new YoreError("Directory not empty", "ENOTEMPTY");
-      }
-      await vfs.move(src, dst);
+      await moveOne(vfs, src, dst, { overwrite: true });
     },
     async remove(path: string) {
-      await vfs.remove(path);
+      await removeOne(vfs, path);
     },
   };
 

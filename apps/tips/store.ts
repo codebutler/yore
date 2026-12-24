@@ -11,14 +11,19 @@ const STARTUP_NAME = "Tips";
 const startupPath = () => startupDir() + "/" + STARTUP_NAME;
 const STARTUP_TARGET = "tips:startup";
 
+/** Where the item is: on Linux it is a `.desktop` file, named as such. */
+async function startupItem(): Promise<string | null> {
+  const items = await list(startupDir());
+  return items.find((it) => (it.label ?? it.name) === STARTUP_NAME)?.path ?? null;
+}
+
 // True when the Startup alias exists. We list the parent rather than stat
 // the path: the boot orchestrator (shell/startup.js) decides what auto-launches
 // by listing this folder, so listing is the authoritative "will Tips open at
 // startup" check — it mirrors boot behavior exactly.
 export async function isStartupEnabled(): Promise<boolean> {
   try {
-    const items = (await list(startupDir())) as Array<{ name: string }>;
-    return items.some((it: { name: string }) => it.name === STARTUP_NAME);
+    return (await startupItem()) !== null;
   } catch {
     return false;
   }
@@ -33,7 +38,8 @@ export async function setStartupEnabled(on: boolean): Promise<void> {
     });
   } else {
     try {
-      await remove(startupPath());
+      const path = await startupItem();
+      if (path) await remove(path);
     } catch (err) {
       const code = typeof err === "object" && err !== null && "code" in err ? err.code : undefined;
       if (code !== "ENOENT") throw err;

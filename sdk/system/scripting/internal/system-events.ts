@@ -99,13 +99,20 @@ function snapshotSemanticWindow(appWindow: Window) {
 }
 
 let installed = false;
+/** Whether the files are left to `Files.watch`: a whole computer's are too
+ *  many to follow for scripts that may never ask. */
+let filesUnwatched = false;
+
+/** Whether nothing here tells of `topic`, though it is a public one. */
+export const isUntold = (topic: string): boolean => filesUnwatched && topic.startsWith("vfs.");
 const unsubs: Array<() => void> = [];
 
 /**
  * Wire internal sources to script-public topics. Idempotent — calling
- * twice is a no-op. Called once from main.js at boot.
+ * twice is a no-op. Called once at boot; `files: false` where the files are
+ * the computer's own.
  */
-export function installScriptingBridges() {
+export function installScriptingBridges(options: { readonly files?: boolean } = {}) {
   if (installed) return;
   installed = true;
 
@@ -140,6 +147,9 @@ export function installScriptingBridges() {
       }),
     );
 
+    filesUnwatched = options.files === false;
+    if (filesUnwatched) return;
+
     // vfs.* — bridge the existing path-prefix subscribe API. The mapping
     // (first-seen id → itemAdded, Trash moves → itemRemoved / itemAdded, …)
     // lives in vfs-script-events.ts.
@@ -168,5 +178,6 @@ export function _uninstallScriptingBridges() {
     } catch {}
   }
   unsubs.length = 0;
+  filesUnwatched = false;
   installed = false;
 }

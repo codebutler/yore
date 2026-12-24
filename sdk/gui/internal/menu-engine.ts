@@ -1006,7 +1006,7 @@ function popDrillFrame(ctrl: LevelCtrl): void {
 function relayoutDrillLevel(ctrl: LevelCtrl): void {
   const opts = ctrl.rootOpts;
   if (!opts) return;
-  const area = floatingArea(ctrl.surface, ctrl.environment);
+  const area = floatingArea(ctrl.surface, ctrl.environment, levelAnchor(opts));
   const vp: Viewport = { width: area.width, height: area.height };
   ctrl.container.maxW(clampMenuMaxWidth(vp.width));
   const fromArea = (x: number, y: number) => ({ x: x + area.left, y: y + area.top });
@@ -1091,13 +1091,24 @@ function refillLevel(ctrl: LevelCtrl, items: MenuItem[], openedAt: number): void
   }
 }
 
+/** What a level opens at, in the desktop's coordinates: the screen that shows
+ *  it is the menu's. */
+function levelAnchor(opts: MountOpts): Bounds | null {
+  if (opts.attachTo) return opts.attachTo.parentCtrl.surface.measureLayout();
+  if (opts.root?.mode === "point") {
+    const { x, y } = opts.root;
+    return { left: x, right: x, top: y, bottom: y };
+  }
+  return opts.root?.bounds ?? null;
+}
+
 function layoutLevel(ctrl: LevelCtrl, opts: MountOpts): void {
   const { safeZone } = menuContext(ctrl.environment);
   // Placed inside the area the host lets the menu lie in, in the menu's
   // coordinates: the viewport at (0, 0), or (a standalone app's popup) its
   // display in its opener window's coordinates. The placement rules work
   // from the area's corner; `inArea`/`fromArea` move between the two.
-  const area = floatingArea(ctrl.surface, ctrl.environment);
+  const area = floatingArea(ctrl.surface, ctrl.environment, levelAnchor(opts));
   const vp: Viewport = { width: area.width, height: area.height };
   ctrl.container.maxW(clampMenuMaxWidth(vp.width));
   if (ctrl.depth === 0) ctrl.drillDown = usesDrillDownSubmenu(vp.width, ctrl.touch);

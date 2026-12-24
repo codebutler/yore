@@ -25,6 +25,9 @@ export interface DesktopSessionOwner extends DesktopBootOptions {
 
 export interface RunDesktopOptions {
   readonly homeSeedScope?: HomeSeedScope;
+  /** What opens at the start of a session: the Startup folder unless the host
+   *  says otherwise. */
+  readonly startupItems?: (onItem: (name: string) => void) => Promise<void>;
   /** Log on as this user (a native launch argument). */
   readonly user?: string;
   /** The last session logged off, so the Log On panel shows. */
@@ -49,7 +52,12 @@ export async function runDesktop(
     throw error;
   }
   if (signal?.aborted) return;
-  const desktop = await startDesktop(owner, reportBootProgress, options.homeSeedScope);
+  const desktop = await startDesktop(
+    owner,
+    reportBootProgress,
+    options.homeSeedScope,
+    options.startupItems,
+  );
   await owner.ownShell(desktop.dispose);
   if (signal?.aborted) return;
   if (options.bootRevealed) await untilStopped(options.bootRevealed, signal);

@@ -364,9 +364,15 @@ export interface NativeSkiaWindowOptions {
   readonly borderless?: boolean;
   readonly resizable?: boolean;
   readonly kind?: "normal" | "utility" | "menu" | "tooltip";
+  /** False: a menu that takes the pointer and leaves the keyboard where it
+   *  is. */
+  readonly takesKeyboard?: boolean;
   readonly parent?: NativeSkiaWindow;
   readonly offset?: { readonly x: number; readonly y: number };
   readonly hidden?: boolean;
+  /** Its alpha is kept: what is behind it shows where it draws nothing
+   *  (Linux only). */
+  readonly seeThrough?: boolean;
 }
 /** An app event and the window it belongs to (null: app-wide, such as quit
  *  or a gamepad). */
@@ -665,6 +671,9 @@ export interface NativeSkiaWindow {
   writeClipboardRich(text: string, html: string): boolean;
   exportFile(name: string, bytes: Uint8Array): boolean;
   exportFiles(files: readonly FileDragEntry[]): boolean;
+  /** Drags files out of the window as they are, a `text/uri-list`; false
+   *  where the system has no such drag, or no button is held. */
+  dragFiles(list: string): boolean;
   fileExportPending(): boolean;
   /** Hand a finished PDF to the macOS print panel, shown as a sheet on this
    *  window; with `destination`, save the job to that file with no panel.
@@ -2061,7 +2070,7 @@ export function createNativeSkiaFromBindings(
     // Acquired frame id -> the profiled frame's start, until its GPU time arrives.
     const gpuFrameStarts = new Map<number, number>();
     // Reused by every poll (the desktop polls at least once per frame).
-    const pollValues = new Float64Array(27);
+    const pollValues = new Float64Array(28);
     const windowFrameValues = new Float64Array(8);
     const gpuRows = new Float64Array(7 * 32);
     let geometryCallback: NativeSkiaCallback | null = null;
@@ -2156,6 +2165,11 @@ export function createNativeSkiaFromBindings(
         }
         return status(s.ys_host_files_export(h, metadata, metadata, bytes, bytes)) === 1;
       },
+      dragFiles(list) {
+        assertWindow();
+        const bytes = encoder.encode(list);
+        return status(s.ys_host_files_drag(h, bytes, bytes)) === 1;
+      },
       fileExportPending() {
         assertWindow();
         return status(s.ys_host_file_export_pending(h)) === 1;
@@ -2191,23 +2205,22 @@ export function createNativeSkiaFromBindings(
           if (n < 32) break;
         }
         checkGeometryFailure();
+        const [width, height, logicalWidth, logicalHeight, displayScale] = [0, 1, 6, 7, 27].map(
+          (at) => requiredNumberAt(v, at, "Skia native output"),
+        ) as [number, number, number, number, number];
+        // A display names its scale. A window's pixels were rounded on each
+        // side by itself: the smaller ratio is the one that fits both.
         const scale =
-          requiredNumberAt(v, 6, "Skia native output") > 0
-            ? requiredNumberAt(v, 0, "Skia native output") /
-              requiredNumberAt(v, 6, "Skia native output")
-            : 1;
+          displayScale > 0
+            ? displayScale
+            : logicalWidth > 0 && logicalHeight > 0
+              ? Math.min(width / logicalWidth, height / logicalHeight)
+              : 1;
         const previousRevision = latest?.revision;
         latest = {
           geometry: {
-            surfacePixels: {
-              width: requiredNumberAt(v, 0, "Skia native output"),
-              height: requiredNumberAt(v, 1, "Skia native output"),
-            },
-            geometry: {
-              width: requiredNumberAt(v, 6, "Skia native output"),
-              height: requiredNumberAt(v, 7, "Skia native output"),
-              scale,
-            },
+            surfacePixels: { width, height },
+            geometry: { width: logicalWidth, height: logicalHeight, scale },
           },
           revision: requiredNumberAt(v, 2, "Skia native output"),
           submitted: requiredNumberAt(v, 3, "Skia native output"),
@@ -2789,7 +2802,9 @@ export function createNativeSkiaFromBindings(
           (options.borderless ? 1 : 0) |
           (options.resizable ? 2 : 0) |
           windowKinds[kind] |
-          (options.hidden ? 32 : 0);
+          (options.hidden ? 32 : 0) |
+          (options.seeThrough ? 64 : 0) |
+          (options.takesKeyboard === false ? 128 : 0);
         const handle = allocated(
           s.ys_window_create(
             a,
@@ -3035,6 +3050,17 @@ export function createNativeSkiaFromBindings(
     windowHandle(window: NativeSkiaWindow): number {
       live();
       return handleOfWindow(window);
+    },
+    /** Takes over an image the native library made for its caller (a Wayland
+     *  client's picture, `ys_wl_image`). */
+    adoptImage(image: number): API.SkiaImage {
+      live();
+      return new Image(allocated(image));
+    },
+    /** A surface on the GPU, in the Skia context `window` is drawn with. */
+    makeGpuSurface(window: NativeSkiaWindow, width: number, height: number): API.SkiaSurface {
+      live();
+      return makeSurface(allocated(s.ys_surface_gpu(handleOfWindow(window), width, height)));
     },
     /** Starts an Open or Save panel for a JSON request (built by
      *  `sdk/platform/native/macos/file-panels.ts`): a sheet on the window

@@ -152,6 +152,29 @@ test("a computer whose proof ends while the request is signed is not asked", asy
   expect(sent("req")).toEqual([]);
 });
 
+test("a computer that has just come online gets the time to prove itself, or says why not", async () => {
+  calendar.stop();
+  calendar = createFreeBusy({ getEvents: () => [], audience: () => audience, answerMs: 20 });
+  calendar.start();
+  let standing: ReturnType<typeof proof.standing> = "waiting";
+  proof.standing = () => standing;
+  const answers = calendar.ask([BOB], start, end);
+  let isAnswered = false;
+  void answers.then(() => (isAnswered = true));
+  await settled();
+  comes("bob");
+  await Bun.sleep(40);
+  expect(isAnswered).toBe(false);
+  standing = "old";
+  proof.changed("bob");
+  expect(await answers).toEqual({
+    [BOB]: { status: "no-answer", busy: [], why: "Needs a newer Yore" },
+  });
+  // Nobody there is nobody waited for.
+  native.leave("bob");
+  expect(await calendar.ask([BOB], start, end)).toMatchObject({ [BOB]: { status: "no-answer" } });
+});
+
 test("busy times are told to the computer of whoever may see them", async () => {
   void calendar.ask([BOB], start, end);
   await settled();

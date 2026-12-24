@@ -419,6 +419,14 @@ export function createWorkerServiceHandlers(
       const { dispatchUrl } = await import("../../../urls.ts");
       return dispatchUrl(typeof raw === "string" ? raw : "");
     },
+    "urls.openWebUrl": async (raw) => {
+      const { openWebUrl } = await import("../../../urls.ts");
+      return openWebUrl(typeof raw === "string" ? raw : "");
+    },
+    "urls.openLinkUrl": async (href) => {
+      const { openLinkUrl } = await import("../../../urls.ts");
+      return openLinkUrl(typeof href === "string" ? href : "");
+    },
     "files.openEntry": (entry, parentRef) => {
       const handler = desktopWorkerServiceHandler("files.openEntry");
       if (!handler) throw new Error("files.openEntry is not available in this host");
@@ -587,6 +595,7 @@ export function createWorkerServiceHandlers(
         partial as {
           readonly enabled?: { readonly [id: string]: boolean };
           readonly timeoutSec?: number | null;
+          readonly locks?: boolean;
         },
       );
     },

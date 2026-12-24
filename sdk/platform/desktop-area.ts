@@ -16,8 +16,9 @@ export interface DesktopRect {
 }
 
 export interface DesktopArea {
-  /** The screen less the desktop's struts (the taskbar). */
-  workArea(): DesktopRect;
+  /** The screen `at` is on (the primary, when left out) less the desktop's
+   *  struts (the taskbar). */
+  workArea(at?: DesktopRect): DesktopRect;
   /** The frame a maximized or snapped window returns to; null when the
    *  window is in its normal frame already (or is unknown). */
   normalFrame(frameId: string): DesktopRect | null;
@@ -35,8 +36,8 @@ export function installDesktopArea(source: DesktopArea): () => void {
 }
 
 /** The work area, or null when no desktop is installed (a headless host). */
-export function desktopWorkArea(): DesktopRect | null {
-  return sources[sources.length - 1]?.workArea() ?? null;
+export function desktopWorkArea(at?: DesktopRect): DesktopRect | null {
+  return sources[sources.length - 1]?.workArea(at) ?? null;
 }
 
 /** A window's normal frame when it is maximized or snapped; null otherwise. */

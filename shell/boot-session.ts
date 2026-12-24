@@ -34,7 +34,7 @@ import {
 } from "../sdk/platform/boot-presentation.ts";
 import { readSessionStorage, removeSessionStorage } from "../sdk/platform/storage.ts";
 import { pageSearch } from "../sdk/platform/lifecycle.ts";
-import { endSession } from "../sdk/platform/session.ts";
+import { canResetSession, endSession } from "../sdk/platform/session.ts";
 
 // Boot panels render their body (login form / warning) as sdk/gui toolkit
 // widgets (see loadToolkit() below) — every visual property is a fluent
@@ -428,7 +428,9 @@ export function showLogOffDialog() {
         bodyBox.child(new Text("What do you want the computer to do?").m(0).mB(12));
 
         const select = new Select(
-          Object.entries(ACTIONS).map(([value, a]) => ({ value, label: a.label })),
+          Object.entries(ACTIONS)
+            .filter(([value]) => value !== "reset" || canResetSession())
+            .map(([value, a]) => ({ value, label: a.label })),
         )
           .wFull()
           .boxBorder()

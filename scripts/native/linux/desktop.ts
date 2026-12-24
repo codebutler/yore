@@ -1,0 +1,987 @@
+// Yore's desktop as a Linux session: the taskbar, the Start menu, the desktop
+// folder and the window manager in one process that is also the Wayland
+// compositor. No app runs in it. What the Start menu, a double click or a link
+// opens is a program with a process of its own, and its windows come back as
+// Wayland clients (shell/platforms/linux-desktop/clients.ts).
+//
+// This is a YoreOS host adapter, like the Bun and iOS desktops. Its files are
+// the user's own: the first login adds what a new home has, and nothing there is
+// ever replaced (shell/system-defaults.ts, `kept`). What a program does
+// for itself (YoreNet, mail, the virtual network, disc packages) is not here.
+import { dirname, join } from "node:path";
+import { execFile } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { readFile } from "node:fs/promises";
+import { networkInterfaces, userInfo } from "node:os";
+import { pathToFileURL } from "node:url";
+import { bindAudioHost } from "../../../sdk/platform/audio-host.ts";
+import { bindAudioAssets } from "../../../sdk/platform/audio-assets.ts";
+import { bindAudioTasks } from "../../../sdk/platform/audio-task.ts";
+import { bindImageScalingHost } from "../../../sdk/platform/blob.ts";
+import { bindCanvasImageHost } from "../../../sdk/platform/canvas.ts";
+import { bindClipboardHost } from "../../../sdk/platform/clipboard.ts";
+import { bindCompressionHost } from "../../../sdk/platform/compression.ts";
+import { bindDisplayHost } from "../../../sdk/platform/display.ts";
+import { bindFontsReady } from "../../../sdk/platform/fonts.ts";
+import { bindLifecycleHost } from "../../../sdk/platform/lifecycle.ts";
+import { bindAudioMedia } from "../../../sdk/platform/media.ts";
+import { bindMobileHost } from "../../../sdk/platform/mobile.ts";
+import { nativeAudioAssets } from "../../../sdk/platform/native/audio/assets.ts";
+import { nativeAudioMedia } from "../../../sdk/platform/native/audio/media.ts";
+import { nativeAudioTasks } from "../../../sdk/platform/native/audio/tasks.ts";
+import { createNativeCanvasImageHost } from "../../../sdk/platform/native/canvas-image-host.ts";
+import { createLinuxClipboard } from "../../../shell/platforms/linux-desktop/clipboard.ts";
+import { createNativeImageScaling } from "../../../sdk/platform/native/image-scaling.ts";
+import type { DesktopRect } from "../../../sdk/platform/desktop-area.ts";
+import { installScreens, primaryScreen } from "../../../sdk/platform/screens.ts";
+import type { LinuxDisplay, LinuxScreen } from "../../../sdk/platform/native/linux/display.ts";
+import { makeUserFolders, type XdgFolders } from "../../../sdk/platform/native/linux/xdg.ts";
+import {
+  startWaylandServer,
+  type WaylandServer,
+} from "../../../sdk/platform/native/linux/wayland/server.ts";
+import {
+  createClientSurfaces,
+  type ClientSurfaces,
+} from "../../../sdk/platform/native/linux/wayland/surfaces.ts";
+import { createNativeNetwork } from "../../../sdk/platform/native/network.ts";
+import { createNativePixelEncoding } from "../../../sdk/platform/native/pixel-encoding.ts";
+import { createNativePixelWorkerSurfaces } from "../../../sdk/platform/native/pixels/worker-surfaces.ts";
+import { bunRealFileOperations } from "../../../sdk/platform/native/real-files.ts";
+import { nativeWorkerHost } from "../../../sdk/platform/native/worker-host.ts";
+import { bindNetworkHost } from "../../../sdk/platform/network-host.ts";
+import { bindPixelEncodingHost } from "../../../sdk/platform/pixel-encoding.ts";
+import { bindPreferences } from "../../../sdk/platform/preferences.ts";
+import { bindRealFileOperations } from "../../../sdk/platform/real-files.ts";
+import {
+  skiaControlBounds,
+  skiaDesktopBackgroundAt,
+} from "../../../sdk/platform/renderer/skia-desktop-queries.ts";
+import { bindSessionHost, type SessionAction } from "../../../sdk/platform/session.ts";
+import { bindStorageHost } from "../../../sdk/platform/storage-host.ts";
+import { streamCompressionHost } from "../../../sdk/platform/stream-compression.ts";
+import { engineWasmHost } from "../../../sdk/platform/engine-wasm.ts";
+import { bindWasmHost } from "../../../sdk/platform/wasm.ts";
+import { bindWorkerHost } from "../../../sdk/platform/worker-host.ts";
+import {
+  registerAppProvider,
+  registerProvidedApp,
+  unregisterProvidedApp,
+} from "../../../sdk/system/apps.ts";
+import { openLinuxVolume } from "../../../sdk/platform/native/linux/volume.ts";
+import { bindScreenLockHost } from "../../../sdk/platform/screen-lock.ts";
+import { checkPassword } from "../../../sdk/platform/native/linux/pam.ts";
+import { taskbarCovered } from "../../../shell/taskbar/covered.ts";
+import { createScreenLock, wasLocked } from "../../../shell/platforms/linux-desktop/lock.ts";
+import { openLockScreen } from "../../../shell/platforms/linux-desktop/lock-view.ts";
+import { bindFileOpenersHost } from "../../../sdk/platform/file-openers.ts";
+import { createProgramIcons } from "../../../shell/platforms/linux-desktop/program-icons.ts";
+import { trackTokens } from "../../../shell/platforms/linux-desktop/desktop-service.ts";
+import { processAge } from "../../../sdk/platform/native/linux/processes.ts";
+import { bindComputerNameHost } from "../../../sdk/platform/computer-name.ts";
+import { linuxComputerName } from "../../../sdk/platform/native/linux/computer-name.ts";
+import {
+  connectDBus,
+  systemBusAddress,
+} from "../../../sdk/platform/native/linux/dbus/connection.ts";
+import { runStartupItems } from "../../../shell/startup.ts";
+import { createProgramWatch } from "../../../shell/platforms/linux-desktop/program-watch.ts";
+import { startAutostart } from "../../../shell/platforms/linux-desktop/autostart.ts";
+import { bindSystemVolumeHost } from "../../../sdk/platform/system-volume.ts";
+import { restoreAudioPreferences } from "../../../sdk/system/audio/internal/volume.ts";
+import { useComputerCalendar } from "../../../sdk/std/internal/calendar.ts";
+import { bindFileSystem } from "../../../sdk/system/files/internal/files-binding.ts";
+import { createRealFileSystem } from "../../../sdk/system/files/internal/real-file-system.ts";
+import { bindIdentityPersistence } from "../../../sdk/system/identity/internal/identity-persistence.ts";
+import {
+  monitorChoices,
+  onMonitorChoicesChange,
+  publishMonitors,
+  type Monitor,
+} from "../../../sdk/system/monitors.ts";
+import { bindStoragePersistence, nativeStoragePersistence } from "../../../sdk/system/storage.ts";
+import { waylandWindowHost } from "../../../sdk/lib/linux/internal/wayland-window-host.ts";
+import { composeDesktopHostServices } from "../../../shell/desktop-host-service-composition.ts";
+import {
+  bindDesktopWorkerFactories,
+  type DesktopWorkerFactories,
+} from "../../../shell/desktop-worker-factories.ts";
+import { PLAIN_DESKTOP_PRESENTATION } from "../../../shell/platforms/desktop-presentation.ts";
+import { linuxAppRoot } from "../../../shell/platforms/linux-app/root.ts";
+import { startBusServices } from "../../../shell/platforms/linux-desktop/bus-services.ts";
+import { bindDesktopApps } from "../../../shell/platforms/linux-desktop/remote-apps.ts";
+import { createScreen } from "../../../shell/platforms/linux-desktop/screen.ts";
+import { capturePortal } from "../../../shell/platforms/linux-desktop/capture-portal.ts";
+import { askWhat, askWhere } from "../../../shell/platforms/linux-desktop/capture-view.ts";
+import {
+  createCapture,
+  type CaptureWindow,
+} from "../../../shell/platforms/linux-desktop/capture.ts";
+import { createScreenPixels } from "../../../shell/platforms/linux-desktop/screen-pixels.ts";
+import { openPipeWireCast } from "../../../sdk/platform/native/linux/cast.ts";
+import { windowSystem } from "../../../sdk/gui/internal/window-system.ts";
+import type { Window } from "../../../sdk/gui/toolkit.ts";
+import { on as busOn } from "../../../sdk/system/bus.ts";
+import { beginLaunch } from "../../../sdk/system/apps/internal/launching.ts";
+import { TOPIC_WINDOW_OPENED } from "../../../sdk/system/windows/internal/index.ts";
+import { confirmDialog } from "../../../sdk/system/dialog.ts";
+import { stat } from "../../../sdk/system/files.ts";
+import * as tray from "../../../sdk/system/tray.ts";
+import { openEntry } from "../../../sdk/system/files/internal/file-opener.ts";
+import { observeInput } from "../../../shell/platforms/linux-desktop/observed-input.ts";
+import { createVisual } from "../../../shell/platforms/linux-desktop/visuals.ts";
+import { bindInputObservers, type RawInputSample } from "../../../sdk/platform/input.ts";
+import type { Taken } from "../../../shell/platforms/linux-programs/wallpaper/feed.ts";
+import { getObstacleRects } from "../../../sdk/system/wallpaper/internal/desktop-obstacles.ts";
+import {
+  activeSemanticWindow,
+  listSemanticWindows,
+  reserveStrut,
+  workingArea,
+} from "../../../sdk/system/windows/internal/index.ts";
+import { pictureDecoder } from "../../../shell/platforms/linux-desktop/pictures.ts";
+import { ACCENT_SWATCHES } from "../../../sdk/system/appearance/internal/accent-prefs.ts";
+import { createIconTheme } from "../../../sdk/platform/native/linux/icon-theme.ts";
+import {
+  createLinuxClients,
+  type LinuxClients,
+} from "../../../shell/platforms/linux-desktop/clients.ts";
+import {
+  startLinuxPrograms,
+  type LinuxPrograms,
+  isRunning,
+} from "../../../shell/platforms/linux-desktop/programs.ts";
+import { linuxStartMenuItems } from "../../../shell/platforms/linux-desktop/start-menu.ts";
+import {
+  outputDamageTotals,
+  setOutputDamageDebug,
+} from "../../../sdk/platform/renderer/output-damage-debug.ts";
+import { presentLinuxSurface } from "../../../shell/platforms/linux-desktop/surface.ts";
+import {
+  openPackagedStorage,
+  type PackagedAppPlatform,
+} from "../../../shell/platforms/macos-app/run.ts";
+import type { AssetReader } from "../../../shell/platforms/macos-app/window.ts";
+import { provideStartMenuItems } from "../../../shell/taskbar/start-menu.ts";
+import { createDesktopSession } from "../desktop-composition.ts";
+import { nativeFaultHost } from "../faults.ts";
+import {
+  createSessionEnd,
+  type DesktopEnd,
+} from "../../../shell/platforms/linux-desktop/session-end.ts";
+import { askToLeave } from "../../../shell/platforms/linux-desktop/session-end-view.ts";
+import { watchEnding } from "./ending.ts";
+
+export interface LinuxDesktopOptions {
+  readonly platform: PackagedAppPlatform;
+  /** The native library, the Wayland server's. */
+  readonly library: string;
+  /** The folder of what the desktop reads (fonts, icons, sounds). */
+  readonly resources: string;
+  readonly folders: XdgFolders;
+  readonly workers: DesktopWorkerFactories;
+  /** The display, unless the desktop is a window of another session. */
+  readonly display: LinuxDisplay | null;
+  /** That window's size. */
+  readonly size: { readonly width: number; readonly height: number };
+}
+
+/** Tells the user's services which display is theirs (a portal, a program the
+ *  bus starts), and that the graphical session has begun. */
+function announceSession(display: string, x11: string | null): void {
+  const environment = {
+    ...process.env,
+    WAYLAND_DISPLAY: display,
+    ...(x11 ? { DISPLAY: x11 } : {}),
+  };
+  const names = ["WAYLAND_DISPLAY", "XDG_CURRENT_DESKTOP", "XDG_SESSION_TYPE"];
+  if (x11) names.push("DISPLAY");
+  const run = (command: string, args: readonly string[]) =>
+    new Promise<void>((done) => {
+      execFile(command, [...args], { env: environment }, (error) => {
+        if (error) console.warn(`[linux-desktop] ${command}: ${error.message.trim()}`);
+        done();
+      });
+    });
+  void run("dbus-update-activation-environment", ["--systemd", ...names]).then(() =>
+    run("systemctl", ["--user", "start", "yore-session.target"]),
+  );
+}
+
+/** Lays the screens out as the user chose, now and when they choose again
+ *  (the display settings are a program of their own). */
+function followMonitorChoices(display: LinuxDisplay): () => void {
+  const apply = () => {
+    try {
+      display.configure(monitorChoices());
+    } catch (error) {
+      console.error("[linux-desktop] the monitors were not laid out as chosen", error);
+    }
+  };
+  apply();
+  return onMonitorChoicesChange(apply);
+}
+
+function asMonitors(screens: readonly LinuxScreen[]): Monitor[] {
+  const list = screens.map(asMonitor);
+  // Two of one model are told apart by where they are plugged in.
+  return list.map((monitor) =>
+    list.some((other) => other !== monitor && other.label === monitor.label)
+      ? { ...monitor, label: `${monitor.label}, ${monitor.name}` }
+      : monitor,
+  );
+}
+
+function asMonitor(screen: LinuxScreen): Monitor {
+  const { name, make, model, enabled, modes, mode, x, y, width, height, scale } = screen;
+  return {
+    name,
+    label: [make, model].filter(Boolean).join(" ") || name,
+    enabled,
+    modes: modes.map((each) => ({
+      width: each.width,
+      height: each.height,
+      refresh: each.refresh,
+    })),
+    mode: mode && { width: mode[0], height: mode[1], refresh: mode[2] },
+    x,
+    y,
+    width,
+    height,
+    scale,
+  };
+}
+
+/** The signed-in user's own name, or their account's. */
+function userName(): string {
+  return userInfo().username;
+}
+
+/** Runs the session; how it ended. */
+export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<DesktopEnd> {
+  const { platform, folders } = options;
+  makeUserFolders(folders);
+  const root = linuxAppRoot(folders, process.getuid?.() ?? 0);
+  const cleanups: Array<() => void | Promise<void>> = [];
+  const push = (release: () => void | Promise<void>) => {
+    cleanups.push(release);
+  };
+  let ended: DesktopEnd = "logoff";
+  /** It ends because it was told to. */
+  let told = false;
+  let ending = "leaving the loop";
+  try {
+    const stored = openPackagedStorage(root.appData, "desktop", platform, root.settings);
+    push(() => {
+      stored.dispose();
+    });
+    push(useComputerCalendar());
+    push(bindStorageHost(stored.storage));
+    push(bindStoragePersistence(nativeStoragePersistence));
+    if (options.display) push(followMonitorChoices(options.display));
+    push(bindIdentityPersistence(stored.identity));
+    push(bindWorkerHost(nativeWorkerHost));
+    push(bindDesktopWorkerFactories(options.workers));
+    push(bindWasmHost(engineWasmHost));
+    push(bindCompressionHost(streamCompressionHost));
+
+    const ops = bunRealFileOperations(platform.inodePath, {
+      attributes: platform.attributes,
+      renameNew: platform.renameNew ?? null,
+      openHeld: platform.openHeld,
+      ...(platform.inodePathNeedsHold ? { inodePathNeedsHold: true } : {}),
+    });
+    push(bindRealFileOperations(ops));
+    const files = createRealFileSystem({
+      ops,
+      appDataRoot: root.appData,
+      records: stored.files,
+      ...root.present?.files,
+    });
+    push(bindFileSystem(files));
+
+    const assets: AssetReader = (path) => platform.readAsset(path);
+    if (platform.readAssetNow) assets.now = platform.readAssetNow.bind(platform);
+    if (platform.rasterizeSvg) assets.rasterizeSvg = platform.rasterizeSvg.bind(platform);
+
+    const volume = openLinuxVolume({ follow: true });
+    push(() => {
+      volume.dispose();
+    });
+    push(bindSystemVolumeHost(volume));
+    push(volume.subscribe(restoreAudioPreferences));
+    if (platform.audio) {
+      const audio = platform.audio();
+      push(() => {
+        audio.dispose();
+      });
+      const resources = pathToFileURL(options.resources.replace(/\/*$/, "/")).href;
+      push(bindAudioHost(audio.output));
+      push(
+        bindAudioMedia(
+          nativeAudioMedia(audio.output, {
+            read: async (path) => new Uint8Array(await platform.readAsset(path)),
+          }),
+        ),
+      );
+      const tasks = nativeAudioTasks(audio.output, resources);
+      push(() => tasks.dispose());
+      push(bindAudioTasks(tasks.create));
+      push(bindAudioAssets(nativeAudioAssets(resources)));
+    }
+    restoreAudioPreferences();
+    push(
+      bindNetworkHost(
+        createNativeNetwork(() =>
+          Object.values(networkInterfaces()).some((addresses) =>
+            addresses?.some((address) => !address.internal),
+          ),
+        ),
+      ),
+    );
+    push(bindMobileHost({ coarsePointer: () => false, initializeShell: () => false }));
+
+    const native = platform.native();
+    push(() => {
+      native.dispose();
+    });
+    push(bindPixelEncodingHost(createNativePixelEncoding(native.kit)));
+    push(bindImageScalingHost(createNativeImageScaling(native.kit)));
+    push(bindCanvasImageHost(createNativeCanvasImageHost(native.kit)));
+
+    let server: WaylandServer | null = null;
+    let surfaces: ClientSurfaces | null = null;
+    const running = () => {
+      if (!server) throw new Error("The Wayland server is not running");
+      return server;
+    };
+    push(() => {
+      server?.dispose();
+    });
+
+    // Every frame that draws a part of the screen is checked against one that
+    // draws all of it (scripts/e2e/linux-desktop.ts): slow, and exact.
+    if (process.env["YORE_SKIA_OUTPUT_DAMAGE_VERIFY"] === "1") {
+      setOutputDamageDebug({ verify: true });
+      push(() => {
+        const { verified, mismatches } = outputDamageTotals();
+        console.log(
+          `[skia-output-damage] ${String(verified)} frames checked, ${String(mismatches)} mismatches`,
+        );
+      });
+    }
+
+    const clipboard = createLinuxClipboard(running);
+    await presentLinuxSurface({
+      native,
+      clipboard,
+      layout: platform.layout,
+      readAsset: assets,
+      size: options.size,
+      workerSurfaces(_app, window) {
+        const { geometry } = window.poll().geometry;
+        // It draws clients with the window's GL context, so it starts once
+        // there is one.
+        server = startWaylandServer(options.library, geometry, geometry.scale);
+        console.log(
+          `[linux-desktop] WAYLAND_DISPLAY=${server.socket}${server.x11 ? ` DISPLAY=${server.x11}` : ""}`,
+        );
+        if (options.display) announceSession(server.socket, server.x11);
+        const made = createClientSurfaces({
+          native,
+          window,
+          server: running,
+          rest: createNativePixelWorkerSurfaces(native.kit),
+        });
+        surfaces = made;
+        return made.surfaces;
+      },
+      async startSession(surface) {
+        const releases: Array<() => void | Promise<void>> = [];
+        const end = new AbortController();
+        const release = async () => {
+          // A fault nobody asked for must not leave a still picture either.
+          if (!told) watchEnding("fault", () => ending);
+          const failures: unknown[] = [];
+          for (const stop of releases.splice(0).reverse())
+            try {
+              ending = `releasing ${stop.toString().replaceAll(/\s+/g, " ").slice(0, 160)}`;
+              await stop();
+            } catch (error) {
+              failures.push(error);
+            }
+          ending = "disposing the surface";
+          if (failures.length)
+            throw new AggregateError(failures, "Linux desktop session cleanup failed");
+        };
+        let clients: LinuxClients | null = null;
+        let programs: LinuxPrograms | null = null;
+        const runtime =
+          process.env["XDG_RUNTIME_DIR"] ?? `/run/user/${String(process.getuid?.() ?? 0)}`;
+        /** Says that this login's startup items have run. */
+        const begun = join(runtime, "yore/begun");
+        const sessionEnd = createSessionEnd({
+          windows: () => clients?.windows() ?? [],
+          close: (id) => clients?.close(id),
+          quit(pid) {
+            try {
+              if (pid > 1) process.kill(pid, "SIGTERM");
+            } catch {
+              // It just ended.
+            }
+          },
+          isRunning,
+          // In another desktop's window, that one's programs are not this one's.
+          stopPrograms: () => programs?.stopAll(options.display !== null) ?? Promise.resolve(),
+          ask: askToLeave,
+          end(how) {
+            // The programs ended: the next desktop starts them as a login does.
+            rmSync(begun, { force: true });
+            ended = how;
+            told = true;
+            watchEnding(how, () => ending);
+            end.abort();
+          },
+        });
+        try {
+          releases.push(bindPreferences(surface.preferences));
+          releases.push(
+            bindLifecycleHost({
+              onUnhandledRejection(callback) {
+                process.on("unhandledRejection", callback);
+                return () => {
+                  process.off("unhandledRejection", callback);
+                };
+              },
+              onPageHide: (callback) => surface.onSuspend(callback),
+              isPageHidden: () => false,
+              onVisibilityChange: () => () => {},
+            }),
+          );
+          releases.push(
+            bindFontsReady(() => surface.environment.services.fonts.ready(["ui", "mono"])),
+          );
+          releases.push(bindClipboardHost(clipboard.host));
+          releases.push(
+            bindDisplayHost({
+              onWindowResize: (callback) =>
+                surface.environment.services.geometry.subscribe(callback),
+              controlBounds: (id) => skiaControlBounds(surface.desktop, id),
+            }),
+          );
+          releases.push(
+            bindSessionHost({
+              canReset: false,
+              endSession: (action: SessionAction) =>
+                action === "reset"
+                  ? Promise.reject(new Error("The home folder is yours: there is nothing to reset"))
+                  : sessionEnd.ask(action),
+            }),
+          );
+          releases.push(
+            bindComputerNameHost(linuxComputerName(() => connectDBus(systemBusAddress()))),
+          );
+          if (options.display) {
+            const { display } = options;
+            let seen = -1;
+            let lit: readonly DesktopRect[] = [];
+            releases.push(
+              installScreens({
+                read() {
+                  if (seen === surface.revision()) return lit;
+                  seen = surface.revision();
+                  const connected = display.screens();
+                  publishMonitors(asMonitors(connected));
+                  lit = connected
+                    .filter((screen) => screen.enabled)
+                    .map(({ x, y, width, height }) => ({ left: x, top: y, width, height }));
+                  return lit;
+                },
+                subscribe: (listener) => surface.onGeometry(listener),
+              }),
+            );
+          }
+          releases.push(
+            surface.onGeometry(() => {
+              const { geometry } = surface.geometry();
+              running().output(geometry, geometry.scale);
+              clients?.displayChanged();
+            }),
+          );
+          const typing = () => surface.desktop.renderer.editingTarget() !== null;
+          const observed = observeInput({
+            background: (x, y) => skiaDesktopBackgroundAt(surface.desktop, x, y),
+            inText: typing,
+          });
+          releases.push(bindInputObservers(observed.observers));
+          let screen: ReturnType<typeof createScreen> | null = null;
+          let tellLogin: ((locked: boolean) => void) | null = null;
+          const marker = join(runtime, "yore/locked");
+          // One started again after a crash finds its programs running.
+          const firstOfLogin = !existsSync(begun);
+          mkdirSync(dirname(begun), { recursive: true, mode: 0o700 });
+          writeFileSync(begun, "");
+          const lock = createScreenLock({
+            marker,
+            open: () => openLockScreen(surface.environment, userName()),
+            check: (password, given) =>
+              checkPassword(
+                join(dirname(process.execPath), "yore-pam-helper"),
+                password,
+                AbortSignal.any([end.signal, given]),
+              ),
+            changed: (locked) => {
+              tellLogin?.(locked);
+              screen?.lockChanged(locked);
+            },
+          });
+          releases.push(() => {
+            lock.dispose();
+          });
+          releases.push(bindScreenLockHost(lock));
+          const icons = createIconTheme({
+            dataFolders: [folders.data, ...folders.dataDirs],
+            home: folders.home,
+            theme: process.env["XDG_ICON_THEME"] ?? "Adwaita",
+          });
+          const decode = pictureDecoder(native.kit, platform.rasterizeSvg?.bind(platform));
+          const programIcons = createProgramIcons({
+            icons,
+            decode,
+            read: (path) => readFile(path),
+          });
+          releases.push(() => {
+            programIcons.dispose();
+          });
+          const shown = () => {
+            if (!clients) throw new Error("The desktop shows no programs yet");
+            return clients;
+          };
+          const tokens = trackTokens(() => running().activationToken());
+          const watch = createProgramWatch({
+            begin: beginLaunch,
+            vmstat: () => readFileSync("/proc/vmstat", "utf8"),
+            ending: () => sessionEnd.ending(),
+            crashed(entry, why, again) {
+              confirmDialog(why, {
+                title: `${entry.name} quit unexpectedly`,
+                okLabel: "Reopen",
+                cancelLabel: "Close",
+              }).then(
+                (reopen) => {
+                  if (reopen) again();
+                },
+                (error: unknown) => {
+                  console.warn("[linux-desktop] a crash could not be told:", String(error));
+                },
+              );
+            },
+          });
+          const heard = busOn<Window>(TOPIC_WINDOW_OPENED, (win) => {
+            const id = win.app();
+            if (id) watch.opened(id);
+          });
+          releases.push(() => {
+            heard();
+            watch.dispose();
+          });
+          const installed = () => {
+            if (!programs) throw new Error("The programs have not been read yet");
+            return programs;
+          };
+          const environment = (): Record<string, string> => {
+            const env: Record<string, string> = {};
+            // The desktop's own display and name are not its programs': an SDL
+            // game would call its windows the desktop's.
+            const own = new Set(["DISPLAY", "SDL_VIDEODRIVER", "SDL_APP_ID", "YORE_APP"]);
+            for (const [key, value] of Object.entries(process.env))
+              if (value !== undefined && !own.has(key)) env[key] = value;
+            return {
+              ...env,
+              WAYLAND_DISPLAY: running().socket,
+              ...(running().x11 ? { DISPLAY: running().x11 ?? "" } : {}),
+              XDG_SESSION_TYPE: "wayland",
+              XDG_CURRENT_DESKTOP: "Yore",
+            };
+          };
+          releases.push(
+            provideStartMenuItems(() =>
+              Promise.resolve(linuxStartMenuItems(installed(), folders.home)),
+            ),
+          );
+          const session = await createDesktopSession({
+            bootServices: [],
+            backgroundServices: [],
+            services: composeDesktopHostServices({ engine: () => null, webContent: () => null }),
+            bundledWaps: [],
+            appProviders: () =>
+              registerAppProvider({
+                id: "linux-programs",
+                start() {
+                  const started = startLinuxPrograms({
+                    dataFolders: [folders.data, ...folders.dataDirs],
+                    configFolders: [folders.config, ...folders.configDirs],
+                    locale: process.env["LC_ALL"] ?? process.env["LANG"] ?? "",
+                    environment,
+                    watch,
+                    activationToken: () => tokens.make(),
+                    visual: (kind, launch) =>
+                      createVisual(
+                        {
+                          showAs: (pid, layer) => shown().showAs(pid, layer),
+                          obstacles: getObstacleRects,
+                          taken: roomTaken,
+                          onInput(heard: (sample: RawInputSample) => void) {
+                            return observed.observers.onInput(heard);
+                          },
+                        },
+                        kind,
+                        launch,
+                      ),
+                    changed: () => {
+                      if (programs) programIcons.update(programs.all());
+                    },
+                    register: (id, manifest) => {
+                      registerProvidedApp(id, manifest, "linux-programs");
+                    },
+                    unregister: (id) => {
+                      unregisterProvidedApp(id, "linux-programs");
+                    },
+                  });
+                  programs = started;
+                  programIcons.update(started.all());
+                  const unbind = bindFileOpenersHost(started);
+                  return () => {
+                    unbind();
+                    started.dispose();
+                  };
+                },
+              }),
+            environment: surface.environment,
+            vfs: files,
+            platform: {
+              isApple: false,
+              portableLinkBase: "https://yore.computer/",
+              filePanels: root.present?.filePanels(() => null) ?? never(),
+              faults: nativeFaultHost(() => {
+                void sessionEnd.now("fault");
+              }),
+              launchLink: () => null,
+              // A web address goes to the program that opens them.
+              openHttp: async (url) => {
+                await installed().openAddress(url);
+                return Object.freeze({ disposition: "delegated", target: "external-os" });
+              },
+              // In a window of another desktop, Alt+Tab is that one's.
+              desktop: { ...PLAIN_DESKTOP_PRESENTATION, ownsAltTab: options.display !== null },
+            },
+            onSuspend: (callback) => surface.onSuspend(callback),
+          });
+          releases.push(() => session.dispose());
+          // Before it boots, so before anything is shown.
+          if (wasLocked(marker)) lock.lock();
+          if (!surfaces) throw new Error("The clients' surfaces were not made");
+          const made: LinuxClients = createLinuxClients({
+            server: running(),
+            surfaces,
+            host: waylandWindowHost,
+            display: () => surface.geometry().geometry,
+            covers(on) {
+              taskbarCovered.set(on);
+            },
+            copied(types) {
+              clipboard.copied(types);
+            },
+            capture({ id, area: { x, y, width, height }, pointer, changed }) {
+              const { scale } = surface.geometry().geometry;
+              const area = {
+                left: x / scale,
+                top: y / scale,
+                width: width / scale,
+                height: height / scale,
+              };
+              capture.grab({ area, pointer, changed }, (taken) => {
+                const fits = taken?.width === width && taken.height === height;
+                running().captured(id, fits ? taken.data : null);
+              });
+            },
+            screen: primaryScreen,
+            free: workingArea,
+            bare: () => activeSemanticWindow() === null && !typing(),
+            shut: () => screen?.active() ?? lock.locked(),
+            holdPointer(hold) {
+              surface.peer.relativeMouse(hold === "locked");
+              options.display?.confinePointer(hold === "locked" ? null : hold);
+            },
+            reserve: (edge, size) => reserveStrut({ edge, size }),
+            identify: (appId, pid) => installed().identify(appId, pid),
+            processAge,
+            starting: (app) => watch.waiting(app),
+            dropped: (paths, at, own) => {
+              surface.drop(paths, at, own);
+            },
+          });
+          clients = made;
+          releases.push(
+            () => {
+              made.dispose();
+            },
+            surface.onFrame(() => {
+              made.drew();
+            }),
+          );
+          const watched = createScreen({
+            lock,
+            observed,
+            clients: {
+              activeNow: () => {
+                running().activeNow();
+              },
+              keepAwake: (on) => {
+                running().keepAwake(on);
+              },
+              ask: () => made.keepsAwake(),
+              freePointer: () => {
+                made.freePointer();
+              },
+              keyTaken: (evdev, down, time) => {
+                running().key(evdev, down, false, time);
+              },
+              letGo: () => {
+                running().letGo();
+              },
+            },
+          });
+          screen = watched;
+          releases.push(() => {
+            watched.dispose();
+          });
+          if (lock.locked()) watched.lockChanged(true);
+          const apps = bindDesktopApps({
+            installed,
+            token: () => tokens.make(),
+            openOver(parent, app) {
+              const handle = /^wayland:(.+)$/.exec(parent)?.[1];
+              const id = handle ? running().exported(handle) : 0;
+              return id ? made.openOver(id, app) : null;
+            },
+          });
+          releases.push(() => {
+            apps.dispose();
+          });
+          const captureWindow = (win: Window): CaptureWindow => ({
+            root: windowSystem(win).frameId(),
+            title: win.getTitle() || "Untitled",
+            place: () => win.rect(),
+            open: () => win.lifecycle === "mounted",
+          });
+          const capture = createCapture({
+            pixels: createScreenPixels({
+              kit: native.kit,
+              renderer: surface.desktop.renderer,
+              scale: () => surface.geometry().geometry.scale,
+              onFrame: (listener) => surface.onFrame(listener),
+              drawFrame: () => {
+                surface.drawFrame();
+              },
+              pointer: () => surface.pointer(),
+            }),
+            folder: join(folders.user.pictures, "Screenshots"),
+            screens: () =>
+              options.display
+                ? options.display
+                    .screens()
+                    .filter((screen) => screen.enabled)
+                    .map(({ name, make, model, x, y, width, height }) => ({
+                      name,
+                      label: `${make} ${model}`.trim() || name,
+                      area: () => ({ left: x, top: y, width, height }),
+                    }))
+                : [{ name: "desktop", label: "Whole Screen", area: primaryScreen }],
+            windows: () =>
+              listSemanticWindows()
+                .filter((win) => win.isVisible())
+                .map(captureWindow),
+            activeWindow() {
+              const win = activeSemanticWindow();
+              return win ? captureWindow(win) : null;
+            },
+            locked: () => lock.locked(),
+            openCast: (size, fps) =>
+              openPipeWireCast(join(dirname(process.execPath), "libyore-cast.so"), size, fps),
+            ask: askWhat,
+            tray,
+            askWhere: (asked) => askWhere(surface.environment, asked),
+            openFile(path) {
+              stat(path)
+                .then((entry) => (entry ? openEntry(entry) : undefined))
+                .catch((error: unknown) => {
+                  console.warn("[linux-desktop] the picture did not open:", String(error));
+                });
+            },
+          });
+          releases.push(() => {
+            capture.dispose();
+          });
+          const services = startBusServices({
+            portal: {
+              more: (bus) =>
+                capturePortal(bus, {
+                  capture,
+                  nameOf: (app) =>
+                    (app ? installed().identify(app, 0).label : "") || "Another program",
+                  confirm: ({ message, ...asked }) => confirmDialog(message, asked),
+                }),
+              pick: (request, asker, closed) => apps.pick(request, asker, closed),
+              look: () => {
+                const { colorScheme, accent } = surface.preferences.read();
+                const swatch = ACCENT_SWATCHES.find((each) => each.id === accent);
+                return { dark: colorScheme === "dark", accent: swatch?.rgb ?? [0, 0, 0] };
+              },
+              onLook: (changed) => surface.preferences.subscribe(changed),
+            },
+            icons,
+            decode,
+            activationToken: () => tokens.make(),
+            focus: {
+              tokens,
+              activationToken: () => tokens.make(),
+              focusedPid: () => made.focusedPid(),
+              programs: () => made.programs(),
+              group: (pid, title, place) => {
+                made.group(pid, title, place);
+              },
+              raise: (pid) => {
+                made.raise(pid);
+              },
+            },
+            lock,
+            screen: watched,
+            shown: () => surface.shown(),
+          });
+          tellLogin = (locked) => {
+            services.lockChanged(locked);
+          };
+          releases.push(() => {
+            services.dispose();
+          });
+          const printKeys = createPrintKeys();
+          const terminate = () => {
+            void sessionEnd.now("logoff");
+          };
+          for (const name of ["SIGTERM", "SIGINT", "SIGHUP"] as const) {
+            process.on(name, terminate);
+            releases.push(() => {
+              process.off(name, terminate);
+            });
+          }
+          return {
+            windows: session.owner.windows,
+            signal: end.signal,
+            start: () =>
+              session.boot({
+                user: userName(),
+                homeSeedScope: "kept",
+                signal: end.signal,
+                startupItems: firstOfLogin
+                  ? async (say) => {
+                      await runStartupItems(say);
+                      await startAutostart(
+                        installed(),
+                        [folders.config, ...folders.configDirs],
+                        say,
+                      );
+                    }
+                  : () => Promise.resolve(),
+              }),
+            pump: () => {
+              made.pump();
+            },
+            take: (event) => watched.take(event),
+            typing: () => lock.locked(),
+            flush: () => {
+              made.flush();
+            },
+            key: (stroke, route) => {
+              const { evdev, down, repeat } = stroke;
+              if (services.key(evdev, down)) return;
+              const picture = down && !repeat ? printKeys.key(evdev) : printKeys.release(evdev);
+              if (picture) capture.print(picture);
+              else made.key(stroke, route);
+            },
+            press: (route) => {
+              made.press(route);
+            },
+            release: (at, route) => {
+              made.release(at, route);
+            },
+            moved: (at, by) => {
+              made.moved(at, by);
+            },
+            dragPaths: (paths, x, y) => made.covers(x, y) && made.dragFiles(paths),
+            dragging: () => made.dragging(),
+            dispose: release,
+          };
+        } catch (error) {
+          try {
+            await release();
+          } catch (cleanupError) {
+            throw new AggregateError([error, cleanupError], "The Linux session failed to start");
+          }
+          throw error;
+        }
+      },
+    }).catch((error: unknown) => {
+      // What went wrong on its way out does not change how it ends: yore-session
+      // takes a failure for a crash, and would start it again after a log off.
+      if (!told) throw error;
+      console.error("[linux-desktop] the session did not end cleanly:", error);
+    });
+    return ended;
+  } finally {
+    const failures: unknown[] = [];
+    for (const release of cleanups.splice(0).reverse())
+      try {
+        await release();
+      } catch (error) {
+        failures.push(error);
+      }
+    if (failures.length) console.error("[linux-desktop] teardown failed", failures);
+  }
+}
+
+/** What the taskbar and panels take of the screen they are on, by edge. */
+function roomTaken(): readonly Taken[] {
+  const screen = primaryScreen();
+  const free = workingArea();
+  return [
+    { edge: "left", size: free.left - screen.left },
+    { edge: "top", size: free.top - screen.top },
+    { edge: "right", size: screen.left + screen.width - free.right },
+    { edge: "bottom", size: screen.top + screen.height - free.bottom },
+  ].filter((each) => each.size > 0);
+}
+
+/** Print Screen: all of it, a part with Shift, the window with Alt. */
+function createPrintKeys() {
+  const PRINT = 99;
+  const SHIFT = new Set([42, 54]);
+  const ALT = new Set([56, 100]);
+  const held = new Set<number>();
+  return {
+    key(evdev: number): "all" | "part" | "window" | null {
+      held.add(evdev);
+      if (evdev !== PRINT) return null;
+      const with_ = (keys: ReadonlySet<number>) => [...held].some((key) => keys.has(key));
+      return with_(SHIFT) ? "part" : with_(ALT) ? "window" : "all";
+    },
+    release(evdev: number): null {
+      held.delete(evdev);
+      return null;
+    },
+  };
+}
+
+function never(): never {
+  throw new Error("The Linux root has no file panels");
+}

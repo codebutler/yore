@@ -1,3 +1,5 @@
+import { documentSaves, type DocumentSaves } from "../../sdk/system/documents/saves.ts";
+import type { FileBase } from "../../sdk/system/files.ts";
 import * as vfs from "../../sdk/system/files.ts";
 // Wrench — a Visual Basic–style form designer and runtime. One IDE window per
 // open `.wrench` project (forms + modules in one file), keyed by VFS inode
@@ -39,7 +41,7 @@ import {
 import { madeVersionLabel } from "./made-version.ts";
 import { followById } from "../../sdk/system/files/follow.ts";
 import { AsyncRetirement } from "../../sdk/std/async-retirement.ts";
-import { YoreError } from "../../sdk/std/errors.ts";
+import { errorText, YoreError } from "../../sdk/std/errors.ts";
 import { terminalIO } from "../../sdk/wren/runtime/terminal-io.ts";
 import { bootPreview, NOT_AGREED, type PreviewAnswer } from "./live-preview.ts";
 import {
@@ -91,6 +93,7 @@ import { computed, effect, signal, untrack, type Signal } from "../../sdk/std/si
 import { environmentOf } from "../../sdk/gui/environment.ts";
 import { Text } from "../../sdk/gui/toolkit.ts";
 import { APPS, appFolder, getProc, loadAppModule } from "../../sdk/system/apps.ts";
+import { appInstallerHost } from "../../sdk/system/apps/installer.ts";
 import {
   installedAppsRoot,
   installedAppPath,
@@ -213,6 +216,7 @@ interface WrenchEntry extends Provenance {
   path: string;
   /** The file's path, for the Explorer's root row and Program.title. */
   pathSignal: Signal<string>;
+  readonly saves: DocumentSaves;
   saveTimer: ReturnType<typeof setTimeout> | null;
   /** The libraries its file keeps beside it (a made app's own file). */
   libraries: Record<string, string>;
@@ -375,12 +379,15 @@ function isWinVisible(win: WinHandle): boolean {
 // Read the record body off VFS (native docs store `body` inline; a file that
 // arrived another way — drag-in, terminal — is a generic record whose bytes
 // live in a blob).
-async function readFileBody(id: string, path: string) {
+async function readFileBody(
+  id: string,
+  path: string,
+): Promise<{ file: FileBase; text: string; libraries: Record<string, string> }> {
   const rec = await readById(id);
   const libraries = textRecord(rec["libraries"]);
-  if (typeof rec.body === "string") return { text: rec.body, libraries };
+  if (typeof rec.body === "string") return { file: rec, text: rec.body, libraries };
   const blob = await vfsReadBlob(path);
-  return { text: await blob.text(), libraries };
+  return { file: rec, text: await blob.text(), libraries };
 }
 
 /** Read + parse, never collapsing a failed read into a blank project. */
@@ -388,20 +395,30 @@ async function loadDocument(
   id: string,
   path: string,
 ): Promise<
-  | { ok: true; project: ProjectDoc; text: string; libraries: Record<string, string> }
+  | {
+      ok: true;
+      project: ProjectDoc;
+      file: FileBase | null;
+      text: string;
+      libraries: Record<string, string>;
+    }
   | { ok: false; message: string }
 > {
   let outcome: { ok: true; text: string } | { ok: false; error: unknown };
-  let file = { text: "", libraries: {} };
+  let read: {
+    file: FileBase | null;
+    text: string;
+    libraries: Record<string, string>;
+  } = { file: null, text: "", libraries: {} };
   try {
-    file = await readFileBody(id, path);
-    outcome = { ok: true, text: file.text };
+    read = await readFileBody(id, path);
+    outcome = { ok: true, text: read.text };
   } catch (error) {
     console.error("[wrench] load failed:", error);
     outcome = { ok: false, error };
   }
-  const read = projectFromRead(outcome);
-  return read.ok ? { ...read, ...file } : read;
+  const parsed = projectFromRead(outcome);
+  return parsed.ok ? { ...parsed, ...read } : parsed;
 }
 
 export function create() {
@@ -489,6 +506,15 @@ export function create() {
    *  where to save an editable copy (openProject). */
   async function installedApps(folder = "/Apps"): Promise<DocumentSourceItem[]> {
     const items: DocumentSourceItem[] = [];
+    const installer = appInstallerHost();
+    if (installer)
+      return (await installer.list()).map((app) => ({
+        path: app.path,
+        title: app.label,
+        description: app.description || "Editable Wrench app.",
+        icon: app.icon.replace(/^px-/, ""),
+        group: app.source ? "Yours" : "Apps",
+      }));
     for (const entry of await vfsList(folder)) {
       if (!entry.path) continue;
       if (entry.type === "folder") items.push(...(await installedApps(entry.path)));
@@ -562,12 +588,14 @@ export function create() {
     draftDebug("openProject", path ?? "(launch)", "live", liveWindows().length);
     if (path) {
       const installed = await vfsStat(path);
-      if (installed?.type === "wap" && installed.writable === false) {
-        if (typeof installed.sourceId === "string") {
-          const sourcePath = await vfs.pathFor(installed.sourceId);
+      const made = (await appInstallerHost()?.list())?.find((app) => app.path === path);
+      if (installed && (made || (installed.type === "wap" && installed.writable === false))) {
+        const sourceId = made ? made.source : installed.sourceId;
+        if (typeof sourceId === "string" && sourceId) {
+          const sourcePath = await vfs.pathFor(sourceId);
           if (sourcePath && (await vfsStat(sourcePath))) return openFileAt(sourcePath);
         }
-        const title = pathLabel(path).slice(0, -4);
+        const title = made?.label ?? pathLabel(path).slice(0, -4);
         const wrenchDocuments = `${vfs.folder("documents")}/Wrench`;
         await vfsMkdir(wrenchDocuments);
         const selectedPath = await saveFileDialog({
@@ -700,6 +728,7 @@ export function create() {
       .find((e) => e?.id === id);
     draftDebug("mount", startPath, "id", id, cached ? "(cached entry)" : "(new entry)");
     let project: ProjectDoc = blankProject();
+    let file: FileBase | null = null;
     let saved = "";
     let libraries: Record<string, string> = {};
     if (!cached) {
@@ -722,6 +751,7 @@ export function create() {
         return false;
       }
       project = loaded.project;
+      file = loaded.file;
       saved = loaded.text;
       libraries = loaded.libraries;
     }
@@ -815,6 +845,7 @@ export function create() {
         pause,
         tests,
       });
+      entry.saves.loaded(file, store.serialize());
       setWindowInstance(win, wrenchWindowInstanceKey, entry);
       entryRef = entry;
       retryPreviews(entry);
@@ -907,6 +938,9 @@ export function create() {
       id: init.id,
       path: init.path,
       pathSignal: init.pathSignal,
+      // The body only: a made app opened on its own file keeps its launch
+      // stamp (creator), icon and Start-menu choice (F10).
+      saves: documentSaves(init.win, (body, to) => patchById(init.id, { body }, to)),
       saveTimer: null,
       saved: init.saved ?? "",
       libraries: init.libraries ?? {},
@@ -1242,7 +1276,7 @@ export function create() {
       const blob = await vfsReadBlob(path);
       return await blob.text();
     } catch (error) {
-      await alertDialog(`Wrench can't read ${pathLabel(path)}.\n\n${String(error)}`, {
+      await alertDialog(`Wrench can't read ${pathLabel(path)}.\n\n${errorText(error)}`, {
         title: "Insert File",
         parent,
       });
@@ -1280,7 +1314,7 @@ export function create() {
       if (refused) throw new Error(refused);
       entry.store.openResource(name);
     } catch (error) {
-      await alertDialog(String(error), { title: "Add Resource", parent: entry.win });
+      await alertDialog(errorText(error), { title: "Add Resource", parent: entry.win });
     }
   }
 
@@ -1377,15 +1411,18 @@ export function create() {
   /** Make App installs a read-only copy; the Home project remains editable. */
   async function openMakeApp(entry: WrenchEntry): Promise<void> {
     if (isRunning(entry) || entry.isPeer || !entry.store.snapshot().project.defaultTarget) return;
-    const [{ makeAppBody }, { madeAppNameProblem }] = await Promise.all([
+    const [{ makeAppBody }, { madeAppDictionary, madeAppNameProblem }] = await Promise.all([
       import("./make-app-view.ts"),
       import("../../sdk/system/scripting.ts"),
     ]);
-    const installedPath = await installedCopyFor(entry.id);
-    const installed = !!installedPath;
+    const installer = appInstallerHost();
+    const made = (await installer?.list())?.find((app) => app.source === entry.id);
+    const installedPath = installer ? null : await installedCopyFor(entry.id);
+    const installed = !!installedPath || !!made;
     const project = entry.store.snapshot();
     const fileTitle = pathLabel(entry.path).replace(/\.(wrench|wap)$/i, "");
     const ownIds = new Set(installed ? project.project.app.entries.map((item) => item.id) : []);
+    if (made) ownIds.add(made.appId);
     const taken = Object.entries(APPS as Record<string, { label?: string }>)
       .filter(([id]) => !ownIds.has(id))
       .map(([, app]) => app.label ?? "")
@@ -1400,7 +1437,9 @@ export function create() {
         name: project.project.name || fileTitle,
         icon: project.project.icon || "",
         startMenu: target?.startMenu !== false,
-        desktop: oldShortcut?.type === "alias" && oldShortcut.target === installedPath,
+        desktop: made
+          ? made.onDesktop
+          : oldShortcut?.type === "alias" && oldShortcut.target === installedPath,
         target: project.project.defaultTarget || null,
       },
       {
@@ -1424,6 +1463,7 @@ export function create() {
     gate();
     try {
       if (choice === "uninstall") {
+        if (made) await installer?.uninstall(made.id);
         if (installedPath) {
           await vfsRemove(installedStorePath(installedPath));
           if (oldShortcut?.type === "alias" && oldShortcut.target === installedPath)
@@ -1448,12 +1488,19 @@ export function create() {
             targetLabel: chosen?.label,
             taken: (other) => !!propertyAt(APPS, other) && !ownIds.has(other),
           });
-          const path = `${appFolder(category)}/${picked.name}.wap`;
-          if (!path.startsWith("/Apps/"))
-            throw new Error(`Apps cannot be installed in ${category}.`);
-          const collision = await vfs.stat(path);
-          if (collision && path !== installedPath)
-            throw new Error(`An app already exists at ${path}.`);
+          const { kind } = packaged.project.app;
+          if (installer && kind !== "app")
+            throw new Error(
+              "Only apps can be installed here: a wallpaper or a screen saver needs Yore’s own desktop to run it.",
+            );
+          const path = installer ? null : `${appFolder(category)}/${picked.name}.wap`;
+          if (path) {
+            if (!path.startsWith("/Apps/"))
+              throw new Error(`Apps cannot be installed in ${category}.`);
+            const collision = await vfs.stat(path);
+            if (collision && path !== installedPath)
+              throw new Error(`An app already exists at ${path}.`);
+          }
           const libraries = await snapshotLibraries(packaged, entry.path, async (libraryPath) =>
             vfsReadText(libraryPath).catch(() => null),
           );
@@ -1461,33 +1508,59 @@ export function create() {
             throw new Error(
               `Libraries: ${libraries.problems.map((problem) => problem.message).join("; ")}`,
             );
-          return { packaged, id, path, libraries };
+          return { packaged, id, category, path, libraries };
         },
         take: (_state, { packaged }) => {
           entry.store.restore(packaged, "Make App");
         },
       });
-      const { packaged, id, path, libraries } = prepared;
-      const { icon } = packaged.project;
-      const backingPath = installedStorePath(path);
-      await vfs.patchById(entry.id, { body: serializeProject(packaged) });
-      await ensureParentFolders(backingPath);
-      const made = serializeProject(withoutTests(packaged));
+      const { packaged, id, category, path, libraries } = prepared;
+      const { icon, description, keywords } = packaged.project;
+      const appIcon = icon ? (icon.startsWith("px-") ? icon : `px-${icon}`) : "px-wrench";
+      await entry.saves.save(serializeProject(packaged));
+      const text = serializeProject(withoutTests(packaged));
       const imported: string[] = [];
-      for (const [at, text] of Object.entries(libraries.texts))
-        if (!(await isKnownLibrary(entry, at, text))) imported.push(text);
+      for (const [at, library] of Object.entries(libraries.texts))
+        if (!(await isKnownLibrary(entry, at, library))) imported.push(library);
       const from = { text: state.text, libraries: entry.libraries, imported };
-      await noteAppMade(id, made, libraries.texts, from);
+      await noteAppMade(id, text, libraries.texts, from);
+      if (installer) {
+        const now = await installer.install({
+          id,
+          label: picked.name,
+          icon: appIcon,
+          ...(description ? { description } : {}),
+          ...(keywords ? { keywords } : {}),
+          category,
+          startMenu: picked.startMenu,
+          onDesktop: picked.desktop,
+          body: text,
+          libraries: libraries.texts,
+          source: entry.id,
+          dictionary: madeAppDictionary(packaged.project.app, id),
+        });
+        // Under another id it would be a second app.
+        if (made && made.id !== now.id) await installer.uninstall(made.id);
+        entry.view.output({
+          kind: "info",
+          text: `// ${made ? "Updated" : "Installed"} ${picked.name}: ${now.path}`,
+        });
+        if (made) await keepMadeVersion(entry, picked.name);
+        return;
+      }
+      if (!path) return;
+      const backingPath = installedStorePath(path);
+      await ensureParentFolders(backingPath);
       await vfsWrite(backingPath, {
         type: "wap",
         launchable: true,
         creator: "wrench",
         mime: "application/x-yore-wap",
         // A made app carries no tests; the project (body above) keeps them.
-        body: made,
+        body: text,
         appId: id,
         label: picked.name,
-        icon: { base: icon ? (icon.startsWith("px-") ? icon : `px-${icon}`) : "px-wrench" },
+        icon: { base: appIcon },
         sourceId: entry.id,
         sourcePath: entry.path,
         libraries: libraries.texts,
@@ -1626,6 +1699,7 @@ export function create() {
         if (loaded.ok) {
           changeFromElsewhere(entry);
           entry.store.restore(loaded.project, "Restore");
+          entry.saves.loaded(loaded.file, entry.store.serialize());
           checkProject(entry, loaded.project);
         } else
           await alertDialog(`Wrench can't read that version.\n\n${loaded.message}`, {
@@ -2355,7 +2429,10 @@ export function create() {
       });
     })().catch((error: unknown) => {
       entry.runState.set("idle");
-      entry.view.output({ kind: "error", text: `The terminal could not open: ${String(error)}` });
+      entry.view.output({
+        kind: "error",
+        text: `The terminal could not open: ${errorText(error)}`,
+      });
     });
   }
 
@@ -2683,8 +2760,6 @@ export function create() {
     }
     // A peer's window has no file: the host owns (and saves) the project.
     if (entry.isPeer || !isWritablePath(entry.path)) return;
-    // The body only: a made app opened on its own file keeps its launch stamp
-    // (creator), icon and Start-menu choice (F10).
     const body = entry.store.serialize();
     // What was written here runs without a question (script-run.ts).
     const edit = noteSave(entry, body, byHand);
@@ -2692,7 +2767,7 @@ export function create() {
       void noteScriptEdited(entry.id, edit.from, edit.to, entry.libraries).catch((e: unknown) => {
         console.warn("[wrench] could not note the edit:", e);
       });
-    return patchById(entry.id, { body }, { window: entry.win }).catch((e: unknown) => {
+    return entry.saves.save(body).catch((e: unknown) => {
       console.error("[wrench] save failed:", e);
     });
   }

@@ -9,7 +9,10 @@
 
 import type { AppFactoryContext } from "../../sdk/system/apps.ts";
 import { toolkitApp } from "../../sdk/system/windows/toolkit-app.ts";
-import { quitApp } from "../../sdk/system/apps.ts";
+import { APPS, quitApp } from "../../sdk/system/apps.ts";
+import { appDataFolder, folder } from "../../sdk/system/files.ts";
+import { propertyAt } from "../../sdk/std/record.ts";
+import { tipsHere } from "./tips.ts";
 import { buildTipsView, type TipsView } from "./view.ts";
 
 export function create(context: AppFactoryContext) {
@@ -26,7 +29,14 @@ export function create(context: AppFactoryContext) {
       width: 460,
       height: 250,
     },
-    (window) => buildTipsView(window, { requestClose: () => quitApp("tips") }),
+    (window) =>
+      buildTipsView(window, {
+        requestClose: () => quitApp("tips"),
+        tips: tipsHere({
+          hasApp: (id) => propertyAt(APPS, id) !== undefined,
+          yoreHome: appDataFolder("startup") === `${folder("home")}/Library/startup`,
+        }),
+      }),
     {
       onShow: (view) => view.refresh(),
       onQuit: (view) => {

@@ -84,12 +84,14 @@ function setup() {
   const host = {
     presentationFrame,
     isPresented: () => presented,
+    isFrontmostAt: () => false,
     onPresentationChange: (_: unknown, fn: () => void) => {
       presentChange = fn;
       return () => {};
     },
     mountToplevel: mock(() => Promise.resolve({ window: win, surface })),
     mountPopup: () => popup,
+    mountLayer: () => popup,
     setCloseAction: (_: unknown, fn: () => void) => {
       close = fn;
     },
@@ -517,6 +519,7 @@ test("attention targets only the named window when multiple windows are open", a
   const host = {
     presentationFrame: () => () => {},
     isPresented: () => true,
+    isFrontmostAt: () => false,
     onPresentationChange: () => () => {},
     mountToplevel: mock((opts: { instanceKey: string }) => {
       const key = opts.instanceKey.replace(/^debian-/, "");
@@ -539,6 +542,8 @@ test("attention targets only the named window when multiple windows are open", a
           setFrame: mock(),
           setClientDecorated: mock(),
           setContentSizeLimits: mock(),
+          setInputMargins: mock(),
+          setPacer: mock(),
         },
       };
       byId.set(key, entry);

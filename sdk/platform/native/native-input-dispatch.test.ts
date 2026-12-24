@@ -36,6 +36,9 @@ function recording(hitPopup: (x: number, y: number) => boolean = () => false) {
     observeHostBlur: (tree: string) => {
       calls.push(["blur", tree]);
     },
+    observeHostFocus: (tree: string) => {
+      calls.push(["focus", tree]);
+    },
   };
   const keyboard = {
     dispatch: (event: KeyInput) => keys.push(event),
@@ -193,7 +196,7 @@ test("text, and an IME edit whose offsets count code points", () => {
   ]);
 });
 
-test("focus lost cancels the pointer and key captures and blurs every root", () => {
+test("focus lost cancels the pointer and key captures and blurs every root, until it is back", () => {
   const r = recording();
   r.send(record(3, { 2: 5, 3: 5, 4: 1 }));
   r.calls.length = 0;
@@ -208,7 +211,11 @@ test("focus lost cancels the pointer and key captures and blurs every root", () 
   expect(r.cancellations()).toBe(1);
   r.calls.length = 0;
   r.send(record(11));
-  expect(r.calls).toEqual([["text", { type: "focus", focused: true }]]);
+  expect(r.calls).toEqual([
+    ["text", { type: "focus", focused: true }],
+    ["focus", "window"],
+    ["focus", "popup"],
+  ]);
 });
 
 test("a record that is not input is left alone", () => {

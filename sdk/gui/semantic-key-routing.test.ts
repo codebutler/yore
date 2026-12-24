@@ -9,6 +9,8 @@ import { ManualUiScheduler } from "../platform/ui-scheduler.ts";
 import { themePalette } from "../platform/theme-palette.ts";
 import type { KeyInput } from "../platform/keyboard.ts";
 import type { RendererInputConfig, WidgetId } from "../platform/renderer/types.ts";
+import { windowSystem } from "./internal/window-system.ts";
+import { Box, Input, Window } from "./toolkit.ts";
 import { RecordingRenderer, type RecordingTree } from "./widget-kernel.ts";
 
 const brokerInputConfig: RendererInputConfig = {
@@ -129,6 +131,31 @@ test("broker journals a Button key arm before projection and retires the exact f
   keyboard.dispatch(key("down", " "));
   keyboard.dispatch(key("up", " "));
   expect(inputs.heldKeyOperations(button.id)).toEqual([]);
+  environment.dispose();
+});
+
+test("keys go to the window again when the widget that had them is disposed", () => {
+  const renderer = new RecordingRenderer(brokerInputConfig);
+  const { environment, keyboard } = brokerEnvironment(renderer);
+  const heard: string[] = [];
+  const field = new Input();
+  const panel = new Box().child(field);
+  const window = new Window().child(panel);
+  window.onKey((e) => {
+    heard.push(e.key);
+    return { type: "ignored" };
+  });
+  environment.mount(window);
+  windowSystem(window).reveal(false).selectInputLead(true);
+  const inputs = renderer.mounts[0].inputs;
+  inputs.observeFocus({ id: field.id, focused: true });
+
+  panel.dispose();
+  // The renderer says so afterwards, of a widget that is gone.
+  inputs.observeFocus({ id: field.id, focused: false });
+  keyboard.dispatch(key("down", "b"));
+  keyboard.dispatch(key("up", "b"));
+  expect(heard).toEqual(["b"]);
   environment.dispose();
 });
 

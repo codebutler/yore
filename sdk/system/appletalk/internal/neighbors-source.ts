@@ -51,6 +51,20 @@ import { shownName } from "../../../std/shown-name.ts";
 import { YoreError } from "../../../std/errors.ts";
 import { now as clockNow } from "../../../std/time.ts";
 import { mimeForName } from "../../files/internal/mime.ts";
+import {
+  pour,
+  writeWhole,
+  type PieceWriter,
+  type PieceWriterAsk,
+} from "../../files/internal/piece-writer.ts";
+import {
+  namesBeside,
+  putRightNotice,
+  restoreThere,
+  writeThere,
+  type FilesThere,
+  type OpenedFile,
+} from "../../neighbors/internal/replace.ts";
 import type {
   NeighborCredentials,
   NeighborHost,
@@ -208,6 +222,9 @@ interface Mount {
   readonly dirs: Map<string, DirInfo>;
   /** Volume-relative directory paths → their listing, for DIR_TTL_MS. */
   readonly listings: Map<string, { at: number; records: NeighborRecord[] }>;
+  /** File numbers of files that took another's place, and that one's: here they
+   *  are one file, whose id stays. */
+  readonly renumbered: Map<number, number>;
 }
 
 /** A fork held open for ranged reads. */
@@ -281,6 +298,41 @@ function codeError(error: unknown, fallback = "EIO"): YoreError {
   }
   return new YoreError(error instanceof Error ? error.message : String(error), fallback);
 }
+
+/** A file there, or null when there is none of that name. */
+async function fileInfo(
+  session: AfpSession,
+  volume: number,
+  dir: number,
+  item: string,
+): Promise<AfpEntry | null> {
+  try {
+    const entry = await session.getInfo(volume, dir, item);
+    if (entry.dir) throw new YoreError(`${item} is a folder.`, "EISDIR");
+    return entry;
+  } catch (error) {
+    if (isStatus(error, AFP_ERR.objectNotFound)) return null;
+    throw error;
+  }
+}
+
+/** What is done with the files of one folder there, by name. */
+const itemsOf = (session: AfpSession, volume: number, dir: number) => ({
+  size: async (item: string) => (await fileInfo(session, volume, dir, item))?.dataLength ?? null,
+  remove: (item: string) => session.deleteItem(volume, dir, item),
+  rename: (from: string, to: string) =>
+    session.renameItem(volume, dir, from, to).catch((error: unknown) => {
+      throw codeError(error);
+    }),
+});
+
+/** One disk of one Mac, from visit to visit: its address is another each time. */
+const volumeKey = (mac: Mac, volume: string) => `afp:${nameOf(mac)}:${volume}`;
+
+/** How many letters a name has at most on a classic Mac. */
+const MAC_NAME_MAX = 31;
+
+const tooLarge = () => new YoreError("A classic Mac file holds at most 2 GB.", "EFBIG");
 
 const isStatus = (error: unknown, ...statuses: number[]) =>
   error instanceof AfpError && statuses.includes(error.status);
@@ -856,6 +908,7 @@ export class AppleTalkNeighbors implements ClientRole {
       clock: { serverTime: vol.serverTime, localMs },
       dirs: new Map(),
       listings: new Map(),
+      renumbered: new Map(),
     };
     try {
       const root = await session.getInfo(vol.id, 2, "");
@@ -863,7 +916,13 @@ export class AppleTalkNeighbors implements ClientRole {
     } catch (error) {
       dbg("mac", id, "root info failed", String(error));
     }
+    const right = await restoreThere(
+      volumeKey(mac, volume),
+      async (folder) => itemsOf(session, vol.id, (await this.#dir(session, mount, folder)).id),
+      (name) => namesBeside(name, undefined, MAC_NAME_MAX),
+    );
     mac.mounts.set(volume, mount);
+    for (const file of right) this.#notice(putRightNotice(file));
     dbg(
       "mac",
       id,
@@ -966,7 +1025,8 @@ export class AppleTalkNeighbors implements ClientRole {
     const segment = segmentForMacName(entry.name);
     const rel = dirRel ? `${dirRel}/${segment}` : segment;
     const path = `/${mount.segment}/${rel}`;
-    const id = this.#index(mac.key, mount.name, entry.nodeId, path);
+    const cnid = mount.renumbered.get(entry.nodeId) ?? entry.nodeId;
+    const id = this.#index(mac.key, mount.name, cnid, path);
     const createdAt = afpDateToMs(entry.created, mount.clock);
     const modifiedAt = afpDateToMs(entry.modified, mount.clock);
     const dates = {
@@ -1008,7 +1068,9 @@ export class AppleTalkNeighbors implements ClientRole {
   async list(id: string, remote: string): Promise<NeighborRecord[]> {
     const { mac, session, mount, rel } = this.#where(id, remote);
     const cached = mount.listings.get(rel);
-    if (cached && Date.now() - cached.at < DIR_TTL_MS) {
+    // That nothing is there is always asked again: whoever hears it may remove
+    // the folder.
+    if (cached?.records.length && Date.now() - cached.at < DIR_TTL_MS) {
       dbg("mac", id, "list cached", remote, cached.records.length);
       return cached.records;
     }
@@ -1170,19 +1232,12 @@ export class AppleTalkNeighbors implements ClientRole {
   }
 
   async readBlob(id: string, remote: string): Promise<Blob> {
-    const reader = await this.openReadSource(id, remote);
-    try {
-      const parts: BlobPart[] = [];
-      for (let at = 0; at < reader.size; ) {
-        const bytes = await reader.read(at, Math.min(MAX_TRANSFER, reader.size - at));
-        if (!bytes.length) break;
-        parts.push(bytes as BlobPart);
-        at += bytes.length;
-      }
-      return new Blob(parts, { type: mimeForName(remote) });
-    } finally {
-      await reader.close();
-    }
+    const parts: BlobPart[] = [];
+    await pour(await this.openReadSource(id, remote), (bytes) => {
+      parts.push(bytes);
+      return Promise.resolve();
+    });
+    return new Blob(parts, { type: mimeForName(remote) });
   }
 
   async readFork(id: string, remote: string, name: string): Promise<Blob | null> {
@@ -1194,12 +1249,16 @@ export class AppleTalkNeighbors implements ClientRole {
       if (length > MAX_RSRC)
         throw new YoreError(`The resource fork of ${remote} is larger than 16 MB.`, "EFBIG");
       const parts: BlobPart[] = [];
-      for (let at = 0; at < length; ) {
-        const bytes = await session.forkRead(open.fork, at, Math.min(MAX_TRANSFER, length - at));
-        if (!bytes.length) break;
-        parts.push(bytes as BlobPart);
-        at += bytes.length;
-      }
+      const source = {
+        size: length,
+        read: (at: number, count: number) =>
+          session.forkRead(open.fork, at, Math.min(MAX_TRANSFER, count)),
+        close,
+      };
+      await pour(source, (bytes) => {
+        parts.push(bytes);
+        return Promise.resolve();
+      });
       return new Blob(parts);
     } catch (error) {
       throw codeError(error);
@@ -1208,98 +1267,176 @@ export class AppleTalkNeighbors implements ClientRole {
     }
   }
 
-  /** Writes a fork whole: truncate, then WRITE_CHUNK pieces. */
-  async #writeFork(
+  /** A fork open for writing, in WRITE_CHUNK pieces. */
+  async #forkWriter(
     session: AfpSession,
     mount: Mount,
     dirId: number,
     name: string,
     rsrc: boolean,
-    blob: Blob,
-  ): Promise<void> {
+  ): Promise<OpenedFile> {
     const { fork } = await session.forkOpen(mount.vol.id, dirId, name, rsrc, ACCESS.readWrite);
-    try {
-      await session.forkSetLength(fork, 0);
-      for (let at = 0; at < blob.size; ) {
-        const chunk = new Uint8Array(await blob.slice(at, at + WRITE_CHUNK).arrayBuffer());
-        const end = await session.forkWrite(fork, at, chunk);
-        if (end <= at) throw new YoreError("The Mac stopped taking the file.", "EIO");
-        at = end;
+    return {
+      async write(offset, bytes) {
+        if (offset + bytes.length > MAX_FILE) throw tooLarge();
+        for (let at = 0; at < bytes.length; ) {
+          const chunk = bytes.slice(at, at + WRITE_CHUNK);
+          const end = (await session.forkWrite(fork, offset + at, chunk)) - offset;
+          if (end <= at) throw new YoreError("The Mac stopped taking the file.", "EIO");
+          at = end;
+        }
+      },
+      setLength: (size) => session.forkSetLength(fork, size),
+      async close() {
+        try {
+          // A Mac may say only now that it had no room.
+          await session.forkFlush(fork).catch((error: unknown) => {
+            if (!isStatus(error, AFP_ERR.callNotSupported)) throw error;
+          });
+        } catch (error) {
+          await session.forkClose(fork).catch(() => {});
+          throw error;
+        }
+        await session.forkClose(fork);
+      },
+    };
+  }
+
+  /** Writes a file there: each piece is kept, or refused, as it is written. One
+   *  that takes another's place keeps what the Mac had of that one besides its
+   *  data: its resource fork, its Finder info, its age, and here its id. */
+  async #openWriter(
+    id: string,
+    remote: string,
+    { append, size, record }: PieceWriterAsk,
+  ): Promise<PieceWriter> {
+    const { mac, session, mount, rel } = this.#where(id, remote);
+    const volume = mount.vol.id;
+    const name = this.#nameFor(leafOf(rel));
+    const forks = record.forks as Record<string, unknown> | undefined;
+    const rsrc = forks?.rsrc instanceof Blob ? forks.rsrc : null;
+    if ((size ?? 0) > MAX_FILE || (rsrc?.size ?? 0) > MAX_FILE) throw tooLarge();
+    if ((size ?? 0) + (rsrc?.size ?? 0) > mount.vol.bytesFree)
+      throw new YoreError(`There is not enough room on “${mount.segment}”.`, "ENOSPC");
+    const dir = (await this.#dir(session, mount, parentOf(rel))).id;
+    const info = (item: string) => fileInfo(session, volume, dir, item);
+    const open = (item: string, resource: boolean) =>
+      this.#forkWriter(session, mount, dir, item, resource);
+
+    /** The resource fork of `to`, a new file: the one that is sent, or the old
+     *  file's. */
+    const giveFork = async (to: string, old: AfpEntry | null): Promise<void> => {
+      const from = !rsrc && old && old.rsrcLength > 0 ? old : null;
+      const length = rsrc?.size ?? from?.rsrcLength ?? 0;
+      if (length === 0) return;
+      const fork = await open(to, true);
+      try {
+        if (rsrc) {
+          await pour(rsrc, (bytes, at) => fork.write(at, bytes));
+        } else {
+          const { fork: had } = await session.forkOpen(volume, dir, name, true, ACCESS.read);
+          const source = {
+            size: length,
+            read: (at: number, count: number) =>
+              session.forkRead(had, at, Math.min(count, MAX_TRANSFER)),
+            close: () => session.forkClose(had).catch(() => {}),
+          };
+          await pour(source, (bytes, at) => fork.write(at, bytes));
+        }
+      } catch (error) {
+        await fork.close().catch(() => {});
+        throw error;
       }
-      // A Mac may say only now that it had no room.
-      await session.forkFlush(fork).catch((error: unknown) => {
-        if (!isStatus(error, AFP_ERR.callNotSupported)) throw error;
-      });
-    } catch (error) {
-      await session.forkClose(fork).catch(() => {});
-      throw error;
-    }
-    await session.forkClose(fork);
+      await fork.close();
+      if ((await info(to))?.rsrcLength !== length)
+        throw new YoreError(`The resource fork of ${remote} did not arrive whole.`, "EIO");
+    };
+
+    const had = await info(name).catch((error: unknown) => {
+      throw codeError(error);
+    });
+    const files: FilesThere = {
+      ...itemsOf(session, volume, dir),
+      isEmpty: async (item) => ((await info(item))?.rsrcLength ?? 0) === 0,
+      async open(item, how) {
+        if (how === "there") return open(item, false);
+        await session.createFile(volume, dir, item);
+        try {
+          return await open(item, false);
+        } catch (error) {
+          await session.deleteItem(volume, dir, item).catch(() => {});
+          throw error;
+        }
+      },
+      async dress(item) {
+        if (rsrc || had) await giveFork(item, had);
+        // Type and creator: the record's own (a Mac file coming back), else what
+        // the Mac had, else the extension's (a text file opens in SimpleText).
+        const { macType, macCreator, finderFlags, type } = record;
+        const codes =
+          typeof macType === "string" && typeof macCreator === "string"
+            ? { macType, macCreator }
+            : had
+              ? null
+              : typeCreatorFor(leafOf(rel), null, typeof type === "string" ? type : "");
+        const flags = typeof finderFlags === "number" ? finderFlags & ~0x0100 : undefined;
+        if (!codes && flags === undefined && !had) return;
+        const finderInfo = withFinderFields(had?.finderInfo ?? new Uint8Array(32), {
+          ...codes,
+          ...(flags !== undefined ? { finderFlags: flags } : {}),
+        });
+        await session.setInfo(volume, dir, item, {
+          finderInfo,
+          ...(had ? { created: had.created } : {}),
+        });
+      },
+    };
+    /** What the Mac says of it, and nothing that was known of it before. */
+    const told = async <T>(work: () => Promise<T>): Promise<T> => {
+      try {
+        return await work();
+      } catch (error) {
+        throw codeError(error);
+      } finally {
+        this.#invalidate(mount, rel);
+      }
+    };
+    const place = { volume: volumeKey(mac, mount.name), folder: parentOf(rel) };
+    const names = namesBeside(name, undefined, MAC_NAME_MAX);
+    const writer = await told(() => writeThere(files, name, append, names, place));
+    return {
+      get size() {
+        return writer.size;
+      },
+      write: (bytes) => told(() => writer.write(bytes)),
+      truncate: (to) => told(async () => writer.truncate?.(to)),
+      finish: () =>
+        told(async () => {
+          await writer.finish();
+          // A new file in the old one's place is the same one here.
+          const now = had && (await info(name));
+          if (now && now.nodeId !== had.nodeId)
+            mount.renumbered.set(now.nodeId, mount.renumbered.get(had.nodeId) ?? had.nodeId);
+          this.#invalidate(mount, rel);
+          dbg("mac", id, "wrote", remote, writer.size, rsrc ? `rsrc ${String(rsrc.size)}` : "");
+          const after = await this.stat(id, remote);
+          if (!after) throw new YoreError(`${remote} is not there after writing it.`, "EIO");
+          return after;
+        }),
+      drop: () => told(() => writer.drop()),
+    };
   }
 
   async write(id: string, remote: string, record: object): Promise<NeighborRecord> {
-    const { session, mount, rel } = this.#where(id, remote);
     const rec = record as Record<string, unknown>;
     if (rec.type === "folder") {
       const made = await this.mkdir(id, remote);
       if (!made) throw new YoreError(`Could not make ${remote}`, "EIO");
       return made;
     }
-    const name = this.#nameFor(leafOf(rel));
     const data = await recordBytes(rec);
-    const forks = rec.forks as Record<string, unknown> | undefined;
-    const rsrc = forks?.rsrc instanceof Blob ? forks.rsrc : null;
-    const total = data.size + (rsrc?.size ?? 0);
-    if (data.size > MAX_FILE || (rsrc?.size ?? 0) > MAX_FILE)
-      throw new YoreError("A classic Mac file holds at most 2 GB.", "EFBIG");
-    if (total > mount.vol.bytesFree)
-      throw new YoreError(`There is not enough room on “${mount.segment}”.`, "ENOSPC");
-    const parent = await this.#dir(session, mount, parentOf(rel));
-    let existing: AfpEntry | null = null;
-    try {
-      existing = await session.getInfo(mount.vol.id, parent.id, name);
-    } catch (error) {
-      if (!isStatus(error, AFP_ERR.objectNotFound)) throw codeError(error);
-    }
-    if (existing?.dir) throw new YoreError(`${remote} is a folder.`, "EISDIR");
-    const created = !existing;
-    try {
-      if (created) await session.createFile(mount.vol.id, parent.id, name);
-      await this.#writeFork(session, mount, parent.id, name, false, data);
-      if (rsrc) await this.#writeFork(session, mount, parent.id, name, true, rsrc);
-      // Type and creator: the record's own (a Mac file coming back), else
-      // the extension's (a text file opens in SimpleText); Finder info the
-      // Mac had is kept otherwise.
-      const own =
-        typeof rec.macType === "string" && typeof rec.macCreator === "string"
-          ? { macType: rec.macType, macCreator: rec.macCreator }
-          : null;
-      const codes =
-        own ??
-        (created
-          ? typeCreatorFor(leafOf(rel), null, typeof rec.type === "string" ? rec.type : "")
-          : null);
-      const flags = typeof rec.finderFlags === "number" ? rec.finderFlags & ~0x0100 : undefined;
-      if (codes || flags !== undefined) {
-        const info = withFinderFields(existing?.finderInfo ?? new Uint8Array(32), {
-          ...codes,
-          ...(flags !== undefined ? { finderFlags: flags } : {}),
-        });
-        await session.setInfo(mount.vol.id, parent.id, name, { finderInfo: info });
-      }
-    } catch (error) {
-      // A new file that did not finish is removed whole; an existing one
-      // that was being replaced is left as far as it got (AFP 2.x cannot
-      // swap a file in atomically).
-      if (created) await session.deleteItem(mount.vol.id, parent.id, name).catch(() => {});
-      throw codeError(error);
-    } finally {
-      this.#invalidate(mount, rel);
-    }
-    dbg("mac", id, "wrote", remote, data.size, rsrc ? `rsrc ${String(rsrc.size)}` : "");
-    const after = await this.stat(id, remote);
-    if (!after) throw new YoreError(`${remote} is not there after writing it.`, "EIO");
-    return after;
+    const ask = { append: false, size: data.size, record: rec };
+    return (await writeWhole(await this.#openWriter(id, remote, ask), data)) as NeighborRecord;
   }
 
   /** Whether a patch's data is what the file already holds (compared only
@@ -1538,6 +1675,7 @@ export class AppleTalkNeighbors implements ClientRole {
         openReadSource: (host, remote) => this.openReadSource(host, remote),
         readFork: (host, remote, name) => this.readFork(host, remote, name),
         write: (host, remote, record) => this.write(host, remote, record),
+        openWriter: (host, remote, ask) => this.#openWriter(host, remote, ask),
         mkdir: (host, remote) => this.mkdir(host, remote),
         patch: (host, remote, partial) => this.patch(host, remote, partial),
         move: (host, src, dst) => this.move(host, src, dst),

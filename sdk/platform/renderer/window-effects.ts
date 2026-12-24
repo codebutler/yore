@@ -53,6 +53,24 @@ export function windowEffects(): WindowEffectsHost {
   return installed?.host ?? noop;
 }
 
+let desktopPlays: (() => boolean) | null = null;
+
+/** Where each app is a process of its own, its windows' effects are the
+ *  desktop's to play, not this renderer's: whether that desktop does. */
+export function bindDesktopEffectsHost(plays: () => boolean): Dispose {
+  if (desktopPlays) throw new Error("The desktop's window effects are already bound");
+  desktopPlays = plays;
+  return () => {
+    if (desktopPlays === plays) desktopPlays = null;
+  };
+}
+
+/** Whether windows here have effects: drawn by this renderer, or by the
+ *  desktop the app runs on. */
+export function windowEffectsAvailable(): boolean {
+  return windowEffects().hostsEnabled() || (desktopPlays?.() ?? false);
+}
+
 export type {
   WindowCloseEffect,
   WindowEffectDirection,

@@ -35,14 +35,15 @@ export async function executeLink(win: SlideWin, link: SlideLink | null | undefi
       go: (i: number) => {
         entry.goto(i);
       },
+      parent: () => win,
       count: stack.cards.length,
       current: () => entry.stack?.current ?? 0,
     });
     return;
   }
   if (link.kind === "url" && link.url) {
-    const { dispatchUrl } = await import("../../sdk/system/urls.ts");
-    await dispatchUrl(link.url);
+    const { openLinkUrl } = await import("../../sdk/system/urls.ts");
+    await openLinkUrl(link.url);
     return;
   }
   if (link.kind === "file" && link.path) {

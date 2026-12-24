@@ -1,0 +1,130 @@
+// The desktop's notification service (org.freedesktop.Notifications): what
+// any program shows appears as Yore's own notice, and what the user does with
+// it is reported back.
+import type { DBusConnection } from "../../../sdk/platform/native/linux/dbus/connection.ts";
+import { list, number, properties, text } from "../../../sdk/platform/native/linux/dbus/objects.ts";
+import type { DBusValue } from "../../../sdk/platform/native/linux/dbus/wire.ts";
+import { notifyGuest, type GuestNotification } from "../../../sdk/system/notify/internal/guest.ts";
+
+const NAME = "org.freedesktop.Notifications";
+const PATH = "/org/freedesktop/Notifications";
+
+/** A body as plain text: programs send simple markup whether or not a
+ *  desktop says it reads it. */
+export function plainBody(body: string): string {
+  return body
+    .replace(/<br\s*\/?>/gi, "\n")
+    .replace(/<\/?(b|i|u|a|img)(\s[^<>]*)?>/gi, "")
+    .replaceAll("&lt;", "<")
+    .replaceAll("&gt;", ">")
+    .replaceAll("&quot;", '"')
+    .replaceAll("&apos;", "'")
+    .replaceAll("&#39;", "'")
+    .replaceAll("&amp;", "&");
+}
+
+/** `actions` is a flat list, key then label; the key "default" is a click on
+ *  the notice itself. */
+export function readActions(actions: DBusValue | undefined) {
+  const flat = list(actions).map(text);
+  const buttons: { readonly key: string; readonly label: string }[] = [];
+  let whole = false;
+  for (let i = 0; i + 1 < flat.length; i += 2) {
+    const [key = "", label = ""] = [flat[i], flat[i + 1]];
+    if (key === "default") whole = true;
+    else buttons.push({ key, label });
+  }
+  return { whole, buttons };
+}
+
+export async function serveNotifications(
+  bus: DBusConnection,
+  options: {
+    /** Lets the program answering an action bring its window forward. */
+    activationToken(): string;
+    show?: typeof notifyGuest;
+  },
+): Promise<() => void> {
+  const show = options.show ?? notifyGuest;
+  const shown = new Map<number, GuestNotification>();
+  let last = 0;
+  const close = (id: number, reason: number) => {
+    if (!shown.delete(id)) return;
+    bus.emit(PATH, NAME, "NotificationClosed", { signature: "uu", body: [id, reason] });
+  };
+  const invoke = (id: number, key: string) => {
+    bus.emit(PATH, NAME, "ActivationToken", {
+      signature: "us",
+      body: [id, options.activationToken()],
+    });
+    bus.emit(PATH, NAME, "ActionInvoked", { signature: "us", body: [id, key] });
+  };
+  const stop = bus.serve(PATH, [
+    {
+      name: NAME,
+      methods: {
+        GetCapabilities: { in: "", out: "as", call: () => [["body", "actions", "persistence"]] },
+        GetServerInformation: { in: "", out: "ssss", call: () => ["Yore", "Yore", "1", "1.2"] },
+        CloseNotification: {
+          in: "u",
+          out: "",
+          call([id]) {
+            const notice = shown.get(number(id));
+            close(number(id), 3);
+            notice?.dismiss();
+            return undefined;
+          },
+        },
+        Notify: {
+          in: "susssasa{sv}i",
+          out: "u",
+          call([, replaces, , summary, body, actions, hints, expires]) {
+            const replaced = shown.get(number(replaces));
+            const id = replaced ? number(replaces) : (last = (last % 0xffff_ffff) + 1);
+            // Its closing is not the new one's.
+            shown.delete(id);
+            replaced?.dismiss();
+            const { whole, buttons } = readActions(actions);
+            const urgency = number(properties(hints)["urgency"] ?? 1);
+            const timeout = number(expires);
+            const notice = show(
+              plainBody(text(body)) || text(summary),
+              {
+                ...(text(body) ? { title: text(summary) } : {}),
+                actions: buttons.map((button) => button.label),
+                urgency: urgency === 0 || urgency === 2 ? urgency : 1,
+                // -1 leaves it to us; a critical one stays until it is seen.
+                ...(timeout >= 0 ? { timeout } : urgency === 2 ? { timeout: 0 } : {}),
+              },
+              (index) => {
+                const button = buttons[index];
+                if (button) invoke(id, button.key);
+              },
+              (reason) => {
+                if (shown.get(id) === notice) close(id, reason);
+              },
+              whole
+                ? () => {
+                    invoke(id, "default");
+                  }
+                : undefined,
+            );
+            shown.set(id, notice);
+            return [id];
+          },
+        },
+      },
+      signals: { NotificationClosed: "uu", ActionInvoked: "us", ActivationToken: "us" },
+    },
+  ]);
+  if (!(await bus.own(NAME))) {
+    stop();
+    throw new Error("Another program shows the notifications here");
+  }
+  return () => {
+    bus.disown(NAME);
+    stop();
+    for (const notice of shown.values()) notice.dismiss();
+    shown.clear();
+  };
+}

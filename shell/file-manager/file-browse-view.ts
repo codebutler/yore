@@ -275,6 +275,9 @@ export function createPickerBrowseView(opts: PickerBrowseOptions): PickerBrowseV
     setSelection: (paths) => {
       view.setSelection(paths);
     },
+    setFileAccept: (accept) => {
+      view.setFileAccept(accept);
+    },
     entryType: (path) => view.getEntry(path)?.type,
     browsedFolder: () => view.browsedFolder(),
     handleArrowKey: (key) => view.handleArrowKey(key),

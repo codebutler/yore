@@ -3,6 +3,10 @@
 Filer browses every file Yore can reach: your Home folder, the apps, the
 system, mounted volumes, and the computers around you under **Neighbors**.
 
+A file whose name starts with a dot is one a program keeps for itself. Filer
+leaves those out; choose **Show Hidden Files** (⇧⌘. or Ctrl+Shift+.) from the
+title's palette to see them.
+
 ## Neighbors
 
 **Neighbors** lists the computers you can reach: YoreNet peers, and file

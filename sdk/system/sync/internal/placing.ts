@@ -1,16 +1,15 @@
-// Where a joined share is put, decided at the moment it is recorded. Two
-// shares in one folder, or one inside the other, would hand each one's files to
-// the other's members, so joins are recorded one at a time, and one whose
-// folder meets another share's by then is refused.
+// Which folder a share gets, decided at the moment it is recorded. Two shares
+// in one folder, or one inside the other, would hand each one's files to the
+// other's members, so shares are recorded one at a time, and one whose folder
+// meets another's by then is refused.
 
 import { YoreError } from "../../../std/errors.ts";
+import { exists } from "../../files.ts";
+import { defaultSyncRoot } from "./folders.ts";
 import { foldersMeet, liesIn } from "./paths.ts";
 
-/** What placing reads of a share's record. */
-interface Placed {
-  readonly roomId: string;
-  readonly localRoot: string;
-}
+/** The shares there are, for the folders they have. */
+type Placed = readonly { readonly localRoot: string }[];
 
 /** The code of the refusal of a folder that another share has. */
 export const FOLDER_TAKEN = "EEXIST";
@@ -21,12 +20,12 @@ export function isFolderTaken(error: unknown): boolean {
 }
 
 /** Whether a share may not go in `folder`, for one of `shares` is there, in it or around it. */
-export function folderTaken(folder: string, shares: readonly Pick<Placed, "localRoot">[]): boolean {
+function folderTaken(folder: string, shares: Placed): boolean {
   return shares.some(({ localRoot }) => foldersMeet(localRoot, folder));
 }
 
 /** Refuses `folder` when it lies in one of `shares`: no folder in it is free. */
-export function refuseInside(folder: string, shares: readonly Pick<Placed, "localRoot">[]): void {
+function refuseInside(folder: string, shares: Placed): void {
   const around = shares.find(({ localRoot }) => liesIn(localRoot, folder));
   if (around)
     throw new YoreError(
@@ -35,26 +34,33 @@ export function refuseInside(folder: string, shares: readonly Pick<Placed, "loca
     );
 }
 
+/** Refuses `folder` when it is, is in, or holds the folder of one of `shares`. */
+export function requireOwnRoot(folder: string, shares: Placed): void {
+  refuseInside(folder, shares);
+  if (folderTaken(folder, shares))
+    throw new YoreError(
+      `There is a shared folder in ${folder}, and another one cannot go around it.`,
+      FOLDER_TAKEN,
+    );
+}
+
+/** A folder for a new share called `name`: `name` in the sync folder, numbered
+ *  when there is something of that name (a folder the user already keeps things
+ *  in would be shared too) or it meets one of `shares`. */
+export async function newShareRoot(name: string, shares: Placed): Promise<string> {
+  refuseInside(defaultSyncRoot(), shares);
+  const first = `${defaultSyncRoot()}/${name.replace(/\//g, "-")}`;
+  for (let n = 1; ; n++) {
+    const path = n === 1 ? first : `${first} ${String(n)}`;
+    if (!folderTaken(path, shares) && !(await exists(path))) return path;
+  }
+}
+
 let last: Promise<unknown> = Promise.resolve();
 
-/** Records `share` and answers it, or the share of the same room that is here already. */
-export function placeShare<S extends Placed>(
-  share: S,
-  store: { list(): Promise<readonly S[]>; save(share: S): Promise<unknown> },
-): Promise<S> {
-  const placed = last.then(async () => {
-    const all = await store.list();
-    const same = all.find(({ roomId }) => roomId === share.roomId);
-    if (same) return same;
-    refuseInside(share.localRoot, all);
-    if (folderTaken(share.localRoot, all))
-      throw new YoreError(
-        `There is a shared folder in ${share.localRoot}, and another one cannot go around it.`,
-        FOLDER_TAKEN,
-      );
-    await store.save(share);
-    return share;
-  });
+/** Places a share once the one before it is recorded, or refused. */
+export function inTurn<T>(place: () => Promise<T>): Promise<T> {
+  const placed = last.then(place);
   last = placed.catch(() => {});
   return placed;
 }

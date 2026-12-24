@@ -19,7 +19,7 @@ export const Socket = defineService("Socket", {
       t.handle(Connection),
       "Connects to `host` (a name or an address) on TCP `port`.",
       {
-        docs: "Fails when the network is down, the name does not resolve or nothing\nanswers in time.",
+        docs: "Fails when the network is down, the name does not resolve or nothing\nanswers in time. Where Yore runs on a computer of its own, a program is\nasked once before it reaches this computer's programs or the devices on\nits network.",
       },
     ),
     connectUdp: method(

@@ -3,6 +3,15 @@
 Configure the desktop's self-contained virtual network — this machine is the
 LAN router for attached guests (Linux, Machines / v86).
 
+On Yore for Linux this panel is the computer's real network instead:
+
+- **Wi-Fi** — turn it on or off, and join or forget a network.
+- **Connections** — each cable and radio, with its address, router and name
+  servers, and **Connect** or **Disconnect**. The globe in the taskbar's tray
+  shows the same.
+
+The rest of this page is about the virtual network.
+
 ## Enabling the network
 
 - The virtual network is enabled by default.

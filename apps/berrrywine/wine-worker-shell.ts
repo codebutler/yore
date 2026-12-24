@@ -34,7 +34,7 @@ import {
   type Window,
 } from "../../sdk/gui/toolkit.ts";
 import { onWindowResize } from "../../sdk/system/environment/host.ts";
-import { dispatchUrl } from "../../sdk/system/urls.ts";
+import { openWebUrl } from "../../sdk/system/urls.ts";
 import {
   readLocalStorage,
   readLocalStoragePrefix,
@@ -1301,19 +1301,11 @@ export function createWineWorkerDriver(
           else writeLocalStorage(registryPrefix + m.key, m.value);
         }
         break;
-      case "open-url": {
-        // Guest ShellExecute — http(s) only, never a javascript:/data: URL.
-        // An address can carry data out, as a connection can.
-        if (access !== "files") break;
-        let proto = "";
-        try {
-          proto = new URL(m.url).protocol;
-        } catch {
-          /* malformed — ignore */
-        }
-        if (proto === "http:" || proto === "https:") void dispatchUrl(m.url);
+      case "open-url":
+        // Guest ShellExecute: a web page, never an app's own scheme. An address
+        // can carry data out, as a connection can.
+        if (access === "files") void openWebUrl(m.url);
         break;
-      }
       case "audio-ops":
         audio.apply(m.ops);
         break;

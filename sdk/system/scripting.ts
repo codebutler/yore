@@ -36,4 +36,4 @@ export {
   type VerbSchema,
 } from "./scripting/verb.ts";
 export { safeJsonable } from "./scripting/internal/safe-jsonable.ts";
-export { madeAppNameProblem } from "./scripting/internal/droplet-manifest.ts";
+export { madeAppDictionary, madeAppNameProblem } from "./scripting/internal/droplet-manifest.ts";

@@ -41,6 +41,7 @@ import type { NormalWindowPresentationRequest } from "./semantic-window-mounts.t
 import type { DesktopWindowMountDependencies } from "./browser-window-mounts.ts";
 import { workingArea } from "./index.ts";
 import { WINDOW_Z } from "./window-system-constants.ts";
+import { windowAnimationState } from "./window-state.ts";
 import {
   restorePresentationTeardown,
   setPresentationTeardown,
@@ -67,7 +68,7 @@ function sameBackdrop(a: TransientBackdropRect | null, b: TransientBackdropRect)
 function titlebarHeight(win: Window): number {
   const frame = widgetKernel(windowFrameNode(win)).state.content.windowFrame;
   if (!frame) throw new Error("Window presentation requires a window frame");
-  return windowTitlebarHeight(frame);
+  return windowTitlebarHeight(frame) || (windowAnimationState(win).client?.titlebar ?? 0);
 }
 
 interface TransientGeometry {
@@ -250,7 +251,7 @@ function transientGeometry(
         ) {
           placedFor = { width: size.width, height: size.height };
           const frame = parent.frame();
-          const area = workingArea();
+          const area = workingArea(frame);
           const layout = sheetLayout(
             { ...original, width: frame.width, height: frame.height },
             size,
@@ -377,7 +378,8 @@ function retainedPresentation(
   environment: UiEnvironment,
 ): WindowPresentationPeer {
   const parent = request.sheet;
-  const full = parent ? SHEET_DIM_OPACITY : MODAL_BACKDROP_OPACITY;
+  const client = parent && windowAnimationState(parent).client;
+  const full = client ? 0 : parent ? SHEET_DIM_OPACITY : MODAL_BACKDROP_OPACITY;
   const fadeMs = parent ? SHEET_DIM_FADE_MS : MODAL_BACKDROP_FADE_MS;
   const dim = new Surface()
     .fixed()

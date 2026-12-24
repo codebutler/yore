@@ -9,9 +9,11 @@ export const SaverConfig = defineValue("SaverConfig", {
   wire: "system/screensaver.SaverConfig",
   description: "How the screen saver is set up.",
   docs: "",
-  fields: { timeoutSec: t.optional(t.num), enabled: t.map(t.bool) },
+  fields: { timeoutSec: t.optional(t.num), enabled: t.map(t.bool), locks: t.bool },
   fieldDocs: {
     timeoutSec: "Seconds of idle before a saver plays, or null for never.",
     enabled: "Which savers are in the pool, by id (one missing from here is in it).",
+    locks:
+      "Whether the screen is locked once a saver has played for a minute, where Yore is the computer's own desktop.",
   },
 });

@@ -824,6 +824,11 @@ export interface InteractionState {
   readonly "window-frame"?: boolean;
   readonly press?: boolean;
   readonly outsidePress?: boolean;
+  /** A floating root driven by the widget that has the focus (a list of
+   *  suggestions under a field, a hint): keys go on there, so nothing in it
+   *  ever has the focus, and where it is a window of its own, that never
+   *  takes the keyboard. */
+  readonly keysWithOpener?: boolean;
   readonly contextPress?: boolean;
   readonly input?: boolean;
   readonly change?: boolean;
@@ -1875,6 +1880,9 @@ export interface WidgetHostInputSink extends CheckHostInputContract, SliderHostI
   ): Promise<readonly EditingPointerRun[]>;
   /** Shared keyboard focus ownership, independent of window activation chrome. */
   editingFocused?(id: WidgetId): boolean;
+  /** Whether the widget has the environment's keyboard focus: a plain read,
+   *  which lays nothing out (`editingFocused` may). */
+  holdsFocus?(id: WidgetId): boolean;
   event(event: WidgetEvent): WidgetEventResponse;
   /** The host ended a pointer's stream without reporting a final sample
    *  (focus loss, a cancelled desktop input session). Shared gestures on it,

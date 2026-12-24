@@ -23,16 +23,18 @@ export interface SwitcherTrigger {
 }
 
 /**
- * The chord that opens or steps the switcher, or null. Option+Tab on a Mac
- * (Windows and Linux keep Alt+Tab for the OS, so the page never sees it
- * there), and ⌘/Ctrl+` everywhere. Shift reverses either.
+ * The chord that opens or steps the switcher, or null. Option+Tab on a Mac,
+ * Alt+Tab where the desktop is the computer's own (`ownsAltTab`; elsewhere
+ * Windows and Linux keep it, so the page never sees it), and ⌘/Ctrl+`
+ * everywhere. Shift reverses any.
  */
 export function switcherTrigger(
   e: SwitcherKey,
   platform: ShortcutPlatform,
+  ownsAltTab = platform === "mac",
 ): SwitcherTrigger | null {
   const direction = e.shift ? -1 : 1;
-  if (e.key === "Tab" && platform === "mac" && e.alt && !e.ctrl && !e.meta) {
+  if (e.code === "Tab" && ownsAltTab && e.alt && !e.ctrl && !e.meta) {
     return { hold: "alt", direction };
   }
   // Physical backquote: Shift+` reads "~" on US layouts and something else

@@ -7,7 +7,7 @@ import { Style } from "../sdk/gui/internal/style.ts";
 // while it's open (arrow keys move a caller-owned highlight, rows
 // activate on pointerdown so a click can't blur the input first).
 //
-// Triggers: F2 (global, no modifier), and the Start menu's "Run…" entry.
+// Triggers: F2 (global, no modifier) or Alt+F2, and the Start menu's "Run…" entry.
 //
 // The suggestion UI is loaded lazily on first open so arming the global F2
 // handler does not construct or evaluate the popup engine.
@@ -23,11 +23,10 @@ import type {
 import type { FileEntry } from "../sdk/system/files/internal/entries.ts";
 import { mountWindow } from "../sdk/system/windows/mount.ts";
 import { APPS, openApp } from "../sdk/system/apps.ts";
-import { Surf } from "../sdk/system/scripting/clients.ts";
 import { folder, stat as vfsStat, list as vfsList } from "../sdk/system/files.ts";
 import { openEntry } from "../sdk/system/files/internal/file-opener.ts";
 import { glyphForEntry, glyphFromName } from "../sdk/system/icons.ts";
-import { parseSchemeUrl, hasScheme, dispatchUrl } from "../sdk/system/urls.ts";
+import { parseSchemeUrl, hasScheme, dispatchUrl, openWebUrl } from "../sdk/system/urls.ts";
 import { hasOpenTransientWindow } from "../sdk/system/windows.ts";
 import { workingArea } from "../sdk/system/windows/internal/index.ts";
 import { isMobile } from "../sdk/system/environment/internal/mobile.ts";
@@ -201,11 +200,8 @@ async function dispatch(raw: string) {
   const value = raw.trim();
   if (!value) return false;
 
-  // 1. http(s) URL → Surf app, always navigate (don't toggle).
-  if (/^https?:\/\//i.test(value)) {
-    await Surf.openWindow({ url: value });
-    return true;
-  }
+  // 1. A web address opens as the page it is.
+  if (/^https?:\/\//i.test(value)) return openWebUrl(value);
 
   // 2. Registered custom scheme (e.g. buzz:xyz) → owning app's openUrl.
   const parsed = parseSchemeUrl(value);
@@ -237,8 +233,7 @@ async function dispatch(raw: string) {
   }
 
   // 5. Fallback: treat as a bare URL token. Mirrors Surf's own URL bar.
-  await Surf.openWindow({ url: "https://" + value });
-  return true;
+  return openWebUrl("https://" + value);
 }
 
 // Selection-aware activation: if there's a highlighted suggestion, use
@@ -285,7 +280,9 @@ export async function openRunDialog(initialValue = "") {
   // painted — "port what painted").
   const bodyBox = new Box().padT(10).padX(12).padB(12).size(15);
 
-  bodyBox.child(new Box().opacity(0.7).size(13).mB(6).text("Type an app name, VFS path, or URL."));
+  bodyBox.child(
+    new Box().opacity(0.7).size(13).mB(6).text("Type the name of an app, a file's path, or a URL."),
+  );
 
   // Keep the frame steady; the inset ring signals focus.
   const input = new Input({ bare: true })
@@ -611,13 +608,14 @@ export async function openRunDialog(initialValue = "") {
 export function initRunDialog() {
   // The GLOBAL tier: a desktop shortcut yields to the focused widget, so a
   // control that gives F2 a meaning of its own (PropertyGrid's "edit value")
-  // keeps it; F2 anywhere else still opens Run.
+  // keeps it; F2 anywhere else still opens Run. Alt+F2 is everywhere, as on
+  // other Linux desktops: no field or program has a use for it.
   return pushHandler(
     "run-dialog-launcher",
     (e) => {
       if (e.key !== "F2") return false;
-      if (e.meta || e.ctrl || e.alt || e.shift) return false;
-      if (isTextInput(e)) return false;
+      if (e.meta || e.ctrl || e.shift) return false;
+      if (!e.alt && isTextInput(e)) return false;
       ownRunOperation(() => openRunDialog());
       return true;
     },

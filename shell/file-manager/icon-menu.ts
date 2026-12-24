@@ -1,3 +1,5 @@
+import { aliasTarget } from "../../sdk/system/files/internal/alias-entry.ts";
+import { isInTrash } from "../../sdk/system/files/internal/trash-path.ts";
 import {
   duplicateFile,
   renameFile,
@@ -50,6 +52,7 @@ import { createFile } from "../../sdk/system/files/internal/file-creator.ts";
 import { openQuickLook } from "./quick-look.ts";
 import { openVersionHistory } from "./version-history.ts";
 import {
+  hasQuickLaunch,
   isPinned as isQlPinned,
   pinToQuickLaunch,
   unpinFromQuickLaunch,
@@ -95,9 +98,7 @@ export type IconEntry = {
   mounted?: boolean;
 };
 
-function isInTrash(path: string) {
-  return typeof path === "string" && path.startsWith(`${folder("trash")}/`);
-}
+const inTheTrash = (path: string | null | undefined) => isInTrash(path, folder("trash"));
 
 // Entry-level writability — read-only-backend entries (apps, wallpapers,
 // savers) and remote netFS entries (anything not in a peer's Drop Box)
@@ -231,8 +232,7 @@ const PINNABLE_TYPES = new Set([
 // pin the underlying target so pinning a desktop alias and pinning
 // the app itself end up at the same place in /Home/Library/launcher.
 function pinTargetFor(entry: IconEntry) {
-  if (entry.type === "alias") return entry.target || entry.path;
-  return entry.path;
+  return aliasTarget(entry) ?? entry.path;
 }
 
 // The app an icon stands for: an /Apps entry's app, a droplet's own file,
@@ -275,7 +275,7 @@ export async function openIconMenu(
       .sort((a, b) => b.path.length - a.path.length)[0]?.path;
   const canMoveToTrash = mountFor(entry.path) === mountFor(folder("trash"));
   const writable = isHost ? !isVolumeRoot : isWritableEntry(entry) && !isVolumeRoot;
-  const inTrash = isInTrash(entry.path);
+  const inTrash = inTheTrash(entry.path);
   // Items in the trash get Restore instead of Move to Trash.
   // Aliases / manifest shortcuts have nothing to alias themselves to —
   // skip the row for them. Trash items also opt out.
@@ -284,7 +284,8 @@ export async function openIconMenu(
   // Pin / Unpin row. Async-pre-compute pinned state so the label is
   // accurate at menu-open time. Skipped for trashed items and types
   // we don't pin in v1.
-  const pinTarget = !inTrash && PINNABLE_TYPES.has(entry.type) ? pinTargetFor(entry) : null;
+  const pinTarget =
+    hasQuickLaunch() && !inTrash && PINNABLE_TYPES.has(entry.type) ? pinTargetFor(entry) : null;
   const alreadyPinned = pinTarget ? await isQlPinned(pinTarget) : false;
   const pinItem = pinTarget
     ? alreadyPinned
@@ -395,13 +396,16 @@ export async function openIconMenu(
 
   const ejectItem =
     isVolumeRoot || (sessionVolume && entry.mounted === true)
-      ? new Menu("Eject")
-          .icon("eject")
-          .onClick(() =>
-            import("../../sdk/system/files/internal/mounters.ts").then(({ ejectVolume }) =>
-              ejectVolume(entry.path),
+      ? new Menu("Eject").icon("eject").onClick(() =>
+          import("../../sdk/system/files/internal/mounters.ts")
+            .then(({ ejectVolume }) => ejectVolume(entry.path))
+            .catch((error: unknown) =>
+              alertDialog(error instanceof Error ? error.message : String(error), {
+                title: "Eject",
+                parent,
+              }),
             ),
-          )
+        )
       : null;
 
   const syncItems = buildSyncMenuItems(
@@ -518,7 +522,7 @@ export function openFolderMenu(
   const writable = isWritablePath(folderPath) && !isUserReadOnly(folderPath);
   const isHost = isHostEntryId(folderPath);
   const isVolumeRoot = isEjectable(folderPath);
-  const inTrash = folderPath === folder("trash") || isInTrash(folderPath);
+  const inTrash = folderPath === folder("trash") || inTheTrash(folderPath);
   // Host folders are now mounted from the persistent "Host" node in the
   // places tree (shell/file-manager/places-tree.ts), not a menu item here — so there is no
   // "Mount Host Folder…" entry in the empty-area menu anymore.

@@ -1,0 +1,140 @@
+// How a session ends: Log Off and Restart, which ask every program to close
+// first, and an end nobody can be asked about (the login manager's, a fault of
+// the desktop's), which still gives them a moment. Programs lose the display
+// with the desktop, so all of it is before the desktop itself starts to end.
+import { signal, type ReadSignal } from "../../../sdk/std/signal.ts";
+
+/** What the user ends the session for. */
+export type EndPurpose = "logoff" | "restart";
+/** How the desktop ends: for the user, or on a fault of its own, after which
+ *  it is started again. */
+export type DesktopEnd = EndPurpose | "fault";
+
+/** A window that is open, and whose. */
+export interface OpenWindow {
+  readonly id: number;
+  readonly pid: number;
+  /** The program, as the user knows it. */
+  readonly label: string;
+  /** It is one of Yore's apps, which quits when it is told to end, asking to
+   *  save as it does. */
+  readonly own: boolean;
+  /** It belongs to another of the program's windows. */
+  readonly child: boolean;
+}
+
+export interface SessionEndOptions {
+  windows(): readonly OpenWindow[];
+  /** Asks a window to close, as its close button does. */
+  close(id: number): void;
+  /** Tells one of Yore's apps to quit. */
+  quit(pid: number): void;
+  isRunning(pid: number): boolean;
+  /** Ends what still runs, windows or none, and waits a moment for it. */
+  stopPrograms(): Promise<void>;
+  /** Asks the user whether to go on without `programs`, until `calledOff`. */
+  ask(
+    purpose: EndPurpose,
+    programs: ReadSignal<readonly string[]>,
+    calledOff: AbortSignal,
+  ): Promise<boolean>;
+  /** Ends the desktop. */
+  end(how: DesktopEnd): void;
+  /** How long programs have before the user is asked about them. */
+  readonly graceMs?: number;
+  readonly lookMs?: number;
+}
+
+export interface SessionEnd {
+  /** Ends the session for the user, once every program has closed or the user
+   *  does without it. Also returns when they would rather stay. */
+  ask(purpose: EndPurpose): Promise<void>;
+  /** Ends it now, whatever the user is being asked. */
+  now(how: DesktopEnd): Promise<void>;
+  /** Whether programs are being closed: one that ends then did not crash. */
+  ending(): boolean;
+}
+
+const GRACE_MS = 3000;
+const LOOK_MS = 100;
+
+export function createSessionEnd(options: SessionEndOptions): SessionEnd {
+  const { graceMs = GRACE_MS, lookMs = LOOK_MS } = options;
+  let asking: { readonly done: Promise<void>; readonly calledOff: AbortController } | null = null;
+  let over: Promise<void> | null = null;
+
+  const finish = (how: DesktopEnd) =>
+    (over ??= options
+      .stopPrograms()
+      .catch((error: unknown) => {
+        console.warn("[session] programs may still run:", String(error));
+      })
+      .then(() => {
+        options.end(how);
+      }));
+
+  /** Resolves true once every program closed, or the user goes on without
+   *  those that did not. */
+  const closeAll = async (purpose: EndPurpose, calledOff: AbortSignal): Promise<boolean> => {
+    const quitting = new Set<number>();
+    for (const { id, pid, own, child } of options.windows())
+      if (own) quitting.add(pid);
+      // Closing a dialog would answer it, not close the program.
+      else if (!child) options.close(id);
+    for (const pid of quitting) options.quit(pid);
+
+    /** The programs still open, by name. */
+    const open = signal<readonly string[]>([]);
+    const closed = new AbortController();
+    let answer = null as boolean | null;
+    const late = performance.now() + graceMs;
+    let asked = false;
+    try {
+      while (answer === null && !calledOff.aborted) {
+        const now = options.windows();
+        // One of Yore's may still be writing after its last window.
+        if (!now.length && ![...quitting].some((pid) => options.isRunning(pid))) return true;
+        const names = [...new Set(now.map((each) => each.label))];
+        if (names.join("\n") !== open.get().join("\n")) open.set(names);
+        if (!asked && now.length && performance.now() >= late) {
+          asked = true;
+          options.ask(purpose, open, AbortSignal.any([closed.signal, calledOff])).then(
+            (go) => {
+              answer = go;
+            },
+            (error: unknown) => {
+              console.warn("[session] it could not be asked:", String(error));
+              answer = false;
+            },
+          );
+        }
+        // One with no window left has nothing to ask the user.
+        if (!now.length && performance.now() >= late) return true;
+        await new Promise((resolve) => setTimeout(resolve, lookMs));
+      }
+      return answer === true;
+    } finally {
+      closed.abort();
+    }
+  };
+
+  return {
+    ask(purpose) {
+      if (over) return over;
+      if (asking) return asking.done;
+      const calledOff = new AbortController();
+      const done = closeAll(purpose, calledOff.signal)
+        .finally(() => {
+          asking = null;
+        })
+        .then((go) => over ?? (go ? finish(purpose) : undefined));
+      asking = { done, calledOff };
+      return done;
+    },
+    now(how) {
+      asking?.calledOff.abort();
+      return finish(how);
+    },
+    ending: () => asking !== null || over !== null,
+  };
+}

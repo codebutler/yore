@@ -50,7 +50,7 @@ beforeEach(() => {
     } as unknown as Parameters<typeof setSyncWorkerTransport>[0]),
     bindFileSystem({
       folder: (name: string) => (name === "sync" ? "/Home/Sync" : `/Home/${name}`),
-      stat: (path: string) => Promise.resolve(taken.includes(path) ? { path } : null),
+      exists: (path: string) => Promise.resolve(taken.includes(path)),
     } as unknown as FileSystemHost),
   ];
 });
@@ -117,7 +117,7 @@ test("two links with one name, agreed to together, get a folder each, and the qu
   expect(asked).toHaveLength(2);
   agree();
   await Promise.all([one, two]);
-  expect(joined.map(({ options }) => options?.localRoot).sort()).toEqual([
+  expect(joined.map(({ options }) => options?.localRoot ?? "").sort()).toEqual([
     "/Home/Sync/Photos",
     "/Home/Sync/Photos 2",
   ]);

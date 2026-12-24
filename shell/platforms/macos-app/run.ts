@@ -3,8 +3,9 @@
 // presentation. `launch.ts` runs it on ScriptC's static native bindings;
 // a Bun-compiled executable runs it on the FFI ones.
 import type { CanvasPixels } from "../../../sdk/platform/renderer/canvas-values-contract.ts";
-import { bindMacosAppPlatform } from "./bindings.ts";
-import { presentPackage } from "./presentation.ts";
+import { bindStandaloneAppPlatform } from "./bindings.ts";
+import { presentPackage, type StandaloneRoot } from "./presentation.ts";
+import type { StandalonePlatform } from "../unavailable.ts";
 import type { AssetReader } from "./window.ts";
 import { mkdirSync } from "node:fs";
 import { homedir } from "node:os";
@@ -23,6 +24,7 @@ import {
 } from "../../../sdk/platform/native/real-files.ts";
 import type { StorageHost } from "../../../sdk/platform/storage-host.ts";
 import type { RealFileAttributes } from "../../../sdk/platform/real-files.ts";
+import type { RenameNew } from "../../../sdk/platform/native/real-file-move.ts";
 import type { SqliteFileHost } from "../../../sdk/system/files/internal/backends/sqlite-host.ts";
 import {
   createSqliteRealFileRecords,
@@ -56,6 +58,11 @@ export interface PackagedAppPlatform {
   attributes: RealFileAttributes | null;
   /** Where an inode is now (macOS's /.vol, as the toolchain reaches it). */
   inodePath: (device: number, inode: number) => Promise<string | null>;
+  /** `inodePath` finds only files the app holds open (Linux). */
+  readonly inodePathNeedsHold?: boolean;
+  /** The rename that replaces nothing (Bun's `bunRenameNew`), where the
+   *  toolchain can call it; without it a move claims the new name first. */
+  readonly renameNew?: RenameNew | null;
   /** How a file is opened to hold it (real-files.ts's `openHeld`, or Bun's
    *  thread-pool `bunOpenHeld`): non-blocking, regular files only. */
   openHeld: (path: string) => Promise<HeldDescriptor | null>;
@@ -72,26 +79,52 @@ export interface PackagedAppPlatform {
   wren?(): () => Promise<void>;
 }
 
+/** Where a root keeps the packaged app's data, and what it presents it as. */
+export interface PackagedAppRoot {
+  /** The folder of the app data folders, the profiles and the file records. */
+  readonly appData: string;
+  /** The folder of the settings every app shares (`appData` when absent). */
+  readonly settings?: string;
+  readonly platformName: StandalonePlatform;
+  /** What it presents the package as (the macOS app when absent). */
+  readonly present?: StandaloneRoot;
+  /** Binds what this platform has that no other standalone one does;
+   *  returns its release. */
+  bind?(app: { readonly id: string; readonly name: string }): () => void;
+}
+
 export async function runPackagedAppOn(
   pkg: AppPackage,
   createBidiWorker: () => Worker,
   platform: PackagedAppPlatform,
   /** The optional seams the app's code reaches (the emitted main.ts's). */
   bindings: readonly SingleAppBinding[],
+  root: PackagedAppRoot = {
+    appData: join(homedir(), "Library", "Application Support", "Yore"),
+    platformName: "macos-app",
+  },
 ) {
-  const appDataRoot = join(homedir(), "Library", "Application Support", "Yore");
-  const opened = openPackagedStorage(appDataRoot, pkg.initialApp, platform);
+  const appDataRoot = root.appData;
+  const opened = openPackagedStorage(appDataRoot, pkg.initialApp, platform, root.settings);
   try {
     const { storage, identity, files } = opened;
-    const unbind = bindMacosAppPlatform(
+    const unbind = bindStandaloneAppPlatform(
+      root.platformName,
       storage,
       bunRealFileOperations(platform.inodePath, {
         attributes: platform.attributes,
+        renameNew: platform.renameNew ?? null,
         openHeld: platform.openHeld,
+        ...(platform.inodePathNeedsHold ? { inodePathNeedsHold: true } : {}),
       }),
       identity,
     );
+    let unbindOwn: (() => void) | undefined;
     try {
+      unbindOwn = root.bind?.({
+        id: pkg.initialApp,
+        name: pkg.catalog[pkg.initialApp]?.label ?? pkg.initialApp,
+      });
       await withPackagedWorkers(
         {
           bidi: createBidiWorker,
@@ -113,6 +146,7 @@ export async function runPackagedAppOn(
               bindings,
               undefined,
               audio ? () => audio.open() : null,
+              root.present,
             );
           } finally {
             audio?.dispose();
@@ -120,6 +154,7 @@ export async function runPackagedAppOn(
         },
       );
     } finally {
+      unbindOwn?.();
       unbind();
     }
   } finally {
@@ -225,10 +260,11 @@ export function openPackagedStorage(
   appDataRoot: string,
   appId: string,
   platform: Pick<PackagedAppPlatform, "storage" | "sqlite">,
+  settings: string = appDataRoot,
 ) {
   const profile = join(appDataRoot, "Profiles", appId);
   mkdirSync(profile, { recursive: true });
-  const shared = openSharedYoreStore(appDataRoot, platform.sqlite);
+  const shared = openSharedYoreStore(appDataRoot, platform.sqlite, settings);
   let files: RealFileRecords;
   try {
     files = createSqliteRealFileRecords(join(appDataRoot, "files.sqlite3"), platform.sqlite);

@@ -8,6 +8,10 @@ class Screensaver {
   // Whether a screen saver has the screen now.
   static active as Bool // read-only
 
+  // Whether locking the screen asks for a password here: where Yore is the
+  // computer's own desktop.
+  static asksForPassword() as Bool
+
   // Every screen saver the desktop has, by name, and whether each is in the
   // pool.
   static savers() as List(of SaverInfo)
@@ -26,6 +30,10 @@ class Screensaver {
   // Puts the saver `id` in the idle pool or takes it out (remembered).
   static setSaverEnabled(id as String, on as Bool)
 
+  // Whether the screen is locked once a saver has played for a minute
+  // (remembered; only where Yore is the computer's own desktop).
+  static setSaverLocks(on as Bool)
+
   // Plays the saver `id` as a preview (any input ends it); false when one is
   // already playing or savers are switched off here.
   static previewSaver(id as String) as Bool
@@ -33,7 +41,8 @@ class Screensaver {
   // Plays the saver `id` now, exactly as the idle timer would.
   static activateSaver(id as String)
 
-  // Plays a saver from the pool now (the Start menu's Lock Screen).
+  // Locks the screen, where Yore is the computer's own desktop; elsewhere
+  // plays a saver from the pool (the Start menu's Lock Screen).
   static lockScreen()
 
   // Whether the saver `id` may run. One made from a file that may not have
@@ -71,6 +80,10 @@ class SaverConfig {
 
   // Which savers are in the pool, by id (one missing from here is in it).
   enabled as Map(of String, Bool)
+
+  // Whether the screen is locked once a saver has played for a minute, where
+  // Yore is the computer's own desktop.
+  locks as Bool
 }
 
 // What a change of Screensaver.active carries.

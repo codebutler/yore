@@ -1,5 +1,11 @@
 import { requiredValue as checkedInvariant } from "../required-value.ts";
-import { windowMorphProgress } from "./window-motion.ts";
+import {
+  PACED_STEP_MS,
+  WINDOW_PACED_MORPH_MS,
+  windowMorphProgress,
+  windowMoveProgress,
+  windowPacedStep,
+} from "./window-motion.ts";
 import {
   FULL_DAMAGE,
   NO_DAMAGE,
@@ -70,6 +76,9 @@ type Run = {
    *  oracle) moves nothing again. */
   steppedAt?: number;
   morphedAt?: number;
+  /** A morph of a paced window: how far its clock is, and when it last went
+   *  on. It goes on with the window's pictures, not with time. */
+  paced?: { at: number; steppedAt: number; waiting: boolean };
   /** What the last paint that drew this run covered, desktop CSS px
    *  (`"full"`: unknown, or its windows were left out without a bounded
    *  draw). Null until a paint met it. */
@@ -366,7 +375,8 @@ export class SkiaWindowEffects implements WindowEffectsHost {
     for (const wobble of this.#wobbles)
       if (wobble.trees.some((tree) => trees.includes(tree))) this.#endWobble(wobble);
     for (const run of Array.from(this.#runs))
-      if (run.trees.some((tree) => trees.includes(tree))) this.#finish(run, false);
+      if (run.trees.some((tree) => trees.includes(tree)))
+        this.#finish(run, false, spec.kind === "morph" ? trees : []);
     return new Promise((resolve) => {
       const run: Run = {
         ...spec,
@@ -561,14 +571,18 @@ export class SkiaWindowEffects implements WindowEffectsHost {
     }
     if (errors.length) throw new AggregateError(errors, "Window effect settlement failed");
   }
-  #finish(run: Run, played: boolean): void {
+  /** `onward`: windows another morph takes over. They stay where this one
+   *  left them, and that one starts there. */
+  #finish(run: Run, played: boolean, onward: readonly SkiaTree[] = []): void {
     if (!this.#runs.delete(run)) return;
     this.#planned = null;
     const errors: unknown[] = [];
     // A morph leaves its interpolated geometry on the tree between frames;
     // the window takes its own geometry back when the morph ends.
-    for (const tree of run.morph.keys()) {
+    for (const tree of run.kind === "morph" ? run.trees : []) {
+      if (onward.includes(tree)) continue;
       tree.effectGeometry = null;
+      tree.pacer?.end();
       try {
         if (!tree.stopped) tree.flush();
       } catch (e) {
@@ -859,15 +873,42 @@ export class SkiaWindowEffects implements WindowEffectsHost {
       if (run.kind !== "morph" || run.start === null || run.morphedAt === now) continue;
       run.morphedAt = now;
       const elapsed = run.duration === 0 ? 1 : Math.min(1, (now - run.start) / run.duration);
-      const t = windowMorphProgress(elapsed);
-      for (const [tree, { from, to }] of run.morph) {
-        if (tree.stopped || !trees.includes(tree)) continue;
-        tree.effectGeometry = {
+      const paced = [...run.morph.keys()].some((tree) => tree.pacer)
+        ? (run.paced ??= {
+            at: run.duration === 0 ? WINDOW_PACED_MORPH_MS : 0,
+            // The first picture takes a program longest: it is a whole step.
+            steppedAt: run.start - PACED_STEP_MS,
+            waiting: false,
+          })
+        : null;
+      const wanted = (
+        tree: SkiaTree,
+        { from, to }: { from: WindowEffectRect; to: WindowEffectRect },
+      ) => {
+        const t = paced
+          ? windowMoveProgress(Math.min(1, paced.at / WINDOW_PACED_MORPH_MS))
+          : windowMorphProgress(elapsed);
+        const frame = {
           left: from.left + (to.left - from.left) * t,
           top: from.top + (to.top - from.top) * t,
           width: from.width + (to.width - from.width) * t,
           height: from.height + (to.height - from.height) * t,
         };
+        return tree.pacer?.frame(frame, null) ?? { frame, waiting: false };
+      };
+      const shown = [...run.morph].filter(([tree]) => !tree.stopped && trees.includes(tree));
+      if (paced) {
+        const waits = () => shown.some(([tree, way]) => wanted(tree, way).waiting);
+        paced.waiting = waits();
+        // Its picture is there: on to the next size, in this frame.
+        if (!paced.waiting && paced.at < WINDOW_PACED_MORPH_MS) {
+          paced.at += windowPacedStep(now - paced.steppedAt);
+          paced.steppedAt = now;
+          paced.waiting = waits();
+        }
+      }
+      for (const [tree, way] of shown) {
+        tree.effectGeometry = { ...wanted(tree, way).frame };
         const started = morphDebugging() ? performance.now() : 0;
         tree.exactLayout(() => {
           tree.flush();
@@ -969,6 +1010,8 @@ export class SkiaWindowEffects implements WindowEffectsHost {
         const from = new Map(run.trees.map((tree) => [tree, tree.rect(tree.scene.rootId)]));
         const apply = run.apply;
         run.apply = undefined;
+        // Left where another morph had brought it (`#finish`).
+        for (const tree of run.trees) tree.effectGeometry = null;
         apply?.();
         // The destination is laid out now, synchronously even for a window
         // whose layout runs in a worker, and kept: every frame then lays out
@@ -979,6 +1022,12 @@ export class SkiaWindowEffects implements WindowEffectsHost {
           const originalRect = from.get(tree);
           if (!originalRect) throw new Error("Window morph lost its original geometry");
           run.morph.set(tree, { from: originalRect, to });
+          // It is still where it was: nothing hears, or shows, the
+          // destination before it gets there.
+          tree.effectGeometry = { ...originalRect };
+          tree.exactLayout(() => {
+            tree.flush();
+          });
         }
         continue;
       }
@@ -1081,7 +1130,8 @@ export class SkiaWindowEffects implements WindowEffectsHost {
         // Drawing can finish the run through a reentrant callback; read its current state.
         const stillStarted = () => run.start !== null;
         if (stillStarted()) run.drawn = unbounded ? "full" : drawn;
-        if (elapsed === 1) {
+        const there = !run.paced || (run.paced.at >= WINDOW_PACED_MORPH_MS && !run.paced.waiting);
+        if (elapsed === 1 && there) {
           overflow();
           this.#finish(run, true);
         }

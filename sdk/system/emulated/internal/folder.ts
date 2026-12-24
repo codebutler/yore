@@ -11,20 +11,26 @@ export interface DriveRecord {
   name?: string;
   type?: string;
   size?: number;
+  /** Tells one item from another, whatever it is called. */
+  id?: unknown;
   forks?: Readonly<Record<string, Blob | undefined>> | null;
   /** Where it leads, when it is a link: the rest says what is there. */
   linkTarget?: unknown;
 }
 
+type MoveOver = { readonly overwrite: boolean };
+
 /** The file operations an emulator's drives are made of. */
 export interface DriveFiles {
   stat(path: string): Promise<DriveRecord | null>;
-  list(path: string): Promise<DriveRecord[]>;
+  /** With `hidden`, what a listing leaves out as well. */
+  list(path: string, options?: { hidden?: boolean }): Promise<DriveRecord[]>;
   readBlob(path: string): Promise<Blob>;
   write(path: string, record: object): Promise<unknown>;
   mkdir(path: string): Promise<unknown>;
   remove(path: string): Promise<void>;
-  move(from: string, to: string): Promise<unknown>;
+  /** Never onto a file that is there, unless `overwrite` says so. */
+  move(from: string, to: string, opts?: MoveOver): Promise<unknown>;
   patch?(path: string, fields: object): Promise<unknown>;
   readFork?(path: string, name: string): Promise<Blob | null>;
   /** Where the path leads, on a disk with links. Default: the bound one's. */
@@ -34,15 +40,54 @@ export interface DriveFiles {
 export const notThere = (path: string) => new YoreError(`no such file: ${path}`, "ENOENT");
 export const within = (path: string, dir: string) => path === dir || path.startsWith(`${dir}/`);
 
+/** A link is a file, whatever it leads to. */
+const isFolder = (it: DriveRecord) => it.type === "folder" && typeof it.linkTarget !== "string";
+
+// The desktop's own `remove` and `move` take a folder with all that is in it, as
+// the Trash and Filer want. A program's `rmdir` and `rename` never do: git, and
+// `find … -exec rmdir`, remove folders until one refuses. So every way in for
+// programs (an emulator's drive, a Linux guest or a virtual computer over 9P,
+// the Yore Shell) goes through `removeOne` and `moveOne`.
+
+/** For a folder that is about to go: that nothing is in it, also nothing the
+ *  program does not see. One that cannot be listed is not known to be empty. */
+async function mustBeEmpty(files: Pick<DriveFiles, "list">, path: string): Promise<void> {
+  if ((await files.list(path, { hidden: true })).length)
+    throw new YoreError(`not empty: ${path}`, "ENOTEMPTY");
+}
+
 /** Removes what a program may: a file, a link and never what it leads to, or a
- *  folder with nothing in it, also nothing the program does not see. */
-export async function removeOne(files: DriveFiles, path: string): Promise<void> {
+ *  folder with nothing in it. */
+export async function removeOne(
+  files: Pick<DriveFiles, "stat" | "list" | "remove">,
+  path: string,
+): Promise<void> {
   const it = await files.stat(path);
   if (!it) throw notThere(path);
-  const single = it.type !== "folder" || typeof it.linkTarget === "string";
-  if (!single && (await files.list(path)).length)
-    throw new YoreError(`not empty: ${path}`, "ENOTEMPTY");
+  if (isFolder(it)) await mustBeEmpty(files, path);
   await files.remove(path);
+}
+
+/** Moves what a program may: with `overwrite` a file over a file, or a folder
+ *  over one that `removeOne` would remove, and nothing over anything else. */
+export async function moveOne(
+  files: Pick<DriveFiles, "stat" | "list" | "move">,
+  from: string,
+  to: string,
+  opts?: MoveOver,
+): Promise<unknown> {
+  const there = opts?.overwrite && from !== to ? await files.stat(to) : null;
+  if (there) {
+    const it = await files.stat(from);
+    if (!it) throw notThere(from);
+    // Another spelling of its own name is no other item.
+    const itself = it.id !== undefined && it.id === there.id;
+    if (!isFolder(there)) {
+      if (isFolder(it)) throw new YoreError(`not a folder: ${to}`, "ENOTDIR");
+    } else if (!isFolder(it)) throw new YoreError(`a folder: ${to}`, "EISDIR");
+    else if (!itself) await mustBeEmpty(files, to);
+  }
+  return files.move(from, to, opts);
 }
 
 /** One file or folder as it was taken. */
@@ -166,12 +211,12 @@ export class TakenFolder {
       ...disk,
       stat: async (path: string) =>
         inside(path) && path !== this.path ? (held.get(path)?.record ?? null) : disk.stat(path),
-      list: async (path: string) =>
+      list: async (path: string, options?: { hidden?: boolean }) =>
         inside(path)
           ? [...held]
               .filter(([it]) => it.slice(0, it.lastIndexOf("/")) === path)
               .map(([, { record }]) => record)
-          : disk.list(path),
+          : disk.list(path, options),
       readBlob: async (path: string) => {
         if (!inside(path)) return disk.readBlob(path);
         const bytes = held.get(path)?.bytes;
@@ -207,9 +252,9 @@ export class TakenFolder {
         if (await disk.stat(path)) await removeOne(disk, path);
         drop(path);
       },
-      move: async (from: string, to: string) => {
+      move: async (from: string, to: string, opts?: MoveOver) => {
         const moving = inside(to) ? await all(from) : [];
-        const done = await disk.move(from, to);
+        const done = await moveOne(disk, from, to, opts);
         drop(from);
         drop(to);
         for (const [it, { record, bytes }] of moving)

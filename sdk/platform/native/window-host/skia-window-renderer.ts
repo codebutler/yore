@@ -9,6 +9,7 @@
 // events arrive in tree coordinates, and a menu opened from a window opens
 // at its own coordinates.
 
+import type { EditorKeyboardPlatform } from "../../renderer/editor-key.ts";
 import type { Window } from "../../../gui/toolkit.ts";
 import type { WidgetMountOptions, WidgetNode } from "../../../gui/widget-kernel.ts";
 import type { NativeSkiaAppEvent, NativeSkiaStatus, NativeSkiaWindow } from "../skia/objects.ts";
@@ -40,7 +41,8 @@ import type { ExternalDropFile } from "../../renderer/file-transfer-contract.ts"
 import { createNativeTextAccessibility } from "../text-accessibility.ts";
 import { skiaAccessibleRevision, skiaAccessibleRoot } from "../../renderer/skia-desktop-queries.ts";
 import type { PaintState, PrintOptions } from "../../renderer/types.ts";
-import type { UiEnvironment, UiMount } from "../../ui-environment.ts";
+import type { ShadowState } from "../../renderer/paint-contract.ts";
+import type { FloatingArea, UiEnvironment, UiMount } from "../../ui-environment.ts";
 import type { UiKeyboard } from "../../ui-keyboard.ts";
 
 /** Where a window's frame is on the desktop: the place of its OS window. */
@@ -73,6 +75,8 @@ export interface NativeWindowRenderer {
     frameId: WidgetId,
     os: NativeSkiaWindow,
     placement: NativeWindowPlacement,
+    /** What is behind the OS window shows where the window draws nothing. */
+    seeThrough?: boolean,
   ): UiMount;
   /** A pointer, wheel, key, text or focus event for `win`'s OS window. */
   input(win: Window, event: NativeSkiaAppEvent): void;
@@ -83,6 +87,9 @@ export interface NativeWindowRenderer {
   /** `win`'s OS window was shown or restored: a frame its last present
    *  could not show is wanted again (`wantsDraw`). */
   exposed(win: Window): void;
+  /** The OS waits for a frame of `win`: the next pump presents one, whole,
+   *  though nothing in it changed. */
+  awaited(win: Window): void;
   /** The OS is about to take `win`'s OS window to another size step by step
    *  (an animated zoom). The frame it shows stays until the first step: the
    *  window's content has already answered the change (a list drops the
@@ -129,13 +136,16 @@ export interface NativeWindowRenderer {
   /** Popup root `root`'s window is about to close. */
   releasePopup(root: WidgetNode): void;
   /** Mounts a floating root (a menu, a popover, a tooltip) that a popup OS
-   *  window shows: it lies in `base`'s coordinates, where it was opened. */
+   *  window shows: it lies in `base`'s coordinates, where it was opened.
+   *  `panel`: an overlay over the whole desktop, whose popup window shows
+   *  only what it holds, in the middle of `base`'s window. */
   mountPopup(
     widget: WidgetNode,
     environment: UiEnvironment,
     options: WidgetMountOptions | undefined,
     base: Window,
     takesKeyboard: boolean,
+    panel?: PanelPopup,
   ): UiMount;
   /** Mounts a root that is not an app window over `over`'s window, drawn
    *  in its surface (a modal's backdrop, the dock's drag guides). */
@@ -157,6 +167,16 @@ export interface NativeWindowRenderer {
   drawPopup(root: WidgetNode): boolean;
 }
 
+/** How an overlay's panel is shown in a popup window of its own. */
+export interface PanelPopup {
+  /** The window system shows what is behind the popup where it draws nothing
+   *  and gives it no shadow: the panel's own is drawn in it. */
+  readonly seeThrough: boolean;
+  /** Where it may lie, in its base window's coordinates; null when the window
+   *  system keeps it on the screen itself. */
+  area(): FloatingArea | null;
+}
+
 /** A popup root's place in its base window's coordinates, points. */
 export interface NativePopupBounds {
   readonly left: number;
@@ -171,12 +191,17 @@ export interface SkiaWindowRendererOptions {
   readonly text: SkiaTarget["text"];
   readonly layout: SkiaLayoutProvider;
   readonly keyboard: UiKeyboard;
+  /** Whose editing keys text fields answer to ("mac" when absent). */
+  readonly keyboardPlatform?: EditorKeyboardPlatform;
   readonly clock: NonNullable<SkiaTarget["clock"]>;
   readonly assets: NonNullable<SkiaTarget["assets"]>;
   readonly palette: () => SkiaTarget["palette"];
   readonly colorScheme: () => "light" | "dark";
   readonly reducedMotion: () => boolean;
   readonly desktop: () => NativeDesktopGeometry;
+  /** Gives a canvas to a worker that draws into it (an emulator, a game's
+   *  engine); refused without. */
+  readonly workerSurfaces?: SkiaTarget["workerSurfaces"];
   /** The environment windows and overlays are owned by (built after this). */
   readonly environment: () => UiEnvironment;
   /** Shows the cursor the pointer is over, in the window it last moved in
@@ -187,6 +212,9 @@ export interface SkiaWindowRendererOptions {
   /** Reads the files a window is given from Finder (the host's file IO:
    *  `createExternalFileDrop`), into the roots `drop` names. */
   readonly fileDrop: (drop: NativeFileDropTarget) => NativeFileDrop;
+  /** Hands files dragged out of a window on to the system, by path; absent
+   *  where they are not the machine's own. */
+  readonly dragPaths?: (os: NativeSkiaWindow, paths: readonly string[]) => boolean;
   /** A file drop that failed (the files could not be read). */
   readonly onError: (error: unknown) => void;
   /** Something in a window or popup changed outside a pump (an image or a
@@ -200,6 +228,8 @@ export interface NativeFileDropTarget {
   accept(x: number, y: number): ((files: readonly ExternalDropFile[]) => boolean) | null;
   cancel(): void;
   onError(error: unknown): void;
+  /** Drops files by path; false where nothing takes them so. */
+  dropPaths(paths: readonly string[], x: number, y: number, copy: boolean): boolean;
 }
 
 /** One window's drop from Finder: SDL's 13 begin, 14 over, 15 a path, 16
@@ -218,6 +248,8 @@ type Surface = SkiaTarget["surface"];
  *  (`skia-desktop-environment.ts`); with the host's output texture that
  *  surface keeps the last frame, so a frame recomposes only its damage. */
 interface FrameState {
+  /** Whether what is behind the window shows where it draws nothing. */
+  readonly seeThrough: boolean;
   /** The surface of the frame being drawn: the target's, from acquire to
    *  release, null otherwise. */
   surface: Surface | null;
@@ -236,8 +268,9 @@ interface FrameState {
   owed: boolean;
 }
 
-function frameState(): FrameState {
+function frameState(seeThrough = false): FrameState {
   return {
+    seeThrough,
     surface: null,
     shown: null,
     generation: 0,
@@ -321,6 +354,7 @@ interface PopupView {
   revision: number;
   /** It holds its base window's keyboard while it is open (a menu). */
   readonly takesKeyboard: boolean;
+  readonly panel: PanelPopup | undefined;
   dirty: boolean;
   /** As `WindowView.hidden`. */
   hidden: boolean;
@@ -500,6 +534,15 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
     return { x: x + from.left - to.left, y: y + from.top - to.top };
   };
 
+  const { dragPaths } = options;
+  if (dragPaths)
+    renderer.dragPaths = (paths, x, y) => {
+      if (!inputView) return false;
+      const { width, height } = inputView.os.poll().geometry.geometry;
+      if (x >= 0 && y >= 0 && x < width && y < height) return false;
+      return dragPaths(inputView.os, paths);
+    };
+
   function viewOf(win: Window): WindowView {
     const view = views.get(win);
     if (!view) throw new Error("Window has no OS window");
@@ -597,8 +640,9 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
   ): SkiaTarget {
     return {
       assets: options.assets,
+      workerSurfaces: options.workerSurfaces,
       editingHost: {
-        keyboardPlatform: "mac",
+        keyboardPlatform: options.keyboardPlatform ?? "mac",
         readClipboard: () => os.readClipboardText(),
         writeClipboard: (value) => os.writeClipboardText(value),
         textInput: (rect, active = rect !== null) => {
@@ -644,6 +688,7 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
     frameId: WidgetId,
     os: NativeSkiaWindow,
     placement: NativeWindowPlacement,
+    seeThrough = false,
   ): UiMount {
     const status = os.poll();
     const layoutEnvironment = {
@@ -678,7 +723,7 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
       ),
       layoutEnvironment,
       status,
-      frame: frameState(),
+      frame: frameState(seeThrough),
       overlays: [],
       popups: [],
       textInput: { rect: null, active: false },
@@ -709,6 +754,7 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
           renderer.cancelExternalFileDrag();
         },
         onError: options.onError,
+        dropPaths: (paths, x, y, copy) => renderer.dropPaths(paths, x, y, copy),
       }),
     };
     view = created;
@@ -785,6 +831,7 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
     mountOptions: WidgetMountOptions | undefined,
     base: Window,
     takesKeyboard: boolean,
+    panel?: PanelPopup,
   ) {
     const view = viewOf(base);
     let popup: PopupView | undefined;
@@ -817,9 +864,10 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
       origin: { left: 0, top: 0, width: 0, height: 0 },
       // Until it has a window: the base window's scale, a placeholder pixel.
       scale: view.target.scale,
-      frame: frameState(),
+      frame: frameState(panel?.seeThrough),
       revision: -1,
       takesKeyboard,
+      panel,
       dirty: true,
       hidden: false,
       refused: false,
@@ -844,11 +892,62 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
     return mounted;
   }
 
+  /** An overlay covers the desktop, and its base window with it (a press
+   *  there is its backdrop's), but only what it holds is shown: that goes to
+   *  the middle of the window, as far as `area` lets it. */
+  function panelBounds(
+    tree: SkiaTree,
+    base: WindowView,
+    panel: PanelPopup,
+  ): NativePopupBounds | null {
+    const frame = frameTree(base);
+    const held = tree.scene
+      .get(tree.scene.rootId)
+      .children.map((id) => ({ rect: tree.rect(id), paint: tree.scene.get(id).state.paint }))
+      .filter(({ rect }) => rect.width > 0 && rect.height > 0);
+    if (!frame || !held.length) return null;
+    const left = Math.min(...held.map(({ rect }) => rect.left));
+    const top = Math.min(...held.map(({ rect }) => rect.top));
+    const width = Math.max(...held.map(({ rect }) => rect.right)) - left;
+    const height = Math.max(...held.map(({ rect }) => rect.bottom)) - top;
+    const around = frame.rect(frame.scene.rootId);
+    const area = panel.area();
+    const middle = (length: number, size: number, start?: number, room?: number) => {
+      const at = Math.round((length - size) / 2);
+      if (start === undefined || room === undefined) return at;
+      return Math.max(Math.ceil(start), Math.min(at, Math.floor(start + room - size)));
+    };
+    const x = middle(around.width, width, area?.left, area?.width);
+    const y = middle(around.height, height, area?.top, area?.height);
+    tree.moveTo(tree.left + x - left, tree.top + y - top);
+    // How far the shadows reach past each side.
+    const reach = (side: (shadow: ShadowState) => number) =>
+      panel.seeThrough
+        ? Math.max(
+            0,
+            ...held.flatMap(({ paint }) =>
+              (paint.shadows ?? [])
+                .filter(({ inset }) => !inset)
+                .map((shadow) => Math.ceil(shadow.blur + shadow.spread + side(shadow))),
+            ),
+          )
+        : 0;
+    const west = reach(({ offsetX }) => -offsetX);
+    const north = reach(({ offsetY }) => -offsetY);
+    return {
+      left: x - west,
+      top: y - north,
+      width: width + west + reach(({ offsetX }) => offsetX),
+      height: height + north + reach(({ offsetY }) => offsetY),
+    };
+  }
+
   function popupBounds(root: WidgetNode): NativePopupBounds | null {
-    const tree = popupOf(root).tree;
+    const { tree, base, panel } = popupOf(root);
     if (!tree || tree.stopped) return null;
     root.flush();
     tree.flush();
+    if (panel) return panelBounds(tree, base, panel);
     const rect = tree.rect(tree.scene.rootId);
     if (!(rect.width > 0 && rect.height > 0)) return null;
     return { left: rect.left, top: rect.top, width: rect.width, height: rect.height };
@@ -908,6 +1007,24 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
       active,
     );
     view.textInputOn = active ? holder.os : null;
+  }
+
+  /** Tells the input method where the caret is once a frame shows it moved:
+   *  its candidates open there. */
+  function followCaret(view: WindowView) {
+    if (editingView !== view || !view.textInput.active) return;
+    const caret = renderer.editingTarget()?.caret;
+    const { rect } = view.textInput;
+    if (
+      !caret ||
+      (rect?.left === caret.left &&
+        rect.top === caret.top &&
+        rect.width === caret.width &&
+        rect.height === caret.height)
+    )
+      return;
+    view.textInput = { rect: caret, active: true };
+    applyTextInput(view);
   }
 
   /** Whether `os` is still a window this renderer draws into. */
@@ -1145,6 +1262,14 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
     if (view) view.refused = false;
   }
 
+  function awaited(win: Window) {
+    const view = views.get(win);
+    if (!view) return;
+    view.refused = false;
+    view.dirty = true;
+    view.frame.owed = true;
+  }
+
   function stepping(win: Window) {
     const view = views.get(win);
     if (view)
@@ -1257,6 +1382,7 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
     // Content (a link's hover, a busy cursor) may change the cursor with no
     // motion.
     if (pointer?.view === view) updateCursor();
+    followCaret(view);
     return shown;
   }
 
@@ -1300,12 +1426,10 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
             : 0;
         state.surface = frame.surface;
         const result = nativePhase("drawSurface", () =>
-          renderer.drawSurface(
-            into.target,
-            trees,
-            undefined,
-            origin ? { bufferAge: 0, origin } : { bufferAge: age },
-          ),
+          renderer.drawSurface(into.target, trees, undefined, {
+            seeThrough: state.seeThrough,
+            ...(origin ? { bufferAge: 0, origin } : { bufferAge: age }),
+          }),
         );
         touched = result.drawn || !isEmpty(result.damage);
         if (!result.drawn) {
@@ -1360,6 +1484,10 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
       state.generation++;
       state.shown = null;
     }
+    // What moves is drawn until it has arrived, the frame it arrives in
+    // included, and no event comes for that.
+    if (trees.some((tree) => !tree.stopped && (tree.painter.animating || tree.motionActive)))
+      into.dirty = true;
     return !refused;
   }
 
@@ -1417,6 +1545,7 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
     resized,
     moved,
     exposed,
+    awaited,
     stepping,
     edgeResize,
     holdsFirstFrame,

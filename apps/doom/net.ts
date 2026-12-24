@@ -103,6 +103,8 @@ interface MatchState {
   keys: PeerKeys;
   role: "router" | "client";
   routerPubkey: string | null;
+  /** The computer that listed the match: the host may have others. */
+  hostPeerId: string | null;
   routerPeerId: string | null;
   uidMap: Map<number, string>;
   localUid: number | null;
@@ -290,15 +292,24 @@ export async function hostMatch(matchId: string) {
   return match;
 }
 
-export async function joinMatch(matchId: string, routerPubkey?: string | null) {
-  await beginMatch(matchId, /* asRouter */ false, routerPubkey);
+export async function joinMatch(
+  matchId: string,
+  routerPubkey?: string | null,
+  hostPeerId?: string | null,
+) {
+  await beginMatch(matchId, /* asRouter */ false, routerPubkey, hostPeerId);
   // syncBuzzRoom catches the entire best-effort presence operation internally.
   // oxlint-disable-next-line typescript/no-floating-promises
   syncBuzzRoom("in-match");
   return match;
 }
 
-async function beginMatch(matchId: string, asRouter: boolean, routerPubkey: string | null = null) {
+async function beginMatch(
+  matchId: string,
+  asRouter: boolean,
+  routerPubkey: string | null = null,
+  hostPeerId: string | null = null,
+) {
   if (match) await leaveMatch();
 
   const room = await join(MATCH_ROOM_PREFIX + matchId, { app: APP_ID });
@@ -312,6 +323,7 @@ async function beginMatch(matchId: string, asRouter: boolean, routerPubkey: stri
     keys,
     role: asRouter ? "router" : "client",
     routerPubkey, // who we expect to be the router (clients only)
+    hostPeerId,
     routerPeerId: null, // peer id of the router (clients only)
     uidMap: new Map(), // UID → peer id. UID 1 lives on router.
     localUid: asRouter ? 1 : null,
@@ -346,7 +358,11 @@ async function beginMatch(matchId: string, asRouter: boolean, routerPubkey: stri
   const considerRouter = (id: string) => {
     if (asRouter || match !== session || id === room.peerId) return;
     if (routerPubkey === null) session.routerPeerId ??= id;
-    else if (routerOf(session) === null && keys.keyOf(id) === routerPubkey)
+    else if (
+      keys.keyOf(id) === routerPubkey &&
+      // The host may be in its own match with a second computer, as a player.
+      (id === hostPeerId || routerOf(session) === null)
+    )
       session.routerPeerId = id;
   };
   const meet = (id: string) => {

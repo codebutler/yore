@@ -30,11 +30,22 @@
     "vendor",
     "shell/platforms/macos-app/**",
     "shell/platforms/ios-app/**",
+    "shell/platforms/linux-app/**",
+    "shell/platforms/linux-desktop/**",
+    "shell/platforms/linux-netd/**",
+    "shell/platforms/linux-programs/table.ts",
+    "shell/platforms/linux-programs/wallpaper/**",
+    "shell/platforms/surface-input.ts",
     "sdk/platform/native/real-files.ts",
     "sdk/platform/native/real-file-attributes.ts",
     "sdk/platform/native/real-file-attributes-core.ts",
     "sdk/platform/native/real-file-holds.ts",
+    "sdk/platform/native/real-file-move.ts",
+    "sdk/platform/native/real-file-rename.ts",
     "sdk/platform/native/external-file-drop.ts",
+    "sdk/platform/native/audio/decoder-linux.ts",
+    "sdk/platform/native/audio/decoder-worker.ts",
+    "sdk/platform/native/linux/**",
     "sdk/platform/native/macos/**"
   ]
 }

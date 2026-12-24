@@ -1,0 +1,229 @@
+// The desktop's services and Yore's apps' side of them, over a real bus where
+// the machine has one to run.
+import { afterAll, beforeAll, expect, test } from "bun:test";
+import { spawn, type ChildProcess } from "node:child_process";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import {
+  connectDBus,
+  type DBusConnection,
+} from "../../../sdk/platform/native/linux/dbus/connection.ts";
+import type { DBusValue } from "../../../sdk/platform/native/linux/dbus/wire.ts";
+import { menuRows } from "../../../sdk/gui/internal/menu-tree.ts";
+import { Menu } from "../../../sdk/gui/toolkit.ts";
+import type { notifyGuest } from "../../../sdk/system/notify/internal/guest.ts";
+import {
+  iconById,
+  putIcon,
+  removeIcon,
+  trayIcons,
+} from "../../../sdk/system/tray/internal/model.ts";
+import { busNotices } from "../linux-app/notices.ts";
+import { layoutOf, showStatusIcons } from "../linux-app/status-icons.ts";
+import { installAppRuntimeFixture } from "../../../sdk/system/apps/internal/app-service-test-fixture.ts";
+import { plainBody, readActions, serveNotifications } from "./notifications.ts";
+import {
+  itemAddress,
+  menuOfLayout,
+  pickPixmap,
+  serveStatusItems,
+  themePicture,
+} from "./status-items.ts";
+
+installAppRuntimeFixture(beforeAll, afterAll);
+
+test("a notice's text and buttons are read from what programs send", () => {
+  expect(plainBody('<b>Two</b> &lt;new&gt; <a href="x">mails</a><br/>1 < 2 &amp;amp;')).toBe(
+    "Two <new> mails\n1 < 2 &amp;",
+  );
+  expect(readActions(["default", "Open", "reply", "Reply"])).toEqual({
+    whole: true,
+    buttons: [{ key: "reply", label: "Reply" }],
+  });
+});
+
+test("an icon's picture is the one nearest the size it is drawn at", () => {
+  const square = (size: number) => [size, size, new Uint8Array(size * size * 4).fill(size)];
+  expect(pickPixmap([square(16), square(64), square(48)])?.width).toBe(48);
+  expect(pickPixmap([square(16), square(22)])?.width).toBe(22);
+  expect(pickPixmap([[1, 1, new Uint8Array([10, 20, 30, 40])]])?.data).toEqual(
+    new Uint8ClampedArray([20, 30, 40, 10]),
+  );
+  expect(pickPixmap([[9, 9, new Uint8Array(3)]])).toBeNull();
+  expect(itemAddress("/org/x/Item", ":1.4")).toEqual({ name: ":1.4", path: "/org/x/Item" });
+  expect(itemAddress("org.x", ":1.4")).toEqual({ name: "org.x", path: "/StatusNotifierItem" });
+});
+
+test("a menu goes to another tray and comes back the same", () => {
+  const ran: string[] = [];
+  const menu = new Menu().add(new Menu("Show _all").onClick(() => void ran.push("all")));
+  menu.add(new Menu().separator());
+  menu.add(new Menu("Mute").indicator("check").checked(true).enabled(false));
+  menu.add(new Menu("More").add(new Menu("Quit").onClick(() => void ran.push("quit"))));
+  const { layout, run } = layoutOf(menu);
+  const back = menuOfLayout(layout, (id) => run.get(id)?.());
+  const rows = menuRows(back);
+  expect(rows.map((row) => (row.separator ? "—" : row.label))).toEqual([
+    "Show _all",
+    "—",
+    "Mute",
+    "More",
+  ]);
+  expect([rows[2]?.current, rows[2]?.disabled]).toEqual([true, true]);
+  void rows[0]?.action?.();
+  const more = rows[3]?.items;
+  if (!(more instanceof Menu)) throw new Error("More is not a submenu");
+  void menuRows(more)[0]?.action?.();
+  expect(ran).toEqual(["all", "quit"]);
+});
+
+let daemon: ChildProcess | null = null;
+let address: string | null = null;
+const open: DBusConnection[] = [];
+beforeAll(async () => {
+  const started = spawn("dbus-daemon", [
+    "--session",
+    `--address=unix:path=${join(tmpdir(), `yore-services-${String(process.pid)}`)}`,
+    "--print-address",
+    "--nofork",
+  ]);
+  daemon = started;
+  address = await new Promise((resolve) => {
+    started.once("error", () => {
+      resolve(null);
+    });
+    started.stdout.once("data", (bytes: Buffer) => {
+      resolve(bytes.toString().trim());
+    });
+  });
+});
+afterAll(() => {
+  for (const each of open) each.close();
+  daemon?.kill();
+});
+const bus = async () => {
+  const made = await connectDBus(address ?? "");
+  open.push(made);
+  return made;
+};
+async function until(done: () => boolean) {
+  for (let i = 0; i < 200 && !done(); i++) await Bun.sleep(10);
+  expect(done()).toBe(true);
+}
+
+test("a program's notice is shown, replaced, answered and closed", async () => {
+  if (!address) return;
+  const shown: { text: string; title?: string; press(i: number): void; gone: boolean }[] = [];
+  const show: typeof notifyGuest = (text, opts, onAction, onClose) => {
+    const notice = {
+      text,
+      ...(opts.title === undefined ? {} : { title: opts.title }),
+      gone: false,
+      press(i: number) {
+        onAction(i);
+        notice.gone = true;
+        onClose(2);
+      },
+    };
+    shown.push(notice);
+    return {
+      dismiss() {
+        notice.gone = true;
+        onClose(3);
+      },
+    };
+  };
+  const stop = await serveNotifications(await bus(), { activationToken: () => "token", show });
+  const client = await bus();
+  const pressed: string[] = [];
+  const notices = busNotices(() => Promise.resolve(client), { id: "mail", name: "Mail" });
+  notices.show("a < b", { title: "New", actions: ["Read", "Later"] }, (label) => {
+    pressed.push(label);
+  });
+  await until(() => shown.length === 1);
+  expect([shown[0]?.title, shown[0]?.text]).toEqual(["New", "a < b"]);
+  await Bun.sleep(30);
+  shown[0]?.press(1);
+  await until(() => pressed.length === 1);
+  expect(pressed).toEqual(["Later"]);
+
+  const job = notices.progress("Copying", { title: "Files" });
+  job.update({ value: 1, max: 4 });
+  job.update({ value: 1, max: 4 });
+  await until(() => shown.length === 3);
+  expect([shown[1]?.gone, shown[2]?.text]).toEqual([true, "Copying (25%)"]);
+  job.dismiss();
+  await until(() => shown[2]?.gone === true);
+  stop();
+});
+
+test("an app's tray icon shows in the desktop's tray, with its menu", async () => {
+  if (!address) return;
+  const at = address;
+  const stop = await serveStatusItems(await bus(), { icon: () => Promise.resolve(null) });
+  const ran: string[] = [];
+  putIcon({
+    id: "demo",
+    label: "Demo",
+    icon: "px-heart",
+    menu: new Menu().add(new Menu("Quit").onClick(() => void ran.push("quit"))),
+  });
+  const mine = iconById("demo");
+  const hide = showStatusIcons(() => at, "demo");
+  const theirs = () => trayIcons.get().find((icon) => icon.id.startsWith("status:"));
+  await until(() => Boolean(theirs()?.spec.get().menu));
+  const spec = theirs()?.spec.get();
+  expect([spec?.label, spec?.icon, spec?.attention]).toEqual(["Demo", "px-heart", false]);
+  const rows = spec?.menu ? menuRows(spec.menu) : [];
+  void rows[0]?.action?.();
+  await until(() => ran.length === 1);
+  expect(mine).toBe(iconById("demo"));
+  hide();
+  removeIcon("demo");
+  await until(() => theirs() === undefined);
+  stop();
+});
+
+test("a symbolic icon is a shape for the tray's colour, any other a picture", async () => {
+  const pixels = { width: 1, height: 1, data: new Uint8ClampedArray(4) };
+  const read = (file: string) =>
+    themePicture(file, new TextEncoder().encode("<svg/>"), () => Promise.resolve(pixels));
+  expect(await read("/i/input-keyboard-symbolic.svg")).toEqual({
+    mask: "data:image/svg+xml;base64,PHN2Zy8+",
+  });
+  expect(await read("/i/go-next-symbolic-rtl.svg")).toHaveProperty("mask");
+  expect(await read("/i/symbolic/input-keyboard.svg")).toEqual({ pixels });
+});
+
+test("values of a foreign item's tooltip are plain text", async () => {
+  if (!address) return;
+  const stop = await serveStatusItems(await bus(), { icon: () => Promise.resolve(null) });
+  const program = await bus();
+  const read = (signature: string, value: DBusValue) => ({ signature, read: () => value });
+  program.serve("/org/x/Item", [
+    {
+      name: "org.kde.StatusNotifierItem",
+      properties: {
+        Id: read("s", "x"),
+        Status: read("s", "Active"),
+        ToolTip: read("(sa(iiay)ss)", ["", [], "<b>Syncing</b>", ""]),
+        IconPixmap: read("a(iiay)", [[1, 1, new Uint8Array([255, 1, 2, 3])]]),
+      },
+    },
+  ]);
+  await program.call({
+    destination: "org.kde.StatusNotifierWatcher",
+    path: "/StatusNotifierWatcher",
+    interface: "org.kde.StatusNotifierWatcher",
+    member: "RegisterStatusNotifierItem",
+    signature: "s",
+    body: ["/org/x/Item"],
+  });
+  const id = `status:${program.name}/org/x/Item`;
+  await until(() => iconById(id) !== null);
+  const spec = iconById(id)?.spec.get();
+  expect([spec?.label, [...(spec?.pixels?.data ?? [])]]).toEqual(["Syncing", [1, 2, 3, 255]]);
+  program.close();
+  await until(() => iconById(id) === null);
+  stop();
+});

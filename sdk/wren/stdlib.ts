@@ -497,6 +497,7 @@ export async function stdlibBindings(
     ...(opts.hosts?.blockCaller ? { blockCaller: opts.hosts.blockCaller } : {}),
     ...(opts.hosts?.onEventError ? { onEventError: opts.hosts.onEventError } : {}),
     ...(opts.hosts?.onBlockSettled ? { onBlockSettled: opts.hosts.onBlockSettled } : {}),
+    ...(opts.hosts?.waitingBlocks ? { waitingBlocks: opts.hosts.waitingBlocks } : {}),
     ...(opts.hosts?.onWait ? { onWait: opts.hosts.onWait } : {}),
     ...(opts.hosts?.classes ? { classes: opts.hosts.classes } : {}),
     ...(opts.hosts?.instances ? { instances: opts.hosts.instances } : {}),

@@ -18,6 +18,7 @@ import {
   stat,
   folder,
 } from "../../files.ts";
+import { throughLink } from "../../files/links.ts";
 import { folderPolicyForPath } from "../../files/policy.ts";
 import { loadOrCreate, current } from "../../identity/internal/keys.ts";
 import {
@@ -59,6 +60,7 @@ import {
   type Look,
   type ProblemReason,
   type StopReason,
+  unseen,
 } from "./disk.ts";
 import { walkLocalTree } from "./manifest.ts";
 import { joinShareRoom, type ShareRoom, type PeerInfo, type UnprovenPeer } from "./lobby.ts";
@@ -540,14 +542,14 @@ async function cleanupStaging(stagePath: string): Promise<void> {
 function heldBack(session: Session, path: string): boolean {
   if (session.held?.entries.has(path)) return true;
   for (const [folder, why] of session.problems)
-    if (why === "unreadable" && (folder === "" || path.startsWith(folder + "/"))) return true;
+    if (unseen(why) && (folder === "" || path.startsWith(folder + "/"))) return true;
   return false;
 }
 
 /** Whether nobody can be told of `path` now: what it holds is not known. */
 function blocked(session: Session, path: string): boolean {
   const why = session.problems.get(path);
-  return why === "unreadable" || why === "large" || heldBack(session, path);
+  return why === "large" || (!!why && unseen(why)) || heldBack(session, path);
 }
 
 function me(): string {
@@ -570,7 +572,7 @@ async function versionHere(
   }
   // Of a folder this says that it is there, not that it can be looked into.
   const was = session.problems.get(rel);
-  if ((was === "unreadable" || was === "large") && !(look.at === "there" && look.type === "folder"))
+  if (was && (unseen(was) || was === "large") && !(look.at === "there" && look.type === "folder"))
     session.problems.delete(rel);
   const noted = propertyAt(session.share.synced, rel) ?? null;
   // A read-only desktop mirrors: what was deleted there comes back.
@@ -974,6 +976,8 @@ async function everythingIn(root: string, rel: string): Promise<string[] | null>
   try {
     for (const entry of await list(joinRoot(root, rel), { hidden: true })) {
       const path = `${rel}/${String(entry.name)}`;
+      // A link is not in the share, and must not go with the folder.
+      if (entry.linkTarget) return null;
       out.push(path);
       if (entry.type !== "folder") continue;
       const inside = await everythingIn(root, path);
@@ -1182,6 +1186,7 @@ async function findVersion(
   for (const { path: rel } of told) {
     if (session.ignore.isIgnored(rel, false)) continue;
     const abs = joinRoot(share.localRoot, rel);
+    if (await throughLink(abs, share.localRoot)) continue;
     const blob = await readBlob(abs).catch(() => null);
     if (!blob || blob.size > MAX_FILE_BYTES) continue;
     if (await verifyBlobHash(blob, hash)) return { abs, blob };
@@ -1483,6 +1488,7 @@ async function scanLocal(
   if (!scan.rootAvailable) return null;
   const problems = new Map<string, ProblemReason>();
   for (const path of scan.unavailable) problems.set(path, "unreadable");
+  for (const path of scan.links) problems.set(path, "link");
   for (const path of scan.large) problems.set(path, "large");
   const changed: SyncEntry[] = [];
   for (const [rel, found] of scan.entries) {
@@ -1500,6 +1506,11 @@ async function scanLocal(
     if (noted.deleted || scan.entries.has(rel)) continue;
     if (ignore.isIgnored(rel, noted.type === "folder")) continue;
     if (unlisted.some((at) => rel === at || at === "" || rel.startsWith(at + "/"))) {
+      delete share.missing?.[rel];
+      continue;
+    }
+    if (await throughLink(joinRoot(share.localRoot, rel), share.localRoot)) {
+      problems.set(rel, "link");
       delete share.missing?.[rel];
       continue;
     }
@@ -1600,7 +1611,7 @@ async function confirmDeletions(session: Session): Promise<void> {
     if (where === "gone") gone.push(rel);
     else delete share.missing?.[rel];
     if (where === "there") back.push(rel);
-    if (where === null) session.problems.set(rel, "unreadable");
+    if (where === null || where === "link") session.problems.set(rel, where ?? "unreadable");
   }
   const missing = missingFiles(share, ignore);
   if (missing.stop) {
@@ -1677,7 +1688,7 @@ async function takeLocalChanges(session: Session, paths: readonly string[] | nul
       if (scan) {
         told.push(...scan.changed);
         for (const [path, why] of session.problems)
-          if (why === "unreadable" || why === "large") session.problems.delete(path);
+          if (unseen(why) || why === "large") session.problems.delete(path);
         for (const [path, why] of scan.problems) session.problems.set(path, why);
       }
     }
@@ -1960,7 +1971,7 @@ async function startSessionImpl(share: ShareRecord, answered?: Answered): Promis
     if (!sameRoot) {
       // What cannot be looked at is not known to have been here: should it
       // turn out not to be, that is no deletion.
-      const unread = [...problems].flatMap(([path, why]) => (why === "unreadable" ? [path] : []));
+      const unread = [...problems].flatMap(([path, why]) => (unseen(why) ? [path] : []));
       const under = (rel: string) => unread.some((at) => rel === at || rel.startsWith(`${at}/`));
       forget(share, Object.keys(share.synced).filter(under));
     }

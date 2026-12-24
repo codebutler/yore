@@ -25,8 +25,9 @@ import { widgetKernel } from "../widget-kernel-access.ts";
 import { Icon } from "./icon.ts";
 import { Input } from "./input.ts";
 import { Popover, type PopoverOptions } from "./popover.ts";
-import { type ListViewItem, type ListView, makePaletteList } from "./list-view.ts";
+import { type ListViewItem, type ListView, makePaletteList, markedLabel } from "./list-view.ts";
 import type { ListViewRow } from "./list-view-row.ts";
+import { onRowPress } from "./repeater.ts";
 import { Text } from "./text.ts";
 import {
   accentColor,
@@ -134,27 +135,6 @@ const KEYWORD_PENALTY = 20;
 /** Rows shown at most: a query narrows the rest. */
 export const QUICK_OPEN_MAX_ROWS = 200;
 
-/** The label's runs: marked characters bold in the accent. */
-function markedLabel(label: string, marks: readonly number[]): Text {
-  const text = new Text().style("inline").ellipsis().minW(0).grow();
-  if (!marks.length) return text.text(label);
-  const set = new Set(marks);
-  const runs: { text: string; marked: boolean }[] = [];
-  for (let i = 0; i < label.length; i++) {
-    const marked = set.has(i);
-    const last = runs.at(-1);
-    if (last && last.marked === marked) last.text += label.charAt(i);
-    else runs.push({ text: label.charAt(i), marked });
-  }
-  return text.replaceChildren(
-    runs.map((run) =>
-      run.marked
-        ? new Text(run.text).style("inline").weight("bold").foreground(accentColor())
-        : new Text(run.text).style("inline"),
-    ),
-  );
-}
-
 /** The width of a row's glyph, and of the slot kept for it. */
 const ROW_GLYPH = 14;
 
@@ -191,7 +171,10 @@ export function fillQuickOpenRow(
     .selectedStyle(new Style().background(accentColor(0.28)).foreground(foregroundColor()));
   if (item.icon) row.leading(rowGlyph(item.icon));
   else if (options.glyphSlot) row.leading(new Box().w(ROW_GLYPH).h(ROW_GLYPH).flexNone());
-  row.child(markedLabel(item.label, marks));
+  const label = new Text().style("inline").ellipsis().minW(0).grow();
+  if (marks.length) label.text(markedLabel(item.label, marks));
+  else label.text(item.label);
+  row.child(label);
   // The detail and the key are in the row's own face and size, dimmed: the
   // pixel face is only sharp at its own size.
   if (item.detail)
@@ -385,10 +368,8 @@ export function openQuickOpen(options: QuickOpenOptions, environment: UiEnvironm
   list
     .bindRows(rows)
     .bindValue(computed(() => rows.get()[chosen.get() ?? -1]?.id ?? null))
-    .onChange((key) => {
-      pick(list.indexOfKey(key));
-    })
     .bindEmpty(empty);
+  onRowPress(list, pick);
   const input = quickOpenInput(options.placeholder)
     .value(initial)
     .onInput((value) => {

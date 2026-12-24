@@ -11,7 +11,8 @@ use smithay::backend::drm::{
     DrmDevice, DrmDeviceFd, DrmError, DrmSurface, PlaneConfig, PlaneState,
 };
 use smithay::reexports::drm::control::{
-    Device as ControlDevice, Mode, ModeTypeFlags, connector, crtc, property,
+    Device as ControlDevice, Mode, ModeTypeFlags, PlaneType, ResourceHandle, connector, crtc,
+    property,
 };
 use smithay::reexports::gbm::{
     AsRaw, BufferObject, BufferObjectFlags, Device as GbmDevice, Surface as GbmSurface,
@@ -71,13 +72,13 @@ fn identity(edid: &[u8]) -> (String, String) {
     (make, model)
 }
 
-/// A connector's property by its name, and its value.
+/// A property of a connector or a plane by its name, and its value.
 fn property(
     device: &DrmDeviceFd,
-    connector: connector::Handle,
+    of: impl ResourceHandle,
     name: &CStr,
 ) -> Option<(property::Info, property::RawValue)> {
-    let properties = device.get_properties(connector).ok()?;
+    let properties = device.get_properties(of).ok()?;
     let (handles, values) = properties.as_props_and_values();
     handles.iter().zip(values).find_map(|(&handle, &value)| {
         let info = device.get_property(handle).ok()?;
@@ -178,11 +179,53 @@ fn is_master(device: &DrmDeviceFd) -> bool {
     answer == 0 || std::io::Error::last_os_error().raw_os_error() != Some(libc::EACCES)
 }
 
+/// The CRTC that lights a connector now, whoever had it do so.
+pub fn lit_by(device: &DrmDeviceFd, info: &connector::Info) -> Option<crtc::Handle> {
+    device.get_encoder(info.current_encoder()?).ok()?.crtc()
+}
+
+/// Whether something another program left lies over a screen's picture.
+pub fn is_covered(device: &DrmDeviceFd) -> bool {
+    let covers = |plane| {
+        device
+            .get_plane(plane)
+            .is_ok_and(|info| info.framebuffer().is_some())
+            && property(device, plane, c"type")
+                .is_some_and(|(_, kind)| kind == PlaneType::Overlay as u64)
+    };
+    device
+        .plane_handles()
+        .is_ok_and(|planes| planes.into_iter().any(covers))
+}
+
+/// Whether every screen that is `lit` is to go on as it is. The hardware refuses
+/// a frame for one while another is still on its CRTC.
+pub fn goes_on<T: PartialEq>(lit: &[T], wanted: &[T]) -> bool {
+    lit.iter().all(|each| wanted.contains(each))
+}
+
 /// A picture the hardware shows, or is about to: the framebuffer goes before
 /// the buffer it is of.
 struct Frame {
-    _framebuffer: GbmFramebuffer,
+    framebuffer: GbmFramebuffer,
     _buffer: GbmBuffer,
+}
+
+impl Frame {
+    /// Leaves the picture on the screen when the framebuffer goes, which would
+    /// turn the screen off else.
+    fn stay(&self, device: &DrmDeviceFd) -> std::io::Result<()> {
+        // `DRM_IOCTL_MODE_CLOSEFB` (Linux 6.8), of a `struct drm_mode_closefb`.
+        const CLOSE_FB: u32 = 0xC008_64D0;
+        let number = u32::from(*self.framebuffer.as_ref());
+        let mut close = [number, 0_u32];
+        let answer = unsafe { libc::ioctl(device.as_raw_fd(), CLOSE_FB as _, &raw mut close) };
+        if answer == 0 {
+            Ok(())
+        } else {
+            Err(std::io::Error::last_os_error())
+        }
+    }
 }
 
 /// The EGL surface goes before the GBM one it is on.
@@ -256,6 +299,8 @@ pub struct Screen {
     device: DrmDeviceFd,
     pub flips: Flips,
     pub trouble: Trouble,
+    /// It has had no frame since what it shows was another's.
+    pub is_new: bool,
     /// The last frame was refused for the mode it was in.
     pub mode_refused: bool,
     /// The cursor on the hardware's plane, and its number (0: none).
@@ -310,6 +355,7 @@ impl Screen {
             device: drm.device_fd().clone(),
             flips: Flips::default(),
             trouble: Trouble::default(),
+            is_new: true,
             mode_refused: false,
             cursor: None,
             cursor_revision: UNKNOWN,
@@ -449,7 +495,7 @@ impl Screen {
                 fence: None,
             }),
         };
-        let sent = if self.surface.commit_pending() {
+        let sent = if self.is_new || self.surface.commit_pending() {
             self.surface.commit([plane].into_iter(), true)
         } else {
             self.surface.page_flip([plane].into_iter(), true)
@@ -458,8 +504,9 @@ impl Screen {
             .as_ref()
             .is_err_and(|error| is_of_mode(error, &self.device));
         sent.map_err(|error| format!("{}: {error}", self.monitor.name))?;
+        self.is_new = false;
         self.next = Some(Frame {
-            _framebuffer: framebuffer,
+            framebuffer,
             _buffer: buffer,
         });
         Ok(())
@@ -478,9 +525,19 @@ impl Screen {
         self.next = None;
         self.flips = Flips::default();
         self.trouble.forget();
+        self.is_new = true;
         self.cursor_revision = UNKNOWN;
         if let Err(error) = self.surface.reset_state() {
             eprintln!("[display] {}: {error}", self.monitor.name);
+        }
+    }
+
+    /// Its picture stays when the screen is let go.
+    pub fn stay(&self) {
+        for frame in self.front.iter().chain(&self.next) {
+            if let Err(error) = frame.stay(&self.device) {
+                eprintln!("[display] {}: its picture goes: {error}", self.monitor.name);
+            }
         }
     }
 
@@ -580,7 +637,20 @@ fn cursor_buffer(
 
 #[cfg(test)]
 mod tests {
-    use super::{Flips, News, identity};
+    use super::{Flips, News, goes_on, identity};
+
+    #[test]
+    fn a_screen_that_another_lit_goes_on_only_as_it_is() {
+        // Connectors, and the CRTCs that light them.
+        let wanted = [(1, 10), (2, 11)];
+        assert!(goes_on(&[], &wanted));
+        assert!(goes_on(&[(2, 11)], &wanted));
+        assert!(goes_on(&[(2, 11), (1, 10)], &wanted));
+        // It is to be lit by another, is to be dark, or shares one.
+        assert!(!goes_on(&[(1, 11)], &wanted));
+        assert!(!goes_on(&[(1, 10), (3, 12)], &wanted));
+        assert!(!goes_on(&[(1, 10), (3, 10)], &wanted));
+    }
 
     #[test]
     fn a_pointer_on_its_way_holds_no_picture_up() {

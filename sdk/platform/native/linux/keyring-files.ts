@@ -254,6 +254,20 @@ const wasPutBack = (path: string, { time, placed }: Look, started: number): bool
   statSync(path + BROKEN, { bigint: true, throwIfNoEntry: false })?.mtimeNs === time &&
   Number(placed / 1_000_000n) > started;
 
+/** The keyrings that hold less than one that runs since `started` has of them
+ *  in memory: what was put back, and not written since. */
+export const notWrittenSince = (folder: string, started: number): string[] =>
+  namesIn(folder).filter((name) => {
+    if (!name.endsWith(ENDING)) return false;
+    const path = join(folder, name);
+    try {
+      const seen = look(path);
+      return isWhole(seen) && wasPutBack(path, seen, started);
+    } catch {
+      return false;
+    }
+  });
+
 export interface Mended {
   /** The keyring's file. */
   readonly name: string;
@@ -427,9 +441,10 @@ export interface KeyringGuard {
   /** Does `work`, which changes a keyring, and rejects in words for the user
    *  when its file is not whole after that. It has been mended then. */
   readonly saving: <T>(work: () => Promise<T>) => Promise<T>;
-  /** Mends what is broken; whether the keyring can be started with what there
-   *  is. It holds the only copy of what cannot be read. */
-  mend(): Promise<boolean>;
+  /** Mends what is broken; whether the keyring that runs since `started` can be
+   *  started again for the collection at `path`. It holds the only copy of what
+   *  cannot be read, and of what it could not write in the others. */
+  mend(path: string, started: number): Promise<boolean>;
   /** Whether `password` opens the file of the collection at `path`; null when
    *  it is not known which that is. */
   opens(path: string, password: Uint8Array): Promise<boolean | null>;
@@ -474,8 +489,9 @@ export function guardKeyrings(folder: string, write = writeWhole): KeyringGuard 
       }
       return result;
     },
-    async mend() {
-      return !(await tendKeyrings(folder)).lost.length;
+    async mend(path, started) {
+      if ((await tendKeyrings(folder)).lost.length) return false;
+      return notWrittenSince(folder, started).every((name) => isFileOf(name, path));
     },
     async opens(path, password) {
       const files = [...lookAll()].filter(([name]) => isFileOf(name, path));

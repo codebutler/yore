@@ -257,16 +257,28 @@ export async function serveKeyring(
   });
   const gavePassword = loginGavePassword(session.runtime);
   const copies = new Map<string, bigint>();
+  /** Says that passwords were put back which the keyring has not read: only
+   *  once it can end without losing others. */
+  let tellOfWaiting: (() => void) | null = null;
   const mendFirst = () =>
     mendKeyrings({
       folder,
       copies,
       atLogin: session.atLogin,
-      known: async () =>
-        (await hasKeyring(bus)) ? (await secrets.collections()).map(({ path }) => path) : null,
+      known: async () => {
+        if (!(await hasKeyring(bus))) return null;
+        const paths = (await secrets.collections()).map(({ path }) => path);
+        return { paths, startedAt: (await knownKeyring(bus))?.startedAt ?? 0 };
+      },
       restart: () => renewedKeyring(bus, wait),
-      tell(found, startOver) {
-        tellOfMended(found, () => {
+      tell(found, startOver, isLoaded) {
+        const [waiting] = isLoaded ? [] : found.mended;
+        if (waiting)
+          tellOfWaiting = () => {
+            const from = dateTimeText(waiting.savedAt);
+            notify(`Restart the computer to get back your saved passwords from ${from}.`, TITLE);
+          };
+        tellOfMended(isLoaded ? found : { ...found, mended: [] }, () => {
           startOver()
             .then(() => startKeyring(bus, data))
             .catch((error: unknown) => {
@@ -294,6 +306,10 @@ export async function serveKeyring(
       },
       saveAgain: (file) => saveKeyringAgain(plain, file),
       tell: unsavedTeller(),
+      settled() {
+        tellOfWaiting?.();
+        tellOfWaiting = null;
+      },
       signal,
     });
   };

@@ -43,7 +43,7 @@ test("what is passed on is never a page of the previews", async () => {
   network({
     "https://archive.org/download/item/a.html": page,
     "https://wine-assembly.berrry.app/a.html": page,
-    "https://nix-wasm.cachix.org/nix-cache-info?v=2": page,
+    "https://nix-wasm.cachix.org/nix-cache-info?v=3": page,
   });
   for (const path of [
     "/archive/download/item/a.html",
@@ -130,7 +130,7 @@ test("a path that was missing is there as soon as it has been pushed", async () 
   const missing = await get(`/cachix/1/${name}`);
   expect(missing.status).toBe(404);
   expect(missing.headers.get("Cache-Control")).toBe("no-store");
-  pushed.set(`https://nix-wasm.cachix.org/${name}?v=2`, true);
+  pushed.set(`https://nix-wasm.cachix.org/${name}?v=3`, true);
   expect((await get(`/cachix/1/${name}`)).status).toBe(200);
   expect(kept.size).toBe(1);
 });
@@ -149,4 +149,21 @@ test("no answer but a success is kept, whatever it comes from", async () => {
     expect(cacheTtlByStatus["200-299"]).toBeGreaterThan(0);
     expect(cacheTtlByStatus["300-599"]).toBe(-1);
   }
+});
+
+test("a package file is kept for a year, and what names it only briefly", async () => {
+  const asked = [];
+  globalThis.fetch = async (address, { cf }) => {
+    asked.push([address, cf.cacheTtlByStatus["200-299"]]);
+    return new Response("there");
+  };
+  const kept = async (name) => (await get(`/cachix/1/${name}`)).headers.get("Cache-Control");
+  expect(await kept("nar/942973eb.nar.zst")).toBe("public, max-age=31536000, immutable");
+  expect(await kept("0123456789abcdfghijklmnpqrsvwxyz.narinfo")).toBe("public, max-age=300");
+  expect(await kept("nix-cache-info")).toBe("public, max-age=300");
+  expect(asked).toEqual([
+    ["https://nix-wasm.cachix.org/nar/942973eb.nar.zst?v=2", 31536000],
+    ["https://nix-wasm.cachix.org/0123456789abcdfghijklmnpqrsvwxyz.narinfo?v=3", 300],
+    ["https://nix-wasm.cachix.org/nix-cache-info?v=3", 300],
+  ]);
 });

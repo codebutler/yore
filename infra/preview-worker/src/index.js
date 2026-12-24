@@ -103,6 +103,9 @@ const keep = (seconds) => ({
   cacheTtlByStatus: { "200-299": seconds, "300-599": -1 },
 });
 
+const YEAR = 31536000;
+const BRIEF = 300;
+
 const MAX_REDIRECTS = 5;
 
 /** Whether `url` is the Internet Archive or one of its file servers. */
@@ -252,16 +255,22 @@ async function serve(request, env) {
 
     // Everything else (nix-cache-info, <hash>.narinfo, nar/<hash>.nar.zst) →
     // proxy Cachix, re-stamped. 404 is normal (nix HEAD-probes narinfo presence)
-    // and must NOT be cached (a path can be pushed later); 200 is immutable.
-    // `v` is only an address of its own: under the old one a 404 may be kept
-    // for a year.
-    const res = await fetch(`https://nix-wasm.cachix.org/${rest}?v=2`, {
+    // and must NOT be cached (a path can be pushed later). A nar never changes
+    // under its name. A narinfo does: a path that was dropped and built again
+    // has a new nar, and the old one is gone. So only nars are kept for long.
+    // `v` is only an address of its own, past what was kept under another.
+    const isNar = rest.startsWith("nar/");
+    const res = await fetch(`https://nix-wasm.cachix.org/${rest}?v=${isNar ? 2 : 3}`, {
       method: isHead ? "HEAD" : "GET",
-      cf: keep(31536000),
+      cf: keep(isNar ? YEAR : BRIEF),
     });
     const ok = res.status === 200;
     return withHeaders(isHead || !ok ? null : res.body, { status: res.status }, rest, {
-      "Cache-Control": ok ? "public, max-age=31536000, immutable" : "no-store",
+      "Cache-Control": !ok
+        ? "no-store"
+        : isNar
+          ? `public, max-age=${YEAR}, immutable`
+          : `public, max-age=${BRIEF}`,
       "Access-Control-Allow-Origin": "*",
     });
   }

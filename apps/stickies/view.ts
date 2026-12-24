@@ -58,10 +58,12 @@ export interface SheetLook {
 }
 
 /** A sheet that was torn off: the new note's body on the desktop (where
- *  the sheet flies), and `land`, called once it is there, which makes the
- *  note and settles when it is open. */
+ *  the sheet flies), whether its writing is `saved` (the sheet stays on the
+ *  pad if not; the user may be asked first), and `land`, called once it is
+ *  there, which makes the note and settles when it is open. */
 export interface TearOff {
   body: { x: number; y: number; w: number; h: number };
+  saved: Promise<boolean>;
   land(): Promise<unknown>;
 }
 
@@ -294,6 +296,8 @@ function paintPeel(painter: Painter, peel: Peel, look: SheetLook, height: number
 }
 
 const FLIP_MS = 420;
+/** How long a sheet is held where it was let go while its writing is saved. */
+const HOLD_MS = 250;
 /** How long a newly opened window takes to fade in (measured: under 200 ms). */
 const REVEAL_MS = 300;
 const HAND = new Font("handwriting", 16);
@@ -393,6 +397,8 @@ function addPeel(
   let at: Point | null = null; // where the corner is now, null at rest
   let spring: ReturnType<typeof setTimeout> | null = null;
   let drag: { pointerId: number; left: number; bottom: number } | null = null;
+  let tearing = false;
+  let gone = false;
 
   // While the sheet is in hand it is drawn on a layer over the whole
   // desktop, so the flap can hang past the note's edge; at rest it is drawn
@@ -559,6 +565,22 @@ function addPeel(
     step();
   };
 
+  // The sheet leaves once its writing is saved. If that takes longer, the user
+  // may be asked whose text stays, on the pad: the sheet goes back meanwhile,
+  // out of the question's way, and the note is made without the flight.
+  const tear = async (from: Pose, torn: TearOff, writing: string) => {
+    const held = new Promise<null>((resolve) => setTimeout(() => resolve(null), HOLD_MS));
+    const saved = await Promise.race([torn.saved, held]);
+    if (gone) return;
+    if (saved) {
+      at = null;
+      fly(from, torn, writing);
+      return;
+    }
+    springBack();
+    if (saved === null && (await torn.saved) && !gone) await torn.land();
+  };
+
   sheet.onResize((r) => {
     if (r.id !== sheet.id) return;
     size = { w: Math.round(r.width), h: Math.round(r.height) };
@@ -575,7 +597,7 @@ function addPeel(
         if (!drag) paint();
         return undefined;
       case "down": {
-        if (p.button !== 0) return undefined;
+        if (p.button !== 0 || tearing) return undefined;
         if (spring) clearTimeout(spring);
         grip.capturePointer(p.pointerId);
         grip.cursor("grabbing");
@@ -605,9 +627,15 @@ function addPeel(
           const writing = text();
           const torn = onTearOff({ x: p.clientX, y: p.clientY });
           const from = tornPose(size.h, end, origin);
-          at = null;
-          if (torn && from) fly(from, torn, writing);
-          else lower();
+          if (torn && from) {
+            tearing = true;
+            void tear(from, torn, writing).finally(() => {
+              tearing = false;
+            });
+          } else {
+            at = null;
+            lower();
+          }
         } else {
           springBack();
         }
@@ -623,6 +651,7 @@ function addPeel(
     if (!drag && !at) paint();
   });
   onCleanup(() => {
+    gone = true;
     if (spring) clearTimeout(spring);
     lift?.surface.close();
     lift = null;

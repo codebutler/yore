@@ -1611,6 +1611,13 @@ desktop runs a program that was replaced. When the kernel's modules are no longe
 those of the kernel that runs, the window and a notification say that the
 computer needs a restart.
 
+**Once, at the update to the version that tells large files apart (#3126).**
+Windows, Mac and DOS programs that a version before it started are not seen as
+running, so end them before the update, or they can be started a second time on
+the same files. A program with files of 64 MiB or more is asked about again and
+starts with a new folder; a "Never" for it, and what it saved in the old folder,
+stay on the disk but are not found.
+
 **Going back.** Before each update the installed Yore's package is kept from pacman's
 cache in `/var/cache/yore/packages`. Go Back installs it with `pacman -U`, and
 the version gone back from is left out of later updates (`--ignore`) until there is

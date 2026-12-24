@@ -123,6 +123,9 @@ For documents stored as one value per file (text or JSON), `sdk/lib/documents.ts
 ## Sharing / collaboration
 Real-time multiplayer for document apps (Text, Paint) is a **host/server model** layered on Yjs over Trystero, in `sdk/net/yorelink/doc.ts` (`joinSession`, editors' own Y.Doc) and `sdk/net/yorelink.ts` (`Session`: shared maps, lists and texts of plain values — what programs, and G7's document share, build on). An invite IS an internal URL (`<app>:join?s=<secret>&k=<hostpubkey>`, routed via `sdk/system/urls.ts`); trust = whoever holds the link, and peers are read-only until a verified host is present. Full spec + the share.js/retitle gotchas: `.claude/rules/yorelink.md`.
 
+## Copy style
+Every text a user reads follows `.claude/rules/copy.md`: one short question, plain words, verbs on the buttons, no explaining how it works inside. Read it before writing or reviewing a dialog, label, error or notification.
+
 ## UI primitives — never use browser-native
 Browser-native chrome breaks the desktop illusion. Every one of these has a toolkit or system equivalent; the authoritative widget list is the exports of `sdk/gui/toolkit.ts` (`.claude/rules/gui-apps.md` documents each).
 

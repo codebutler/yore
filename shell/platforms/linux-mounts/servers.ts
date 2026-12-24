@@ -91,6 +91,8 @@ interface Held {
 /** How long the files that programs had open in a folder that goes have to be
  *  sent. (One that is not is kept: see staged.ts.) */
 const FINISH_MS = 15_000;
+/** How long a server or a device has to let us go. */
+const CLOSE_MS = 2000;
 
 /** A name for a folder here, whatever the server's is. */
 const folderName = (label: string) =>
@@ -130,6 +132,16 @@ export function createServers(options: ServersOptions): FileServersService & {
     }
   };
 
+  /** Resolves when `remote` is closed, or does not answer to that. */
+  const closed = async (remote: RemoteFolder) => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<void>((done) => {
+      timer = setTimeout(done, CLOSE_MS);
+    });
+    await Promise.race([remote.close().catch(() => {}), late]);
+    clearTimeout(timer);
+  };
+
   const leave = async (id: string, each: Held, force: boolean) => {
     const { mount, path } = each;
     await mount?.unmount(force);
@@ -147,9 +159,10 @@ export function createServers(options: ServersOptions): FileServersService & {
       // What was open in it is closed only now that nobody can write to it.
       await mount.finish(FINISH_MS);
     }
+    // A device takes no second session: whoever wants it again waits for this.
+    if (each.remote) await closed(each.remote);
     if (held.get(id) === each) held.delete(id);
     options.changed();
-    void each.remote?.close().catch(() => {});
   };
 
   /** Takes the folder away, and what stands behind it. */
@@ -305,11 +318,13 @@ export function createServers(options: ServersOptions): FileServersService & {
         throw new YoreError("Choose one of the server's folders", "EINVAL");
       const id = writeServerAddress(address);
       await gone(id);
-      const there = held.get(id);
-      if (there?.under) return there.under;
-      // One that is there stays, also while its server does not answer.
-      if (there?.path && !login) return there.path;
-      if (there) await drop(id, there, there.state === "lost");
+      // Somebody else may have connected to it while it went away.
+      for (let there = held.get(id); there; there = held.get(id)) {
+        if (there.under) return there.under;
+        // One that is there stays, also while its server does not answer.
+        if (there.path && !login) return there.path;
+        await drop(id, there, there.state === "lost");
+      }
       return connecting(
         id,
         { label: serverLabel(address), what: "server", user: login?.user ?? "" },

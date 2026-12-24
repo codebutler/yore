@@ -21,24 +21,20 @@ function plug(...devices: PluggedDevice[]) {
   const mounted: string[] = [];
   const said: string[] = [];
   const nothing = () => Promise.reject(new Error("no protocol is asked"));
-  const protocol = {
-    open: () => {
-      throw new Error("no protocol is asked");
-    },
-    folders: nothing,
-  };
   const remote: RemoteFolder = {
     volume: {} as FileVolume,
     check: () => Promise.resolve(),
     close: () => {
       said.push("closed");
-      return Promise.resolve();
+      return closing;
     },
   };
+  const protocol = { open: () => remote, folders: nothing };
   const folder = temporary();
   const kept: unknown[] = [];
   /** What the files that are open wait for when their folder goes. */
   let sending = Promise.resolve();
+  let closing = Promise.resolve();
   const servers = createServers({
     devices: { list: () => list, open: () => remote },
     protocols: { smb: protocol, sftp: protocol, davs: protocol, dav: protocol },
@@ -80,6 +76,12 @@ function plug(...devices: PluggedDevice[]) {
       let sent = () => {};
       sending = new Promise((done) => (sent = done));
       return sent;
+    },
+    /** The same for its session, which is being ended. */
+    holdSession: () => {
+      let ended = () => {};
+      closing = new Promise((done) => (ended = done));
+      return ended;
     },
     unplug: () => {
       list = [];
@@ -132,6 +134,35 @@ test("one whose files are still being sent says so, and is not let go", async ()
   await leaving;
   expect(await again).toBe(mounted[1] ?? "none");
   expect(servers.read()).toMatchObject([{ state: "on" }]);
+});
+
+test("a phone is asked for a session again only when it has ended the last", async () => {
+  const { servers, mounted, said, holdSession } = plug({ id: "x", name: "Pixel" });
+  await servers.connect("x", null);
+  const ended = holdSession();
+  const leaving = servers.disconnect("x");
+  await new Promise((done) => setTimeout(done, 0));
+  const again = servers.connect("x", null);
+  await new Promise((done) => setTimeout(done, 0));
+  expect(said).toContain("closed");
+  expect(mounted).toHaveLength(1);
+  ended();
+  await leaving;
+  expect(await again).toBe(mounted[1] ?? "none");
+});
+
+test("two who log in to a server that is there get the one folder", async () => {
+  const { servers, mounted } = plug();
+  const login = { user: "ada", password: "secret", remember: false };
+  await servers.connect("smb://nas/photos", login);
+  const [one, two] = await Promise.all([
+    servers.connect("smb://nas/photos", login),
+    servers.connect("smb://nas/photos", login),
+  ]);
+  expect(one).toBe(two);
+  // The first one, which went, and the one that both have.
+  expect(mounted).toHaveLength(2);
+  expect(servers.read()).toMatchObject([{ state: "on", path: one }]);
 });
 
 test("no name a device gives itself leads out of the folder for them", async () => {

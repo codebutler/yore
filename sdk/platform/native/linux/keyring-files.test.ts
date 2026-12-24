@@ -16,6 +16,7 @@ import {
   guardKeyrings,
   isFileOf,
   keyringFolder,
+  notWrittenSince,
   requireRoom,
   setBrokenAside,
   tendKeyrings,
@@ -38,7 +39,7 @@ afterEach(() => {
 });
 
 const file = (name: string) => join(folder, name);
-const bytesOf = (name: string) => readFileSync(file(name));
+const bytesOf = (name: string): Uint8Array => readFileSync(file(name));
 const timeOf = (name: string) => statSync(file(name), { bigint: true }).mtimeNs;
 /** Writes one as oo7 does: another file, which takes the name. */
 const save = (name: string, bytes: Uint8Array) => {
@@ -240,6 +241,57 @@ test("a desktop that starts again knows what was put back and not written since"
   expect(await comes(1)).toEqual([]);
 });
 
+test("a clock that is set does not hide what is in memory alone", async () => {
+  const now = { boot: "0d5cbd1c-3d2a-4c36-8f0e-000000000001", since: 50_000 };
+  const clock = () => now;
+  save(LOGIN, sampleKeyring());
+  await tendKeyrings(folder, { copies: new Map(), clock });
+  save(LOGIN, new Uint8Array());
+  await tendKeyrings(folder, { clock });
+  // Whatever the date: the one that started before has more, a later one has not.
+  now.since = 90_000;
+  expect(notWrittenSince(folder, 40_000, clock)).toEqual([LOGIN]);
+  expect(notWrittenSince(folder, 60_000, clock)).toEqual([]);
+  // After the computer has started again nothing is in memory any more.
+  const next = { boot: "77aa0c1e-3d2a-4c36-8f0e-000000000002", since: 9000 };
+  expect(notWrittenSince(folder, 8000, () => next)).toEqual([]);
+  // What is written since makes the note an old one.
+  await Bun.sleep(5);
+  save(LOGIN, sampleKeyring("test", 1_760_000_000));
+  expect(notWrittenSince(folder, 40_000, clock)).toEqual([]);
+  const copies = new Map<string, bigint>();
+  await tendKeyrings(folder, { copies, clock });
+  rmSync(file(LOGIN));
+  await tendKeyrings(folder, { copies, clock });
+  expect(names()).toEqual([`${LOGIN}.broken`]);
+});
+
+test("a password is held against the file while something is in memory alone", async () => {
+  const guard = guardKeyrings(folder);
+  save(LOGIN, sampleKeyring("old"));
+  await tendKeyrings(folder, { copies: new Map() });
+  // The file has all: a wrong one costs nothing.
+  expect(await guard.wouldLose(PATH, 1, bytes("bad"))).toBe("nothing");
+  save(LOGIN, new Uint8Array());
+  expect(await guard.wouldLose(PATH, 1, bytes("bad"))).toBe("wrong");
+  expect(await guard.wouldLose(PATH, 1, bytes("old"))).toBe("nothing");
+  const work = "/org/freedesktop/secrets/collection/work";
+  expect(await guard.wouldLose(work, 1, bytes("bad"))).toBe("nothing");
+  // Broken, and no copy: only oo7 has it.
+  save(WORK, new Uint8Array());
+  expect(await guard.wouldLose(work, 1, bytes("bad"))).toBe("unknown");
+});
+
+test("a broken file without a copy is written before a change too", async () => {
+  save(LOGIN, new Uint8Array());
+  const settled = guardKeyrings(folder).settle(PATH, 1, (name) => {
+    save(name, sampleKeyring());
+    return Promise.resolve("asked");
+  });
+  expect(await settled).toBe(true);
+  expect(bytesOf(LOGIN)).toEqual(sampleKeyring());
+});
+
 test("a keyring that cannot be looked at does not keep the others from being saved", async () => {
   save(LOGIN, sampleKeyring());
   mkdirSync(file(WORK));
@@ -306,9 +358,61 @@ test("a save that is not on the disk is no success", async () => {
 test("a broken file without a copy keeps the keyring from being started again", async () => {
   const guard = guardKeyrings(folder);
   save(LOGIN, new Uint8Array());
-  expect(await guard.mend()).toBe(false);
+  expect(await guard.mend(PATH, 1)).toBe(false);
   save(LOGIN, sampleKeyring());
-  expect(await guard.mend()).toBe(true);
+  expect(await guard.mend(PATH, 1)).toBe(true);
+});
+
+test("what another keyring could not write keeps it from being started again", async () => {
+  const guard = guardKeyrings(folder);
+  save(LOGIN, new Uint8Array());
+  save(`${LOGIN}.yore-copy`, sampleKeyring());
+  // Its own change is the one that failed.
+  expect(await guard.mend(PATH, 1)).toBe(true);
+  expect(await guard.mend("/org/freedesktop/secrets/collection/work", 1)).toBe(false);
+  // One that started since has nothing more in memory.
+  const later = Date.now() + 1000;
+  expect(await guard.mend("/org/freedesktop/secrets/collection/work", later)).toBe(true);
+});
+
+test("what is in memory alone is written before a change that may fail", async () => {
+  const good = sampleKeyring();
+  save(LOGIN, good);
+  await tendKeyrings(folder, { copies: new Map() });
+  // A save that failed: oo7 has it, and the file has the copy again.
+  save(LOGIN, new Uint8Array());
+  const guard = guardKeyrings(folder);
+  const asked: string[] = [];
+  const answering =
+    (answer: "asked" | "locked", work = () => {}) =>
+    (name: string) => {
+      asked.push(name);
+      work();
+      return Promise.resolve(answer);
+    };
+  // oo7 says yes, and nothing is written.
+  expect(await guard.settle(PATH, 1, answering("asked")).catch(String)).toContain("wasn’t saved");
+  const refused = guard.settle(PATH, 1, () => Promise.reject(new Error("it is gone")));
+  expect(await refused.catch(String)).toContain("wasn’t saved");
+  expect(bytesOf(LOGIN)).toEqual(good);
+  expect(await guard.settle(PATH, 1, answering("locked"))).toBe(false);
+  expect(asked).toEqual([LOGIN, LOGIN]);
+  const noRoom = guardKeyrings(folder, full()).settle(PATH, 1, answering("asked"));
+  expect(await noRoom.catch(String)).toContain("The disk is full");
+  // Another collection, and a keyring that started since, have nothing to wait for.
+  const work = "/org/freedesktop/secrets/collection/work";
+  expect(await guard.settle(work, 1, answering("asked"))).toBe(true);
+  expect(await guard.settle(PATH, Date.now() + 1000, answering("asked"))).toBe(true);
+  expect(asked.length).toBe(2);
+
+  const all = sampleKeyring("test", 1_760_000_000);
+  const written = answering("asked", () => {
+    save(LOGIN, all);
+  });
+  expect(await guard.settle(PATH, 1, written)).toBe(true);
+  expect(await guard.settle(PATH, 1, written)).toBe(true);
+  expect(asked.length).toBe(3);
+  expect(bytesOf(LOGIN)).toEqual(all);
 });
 
 test("a collection's file is known by its path", () => {

@@ -53,7 +53,7 @@ export function buildSystemProcessesTab(): Box {
           .onClick(async () => {
             const sure = await confirmDialog(
               `End ${row.name} now? What it has not saved is lost.`,
-              { title: "Kill", okLabel: "Kill", signal: ended.signal },
+              { title: "Kill", okLabel: "Kill", destructive: true, signal: ended.signal },
             );
             if (sure) end(row, true);
           }),

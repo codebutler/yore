@@ -1,10 +1,13 @@
 // A letter's kind picks the card the recipient's Mail draws for it with
-// another app's renderer (Calendar's invite, with Accept). Two rules keep
-// it honest:
+// another app's renderer (Calendar's invite, with Accept). Three rules
+// keep it honest:
 //
 // - Who may put a kind on a letter (`checkLetterKind`): a program only the
 //   kinds its own app declares (`mailKinds`). The desktop's own code and the
 //   apps that ship with it are trusted like native apps.
+// - Who is given the text of a letter with a kind (`mayUseKind`): the same
+//   programs, and no script of the user's. Everyone sees who sent it, when,
+//   its subject and its kind.
 // - Which kind a stored letter has (`vouchedKind`): letters are files a
 //   program can write, so a kind counts only on a letter the service filed
 //   under that signature, or on a draft that still holds exactly what the
@@ -12,22 +15,44 @@
 //   only as the service vouches for it, so no program can hand Mail a kind
 //   through a file or a verb argument.
 
-import type { Program } from "../../program/internal/program.ts";
-import { programSpec } from "../../program/internal/program.ts";
+import { makeProgram, type Program, programSpec } from "../../program/internal/program.ts";
 import type { DraftKind, LedgerEntry } from "./ledger.ts";
 import type { StoredEnvelope } from "./mail-model.ts";
 
-/** Throws unless `program` may send a letter of `kind`. `kindsOf` is the
- *  kinds an app id declares. */
+/** The kinds an app id declares. */
+export type KindsOf = (app: string) => readonly string[];
+
+/** Whom another thread is told of in a program's place: the app whose kinds it
+ *  may use, or null for one that may use every kind. */
+export interface KindUser {
+  readonly app: string;
+}
+
+export function kindUser(program: Program | undefined): KindUser | null {
+  if (!program) return null;
+  const { app, shipped, trusted } = programSpec(program);
+  return shipped || trusted ? null : { app: app ?? "" };
+}
+
+/** A program that may use what `user` may, for a question on its behalf. */
+export function programFor(user: KindUser | null): Program | undefined {
+  return user ? makeProgram({ title: "Mail", path: "", app: user.app, end() {} }) : undefined;
+}
+
+/** Whether `program` may write and read letters of `kind`: the desktop's own
+ *  code, what ships with it, and an app that declares the kind. */
+export function mayUseKind(program: Program | undefined, kind: string, kindsOf: KindsOf): boolean {
+  const user = kindUser(program);
+  return !user || (user.app !== "" && kindsOf(user.app).includes(kind));
+}
+
+/** Throws unless `program` may send a letter of `kind`. */
 export function checkLetterKind(
   program: Program | undefined,
   kind: string | null | undefined,
-  kindsOf: (app: string) => readonly string[],
+  kindsOf: KindsOf,
 ): void {
-  if (!kind || !program) return;
-  const spec = programSpec(program);
-  if (spec.trusted || spec.shipped) return;
-  if (spec.app && kindsOf(spec.app).includes(kind)) return;
+  if (!kind || mayUseKind(program, kind, kindsOf)) return;
   const error = new Error(
     `Mail.send: a program may only send letters of the kinds its own app declares, not "${kind}".`,
   ) as Error & { code: string };

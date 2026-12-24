@@ -6,6 +6,7 @@ import { mkdirSync, watch } from "node:fs";
 import {
   requireRoom,
   isFileOf,
+  notWrittenSince,
   setBrokenAside,
   tendKeyrings,
   type Tended,
@@ -33,6 +34,8 @@ export interface KeyringKeeper {
   saveAgain(name: string): Promise<"asked" | "locked" | "nothing">;
   /** Says it to the user: only when it is another than before. */
   tell(unsaved: Unsaved): void;
+  /** Nothing is in the keyring's memory alone: each time it was looked. */
+  settled?(): void;
   readonly signal: AbortSignal;
   readonly againMs?: number;
   readonly write?: WriteWhole;
@@ -45,31 +48,39 @@ export async function mendKeyrings(options: {
   readonly copies: Map<string, bigint>;
   /** The user has just logged in. */
   readonly atLogin: boolean;
-  /** The paths of the collections that the keyring has in memory; null when it
-   *  does not run. */
-  known(): Promise<readonly string[] | null>;
+  /** The paths of the collections that the keyring has in memory, and when it
+   *  started; null when it does not run. */
+  known(): Promise<{ readonly paths: readonly string[]; readonly startedAt: number } | null>;
   /** Has a keyring that runs start again. */
   restart(): Promise<unknown>;
   /** Says what became of the files. `startOver` puts those that are lost out of
-   *  the keyring's way. */
-  tell(found: Tended, startOver: () => Promise<void>): void;
+   *  the keyring's way. `isLoaded`: the keyring has those that were mended, or
+   *  will have them as it starts now. */
+  tell(found: Tended, startOver: () => Promise<void>, isLoaded: boolean): void;
 }): Promise<void> {
   const { folder, copies, atLogin } = options;
   const known = await options.known();
   // What it had when it was started the desktop's keeper sees to.
   if (known && !atLogin) return;
+  // Before what is put back now, which looks the same.
+  const notWritten = known ? notWrittenSince(folder, known.startedAt) : [];
   const found = await tendKeyrings(folder, known ? {} : { copies, atRest: true });
   // A keyring that came before the desktop has left out what it could not read,
-  // and has in memory what broke since: that is the keeper's to save again.
-  const isLeftOut = (paths: readonly string[] | null) => (name: string) =>
-    !paths?.some((path) => isFileOf(name, path));
+  // and has in memory what broke since, in this session or one before: that is
+  // the keeper's to save again.
+  const isLeftOut = (now: typeof known) => (name: string) =>
+    !now?.paths.some((path) => isFileOf(name, path));
   const mended = found.mended.filter(({ name }) => isLeftOut(known)(name));
   const lost = found.lost.filter(isLeftOut(known));
-  options.tell({ ...found, mended, lost }, async () => {
+  const isAllLeftOut =
+    mended.length === found.mended.length &&
+    lost.length === found.lost.length &&
+    notWritten.every(isLeftOut(known));
+  const startOver = async () => {
     const now = await options.known();
     setBrokenAside(folder, lost.filter(isLeftOut(now)));
-  });
-  const isAllLeftOut = mended.length === found.mended.length && lost.length === found.lost.length;
+  };
+  options.tell({ ...found, mended, lost }, startOver, isAllLeftOut);
   if (known && mended.length && isAllLeftOut) await options.restart();
 }
 
@@ -128,6 +139,7 @@ export function keepKeyrings(keeper: KeyringKeeper): void {
     }
     if (unsaved.size) say(why);
     else if (["full", "locked", "failing"].includes(said)) say(end);
+    if (!unsaved.size && !signal.aborted) keeper.settled?.();
   };
 
   let timer: ReturnType<typeof setTimeout> | undefined;

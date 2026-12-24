@@ -358,8 +358,19 @@ function createDesktop(vfs: MemoryDocVfs, richState: RichTextMockState) {
             type: "rich-text",
             result: { type: "string-task", value: Promise.resolve(getHtml()) },
           };
+        case "receive-over": {
+          const { content, over } = command.action;
+          const isTaken = over === getHtml();
+          if (isTaken && "html" in content) setHtml(content.html);
+          return {
+            type: "rich-text",
+            result: {
+              type: "nullable-string-task",
+              value: Promise.resolve(isTaken ? getHtml() : null),
+            },
+          };
+        }
         case "load-tree":
-        case "receive-tree":
           return {
             type: "rich-text",
             result: { type: "string-task", value: Promise.resolve(getHtml()) },
@@ -610,7 +621,8 @@ function createDesktop(vfs: MemoryDocVfs, richState: RichTextMockState) {
     },
     close: async (win) => {
       const cfg = windowDocs.get(win);
-      if (cfg?.beforeClose) await cfg.beforeClose(win, { discards: false });
+      await cfg?.save?.(win);
+      await cfg?.beforeClose?.(win, { discards: false });
       for (const cb of Array.from(beforeCloseByWindow.get(win) ?? [])) cb();
       windowSystem(win).applyFrameState({ closed: true, visible: false, active: false });
       win.dispose();

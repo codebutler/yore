@@ -53,6 +53,14 @@ export async function leftExchanged(
   return left;
 }
 
+/** Two seconds, FAT's step, and as long as it may take until a save is heard of. */
+const JUST_SAVED_MS = 10_000;
+
+/** Whether the time that a file has still says that it was not saved again. A
+ *  second save in one step of FAT leaves it as it was. */
+const isTimeEnough = (mtime: number): boolean =>
+  !Number.isInteger(mtime / 1000) || Math.abs(Date.now() - mtime) > JUST_SAVED_MS;
+
 export async function walkLocalTree(
   localRoot: string,
   peer: string,
@@ -113,7 +121,8 @@ export async function walkLocalTree(
         listedMtime !== null &&
         listedMtime > 0 &&
         prev.size === listedSize &&
-        prev.mtime === listedMtime
+        prev.mtime === listedMtime &&
+        isTimeEnough(listedMtime)
       ) {
         out.set(rel, { ...prev, peer, seq: seqFor(rel) });
         continue;

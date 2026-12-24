@@ -54,6 +54,7 @@ import { activeWindowGroup, bringToFront, workingArea } from "../../sdk/system/w
 import {
   alertDialog,
   confirmDialog,
+  messageDialog,
   openFileDialog,
   openFolderDialog,
 } from "../../sdk/system/dialog.ts";
@@ -62,14 +63,16 @@ import { postCanvasBindingsToWorker, postCanvasToWorker } from "../../sdk/lib/en
 import type { CanvasWorkerTransfer } from "../../sdk/gui/canvas.ts";
 import { readBlob, write as vfsWrite } from "../../sdk/system/files.ts";
 import * as vfs from "../../sdk/system/files.ts";
-import { createSab, createServicer } from "../../sdk/system/kernel/futex.ts";
+import { createSab, createServicer, type ReplaceAnswer } from "../../sdk/system/kernel/futex.ts";
 import { vfsSyncBacking } from "../../sdk/lib/wasm-fs.ts";
+import { lastSaves } from "./last-saves.ts";
 import type { UplinkRequest } from "./worker/uplink.ts";
 import { copyText, getClipboardText } from "../../sdk/system/clipboard.ts";
 import {
   OwnClipboard,
   refuseNetwork,
   programView,
+  throwAway,
   type EmulatedAccess,
 } from "../../sdk/system/emulated.ts";
 import { keepFiles } from "../../sdk/system/emulated/keep.ts";
@@ -262,6 +265,8 @@ export function createWineWorkerDriver(
   // always present. A `go` message names which drive's SAB has the pending op.
   let servicer: { service: () => Promise<void> } | null = null;
   let hostServicer: { service: () => Promise<void> } | null = null;
+  let serving = 0; // requests of its drives that are being answered
+  const closing = new AbortController(); // a question to the user ends with the window
   // Unsubscribe the servicers' read-caches from external VFS changes (a file
   // edited in another app) — called at teardown so the closures don't leak.
   let unsubExeCache: vfs.FileWatch | null = null;
@@ -957,6 +962,25 @@ export function createWineWorkerDriver(
     }, 1000);
   }
 
+  // The shell's own question before it replaces a file. The program waits for the
+  // answer, so it is not one that does not respond.
+  async function askReplace(path: string): Promise<ReplaceAnswer> {
+    const name = path.slice(path.lastIndexOf("/") + 1);
+    const wasWatched = watchdogTimer !== null;
+    disarmWatchdog();
+    try {
+      const answer = await messageDialog(`“${name}” already exists. Replace it?`, {
+        title: "Replace File",
+        buttons: ["Cancel", "Replace All", "Replace"],
+        parent: cb.getPrimaryWin(),
+        signal: closing.signal,
+      });
+      return answer === "Replace" ? "yes" : answer === "Replace All" ? "all" : "no";
+    } finally {
+      if (wasWatched && !exited && !tornDown) armWatchdog();
+    }
+  }
+
   // The guest missed its heartbeat: pause the watchdog (no stacked prompts)
   // and ask. "End Program" terminates the frozen worker — the one thing a
   // main-thread runner could never do; "Wait" re-arms with a fresh deadline
@@ -1300,7 +1324,11 @@ export function createWineWorkerDriver(
         // progress, so reset the watchdog beat so a slow op never looks like a
         // hang. Stays wired after teardown so the shutdown flush drains.
         lastBeat = performance.now();
-        void (m.drive === "z" ? hostServicer : servicer)?.service();
+        serving++;
+        void Promise.resolve((m.drive === "z" ? hostServicer : servicer)?.service()).finally(() => {
+          serving--;
+          lastBeat = performance.now();
+        });
         break;
       case "uplink-open":
       case "uplink-data":
@@ -1401,18 +1429,24 @@ export function createWineWorkerDriver(
       // instead of the old debounced mirror-ops. A read-only location gets no
       // servicer (transient C:\). SABs are shared by structured clone, not
       // transferred (a SharedArrayBuffer isn't transferable).
-      const kept = keepFiles(vfs); // both drives: a file may go from one to the other
+      // Both drives: a file may go from one to the other.
+      const kept = { ...keepFiles(vfs), throwAway };
       let sab: SharedArrayBuffer | undefined;
       if (input.mirrorDir) {
         sab = createSab();
         const backing = vfsSyncBacking(programView(kept, input.mirrorDir), input.mirrorDir, {
           deferred: true,
         });
-        servicer = createServicer(sab, backing);
+        servicer = createServicer(sab, backing, { mayReplace: askReplace });
         // Evict the read-cache when the exe folder changes under us (another app
         // editing the same file); the guest's own writes stay self-consistent.
-        unsubExeCache = vfs.watch(input.mirrorDir, (e) => {
+        const root = input.mirrorDir;
+        unsubExeCache = vfs.watch(root, (e) => {
           if (e.path) backing.invalidatePath(e.path);
+          for (const path of new Set([e.path, e.from, e.to]))
+            if (path === root) post({ type: "files-changed", rel: "" });
+            else if (path?.startsWith(`${root}/`))
+              post({ type: "files-changed", rel: path.slice(root.length + 1) });
         });
       }
       // The Z:\ drive is a live window onto the user's home folder, by its VFS
@@ -1426,7 +1460,7 @@ export function createWineWorkerDriver(
         const hostBacking = vfsSyncBacking(programView(kept, vfs.folder("home")), "/", {
           deferred: true,
         });
-        hostServicer = createServicer(hostSab, hostBacking);
+        hostServicer = createServicer(hostSab, hostBacking, { mayReplace: askReplace });
         unsubHostCache = vfs.watch("/", (e) => {
           if (e.path) hostBacking.invalidatePath(e.path);
         });
@@ -1587,6 +1621,7 @@ export function createWineWorkerDriver(
       resolveShutdown = resolve;
     });
     tornDown = true;
+    closing.abort();
     disarmWatchdog();
     unsubFocus();
     // Close this guest's own streams (each closes just its Wisp stream); the
@@ -1626,12 +1661,23 @@ export function createWineWorkerDriver(
     if (worker && !exited) {
       // Graceful: let the worker flush any still-open files through the
       // write-through servicer (its "go" wakes keep dispatching — onmessage
-      // stays wired) and reply shutdown-done; terminate after
-      // SHUTDOWN_GRACE_MS either way.
+      // stays wired) and reply shutdown-done. One that says nothing for
+      // SHUTDOWN_GRACE_MS hangs; one that is still saving gets longer.
       post({ type: "shutdown" });
-      shutdownTimer = setTimeout(() => {
+      const askedAt = performance.now();
+      const check = (): void => {
+        const next = lastSaves(performance.now(), askedAt, lastBeat, serving);
+        if (next === "wait") {
+          shutdownTimer = setTimeout(check, SHUTDOWN_GRACE_MS / 3);
+          return;
+        }
         finishShutdown();
-      }, SHUTDOWN_GRACE_MS);
+        if (next === "cut-off")
+          void alertDialog(`${exeName} did not finish saving.\n\nCheck the files it had open.`, {
+            title: "Changes Not Saved",
+          });
+      };
+      shutdownTimer = setTimeout(check, SHUTDOWN_GRACE_MS);
     } else {
       finishShutdown();
     }

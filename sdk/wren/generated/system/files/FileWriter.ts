@@ -26,7 +26,17 @@ export const FileWriter = defineClass("FileWriter", {
       t.void,
       "Shrink the file to `size` bytes (0 ≤ size ≤ current).",
     ),
+    writeAt: method(
+      { offset: t.num, data: t.bytes },
+      t.void,
+      "Write bytes at `offset`, over what is there. Past the end the file grows, and what lies between is zeros. A file on another computer can only grow at its end.",
+    ),
     flush: method({}, t.void, "Persist buffered mutations, if any."),
+    sync: method(
+      {},
+      t.void,
+      "Wait until all that was written is on the disk itself, so that a power cut does not lose it. Fails when that cannot be done. It takes time: call it where the program must be certain, not after every write.",
+    ),
     close: method({}, t.void, "Finish the writer. Further write/truncate reject."),
     abort: method(
       {},

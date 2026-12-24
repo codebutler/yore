@@ -34,6 +34,7 @@ import type { WindowManifest } from "../../../windows/internal/window-mount-cont
 import { spawnAppWorker, type AppWorkerHandle } from "./app-worker-client.ts";
 import { setShortcutPlatform } from "../../../../gui/shortcuts.ts";
 import { bindTestStorage } from "../../../../platform/storage-test-fixture.ts";
+import { bindPortableLinkBase } from "../../../../platform/portable-link-base.ts";
 import {
   vfsAppDataFolder,
   vfsAppDataRoot,
@@ -520,6 +521,38 @@ test("the instance is ready with its published methods; its reads keep their typ
   } finally {
     await handle.terminate();
     for (const win of desktop.windows.slice()) win.dispose();
+  }
+}, 60_000);
+
+test("a worker knows the desktop's web address, for the site's own feed and the links it makes", async () => {
+  const release = bindPortableLinkBase("https://desktop.test/");
+  const desktop = fakeDesktop("fixture");
+  const handle = spawnAppWorker({
+    app: "fixture",
+    entry: FIXTURE_ENTRY,
+    context: desktop.context,
+    current: () => true,
+    apps: {
+      quitApp: () => fixturePromise(() => {}),
+      killApp: () => {},
+      openApp: () => fixturePromise(() => {}),
+      isAppWindowVisible: () => false,
+    },
+    onDeath: () => {},
+  });
+  try {
+    await handle.ready;
+    const instance = requiredFixtureProperty(
+      handle.module,
+      "create",
+      "Missing fixture capability",
+    ).create(desktop.context) as unknown as {
+      linkTo(url: string): Promise<string>;
+    };
+    expect(await instance.linkTo("help:start")).toBe("https://desktop.test/#link=help%3Astart");
+  } finally {
+    await handle.terminate();
+    release();
   }
 }, 60_000);
 

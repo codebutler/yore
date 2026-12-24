@@ -26,6 +26,20 @@ test("what the system says of a refusal is kept", async () => {
   ).toEqual({ right: false, message: "Locked for 10 minutes" });
 });
 
+test("an account that is locked is said to be, and for how long", async () => {
+  const locked = "echo 'PAM_TEXT_INFO The account is locked due to 3 failed logins.'";
+  const left = (time: string) => `echo 'PAM_TEXT_INFO (${time} left to unlock)'`;
+  const message = async (...lines: string[]) =>
+    (await check([...lines, ASK, "echo FAILURE"].join("; "), "x")).message;
+  expect(await message(locked, left("10 minutes"))).toBe(
+    "Too many wrong passwords. Try again in 10 minutes.",
+  );
+  expect(await message(locked, left("1 minute"))).toBe(
+    "Too many wrong passwords. Try again in a minute.",
+  );
+  expect(await message(locked)).toBe("Too many wrong passwords. This account is locked.");
+});
+
 test("a question that is no login says so to the helper, and the lock screen does not", async () => {
   const which = helper(`${ASK}; echo "PAM_TEXT_INFO [$*]"; echo FAILURE`);
   const { signal } = new AbortController();

@@ -555,7 +555,7 @@ export async function openChirpSettings(deps: { parentWin?: Window } = {}): Prom
     // a second sheet on the same parent would tear that settings window down.
     const ok = await confirmDialog(
       "Delete this file from the server? Other servers may keep a copy.",
-      { title: "Delete Upload", okLabel: "Delete" },
+      { title: "Delete Upload", okLabel: "Delete", destructive: true },
     );
     if (!ok) return;
     try {

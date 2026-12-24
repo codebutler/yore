@@ -111,6 +111,13 @@ test("a shell gets the user's environment, not this program's", () => {
   ).toEqual({ HOME: "/home/a", TERM: "xterm-256color" });
 });
 
+test("a computer under test keeps to its own relay in what a program starts", () => {
+  const relay = { YORE_NET_TEST_RELAY: "ws://127.0.0.1:9000/" };
+  expect(
+    childEnvironment({ ...relay, YORE_NET_TEST_RELAY_OLD: "x", YORE_WORKER_THREAD: "1" }),
+  ).toEqual(relay);
+});
+
 test("the group in front is read past any name", () => {
   expect(foregroundGroup("12 (a) b (c) S 1 12 12 34816 77 4194304")).toBe(77);
   expect(foregroundGroup("12 (sh) S 1 12 12 0 -1 4194304")).toBeNull();

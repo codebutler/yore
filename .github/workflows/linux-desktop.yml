@@ -2,7 +2,9 @@ name: Linux desktop
 
 # Builds Yore as a Linux desktop (packaging/arch) and runs it with no screen:
 # the compositor in a headless Weston, drawn in software, with Yore's apps and
-# other programs as processes of their own (scripts/e2e/linux-desktop.ts).
+# other programs as processes of their own (scripts/e2e/linux-desktop.ts). Then
+# the unit tests of its native code (scripts/native/linux/test-natives.sh),
+# without those of the features `rtc` and `webgl`.
 #
 # Manual only. It needs Docker on the runner, and the first run builds Skia.
 on:
@@ -27,6 +29,11 @@ jobs:
           bun-version: 1.4.5
       - run: bun install --frozen-lockfile
       - run: scripts/native/linux/check-desktop.sh "$RUNNER_TEMP/linux-desktop"
+      # The Rust of sdk/platform/native/yore-native, which nothing else tests:
+      # what the features `input` and `skia` have, not `rtc` and `webgl`.
+      # (Also after a desktop that failed: without its build this ends at once.)
+      - if: ${{ !cancelled() }}
+        run: scripts/native/linux/test-natives.sh
       - if: always()
         uses: actions/upload-artifact@v4
         with:

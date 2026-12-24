@@ -9,6 +9,20 @@ import type { Readable, Writable } from "node:stream";
 export const isOneLine = (value: string): boolean =>
   !["\r", "\n", "\0"].some((end) => value.includes(end));
 
+/** What was typed, a line each, as bytes for a helper: gone from memory once
+ *  `use` is done with them. */
+export async function withLines<T>(
+  lines: readonly string[],
+  use: (bytes: Uint8Array) => Promise<T>,
+): Promise<T> {
+  const bytes = new TextEncoder().encode(lines.map((line) => `${line}\n`).join(""));
+  try {
+    return await use(bytes);
+  } finally {
+    bytes.fill(0);
+  }
+}
+
 export interface PamAnswers {
   readonly signal: AbortSignal;
   /** The answer to a question; null gives up. */
@@ -59,7 +73,16 @@ export function converse(
         options.answer(said.trim(), kind === "PAM_PROMPT_ECHO_OFF").then((answer) => {
           // A line of its own ends the answer, so one may not hold another.
           if (answer === null || !isOneLine(answer)) stop();
-          else if (!done) helper.input.write(`${answer}\n`);
+          else if (!done)
+            void withLines(
+              [answer],
+              (bytes) =>
+                new Promise<void>((written) => {
+                  helper.input.write(bytes, () => {
+                    written();
+                  });
+                }),
+            );
         }, fail);
       else if (kind === "PAM_ERROR_MSG" || kind === "PAM_TEXT_INFO") options.say?.(said);
       else if (kind === "SUCCESS" || kind === "FAILURE")
@@ -88,6 +111,24 @@ export function converse(
  *  count as a failed one, of which three lock an account (pam_faillock). */
 export const uncounted = (helper: string): readonly [string, string] => [helper, "check"];
 
+/** That an account is locked, where PAM `said` so, for the user; "" where it did
+ *  not. pam_faillock says it in two lines: "The account is locked due to 3
+ *  failed logins." and "(10 minutes left to unlock)". */
+export function lockedMessage(said: readonly string[]): string {
+  const minutes = said
+    .map((line) => /\((\d+) minutes? left to unlock\)/.exec(line)?.[1])
+    .find(Boolean);
+  if (minutes)
+    return `Too many wrong passwords. Try again in ${minutes === "1" ? "a minute" : `${minutes} minutes`}.`;
+  return said.some((line) => /account is locked due to \d+ failed login/.test(line))
+    ? "Too many wrong passwords. This account is locked."
+    : "";
+}
+
+/** What PAM `said`, for the user. */
+export const pamMessage = (said: readonly string[]): string =>
+  lockedMessage(said) || (said.at(-1) ?? "");
+
 /** Whether `password` is that of the user this runs as. The first secret asked
  *  for is it, unless it is empty; the rest goes to `help`. `message` is what
  *  the system says about it (an account locked after too many tries). */
@@ -104,7 +145,7 @@ export async function checkPassword(
   const missing = new Promise<never>((_, reject) => {
     child.on("error", reject);
   });
-  let message = "";
+  const heard: string[] = [];
   let given = password;
   const right = await Promise.race([
     missing,
@@ -135,11 +176,12 @@ export async function checkPassword(
           return Promise.resolve(first);
         },
         say: (said) => {
-          message = said;
-          help.say?.(said);
+          heard.push(said);
+          help.say?.(pamMessage(heard));
         },
       },
     ),
   ]);
+  const message = pamMessage(heard);
   return message && !right ? { right, message } : { right };
 }

@@ -22,18 +22,22 @@ async function login(options: {
   /** Where a change stops: before the file has it, or after. "unsaved" is one
    *  that oo7 takes for a success. */
   breaks?: "before" | "after" | "gone" | "unsaved";
-  disk?: "full" | "broken";
+  /** "behind": something is in oo7's memory alone, and cannot be written.
+   *  "empty": all of it is, since the file has nothing. */
+  disk?: "full" | "broken" | "behind" | "empty";
 }) {
   const { breaks } = options;
   const asked: SecretQuestion[] = [];
   const onlyLocked: boolean[] = [];
   const told: string[] = [];
   const checked: string[] = [];
+  const given: Array<string | null> = [];
   // As oo7 has it: in memory, read from the file when it starts.
   let file = "old";
   let memory = "old";
   let gone = false;
   let renewals = 0;
+  let changes = 0;
   let current = OO7;
   const now = await askAtLogin({
     locked: () => Promise.resolve(options.open ? null : LOGIN),
@@ -47,11 +51,13 @@ async function login(options: {
     gavePassword: options.gavePassword === undefined ? false : options.gavePassword,
     secrets: {
       lock: () => Promise.resolve(true),
-      unlockWith(keyring, _path, given) {
+      unlockWith(keyring, _path, password) {
+        given.push(string(password));
         if (keyring !== current) return Promise.reject(new Error("it is gone"));
-        return Promise.resolve(string(given) === memory);
+        return Promise.resolve(string(password) === memory);
       },
       changeWith(_keyring, _path, from, to) {
+        changes++;
         if (string(from) !== memory) return Promise.reject(new Error("not that one"));
         gone = breaks === "gone";
         memory = string(to) ?? "";
@@ -60,10 +66,23 @@ async function login(options: {
           ? Promise.reject(new Error("org.x.Error.Failed: org.x.Error: The disk is full"))
           : Promise.resolve();
       },
+      collections: () => Promise.resolve([{ ...LOGIN, locked: false }]),
+      items: () => Promise.resolve([]),
+      rename: () => Promise.resolve(),
     },
     files: {
       room() {
         if (options.disk === "full") throw new Error("The disk is full.");
+      },
+      settle() {
+        if (options.disk === "full") return Promise.reject(new Error("The disk is full."));
+        if (options.disk === "behind") return Promise.reject(new Error("This wasn’t saved."));
+        return Promise.resolve(true);
+      },
+      wouldLose(_path, _started, password) {
+        if (options.disk === "empty") return Promise.resolve("unknown");
+        const isWrong = options.disk === "behind" && string(password) !== file;
+        return Promise.resolve(isWrong ? "wrong" : "nothing");
       },
       saving: (work) => work(),
       mend: () => Promise.resolve(options.disk !== "broken"),
@@ -93,7 +112,9 @@ async function login(options: {
     now: string(now),
     file,
     renewals,
+    changes,
     checked,
+    given,
     asked,
     onlyLocked,
     told,
@@ -118,6 +139,17 @@ test("after a login without a password, its password unlocks it", async () => {
     "Wrong password. If you changed your login password, enter the old one.",
   ]);
   expect([file, checked]).toEqual(["old", []]);
+});
+
+test("the keyring is given no wrong password while something is in its memory alone", async () => {
+  const behind = await login({ typed: ["bad", "old"], disk: "behind" });
+  expect([behind.now, behind.given, behind.asked.length]).toEqual(["old", ["old"], 2]);
+  // Where that cannot be told it is given none at all.
+  const empty = await login({ typed: ["bad"], disk: "empty" });
+  expect([empty.now, empty.given]).toEqual([null, []]);
+  expect(empty.told).toEqual([
+    "Couldn’t unlock your saved passwords. Try again in Settings ▸ Secrets.",
+  ]);
 });
 
 test("no is an answer", async () => {
@@ -159,6 +191,10 @@ test("a change is one only when the keyring's file has it", async () => {
   const full = await login({ gavePassword: true, typed: typed(), disk: "full" });
   expect([full.now, full.file, full.renewals]).toEqual(["old", "old", 0]);
   expect(full.told).toEqual(["The disk is full."]);
+  // A change that fails would have oo7 started again, without what is new.
+  const behind = await login({ gavePassword: true, typed: typed(), disk: "behind" });
+  expect([behind.now, behind.changes, behind.renewals]).toEqual(["old", 0, 0]);
+  expect(behind.told).toEqual(["This wasn’t saved."]);
   // Started again, oo7 would lose what no file has.
   const broken = await login({
     gavePassword: true,

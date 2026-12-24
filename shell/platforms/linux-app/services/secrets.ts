@@ -12,6 +12,9 @@ import {
   hasKeyring,
   knownKeyring,
   renewedKeyring,
+  settleKeyring,
+  UncheckedPassword,
+  unlockKeyring,
 } from "../../../../sdk/platform/native/linux/keyring.ts";
 import {
   guardKeyrings,
@@ -34,8 +37,8 @@ const bindSecrets: SingleAppBinding = () =>
         const bus = await connectDBus(sessionBusAddress());
         const files = guardKeyrings(keyringFolder(xdgFolders(process.env, homedir()).data));
         const service = openSecretService(bus, changed, files.saving);
-        // Passwords are typed and shown as long as this is open.
-        const release = keepOutOfDumps();
+        // Passwords are typed and shown here.
+        keepOutOfDumps();
         const keyring = async () => {
           const known = await knownKeyring(bus);
           if (!known)
@@ -49,21 +52,36 @@ const bindSecrets: SingleAppBinding = () =>
         return {
           ...service,
           takesPasswords: async () => (await knownKeyring(bus)) !== null,
-          unlockWith: async (collection, password) =>
-            service.unlockWith(await keyring(), collection, password),
+          async unlockWith(collection, password) {
+            try {
+              return await unlockKeyring(service, files, await keyring(), collection, password);
+            } catch (error) {
+              if (!(error instanceof UncheckedPassword)) throw error;
+              // It asks the user once more, and tries that one first.
+              if (await service.unlock([collection])) return true;
+              throw error;
+            }
+          },
           async changePassword(collection, from, to) {
             const taker = await keyring();
-            // Before it is locked: a wrong password would have oo7 read the
-            // file, which may have less in it than its memory.
             try {
-              files.room();
+              // Before it is locked. One that is locked now is settled once it
+              // is open.
+              await settleKeyring(service, files, taker, collection);
             } catch (error) {
               return errorText(error);
             }
             // An open one would take any for the old one. A wrong one leaves
             // it locked: nothing else opens it.
             await service.lock([collection]);
-            if (!(await service.unlockWith(taker, collection, from)))
+            let isRight: boolean;
+            try {
+              isRight = await unlockKeyring(service, files, taker, collection, from);
+            } catch (error) {
+              if (error instanceof UncheckedPassword) return error.message;
+              throw error;
+            }
+            if (!isRight)
               return "Wrong current password. Your saved passwords stay locked until you enter the right one.";
             const { problem } = await changeKeyringPassword(
               service,
@@ -88,7 +106,6 @@ const bindSecrets: SingleAppBinding = () =>
           },
           dispose() {
             service.dispose();
-            release();
             bus.close();
           },
         };

@@ -104,7 +104,9 @@ relays and Blossom): **Profile → Settings…**
 
 Turn file sharing on to make this computer appear under `/Neighbors` on this
 machine and on peers, and choose which folders peers are allowed to browse
-and drop files into. Some system and private locations can't be shared and
+and drop files into. A hidden folder (its name starts with a dot) can
+hold passwords and keys, so it can't be shared, nor can a folder in it. Some
+other system and private locations can't be shared either, and
 are blocked if you try to add them. Only share folders you're comfortable
 letting other people see and write to. While off, peers can't browse your
 shared folders and you won't see yourself under Neighbors either.
@@ -150,14 +152,22 @@ shared folder), and stops when either goes away.
 
 A Mac connects as a **Guest**. It can open and copy everything in the shared
 folders, and it can drop new files directly into a shared folder, the same as
-YoreNet neighbors — it cannot change, rename or delete what is already there,
-or make folders. Files keep their Mac type, creator and resource fork, so a
+YoreNet neighbors. It can save again to a file that a Mac or a Windows guest
+made, but it cannot rename or delete what is already there, change your own
+files, or make folders. Files keep their Mac type, creator and resource fork, so a
 file copied in from a Mac and back again is unchanged.
 
 - **What a Mac may do:** read everything in a shared folder (and its
   subfolders), and add new files at the top of a shared folder, up to 64 MB
   per file. A file it is still copying in
   stays its own to finish, rename or delete until the server stops.
+- **Saving again:** a Mac may save to a file that a Mac or a Windows guest made,
+  also after a restart. The version before is in the file's Version History.
+  Once you change such a file yourself, or restore a version of it, it is yours
+  and Macs can only read it. What a Mac was saving at that moment is in a file
+  beside it, "Letter (incomplete)".
+  The same goes for a copy you make, for a file over 10 MB, and for files Macs
+  saved with an earlier version of Yore.
 - **Names:** a Mac name is at most 31 characters of the Mac's own character
   set. A longer name, or one with characters a Mac cannot show, appears
   shortened, with a short code before the extension that keeps it apart

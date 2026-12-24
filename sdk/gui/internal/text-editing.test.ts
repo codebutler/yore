@@ -6,6 +6,7 @@ import { TextEditingSession } from "./text-editing.ts";
 import type { EditingInput } from "../../platform/renderer/editing-contract.ts";
 import { createReplacementRequestId } from "./editing-session-contract.ts";
 import { CodeEditor } from "./widgets/code-editor.ts";
+import { LONG_LINE_LIMIT_UNITS } from "../../std/long-lines.ts";
 
 const modifiers = { shift: false, alt: false, ctrl: false, meta: false };
 
@@ -197,6 +198,30 @@ test("diagnostic hover reports overlapping messages without debugger tips and tr
   expect(apply({ type: "hover", offset: null }).dataTip).toBeNull();
   apply({ type: "hover", offset: 14 });
   expect(apply({ type: "preedit", text: "仮", start: 1, length: 0 }).dataTip).toBeNull();
+  session.dispose();
+});
+
+test("a press of either button takes the data tip away", () => {
+  const session = new TextEditingSession("value");
+  const codeState = requiredFixtureValue(
+    widgetKernel(
+      new CodeEditor()
+        .dataTips(true)
+        .dataTip({ line: 1, col: 1, text: "42" })
+        .diagnostics([{ line: 1, col: 1, endCol: 6, severity: "error", message: "Unknown" }]),
+    ).state.content.codeEditor,
+    "a press of either button takes the data tip away requires a code editor's state",
+  );
+  const apply = (input: EditingInput) => session.apply({ input }, false, { code: true, codeState });
+  for (const phase of ["down", "context"] as const) {
+    const shown = apply({ type: "hover", offset: 2 });
+    expect(shown.hover).not.toBeNull();
+    expect(shown.dataTip).not.toBeNull();
+    const after = apply({ type: "pointer", phase, offset: 2, extend: false, add: false });
+    expect(after.hover).toBeNull();
+    expect(after.dataTip).toBeNull();
+    apply({ type: "pointer", phase: "up", offset: 2, extend: false, add: false });
+  }
   session.dispose();
 });
 
@@ -502,6 +527,45 @@ test("a document the program replaces is a step under the name it gave", () => {
   expect(steps()).toEqual(["Typing", "Restore Draft 1"]);
   session.synchronize("something else"); // the name was for one step
   expect(steps()).toEqual(["Typing", "Restore Draft 1", "Edit"]);
+  session.dispose();
+});
+
+test("the caret is not inside a character of a text the program shows", () => {
+  /** The caret's column in `after`, from its column in `before`. */
+  const columnIn = (before: string, col: number, after: string) => {
+    const session = new TextEditingSession(before);
+    const command = (action: CodeEditorAction) =>
+      session.apply({ input: { type: "command", action } }, false, { code: true });
+    command({ type: "set-selection", line: 1, col });
+    session.synchronize(after);
+    const { result } = command({ type: "read-selection" });
+    session.dispose();
+    return result?.type === "selection" ? result.value.col : null;
+  };
+  expect(columnIn("abcd", 3, "x😀y")).toBe(2);
+  expect(columnIn("abcdef", 4, "👨‍👩")).toBe(1);
+  // Beside one that only begins like the other it stays where it was.
+  expect(columnIn("a😀b", 4, "a😁b")).toBe(4);
+});
+
+test("texts the program shows one after the other under one name are one step", () => {
+  const session = new TextEditingSession("one\n");
+  const command = (action: CodeEditorAction) =>
+    session.apply({ input: { type: "command", action } }, false, { code: true });
+  const show = (text: string) => {
+    command({ type: "label-next-edit", label: "File changed" });
+    session.synchronize(text);
+  };
+  show("one\ntwo\n");
+  command({ type: "set-selection", line: 2, col: 2 });
+  show("zero\none\ntwo\nthree\n");
+  // The caret is still in the word it was in.
+  expect(command({ type: "read-selection" }).result).toEqual({
+    type: "selection",
+    value: { line: 3, col: 2 },
+  });
+  expect(command({ type: "undo" }).document).toBe("one\n");
+  expect(command({ type: "redo" }).document).toBe("zero\none\ntwo\nthree\n");
   session.dispose();
 });
 
@@ -1169,6 +1233,47 @@ test("Unicode navigation shares segmentation across carets and retires it on eve
     });
   } finally {
     segment.mockRestore();
+    session.dispose();
+  }
+});
+
+test("an edit that leaves lines too long to lay out is refused, and nothing changes", () => {
+  const half = "a".repeat(LONG_LINE_LIMIT_UNITS / 2);
+  const part = (half + half).slice(10);
+  const lines = `${"b".repeat(100)}\n`.repeat(30_000);
+  const session = new TextEditingSession(`${part}\n${part}`);
+  const apply = (input: EditingInput, wholeLines = true) =>
+    session.apply({ input }, false, { code: true, wholeLines });
+  try {
+    const before = apply({ type: "select", anchor: 1, focus: 2 });
+    const refused = (input: EditingInput) => {
+      const after = apply(input);
+      expect(after.linesTooLong).toBe(true);
+      expect(after.changed).toBe(false);
+      expect(after.document === before.document).toBe(true);
+      expect(after.state.selection).toEqual(before.state.selection);
+      expect(session.editState().canUndo).toBe(false);
+    };
+    refused({ type: "text", text: half, label: "Paste" });
+    const joined = lines.replaceAll("\n", "");
+    refused({ type: "command", action: { type: "replace-all", text: joined } });
+    // Composed text that is refused does not stay as a composition.
+    apply({ type: "preedit", text: "x", start: 1, length: 0 });
+    const composed = apply({ type: "text", text: half });
+    expect(composed.linesTooLong).toBe(true);
+    expect(composed.state.composing).toBeNull();
+    // Lines that fit, however many.
+    const pasted = apply({ type: "text", text: `\n${lines}`, label: "Paste" });
+    expect(pasted.linesTooLong).toBeUndefined();
+    expect(pasted.document.length).toBe(before.document.length + lines.length);
+    // Where only what shows is laid out, any line does.
+    expect(apply({ type: "text", text: half + half }, false).changed).toBe(true);
+    // A document that holds such a line can be made shorter, not longer.
+    expect(apply({ type: "text", text: "c" }).linesTooLong).toBe(true);
+    const long = 2 + lines.length;
+    apply({ type: "select", anchor: long + 10, focus: long + 20 });
+    expect(apply({ type: "cut" }).changed).toBe(true);
+  } finally {
     session.dispose();
   }
 });

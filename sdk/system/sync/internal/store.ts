@@ -236,10 +236,6 @@ export function inviteUrlFor(rec: ShareRecord, opts: { role?: ShareRole } = {}):
   });
 }
 
-export function readOnlyInviteUrlFor(rec: ShareRecord): string {
-  return inviteUrlFor(rec, { role: "read-only" });
-}
-
 export async function ensureLocalRoot(localRoot: string, name: string): Promise<void> {
   await ensureLibrary();
   // Always mkdir (idempotent) — do not gate on stat(). Synthetic intermediate

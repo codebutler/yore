@@ -53,6 +53,13 @@ export const desktopWindowHost: WindowHost = {
       parent: win,
     });
   },
+  linesTooLong(at) {
+    void import("../sdk/system/windows/internal/lines-too-long.ts")
+      .then(({ sayLinesTooLong }) => sayLinesTooLong(at))
+      .catch((error: unknown) => {
+        console.error("[text] message failed:", error);
+      });
+  },
 };
 
 /** The bound file system; a reader treats a rejection (none bound, a file

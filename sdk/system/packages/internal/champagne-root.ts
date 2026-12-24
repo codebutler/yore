@@ -17,6 +17,7 @@
 // it inflates it; the image's sha256 identifies the published file.
 
 import type { PackageStatus } from "./status.ts";
+import { withinLimit } from "./ask-host.ts";
 import { isRecord } from "../../../std/record.ts";
 import { pageOrigin } from "../../../platform/lifecycle.ts";
 import {
@@ -79,7 +80,7 @@ function optionalUrl(value: unknown, base: URL): string | null {
 }
 
 export async function resolveChampagneRoot(
-  fetchImpl: (url: string, init: RequestInit) => Promise<Response> = fetch,
+  fetchImpl: (url: string, init: RequestInit) => Promise<Response> = withinLimit(),
 ): Promise<ChampagneRoot> {
   const base = new URL(champagneRootBase(), pageOrigin() || PRODUCTION_ORIGIN);
   const key = "yore.champagne.root.pointer." + base.href;
@@ -133,14 +134,18 @@ export function markChampagneRootLaunched(version: string): void {
   writeLocalStorage(launchedVersionKey, version);
 }
 
-export async function champagneRootStatus(version?: number | string): Promise<PackageStatus> {
+export async function champagneRootStatus(
+  version?: number | string,
+  fetchImpl?: typeof fetch,
+): Promise<PackageStatus> {
   const offline = readLocalStorage(offlineVersionKey);
   if (offline) {
     let current = offline === version;
     if (!current && version !== undefined) {
       // Still current when the offered version keeps the image that was made offline.
       try {
-        current = (await resolveChampagneRoot()).cache === readLocalStorage(offlineCacheKey);
+        current =
+          (await resolveChampagneRoot(fetchImpl)).cache === readLocalStorage(offlineCacheKey);
       } catch {
         current = false;
       }

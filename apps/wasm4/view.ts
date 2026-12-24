@@ -250,6 +250,7 @@ function wasm4View(cx: ViewCx): Wasm4View {
       !(await confirmDialog("Erase what this cartridge saved?", {
         title: "Erase Disk",
         okLabel: "Erase",
+        destructive: true,
         cancelLabel: "Cancel",
         parent: cx.window,
       }))

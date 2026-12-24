@@ -521,7 +521,7 @@ windows:
         deleteCardRun(e as CommandRunEvent) {
           var card = picked.value
           if (card == null) return
-          if (!Dialog.confirm("Delete the card \"%(CardsView.label(card))\"?", {"title": "Delete Card", "okLabel": "Delete"})) return
+          if (!Dialog.confirm("Delete the card \"%(CardsView.label(card))\"?", {"title": "Delete Card", "okLabel": "Delete", "destructive": true})) return
           var next = CardsView.step(shown.value, card, 1)
           if (next == null) next = CardsView.step(shown.value, card, -1)
           _dirty = false

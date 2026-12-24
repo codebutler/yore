@@ -43,10 +43,12 @@ import {
   pageOrigin,
   pageSearch,
 } from "../../../../platform/lifecycle.ts";
+import { portableLinkBase } from "../../../../platform/portable-link-base.ts";
 import type { KeyInput } from "../../../../platform/keyboard.ts";
 import type { UiEnvironment, UiMount } from "../../../../platform/ui-environment.ts";
 import type { WidgetId } from "../../../../platform/renderer/types.ts";
 import { shortcutPlatform, shortcutsInBrowserTab } from "../../../../gui/shortcuts.ts";
+import { addForeignMenu } from "../../../../gui/internal/menu-engine.ts";
 import { widgetKernel } from "../../../../gui/internal/widget-kernel-access.ts";
 import { mountedEnvironmentOf } from "../../../../gui/environment.ts";
 import {
@@ -422,15 +424,19 @@ export function spawnAppWorker(
   /** The window whose menu has every key: the menu goes when it stops being
    *  the active one. */
   let menuWindow: Window | null = null;
+  /** The menu is one of the desktop's: a dialog that opens closes it. */
+  let releaseMenu: (() => void) | null = null;
   /** Keys and outside presses handed to the worker's overlays and not
    *  answered yet: when each was sent, oldest first. */
-  const unanswered = new Map<number, number>();
+  const unanswered = new Map<number, { readonly sent: number; readonly key: boolean }>();
   let menuTimer: ReturnType<typeof setTimeout> | null = null;
   const releaseGrab = (): void => {
     keyboardGrabDispose?.();
     keyboardGrabDispose = null;
     keyboardGrabKeys = new Set(DEFAULT_GRAB_KEYS);
     menuWindow = null;
+    releaseMenu?.();
+    releaseMenu = null;
     if (menuTimer) clearTimeout(menuTimer);
     menuTimer = null;
   };
@@ -449,18 +455,23 @@ export function spawnAppWorker(
   let releaseLateKeys: (() => void) | null = null;
   /** A menu closed by itself: what the user presses in the next moment was
    *  meant for it, and must not reach the text of the window behind it. Only
-   *  while that window is in front: typing in another is free at once. */
+   *  while that window is in front, and until a dialog opens on it: typing in
+   *  another is free at once. */
   const keepLateKeys = (win: Window | null): void => {
     releaseLateKeys?.();
     const env = resolveDesktopEnv();
     if (!win?.isActive() || !shadowsByWindow.has(win) || !env || env.disposed) return;
     const release = env.services.keyboard.push("worker-menu-closed", () => win.isActive(), {
       keys: "all",
+      late: true,
     });
     const timer = setTimeout(() => releaseLateKeys?.(), menuAnswer / 2);
+    // The window stays the active one under its own dialog.
+    const forget = addForeignMenu(env, () => releaseLateKeys?.());
     releaseLateKeys = () => {
       releaseLateKeys = null;
       clearTimeout(timer);
+      forget();
       release();
     };
   };
@@ -493,28 +504,30 @@ export function spawnAppWorker(
   };
   /** Closes the menu once its oldest unanswered key or press is too old. */
   const watchMenu = (wait?: number): void => {
-    const oldest = unanswered.values().next().value;
+    const oldest = unanswered.values().next().value?.sent;
     if (menuTimer || oldest === undefined || !keyboardGrabDispose || keyboardGrabKeys !== "all")
       return;
     const due = wait === undefined ? oldest + menuAnswer : wallMs() + wait;
     menuTimer = setTimeout(
       () => {
         menuTimer = null;
-        const sent = unanswered.values().next().value;
+        const sent = unanswered.values().next().value?.sent;
         if (sent === undefined) return;
         // This thread was busy itself: the answer may be waiting behind it.
         if (wallMs() - due > menuAnswer / 10) watchMenu(menuAnswer / 10);
         else if (wallMs() - sent >= menuAnswer) {
           const win = menuWindow ?? activeNow();
+          // After a press outside and no key, the user has left the menu.
+          const typing = Array.from(unanswered.values()).some(({ key }) => key);
           closeMenus("no answer");
-          keepLateKeys(win);
+          if (typing) keepLateKeys(win);
         } else watchMenu();
       },
       Math.max(0, due - wallMs()),
     );
   };
-  const awaitAnswer = (sequence: number): void => {
-    unanswered.set(sequence, wallMs());
+  const awaitAnswer = (sequence: number, key: boolean): void => {
+    unanswered.set(sequence, { sent: wallMs(), key });
     watchMenu();
   };
   /** A key for the worker's open overlay; false leaves it to the others. */
@@ -522,7 +535,7 @@ export function spawnAppWorker(
     const everyKey = keyboardGrabKeys === "all";
     // A menu does nothing on a release: it may come as late as it likes.
     const press = sample.kind === "down";
-    const oldest = unanswered.values().next().value;
+    const oldest = unanswered.values().next().value?.sent;
     if (!everyKey && !(keyboardGrabKeys as ReadonlySet<string>).has(sample.key)) return false;
     if (everyKey) {
       const active = activeNow();
@@ -562,7 +575,11 @@ export function spawnAppWorker(
           inMultilineText: sample.inMultilineText,
         },
       },
-      press ? awaitAnswer : undefined,
+      press
+        ? (sequence) => {
+            awaitAnswer(sequence, true);
+          }
+        : undefined,
     );
     return true;
   };
@@ -720,7 +737,7 @@ export function spawnAppWorker(
       keyboardGrabKeys === "all" &&
       full.events.some(({ event }) => event.type === "outside-press")
     )
-      awaitAnswer(next);
+      awaitAnswer(next, false);
     try {
       worker.postMessage(full);
     } catch (error) {
@@ -1738,8 +1755,16 @@ export function spawnAppWorker(
         );
         if (keys === "all") {
           menuWindow = activeNow();
-          // The user went to another app's window before the menu came.
-          if (menuWindow && !shadowsByWindow.has(menuWindow)) closeMenus("not in front");
+          releaseMenu = addForeignMenu(env, () => {
+            closeMenus("a dialog");
+          });
+          // The user went to another app's window before the menu came, or a
+          // dialog of the desktop's opened on this one.
+          const front =
+            menuWindow && hasDesktopWindowSystem()
+              ? desktopWindowSystem().inputWindow(menuWindow)
+              : menuWindow;
+          if (front && !shadowsByWindow.has(front)) closeMenus("not in front");
         }
         return;
       }
@@ -1880,7 +1905,12 @@ export function spawnAppWorker(
         const entry = pendingDocCallbacks.get(message.requestId);
         if (!entry) return;
         pendingDocCallbacks.delete(message.requestId);
-        if (message.error !== undefined) entry.reject(new Error(message.error));
+        if (message.error !== undefined)
+          entry.reject(
+            message.errorCode
+              ? new YoreError(message.error, message.errorCode)
+              : new Error(message.error),
+          );
         else entry.resolve(message.result);
         return;
       }
@@ -2218,6 +2248,7 @@ export function spawnAppWorker(
           pageSearch: safePage(pageSearch, ""),
           pageOrigin: safePage(pageOrigin, ""),
           pageHref: safePage(pageHref, ""),
+          linkBase: safePage<string | null>(portableLinkBase, null),
           automated: safePage(isAutomatedBrowser, false),
           colorScheme: prefs?.colorScheme ?? "light",
           reducedMotion: prefs?.reducedMotion ?? false,

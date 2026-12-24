@@ -76,6 +76,14 @@ export function observeSeekCompletion(
   observeAmpFailure(reported, "[amp] seek failed:");
 }
 
+/** What the display says when something does not play. */
+export function playbackTrouble(error: unknown): string {
+  if (!(error instanceof Error)) return `Playback failed: ${String(error)}`;
+  return "code" in error && error.code === "NO_SOUND_OUTPUT"
+    ? error.message
+    : `Playback failed: ${error.message}`;
+}
+
 export async function createBackend(name: string): Promise<AmpBackend> {
   const soundfont = soundFontUrl();
   const selectedTask = createAudioTask(new URL("./backend-task.ts", import.meta.url).href, {
@@ -88,7 +96,6 @@ export async function createBackend(name: string): Promise<AmpBackend> {
     cat: number[] = [],
     ready = false,
     playing = false;
-  let failure: { error: unknown } | null = null;
   let revision = 0,
     closed = false;
   let onError: ((error: unknown) => void) | undefined;
@@ -100,14 +107,14 @@ export async function createBackend(name: string): Promise<AmpBackend> {
   task.onSnapshot = (value) => {
     snapshot(value as Snapshot);
   };
+  // No failure is kept: a computer without sound may have an output by the
+  // next song, and a task that is gone says so at every call.
   task.onError = (error) => {
-    failure = { error };
     playing = false;
     onError?.(error);
   };
   function check() {
     if (closed) throw new Error("MIDI backend disposed");
-    if (failure) throw failure.error;
   }
   async function call(method: string, args: unknown[] = []) {
     check();
@@ -117,7 +124,6 @@ export async function createBackend(name: string): Promise<AmpBackend> {
   }
   function change(method: string, args: unknown[] = []) {
     void call(method, args).catch((error: unknown) => {
-      failure = { error };
       playing = false;
       if (!closed) {
         task.setRunning(false);
@@ -206,7 +212,6 @@ export async function createBackend(name: string): Promise<AmpBackend> {
           if (!closed && generation === revision && resume && playing) task.setRunning(true);
         })
         .catch((error: unknown) => {
-          failure = { error };
           playing = false;
           if (!closed) onError?.(error);
         });

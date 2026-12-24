@@ -1,5 +1,4 @@
 import { bootFallbackMessage, createBootFallback, resetSelectedEngine } from "./engine-actions.ts";
-import { desktopEnvironment } from "../../sdk/system/environment.ts";
 // apps/linux/index.js — the Linux app (ticket #74, V2, docs/linux.md §13.1).
 //
 // The app IS the kernel service: launching it (or first use of the Terminal
@@ -15,7 +14,7 @@ import { desktopEnvironment } from "../../sdk/system/environment.ts";
 
 import { registerService, quitApp, openApp, APPS } from "../../sdk/system/apps.ts";
 import { Terminal } from "../../sdk/system/scripting/clients.ts";
-import { openMenu } from "../../sdk/gui/menu.ts";
+import { liveMenu } from "../../sdk/gui/menu.ts";
 import { engineMenuModel } from "./engine-menu.ts";
 import { Box, Checkbox, Menu, Text } from "../../sdk/gui/toolkit.ts";
 import { onPageHide } from "../../sdk/system/lifecycle.ts";
@@ -195,9 +194,8 @@ export function create() {
       id: TRAY_ID,
       label: "Linux",
       icon: "px-linux",
+      menu: trayMenu,
     });
-    tray.onClick(TRAY_ID, openTrayMenu);
-    tray.onContextMenu(TRAY_ID, openTrayMenu);
     registerService(TRAY_ID, {
       isActive: () => kernel.isBooted(),
       usesPackage: (pkgId) => {
@@ -271,12 +269,8 @@ export function create() {
     );
   }
 
-  /** Tray-icon click handler; also a published intent (scripting/tests can
-   *  open the real menu with a synthetic position). Idempotently ensures the
-   *  tray icon exists, mirroring a real tray interaction.
-   */
-  function openTrayMenu(e: { x: number; y: number }) {
-    ensureTray();
+  const trayMenu = liveMenu("", trayRows);
+  function trayRows(): Menu[] {
     // Applications is rebuilt from the live /Linux mount as it opens (the
     // open submenu fills in when the listing arrives).
     const applications = new Menu("Applications").icon("linux");
@@ -292,22 +286,15 @@ export function create() {
           .onClick(() => void selectMode(row.mode)),
       ),
     );
-    openMenu(
-      {
-        menu: new Menu().replaceItems([
-          new Menu("New Terminal").onClick(() => void openTerminal()),
-          applications,
-          mode,
-          new Menu().separator(),
-          ...(model.rollback ? [new Menu(model.rollback).onClick(() => void rollbackLinux())] : []),
-          new Menu("Reset Linux…").onClick(() => void resetLinux()),
-          new Menu("Shut Down Linux").onClick(() => void shutDownLinux()),
-        ]),
-        x: e.x,
-        y: e.y,
-      },
-      desktopEnvironment(),
-    );
+    return [
+      new Menu("New Terminal").onClick(() => void openTerminal()),
+      applications,
+      mode,
+      new Menu().separator(),
+      ...(model.rollback ? [new Menu(model.rollback).onClick(() => void rollbackLinux())] : []),
+      new Menu("Reset Linux…").onClick(() => void resetLinux()),
+      new Menu("Shut Down Linux").onClick(() => void shutDownLinux()),
+    ];
   }
 
   async function shutDownLinux() {
@@ -342,6 +329,7 @@ export function create() {
       title: "Reset Linux",
       body,
       okLabel: "Reset",
+      destructive: true,
       cancelLabel: "Cancel",
     });
     const choice = (await dialog.result()) === true && engine === selectedMode ? deleteHome : null;
@@ -458,7 +446,7 @@ export function create() {
     onQuit,
     openConsole,
     launchGuestApp,
-    openTrayMenu,
+    ensureTray,
     shutDownLinux,
     resetLinux,
     rollbackLinux,

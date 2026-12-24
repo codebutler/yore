@@ -1,5 +1,6 @@
 import { afterEach, expect, spyOn, test } from "bun:test";
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import type { FileHandle } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { YoreError } from "../../../sdk/std/errors.ts";
@@ -20,12 +21,15 @@ afterEach(() => {
 });
 
 /** Files for a server that takes them, or does not. */
-function stage(options: { takes: boolean; keeps?: boolean }) {
+function stage(options: { takes: boolean; keeps?: boolean; onLoad?: (file: FileHandle) => void }) {
   const scratch = temporary();
   const server = new Map<string, string>();
   const files = stageFiles({
     scratch,
-    load: () => Promise.resolve(0),
+    load(_path, file) {
+      options.onLoad?.(file);
+      return Promise.resolve(0);
+    },
     send(path, { name }) {
       if (!options.takes) return Promise.reject(new YoreError("gone", "EHOSTUNREACH"));
       server.set(path, readFileSync(name, "utf8"));
@@ -74,6 +78,49 @@ test("a file that was sent is not kept", async () => {
   await file.close(signal);
   expect(readdirSync(scratch)).toEqual([]);
   expect(await nextStart()).toEqual({});
+});
+
+test("a file that is not taken is on the disk here before its program hears of it", async () => {
+  const disk = Promise.withResolvers<undefined>();
+  let syncs = 0;
+  const { files, options } = stage({
+    takes: false,
+    keeps: false,
+    onLoad(file) {
+      spyOn(file, "datasync").mockImplementation(() => {
+        syncs++;
+        return disk.promise;
+      });
+    },
+  });
+  const file = await files.open("/a", 3, "there");
+  await file.write(0, bytes("hello"), signal);
+  expect(syncs).toBe(0); // not at each write
+  let heard = false;
+  const settled = file.settle?.(true, signal).catch(() => {
+    heard = true;
+  });
+  await Bun.sleep(20);
+  expect([syncs, heard]).toEqual([1, false]);
+  disk.resolve(undefined);
+  await settled;
+  expect(heard).toBe(true);
+  options.takes = true;
+  await file.close(signal);
+});
+
+test("a file that is taken does not wait for the disk here", async () => {
+  const disk = Promise.withResolvers<undefined>();
+  const { files, server } = stage({
+    takes: true,
+    onLoad: (file) => void spyOn(file, "datasync").mockImplementation(() => disk.promise),
+  });
+  const file = await files.open("/a", 3, "there");
+  await file.write(0, bytes("hello"), signal);
+  await file.settle?.(true, signal);
+  expect(server.get("/a")).toBe("hello");
+  disk.resolve(undefined);
+  await file.close(signal);
 });
 
 test("what cannot be kept waits for the next start, and the one after it", async () => {

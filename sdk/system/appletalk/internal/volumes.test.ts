@@ -158,8 +158,13 @@ describe("volume sizes", () => {
       inDisk: 21,
     });
     // Little room left in the store: that is what is offered.
-    t.vfs.freeBytes = () => fixturePromise(() => 1000);
+    const asked: string[] = [];
+    t.vfs.freeBytes = (path) => {
+      asked.push(path);
+      return fixturePromise(() => 1000);
+    };
     expect((await sizes(t)).free).toBe(1000);
+    expect(asked).toEqual(["/Home/Shared"]);
     // A Mac's new file is counted at once, not after the cache runs out.
     expect((await t.create("New.txt")).status).toBe(0);
     const { handle } = await t.open("New.txt", 0x03);
@@ -463,6 +468,28 @@ describe("one call at a time", () => {
 });
 
 describe("authorization is decided at use time", () => {
+  test("a folder that leads elsewhere now is not served", async () => {
+    let isGiven = true;
+    const host = new VolumeHost({
+      vfs: memoryVfs({ "/Home/Shared/a.txt": "a" }),
+      volumes: volumeSpecs(["/Shared"], () => true, "/Home"),
+      mayServe: () => Promise.resolve(isGiven),
+    });
+    let id = 1;
+    const open = async () =>
+      decodeRecord(
+        await host.handle({
+          id: id++,
+          op: OP.forkOpen,
+          status: 0,
+          payload: new RecordWriter().u16(1).u32(2).str("a.txt").u8(0).u16(1).done(),
+        }),
+      ).status;
+    expect(await open()).toBe(0);
+    isGiven = false;
+    expect(await open()).toBe(AFP.objectNotFound);
+  });
+
   async function prepared() {
     const share = { live: true };
     const h = setup(undefined, share);

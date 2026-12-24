@@ -24,6 +24,7 @@ import type { KeyInput, KeyboardRegistrationPort } from "../keyboard.ts";
 import { UiKeyboard } from "../ui-keyboard.ts";
 import type { UiEnvironmentServices } from "../ui-environment.ts";
 import { ManualUiScheduler } from "../ui-scheduler.ts";
+import { Z_LAYERS } from "../z-bands.ts";
 import { themePalette } from "../theme-palette.ts";
 import {
   createSkiaDesktopEnvironment,
@@ -2196,6 +2197,42 @@ test("acquired surface capacity mismatch releases before touching its canvas", a
     host.dispose();
     services.scheduler.dispose();
     services.keyboard.dispose();
+  }
+});
+
+test("a question that is asked paints over a popover opened before it and one opened after", async () => {
+  const current = await hostFixture();
+  const popover = (red: number, green: number) =>
+    new TestWidgetNode("popover")
+      .layout({
+        width: { unit: "px", value: 12 },
+        height: { unit: "px", value: 8 },
+        zIndex: Z_LAYERS.menu,
+      })
+      .paint({ background: { rgb: [red, green, 0], opacity: 1 } });
+  const mounts = [current.host.environment.mount(popover(255, 0))];
+  try {
+    const question = new Box()
+      .w(6)
+      .h(8)
+      .background(rgbColor(0, 0, 255));
+    mounts.push(current.host.environment.mount(question));
+    current.host.renderer.command(current.host.renderer.tree(question.id), {
+      type: "window-frame",
+      id: question.id,
+      command: { type: "set-geometry", geometry: { zIndex: Z_LAYERS.asked } },
+    });
+    current.scheduler.advance(0);
+    expect(pixel(current.surface, 2)).toEqual([0, 0, 255, 255]);
+    expect(pixel(current.surface, 9)).toEqual([255, 0, 0, 255]);
+    mounts.push(current.host.environment.mount(popover(0, 255)));
+    current.scheduler.advance(0);
+    expect(pixel(current.surface, 2)).toEqual([0, 0, 255, 255]);
+    expect(pixel(current.surface, 9)).toEqual([0, 255, 0, 255]);
+  } finally {
+    for (const mount of mounts) mount.dispose();
+    current.host.dispose();
+    await Promise.resolve();
   }
 });
 

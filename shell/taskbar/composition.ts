@@ -14,8 +14,9 @@ import {
   percent,
   px,
 } from "../../sdk/gui/toolkit.ts";
+import { coverTaskbar } from "../../sdk/platform/desktop-area.ts";
 import { onScreensChange } from "../../sdk/platform/screens.ts";
-import { signal } from "../../sdk/std/signal.ts";
+import { onCleanup, signal } from "../../sdk/std/signal.ts";
 import { NO_INSET, primaryInset } from "./primary-inset.ts";
 import { createTaskbarSurface, MOBILE_TASKBAR_HEIGHT } from "./surface.ts";
 import { taskbarButton } from "./keyboard-button.ts";
@@ -102,7 +103,9 @@ export function createTaskbar(dependencies: TaskbarDependencies) {
     root.own(
       effect(() => {
         // Over the icons still, under every window.
-        root.z(taskbarCovered.get() ? Z_LAYERS.desktop + 1 : Z_LAYERS.taskbar);
+        const covered = taskbarCovered.get();
+        root.z(covered ? Z_LAYERS.desktop + 1 : Z_LAYERS.taskbar);
+        if (covered) onCleanup(coverTaskbar());
       }),
     );
     root.own(

@@ -101,12 +101,14 @@ export interface ChordSample {
 }
 
 const FUNCTION_KEY = /^f([1-9]|1[0-9]|2[0-4])$/;
+const LETTER = /^\p{L}$/u;
 
 /** Whether a key press runs a parsed chord: plain chords yield to text
  *  fields and local controls, except a function key (F1–F24), which neither
  *  types nor navigates (F5 runs a program from inside a code editor). An
  *  Alt chord matches its physical letter too, and a digit chord its
- *  physical digit while Shift or Alt changes the character it types. */
+ *  physical digit while Shift or Alt changes the character it types. Shift
+ *  counts exactly, except on a sign that a keyboard may need it for. */
 export function chordMatches(c: Chord, e: ChordSample): boolean {
   // Only the Mac's ⌥: Ctrl+Alt is Windows' AltGr, whose character (AltGr+B
   // types "{" on a Hungarian keyboard) must not become a Ctrl+Alt chord. A
@@ -134,12 +136,13 @@ export function chordMatches(c: Chord, e: ChordSample): boolean {
   if (plain && e.inLocalControl) return false;
   if (c.mod ? !(e.ctrl || e.meta) : c.ctrl !== e.ctrl || c.meta !== e.meta) return false;
   if (c.alt !== e.alt) return false;
-  // Shift is part of the produced character for printable keys ("+" is
-  // shift+"=") — only enforce it for special keys (arrows, home/end, enter…),
-  // where a shifted press usually means selection and must pass through.
-  if (c.key.length > 1 && c.shift !== e.shift) return false;
-  if (c.key.length === 1 && c.shift && !e.shift) return false;
-  return true;
+  if (c.shift === e.shift) return true;
+  // Some keyboards type a sign or a digit with Shift ("+", "?", a French
+  // "1"), so a chord on one that names no Shift takes it held. On a letter
+  // Shift is meant: ⇧⌘P is no ⌘P. So it is on a named key (arrows, Home,
+  // Enter…), where it usually selects. Caps Lock is no Shift: it changes
+  // the character, not `e.shift`.
+  return e.shift && c.key.length === 1 && !LETTER.test(c.key);
 }
 
 const KEY_NAMES: Readonly<Record<string, string>> = {

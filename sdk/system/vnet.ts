@@ -159,7 +159,10 @@ interface UdpDatagram {
 interface UdpSocket {
   readonly local: { address: string; port: number };
   readonly readable: ReadableStream<UdpDatagram>;
+  /** Ends for good at the first datagram that cannot be sent; `send` does not. */
   readonly writable: WritableStream<UdpDatagram>;
+  /** Rejects when this one datagram cannot be sent; the next one still can. */
+  send(datagram: UdpDatagram): Promise<void>;
   close(): Promise<void>;
 }
 
@@ -1609,21 +1612,22 @@ export async function hostUdpConnect(
   }
   const raw = await liveStack.udp.open();
   services.noteUdpOpener(raw.local.port, opener);
-  const writer = raw.writable.getWriter();
   const reader = raw.readable.getReader();
   let closed = false;
+  let lastSent: Promise<unknown> = Promise.resolve();
   const sock: HostSocket = {
     onData: null,
     onClose: null,
     send(bytes) {
-      writer.write({ host: ip, port, data: bytes }).catch(() => {});
+      if (closed) return;
+      lastSent = raw.send({ host: ip, port, data: bytes }).catch(() => {});
     },
     close() {
       if (closed) return;
       closed = true;
-      writer.close().catch(() => {});
       reader.cancel().catch(() => {});
-      void raw.close();
+      // A socket that is closed at once drops what was sent right before
+      void lastSent.then(() => raw.close()).catch(() => {});
     },
   };
   queueMicrotask(() => {

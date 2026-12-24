@@ -13,11 +13,11 @@ import {
   loginGavePassword,
   othersKeyrings,
   renewedKeyring,
+  saveKeyringAgain,
   startKeyring,
 } from "../../../sdk/platform/native/linux/keyring.ts";
 import {
   guardKeyrings,
-  isFileOf,
   keyringFolder,
   type Tended,
 } from "../../../sdk/platform/native/linux/keyring-files.ts";
@@ -26,10 +26,7 @@ import {
   type SecretAnswer,
   type SecretQuestion,
 } from "../../../sdk/platform/native/linux/secret-prompter.ts";
-import {
-  openSecretService,
-  type SecretService,
-} from "../../../sdk/platform/native/linux/secret-service.ts";
+import { openSecretService } from "../../../sdk/platform/native/linux/secret-service.ts";
 import type { Turns } from "../../../sdk/platform/native/linux/turns.ts";
 import { errorText } from "../../../sdk/std/errors.ts";
 import { alertDialog } from "../../../sdk/system/dialog.ts";
@@ -141,23 +138,6 @@ function unsavedTeller(): (unsaved: Unsaved) => void {
   };
 }
 
-/** Has a keyring write all it has. It does so for any change: one password's
- *  name is set to what it is. */
-export async function saveKeyringAgain(
-  secrets: Pick<SecretService, "collections" | "items" | "rename">,
-  file: string,
-): Promise<"asked" | "locked" | "nothing"> {
-  const keyring = (await secrets.collections()).find(({ path }) => isFileOf(file, path));
-  if (!keyring?.size) return "nothing";
-  if (keyring.locked) return "locked";
-  const items = await secrets.items(keyring.path);
-  // It is said to be saved now, so it had better be the last one that was.
-  const [last] = items.sort((a, b) => b.modified - a.modified);
-  if (!last) return "nothing";
-  await secrets.rename(last.path, last.label);
-  return "asked";
-}
-
 /** Has programs' passwords kept, and asks the user for the one that locks them. */
 export async function serveKeyring(
   bus: DBusConnection,
@@ -198,12 +178,11 @@ export async function serveKeyring(
   };
   /** Kept for a moment, for a question that waits behind ours. */
   const keep = (password: Uint8Array) => {
-    const release = keepOutOfDumps();
+    keepOutOfDumps();
     const forget = () => {
       clearTimeout(timer);
       password.fill(0);
       opened = null;
-      release();
     };
     const timer = setTimeout(forget, JUST_NOW_MS);
     opened = { password, forget };
@@ -213,7 +192,7 @@ export async function serveKeyring(
     const keyring = await lockedAfterLogin(bus, secrets, wait);
     if (!keyring) return;
     const done = await turns();
-    const release = keepOutOfDumps();
+    keepOutOfDumps();
     try {
       const password = await askAtLogin({
         locked: async () =>
@@ -237,7 +216,6 @@ export async function serveKeyring(
       });
       if (password) keep(password);
     } finally {
-      release();
       done();
     }
   };
@@ -257,16 +235,28 @@ export async function serveKeyring(
   });
   const gavePassword = loginGavePassword(session.runtime);
   const copies = new Map<string, bigint>();
+  /** Says that passwords were put back which the keyring has not read: only
+   *  once it can end without losing others. */
+  let tellOfWaiting: (() => void) | null = null;
   const mendFirst = () =>
     mendKeyrings({
       folder,
       copies,
       atLogin: session.atLogin,
-      known: async () =>
-        (await hasKeyring(bus)) ? (await secrets.collections()).map(({ path }) => path) : null,
+      known: async () => {
+        if (!(await hasKeyring(bus))) return null;
+        const paths = (await secrets.collections()).map(({ path }) => path);
+        return { paths, startedAt: (await knownKeyring(bus))?.startedAt ?? 0 };
+      },
       restart: () => renewedKeyring(bus, wait),
-      tell(found, startOver) {
-        tellOfMended(found, () => {
+      tell(found, startOver, isLoaded) {
+        const [waiting] = isLoaded ? [] : found.mended;
+        if (waiting)
+          tellOfWaiting = () => {
+            const from = dateTimeText(waiting.savedAt);
+            notify(`Restart the computer to get back your saved passwords from ${from}.`, TITLE);
+          };
+        tellOfMended(isLoaded ? found : { ...found, mended: [] }, () => {
           startOver()
             .then(() => startKeyring(bus, data))
             .catch((error: unknown) => {
@@ -294,6 +284,10 @@ export async function serveKeyring(
       },
       saveAgain: (file) => saveKeyringAgain(plain, file),
       tell: unsavedTeller(),
+      settled() {
+        tellOfWaiting?.();
+        tellOfWaiting = null;
+      },
       signal,
     });
   };

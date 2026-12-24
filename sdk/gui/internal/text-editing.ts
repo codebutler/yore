@@ -41,7 +41,7 @@ import {
   type CodeEditorResult,
   type CodeEditorAction,
 } from "../../platform/renderer/code-editor-contract.ts";
-import { EditingBuffer, type EditingBufferCarry } from "./editing-buffer.ts";
+import { EditingBuffer, LinesTooLong, type EditingBufferCarry } from "./editing-buffer.ts";
 import { EditorFolds } from "./editor-folds.ts";
 import { EditorLineMarkers } from "./editor-line-markers.ts";
 import { editorCompletion, type EditorCompletion } from "./editor-completion.ts";
@@ -68,6 +68,9 @@ type EditingConstraints = {
   code?: boolean;
   language?: CodeEditorLanguage;
   codeState?: CodeEditorState;
+  /** The host lays every line out whole: an edit that leaves lines too long
+   *  for that is refused. */
+  wholeLines?: boolean;
 };
 
 type SyntaxCommand =
@@ -139,6 +142,37 @@ export interface TextEditState {
 export interface TextEditingCarry {
   readonly buffer: EditingBufferCarry;
   readonly bookmarks: readonly number[];
+}
+
+/** Where a place in `before` is in `after`: it stays beside the text it was
+ *  beside, in what the two begin and end with alike, and is never inside a
+ *  character of `after` (two emoji may begin alike). */
+function across(
+  before: string,
+  after: string,
+  graphemes: Intl.Segmenter,
+): (offset: number) => number {
+  const shorter = Math.min(before.length, after.length);
+  let head = 0;
+  while (head < shorter && before[head] === after[head]) head++;
+  let tail = 0;
+  while (tail < shorter - head && before.at(-1 - tail) === after.at(-1 - tail)) tail++;
+  const grown = after.length - before.length;
+  const beside = (offset: number) => {
+    if (offset <= head) return offset;
+    if (offset >= before.length - tail) return offset + grown;
+    return Math.min(offset, after.length - tail);
+  };
+  let segments: Intl.Segments | null = null;
+  return (offset) => {
+    const at = beside(offset);
+    const [left, right] = [after.charCodeAt(at - 1), after.charCodeAt(at)];
+    // (Below the first combining mark only a line's end is two units long.)
+    const isEdge = left < 0x300 && right < 0x300 && !(left === 13 && right === 10);
+    if (at <= 0 || at >= after.length || isEdge) return at;
+    segments ??= graphemes.segment(after);
+    return segments.containing(at)?.index ?? at;
+  };
 }
 
 /** A mounted executor for the toolkit's plain-text contract. Native preedit
@@ -727,6 +761,7 @@ export class TextEditingSession {
   synchronize(text: string): void {
     if (this.#protocol.ended) throw new Error("Editing session ended");
     if (text === this.#document) return;
+    const at = across(this.#document, text, this.#graphemes);
     this.apply(
       {
         input: {
@@ -738,8 +773,8 @@ export class TextEditingSession {
             baseRevision: this.#protocol.semantic.revision,
             text,
             selection: {
-              anchor: Math.min(this.#selection.anchor, text.length),
-              focus: Math.min(this.#selection.focus, text.length),
+              anchor: at(this.#selection.anchor),
+              focus: at(this.#selection.focus),
             },
             composition: "cancel",
             undo: "preserve",
@@ -755,6 +790,37 @@ export class TextEditingSession {
     request: EditingRequest,
     readOnly = false,
     constraints: EditingConstraints = {},
+  ): EditingPresentation {
+    const { input } = request;
+    // A document the program sets is its own to check.
+    this.#buffer.limitLines =
+      !!constraints.wholeLines &&
+      input.type !== "replacement" &&
+      !(input.type === "command" && input.action.type === "set-document");
+    const { document, selections, primarySelection } = this.#buffer;
+    try {
+      return this.#apply(request, readOnly, constraints);
+    } catch (error) {
+      if (!(error instanceof LinesTooLong)) throw error;
+      this.#preedit = null;
+      this.#label = null;
+      this.#pendingSyntaxCommands = null;
+      this.#buffer.select(selections, primarySelection);
+      const read = this.#apply(
+        { session: request.session, input: { type: "read" } },
+        readOnly,
+        constraints,
+      );
+      // Of several commands that waited, an earlier one may have made its edit.
+      const changed = read.document !== document;
+      return { ...read, changed, userEdit: changed, linesTooLong: true };
+    }
+  }
+
+  #apply(
+    request: EditingRequest,
+    readOnly: boolean,
+    constraints: EditingConstraints,
   ): EditingPresentation {
     if (this.#protocol.ended || (request.session && request.session !== this.#protocol.session))
       throw new Error("Editing input targets an inactive mounted session");
@@ -1164,9 +1230,13 @@ export class TextEditingSession {
         this.#autoClosers.clear();
         this.#dragAnchor = null;
         this.#dragBase = [];
+        // (Under the name it gave, the program may show one text after another.)
+        const group = this.#label === null ? null : "replacement";
         this.#buffer.edit(
           [{ from: 0, to: this.#document.length, text: replacement.text }],
           this.#named("Edit"),
+          undefined,
+          group,
         );
         if (replacement.undo === "reset") {
           this.#buffer.clearHistory();
@@ -1841,13 +1911,16 @@ export class TextEditingSession {
       }
     }
     const changed = before !== this.#document;
+    // The right button's press too: its menu opens where the tip is.
+    const pressed =
+      input.type === "pointer" && (input.phase === "down" || input.phase === "context");
     if (
       changed ||
       this.#preedit ||
       (input.type === "key" && handled) ||
       input.type === "select" ||
       input.type === "select-ranges" ||
-      (input.type === "pointer" && input.phase === "down") ||
+      pressed ||
       (input.type === "focus" && !input.focused)
     )
       this.#diagnosticHoverOffset = null;
@@ -1858,7 +1931,7 @@ export class TextEditingSession {
       (input.type === "key" && handled) ||
       input.type === "select" ||
       input.type === "select-ranges" ||
-      (input.type === "pointer" && input.phase === "down") ||
+      pressed ||
       (input.type === "focus" && !input.focused)
     )
       this.#hover = null;

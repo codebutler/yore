@@ -43,14 +43,17 @@ import { shortcutContent } from "./shortcut-glyphs.ts";
 import { Menu, menuOpening, menuRows, watchMenu } from "./menu-tree.ts";
 import { MenuSurface } from "./widgets/menu-surface.ts";
 import { menuFrame } from "./menu-frame.ts";
+import { openedBy } from "./opened-by.ts";
 import { dismissTooltip } from "./tooltips.ts";
 import {
   EDGE_MARGIN,
   SLIDE_MS,
+  Z_BANDS,
   clampMenuMaxWidth,
   fitFloating,
   floatingArea,
   slideFrom,
+  taskbarEdgeAt,
   usesDrillDownSubmenu,
   type Bounds,
   type Placement,
@@ -60,6 +63,7 @@ import {
 import { coarsePointer, initializeMobileShell } from "../../platform/mobile.ts";
 import type { UiEnvironment, UiScheduler } from "../../platform/ui-environment.ts";
 import { widgetKernel } from "./widget-kernel-access.ts";
+import type { WidgetNode } from "../widget-kernel.ts";
 
 /** Maximum pointer movement (px) for a touch tap to still activate a menu row;
  *  larger drags are treated as touch scrolling so tall menus scroll cleanly. */
@@ -188,10 +192,8 @@ export interface MenuOpenOpts {
   matchWidth?: boolean;
   items: MenuSource;
   band?: ZBand;
-  /** Extra px pulled between the menu's near edge and the anchor point —
-   *  e.g. the taskbar's flip-up context menu keeps its bottom edge 4px
-   *  ABOVE the cursor so the next tap can't land on the top row. */
-  cursorGap?: number;
+  /** The widget it was opened from (opened-by.ts). */
+  opener?: WidgetNode;
   onClose?: () => void;
 }
 
@@ -201,8 +203,9 @@ export function openContextMenu(
   y: number,
   items: MenuItem[],
   environment: UiEnvironment,
+  opener?: WidgetNode,
 ): MenuHandle {
-  return openMenu({ x, y, items }, environment);
+  return openMenu({ x, y, items, ...(opener ? { opener } : {}) }, environment);
 }
 
 // ── Pure positioning (bun-testable, no DOM) ──
@@ -431,6 +434,8 @@ export class MenuStack<T = unknown> {
 interface MenuContext {
   readonly stack: MenuStack<MenuSurface>;
   readonly safeZone: SafeZone;
+  /** Closes each menu that shows here and is drawn by somebody else. */
+  readonly foreign: Set<() => void>;
   sequence: number;
 }
 const contexts = new WeakMap<UiEnvironment, MenuContext>();
@@ -453,6 +458,7 @@ function menuContext(environment: UiEnvironment): MenuContext {
     context = {
       stack: new MenuStack<MenuSurface>(),
       safeZone: new SafeZone(environment.services.scheduler),
+      foreign: new Set(),
       sequence: 0,
     };
     contexts.set(environment, context);
@@ -464,6 +470,15 @@ export function closeAllMenus(environment: UiEnvironment): void {
   const context = menuContext(environment);
   context.sequence++;
   context.stack.closeAll();
+  for (const close of Array.from(context.foreign)) close();
+}
+
+/** A menu shown in this environment whose rows are elsewhere (an app in a
+ *  worker has its own): `closeAllMenus` closes it with the others. */
+export function addForeignMenu(environment: UiEnvironment, close: () => void): () => void {
+  const { foreign } = menuContext(environment);
+  foreign.add(close);
+  return () => foreign.delete(close);
 }
 
 /** Whether a menu is open in this environment. */
@@ -605,6 +620,15 @@ function wireMenuKeyboard(
         opts.onLeft?.();
         return true;
       }
+      if (e.key === " " && !e.meta && !e.ctrl && !e.alt) {
+        // In the middle of a name it is typed; else it picks the row.
+        const jump = typeAhead.findSpace(items, active, (it) => it.label);
+        if (jump >= 0) {
+          active = jump;
+          highlight();
+          return true;
+        }
+      }
       if (e.key === "Enter" || e.key === " ") {
         const item = items[active];
         if (!item) return true;
@@ -736,7 +760,7 @@ function teardownLevel(ctrl: LevelCtrl): void {
 }
 
 type RootAnchor =
-  | { mode: "point"; x: number; y: number; cursorGap?: number }
+  | { mode: "point"; x: number; y: number }
   | { mode: "rect"; bounds: Bounds; placement?: Placement; matchWidth?: boolean };
 
 interface MountOpts {
@@ -749,6 +773,7 @@ interface MountOpts {
   depth: number;
   cursor: Point | null;
   root?: RootAnchor;
+  opener?: WidgetNode;
   onClose?: () => void;
 }
 
@@ -758,7 +783,9 @@ function mountLevel(opts: MountOpts): void {
   stack.closeFrom(opts.depth);
 
   const surface = new MenuSurface();
-  surface.band(opts.band ?? "menu");
+  const band = opts.band ?? "menu";
+  surface.band(band);
+  if (opts.opener) openedBy(surface, opts.opener, Z_BANDS[band]);
   surface.transformOrigin("left", "top").visibility("hidden");
 
   const initialVp = opts.environment.services.geometry.read();
@@ -1015,12 +1042,11 @@ function relayoutDrillLevel(ctrl: LevelCtrl): void {
       ctrl.container.maxH(maxHeight).scrollY().thinScrollbar();
     }
   };
-  if (opts.root?.mode === "point") {
-    const gap = opts.root.cursorGap ?? 0;
-    const y = opts.root.y - gap;
+  const root = standing(ctrl, opts.root);
+  if (root?.mode === "point") {
     const { left, top, maxHeight } = placeRootMenu(
-      opts.root.x - area.left,
-      y - area.top,
+      root.x - area.left,
+      root.y - area.top,
       menuW,
       menuH,
       vp,
@@ -1028,14 +1054,14 @@ function relayoutDrillLevel(ctrl: LevelCtrl): void {
     cap(maxHeight);
     const at = fromArea(left, top);
     ctrl.surface.position(at.x, at.y);
-  } else if (opts.root?.mode === "rect") {
-    const bounds = opts.root.bounds;
-    const width = opts.root.matchWidth ? Math.max(menuW, bounds.right - bounds.left) : menuW;
+  } else if (root?.mode === "rect") {
+    const { bounds } = root;
+    const width = root.matchWidth ? Math.max(menuW, bounds.right - bounds.left) : menuW;
     const { left, top, maxHeight } = fitFloating(
       inArea(bounds),
       width,
       menuH,
-      opts.root.placement ?? "bottom-start",
+      root.placement ?? "bottom-start",
       vp,
     );
     cap(maxHeight);
@@ -1082,13 +1108,27 @@ function refillLevel(ctrl: LevelCtrl, items: MenuItem[], openedAt: number): void
 /** What a level's menu was opened at, in the desktop's coordinates: it says
  *  where all its levels may lie (`floatingArea`). */
 function levelAnchor(opts: MountOpts): Bounds | null {
-  const parent = opts.attachTo?.parentCtrl;
-  if (parent) return parent.rootOpts ? levelAnchor(parent.rootOpts) : null;
-  if (opts.root?.mode === "point") {
-    const { x, y } = opts.root;
-    return { left: x, right: x, top: y, bottom: y };
-  }
-  return opts.root?.bounds ?? null;
+  if (opts.attachTo) return opts.attachTo.parentRow.measureLayout();
+  return opts.root ? rootBounds(opts.root) : null;
+}
+
+function rootBounds(root: RootAnchor): Bounds {
+  if (root.mode === "rect") return root.bounds;
+  const { x, y } = root;
+  return { left: x, right: x, top: y, bottom: y };
+}
+
+/** What a menu hangs from: where it was opened, or the taskbar's edge there
+ *  when that is on the taskbar. */
+function standing(ctrl: LevelCtrl, root: RootAnchor | undefined): RootAnchor | undefined {
+  if (!root) return undefined;
+  const edge = taskbarEdgeAt(ctrl.surface, ctrl.environment, rootBounds(root));
+  if (!edge) return root;
+  return {
+    mode: "rect",
+    ...(root.mode === "rect" ? { matchWidth: root.matchWidth } : {}),
+    ...edge,
+  };
 }
 
 function layoutLevel(ctrl: LevelCtrl, opts: MountOpts): void {
@@ -1118,6 +1158,7 @@ function layoutLevel(ctrl: LevelCtrl, opts: MountOpts): void {
   const { width: menuW, height: menuH } = ctrl.surface.layoutSize();
   // What it opened out of: the parent menu, the point, or the box.
   let anchor: Bounds | null = null;
+  const root = standing(ctrl, opts.root);
 
   // A level taller than the room it gets is capped there and its rows
   // scroll inside the frame (the frame's border and shadow stay put).
@@ -1156,29 +1197,22 @@ function layoutLevel(ctrl: LevelCtrl, opts: MountOpts): void {
         },
       });
     }
-  } else if (opts.root?.mode === "point") {
-    const gap = opts.root.cursorGap ?? 0;
-    const y = opts.root.y - gap;
-    anchor = { left: opts.root.x, right: opts.root.x, top: y, bottom: y };
-    const { left, top, maxHeight } = placeRootMenu(
-      opts.root.x - area.left,
-      y - area.top,
-      menuW,
-      menuH,
-      vp,
-    );
+  } else if (root?.mode === "point") {
+    const { x, y } = root;
+    anchor = { left: x, right: x, top: y, bottom: y };
+    const { left, top, maxHeight } = placeRootMenu(x - area.left, y - area.top, menuW, menuH, vp);
     cap(maxHeight);
     position(left, top);
-  } else if (opts.root?.mode === "rect") {
-    const bounds = opts.root.bounds;
+  } else if (root?.mode === "rect") {
+    const { bounds } = root;
     anchor = bounds;
-    if (opts.root.matchWidth) ctrl.surface.minW(bounds.right - bounds.left);
-    const width = opts.root.matchWidth ? Math.max(menuW, bounds.right - bounds.left) : menuW;
+    if (root.matchWidth) ctrl.surface.minW(bounds.right - bounds.left);
+    const width = root.matchWidth ? Math.max(menuW, bounds.right - bounds.left) : menuW;
     const { left, top, maxHeight } = fitFloating(
       inArea(bounds),
       width,
       menuH,
-      opts.root.placement ?? "bottom-start",
+      root.placement ?? "bottom-start",
       vp,
     );
     cap(maxHeight);
@@ -1262,6 +1296,7 @@ function openChildren(it: MenuItem, row: MenuRow, ctrl: LevelCtrl, cursor: Point
         parentCtrl: ctrl,
         item: it,
       },
+      opener: ctrl.surface,
       depth: ctrl.depth + 1,
       cursor,
     });
@@ -1475,7 +1510,7 @@ export function openMenu(opts: MenuOpenOpts, environment: UiEnvironment): MenuHa
           placement: opts.placement,
           matchWidth: opts.matchWidth,
         }
-      : { mode: "point", x: opts.x ?? 0, y: opts.y ?? 0, cursorGap: opts.cursorGap };
+      : { mode: "point", x: opts.x ?? 0, y: opts.y ?? 0 };
     mountLevel({
       items,
       ...(source ? { source } : {}),
@@ -1484,6 +1519,7 @@ export function openMenu(opts: MenuOpenOpts, environment: UiEnvironment): MenuHa
       depth: 0,
       cursor: null,
       root,
+      ...(opts.opener ? { opener: opts.opener } : {}),
       onClose: opts.onClose,
     });
   });

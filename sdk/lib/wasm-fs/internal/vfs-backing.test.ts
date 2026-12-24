@@ -394,3 +394,20 @@ test("deferred: a file written in rounds is saved whole by sync, or not at all",
   expect(onDisk()).toBe("new one");
   expect(writes).toBe(2);
 });
+
+test("a folder goes to the Trash where there is one, and is not read from memory after", async () => {
+  const { api } = fakeVfs({ "/Home/Games/sub/a.txt": "hello" });
+  expect(vfsSyncBacking(api, "/Home/Games")).not.toHaveProperty("throwAway");
+
+  const thrown: Array<[string, string]> = [];
+  const throwAway = async (path: string, was: string) => {
+    thrown.push([path, was]);
+    await api.remove("/Home/Games/sub/a.txt");
+    await api.remove(path);
+  };
+  const fs = vfsSyncBacking({ ...api, throwAway }, "/Home/Games");
+  expect(str(await fs.read("/sub/a.txt", 0, Infinity))).toBe("hello");
+  await fs.throwAway?.("/sub");
+  expect(thrown).toEqual([["/Home/Games/sub", "/Home/Games/sub"]]);
+  expect(await fs.stat("/sub/a.txt")).toBeNull();
+});

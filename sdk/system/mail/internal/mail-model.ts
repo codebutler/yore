@@ -23,7 +23,20 @@ export interface StoredEnvelope {
   attempts?: number;
   kind?: string;
   proof?: SignedProof;
+  /** What a letter between apps has in its file in place of `body`, `sig` and
+   *  `proof` (letter-seal.ts). In memory: empty once it was opened. */
+  sealed?: string;
   [k: string]: unknown;
+}
+
+/** Whether it is sealed and was not opened: it is there, and cannot be read. */
+export function isLocked(letter: StoredEnvelope): boolean {
+  return !!letter.sealed;
+}
+
+/** Whether one app sent it to another. One that was sealed as such stays so. */
+export function isForApps(letter: StoredEnvelope): boolean {
+  return !!letter.kind || letter.sealed !== undefined;
 }
 
 /** A letter: who sent it to whom, its subject and body, and when. */
@@ -40,8 +53,15 @@ export interface MailEnvelope {
   readonly toName: string;
   /** The subject line. */
   readonly subject: string;
-  /** The body text. */
+  /** The body text; empty unless `bodyState` is "open". */
   readonly body: string;
+  /**
+   * Whether `body` is the letter's text: "open"; "withheld" for a letter
+   * between apps (it has a `kind`), whose text only an app that declares the
+   * kind is given; "sealed" when it was sealed with another identity and
+   * cannot be opened here.
+   */
+  readonly bodyState: "open" | "withheld" | "sealed";
   /** When it was sent (a draft: when it was last saved), in milliseconds since 1970. */
   readonly sentAt: number;
   /** When it was first read here, or null while unread. */
@@ -74,7 +94,8 @@ export function publicEnvelope(s: StoredEnvelope): MailEnvelope {
     to: text(s.to),
     toName: text(s.toName),
     subject: text(s.subject),
-    body: text(s.body),
+    body: isLocked(s) ? "" : text(s.body),
+    bodyState: isLocked(s) ? "sealed" : "open",
     sentAt: typeof s.sentAt === "number" ? s.sentAt : 0,
     readAt: typeof s.readAt === "number" && s.readAt > 0 ? s.readAt : null,
     kind: typeof s.kind === "string" && s.kind ? s.kind : null,

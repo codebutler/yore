@@ -58,6 +58,8 @@
     "sdk/platform/native/open-folders.ts",
     "sdk/platform/native/real-file-move.ts",
     "sdk/platform/native/real-file-rename.ts",
+    "sdk/platform/native/real-file-clones.ts",
+    "sdk/platform/native/real-file-space.ts",
     "sdk/platform/native/foreign-volumes.ts",
     "sdk/platform/native/film-source.ts",
     "sdk/platform/native/external-file-drop.ts",

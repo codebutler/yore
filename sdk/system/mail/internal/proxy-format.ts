@@ -254,6 +254,12 @@ export function formatImapDate(ms: number): string {
   return `${day}-${mon}-${year} ${hh}:${mm}:${ss} +0000`;
 }
 
+/** What stands for a letter's text where it is not given. */
+const NO_TEXT = {
+  withheld: "This letter is for another app. Open it in Mail.",
+  sealed: "This letter can't be opened. It belongs to another identity.",
+};
+
 /** Format a YorePost MailItem into a full CRLF-delimited RFC 5322 message. */
 export function formatRfc5322(item: MailItem): string {
   const env = item.envelope;
@@ -268,10 +274,8 @@ export function formatRfc5322(item: MailItem): string {
     "Content-Type: text/plain; charset=utf-8",
     "Content-Transfer-Encoding: 8bit",
   ];
-  const bodyCrlf = (env.body || "")
-    .replace(/\r\n/g, "\n")
-    .replace(/\r/g, "\n")
-    .replace(/\n/g, "\r\n");
+  const text = env.bodyState === "open" ? env.body : NO_TEXT[env.bodyState];
+  const bodyCrlf = text.replace(/\r\n/g, "\n").replace(/\r/g, "\n").replace(/\n/g, "\r\n");
   return `${headers.join("\r\n")}\r\n\r\n${bodyCrlf}`;
 }
 

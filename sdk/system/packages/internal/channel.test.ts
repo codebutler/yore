@@ -1,5 +1,6 @@
 import { fixturePromise } from "../../../std/testing/promise.ts";
 import { beforeAll, afterAll, test, expect } from "bun:test";
+import { askNobody, withinLimit } from "./ask-host.ts";
 import { resolvePackageEntry } from "./channel.ts";
 import { bindVfsFolders } from "../../testing/internal/folders.ts";
 
@@ -185,4 +186,34 @@ test("channel latest.json minEngine is carried onto the resolved entry (#401)", 
       ),
   });
   expect("minEngine" in plain).toBe(false);
+});
+
+test("a host that never answers does not hold the caller up", async () => {
+  const signals: Array<AbortSignal | null | undefined> = [];
+  const silent = ((_url: string, init?: RequestInit) => {
+    signals.push(init?.signal);
+    // (Not even the end of its signal ends it.)
+    return new Promise<Response>(() => {});
+  }) as unknown as typeof fetch;
+  const failed: unknown = await withinLimit(
+    silent,
+    1,
+  )("https://host/latest.json").catch((error: unknown) => error);
+  expect(String(failed)).toContain("did not answer in time");
+  expect(signals[0]?.aborted).toBe(true);
+});
+
+test("asked of nobody, an installed disc is known and another is not reachable", async () => {
+  const known = await resolvePackageEntry("omnia", {
+    getPackage: () => ROW,
+    fetchImpl: askNobody,
+    stat: () => fixturePromise(() => ({ pkgVersion: 2, size: 5, sha256: "c".repeat(64) })),
+  });
+  expect(known).toMatchObject({ version: 2, bytes: 5 });
+  const absent = await resolvePackageEntry("omnia", {
+    getPackage: () => ROW,
+    fetchImpl: askNobody,
+    stat: () => fixturePromise(() => null),
+  });
+  expect(absent.unreachable).toBe(true);
 });

@@ -14,6 +14,7 @@
  *
  * @wren-service
  */
+import { noteQuestion } from "../../../gui/internal/open-questions.ts";
 import { Style } from "../../../gui/internal/style.ts";
 import type { Window } from "../../../gui/toolkit.ts";
 // Reusable file / directory picker dialog. Built on customDialog so it
@@ -66,6 +67,7 @@ import { acceptsFile } from "./file-accept.ts";
 import { dialogWorkerTransport } from "./transport.ts";
 import { folder, moveToTrash } from "../../files.ts";
 import { userPicked } from "../../files/internal/files-binding.ts";
+import { nameFault } from "../../files/internal/name-fault.ts";
 import {
   filePanelHost,
   type FilePanelHost,
@@ -318,7 +320,10 @@ export async function pickPath(opts: PickPathOpts & { multi: true }): Promise<st
 export async function pickPath(opts?: PickPathOpts): Promise<string | null>;
 export async function pickPath(opts: PickPathOpts = {}): Promise<string | string[] | null> {
   const host = boundFilePanels();
-  const picked = await userPicked(() => host.pick(panelRequest(opts), opts.signal));
+  const answer = userPicked(() => host.pick(panelRequest(opts), opts.signal));
+  // (A panel of the system's own is no window of Yore's.)
+  noteQuestion(opts.parent, answer, { signal: opts.signal });
+  const picked = await answer;
   if (!picked?.length) return null;
   return opts.multi ? picked : (picked[0] ?? null);
 }
@@ -435,7 +440,7 @@ async function yorePickPath({
     loadPickerBrowseView(),
     import("../../../gui/toolkit.ts"),
   ]);
-  const { Box, Input, accentColor, foregroundColor, inputColor } = tk;
+  const { Box, Input, Text, accentColor, dangerColor, foregroundColor, inputColor } = tk;
 
   let fileAccept = accepted;
   let selectedPaths = new Set<string>();
@@ -443,6 +448,9 @@ async function yorePickPath({
   // In 'save' mode, the typed filename — the OK button keys off this
   // instead of a row selection, and the result is the browsed folder + name.
   let nameInput: InputWidget | null = null;
+  const typedName = () => (nameInput?.getValue() ?? "").trim();
+  /** Says under the field why nothing can be saved by the typed name. */
+  let faultText: InstanceType<typeof Text> | null = null;
   // The dialog's primary-button handle (sdk/system/dialog.js's `.primary` — see the
   // module comment above). Assigned once `customDialog(...)` is called, at
   // the end of this function; every reference below is inside a closure
@@ -455,9 +463,11 @@ async function yorePickPath({
   // mode opens folders without navigating.
   let shownFolder = startPath || "/";
   function updatePrimary() {
+    const fault = typedName() ? nameFault(typedName()) : null;
+    faultText?.text(fault ?? "").visible(fault !== null);
     const enabled =
       mode === "save"
-        ? !!nameInput?.getValue().trim()
+        ? typedName() !== "" && fault === null
         : selectedPaths.size > 0 ||
           (mode === "directory" && shownFolderAnswer(shownFolder) !== null);
     primaryCtl?.setEnabled(enabled);
@@ -495,16 +505,17 @@ async function yorePickPath({
     nameInput.onInput(() => {
       updatePrimary();
     });
+    faultText = new Text().foreground(dangerColor()).visible(false);
     savebar = new Box()
-      .flexRow()
-      .items("center")
+      .flexCol()
       .flexNone()
-      .gap(8)
+      .gap(4)
       .padX(12)
       .padY(8)
-      .child(label)
-      .child(nameInput);
+      .child(new Box().flexRow().items("center").gap(8).child(label).child(nameInput))
+      .child(faultText);
     if (mobile) savebar.borderBottom(accentColor(0.3));
+    updatePrimary();
   }
 
   // The picker's own window once it is open: a sheet the view opens (a
@@ -656,7 +667,7 @@ async function yorePickPath({
     // nothing selected yet.
     primaryEnabled:
       mode === "save"
-        ? !!defaultName.trim()
+        ? nameFault(defaultName.trim()) === null
         : mode === "directory" && shownFolderAnswer(shownFolder) !== null,
   });
   pickerDialog = dlg;
@@ -689,8 +700,8 @@ async function yorePickPath({
   // our primary button is disabled. Treat having no answer as cancel.
   if (!ok) return null;
   if (mode === "save") {
-    const fname = (nameInput?.getValue() || "").trim();
-    if (!fname || fname.includes("/")) return null;
+    const fname = typedName();
+    if (nameFault(fname)) return null;
     const dir = browsedFolder === "/" ? "" : browsedFolder;
     return `${dir}/${fname}`;
   }

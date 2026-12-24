@@ -27,6 +27,7 @@ import type {
 } from "./app-registry-types.ts";
 import type { WindowClosedSettlement } from "../../windows/internal/window-close-events.ts";
 import { onWindowLeaving, windowDeparture } from "../../windows/internal/window-departures.ts";
+import { noteAppQuitting } from "../../windows/internal/session-end.ts";
 import { appsInCategory } from "./app-categories.ts";
 import { forgetStart } from "./start-window.ts";
 import { makeProgram, type Program } from "../../program/internal/program.ts";
@@ -1092,8 +1093,10 @@ export function createAppRuntime({
     const operation = beginOperation();
     const rec = processes.get(id);
     const completion: { settle?: () => void } = {};
+    let quitEnded: (() => void) | null = null;
     try {
       if (!rec || rec.quitting) return;
+      quitEnded = noteAppQuitting(id);
       // Now, not once it has quit: a start that waits for that is a new one.
       forgetStart(id);
       rec.quitting = new Promise<undefined>((resolve) => {
@@ -1135,6 +1138,7 @@ export function createAppRuntime({
         if (failures.length > 1) throw new AggregateError(failures, "Application quit failed");
       }
     } finally {
+      quitEnded?.();
       if (completion.settle && rec) {
         rec.quitting = null;
         completion.settle();

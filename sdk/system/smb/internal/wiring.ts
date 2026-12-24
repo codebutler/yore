@@ -2,6 +2,7 @@
 // (sdk/system/vnet.ts), sharing settings, VFS, Filer ▸ Neighbors, and YoreNet
 // Peer Gateway. Loaded lazily by startSmb() (sdk/system/smb.ts) — never at boot.
 
+import { mayServe } from "../../sharing/internal/where-it-leads.ts";
 import { onPageHide } from "../../../platform/lifecycle.ts";
 import { on as busOn } from "../../bus.ts";
 import * as files from "../../files.ts";
@@ -33,6 +34,10 @@ const vfs: ShareVfs = {
   list: files.list,
   stat: files.stat,
   readBlob: files.readBlob,
+  async readFork(path, name) {
+    const fork: unknown = await files.readFork(path, name);
+    return fork instanceof Blob ? fork : null;
+  },
   write: (path, record, opts) => files.write(path, record, opts),
   renameById: (id, to) => files.renameById(id, to),
   removeById: (id) => files.removeById(id),
@@ -87,7 +92,7 @@ export async function wireSmb(setStatus: (status: SmbStatus) => void): Promise<S
           label,
           service: "smb",
           onConnection(rawConn) {
-            onConn(connSurface(rawConn));
+            onConn({ ...connSurface(rawConn), from: rawConn.remote?.address });
           },
         }),
       listenUdp: (port, label, onDatagram) =>
@@ -135,6 +140,7 @@ export async function wireSmb(setStatus: (status: SmbStatus) => void): Promise<S
       },
     },
     vfs,
+    mayServe,
     spawnEngine: async (backend, onCrash) => {
       try {
         return await spawnSmbWorkerEngine(backend, onCrash);

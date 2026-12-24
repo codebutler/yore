@@ -2,8 +2,7 @@
 // cursor canvases plus resize affordances are regular toolkit widgets composed
 // into the view's canvas Box. Artwork uses Painter and copied pixel values.
 
-import type { FileBase } from "../../sdk/system/files.ts";
-import { documentSaved, documentSaveFailed } from "../../sdk/system/documents.ts";
+import { documentSaveFailed } from "../../sdk/system/documents.ts";
 import { mountedEnvironmentOf } from "../../sdk/gui/environment.ts";
 import { isMobile } from "../../sdk/system/environment.ts";
 import type { PointerSample } from "../../sdk/gui/toolkit.ts";
@@ -24,9 +23,16 @@ import {
   type CanvasDrawing,
 } from "../../sdk/gui/canvas-surface.ts";
 import { createHistory, type HistoryLabel } from "../../sdk/lib/history.ts";
-import { documentUnreadable } from "../../sdk/system/documents/saves.ts";
+import {
+  documentSaves,
+  documentUnreadable,
+  isUndecidedSave,
+} from "../../sdk/system/documents/saves.ts";
 import type { AppVfs } from "../../sdk/system/files.ts";
-import { createWindowInstanceKey } from "../../sdk/system/windows/state.ts";
+import {
+  createWindowInstanceKey,
+  type WindowRevertOptions,
+} from "../../sdk/system/windows/state.ts";
 import {
   applyStroke,
   clearBrushSurface,
@@ -34,7 +40,7 @@ import {
   bytesFromImageSource,
   encodeBrushSurface,
   fillBrushSurface,
-  floodBrushSurface,
+  fillPicture,
   newStrokeId,
   pickBrushColor,
   readBrushPixels,
@@ -133,7 +139,9 @@ export interface BrushDriver {
   fitToViewport(): void;
   flushSave(): Promise<void>;
   scheduleSave(): void;
-  loadInto(): Promise<void>;
+  /** Somebody else drew on the shared board: the host's file gets it too. */
+  remoteDrawn(): void;
+  loadInto(options?: WindowRevertOptions): Promise<void>;
   pushUndo(label?: HistoryLabel): void;
   /** PNG data URL of the current base canvas (exports). */
   snapshot(): Promise<string>;
@@ -165,6 +173,10 @@ class BrushResizeRejectedError extends Error {
     super("Brush canvas resize was rejected", { cause });
     this.name = "BrushResizeRejectedError";
   }
+}
+
+function isSameBytes(a: Uint8Array, b: Uint8Array): boolean {
+  return a.length === b.length && a.every((byte, at) => byte === b[at]);
 }
 
 function isExpectedCanvasAllocationRejection(error: unknown): boolean {
@@ -424,9 +436,34 @@ export function createBrushDriver(
 
   // ── persistence ───────────────────────────────────────────────────────
   /** The file as this window last read or wrote it. */
-  let onDisk: FileBase | undefined;
+  const saves = documentSaves(
+    entry.win,
+    async (bytes: Uint8Array, to) => {
+      if (!entry.id) throw new TypeError("Brush document has no file id");
+      const blob = new Blob([bytes.slice().buffer], { type: "image/png" });
+      const file = await vfs.writeById(
+        entry.id,
+        { type: "image", creator: "brush", blob, mime: "image/png", size: blob.size },
+        to,
+      );
+      inFile = bytes;
+      return file;
+    },
+    {
+      file: entry.id,
+      isBusy: () => entry.drawing || drawingPointer !== null,
+      holds: () => (unreadable || entry.win.isClosed() ? undefined : encodeBoard()),
+    },
+  );
   /** The file holds something Brush cannot show: it is left as it is. */
   let unreadable = false;
+  /** The picture's bytes as this window last read or wrote them. */
+  let inFile: Uint8Array | null = null;
+
+  function encodeBoard(): Uint8Array {
+    const encoded = encodeSave(currentBase());
+    return typeof encoded === "string" ? bytesFromImageSource(encoded) : encoded;
+  }
 
   function setUnreadable(on: boolean, error?: unknown): void {
     if (unreadable === on) return;
@@ -442,25 +479,42 @@ export function createBrushDriver(
     );
   }
 
-  async function loadInto(): Promise<void> {
+  async function loadInto({ ifUnedited, replacing }: WindowRevertOptions = {}): Promise<void> {
     let body = "";
     let bytes: Uint8Array | null = null;
     if (entry.id == null) return;
+    const revision = saveRevision;
+    let take = () => {};
     try {
       const rec = await vfs.readById(entry.id);
-      onDisk = rec;
+      take = () => {
+        // What was still due is of the picture that goes.
+        if (entry.saveTimer) saveClock.clearTimeout(entry.saveTimer);
+        entry.saveTimer = null;
+        acceptedSaveRevision = saveRevision;
+        saves.loaded(rec);
+      };
+      if (!ifUnedited) take();
       body = rec.body || "";
       let blob = rec.blob instanceof Blob ? rec.blob : null;
       // A file on a real disk says what it is, not what is in it.
       if (!body && !blob && entry.path) blob = await vfs.readBlob(entry.path);
       if (blob) bytes = new Uint8Array(await blob.arrayBuffer());
     } catch (error) {
+      if (ifUnedited) throw error;
       setUnreadable(true, error);
       return;
     }
     // A new picture has nothing in it yet.
     if (!body && !bytes?.length) {
+      if (ifUnedited) return;
       setUnreadable(false);
+      return;
+    }
+    // Written again as it was, or only touched: nothing to show, and no step.
+    const isUnmoved = ifUnedited && !unreadable && saveRevision === revision;
+    if (isUnmoved && bytes && inFile && isSameBytes(bytes, inFile)) {
+      take();
       return;
     }
     const target = currentBase();
@@ -469,9 +523,14 @@ export function createBrushDriver(
       // Validate the image before publishing any dimension or pixel changes.
       image = bytes ? target.decodeImage(bytes) : decodeBrushImage(target, body);
     } catch (error) {
+      if (ifUnedited) throw error;
       setUnreadable(true, error);
       return;
     }
+    // (What was drawn is saved in a moment, and that asks whose picture stays.)
+    if (ifUnedited && saveRevision !== revision) return;
+    if (replacing?.() === false) return;
+    if (ifUnedited) take();
     try {
       const width = image.width;
       const height = image.height;
@@ -486,6 +545,7 @@ export function createBrushDriver(
       setUnreadable(true, error);
       return;
     }
+    inFile = bytes;
     setUnreadable(false);
   }
 
@@ -502,56 +562,43 @@ export function createBrushDriver(
     if (acceptedSaveRevision >= saveRevision) return saveTail;
     const revision = saveRevision;
     acceptedSaveRevision = revision;
-    if (!entry.path || !entry.id || !vfs.isWritablePath(entry.path) || entry.share) return saveTail;
+    if (!entry.path || !entry.id || !vfs.isWritablePath(entry.path)) return saveTail;
     // The window does not show what is in the file.
     if (unreadable) return saveTail;
-    const id = entry.id;
     let bytes: Uint8Array;
     try {
       // Snapshot and PNG encoding complete synchronously before the
       // window can release its host-owned surface. The immutable body is then
       // serialized behind every previously accepted write.
-      const encoded = encodeSave(currentBase());
-      bytes = typeof encoded === "string" ? bytesFromImageSource(encoded) : encoded;
+      bytes = encodeBoard();
     } catch (error) {
       // Capturing a newer immutable snapshot failed, but every older accepted
       // write still owns the VFS until it settles. Chain the exact capture
       // failure after that tail instead of replacing it; an older write's
       // eventual rejection cannot overwrite this newer revision's failure.
       recordSaveFailure(revision, error);
-      const failed = saveTail.then(
-        () => {
-          throw error;
-        },
-        () => {
-          throw error;
-        },
-      );
+      // Told after the older write, whose success must not take it back.
+      const fail = () => {
+        documentSaveFailed(entry.win, error);
+        throw error;
+      };
+      const failed = saveTail.then(fail, fail);
       void failed.catch(() => {});
       saveTail = failed;
       return failed;
     }
-    const previous = saveTail.catch(() => {});
-    const accepted = previous
-      .then(async () => {
-        const blob = new Blob([bytes.slice().buffer], { type: "image/png" });
-        onDisk = await vfs.writeById(
-          id,
-          { type: "image", creator: "brush", blob, mime: "image/png", size: blob.size },
-          { window: entry.win, ...(onDisk ? { base: onDisk } : {}) },
-        );
-      })
-      .then(
-        () => {
-          if (saveFailure && saveFailure.revision <= revision) saveFailure = null;
-          documentSaved(entry.win);
-        },
-        (error: unknown) => {
-          recordSaveFailure(revision, error);
-          documentSaveFailed(entry.win, error);
-          throw error;
-        },
-      );
+    const accepted = saves.save(bytes).then(
+      () => {
+        if (saveFailure && saveFailure.revision <= revision) saveFailure = null;
+      },
+      (error: unknown) => {
+        // The next save asks again whose version stays: it is still due.
+        if (isUndecidedSave(error))
+          acceptedSaveRevision = Math.min(acceptedSaveRevision, revision - 1);
+        else recordSaveFailure(revision, error);
+        throw error;
+      },
+    );
     // Debounce callbacks cannot return their promise to the timer host. Keep
     // the exact rejection on saveTail for close/quit while observing it here
     // so it never becomes an ambient unhandled rejection.
@@ -570,8 +617,13 @@ export function createBrushDriver(
   }
 
   function scheduleSave(): void {
-    if (entry.share) return;
+    // The board a guest draws on is its host's.
+    if (entry.share && entry.isPeer) return;
     entry.markEdited();
+    queueSave();
+  }
+
+  function queueSave(): void {
     saveRevision++;
     if (entry.saveTimer) saveClock.clearTimeout(entry.saveTimer);
     entry.saveTimer = saveClock.setTimeout(() => {
@@ -594,7 +646,7 @@ export function createBrushDriver(
       const published = entry.shareMod.broadcastStroke(entry, {
         strokeId: newStrokeId(),
         tool: "clear",
-        color: "#ffffff",
+        color: entry.bg,
         size: 1,
       });
       if (owner) owner.retirement.own(published);
@@ -654,10 +706,10 @@ export function createBrushDriver(
     }
     if (entry.tool === "fill") {
       pushUndo(toolStepLabel("fill"));
-      floodBrushSurface(currentBase(), x, y, color);
+      const [point, ...points] = fillPicture(currentBase(), x, y, color, board);
       entry.drawing = false;
       drawingPointer = null;
-      if (entry.share) broadcastDraft({ tool: "fill", color, size: 1, point: { x, y } });
+      if (point) broadcastDraft({ tool: "fill", color, size: 1, point, points });
       return;
     }
     if (entry.tool === "pencil" || entry.tool === "brush" || entry.tool === "eraser") {
@@ -675,7 +727,7 @@ export function createBrushDriver(
       );
       scheduleSave();
       if (entry.share) {
-        entry.draft = startDraft(entry.tool, entry.tool === "eraser" ? "#ffffff" : color, size);
+        entry.draft = startDraft(entry.tool, c, size);
         entry.draft.points = [{ x, y }];
       }
       return;
@@ -1023,6 +1075,9 @@ export function createBrushDriver(
     onShareStart,
     onShareStop,
     onShareStatus,
+    remoteDrawn: () => {
+      if (!entry.isPeer) queueSave();
+    },
   };
   return driver;
 }

@@ -51,13 +51,40 @@ function servedPath(path: string, folders: Pick<ReservedFolders, "folder">): str
   return `${served}/`.startsWith(`${home}${home}/`) ? null : served;
 }
 
-/** Whether `path` may never be shared: the Trash, the Desktop, the folder
- *  that holds every program's data folder, anything in it, or a folder that
- *  holds it. */
+/** Whether `path`, a full one, is a hidden folder or in one: a name with a dot
+ *  at its start, below the home folder. Programs keep passwords and keys in
+ *  those (`.ssh`, `.gnupg`, `.config`). */
+export const isHiddenBelow = (path: string, home: string): boolean =>
+  (path.startsWith(`${home}/`) ? path.slice(home.length) : path)
+    .split("/")
+    .some((part) => part.startsWith("."));
+
+/** The same for a folder that is to be shared, spelled either way. */
+export function isHiddenIn(path: string, folders: Pick<ReservedFolders, "folder">): boolean {
+  const served = servedPath(path, folders);
+  return served !== null && isHiddenBelow(served, folders.folder("home"));
+}
+
+/** What the user is told of a hidden folder that was shared. */
+export const stoppedShareWords = (path: string) => ({
+  title: "Folder Not Shared",
+  text: `“${path.slice(path.lastIndexOf("/") + 1)}” can hold passwords and keys. It isn’t shared any more.`,
+});
+
+/** What of `shared` holds the folder `path`, or is in it; null for neither. */
+export function overlapOf(path: string, shared: readonly string[]): "inside" | "holds" | null {
+  if (shared.some((each) => path.startsWith(`${each}/`))) return "inside";
+  return shared.some((each) => each.startsWith(`${path}/`)) ? "holds" : null;
+}
+
+/** Whether `path` may never be shared: the Trash, the Desktop, a hidden folder
+ *  or one in it, the folder that holds every program's data folder, anything in
+ *  it, or a folder that holds it. */
 export function isReservedIn(path: string, folders: ReservedFolders): boolean {
   const served = servedPath(path, folders);
   if (served === null) return true;
   if (served === folders.folder("trash") || served === folders.folder("desktop")) return true;
+  if (isHiddenBelow(served, folders.folder("home"))) return true;
   return holdsProgramData(served, folders) || served.startsWith(`${programData(folders)}/`);
 }
 

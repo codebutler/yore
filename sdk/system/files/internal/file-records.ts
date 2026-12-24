@@ -151,6 +151,12 @@ export type WriteCtx = {
   /** The file as the writer read it, when the write only puts that in another
    *  form (reword.ts): no version of it is kept. */
   rewords?: { readonly modifiedAt: number };
+  /** The file as the window last read or wrote it: new content is refused
+   *  (`ECHANGED`) where another program has changed the file since. No window's
+   *  (`isProgram`): where anybody has. */
+  base?: { readonly modifiedAt: number; readonly isProgram?: boolean };
+  /** The user's answer to that (answered-save.ts). */
+  answer?: "mine" | "theirs" | "open";
   /** What was seen at the path. The write is refused (`EBUSY`) where something
    *  else is, or that was changed since (sight.ts). */
   over?: SeenPlace;

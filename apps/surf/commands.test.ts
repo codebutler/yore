@@ -130,7 +130,7 @@ test("labels, icons, groups and chords", () => {
   const spec: Array<[string, string, string | null, string, string[]]> = [
     ["surf.back", "Back", "arrow-left", "Navigate", ["mod+["]],
     ["surf.forward", "Forward", "arrow-right", "Navigate", ["mod+]"]],
-    ["surf.reload", "Reload", "reload", "Navigate", ["mod+r"]],
+    ["surf.reload", "Reload", "reload", "Navigate", ["mod+r", "mod+shift+r"]],
     ["surf.go", "Go", "enter-key", "Navigate", []],
     ["surf.new-tab", "New Tab", null, "Tabs", ["mod+t"]],
     ["surf.close-tab", "Close Tab", null, "Tabs", ["mod+w"]],

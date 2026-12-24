@@ -18,8 +18,8 @@ export type Length =
       readonly unit: "calculation";
       /** A calculation's first length. */
       readonly left: Length;
-      /** A calculation's "add" or "subtract". */
-      readonly operator: "add" | "subtract";
+      /** A calculation's "add", "subtract", or "min" (the smaller of the two). */
+      readonly operator: "add" | "subtract" | "min";
       /** A calculation's second length. */
       readonly right: Length;
     }

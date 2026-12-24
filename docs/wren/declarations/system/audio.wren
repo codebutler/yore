@@ -188,6 +188,10 @@ class Synth {
 
   // A song played to its end (not a looping one, and not one stopped).
   onSongEnded(fn as Fn(SynthSongEndedEvent))
+
+  // The song stopped by itself; `reason` says why ("No sound output. …"). A
+  // looping song starts again when the computer has a sound output.
+  onSongFailed(fn as Fn(SynthSongFailedEvent))
 }
 
 // What a Sound's Ended event carries.
@@ -198,6 +202,16 @@ class SoundEndedEvent(of T as Sound) {
 
 // What a Synth's SongEnded event carries.
 class SynthSongEndedEvent(of T as Synth) {
+  // The object the event happened to: the one whose handler or block it is.
+  source as T or Null
+}
+
+// What a Synth's SongFailed event carries.
+class SynthSongFailedEvent(of T as Synth) {
+  // The song stopped by itself; `reason` says why ("No sound output. …"). A
+  // looping song starts again when the computer has a sound output.
+  reason as String
+
   // The object the event happened to: the one whose handler or block it is.
   source as T or Null
 }

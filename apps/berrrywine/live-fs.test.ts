@@ -4,6 +4,7 @@ import { required as requiredFixtureValue } from "../../sdk/std/testing/required
 
 import { test, expect } from "bun:test";
 import { createRequire } from "node:module";
+import type { ReplaceAnswer } from "../../sdk/system/kernel/futex.ts";
 import { wrapLiveFs, type LiveGuestFs, type DriveClient } from "./live-fs.ts";
 
 // ── The guest's files ────────────────────────────────────────────────────────
@@ -34,6 +35,11 @@ function makeClient(capacity = 1024): DriveClient & {
   truncateCount: number;
   /** What fails from now on. `sync`: the disk is full when the file is saved. */
   broken?: Broken;
+  /** What was thrown away; null where there is no Trash. */
+  trash: string[] | null;
+  /** The files the user was asked about, and the answer to all of them. */
+  asked: string[];
+  answer: ReplaceAnswer;
 } {
   const store = new Map<string, Uint8Array>(); // real-case rel → bytes
   const held = new Map<string, Uint8Array>(); // written, and not saved yet
@@ -52,6 +58,9 @@ function makeClient(capacity = 1024): DriveClient & {
     writeCount: 0,
     truncateCount: 0,
     broken: undefined as Broken,
+    trash: [] as string[] | null,
+    asked: [] as string[],
+    answer: "yes" as ReplaceAnswer,
     seedFile(rel: string, bytes: Uint8Array) {
       store.set(rel, bytes);
       for (let p = parentOf(rel); p; p = parentOf(p)) dirSet.add(p);
@@ -116,6 +125,18 @@ function makeClient(capacity = 1024): DriveClient & {
       for (const key of store.keys()) if (key.startsWith(`${r}/`)) store.delete(key);
       store.delete(r);
       dirSet.delete(r);
+    },
+    throwAway(rel: string) {
+      if (!self.trash) return false;
+      self.remove(rel);
+      const r = relOf(rel);
+      for (const dir of dirSet) if (dir.startsWith(`${r}/`)) dirSet.delete(dir);
+      self.trash.push(r);
+      return true;
+    },
+    mayReplace(rel: string) {
+      self.asked.push(relOf(rel));
+      return self.answer;
     },
     mkdir(rel: string) {
       self.seedDir(relOf(rel));
@@ -749,6 +770,269 @@ test("a folder the shell deletes goes, unless the desktop refuses", () => {
   expect(vfs.shellFileOperation(DELETE, ["Z:\\Home\\Pictures"], [], 0)).toBe(0);
   expect(host.store.size).toBe(0);
   expect(host.dirSet.has("Home/Pictures")).toBe(false);
+});
+
+const NOT_THERE = 0xffffffff; // INVALID_FILE_ATTRIBUTES
+const TO_TRASH = 0x40; // FOF_ALLOWUNDO
+const NO_QUESTIONS = 0x10; // FOF_NOCONFIRMATION
+
+test("a folder the shell deletes with undo goes to the Trash as a whole", () => {
+  const { vfs, host } = liveDrives();
+  host.seedDir("Home/Pictures/Empty");
+  expect(vfs.shellFileOperation(DELETE, ["Z:\\Home\\Pictures"], [], TO_TRASH)).toBe(0);
+  expect(host.trash).toEqual(["Home/Pictures"]);
+  expect(host.store.size).toBe(0);
+  expect(vfs.getFileAttributes("Z:\\Home\\Pictures\\Photo.bmp")).toBe(NOT_THERE);
+});
+
+test("what a program wrote into a folder goes to the Trash with it", () => {
+  const { vfs, host } = liveDrives();
+  const { handle } = vfs.createFileResult("Z:\\Home\\Pictures\\New.txt", READ_WRITE, 2);
+  vfs.writeFile(handle, PHOTO, PHOTO.length); // still open
+  let had: string[] = [];
+  host.throwAway = (rel) => {
+    had = filesOf(host);
+    host.remove(rel);
+    return true;
+  };
+  expect(vfs.shellFileOperation(DELETE, ["Z:\\Home\\Pictures"], [], TO_TRASH)).toBe(0);
+  expect(had).toEqual(["home/pictures/new.txt", "home/pictures/photo.bmp"]);
+});
+
+test("a folder is deleted where there is no Trash, or none was asked for", () => {
+  for (const flags of [TO_TRASH, 0]) {
+    const { vfs, host } = liveDrives();
+    if (flags) host.trash = null;
+    expect(vfs.shellFileOperation(DELETE, ["Z:\\Home\\Pictures"], [], flags)).toBe(0);
+    expect(host.trash ?? []).toEqual([]);
+    expect(host.store.size).toBe(0);
+  }
+});
+
+for (const func of [COPY, MOVE]) {
+  const name = func === COPY ? "copies" : "moves";
+  const NEW = new Uint8Array([5, 5]);
+  const onto = (answer: ReplaceAnswer, flags = 0) => {
+    const drives = liveDrives((desktop) => {
+      desktop.exe.seedFile("a.txt", NEW);
+      desktop.exe.seedFile("b.txt", NEW);
+      desktop.host.seedFile("Home/Old/a.txt", PHOTO); // unknown to the guest
+      desktop.host.seedFile("Home/Old/b.txt", PHOTO);
+    });
+    drives.host.answer = answer;
+    const from = ["C:\\a.txt", "C:\\b.txt"];
+    const error = drives.vfs.shellFileOperation(func, from, ["Z:\\Home\\Old"], flags);
+    return { ...drives, error };
+  };
+
+  test(`the shell ${name} onto a file only when the user says so`, () => {
+    const no = onto("no");
+    expect(no.error).toBe(0x75); // cancelled, and the second was not begun
+    expect(no.host.asked).toEqual(["Home/Old/a.txt"]);
+    expect(no.host.store.get("Home/Old/a.txt")).toEqual(PHOTO);
+    expect(no.exe.store.get("a.txt")).toEqual(NEW);
+
+    const yes = onto("yes");
+    expect(yes.error).toBe(0);
+    expect(yes.host.asked).toEqual(["Home/Old/a.txt", "Home/Old/b.txt"]);
+    expect(yes.host.store.get("Home/Old/b.txt")).toEqual(NEW);
+  });
+
+  test(`the shell ${name} without a question after Replace All, or when told so`, () => {
+    const all = onto("all");
+    expect(all.error).toBe(0);
+    expect(all.host.asked).toEqual(["Home/Old/a.txt"]);
+    expect(all.host.store.get("Home/Old/b.txt")).toEqual(NEW);
+
+    const told = onto("no", NO_QUESTIONS);
+    expect(told.error).toBe(0);
+    expect(told.host.asked).toEqual([]);
+    expect(told.host.store.get("Home/Old/a.txt")).toEqual(NEW);
+  });
+}
+
+test("a program that replaces a file itself asks no one", () => {
+  const { vfs, exe, host } = liveDrives();
+  exe.seedFile("new.bmp", new Uint8Array([5]));
+  host.answer = "no";
+  expect(vfs.copyFile("C:\\new.bmp", "Z:\\Home\\Pictures\\Photo.bmp", false)).toBe(true);
+  expect(host.asked).toEqual([]);
+});
+
+test("C: a program is told of a file that it was not given", () => {
+  const { vfs, exe } = liveDrives((desktop) => {
+    desktop.exe.seedFile("Saves/Game1.sav", PHOTO);
+  });
+  expect(vfs.getFileAttributes("C:\\saves\\game1.sav")).toBe(0x20);
+  expect(exe.reads).toBe(0); // the name alone
+  expect(vfs.getFileAttributes("C:\\saves")).not.toBe(NOT_THERE);
+  expect(vfs.getFileAttributes("C:\\saves\\game2.sav")).toBe(NOT_THERE);
+  expect(vfs.findFirstFile("C:\\saves\\game2.sav").handle).toBe(0);
+});
+
+test("C: a file that the program was not given is found by name and size, and not read", () => {
+  const { vfs, exe } = liveDrives((desktop) => {
+    desktop.exe.seedFile("Saves/Game1.sav", PHOTO);
+  });
+  const found = vfs.findFirstFile("C:\\saves\\game1.sav");
+  expect(found.handle).not.toBe(0);
+  expect(found.entry).toMatchObject({ name: "game1.sav", size: PHOTO.length, attrs: 0x20 });
+  expect(exe.reads).toBe(0);
+  expect(vfs.files.has("c:\\saves\\game1.sav")).toBe(false);
+  // It opens with its bytes all the same.
+  vfs.createFileResult("C:\\saves\\game1.sav", 0x80000000, 3);
+  expect(vfs.files.get("c:\\saves\\game1.sav")?.data).toEqual(PHOTO);
+});
+
+test("C: a file that the program was not given opens with its bytes", () => {
+  const { vfs, exe } = liveDrives((desktop) => {
+    desktop.exe.seedFile("Saves/Game1.sav", PHOTO);
+    desktop.exe.seedFile("Saves/Game2.sav", PHOTO);
+  });
+  expect(vfs.createFileResult("C:\\saves\\game1.sav", 0x80000000, 3).handle).not.toBe(0);
+  expect(vfs.files.get("c:\\saves\\game1.sav")?.data).toEqual(PHOTO);
+
+  exe.broken = "read";
+  const unread = vfs.createFileResult("C:\\saves\\game2.sav", 0x80000000, 3);
+  expect(unread).toEqual({ handle: 0, error: 30 }); // not "there is none"
+});
+
+test("C: code that came after the start is not given to the program", () => {
+  const { vfs } = liveDrives((desktop) => {
+    desktop.exe.seedFile("late.dll", new Uint8Array([0x4d, 0x5a, 1, 2]));
+  });
+  expect(vfs.getFileAttributes("C:\\late.dll")).toBe(0x20); // it is there
+  expect(vfs.findFirstFile("C:\\late.dll").handle).not.toBe(0);
+  expect(vfs.createFileResult("C:\\late.dll", 0x80000000, 3)).toEqual({ handle: 0, error: 5 });
+  expect(vfs.files.has("c:\\late.dll")).toBe(false);
+});
+
+const CODE = new Uint8Array([0x4d, 0x5a, 1, 2]);
+const OTHER_CODE = new Uint8Array([0x4d, 0x5a, 3]);
+
+/** A folder on C: that got a program after the start, and what the guest has of
+ *  code that is not its own. */
+function lateCode() {
+  const { vfs, exe, host } = liveDrives((desktop) => {
+    desktop.exe.seedFile("data/late.dll", CODE);
+    desktop.exe.seedFile("data/list.txt", PHOTO);
+  });
+  const got = () => Array.from(vfs.files).filter(([, { data }]) => data[0] === 0x4d);
+  const names = () => Array.from(vfs.files.keys()).filter((path) => path.endsWith(".dll"));
+  return { vfs, exe, host, got, names };
+}
+
+test("C: code that came later is copied and moved without the program getting it", () => {
+  const { vfs, exe, host, got, names } = lateCode();
+  expect(vfs.copyFile("C:\\data\\late.dll", "C:\\copy.dll", 1)).toBe(true);
+  expect(exe.store.get("copy.dll")).toEqual(CODE);
+  expect(vfs.copyFile("C:\\data\\late.dll", "C:\\copy.dll", 1)).toBe(false); // it is there
+  expect(vfs.getFileAttributes("C:\\copy.dll")).toBe(0x20);
+  expect(vfs.moveFileResult("C:\\copy.dll", "C:\\moved.dll", false)).toBe(0);
+  expect(vfs.moveFileResult("C:\\data\\late.dll", "C:\\moved.dll", true)).toBe(0);
+  expect(filesOf(exe)).toEqual(["data/list.txt", "moved.dll"]);
+  expect(exe.store.get("moved.dll")).toEqual(CODE);
+  expect(names()).toEqual([]);
+  expect(vfs.createFileResult("C:\\moved.dll", 0x80000000, 3)).toEqual({ handle: 0, error: 5 });
+
+  expect(vfs.moveFile("C:\\moved.dll", "Z:\\Home\\moved.dll")).toBe(true);
+  expect(host.store.get("Home/moved.dll")).toEqual(CODE);
+  expect(exe.store.has("moved.dll")).toBe(false);
+  expect(got()).toEqual([]);
+});
+
+test("C: the shell takes code that came later along with its folder", () => {
+  const { vfs, exe, got, names } = lateCode();
+  expect(vfs.shellFileOperation(COPY, ["C:\\data"], ["C:\\copy"], 0)).toBe(0);
+  expect(vfs.shellFileOperation(MOVE, ["C:\\data"], ["C:\\moved"], 0)).toBe(0);
+  expect(filesOf(exe)).toEqual([
+    "copy/late.dll",
+    "copy/list.txt",
+    "moved/late.dll",
+    "moved/list.txt",
+  ]);
+  expect(exe.store.get("copy/late.dll")).toEqual(CODE);
+  expect(exe.store.get("moved/late.dll")).toEqual(CODE);
+  expect(vfs.files.get("c:\\moved\\list.txt")?.data).toEqual(PHOTO);
+  expect(got()).toEqual([]);
+  expect(names()).toEqual([]);
+  expect(vfs.shellFileOperation(DELETE, ["C:\\copy"], [], NO_QUESTIONS)).toBe(0);
+  expect(filesOf(exe)).toEqual(["moved/late.dll", "moved/list.txt"]);
+});
+
+test("C: a call that names code that came later leaves it out", () => {
+  const { vfs, exe, names } = lateCode();
+  expect(vfs.createDirectory("C:\\data\\late.dll")).toBe(false);
+  expect(vfs.removeDirectory("C:\\data\\late.dll")).toBe(false);
+  expect(vfs._shellPathKind("C:\\data\\late.dll")).toBe("file");
+  // Where nothing is kept only the program would have it.
+  expect(vfs.copyFile("C:\\data\\late.dll", "C:\\WINDOWS\\late.dll", 0)).toBe(false);
+  exe.broken = "write";
+  expect(vfs.copyFile("C:\\data\\late.dll", "C:\\copy.dll", 0)).toBe(false);
+  expect(names()).toEqual([]);
+  expect(exe.store.get("data/late.dll")).toEqual(CODE);
+});
+
+test("C: code put in the place of the program's own is copied as it is now", () => {
+  const vfs = loadVirtualFs();
+  const exe = makeClient();
+  wrapLiveFs(vfs, { exe });
+  vfs.files.set("c:\\plug.dll", { data: CODE, attrs: 0x20 });
+  exe.seedFile("plug.dll", CODE);
+  expect(vfs.copyFile("C:\\plug.dll", "C:\\same.dll", 0)).toBe(true);
+  expect(vfs.files.get("c:\\same.dll")?.data).toEqual(CODE); // its own stays its own
+
+  exe.seedFile("plug.dll", OTHER_CODE);
+  expect(vfs.copyFile("C:\\plug.dll", "C:\\same.dll", 0)).toBe(true);
+  expect(exe.store.get("same.dll")).toEqual(OTHER_CODE);
+  expect(vfs.files.has("c:\\same.dll")).toBe(false);
+  expect(vfs.files.get("c:\\plug.dll")?.data).toEqual(CODE);
+});
+
+test("C: the program does not write over code put in the place of its own", () => {
+  const vfs = loadVirtualFs();
+  const exe = makeClient();
+  wrapLiveFs(vfs, { exe });
+  vfs.files.set("c:\\plug.dll", { data: CODE, attrs: 0x20 });
+  exe.seedFile("plug.dll", CODE);
+  const own = vfs.createFileResult("C:\\plug.dll", READ_WRITE, 3).handle;
+  expect(vfs.writeFile(own, new Uint8Array([0x4d]), 1).ok).toBe(true);
+  expect(vfs.flushFileBuffers(own)).toBe(0);
+
+  exe.seedFile("plug.dll", OTHER_CODE);
+  expect(vfs.writeFile(own, new Uint8Array([0x5a]), 1)).toMatchObject({ ok: false, error: 5 });
+  expect(vfs.closeHandle(own)).toBe(true);
+  expect(vfs.createFileResult("C:\\plug.dll", READ_WRITE, 3)).toEqual({ handle: 0, error: 5 });
+  expect(vfs.createFileResult("C:\\plug.dll", 0x80000000, 3).handle).not.toBe(0);
+  expect(vfs.files.get("c:\\plug.dll")?.data).toEqual(CODE);
+  expect(exe.store.get("plug.dll")).toEqual(OTHER_CODE);
+});
+
+test("C: a file changed on the desktop is read anew, code excepted", () => {
+  const vfs = loadVirtualFs();
+  const exe = makeClient();
+  const live = wrapLiveFs(vfs, { exe });
+  const given = (name: string, bytes: number[]) => {
+    vfs.files.set(`c:\\${name}`, { data: new Uint8Array(bytes), attrs: 0x20 });
+  };
+  const read = (name: string) => {
+    vfs.closeHandle(vfs.createFileResult(`C:\\${name}`, 0x80000000, 3).handle);
+    return vfs.files.get(`c:\\${name}`)?.data;
+  };
+  given("list.txt", [1]);
+  given("sub\\deep.txt", [1]);
+  given("plug.dll", [0x4d, 0x5a, 1]);
+  exe.seedFile("List.txt", PHOTO);
+  exe.seedFile("sub/deep.txt", PHOTO);
+  exe.seedFile("plug.dll", new Uint8Array([0x4d, 0x5a, 2]));
+  expect(read("list.txt")).toEqual(new Uint8Array([1])); // not known to be old
+  for (const rel of ["List.txt", "sub", "plug.dll"]) live.changed(rel);
+  expect(read("list.txt")).toEqual(PHOTO);
+  expect(read("sub\\deep.txt")).toEqual(PHOTO);
+  expect(read("plug.dll")).toEqual(new Uint8Array([0x4d, 0x5a, 1]));
+  const { reads } = exe;
+  read("list.txt");
+  expect(exe.reads).toBe(reads); // once
 });
 
 test("OPEN_ALWAYS empties no file the guest was not given", () => {

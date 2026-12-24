@@ -45,7 +45,8 @@ import { widgetKernel } from "../../sdk/gui/internal/widget-kernel-access.ts";
 import { Z_LAYERS } from "../../sdk/platform/z-bands.ts";
 import { onScreensChange } from "../../sdk/platform/screens.ts";
 import { closeOtherTaskbarOverlays, registerTaskbarOverlay } from "./overlay-coordinator.ts";
-import { taskbarCovered } from "./covered.ts";
+import { fullScreenShown } from "../../sdk/gui/internal/full-screen.ts";
+import { taskbarCovered, taskbarOverlaid } from "./covered.ts";
 import { primaryInset } from "./primary-inset.ts";
 
 const MOBILE_MINI_CELL = 14;
@@ -281,6 +282,9 @@ export function createTrayInstance({
       visual: IconVisualSizing;
       hoverBg?: boolean;
       publishAnchor: boolean;
+      /** Its menu hangs under it, right edge at right edge, and so never lies on
+       *  it. Otherwise it opens at the pointer. */
+      menuHangs?: boolean;
       onActivate?: () => void;
     },
   ): Box {
@@ -291,6 +295,12 @@ export function createTrayInstance({
     const tileW = opts.width ?? opts.size;
     const tileH = opts.height ?? opts.size;
     const labelText = computed(() => icon.spec.get().label || icon.id);
+    const showMenu = (menu: Menu, x: number, y: number) => {
+      openMenu(
+        opts.menuHangs ? { menu, anchor: root.measure(), placement: "bottom-end" } : { menu, x, y },
+        desktopEnvironment(),
+      );
+    };
     const root = new Box()
       .controlId(icon.id)
       .relative()
@@ -314,7 +324,7 @@ export function createTrayInstance({
         if (click) click({ ...sample, source: root.id });
         else {
           const menu = snapshot(icon).menu;
-          if (menu) openIconMenu(menu, sample.x, sample.y);
+          if (menu) showMenu(menu, sample.x, sample.y);
         }
         opts.onActivate?.();
       })
@@ -322,7 +332,7 @@ export function createTrayInstance({
         const open = untrack(() => icon.handlers.get().contextMenu);
         const menu = snapshot(icon).menu;
         if (open) open(sample);
-        else if (menu) openIconMenu(menu, sample.x, sample.y);
+        else if (menu) showMenu(menu, sample.x, sample.y);
         else return;
         opts.onActivate?.();
         // The taskbar menu listens on the bar and opens after this handler.
@@ -385,7 +395,7 @@ export function createTrayInstance({
         });
       else {
         const menu = snapshot(icon).menu;
-        if (menu) openIconMenu(menu, box.left, box.bottom);
+        if (menu) showMenu(menu, box.left, box.bottom);
       }
       opts.onActivate?.();
     });
@@ -705,11 +715,14 @@ export function createTrayInstance({
     return host;
   }
 
-  /** The icons that stay in sight, in a corner above the window that covers the
+  /** The icons that stay in sight, in a corner above whatever is over the
    *  taskbar; nowhere while the taskbar shows. */
   function showCorner(): Dispose {
+    const hidden = computed(
+      () => taskbarCovered.get() || taskbarOverlaid.get() || fullScreenShown.get() > 0,
+    );
     const icons = computed(() =>
-      taskbarCovered.get() ? trayIcons.get().filter((icon) => icon.spec.get().inSight) : [],
+      hidden.get() ? trayIcons.get().filter((icon) => icon.spec.get().inSight) : [],
     );
     const wanted = computed(() => icons.get().length > 0);
     let corner: TrayPopupSurface | null = null;
@@ -724,8 +737,7 @@ export function createTrayInstance({
         if (!show) return;
         const surface = new TrayPopupSurface()
           .controlId("yore-tray-corner")
-          // Over a presentation too, which covers the taskbar as well.
-          .z(Z_LAYERS.presentation + 1)
+          .z(Z_LAYERS.inSight)
           .flexRow()
           .background(windowColor())
           .border(accentColor(0.6));
@@ -743,6 +755,7 @@ export function createTrayInstance({
               visual: DESKTOP_VISUAL,
               hoverBg: true,
               publishAnchor: false,
+              menuHangs: true,
             }),
           surface,
         );
@@ -753,11 +766,6 @@ export function createTrayInstance({
       stop();
       close();
     };
-  }
-
-  /** An icon's own menu (its spec's `menu`), read as it is now. */
-  function openIconMenu(menu: Menu, x: number, y: number): void {
-    openMenu({ menu, x, y }, desktopEnvironment());
   }
 
   function pulse(glyph: Box): void {

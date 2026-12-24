@@ -284,6 +284,9 @@ interface Shown {
   win: Window | null;
   /** The user closed the window and the chrome accepted: its draft goes. */
   userClose: boolean;
+  /** The user gave up what the file does not hold: closing without it is no
+   *  failure. */
+  discards: boolean;
 }
 
 /**
@@ -365,15 +368,23 @@ export class DocumentKind {
       appLabel: spec.label,
       ...(icon ? { fileIcon: icon } : {}),
       open: (path) => this.#openFile(path),
+      save: (win) => this.#byWindow(win)?.open.flush(),
+      isSharing: (win) => !!this.#byWindow(win)?.open.session(),
+      stopSharing: (win) => {
+        const open = this.#byWindow(win)?.open;
+        return open?.session() ? open.detachSession() : undefined;
+      },
       ...(formats.length
         ? { exporter: { formats, build: (win, format) => this.#export(win, format) } }
         : {}),
       // The chrome accepted a close of the window (its close box, the draft
       // question answered): its draft goes once the window has gone, as the
       // chrome decided. A close the program makes keeps the draft.
-      beforeClose: (win) => {
+      beforeClose: (win, { discards }) => {
         const shown = this.#byWindow(win);
-        if (shown) shown.userClose = true;
+        if (!shown) return;
+        shown.userClose = true;
+        shown.discards = discards;
       },
     };
   }
@@ -677,7 +688,7 @@ export class DocumentKind {
       this.#deps.report(`“${fileName(path)}” could not be opened.`, null);
       return { shown: false };
     }
-    shown = { open, inode, win: null, userClose: false };
+    shown = { open, inode, win: null, userClose: false, discards: false };
     return this.#show(shown, after);
   }
 
@@ -746,7 +757,7 @@ export class DocumentKind {
       },
     });
     this.#detachWhenLeft(open, session);
-    shown = { open, inode: null, win: null, userClose: false };
+    shown = { open, inode: null, win: null, userClose: false, discards: false };
     // Its title is the host's document, once the host has said it.
     open.document.onShareChange(() => {
       const win = shown.win;
@@ -847,8 +858,10 @@ export class DocumentKind {
         await shown.open.close();
       } catch (error) {
         logFailure(`saving ${shown.open.document.path}`, error);
-        this.#deps.report(`“${shown.open.document.name}” could not be saved.`, null);
-        return;
+        if (!shown.discards) {
+          this.#deps.report(`“${shown.open.document.name}” could not be saved.`, null);
+          return;
+        }
       }
       if (key === null) return;
       const path = await this.#deps.pathFor(key).catch(() => null);

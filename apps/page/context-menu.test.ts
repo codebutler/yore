@@ -234,7 +234,8 @@ test("a right-click in the page, through the driver, focuses the editor first", 
       win,
       view: view.handle,
       driver: null,
-      id: "page-1",
+      // (A page with no file yet: what is asked here needs none.)
+      id: null,
       path: "/Home/Documents/Page/x.page",
       surface: null,
       history: null,
@@ -245,9 +246,9 @@ test("a right-click in the page, through the driver, focuses the editor first", 
       shareInfo: null,
       unfollow: null,
       collabRead: () => "",
-      collabCheckpoint: () => fixturePromise(() => ""),
-      collabCheckpointDocument: () => fixturePromise(() => ({ html: "", treeBody: "" })),
-      collabWrite: async () => {},
+      collabCheckpointDocument: () =>
+        fixturePromise(() => ({ source: "", html: "", treeBody: "" })),
+      collabReceive: () => Promise.resolve(null),
     } as unknown as PageEntry;
     const driver = createPageDriver(entry);
     // The load that follows needs a real renderer; the menu does not.
@@ -308,9 +309,8 @@ test("embed failures retain the mounted owner and original error through reentra
     shareInfo: null,
     unfollow: null,
     collabRead: () => "",
-    collabCheckpoint: () => Promise.reject(new Error("uninitialized checkpoint")),
     collabCheckpointDocument: () => Promise.reject(new Error("uninitialized document checkpoint")),
-    collabWrite: () => Promise.reject(new Error("uninitialized writer")),
+    collabReceive: () => Promise.reject(new Error("uninitialized receiver")),
   };
   // Supply the semantic editor-query port; the real controller and event
   // dispatch still run, while no rendering engine is needed for an empty peer.

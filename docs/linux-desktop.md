@@ -237,7 +237,9 @@ region's to say (`reach`, `surfaces.rs`); the desktop's hit test includes it
 mouse went (`zwp_relative_pointer_v1`; `server/pointer.rs`). Only the
 window the user last pressed on or switched to can have the pointer, while it
 has the keyboard and the pointer is on it; a window that opens or comes forward
-on its own waits for a press. A key the desktop keeps (the Start menu's, one that
+on its own waits for a press. A Yore app says beforehand of a window that comes by
+itself (how far a copy is) that it leaves the keyboard where it is
+(`OpenInactive`, by the window's title); it comes in front all the same. A key the desktop keeps (the Start menu's, one that
 switches windows), a saver and the lock screen free the pointer until the next
 press or switch, whatever the program does. Panels and launchers never have it.
 Pointer acceleration is always in what is told, and the place a program would
@@ -350,7 +352,9 @@ more: the dialog fits both cases, and the change is offered if the password that
 opened the keyring is not the login's. When a change fails, oo7 is started again
 (it would go on with a password in memory that is not in its file), both
 passwords are tried, and a dialog says which one opens the keyring now. It is not
-started again while its file is broken: its memory is all there is then. After Not Now, a
+started again while its file is broken: its memory is all there is then. What an
+earlier fault left only in its memory is written before the change begins; where
+that fails, the password is not changed. After Not Now, a
 program that needs a password asks for itself. With
 `-password optional pam_oo7.so` at the end of `/etc/pam.d/passwd` the keyring's
 changes with the login's; a password that root sets for a user never reaches it.
@@ -377,6 +381,10 @@ file. So the desktop looks after the files in `~/.local/share/keyrings/v1`
   `<file>.broken-1` and so on, since it may be all there is. Where there is no
   copy, oo7 cannot start with such a file: the notification's Start Over sets it
   aside.
+- When that was is noted beside it, in time since the computer started, which
+  nobody can set: `<file>.yore-put-back`, a link that leads nowhere, for which a
+  full disk still has room. So the desktop knows after it has started again, or the
+  clock was set, whether the running oo7 has more than the file.
 - oo7 still has what was new. The desktop says that passwords are not saved, and
   has oo7 write again once there is room (it sets one password's name to what it
   is). If oo7 ends before that, what was new is lost, and the desktop says so.
@@ -396,7 +404,9 @@ next two changes.
 the desktop's notification says otherwise. The last password of a keyring that was
 removed on a full disk is there again after the next login. A keyring that is
 locked while something in it is not saved forgets that with the first wrong
-password, since oo7 reads its file again then.
+password, since oo7 reads its file again then. Yore gives it none of which the
+file says that it is wrong; but `pam_oo7` tries the login's password on every
+locked keyring, also on one that has another.
 
 *A keyring asks through the desktop*, as `org.gnome.keyring.SystemPrompter`
 (`secret-prompter.ts`, the way oo7 and GNOME Keyring ask). The dialog is the
@@ -972,7 +982,9 @@ links to Yore's own pages that the user presses, and the page's console.
   pass for another site's. A local page's gets the files above without the page
   having named them.
 - *Size.* `wpewebkit` is about 155 MB and a dependency of the one package. So is
-  `gst-plugins-good`: without it a page that plays a sound is lost.
+  `gst-plugins-good`: WebKit ends a page that plays where that is missing. Asked
+  before the first page (`webkit/media.ts`), the app then turns players off, and a
+  film's place says that it can't play.
   `gst-libav` is optional, for more kinds of video.
 
 `yore.webkit.pageDebug` logs what a page tells (`[webkit]`).
@@ -1486,6 +1498,12 @@ user by the program's name, and next what of the screen it may see, when it want
 to see some. An icon stands in the tray while it lasts, which ends it; so does
 Ctrl+Alt+Home, whatever the program does meanwhile.
 
+That icon, a visitor's and a shared screen's say who it is, and stay in sight
+(`trayInSight` in `tray-icon.ts`): while something is over the taskbar, a
+window that fills the screen, another program's panel or a film from Quick
+Look, they show at the top right of that screen too, above all of it (the
+`inSight` band). No program can ask for that place or cover it.
+
 What it does comes in where a visitor's input does, by the visitors' gate
 (`visitor-gate.ts`): it ends when the screen locks or the saver starts, and waits
 while the desktop asks for a password or whether another program may do this. A
@@ -1507,7 +1525,11 @@ where it is made (`permissionDialog`, `askToAllow`, `confirmPermission`,
 `openDialog`'s `grants`, and each dialog with `agree`), and `sent-input.ts` lets nothing that was sent
 through to a window with the mark: no press, no key, and not the pointer either. A
 Yore app that asks in a window of its own says so to the desktop first
-(`AskPermission`). Everything else is reached. A visitor's Escape takes such a
+(`AskPermission`), and no panel or overlay of another program's lies on its windows
+while they are in front: one that would is under all windows for that long, an
+on-screen keyboard that keeps no room for itself too (`clearQuestion`, `clients.ts`).
+One that has the keyboard and covers all of them stays, as a lock screen does.
+Everything else is reached. A visitor's Escape takes such a
 question away, as it does the desktop's question for a password: whoever asked is
 told no for this once, and nothing of it is kept. For a question whose no would be
 kept (`takenAway`), the asker is told that it was not answered. A program's Escape
@@ -1610,6 +1632,21 @@ again for, by way of the same questions as any Log Off. It is offered when the
 desktop runs a program that was replaced. When the kernel's modules are no longer
 those of the kernel that runs, the window and a notification say that the
 computer needs a restart.
+
+**Once, at the update to the version that tells large files apart (#3126).**
+Windows, Mac and DOS programs that a version before it started are not seen as
+running, so end them before the update, or they can be started a second time on
+the same files. A program with files of 64 MiB or more is asked about again and
+starts with a new folder; a "Never" for it, and what it saved in the old folder,
+stay on the disk but are not found.
+
+**A guest's fsync.** A file of 64 MiB or more is changed where it is. An `fsync`
+of it, or of a file still being written, in a Linux program or a machine that
+shares Yore's files waits for the real `fsync` of the file and of its folder, and
+gets the error if that fails. Closing the file without one does not wait. A Mac
+program's `fsync` or `F_FULLFSYNC` in Champagne saves the file first and then
+waits the same way. (An engine from before it had the `sync` request answers
+without asking Yore.)
 
 **Going back.** Before each update the installed Yore's package is kept from pacman's
 cache in `/var/cache/yore/packages`. Go Back installs it with `pacman -U`, and
@@ -2028,7 +2065,8 @@ closed, and has a `.desktop` file for its name and icon (`program-entries.ts`).
 DOSBox, ScummVM and Pumpkin share one library window (`shelf/`). Our two engines
 are built by `scripts/native/linux/build-emulators.sh`.
 
-All run in the sandbox (`shelf/apart.ts`, `executor/mac.ts`), without the network:
+All run in the sandbox (`shelf/apart.ts`, `executor/mac.ts`), without the network
+but for Executor's "with my files":
 
 - A DOS program sees the folder that is its disk `C:`, and no other.
 - ScummVM reads the user's folders, since its own window looks for games there,
@@ -2036,16 +2074,47 @@ All run in the sandbox (`shelf/apart.ts`, `executor/mac.ts`), without the networ
 - The Palm sees its own files. What is installed on it waits in a folder it can
   only read, and is copied in from inside.
 - A Mac program has one of the two lives `apps/executor/may-start.ts` gives:
-  "own", its folder and nothing else; or "with my files", asked once: the
-  home folder too, but no hidden files and nothing of Yore's.
+  "own", its folder and nothing else; or "with my files", asked once: a home
+  folder too (below), the network and the clipboard.
+
+**The clipboard of a program kept apart** (`server/apart.rs`). It is handed what was
+copied last when the user presses Ctrl+V, and never what was copied before: if there is
+no text or picture for it, it is told that there is nothing, so that it does not paste
+what it has from earlier. What it copied itself is not handed back to it. When a copy
+of its own does not count, because the user has gone on to another window, it is told.
+
+**A home folder of its own** (`shelf/home.ts`). No Mac program sees the user's. It
+has one that Yore keeps for it, empty at first, and in it the user's folders for
+documents, where they are in the real one: Desktop, Documents, Downloads, Music,
+Pictures, Videos and Public, by the names of `user-dirs.dirs`, if they are really
+in the home folder and not the home folder itself. So a `.bash_profile` or a `bin`
+that a program makes is read by nobody. If settings are kept among the documents,
+with links to them from the home folder, the folder they are in is empty for the
+program; if they lie right in one of the seven, that one is not given.
+
+**A folder that is too wide to give** (`programs/wide-folder.ts`). A program gets the
+folder it is in only if that is one program's. One question says so for every
+engine (`folderKind`, asked by `ownFolder`), by what is there and not by names: the
+home folder, a folder for documents and all around them, `/tmp` and others where
+everybody writes, the top of a drive (it is on another device than the folder
+above it, so no list of drives is needed), what a neighbor or a file server
+shares, whole, Yore's folders, and one that is hidden,
+is a hidden one's target or has such a thing in it, are too wide. The program is
+then copied to a folder of its own, with the libraries beside it. The top of a
+disc is not: a CD is one thing. It is asked again at every start, where the folder is
+opened for the sandbox (`holdFolder` in `shelf/held.ts`), since a folder can come to
+hold other things. ScummVM's games are only read, and it sees the user's folders
+anyway; what is hidden or Yore's it is not shown when it looks for games either.
 
 Whether the folder a program is in is its own is said by `programPlace`
 (`sdk/system/emulated.ts`), by where that folder and the user's really are: with
 Documents on another disk, or a home folder that is a link, too. A program on
 another computer (a neighbor's share, a file server, whatever `/proc/self/mounts`
 says comes over a network) is copied here with its folder, and the copy is what
-is asked about and started: over there it could change in between. The user's
-home folder is their own even so.
+is asked about and started: over there it could change in between. A link comes as
+the file it leads to when that is in the folder too; any other stays out, and the
+log says which library the copy is without. The user's home folder is their own even
+so.
 
 Two rules for whoever adds one. A guest can leave a link in any folder it writes
 to, so nothing in there is written, copied or thrown away by a path from outside:
@@ -2058,6 +2127,22 @@ A real file has no resource fork. A Mac file is two here, its data under its nam
 and the rest in `%Name` beside it (AppleDouble). Files that come packed (`.bin`,
 `.hqx`, `.sit`, disk images) are unpacked that way by Executor, archives with
 `unar`.
+
+**What a Mac program deletes or writes over** goes to the Trash or becomes an
+earlier version. The engine works on the real files itself, so it only sets the
+old ones aside, in a folder `.yore-write-kept-…` beside them (`--keep-list`,
+`--keep-prefix`), and adds to a list what it put where. `executor/kept.ts` reads
+the list, and `set-aside.ts` settles each: a file that is there again under its name
+10 seconds later was saved, and the old one is a version of it; one whose name stays free
+goes to the Trash; one the program had made itself within the last minute is gone. What can
+be neither stays, and a message says where. If Yore or the computer goes down, the
+next start of the app settles the rest. A file that cannot be set aside is not
+deleted. No copy is made of a file of 64 MB or more before it is written over, nor
+where there is too little room. A folder that moves takes along what is set aside in
+it: the list tells of it, and one that was renamed from outside is found by the name
+of the folder in it. One moved elsewhere from outside before it is settled is not
+found; the log says so. The programs fill those folders and the list
+themselves, so each name in there is asked about like a path of theirs.
 
 Windows of one Mac program keep their places to one another through the Wayland
 protocol `xx-zones` (`server/zones.rs`), which any program may use.
@@ -2094,11 +2179,17 @@ they saved with what was typed.
   such as `Documents/project/.git`, with the folder it is in. It has no network,
   and nothing else reads what it writes.
 - The network for Mac programs that run by themselves, and for Palm programs.
-- A Mac program with the user's files sees a hidden file of the home folder that
-  another program makes, or saves anew under its name, while it runs. Showing it the entries by name, as ScummVM has them, would
-  close that, but it could then save, rename and delete nothing right in the home
-  folder.
+- A Mac program with the user's files has the computer's network, and with it the
+  ports the computer answers on for itself (127.0.0.1): the engine's MacTCP opens
+  connections to those too (#3134). The abstract sockets of the session's services it does
+  not reach: `yore-apart.c` keeps it from them. Whether that works is tried before
+  each start (`yore-apart --check`). Where it does not (a kernel before 6.12 or without
+  Landlock, or a bubblewrap that is setuid), the program has no network.
 - Archiver unpacks a `.sit` without resource forks; Executor keeps them.
+- A Mac program with the user's files cannot move a file from one of the folders to
+  another, or exchange two files between them: each is a mount of its own in the
+  sandbox, and the engine does not copy instead. The program gets an error, and both
+  files stay as they were.
 - Windows programs: Windows draws their title bars, not Yore. One that was told
   "Run" has no sound and no network. The 16-bit colours, the code page and the
   pictures some programs of the catalog get in the browser are not set.

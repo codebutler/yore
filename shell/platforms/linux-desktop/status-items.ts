@@ -4,14 +4,13 @@ import type { DBusConnection } from "../../../sdk/platform/native/linux/dbus/con
 import {
   list,
   number,
-  properties,
   readProperties,
   text,
   type Properties,
 } from "../../../sdk/platform/native/linux/dbus/objects.ts";
 import { Variant, type DBusValue } from "../../../sdk/platform/native/linux/dbus/wire.ts";
 import { pngDataUrlFromRgba } from "../../../sdk/platform/pixels-png.ts";
-import { Menu, type CanvasPixels } from "../../../sdk/gui/toolkit.ts";
+import type { CanvasPixels } from "../../../sdk/gui/toolkit.ts";
 import {
   iconById,
   patchIcon,
@@ -20,6 +19,7 @@ import {
   setHandler,
 } from "../../../sdk/system/tray/internal/model.ts";
 import { checkSvg, MOST_SIDE, pictureOf } from "./pictures.ts";
+import { statusMenu } from "./status-menu.ts";
 
 const WATCHER = "org.kde.StatusNotifierWatcher";
 const WATCHER_PATH = "/StatusNotifierWatcher";
@@ -52,34 +52,6 @@ export function pickPixmap(value: DBusValue | undefined): CanvasPixels | null {
     { width, height, data, row: width * 4, each: 4, red: 1, green: 2, blue: 3, alpha: 0 },
     MOST_SHOWN,
   );
-}
-
-/** A menu layout `(ia{sv}av)` as Yore's menu; `activate` is told the row. */
-export function menuOfLayout(layout: DBusValue | undefined, activate: (id: number) => void): Menu {
-  const [, , children] = list(layout);
-  const root = new Menu();
-  for (const child of list(children)) {
-    // Each is a variant holding the same structure.
-    const held = child instanceof Variant ? child.value : child;
-    const [id, values] = list(held);
-    const row = properties(values);
-    if (row["visible"] === false) continue;
-    // One underscore marks an access key; two are an underscore.
-    const label = text(row["label"]).replace(/__|_/g, (mark) => (mark === "__" ? "_" : ""));
-    const submenu = row["children-display"] === "submenu";
-    const item = submenu ? menuOfLayout(held, activate) : new Menu();
-    item.text(label).enabled(row["enabled"] !== false);
-    if (row["type"] === "separator") item.separator();
-    const toggle = text(row["toggle-type"]);
-    if (toggle)
-      item.indicator(toggle === "radio" ? "radio" : "check").checked(row["toggle-state"] === 1);
-    if (!submenu && row["type"] !== "separator")
-      item.onClick(() => {
-        activate(number(id));
-      });
-    root.add(item);
-  }
-  return root;
 }
 
 /** Where a registered item is: some give their name, some only a path. */
@@ -154,14 +126,23 @@ export async function serveStatusItems(
         });
     };
     /** The same one for as long as the icon is there: it may be open. */
-    const menu = new Menu().onOpen(() => {
-      aboutToShow()
-        .then((changed) => {
-          if (changed) menuAgain();
-        })
-        .catch(() => {});
+    const menu = statusMenu({
+      activate(row) {
+        callMenu("Event", "isvu", [
+          row,
+          "clicked",
+          new Variant("i", 0),
+          Math.floor(Date.now() / 1000) >>> 0,
+        ]).catch((error: unknown) => {
+          console.warn(`[tray] ${key}'s menu did not answer:`, String(error));
+        });
+      },
+      opening(row) {
+        aboutToShow(row)
+          .then((changed) => (changed ? readMenu() : undefined))
+          .catch(() => {});
+      },
     });
-    let drawn = "";
     const callMenu = (member: string, signature: string, body: readonly DBusValue[]) =>
       bus.call({
         destination: address.name,
@@ -171,21 +152,11 @@ export async function serveStatusItems(
         signature,
         body,
       });
-    /** Some fill the menu only when it is about to be shown. Whether it
-     *  changed for that. */
-    const aboutToShow = async () => {
-      const [changed] = await callMenu("AboutToShow", "i", [0]);
+    /** Some fill the menu, or a submenu, only when it is about to be shown.
+     *  Whether it changed for that. */
+    const aboutToShow = async (row: number) => {
+      const [changed] = await callMenu("AboutToShow", "i", [row]);
       return changed === true;
-    };
-    const activate = (row: number) => {
-      callMenu("Event", "isvu", [
-        row,
-        "clicked",
-        new Variant("i", 0),
-        Math.floor(Date.now() / 1000) >>> 0,
-      ]).catch((error: unknown) => {
-        console.warn(`[tray] ${key}'s menu did not answer:`, String(error));
-      });
     };
     const readMenu = async () => {
       const path = menuPath;
@@ -193,13 +164,8 @@ export async function serveStatusItems(
       const [, layout] = await callMenu("GetLayout", "iias", [0, -1, []]);
       const icon = iconById(id);
       if (!items.has(key) || !icon || path !== menuPath) return;
-      const now = JSON.stringify(layout, (_key, value: unknown) =>
-        value instanceof Map ? [...value] : typeof value === "bigint" ? String(value) : value,
-      );
-      // One that is open is not drawn again for nothing.
-      if (now !== drawn) menu.replaceItems(menuOfLayout(layout, activate).items().slice());
-      drawn = now;
-      if (icon.spec.get().menu !== menu) patchIcon(id, { menu });
+      menu.show(layout);
+      if (icon.spec.get().menu !== menu.menu) patchIcon(id, { menu: menu.menu });
     };
     let stale = false;
     let reading: Promise<void> | null = null;
@@ -268,9 +234,10 @@ export async function serveStatusItems(
           },
         );
       const menuOnly = item["ItemIsMenu"] === true;
-      const path = text(item["Menu"]);
+      const said = text(item["Menu"]);
+      const path = said === "/" || said === "/NO_DBUSMENU" ? "" : said;
       const menuMoved = path !== menuPath;
-      menuPath = path === "/" || path === "/NO_DBUSMENU" ? "" : path;
+      menuPath = path;
       // One that is only a menu opens it on a click too.
       setHandler(
         id,
@@ -281,15 +248,22 @@ export async function serveStatusItems(
               call(at.button === 1 ? "SecondaryActivate" : "Activate", "ii", [at.x | 0, at.y | 0]);
             },
       );
+      // With a menu, the tray opens that; without, the program does what it does.
+      setHandler(
+        id,
+        "contextMenu",
+        menuPath
+          ? null
+          : (at) => {
+              call("ContextMenu", "ii", [at.x | 0, at.y | 0]);
+            },
+      );
       if (menuPath) {
         if (fresh || menuMoved) {
-          await aboutToShow().catch(() => false);
+          await aboutToShow(0).catch(() => false);
           await readMenu();
         }
-      } else
-        setHandler(id, "contextMenu", (at) => {
-          call("ContextMenu", "ii", [at.x | 0, at.y | 0]);
-        });
+      } else if (menuMoved) patchIcon(id, { menu: null });
     };
     // A program says each thing that changed; they are read together.
     let soon: ReturnType<typeof setTimeout> | null = null;

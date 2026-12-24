@@ -13,9 +13,12 @@ export const Packages = defineService("Packages", {
   docs: 'A package is a disc image mounted read-only under `/Discs`, or a set of\nfiles kept in the browser\'s cache. Installing one runs the Setup wizard\n(the user sees what downloads and may cancel); it then works offline.\nInstalling and removing download or delete a lot, so a program is asked\nonce whether it may; reading the catalog is free.\n\n```wren\nimport "system/packages" for Packages\nfor (p in Packages.packages()) System.print("%(p.title): %(p.state)")\n//> Omnia Reference: current\n//> Linux: missing\n```',
   methods: {
     packages: method(
-      {},
+      { options: t.optional(t.record({ offline: t.optional(t.bool) }, "PackageListOptions")) },
       t.list(t.value(PackageInfo)),
       "Every package the desktop offers, with what is installed (a channel package's live version when online).",
+      {
+        docs: "It asks the package hosts, which can take some seconds. To show a list at\nonce, ask with `offline` first.",
+      },
     ),
     install: method(
       { id: t.string },

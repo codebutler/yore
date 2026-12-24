@@ -209,7 +209,9 @@ export interface LinuxSurfaceOptions {
   /** The screens are its own, not another desktop's. */
   readonly ownScreens?: boolean;
   /** Ends each turn, after the frame it drew if it drew one. `seen`: somebody sees
-   *  it, which nobody at the screens does before they have a picture. */
+   *  it, which nobody at the screens does before they have a picture. (Whoever looks
+   *  from elsewhere sees it all the while: a program that is told otherwise as the
+   *  screens light stops what it does, and may ask for nothing more.) */
   turned?(seen: boolean): void;
 }
 
@@ -723,7 +725,7 @@ export async function presentLinuxSurface(options: LinuxSurfaceOptions): Promise
       // Answers written this turn go out before the loop sleeps.
       running.pump();
       parts?.mark("programs");
-      options.turned?.(status.hidden ? seen.isSeen(status) : onScreens.since() !== null);
+      options.turned?.(onScreens.since() !== null || seen.isWatched());
       parts?.mark("the desktop's own work");
       parts?.end();
       const now = performance.now();

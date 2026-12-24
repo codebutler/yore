@@ -278,6 +278,43 @@ describe("vnet services registry", () => {
     detachAll();
     await client.close();
   });
+
+  test("a UDP service answers on after a datagram that could not be sent", async () => {
+    const stack = await createStack();
+    const failed: unknown[] = [];
+    const failure = (sending: Promise<void>) =>
+      sending.catch((error: unknown) => {
+        failed.push(error);
+      });
+    const svc = registerUdpService({
+      port: 7806,
+      service: "program",
+      label: "UDP echo",
+      async onDatagram(datagram) {
+        await failure(datagram.reply(new Uint8Array(70_000)));
+        await failure(svc.send("203.0.113.1", 9, datagram.data));
+        await datagram.reply(datagram.data);
+      },
+    });
+    await attachAll(stack, held);
+    const client = await stack.udp.open();
+    noteUdpOpener(client.local.port, "program");
+    const answers = client.readable.getReader();
+    for (const said of ["one", "two"]) {
+      await client.send({ host: "127.0.0.1", port: 7806, data: enc.encode(said) });
+      const { value } = await answers.read();
+      expect(dec.decode(required(value, "a UDP answer").data)).toBe(said);
+    }
+    expect(failed).toMatchObject([
+      { code: "EMSGSIZE" },
+      { code: "ENETUNREACH" },
+      { code: "EMSGSIZE" },
+      { code: "ENETUNREACH" },
+    ]);
+    svc.unregister();
+    detachAll();
+    await client.close();
+  });
 });
 
 describe("who opened a connection", () => {

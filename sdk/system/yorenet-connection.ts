@@ -7,6 +7,7 @@ import {
   type YoreNetOffer,
   type YoreNetServiceState,
 } from "../platform/yorenet-service.ts";
+import { ownTestNetwork } from "./yorenet/internal/relays.ts";
 import { disconnect, ensureOnline, getRelayCount, networkState, peerStats } from "./yorenet.ts";
 
 export interface YoreNetConnection {
@@ -54,6 +55,10 @@ export function yoreNetConnection(): YoreNetConnection {
     disconnect,
   };
 }
+
+/** Whether this desktop is under test: it meets others at the test's own
+ *  relay or nobody, never on YoreNet. */
+export const onTestNetwork = (): boolean => ownTestNetwork() !== null;
 
 /** Whether sync and the web site go on after logging out, where that can be
  *  set; null where it cannot. */

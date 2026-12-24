@@ -45,15 +45,20 @@ import {
   remove as removeTray,
   update as updateTray,
   onClick as onTrayClick,
-  onContextMenu as onTrayContextMenu,
 } from "../../sdk/system/tray.ts";
-import { openMenu, openContextMenu } from "../../sdk/gui/menu.ts";
+import { liveMenu, openMenu } from "../../sdk/gui/menu.ts";
 import { Menu, type Window, type WindowKeySample } from "../../sdk/gui/toolkit.ts";
 import { getProc, openApp, toggleAppVisibility, quitApp } from "../../sdk/system/apps.ts";
 import { offerPlayer } from "../../sdk/system/audio/now-playing.ts";
 import { setMusic, clearMusic } from "../../sdk/system/awareness.ts";
 import { loadMidiFile, startPlaybackLoop } from "../../sdk/system/midi-playback.ts";
-import { createBackend, observeAmpFailure, type AmpBackend, type AmpMidi } from "./backend.ts";
+import {
+  createBackend,
+  observeAmpFailure,
+  playbackTrouble,
+  type AmpBackend,
+  type AmpMidi,
+} from "./backend.ts";
 import {
   BACKEND_OPTIONS,
   formatTime,
@@ -223,9 +228,8 @@ export function create() {
       stopProgressLoop();
       driver.stopViz();
       setDisplayState("stopped");
-      driver.setNowPlaying(
-        "Playback failed: " + (error instanceof Error ? error.message : String(error)),
-      );
+      driver.setNowPlaying(playbackTrouble(error));
+      refreshTrayPlayingState();
       publishActivity();
     };
   }
@@ -664,59 +668,49 @@ export function create() {
   }
 
   // ── tray ────────────────────────────────────────────────────────────────
+  const trayMenu = liveMenu("", trayRows);
   function ensureTrayIcon(): void {
     addTray({
       id: "amp",
       label: "Amp",
       icon: "px-audio-waveform",
+      menu: trayMenu,
     });
     onTrayClick("amp", () => {
       observeAmpFailure(toggleAppVisibility("amp"), "[amp] tray activation failed:");
     });
-    onTrayContextMenu("amp", (e) =>
-      openContextMenu(e.x, e.y, buildTrayMenu(), desktopEnvironment()),
-    );
   }
-  function buildTrayMenu(): Menu {
+  function trayRows(): Menu[] {
     const item = store.currentItem.get();
-    const menu = new Menu().add(new Menu(item ? item.title : "NO TRACK LOADED").header());
-    if (store.playing.get()) {
-      menu.add(
-        new Menu("Pause").icon("pause-solid").onClick(() => {
+    const loaded = !!midi || !!audioEl;
+    const toggle = store.playing.get()
+      ? new Menu("Pause").icon("pause-solid").onClick(() => {
           playerPause();
-        }),
-      );
-    } else {
-      menu.add(
-        new Menu("Play")
+        })
+      : new Menu("Play")
           .icon("play-solid")
-          .enabled(!!midi || !!audioEl)
-          .onClick(() => playerPlay()),
-      );
-    }
-    menu.add(
+          .enabled(loaded)
+          .onClick(() => playerPlay());
+    return [
+      new Menu(item ? item.title : "NO TRACK LOADED").header(),
+      toggle,
       new Menu("Stop")
         .icon("stop")
-        .enabled(!!midi || !!audioEl)
+        .enabled(loaded)
         .onClick(() => {
           playerStop();
         }),
-    );
-    menu.add(new Menu().separator());
-    menu.add(
+      new Menu().separator(),
       new Menu("Previous").icon("prev").onClick(() => {
         playerPrev();
       }),
-    );
-    menu.add(
       new Menu("Next").icon("next").onClick(() => {
         playerNext();
       }),
-    );
-    menu.add(new Menu().separator());
-    menu.add(new Menu("Show Amp").enabled(!isVisible()).onClick(() => openApp("amp")));
-    menu.add(new Menu("Quit").onClick(() => quitApp("amp")));
-    return menu;
+      new Menu().separator(),
+      new Menu("Show Amp").enabled(!isVisible()).onClick(() => openApp("amp")),
+      new Menu("Quit").onClick(() => quitApp("amp")),
+    ];
   }
   function refreshTrayLabel(): void {
     const item = store.currentItem.get();
@@ -1256,9 +1250,7 @@ export function create() {
     store.playing.set(false);
     setDisplayState("stopped");
     driver.stopViz();
-    driver.setNowPlaying(
-      "Audio failed: " + (error instanceof Error ? error.message : String(error)),
-    );
+    driver.setNowPlaying(playbackTrouble(error));
     refreshTrayPlayingState();
     publishActivity();
     console.error("[amp] audio playback failed:", error);

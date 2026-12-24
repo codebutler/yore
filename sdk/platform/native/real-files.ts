@@ -11,6 +11,7 @@ import {
 } from "node:fs";
 import {
   access,
+  copyFile,
   lstat,
   mkdir,
   open,
@@ -34,6 +35,7 @@ import {
   type RealFileAttributes,
   type RealFileHold,
   type RealFileOperations,
+  type RealFileSource,
   type RealName,
   type RealStat,
   type RealWritten,
@@ -50,6 +52,7 @@ import {
   withFolder,
 } from "./open-folders.ts";
 import { copyYoreAttributes } from "./real-file-attribute-copy.ts";
+import type { FileBlobs } from "./real-file-blobs.ts";
 import {
   copyRealItem,
   folderOnDisk,
@@ -315,9 +318,8 @@ export interface BunRealFileOptions {
   /** How a file is opened to hold it (`openHeld` when none). */
   readonly openHeld?: (path: string) => Promise<HeldDescriptor | null>;
   /** Large files as Blobs that read them. A Bun host on Linux passes
-   *  `createFileBlobs()`'s (real-file-blobs.ts); without it they are read
-   *  whole. */
-  readonly openBlob?: RealFileOperations["openBlob"];
+   *  `createFileBlobs()` (real-file-blobs.ts); without it they are read whole. */
+  readonly blobs?: Pick<FileBlobs, "open" | "keepOld"> | null;
   /** `inodePath` finds only files this process holds (RealFileOperations'
    *  `pathNeedsHold`). */
   readonly inodePathNeedsHold?: boolean;
@@ -355,6 +357,12 @@ async function requireContents(path: string, seen?: Stats): Promise<void> {
     throw new YoreError(`${path} is a device or a pipe, not a file`, "ENOTSUP");
 }
 
+const sizeOf = (content: Uint8Array | RealFileSource): number =>
+  content instanceof Uint8Array ? content.length : content.size;
+
+const bytesOf = async (content: Uint8Array | RealFileSource): Promise<Uint8Array> =>
+  content instanceof Uint8Array ? content : readFile(content.path);
+
 export function bunRealFileOperations(
   inodePath: (device: number, inode: number) => Promise<string | null>,
   options: BunRealFileOptions = {},
@@ -384,7 +392,7 @@ export function bunRealFileOperations(
       };
     });
   const attributes = options.attributes ?? null;
-  const { openBlob } = options;
+  const blobs = options.blobs ?? null;
   const tools: MoveTools = {
     renameNew: options.renameNew,
     exchange: options.exchange,
@@ -405,6 +413,10 @@ export function bunRealFileOperations(
     if (!was.isSymbolicLink()) await requireContents(path, was);
     return openAsSeen(path, was);
   };
+  const openToChange = async (path: string): Promise<FileHandle> =>
+    isExact(path)
+      ? openAsSeen(path, await lstat(path), constants.O_RDWR)
+      : open(path, constants.O_RDWR);
   /** Runs `use` on the file or folder at `path` itself. */
   const onItself = async (path: string, use: (at: string) => Promise<void>): Promise<void> => {
     if (!isExact(path)) return use(path);
@@ -442,14 +454,15 @@ export function bunRealFileOperations(
   const closed = async (
     path: string,
     made: RealWritten,
-    bytes: Uint8Array,
+    bytes: Uint8Array | RealFileSource,
   ): Promise<RealWritten> => {
     const info = await lstat(path).catch(() => null);
     if (!info?.isFile()) return made;
     const now = realStat(info);
     if (now.device !== made.stat.device || now.inode !== made.stat.inode) return made;
-    if (now.size !== bytes.length) return made;
+    if (now.size !== sizeOf(bytes)) return made;
     if (now.modifiedAt === made.stat.modifiedAt) return { ...made, stat: now };
+    if (!(bytes instanceof Uint8Array)) return made;
     const file = await openAsSeen(path, info).catch(() => null);
     if (!file) return made;
     try {
@@ -461,6 +474,36 @@ export function bunRealFileOperations(
       return made;
     } finally {
       await file.close();
+    }
+  };
+  /** Makes the file at `path`, open, with `content` in it. */
+  const openNew = async (
+    path: string,
+    content: Uint8Array | RealFileSource,
+    mode: number,
+  ): Promise<FileHandle> => {
+    const empty = await open(path, "wx", mode);
+    let file = empty;
+    try {
+      if (content instanceof Uint8Array) {
+        await file.writeFile(content);
+        return file;
+      }
+      // (A clone is another file, and gets what this one had.)
+      const { mode: had } = await empty.stat();
+      await rm(path);
+      await copyFile(content.path, path, constants.COPYFILE_EXCL | constants.COPYFILE_FICLONE);
+      file = await open(path, "r+");
+      await empty.close();
+      if (attributes)
+        for (const name of await attributes.list(path)) await attributes.remove(path, name);
+      await file.chmod(had & 0o777);
+      const now = new Date();
+      await file.utimes(now, now);
+      return file;
+    } catch (error) {
+      await file.close();
+      throw error;
     }
   };
   /** The same for one that only grew or was cut. */
@@ -523,9 +566,7 @@ export function bunRealFileOperations(
       }
     },
     async truncate(path, length) {
-      const file = isExact(path)
-        ? await openAsSeen(path, await lstat(path), constants.O_RDWR)
-        : await open(path, "r+");
+      const file = await openToChange(path);
       let made: RealStat;
       try {
         await file.truncate(length);
@@ -534,6 +575,37 @@ export function bunRealFileOperations(
         await file.close();
       }
       return closedAt(path, made);
+    },
+    async writeAt(path, offset, bytes) {
+      const file = await openToChange(path);
+      let made: RealStat;
+      try {
+        for (let done = 0; done < bytes.length; ) {
+          const left = bytes.length - done;
+          const { bytesWritten } = await file.write(bytes, done, left, offset + done);
+          if (!bytesWritten)
+            throw Object.assign(new Error(`EIO: not all of ${path} was taken`), { code: "EIO" });
+          done += bytesWritten;
+        }
+        made = await statOpen(file, path);
+      } finally {
+        await file.close();
+      }
+      return closedAt(path, made);
+    },
+    async sync(path) {
+      // To read is enough, and still allowed when the file was made read-only
+      // after it was written; one that can only be written is opened for that.
+      const file = await openToRead(path).catch((error: unknown) => {
+        if (code(error) === "EACCES") return openToChange(path);
+        throw error;
+      });
+      try {
+        await file.sync(); // (also what was written through another handle)
+      } finally {
+        await file.close();
+      }
+      await folderOnDisk(dirname(path)); // a new file's name
     },
     async space(path) {
       for (let at = path; ; at = dirname(at)) {
@@ -550,13 +622,13 @@ export function bunRealFileOperations(
         }
       }
     },
-    ...(openBlob
+    ...(blobs
       ? {
           async openBlob(path: string, type: string) {
-            if (!isExact(path)) return openBlob(path, type);
+            if (!isExact(path)) return blobs.open(path, type);
             const file = await openToRead(path);
             try {
-              return await openBlob((await wayOf(file)) ?? path, type);
+              return await blobs.open((await wayOf(file)) ?? path, type);
             } finally {
               await file.close();
             }
@@ -573,7 +645,7 @@ export function bunRealFileOperations(
         return null;
       }
     },
-    async write(path, bytes, holds = () => false, isMeant) {
+    async write(path, content, holds = () => false, isMeant, isOld) {
       const meant =
         isMeant &&
         ((item: Stats | null) => !item?.isSymbolicLink() && isMeant(item && realStat(item)));
@@ -591,12 +663,12 @@ export function bunRealFileOperations(
           const file = await open(path, "w");
           let made: RealWritten;
           try {
-            await file.writeFile(bytes);
+            await file.writeFile(await bytesOf(content));
             made = await written(file, path, holds);
           } finally {
             await file.close();
           }
-          return closed(await realpath(path).catch(() => path), made, bytes);
+          return closed(await realpath(path).catch(() => path), made, content);
         }
       }
       const before = await stat(target).catch((error: unknown) => {
@@ -609,21 +681,19 @@ export function bunRealFileOperations(
         const made = await rewriteInPlace(
           target,
           before,
-          bytes,
+          await bytesOf(content),
           (file) => written(file, target, holds),
-          undefined,
-          meant,
+          { isMeant: meant, isOld, keepOld: blobs?.keepOld },
         );
-        return closed(target, made, bytes);
+        return closed(target, made, content);
       }
       const temp = temporaryFor(target);
       let made: RealWritten | null = null;
       try {
         // Nobody else reads the replacement of a private file, not even
         // before it has the original's permissions.
-        const file = await open(temp, "wx", before ? 0o600 : 0o666);
+        const file = await openNew(temp, content, before ? 0o600 : 0o666);
         try {
-          await file.writeFile(bytes);
           if (before) {
             // The document keeps its Yore attributes across the
             // replacement. A failure stops the save: the original stays,
@@ -641,10 +711,10 @@ export function bunRealFileOperations(
         } finally {
           await file.close();
         }
-        if (meant) await replaceMeant(temp, target, meant, tools);
+        if (meant) await replaceMeant(temp, target, meant, tools, isOld);
         else await rename(temp, target);
         await folderOnDisk(dirname(target));
-        return await closed(target, made, bytes);
+        return await closed(target, made, content);
       } catch (error) {
         made?.hold?.close();
         await rm(temp, { force: true });
@@ -677,8 +747,8 @@ export function bunRealFileOperations(
       const asked = isMeant && ((was: Stats) => isMeant(realStat(was)));
       return realCopies(await moveRealItem(from, to, how, tools, asked));
     },
-    async copy(from, to) {
-      return realCopies(await copyRealItem(from, to, tools));
+    async copy(from, to, watch) {
+      return realCopies(await copyRealItem(from, to, tools, watch));
     },
     async link(path, target) {
       await makeLink(path, target);

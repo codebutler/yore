@@ -199,6 +199,26 @@ describe("createWriter", () => {
     ).toBe("0123");
   });
 
+  test("writeAt goes over what is there and keeps the parts it does not touch", async () => {
+    const store = memStore();
+    const w = await createWriter("/Home/x.bin", store, { append: false });
+    const parts = ["0123", "4567", "89"].map((text) => new Blob([text]));
+    for (const part of parts) await w.write(part);
+    const text = () => coalesceBlob(store.saved?.parts ?? []).text();
+    await w.writeAt(5, new Blob(["ab"]));
+    expect(await text()).toBe("01234ab789");
+    expect(store.saved?.parts[0]).toBe(requireFixture(parts[0], "the first part"));
+    expect(store.saved?.parts.at(-1)).toBe(requireFixture(parts[2], "the last part"));
+    await w.writeAt(9, new Blob(["cd"]));
+    expect([w.size, store.saved?.size]).toEqual([11, 11]);
+    await w.writeAt(13, new Blob(["e"]));
+    expect(await text()).toBe("01234ab78cd\0\0e");
+    expect(await w.writeAt(-1, new Blob(["x"])).catch((e: unknown) => e)).toBeInstanceOf(
+      RangeError,
+    );
+    await w.close();
+  });
+
   test("size and the stored size agree after write, truncate and a rejected truncate", async () => {
     const store = memStore();
     const w = await createWriter("/Home/x.bin", store, { append: false });

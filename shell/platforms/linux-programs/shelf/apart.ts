@@ -2,12 +2,13 @@
 // sound and the folders it is given, and nothing else (bubblewrap.ts).
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, rmSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { homedir } from "node:os";
 import { isAbsolute, join } from "node:path";
 import {
   openSandbox,
+  type Sandbox,
   type SandboxFolder,
   type SandboxOptions,
 } from "../../../../sdk/platform/native/linux/programs/bubblewrap.ts";
@@ -29,13 +30,15 @@ export interface ApartOptions {
   /** What `ShelfOptions.start` was given. */
   readonly names: Readonly<Record<string, string>>;
   readonly sandbox: Omit<SandboxOptions, "wayland">;
-  /** It draws and plays with SDL. */
+  /** One that uses SDL is told what to draw and to play with. */
   readonly command: readonly string[];
+  /** It plays nothing. */
+  readonly silent?: boolean;
   over?(started: boolean): Promise<void>;
 }
 
 export function startApart(options: ApartOptions): ShelfStart {
-  const { app, item, names, sandbox: wanted, command } = options;
+  const { app, item, names, sandbox: wanted, command, silent = false } = options;
   const { runtime } = xdgFolders(process.env, homedir());
   const display = process.env["WAYLAND_DISPLAY"];
   if (!runtime || !display) throw new Error("There is no session to show its window in.");
@@ -44,29 +47,38 @@ export function startApart(options: ApartOptions): ShelfStart {
   const mark = randomBytes(4).toString("hex");
   const socket = join(folder, mark);
   const sound = join(folder, `${mark}.sound`);
-  makeNamedPipe(sound);
-  const sandbox = openSandbox(
-    {
-      ...wanted,
-      folders: [...wanted.folders, { from: sound, to: SOUND, writable: true }],
-      texts: { ...wanted.texts, [SOUND_SETTINGS]: soundIntoPipe(SOUND) },
-      environment: {
-        SDL_VIDEODRIVER: "wayland",
-        SDL_AUDIODRIVER: "alsa",
-        ALSA_CONFIG_PATH: SOUND_SETTINGS,
-        ...names,
-        ...wanted.environment,
+  let sandbox: Sandbox;
+  try {
+    if (!silent) makeNamedPipe(sound);
+    sandbox = openSandbox(
+      {
+        ...wanted,
+        ...(silent
+          ? {}
+          : {
+              folders: [...wanted.folders, { from: sound, to: SOUND, writable: true }],
+              texts: { ...wanted.texts, [SOUND_SETTINGS]: soundIntoPipe(SOUND) },
+            }),
+        environment: {
+          SDL_VIDEODRIVER: "wayland",
+          ...(silent ? {} : { SDL_AUDIODRIVER: "alsa", ALSA_CONFIG_PATH: SOUND_SETTINGS }),
+          ...names,
+          ...wanted.environment,
+        },
+        wayland: openApartSocket(isAbsolute(display) ? display : join(runtime, display), socket, {
+          app: entryId(app, item.id),
+          instance: mark,
+        }),
       },
-      wayland: openApartSocket(isAbsolute(display) ? display : join(runtime, display), socket, {
-        app: entryId(app, item.id),
-        instance: mark,
-      }),
-    },
-    command,
-  );
+      command,
+    );
+  } catch (error) {
+    rmSync(sound, { force: true });
+    throw error;
+  }
   return {
     apart: true,
-    command: heard(sound, item.name, sandbox.command),
+    command: silent ? sandbox.command : heard(sound, item.name, sandbox.command),
     folder: "/",
     files: sandbox.files,
     close: () => {

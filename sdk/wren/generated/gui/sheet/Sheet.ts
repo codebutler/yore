@@ -253,6 +253,11 @@ export const Sheet = defineClass("Sheet", {
       { fluent: true, nowait: true },
     ),
     isEditable: method({}, t.bool, "Whether the user can edit the sheet."),
+    isEditing: method(
+      {},
+      t.bool,
+      "Whether the user is typing in a cell: what is typed is not in the document yet (`commitEdit`).",
+    ),
     commitEdit: method(
       {},
       t.void,

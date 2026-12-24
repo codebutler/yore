@@ -18,6 +18,7 @@ import { admittedText, type TypedText } from "../typed-text.ts";
 export interface NativeInputRenderer<Tree> {
   pointer(tree: Tree, sample: SkiaPointerSample): unknown;
   wheel(tree: Tree, sample: SkiaWheelSample): unknown;
+  pointerLeave(tree: Tree, pointerId: number): unknown;
   textInput(input: EditingInput): unknown;
   editingTarget(): {
     readonly composing: boolean;
@@ -133,7 +134,7 @@ function typeText(
 /**
  * Delivers one input record to the renderer. Kinds: 2 move, 3 press, 4
  * release, 5 wheel, 6/7 key down/up, 8 text, 9 IME edit, 10/11 focus lost/
- * gained. Other kinds are not input and are ignored. True when the record
+ * gained, 44 the pointer left the window. Other kinds are not input and are ignored. True when the record
  * was input.
  */
 export function dispatchNativeInput<Tree>(
@@ -183,6 +184,12 @@ export function dispatchNativeInput<Tree>(
       window.pointerOwner = undefined;
       window.capture(false);
     }
+    return true;
+  }
+  if (kind === 44) {
+    // A press that goes on outside has the pointer until its release.
+    if (window.pointerOwner === undefined)
+      for (const tree of window.trees()) renderer.pointerLeave(tree, 1);
     return true;
   }
   if (kind === 5) {
@@ -242,6 +249,9 @@ export function dispatchNativeInput<Tree>(
   }
   if (kind === 10 || kind === 11) {
     renderer.textInput({ type: "focus", focused: kind === 11 });
+    // Losing the keyboard lets go of what is held. So does getting it: a window
+    // that closed with it could no longer say that it lost it.
+    if (kind === 11) keyboard.captureCancellation().finish();
     if (kind === 10) {
       renderer.pointer(window.pointerOwner ?? window.root, {
         type: "cancel",

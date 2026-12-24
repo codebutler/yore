@@ -48,8 +48,20 @@ export interface FileWriter {
   write(data: BufferSource | Blob): Promise<void>;
   /** Shrink the file to `size` bytes (0 ≤ size ≤ current). */
   truncate(size: number): Promise<void>;
+  /**
+   * Write bytes at `offset`, over what is there. Past the end the file grows,
+   * and what lies between is zeros. A file on another computer can only grow
+   * at its end.
+   */
+  writeAt(offset: number, data: BufferSource | Blob): Promise<void>;
   /** Persist buffered mutations, if any. */
   flush(): Promise<void>;
+  /**
+   * Wait until all that was written is on the disk itself, so that a power cut
+   * does not lose it. Fails when that cannot be done. It takes time: call it
+   * where the program must be certain, not after every write.
+   */
+  sync(): Promise<void>;
   /** Finish the writer. Further write/truncate reject. */
   close(): Promise<void>;
   /**
@@ -115,6 +127,29 @@ export function truncateParts(parts: readonly Blob[], size: number): Blob[] {
     break;
   }
   return out;
+}
+
+/** The parts with `chunk` at `offset`, over what is there. Those it does not
+ *  touch stay the same Blobs; zeros fill a gap. */
+export function partsWith(parts: readonly Blob[], offset: number, chunk: Blob): Blob[] {
+  const total = partsByteLength(parts);
+  const out = truncateParts(parts, Math.min(offset, total));
+  if (offset > total) out.push(new Blob([new Uint8Array(offset - total)]));
+  out.push(chunk);
+  let at = 0;
+  const end = offset + chunk.size;
+  for (const part of parts) {
+    if (at >= end) out.push(part);
+    else if (at + part.size > end) out.push(part.slice(end - at));
+    at += part.size;
+  }
+  return out;
+}
+
+/** Throws unless a file can have a byte at `offset`. */
+export function checkOffset(offset: number): void {
+  if (!Number.isSafeInteger(offset) || offset < 0)
+    throw new RangeError(`A file has no byte ${String(offset)}`);
 }
 
 export function byteLengthOf(data: BufferSource | Blob): number {
@@ -317,10 +352,30 @@ export async function createWriter(
         };
       });
     },
+    async writeAt(offset: number, data: BufferSource | Blob) {
+      guard();
+      checkOffset(offset);
+      const chunk = asBlob(data);
+      if (chunk.size === 0) return;
+      await change(
+        () => {
+          const before = parts;
+          const beforeLength = length;
+          parts = partsWith(parts, offset, chunk);
+          length = Math.max(length, offset + chunk.size);
+          return () => {
+            parts = before;
+            length = beforeLength;
+          };
+        },
+        Math.max(0, offset + chunk.size - length),
+      );
+    },
     async flush() {
       guard();
       if (!once) await persistIfDirty();
     },
+    sync: () => writer.flush(), // what is stored is as safe as it gets there
     async close() {
       if (closed) return;
       closed = true;

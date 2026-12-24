@@ -24,6 +24,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { brokenLinks } from "./broken-links.fixture.ts";
 import { brokenBy, bunRealFileOperations, openHeld } from "./real-files.ts";
+import { createFileBlobs } from "./real-file-blobs.ts";
 import { bunOpenHeld } from "./real-file-holds.ts";
 import { bunExchange } from "./real-file-rename.ts";
 import { macInodePath } from "./macos/inode-path.ts";
@@ -66,6 +67,37 @@ test("writing over a file leaves no temporary file beside it", async () => {
   expect(new TextDecoder().decode(await ops().read(path))).toBe("two");
 });
 
+const linuxTest = test.skipIf(process.platform !== "linux");
+linuxTest("two large files can take each other's content, whatever names they have", async () => {
+  const blobs = createFileBlobs();
+  const files = bunRealFileOperations(macInodePath, { blobs });
+  const [a, b, again] = ["a", "b", "again"].map((name) => join(root, name)) as [
+    string,
+    string,
+    string,
+  ];
+  const swap = async () => {
+    const [ofA, ofB] = [await blobs.open(a, ""), await blobs.open(b, "")];
+    await files.write(a, await ofB.bytes());
+    await files.write(b, await ofA.bytes());
+    // It can still be put back.
+    expect(await ofA.text()).toBe(await readFile(b, "utf8"));
+    expect(await ofB.text()).toBe(await readFile(a, "utf8"));
+  };
+  await writeFile(a, "of a");
+  await writeFile(b, "what b holds");
+  await link(a, again);
+  await swap();
+  expect(await readFile(again, "utf8")).toBe("what b holds");
+  expect(await readFile(b, "utf8")).toBe("of a");
+  // Both with several names, and as they were.
+  await link(b, join(root, "b again"));
+  await swap();
+  expect(await readFile(again, "utf8")).toBe("of a");
+  expect(await readFile(join(root, "b again"), "utf8")).toBe("what b holds");
+  expect((await readdir(root)).sort()).toEqual(["a", "again", "b", "b again"]);
+});
+
 test("a save keeps the file's permissions", async () => {
   const path = join(root, "private.txt");
   await writeFile(path, "one");
@@ -76,6 +108,27 @@ test("a save keeps the file's permissions", async () => {
   await ops().write(path, bytes("three"));
   expect((await stat(path)).mode & 0o777).toBe(0o755);
   expect(await readFile(path, "utf8")).toBe("three");
+});
+
+test("a file is written from another one, and is a new file all the same", async () => {
+  const [source, path, fresh] = [join(root, "source"), join(root, "a.txt"), join(root, "b.txt")];
+  await writeFile(source, "as it was", { mode: 0o600 });
+  await utimes(source, 1, 1);
+  await writeFile(path, "now");
+  await chmod(path, 0o640);
+  await writeFile(join(root, "like"), "");
+  const from = { path: source, size: 9 };
+  const { stat: made } = await ops().write(path, from);
+  await ops().write(fresh, from);
+  expect(await readFile(path, "utf8")).toBe("as it was");
+  expect(await readFile(source, "utf8")).toBe("as it was");
+  expect(made.size).toBe(9);
+  expect(made.modifiedAt).toBeGreaterThan(Date.now() - 60_000);
+  const modeOf = async (at: string) => (await stat(at)).mode & 0o777;
+  expect(await modeOf(path)).toBe(0o640);
+  // What any new file here gets, and not what the source had.
+  expect(await modeOf(fresh)).toBe(await modeOf(join(root, "like")));
+  expect((await readdir(root)).sort()).toEqual(["a.txt", "b.txt", "like", "source"]);
 });
 
 test("a save through a symlink writes its target and keeps the link", async () => {
@@ -501,6 +554,32 @@ test("a file is cut to a length in place, and a volume says what is free", async
   const space = await ops().space?.(join(root, "not", "yet"));
   expect(space?.free).toBeGreaterThan(0);
   expect(space?.total).toBeGreaterThanOrEqual(space?.free ?? Infinity);
+});
+
+test("a file is written over in place, and past its end with zeros between", async () => {
+  const path = join(root, "drive.img");
+  await ops().write(path, bytes("0123456789"));
+  const before = await stat(path);
+  await ops().writeAt?.(path, 3, bytes("abc"));
+  expect(await readFile(path, "utf8")).toBe("012abc6789");
+  const told = await ops().writeAt?.(path, 12, bytes("z"));
+  expect(await readFile(path, "utf8")).toBe("012abc6789\0\0z");
+  expect(told?.size).toBe(13);
+  expect((await stat(path)).ino).toBe(before.ino);
+  await ops().sync?.(path);
+  expect(await readFile(path, "utf8")).toBe("012abc6789\0\0z");
+  for (const mode of [0o444, 0o200, 0o644]) {
+    await chmod(path, mode); // (what was written before is synced all the same)
+    await ops().sync?.(path);
+  }
+  const unsynced = await ops()
+    .sync?.(join(root, "none.img"))
+    .catch((error: unknown) => String(error));
+  expect(unsynced).toContain("ENOENT");
+  const none = await ops()
+    .writeAt?.(join(root, "none.img"), 0, bytes("a"))
+    .catch((error: unknown) => String(error));
+  expect(none).toContain("ENOENT");
 });
 
 test("a link that cannot be followed is there, and says why", async () => {

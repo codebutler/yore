@@ -45,6 +45,10 @@ project:
             type: string
           - name: body
             type: string
+            optional: true
+          - name: kind
+            type: string
+            optional: true
     entries:
       - id: mail
         label: Mail
@@ -466,8 +470,8 @@ windows:
         tabIndex: 19
         parent: c_bodyPane
         binds:
-          text: "picked.value == null ? \"\" : picked.value.envelope.body"
-          visible: picked.value != null && picked.value.envelope.kind == null
+          text: MailView.bodyText(picked.value)
+          visible: picked.value != null && MailView.cardLetter(picked.value) == ""
         props:
           heightSizing: hug
           selectable: true
@@ -481,7 +485,7 @@ windows:
         parent: c_bodyPane
         binds:
           letter: cardLetter
-          visible: picked.value != null && picked.value.envelope.kind != null
+          visible: MailView.cardLetter(picked.value) != ""
         props:
           heightSizing: hug
           widthSizing: fill
@@ -627,7 +631,7 @@ windows:
         group: Message
         handler: forwardRun
         binds:
-          enabled: picked.value != null
+          enabled: picked.value != null && picked.value.envelope.bodyState != "sealed"
       - id: m_delete
         name: deleteMessage
         text: Delete
@@ -643,7 +647,7 @@ windows:
         group: Message
         handler: viewSignatureRun
         binds:
-          enabled: picked.value != null
+          enabled: picked.value != null && picked.value.envelope.bodyState == "open"
     titleCommands: []
     toolbar:
       entries:
@@ -813,8 +817,12 @@ windows:
           var item = change.item
           if (item != null && change.kind == "received") {
             if (item.envelope.from != "") Mail.addPeer(item.envelope.from, item.envelope.fromName)
-            Bus.emit("mail.received", {"from": item.envelope.from, "subject": item.envelope.subject,
-              "body": item.envelope.body})
+            // Any script hears this: a letter between apps says only its kind.
+            var letter = item.envelope
+            var event as Map = {"from": letter.from, "subject": letter.subject}
+            if (letter.kind == null) event["body"] = letter.body
+            if (letter.kind != null) event["kind"] = letter.kind
+            Bus.emit("mail.received", event)
           }
           if (change.kind != "peers") refresh_()
         }
@@ -1096,6 +1104,7 @@ windows:
       import "gui/toolkit" for Button, Input, PressSample, TextArea, TextControlInputEvent, Window, WindowLoadEvent, WindowUnloadEvent
       import "std/timers" for Timer, TimerTickEvent
       import "system/contacts" for Contacts
+      import "system/dialog" for Dialog
       import "system/identity" for Identity
       import "std/time" for Time
       import "system/mail" for Mail, MailChange, MailWatch
@@ -1123,6 +1132,11 @@ windows:
         // its draft.
         static open(args as ComposeArgs) {
           var draft = args["draftId"]
+          var saved = draft == null ? null : Mail.read(draft)
+          if (saved != null && saved.envelope.bodyState != "open") {
+            Dialog.alert(MailView.bodyText(saved), {"title": "Open Draft"})
+            return
+          }
           var open = draft == null ? null : Windows.find(Compose, draft)
           var window = open == null ? Compose.new(args) : open
           window.show()
@@ -1575,6 +1589,7 @@ modules:
 
         static subjectText(item as MailItem, folder as String) as String {
           var subject = item.envelope.subject != "" ? item.envelope.subject : "(no subject)"
+          if (item.envelope.bodyState == "sealed") return subject + "  · can’t be opened"
           if (folder != "Outbox") return subject
           var attempts = item.envelope.attempts
           return subject + (attempts > 0 ? "  · attempts: %(attempts)" : "  · queued")
@@ -1632,7 +1647,17 @@ modules:
 
         // The mailbox id of a letter with a kind, whose card the reader shows.
         static cardLetter(item as MailItem or Null) as String {
-          return item == null || item.envelope.kind == null ? "" : item.id
+          return item == null || item.envelope.kind == null || item.envelope.bodyState != "open" ? "" : item.id
+        }
+
+        // What the reader shows of a letter without a card: its text, or why
+        // there is none.
+        static bodyText(item as MailItem or Null) as String {
+          if (item == null) return ""
+          var env = item.envelope
+          if (env.bodyState == "sealed") return "This letter can’t be opened. It belongs to another identity."
+          if (env.bodyState == "withheld") return "This letter is for another app."
+          return env.body
         }
 
         static find(items as List(of MailItem), id as String) as MailItem or Null {
@@ -1714,6 +1739,7 @@ resources:
       - Incoming mail is opened and filed automatically while Mail is running. Closing the window keeps Mail in the tray, where its icon shows when unread mail is waiting.
       - Click the sender to save them to the Address Book, or to open their card.
       - **View Signature** shows the signature a letter carries and checks it.
+      - If you sync Mail's folder in Settings ▸ Sync, every computer that has the folder can read all the letters in it, also the ones that apps send each other.
 
       ## Composing
 
@@ -1723,6 +1749,8 @@ resources:
       - Some messages carry structured content (such as calendar invites) and show their app's card, with actions like Accept or Decline, in place of the text. A card shows only for a letter Mail itself delivered or sent, and names the sender by the key that signed it.
 
       ## Scripting
+
+      A script gets the text of ordinary letters. Of a letter that shows a card it gets the sender, the subject, the date and the kind.
 
       Other apps and scripts can open a pre-filled compose window through Mail's `compose` verb — see the [Scripting Reference](help://scripting-ref).
 tests:
@@ -1831,6 +1859,17 @@ tests:
           Expect.value(MailView.forwardOf(letter)["subject"]).toEqual("Fwd: Engines")
           Expect.value(MailView.cardLetter(invite)).toEqual(invite.id)
           Expect.value(MailView.cardLetter(letter)).toEqual("")
+        }
+        it.should("say so when a letter cannot be opened, in place of its text and card") {
+          var letter = Fake.mail.receive({"fromName": "Ada", "subject": "Party", "kind": "calendar-invite", "bodyState": "sealed"})
+          Expect.value(MailView.cardLetter(letter)).toEqual("")
+          Expect.value(MailView.subjectText(letter, "Inbox").contains("can’t be opened")).toEqual(true)
+          var form = TestRun.open("MailWindow")
+          form.select("messageList", "Ada")
+          Expect.value(form["bodyText"].visible).toEqual(true)
+          Expect.value(form["bodyText"].text.contains("another identity")).toEqual(true)
+          Expect.value(form.command("viewSignature").isEnabled()).toEqual(false)
+          Expect.value(form.command("forward").isEnabled()).toEqual(false)
         }
         it.should("say how long ago a letter came") {
           Expect.value(MailView.relTime(0, 1000)).toEqual("")

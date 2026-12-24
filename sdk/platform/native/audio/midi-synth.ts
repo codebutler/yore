@@ -1,6 +1,7 @@
 // The MIDI synthesizer of a host with no audio graph of its own: a program's
 // notes and songs go to one that plays in an audio graph worker
 // (midi-synth-task.ts), whose blocks the host's sound output plays.
+import { NoSoundOutputError } from "../../audio-host.ts";
 import { createAudioTask, type AudioTask } from "../../audio-task.ts";
 import type { MidiSynthBackend, MidiTiming } from "../../midi-synth.ts";
 import type { MidiSynthSnapshot } from "./midi-synth-task.ts";
@@ -13,6 +14,7 @@ class TaskMidiSynth implements MidiSynthBackend {
   readonly #soundFont: string;
   #task: AudioTask | null = null;
   #disposed = false;
+  onSongFailed: ((error: unknown) => void) | null = null;
   #playing = false;
   /** The song's place as last told, or where it was put. */
   #position = 0;
@@ -151,8 +153,11 @@ class TaskMidiSynth implements MidiSynthBackend {
   }
 
   #failed(error: unknown): void {
+    const song = this.#playing;
     this.#playing = false;
-    console.error("[midi-synth]", error);
+    // The output says once that there is none; each note meets it again.
+    if (!(error instanceof NoSoundOutputError)) console.error("[midi-synth]", error);
+    if (song) this.onSongFailed?.(error);
   }
 }
 

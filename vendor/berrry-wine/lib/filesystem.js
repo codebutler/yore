@@ -738,6 +738,12 @@ class VirtualFS {
     // Reject late Worker calls after teardown has begun, even before the
     // asynchronous Worker retirement barrier completes.
     this._diskHandlesRetired = true;
+    // The process has ended, by its own exit or because it was stopped. Its
+    // memory is still there: the views it left mapped go into their files.
+    // Once only, as an exit and the stop after it both come here.
+    const writers = this._viewWriters || [];
+    this._viewWriters = null;
+    for (const writeViews of writers) writeViews();
     for (const [handle, record] of this.handles) {
       if (!record.closed) this.closeHandle(handle);
     }
@@ -2493,15 +2499,39 @@ function createFilesystemImports(ctx) {
     const destOffset = view.offset + (from - base);
     const toSync = Math.min(bytes, dest.length - destOffset);
     if (toSync <= 0) return;
+    // The bytes the file gave this memory. Windows keeps one set of pages for
+    // a file; here every section has a copy, so only what the program changed
+    // in this one may go back. The rest can be older than the file by now: it
+    // may have been written through WriteFile or another section.
+    const given = view.shared ? view.shared.given : view.given;
+    const givenOffset = view.shared ? destOffset : from - base;
     // Same split as the map side: a sparse-backed view is not one contiguous
     // run in linear memory.
     let synced = 0;
     while (synced < toSync) {
       const chunk = guestChunk(from + synced, toSync - synced);
-      dest.set(chunk.view, destOffset + synced);
+      if (!given) dest.set(chunk.view, destOffset + synced);
+      else for (let i = 0; i < chunk.len; i++) {
+        const byte = chunk.view[i];
+        if (byte === given[givenOffset + synced + i]) continue;
+        given[givenOffset + synced + i] = byte;
+        dest[destOffset + synced + i] = byte;
+      }
       synced += chunk.len;
     }
   };
+
+  // Windows writes a mapped file's changed pages whether or not the program
+  // unmaps the view: many leave that to the end of the process. Every thread
+  // may have an import table, and with it views, of its own.
+  if (!vfs._diskHandlesRetired) (vfs._viewWriters ||= new Set()).add(() => {
+    for (const [base, view] of _mappedViews) {
+      if (!view.mapping.entry) continue;
+      // One view that fails must not cost the other files, nor the teardown.
+      try { syncMappedView(base, base, view, view.size); }
+      catch (error) { console.error(`[FS] a mapped view of ${view.mapping.filePath} was not written:`, error); }
+    }
+  });
 
   const releaseMappedAllocation = base => {
     if (!base) return;
@@ -2577,9 +2607,14 @@ function createFilesystemImports(ctx) {
   const mapSharedSection = (handle, mapping, access, offset, size, io, operationKey, finish) => {
     let shared = mapping.shared;
     if (!shared) {
+      let given = null;
+      if (mapping.entry && mapping.writable) {
+        try { given = new Uint8Array(mapping.size); }
+        catch (_) { return finish(0, 8); }
+      }
       const base = ctx.exports.guest_section_reserve(mapping.size) >>> 0;
       if (!base) return finish(0, 8);
-      shared = mapping.shared = { base, references: 0, initialized: [] };
+      shared = mapping.shared = { base, references: 0, initialized: [], given };
     }
     const token = { mapping, shared, offset, size, access, published: false, released: false };
     shared.references++;
@@ -2600,6 +2635,7 @@ function createFilesystemImports(ctx) {
           chunk.view.set(bytes.subarray(pos - start, pos - start + chunk.len));
           pos += chunk.len;
         }
+        shared.given?.set(bytes.subarray(lo - start, hi - start), lo);
         markSectionInitialized(shared, lo, hi);
       }
     };
@@ -3760,6 +3796,11 @@ function createFilesystemImports(ctx) {
       // the naive address pointed past the end of memory: Uint8Array.set threw
       // "offset is out of bounds" and killed the run.
       const src = data.subarray(offset, offset + mapSize);
+      const view = { size: mapSize, mapping, offset, access: access >>> 0 };
+      if (entry && (access & 2)) {
+        view.given = new Uint8Array(mapSize);
+        view.given.set(src);
+      }
       let copied = 0;
       while (copied < src.length) {
         const chunk = guestChunk(guestAddr + copied, src.length - copied);
@@ -3767,7 +3808,7 @@ function createFilesystemImports(ctx) {
         copied += chunk.len;
       }
 
-      _mappedViews.set(guestAddr, { size: mapSize, mapping, offset, access: access >>> 0 });
+      _mappedViews.set(guestAddr, view);
       if (ctx.log) ctx.log(`[FS] MapViewOfFile → guest 0x${guestAddr.toString(16)} (${(mapSize/1024)|0}KB, ${mapping.anon ? 'pagefile' : 'file=' + mapping.filePath})`);
       return finish(guestAddr);
     },

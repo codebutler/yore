@@ -529,6 +529,7 @@ test("apps/settings-sync exercises Folder Sync v2 worker proxies (devices, offli
       name: "Notes",
       localRoot: "/Home/Sync/Notes",
       paused: false,
+      online: false,
       lastSyncAt: null,
       isOwner: true,
       role: "read-write",
@@ -567,6 +568,7 @@ test("apps/settings-sync exercises Folder Sync v2 worker proxies (devices, offli
         name: "Photos",
         localRoot: "/Home/Sync/Photos",
         paused: false,
+        online: true,
         lastSyncAt: null,
         isOwner: false,
         role: "read-only",
@@ -606,6 +608,7 @@ test("apps/settings-sync exercises Folder Sync v2 worker proxies (devices, offli
       10_000,
       "settings-sync v2 UI rendered",
     );
+    expect(textOf(win)).toContain("Notes (offline)");
 
     const copyRoBtn = required(
       find(

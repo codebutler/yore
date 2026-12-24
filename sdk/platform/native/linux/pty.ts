@@ -34,8 +34,11 @@ declare const Bun: {
 };
 
 /** What this process was started with that is no business of a program it
- *  starts: its own switches, and what was meant for it alone. */
-const OWN = /^(YORE_|SDL_|BUN_|MESA_|XDG_ACTIVATION_TOKEN$|DESKTOP_STARTUP_ID$|NOTIFY_SOCKET$)/;
+ *  starts: its own switches, and what was meant for it alone. (The relay of a
+ *  test is for every program of the computer: one without it is on the public
+ *  relays, sdk/system/yorenet/internal/relays.ts.) */
+const OWN =
+  /^(YORE_(?!NET_TEST_RELAY$)|SDL_|BUN_|MESA_|XDG_ACTIVATION_TOKEN$|DESKTOP_STARTUP_ID$|NOTIFY_SOCKET$)/;
 
 export function childEnvironment(
   own: Readonly<Record<string, string | undefined>>,

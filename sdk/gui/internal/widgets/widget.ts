@@ -37,6 +37,7 @@ import { FONT_FAMILIES } from "../../../std/font/families.ts";
 type TypographyFamily = NonNullable<TypographyState["family"]>;
 import { colorThemeValue } from "../../../platform/renderer/color-value.ts";
 import { recipeDefaults } from "../../../platform/renderer/widget-defaults.ts";
+import { PROGRAM_Z_MAX } from "../../../platform/z-bands.ts";
 import type { StyledContent } from "../../styled-text.ts";
 import { lowerStyledText } from "../styled-text-state.ts";
 import { WidgetNode } from "../../widget-kernel.ts";
@@ -497,10 +498,10 @@ export const contentLength = (): Length => ({ unit: "content" });
 /** As long as the content is unwrapped. */
 export const maxContentLength = (): Length => ({ unit: "max-content" });
 
-/** Combine two semantic lengths with addition or subtraction. Both renderers resolve the expression against the same containing geometry. */
+/** Combine two semantic lengths: their sum, their difference, or the smaller of them ("min"). Both renderers resolve the expression against the same containing geometry. */
 export const calculatedLength = (
   left: Length,
-  operator: "add" | "subtract",
+  operator: "add" | "subtract" | "min",
   right: Length,
 ): Length => ({
   unit: "calculation",
@@ -2105,7 +2106,8 @@ export class Widget extends WidgetNode {
 
   /** The widget's stacking order among its siblings (higher draws on top). */
   z(value: number | null): this {
-    return this.layout({ zIndex: value ?? undefined });
+    // Nothing a program shows covers a question about permission.
+    return this.layout({ zIndex: value == null ? undefined : Math.min(value, PROGRAM_Z_MAX) });
   }
 
   /** The widget's stacking order among its siblings, or null where none was set. */

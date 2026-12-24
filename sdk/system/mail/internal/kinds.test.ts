@@ -1,6 +1,14 @@
 import { describe, expect, test } from "bun:test";
 import { makeProgram, type Program } from "../../program/internal/program.ts";
-import { checkLetterKind, draftDigest, type KindSources, vouchedKind } from "./kinds.ts";
+import {
+  checkLetterKind,
+  draftDigest,
+  type KindSources,
+  kindUser,
+  mayUseKind,
+  programFor,
+  vouchedKind,
+} from "./kinds.ts";
 import type { StoredEnvelope } from "./mail-model.ts";
 
 const kindsOf = (app: string) => (app === "calendar" ? ["calendar-invite"] : []);
@@ -32,6 +40,19 @@ test("the desktop's own code and shipped apps are trusted like native apps", () 
   expect(may(undefined, "calendar-invite")).toBe(true);
   expect(may(program({ shipped: true, app: "mail" }), "calendar-invite")).toBe(true);
   expect(may(program({ trusted: true }), "calendar-invite")).toBe(true);
+});
+
+test("another thread judges a program as this one does", () => {
+  for (const who of [
+    undefined,
+    program({}),
+    program({ app: "notes" }),
+    program({ app: "calendar" }),
+    program({ shipped: true, app: "mail" }),
+  ]) {
+    const told = programFor(structuredClone(kindUser(who)));
+    expect(mayUseKind(told, "calendar-invite", kindsOf)).toBe(may(who, "calendar-invite"));
+  }
 });
 
 describe("a stored letter's kind", () => {

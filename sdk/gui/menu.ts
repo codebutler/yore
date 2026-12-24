@@ -8,6 +8,7 @@
 // open menu shows the change.
 
 import { Menu } from "./internal/menu-tree.ts";
+import type { Widget } from "./internal/widgets/widget.ts";
 import type { Bounds, Placement, ZBand } from "./internal/floating-layer.ts";
 import type { UiEnvironment } from "../platform/ui-environment.ts";
 import {
@@ -35,9 +36,9 @@ export interface MenuOpenOpts {
   /** Be at least as wide as the anchor. */
   readonly matchWidth?: boolean;
   readonly band?: ZBand;
-  /** Extra px between the menu's near edge and the point (the taskbar's
-   *  flip-up menu keeps clear of the cursor). */
-  readonly cursorGap?: number;
+  /** The widget it opens from. A menu opened inside a system question needs it
+   *  to show over that question. */
+  readonly opener?: Widget;
   readonly onClose?: () => void;
 }
 
@@ -55,14 +56,16 @@ export function openMenu(opts: MenuOpenOpts, environment: UiEnvironment): MenuHa
   return openRows({ ...where, items: menu }, environment);
 }
 
-/** Opens `menu` as a context menu at a viewport point (a right-click's). */
+/** Opens `menu` as a context menu at a viewport point (a right-click's), from
+ *  `opener` when it is given (`MenuOpenOpts.opener`). */
 export function openContextMenu(
   x: number,
   y: number,
   menu: Menu,
   environment: UiEnvironment,
+  opener?: Widget,
 ): MenuHandle {
-  return openRows({ x, y, items: menu }, environment);
+  return openRows({ x, y, items: menu, ...(opener ? { opener } : {}) }, environment);
 }
 
 /** Closes every open menu of the environment. */

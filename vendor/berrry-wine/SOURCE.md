@@ -11,13 +11,21 @@ audio, threading and network imports.
   its author (the Wine catalog's read-only downloads from berrry.wine are the
   one exception, `.claude/rules/wine.md`); generic emulator fixes go to the
   fork's `main`.
-- **Vendored snapshot:** fork commit `63c12ed2e6281603c6422f09cb5b6d92ceeff522` (2026-12-24).
+- **Vendored snapshot:** fork commit `34ebef4ddf76626178023b0237e226b48309c7a8` (2026-12-24).
 - **Also vendored (same pin):** `lib/vendor/webaudio-tinysynth.js`
   (Apache-2.0, from g200kg/webaudio-tinysynth by way of the fork), the
   General MIDI synthesizer the engine plays MIDI output through. Without it
   the engine falls back to plain oscillators. `fetch.sh` copies it with
   `VENDOR_LIB_FILES`.
-- **Since the previous pin (`2256888b`, 2026-12-13):**
+- **Since the previous pin (`63c12ed2`, 2026-12-24):**
+  - A mapped view that is still open when the process ends goes into its file
+    (ExitProcess, TerminateProcess, or the host's `stop()`), as Windows does it.
+    `closeAllDiskHandles` writes it before it closes the handles.
+  - Every write-back, an unmap and a flush too, puts back only the bytes that the
+    program changed in the view. What it did not change may be older than the file.
+  - Of the vendored files only `lib/filesystem.js` changed; the engine's wasm is
+    the same.
+- **Before that (`2256888b` → `63c12ed2`, 2026-12-24):**
   - `MoveFile` no longer replaces a file that has the new name. It fails with
     `ERROR_ALREADY_EXISTS` (183), as `MoveFileEx` does without
     `MOVEFILE_REPLACE_EXISTING`; with the flag a file is replaced and a

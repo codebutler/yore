@@ -3,6 +3,10 @@
 // Generated from the TypeScript source by bun run build:wren-bindings:
 // body-less annotated Wren, for reading. The VM never compiles it.
 
+record PackageListOptions {
+  offline as Bool or Null
+}
+
 record RemovePackageOptions {
   confirm as Bool or Null
 }
@@ -13,6 +17,10 @@ class Packages {
   // Every package the desktop offers, with what is installed (a channel
   // package's live version when online).
   static packages() as List(of PackageInfo)
+
+  // Every package the desktop offers, with what is installed (a channel
+  // package's live version when online).
+  static packages(options as PackageListOptions) as List(of PackageInfo)
 
   // Installs or updates the package `id` through the Setup wizard; false when
   // the user cancels it.

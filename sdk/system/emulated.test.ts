@@ -235,6 +235,19 @@ test("the top of a disc is the program's, that of a disk with other things is no
   expect(await own("/Apps/setup.exe")).toBeNull();
 });
 
+test("what the computer knows of a folder counts before its name", async () => {
+  const programs = "/Home/Library/berrrywine/Programs";
+  const own = (path: string) => ownFolder(path, programs);
+  kinds.set("/run/media/ann/NEW", "wide").set("/run/media/ann/MAC", "disc");
+  // A link to Documents; and Yore's own, where only the app puts programs.
+  kinds.set("/Home/papers", "wide").set(`${programs}/Game`, "wide");
+  expect(await own("/run/media/ann/NEW/setup.exe")).toBeNull();
+  expect(await own("/run/media/ann/MAC/setup.exe")).toBe("/run/media/ann/MAC");
+  expect(await own("/Home/papers/x.exe")).toBeNull();
+  expect(await own(`${programs}/Game/x.exe`)).toBe(`${programs}/Game`);
+  kinds.clear();
+});
+
 /** A disk with these files, and what was done to it. */
 function diskOf(paths: string[], links: Record<string, string> | null = null) {
   const done: string[] = [];
@@ -372,6 +385,72 @@ test("what a hidden file of the home folder is a link to is nobody's own", () =>
       "/Home/Game": "/Home/Game",
     },
   ));
+
+test("a game's folder on the disk that .games leads to is the game's", async () => {
+  const links = {
+    "/Home/.games": "/mnt/big/Play",
+    "/Home/.face": "/mnt/big/Play/Keen Art/me.png",
+    "/Home/.saves": "/mnt/big/Play/saves",
+  };
+  await ownOn(links, PROGRAMS, {
+    "/mnt/big/Play/Keen": "/mnt/big/Play/Keen",
+    "/mnt/big/Play/Apogee/Keen": "/mnt/big/Play/Apogee/Keen",
+    "/Home/.games/Keen": "/mnt/big/Play/Keen",
+    // It leads there itself, or something hidden is in it.
+    "/mnt/big/Play": null,
+    "/Home/.games": null,
+    "/mnt/big": null,
+    "/mnt/big/Play/saves": null,
+    "/mnt/big/Play/Keen Art": null,
+    "/mnt/big/Play/.keys/x": null,
+    "/Home/.games/.keys": null,
+    "/Home/.other/Keen": null,
+  });
+  await ownOn({ "/Home/.games": "/mnt/big/Play", "/Home": "/var/home/ann" }, PROGRAMS, {
+    "/mnt/big/Play/Keen": "/mnt/big/Play/Keen",
+  });
+
+  const paths = ["/Home/a.txt", ...Object.keys(links), "/mnt/big/Play/Keen/data/1"];
+  computer = diskOf([...paths, "/mnt/big/Play/Other/x"], links).files;
+  try {
+    // The game sees its own folder, and no other program sees that.
+    const own = programView(computer, "/mnt/big/Play/Keen");
+    expect(await (await own.readBlob("/mnt/big/Play/Keen/data/1")).text()).not.toBe("");
+    expect(await own.stat("/mnt/big/Play/Other/x")).toBeNull();
+    expect(await programView(computer, "/mnt/big").stat("/mnt/big/Play/Keen/data/1")).toBeNull();
+    expect(await isPrivate("/mnt/big/Play/Keen/data/1")).toBe(true);
+  } finally {
+    computer = null;
+  }
+});
+
+test("what every other hidden link leads to stays private, on any disk", async () => {
+  for (const name of [".ssh", ".config", ".mozilla", ".wine", ".anything"])
+    await ownOn({ [`/Home/${name}`]: "/mnt/big/moved" }, PROGRAMS, {
+      "/mnt/big/moved/app": null,
+      [`/Home/${name}/app`]: null,
+      "/mnt/big/moved": null,
+      "/mnt/big/Game": "/mnt/big/Game",
+    });
+  // Also what .games leads to, when it is among settings or in the home folder,
+  // or when another link leads there too, or to something below.
+  await ownOn({ "/Home/.games": "/mnt/big/.config/x" }, PROGRAMS, {
+    "/mnt/big/.config/x/app": null,
+    "/Home/.games/app": null,
+  });
+  await ownOn({ "/Home/.games": "/Home/Play" }, PROGRAMS, {
+    "/Home/Play/Keen": null,
+    "/Home/.games/Keen": null,
+  });
+  await ownOn({ "/Home/.games": "/mnt/big/moved", "/Home/.config": "/mnt/big/moved" }, PROGRAMS, {
+    "/mnt/big/moved/app": null,
+    "/Home/.games/app": null,
+  });
+  await ownOn({ "/Home/.games": "/mnt/big", "/Home/.ssh": "/mnt/big/keys" }, PROGRAMS, {
+    "/mnt/big/keys/app": null,
+    "/mnt/big/Game": "/mnt/big/Game",
+  });
+});
 
 test("what the computer says holds other things is nobody's own, whatever its name", async () => {
   kinds.set("/run/media/ann/NEW", "wide").set("/run/media/ann/MAC", "disc");

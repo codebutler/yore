@@ -94,18 +94,37 @@ test("an app that shows films is given what plays them, on Linux", async () => {
   expect(named(await reachedBindings("apps/chirp/manifest.ts", mac))).not.toContain("video.ts");
 });
 
-test("an app that shows a solid is given the worker that draws it, on Linux", async () => {
+test("an app that shows a solid is given the worker that draws it", async () => {
   // Viewer shows models itself; a Wrench program reaches MeshView through its adapter.
   const viewer = ["apps/viewer/manifest.ts"];
   const program = ["sdk/wren/generated/gui/mesh/host.ts"];
-  const rows = (kind: "manifest" | "wap", linux: boolean) =>
-    packageRows(SERVICE_BINDINGS, { kind, bun: true, linux });
-  expect(named(await reachedBindings(viewer, rows("manifest", true)))).toContain("mesh.ts");
-  expect(named(await reachedBindings(program, rows("wap", true)))).toContain("mesh.ts");
-  expect(named(await reachedBindings(viewer, rows("manifest", false)))).not.toContain("mesh.ts");
-  const { programs } = packagedWorkers(["shell/platforms/linux-app/services/mesh.ts"]);
+  const rows = (kind: "manifest" | "wap", linux: boolean, bun = true) =>
+    packageRows(SERVICE_BINDINGS, { kind, bun, linux });
+  for (const linux of [true, false]) {
+    expect(named(await reachedBindings(viewer, rows("manifest", linux)))).toContain("mesh.ts");
+    expect(named(await reachedBindings(program, rows("wap", linux)))).toContain("mesh.ts");
+  }
+  // A ScriptC build has no worker to draw it in.
+  const scriptc = rows("manifest", false, false);
+  expect(named(await reachedBindings(viewer, scriptc))).not.toContain("mesh.ts");
+  const { programs } = packagedWorkers(["shell/platforms/macos-app/services/mesh.ts"]);
   // Beside the renderer's own, which whatever starts a worker carries.
   expect(programs).toContain("sdk/platform/renderer/mesh-worker.ts");
+});
+
+test("an app that copies files is given the thread the system copies long ones in, on Linux", async () => {
+  const given = async (linux: boolean) =>
+    named(
+      await reachedBindings(
+        "apps/filer/manifest.ts",
+        packageRows(SERVICE_BINDINGS, { kind: "manifest", bun: true, linux }),
+      ),
+    );
+  const linux = await given(true);
+  for (const binding of ["copy-range.ts", "workers.ts"]) expect(linux).toContain(binding);
+  expect(await given(false)).not.toContain("copy-range.ts");
+  const { programs } = packagedWorkers(["shell/platforms/linux-app/services/copy-range.ts"]);
+  expect(programs).toContain("sdk/platform/native/linux/copy-range-worker.ts");
 });
 
 test("an app that speaks is given speech", async () => {

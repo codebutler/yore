@@ -169,15 +169,26 @@ const runCommand: Run = (args, input) =>
     child.stdin?.end(input);
   });
 
-/** How long after it ended `pactl subscribe` is started again. */
+/** How long after it ended `pactl subscribe` is started again: longer each time
+ *  it ends at once, which it does where there is no server. */
 const AGAIN_MS = 5000;
+const AGAIN_MOST_MS = 30_000;
+
+/** The wait after one of `last` (0: the first), when it ran for `ranMs`. */
+export function followAgainAfter(last: number, ranMs: number): number {
+  // It ran, so there was a server, which is most likely starting anew.
+  if (last === 0 || ranMs >= AGAIN_MS) return AGAIN_MS;
+  return Math.min(last * 2, AGAIN_MOST_MS);
+}
 
 /** Hears each line of `pactl subscribe`; returns its stop. */
 function followChanges(heard: (line: string) => void): () => void {
   let stopped = false;
   let child: ReturnType<typeof spawn> | null = null;
   let timer: ReturnType<typeof setTimeout> | null = null;
+  let pause = 0;
   const start = () => {
+    const since = performance.now();
     const started = spawn("pactl", ["subscribe"], {
       env: plain(),
       stdio: ["ignore", "pipe", "ignore"],
@@ -197,10 +208,11 @@ function followChanges(heard: (line: string) => void): () => void {
     // The sound's server was not there yet, or started anew.
     started.on("exit", () => {
       if (stopped || missing) return;
+      pause = followAgainAfter(pause, performance.now() - since);
       timer = setTimeout(() => {
         start();
         heard("Event 'change' on server");
-      }, AGAIN_MS);
+      }, pause);
       timer.unref();
     });
   };

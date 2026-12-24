@@ -37,6 +37,7 @@ function recording(
   const renderer = {
     pointer: (tree: string, sample: SkiaPointerSample) => calls.push(["pointer", tree, sample]),
     wheel: (tree: string, sample: SkiaWheelSample) => calls.push(["wheel", tree, sample]),
+    pointerLeave: (tree: string, pointerId: number) => calls.push(["leave", tree, pointerId]),
     textInput: (input: EditingInput) => calls.push(["text", input]),
     editingTarget: () => ({ multiline: true, ...editor }),
     observeHostBlur: (tree: string) => {
@@ -128,6 +129,23 @@ test("motion, a press and its release: hit tree, capture, buttons and modifiers"
   // Released, the next move goes where it is.
   r.send(record(2, { 2: 10, 3: 20 }));
   expect(r.calls.at(-1)?.[1]).toBe("window");
+});
+
+test("a pointer that leaves is over nothing, but not while it is pressed", () => {
+  const r = recording();
+  r.send(record(2, { 2: 10, 3: 20 }));
+  expect(r.send(record(44))).toBe(true);
+  expect(r.calls.slice(1)).toEqual([
+    ["leave", "window", 1],
+    ["leave", "popup", 1],
+  ]);
+  r.send(record(3, { 2: 10, 3: 20, 4: 1 }));
+  r.calls.length = 0;
+  r.send(record(44));
+  expect(r.calls).toEqual([]);
+  r.send(record(4, { 2: 10, 3: -40, 4: 1 }));
+  r.send(record(44));
+  expect(r.calls.map(([call]) => call)).toEqual(["pointer", "leave", "leave"]);
 });
 
 test("a press the OS refuses to capture still arrives, marked refused", () => {
@@ -246,6 +264,18 @@ test("focus lost cancels the pointer and key captures and blurs every root, unti
     ["focus", "window"],
     ["focus", "popup"],
   ]);
+});
+
+test("a window that gets the keyboard lets go of the key that closed the one before it", () => {
+  const keyboard = new UiKeyboard();
+  const r = recording(undefined, keyboard);
+  const dialog = keyboard.push("dialog", () => true);
+  r.send(keyC(6));
+  dialog();
+  // The dialog's window went with the key's release and its own focus lost.
+  r.send(record(11));
+  r.send(record(8, {}, "é"));
+  expect(typed(r)).toEqual([{ type: "text", text: "é" }]);
 });
 
 test("a record that is not input is left alone", () => {
@@ -416,6 +446,29 @@ test("a composition a menu opens over is ended, not left open", () => {
   keyboard.push("context-menu", () => true, { keys: "all" });
   r.send(record(8, {}, "か"));
   expect(typed(r)).toEqual([{ type: "preedit", text: "", start: 0, length: 0 }]);
+});
+
+test("the late keys of a menu that closed are nobody's, and what is composed past them arrives whole", () => {
+  const keyboard = new UiKeyboard();
+  const r = recording(undefined, keyboard);
+  const menu = keyboard.push("context-menu", () => true, { keys: "all" });
+  expect([keyboard.holdsEveryKey(), keyboard.hasOpenMenu()]).toEqual([true, true]);
+  menu();
+  const late = keyboard.push("late-keys", () => true, { keys: "all", late: true });
+  expect([keyboard.holdsEveryKey(), keyboard.hasOpenMenu()]).toEqual([true, false]);
+  r.send(keyC(6));
+  r.send(record(8, {}, "c"));
+  r.send(keyC(7));
+  r.send(record(9, { 13: 0, 14: 1 }, "か"));
+  expect(typed(r)).toEqual([]);
+  late();
+  expect(keyboard.holdsEveryKey()).toBe(false);
+  r.send(record(9, { 13: 0, 14: 2 }, "かな"));
+  r.send(record(8, {}, "かな"));
+  expect(typed(r)).toEqual([
+    { type: "preedit", text: "かな", start: 0, length: 2 },
+    { type: "text", text: "かな" },
+  ]);
 });
 
 test("a mouse held in place says how far it went; one that is not is where it is", () => {

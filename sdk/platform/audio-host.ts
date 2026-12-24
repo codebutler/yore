@@ -13,12 +13,32 @@ export interface PcmClip {
   readonly data: Float32Array<ArrayBuffer>;
   readonly at: number;
 }
+/** This computer has nothing to play sound on now. It may have later, so who
+ *  gets this tries again at the next sound and keeps no failure. */
+export class NoSoundOutputError extends Error {
+  readonly code = "NO_SOUND_OUTPUT";
+  constructor(cause?: unknown) {
+    super("No sound output. Connect speakers or headphones.", { cause });
+    this.name = "NoSoundOutputError";
+  }
+}
+/** More was given to an output than it holds before it is heard. */
+export class SoundQueueFullError extends Error {
+  readonly code = "SOUND_QUEUE_FULL";
+  constructor() {
+    super("Native PCM queue exceeds two seconds");
+    this.name = "SoundQueueFullError";
+  }
+}
 export interface AudioHost {
   readonly analysis?: AudioAnalysisReader;
   ensure(): void;
   setGain(value: number): void;
   playPcm(clip: PcmClip): void;
   createPlayer(): PcmOutput;
+  /** Hears, once, that there is something to play on, after a sound found
+   *  nothing (`NoSoundOutputError`). The answer stops waiting for it. */
+  whenOutput(listener: () => void): () => void;
   readonly state: "running" | "closed" | null;
   readonly time: number;
   readonly sampleRate: number;

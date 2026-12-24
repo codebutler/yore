@@ -20,7 +20,7 @@ function setUp(answer: string | null) {
     offered: [] as readonly Offered[],
     following: null as PictureSource | null,
     pushed: 0,
-    marked: false,
+    marked: "",
     closed: 0,
     ended: 0,
   };
@@ -77,11 +77,11 @@ function setUp(answer: string | null) {
     questions: { ask: (_program, _signal, question) => question() },
     openFile() {},
     tray: {
-      add() {
-        now.marked = true;
+      add({ label }) {
+        now.marked = label ?? "";
       },
       remove() {
-        now.marked = false;
+        now.marked = "";
       },
     },
   };
@@ -110,7 +110,7 @@ test("a window is shared only while someone reads it, and stands in the tray", a
   const shared = await share();
   expect(now.offered.map((each) => each.label)).toEqual(["Notes"]);
   expect(shared).toMatchObject({ node: 42, kind: "window" });
-  expect(now.marked).toBe(true);
+  expect(now.marked).toBe("Meet records a window");
   await later();
   expect(now.following).toBeNull();
   now.state = "read";
@@ -130,7 +130,7 @@ test("a window is shared only while someone reads it, and stands in the tray", a
   now.open = false;
   await later();
   expect(now).toMatchObject({ closed: 1, ended: 1 });
-  expect(now.marked).toBe(false);
+  expect(now.marked).toBe("");
 });
 
 test("nothing is shared that was not picked, nor while the screen is locked", async () => {
@@ -156,5 +156,5 @@ test("a caller that gives up ends its share", async () => {
   await share(caller.signal);
   caller.abort();
   expect(now.closed).toBe(1);
-  expect(now.marked).toBe(false);
+  expect(now.marked).toBe("");
 });

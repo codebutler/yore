@@ -30,6 +30,7 @@ export const FakeMail = defineClass("FakeMail", {
             subject: t.optional(t.string),
             body: t.optional(t.string),
             kind: t.optional(t.string),
+            bodyState: t.optional(t.enum(["open", "withheld", "sealed"])),
           },
           "IncomingLetter",
         ),

@@ -4,6 +4,7 @@
 // operations to main over the worker RPC channel.
 
 import type { SignedProof } from "../../proof.ts";
+import type { KindUser } from "./kinds.ts";
 import type {
   MailDraft,
   MailFolder,
@@ -14,9 +15,10 @@ import type {
 } from "../../mail.ts";
 
 export interface MailWorkerTransport {
-  list(folder: MailFolder): Promise<MailItem[]>;
-  read(id: string): Promise<MailItem | null>;
-  proofFor(id: string): Promise<SignedProof | null>;
+  /** `reader`: whose question it is (kinds.ts `kindUser`). */
+  list(folder: MailFolder, reader: KindUser | null): Promise<MailItem[]>;
+  read(id: string, reader: KindUser | null): Promise<MailItem | null>;
+  proofFor(id: string, reader: KindUser | null): Promise<SignedProof | null>;
   markRead(id: string): Promise<void>;
   moveToTrash(id: string): Promise<void>;
   remove(id: string): Promise<void>;

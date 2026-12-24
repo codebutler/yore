@@ -240,6 +240,41 @@ test("failed command retains identity and unchanged state, followed by explicit 
   }
 });
 
+test("what others changed waits for input, and never replaces text it was not made from", async () => {
+  const controller = new RichEditingController(
+    () => false,
+    () => fixturePromise(() => () => {}),
+  );
+  try {
+    const opened = await controller.open("<p>mine</p>");
+    // Asked for while a letter is on its way: it is taken in after it.
+    const typed = controller.input({ type: "insert-text", text: "a" });
+    const received = controller.receive({ html: "<p>theirs and amine</p>" });
+    await typed;
+    expect((await received).current.source).toBe("<p>theirs and amine</p>");
+
+    const late = controller.input({ type: "insert-text", text: "b" });
+    expect(await controller.receiveOver({ html: "<p>x</p>" }, opened.current.source)).toBeNull();
+    const over = (await late).current.source;
+    expect((await controller.flush()).current.source).toBe(over);
+    const root = parseRichHtml(
+      "<h1>both</h1>",
+      wordProcessorPolicy(() => false),
+    ).root;
+    expect((await controller.receiveOver({ tree: root }, over))?.current.html).toBe(
+      "<h1>both</h1>",
+    );
+
+    // Not under text that is being composed either.
+    await controller.input({ type: "preedit", text: "k", start: 1, length: 0 });
+    expect(await controller.receiveOver({ html: "<p>x</p>" }, "<h1>both</h1>")).toBeNull();
+    await controller.input({ type: "cancel-composition" });
+    expect(await controller.receiveOver({ html: "<p>x</p>" }, "<h1>both</h1>")).not.toBeNull();
+  } finally {
+    await controller.dispose();
+  }
+});
+
 /** A host that shows a document unless it holds one of `refuses`. */
 function pickyHost(refuses: readonly string[]) {
   const failure = { kind: "host projection failed" };
@@ -1188,7 +1223,7 @@ test("rich history step identities survive undo and redo but not a replacement b
   try {
     await controller.open("original");
     const first = await controller.input({ type: "insert-text", text: "a" });
-    const second = await controller.input({ type: "insert-text", text: "b" });
+    const second = await controller.input({ type: "break", kind: "paragraph" });
     const ids = second.history.undo.map((step) => step.id);
     expect(ids.length).toBe(2);
     expect(new Set(ids).size).toBe(2);

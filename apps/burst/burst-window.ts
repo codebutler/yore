@@ -100,7 +100,11 @@ import { markDocumentEdited, type DocWin } from "../../sdk/system/documents.ts";
 import { readById, readBlob, writeById, isWritablePath, folder } from "../../sdk/system/files.ts";
 import { promptDialog, openFileDialog, saveFileDialog } from "../../sdk/system/dialog.ts";
 import { ZOOM_LEVELS, type BurstViewHandle } from "./view.ts";
-import { createWindowInstanceKey, setWindowHistory } from "../../sdk/system/windows/state.ts";
+import {
+  createWindowInstanceKey,
+  setWindowHistory,
+  type WindowRevertOptions,
+} from "../../sdk/system/windows/state.ts";
 import type { ShareInfo } from "../../sdk/net/yorelink/share.ts";
 
 export type {
@@ -163,7 +167,7 @@ interface PenState {
 }
 export interface BurstShareModule {
   broadcastDoc?(entry: BurstEntry): void;
-  stopSharing(entry: BurstEntry): unknown;
+  stopSharing(entry: BurstEntry): Promise<void>;
 }
 export type BurstShareInfo = Pick<ShareInfo, "open" | "toggle" | "update" | "close">;
 // The yore-window handle as Burst uses it (methods/state are stamped by
@@ -235,6 +239,7 @@ export interface BurstDriver {
   setStrokeColor(color: string): void;
   swapColors(): void;
   placeImage(): void;
+  /** Finish editing a symbol, into the document: nothing is saved before. */
   exitSymbolEdit(): void;
   deleteSelection(): void;
   duplicateSelection(): void;
@@ -258,7 +263,7 @@ export interface BurstDriver {
   exportPng(options?: VectorCanvasPngOptions): Promise<Uint8Array>;
   flushSave(): Promise<unknown> | undefined;
   getHistory(): ReturnType<typeof createHistory> | null;
-  revertApply(): Promise<void>;
+  revertApply(options?: WindowRevertOptions): Promise<void>;
   applyRemoteDoc(docStr: string): void;
   getDoc(): BurstDoc | null;
 }
@@ -501,7 +506,9 @@ export function createBurstDriver(
     },
     // The shared chrome records the restore as one named step before this
     // runs (document-window.ts restoreDocumentVersion).
-    async revertApply() {
+    async revertApply({ ifUnedited, replacing } = {}) {
+      if (ifUnedited) return showChanged(entry, replacing);
+      replacing?.();
       await loadDoc(entry);
       selOnly(entry, null);
       renderAll(entry);
@@ -1451,13 +1458,47 @@ async function loadDoc(entry: BurstEntry): Promise<void> {
     body = "";
   }
   entry.doc = (body ? parse(body) : newDoc()) as BurstDoc;
-  entry.saves ??= documentSaves(entry.win, (saved, to) =>
-    entry.id == null
-      ? Promise.reject(new TypeError("Burst document has no file id"))
-      : writeById(entry.id, { type: "burst", creator: "burst", body: saved }, to),
+  entry.saves ??= documentSaves(
+    entry.win,
+    (saved, to) =>
+      entry.id == null
+        ? Promise.reject(new TypeError("Burst document has no file id"))
+        : writeById(entry.id, { type: "burst", creator: "burst", body: saved }, to),
+    {
+      file: entry.id,
+      isBusy: () => !!(entry.drag || entry.pen || entry.editing || entry.symbolEdit),
+    },
   );
   if (file) entry.saves.loaded(file, serialize(entry.doc));
   else if (entry.id != null) entry.saves.unreadable(serialize(entry.doc), failure);
+}
+
+/** Shows the file as another program left it, if the user has not gone on and
+ *  it holds a drawing. */
+async function showChanged(
+  entry: BurstEntry,
+  replacing: WindowRevertOptions["replacing"],
+): Promise<void> {
+  if (entry.id == null) return;
+  const shown = serialize(entry.doc);
+  const file = await readById(entry.id);
+  // (What was drawn is saved in a moment, and that asks whose version stays.)
+  if (!file.body || entry.saveTimer || serialize(entry.doc) !== shown) return;
+  if (!isBurstBody(file.body)) throw new TypeError("The file holds no Burst drawing");
+  const doc = parse(file.body) as BurstDoc;
+  const isSame = serialize(doc) === shown;
+  if (!isSame) {
+    if (replacing?.() === false) return;
+    entry.doc = doc;
+  }
+  entry.saves?.loaded(file, serialize(entry.doc));
+  if (isSame) return;
+  if (!doc.layers.some((layer) => layer.id === entry.activeLayerId))
+    entry.activeLayerId = doc.layers.at(-1)?.id ?? null;
+  const live = [...entry.selectedIds].filter((id) => findById(doc, id));
+  entry.selectedIds = new Set(live);
+  entry.selectedId = live.at(-1) ?? null;
+  renderAll(entry);
 }
 
 function flushSave(entry: BurstEntry): Promise<unknown> | undefined {

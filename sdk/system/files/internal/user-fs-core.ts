@@ -4,7 +4,9 @@ import {
   beginSession,
   captureLive,
   clearVersions,
+  dropAside,
   endSession,
+  keepAside,
   labelVersion,
   pruneRecord,
   recordWrite,
@@ -13,13 +15,20 @@ import {
   sweepSessions,
 } from "./version-ledger.ts";
 import type { HistoryFile, SeenPlace, WriteCtx, SessionInfo } from "./file-records.ts";
+import { asideKey, isOwnWrite } from "./answered-save.ts";
 import { usageOf } from "./history-usage.ts";
 import { LEFT_OVER, isLeftOver, leftoverGroups, mayBeApps, type Leftover } from "./leftovers.ts";
 import type { SessionRow } from "./versions-policy.ts";
 import { YoreError } from "../../../std/errors.ts";
-import { contentChanged, payloadSize } from "./versions-policy.ts";
+import {
+  contentChanged,
+  MADE_BY_MACHINE,
+  othersWroteSince,
+  payloadSize,
+} from "./versions-policy.ts";
 import { folderPolicyForSubPath } from "./folder-policy.ts";
 import { validateEntryName } from "./linux-posix.ts";
+import { NOT_KEPT } from "./real-file-versions.ts";
 import { notAsSeen } from "./sight.ts";
 import {
   USER_FS_ROOT_ID,
@@ -111,6 +120,9 @@ async function withPath<T extends Pick<UserRecord, "id" | "parentId" | "name">>(
   return { ...record, path: await pathOf(tx, record) };
 }
 
+const changedByAnother = (name: string) =>
+  new YoreError(`${name} was changed by another program`, "ECHANGED");
+
 /**
  * A record with `partial` laid over `existing`. A patch that gives the file
  * new text (`body`, and no `blob`/`blobs`) replaces its bytes, so the old
@@ -181,12 +193,77 @@ export function createUserFs({
     const result = await recordWrite(tx.ledger, prior ?? null, next, {
       session,
       now: next.modifiedAt,
-      force: ctx?.force,
-      reason: ctx?.reason,
+      force: ctx?.force === true || ctx?.answer === "mine",
+      reason: ctx?.reason ?? (ctx?.answer === "mine" ? "checkpoint" : undefined),
+      own: isOwnWrite(ctx, next.id),
     });
     dbg("write", next.id, session.app, session.implicit ? "implicit" : "explicit", {
       captured: result.captured,
     });
+  }
+  /** The versions that hold a window's text while the user is asked whose
+   *  stays (`asideKey`). */
+  const asides = new Map<string, number>();
+  /** Whether `next` is new content for a file that has been given other content
+   *  since its writer read it. A new name, place or icon is no such change, nor,
+   *  for a window, is what the user did here. Which it was the ledger says, so of
+   *  a file that keeps no versions nobody knows: there a window's save stays,
+   *  which could not be kept aside, and a program, which has its bytes still, is
+   *  refused after any change. */
+  async function isContested(
+    tx: UserFsWriteTransaction,
+    existing: UserRecord,
+    next: UserRecord,
+    ctx: WriteCtx | undefined,
+  ): Promise<boolean> {
+    const base = ctx?.base;
+    if (!base || existing.modifiedAt === base.modifiedAt || !contentChanged(existing, next))
+      return false;
+    if (base.isProgram && !(await versioningEnabled(tx, existing))) return true;
+    const state = await tx.ledger.getState(existing.id);
+    if (!state) return false;
+    return base.isProgram
+      ? state.lastWriteAt > base.modifiedAt
+      : othersWroteSince(state, base.modifiedAt);
+  }
+  /** Puts `next` in the place of `existing`; or, where another program has
+   *  changed the file and the user has not said to replace that, leaves the
+   *  file and keeps a window's `next` as a version. */
+  async function saveOver(
+    tx: UserFsWriteTransaction,
+    existing: UserRecord,
+    next: UserRecord,
+    ctx: WriteCtx | undefined,
+  ) {
+    const contested = !ctx?.answer && (await isContested(tx, existing, next, ctx));
+    if (contested && ctx?.base?.isProgram) throw changedByAnother(existing.name);
+    const answer = contested ? "open" : ctx?.answer;
+    const leaves = answer === "open" || answer === "theirs";
+    const key = answer ? asideKey(existing.id, ctx) : null;
+    let aside: number | null = null;
+    if (!leaves) {
+      if (!ctx?.rewords) await accountWrite(tx, existing, next, ctx);
+      await tx.putRecord(next);
+    } else if (contentChanged(existing, next)) {
+      const session = ctx?.session ?? ctx?.sessionFor?.(existing.id) ?? null;
+      if (await versioningEnabled(tx, existing))
+        aside = await keepAside(tx.ledger, next, session, now());
+      if (aside === null) throw new YoreError(`No versions are kept of ${existing.name}`, NOT_KEPT);
+    }
+    const before = key === null ? undefined : asides.get(key);
+    if (before !== undefined) await dropAside(tx.ledger, existing.id, before);
+    const entry = await withPath(tx, leaves ? existing : next);
+    if (!entry) throw new Error("ENOENT: id " + existing.id);
+    return { entry, contested, key, aside: answer === "open" ? aside : null };
+  }
+  /** Once it is all on the disk: what the window hears of its save. */
+  function saveOutcome({ entry, contested, key, aside }: Awaited<ReturnType<typeof saveOver>>) {
+    if (key !== null) {
+      if (aside === null) asides.delete(key);
+      else asides.set(key, aside);
+    }
+    if (contested) throw changedByAnother(entry.name);
+    return entry;
   }
   const snapshotType = (snapshot: UserRecord | null | undefined) => snapshot?.type;
   const listRow = (v: VersionRow): VersionListRow => ({
@@ -504,7 +581,7 @@ export function createUserFs({
 
     async writeById(id, record, ctx) {
       const prepared = await prepare(record);
-      return storage.write(async (tx) => {
+      const saved = await storage.write(async (tx) => {
         const existing = await tx.getRecord(id);
         if (!existing) throw new Error("ENOENT: id " + id);
         if (ctx?.rewords && ctx.rewords.modifiedAt !== existing.modifiedAt)
@@ -517,17 +594,14 @@ export function createUserFs({
           modifiedAt: now(),
         } as UserRecord;
         staysFolder(existing, next);
-        if (!ctx?.rewords) await accountWrite(tx, existing, next, ctx);
-        await tx.putRecord(next);
-        const result = await withPath(tx, next);
-        if (!result) throw new Error("ENOENT: id " + id);
-        return result;
+        return saveOver(tx, existing, next, ctx);
       });
+      return saveOutcome(saved);
     },
 
     async patchById(id, partial, ctx) {
       const prepared = await prepare(partial);
-      return storage.write(async (tx) => {
+      const saved = await storage.write(async (tx) => {
         const existing = await tx.getRecord(id);
         if (!existing) throw new Error("ENOENT: id " + id);
         const next: UserRecord = {
@@ -538,12 +612,9 @@ export function createUserFs({
           modifiedAt: now(),
         };
         staysFolder(existing, next);
-        await accountWrite(tx, existing, next, ctx);
-        await tx.putRecord(next);
-        const result = await withPath(tx, next);
-        if (!result) throw new Error("ENOENT: id " + id);
-        return result;
+        return saveOver(tx, existing, next, ctx);
       });
+      return saveOutcome(saved);
     },
 
     removeById(id) {
@@ -670,7 +741,8 @@ export function createUserFs({
       if (!version) throw new Error("ENOENT: version " + String(vid) + " of id " + id);
       const current = await backend.readById(id);
       const next: Record<string, unknown> = { ...version.snapshot };
-      for (const key of ["id", "parentId", "name", "path"]) Reflect.deleteProperty(next, key);
+      for (const key of ["id", "parentId", "name", "path", MADE_BY_MACHINE])
+        Reflect.deleteProperty(next, key);
       for (const key of ["x", "y", "originalPath"]) {
         if (current[key] !== undefined) next[key] = current[key];
         else Reflect.deleteProperty(next, key);

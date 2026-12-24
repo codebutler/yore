@@ -5,6 +5,8 @@ import { RecordingRenderer } from "../../widget-kernel.ts";
 import { Box } from "./box.ts";
 import { Overlay } from "./overlay.ts";
 import { Surface } from "./surface.ts";
+import { taskbarIsCovered } from "../../../platform/desktop-area.ts";
+import type { UiEnvironment } from "../../../platform/ui-environment.ts";
 
 class DeferredRenderer extends RecordingRenderer {
   readonly ready: Promise<void>;
@@ -131,4 +133,16 @@ test("a presentation surface sits in the presentation band, over windows, taskba
   expect(Z_LAYERS.taskbar).toBeGreaterThan(Z_LAYERS.alwaysOnTop);
   // An ordinary surface leaves its band to the caller.
   expect(widgetKernel(new Surface()).snapshot().state.layout.zIndex).toBeUndefined();
+});
+
+test("a presentation covers the taskbar while it is up", () => {
+  // Only what a surface is put up with.
+  const environment = { mount: () => ({ dispose() {} }) } as unknown as UiEnvironment;
+  const plain = new Surface().open(environment);
+  expect(taskbarIsCovered()).toBe(false);
+  const film = new Surface({ layer: "presentation" }).open(environment);
+  expect(taskbarIsCovered()).toBe(true);
+  film.close();
+  expect(taskbarIsCovered()).toBe(false);
+  plain.close();
 });

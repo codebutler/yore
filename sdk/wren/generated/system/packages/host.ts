@@ -9,8 +9,8 @@ import * as D from "./index.ts";
 /** This module's bindings (its service, its values' host members). */
 export const bindings: readonly ServiceBinding[] = [
   implement(D.Packages, {
-    packages: async (_a, _c) => {
-      const r = await M.packages();
+    packages: async (a, _c) => {
+      const r = await M.packages(((r) => (r == null ? undefined : { ...compact(r) }))(a.options));
       return r.map((x) => x);
     },
     install: async (a, c) => await M.install(a.id, { program: c.program }),

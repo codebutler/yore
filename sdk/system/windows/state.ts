@@ -10,7 +10,7 @@ export {
   type WindowInstanceKey,
 } from "./internal/window-instance.ts";
 
-export { isSessionEnding } from "./internal/session-end.ts";
+export { isAppQuitting, isSessionEnding } from "./internal/session-end.ts";
 
 export {
   setWindowHistory,
@@ -21,6 +21,7 @@ export {
   getWindowClosePrompt,
   getWindowHistory,
   getWindowRevert,
+  type WindowRevertOptions,
 } from "./internal/window-policy-state.ts";
 
 export {
@@ -36,5 +37,4 @@ export {
 
 export { getResizingWindow, CELL } from "./internal/state.ts";
 
-/** Bus topic emitted when the desktop taskbar docking edge changes. */
-export const TOPIC_EDGE = "yore.taskbar.edge";
+export { TOPIC_EDGE } from "./internal/edge-topic.ts";

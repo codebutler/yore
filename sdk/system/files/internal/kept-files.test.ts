@@ -1,5 +1,6 @@
 import { afterAll, afterEach, beforeEach, expect, test } from "bun:test";
 import {
+  link,
   lstat,
   mkdir,
   mkdtemp,
@@ -10,6 +11,7 @@ import {
   rm,
   stat,
   symlink,
+  utimes,
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -23,6 +25,7 @@ import { bindCallingContext } from "../../program/internal/calling.ts";
 import { moveDocumentFile } from "../../documents/internal/document-move.ts";
 import type { FileSystemHost } from "./files-binding.ts";
 import { placeHolds, placeKind } from "./kept-files.ts";
+import { createMemoryRealFileRecords } from "./real-file-records.ts";
 import { createRealFileSystem } from "./real-file-system.ts";
 
 let root = "";
@@ -395,6 +398,68 @@ test("another program that exchanges a folder has nothing done to what it leads 
   expect(read).not.toBe("the key");
 });
 
+test("a move to a server that does not answer is let go of once it is stopped", async () => {
+  const [file, share] = [join(home, "Documents", "film"), join(home, "Share")];
+  await mkdir(share);
+  await writeFile(file, "mine");
+  const asked = Promise.withResolvers<null>();
+  const answer = Promise.withResolvers<string[]>();
+  const records = createMemoryRealFileRecords();
+  let isAsleep = false;
+  fs = createRealFileSystem({
+    ops: {
+      ...bunRealFileOperations(() => Promise.resolve(null), {
+        within: withinFolders,
+        renameNew() {
+          isAsleep = true;
+          return "EXDEV";
+        },
+        // (Asked for once the bytes are there, while the copy is a part.)
+        attributes: {
+          list() {
+            if (!isAsleep) return Promise.resolve([]);
+            asked.resolve(null);
+            return answer.promise;
+          },
+          support: () => Promise.resolve("supported"),
+          get: () => Promise.resolve(null),
+          set: () => Promise.resolve(),
+          remove: () => Promise.resolve(),
+        },
+      }),
+      homeDirectory: () => home,
+    },
+    appDataRoot: appData,
+    closed: { yore: [] },
+    records,
+  });
+  const stop = new AbortController();
+  const moving = fs
+    .move(file, join(share, "film"), {
+      acrossVolumes: true,
+      signal: stop.signal,
+      stoppingMs: 20,
+    })
+    .catch((error: unknown) => error);
+  await asked.promise;
+  stop.abort();
+  // It has the folder's own name, which the work itself does not go by.
+  expect(((await moving) as Error).message).toBe(
+    "The unfinished copy of “film” in “Share” is removed later.",
+  );
+  isAsleep = false;
+  expect(await fs.readText(file)).toBe("mine");
+  const [left = "", ...others] = await readdir(share);
+  expect(others).toEqual([]);
+  // (Should this program end before the server answers.)
+  expect(records.unfinished()).toEqual([join(share, left)]);
+  // The work goes on in the folders it holds, and leaves nothing.
+  answer.resolve([]);
+  while (records.unfinished().length) await Bun.sleep(5);
+  expect(await readdir(share)).toEqual([]);
+  expect(await readFile(file, "utf8")).toBe("mine");
+});
+
 test("a second process that exchanges a folder all the time gets nothing either", async () => {
   const documents = join(home, "Documents");
   const folder = join(documents, "folder");
@@ -689,6 +754,46 @@ test("what was saved after it was seen is not replaced, moved or thrown away", a
     await renamed?.there.moveToTrash(new Map());
     expect(thrown.all).toEqual(["saved meanwhile"]);
     expect(await readdir(dirname(file))).toEqual(["settings"]);
+  } finally {
+    thrown.stop();
+  }
+});
+
+test("a save that the size and the time do not tell of is noticed by what the file holds", async () => {
+  const { files, file } = await exchanged();
+  const thrown = throwsAway();
+  try {
+    // As on FAT, where two saves in two seconds have one time.
+    const save = async (text: string) => {
+      await writeFile(file, text);
+      await utimes(file, 1_700_000_000, 1_700_000_000);
+    };
+    await save("one");
+    const sight = await files.sightOf?.(file, async (blob) => (await blob.text()) === "one");
+    await save("two");
+    for (const change of [() => sight?.write(came()), () => sight?.moveToTrash(new Map())]) {
+      const failed = await change()?.then(
+        () => null,
+        (error: unknown) => error,
+      );
+      expect(codeOf(failed)).toBe("EBUSY");
+      expect(await readFile(file, "utf8")).toBe("two");
+    }
+    expect(await readdir(dirname(file))).toEqual(["settings"]);
+    await save("one");
+    await sight?.write(came());
+    expect(await readFile(file, "utf8")).toBe("came");
+    // One with other names is written over where it is.
+    await save("one");
+    await link(file, join(home, "again"));
+    const linked = await files.sightOf?.(file, async (blob) => (await blob.text()) === "one");
+    await save("two");
+    const failed = await linked?.write(came()).then(
+      () => null,
+      (error: unknown) => error,
+    );
+    expect(codeOf(failed)).toBe("EBUSY");
+    expect(await readFile(join(home, "again"), "utf8")).toBe("two");
   } finally {
     thrown.stop();
   }

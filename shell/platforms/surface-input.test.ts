@@ -44,6 +44,7 @@ function harness(
   options: {
     shielded?: () => boolean;
     router?: Pick<SurfaceInputHost["router"], "key" | "admitsText">;
+    editing?: SurfaceInputHost["editing"];
   } = {},
 ) {
   const routed: string[] = [];
@@ -94,7 +95,7 @@ function harness(
       for (const callback of Array.from(observed)) callback(sample);
     },
     shielded: options.shielded ?? (() => false),
-    editing: () => null,
+    editing: options.editing ?? (() => null),
   };
   return { input: createSurfaceInput(host), routed, buttons };
 }
@@ -237,6 +238,38 @@ describe("the iOS app's input observers", () => {
     input.dispatch(keyA(7));
     input.dispatch(event(8, {}, "a"));
     expect(routed).toEqual(["key up a", "text a"]);
+  });
+
+  test("a key pressed while text is composed says so, and the text it confirms arrives", () => {
+    const keyboard = new UiKeyboard();
+    let composing = true;
+    const heard: boolean[] = [];
+    const { input, routed } = harness({
+      editing: () => ({ composing }),
+      router: {
+        key: (sample) =>
+          keyboard.dispatch({
+            ...sample,
+            ...sample.modifiers,
+            inText: true,
+            preventDefault() {},
+            consume() {},
+          }),
+        admitsText: () => keyboard.admitsText(),
+      },
+    });
+    // What takes a key, unless an input method has it: a dialog's Enter.
+    keyboard.push("dialog", (sample) => {
+      heard.push(sample.composing);
+      return !sample.composing;
+    });
+    input.dispatch(keyA(6));
+    input.dispatch(event(8, {}, "か"));
+    expect(routed).toEqual(["text か"]);
+    composing = false;
+    input.dispatch(keyA(7));
+    input.dispatch(keyA(6));
+    expect(heard).toEqual([true, false, false]);
   });
 
   test("the text of a key the desktop took is dropped, and so is an input method's under a menu", () => {

@@ -11,7 +11,13 @@ import { stub } from "../bindings/define.ts";
 import { nul } from "../bindings/marshal.ts";
 import { Sharing } from "../generated/system/sharing/Sharing.ts";
 import { bindings as sharingBindings } from "../generated/system/sharing/host.ts";
-import { isReservedIn, sharedPathIn } from "../../system/sharing/internal/reserved.ts";
+import {
+  isHiddenIn,
+  isReservedIn,
+  overlapOf,
+  sharedPathIn,
+} from "../../system/sharing/internal/reserved.ts";
+import type { ShareAnswer } from "../../system/sharing.ts";
 import { vfsAppDataFolder, vfsFolder } from "../../system/files/internal/vfs-folders.ts";
 
 // A test's files are laid out as the Yore VFS is: its folder table answers
@@ -66,7 +72,7 @@ export interface TestSharing {
    *  Sharing.setComputerName does; false (and no change) when it is empty. */
   rename(name: string): boolean;
   /** Shares `path` as the program's Sharing.shareFolder does. */
-  shareFolder(path: string): "added" | "duplicate" | "reserved";
+  shareFolder(path: string): ShareAnswer;
   /** Stops sharing `path`. */
   unshareFolder(path: string): void;
   readonly binding: ReturnType<typeof stub<typeof Sharing>>;
@@ -122,8 +128,10 @@ export function createTestSharing(name = DEFAULT_NAME): TestSharing {
     },
     shareFolder(path) {
       const shared = sharedPathIn(path, FOLDERS);
-      if (shared === null) return "reserved";
+      if (shared === null) return isHiddenIn(path, FOLDERS) ? "hidden" : "reserved";
       if (sharedFolders.get().includes(shared)) return "duplicate";
+      const overlap = overlapOf(shared, sharedFolders.get());
+      if (overlap) return overlap;
       sharedFolders.set([...sharedFolders.get(), shared]);
       return "added";
     },

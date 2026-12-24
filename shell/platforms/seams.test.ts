@@ -135,6 +135,7 @@ function silentAudioDriver(): AudioDriver {
   const queued = new Map<number, number>();
   return {
     ensure() {},
+    renew() {},
     open() {
       queued.set(++next, 0);
       return next;

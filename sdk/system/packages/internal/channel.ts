@@ -22,6 +22,7 @@
 // Pure leaf module: deps (getPackage / fetch / stat) are injected, so it loads
 // clean and unit-tests headless under `bun test`.
 
+import { withinLimit } from "./ask-host.ts";
 import type { PackageEntry } from "./registry.ts";
 import { discPath } from "./discs.ts";
 
@@ -87,7 +88,7 @@ class PointerMissing extends Error {}
  * @param {string} pkgId
  * @param {Object} [deps]
  * @param {(id:string)=>PackageEntry} [deps.getPackage] defaults to registry.getPackage
- * @param {typeof fetch} [deps.fetchImpl]      defaults to global fetch
+ * @param {typeof fetch} [deps.fetchImpl]      defaults to global fetch; either way it has HOST_ANSWER_MS
  * @param {(p:string)=>Promise<OfflineDiscStat|null>} [deps.stat] VFS stat for the offline path
  * @returns {Promise<ResolvedPackageEntry>}
  */
@@ -101,10 +102,10 @@ export async function resolvePackageEntry(
 ): Promise<ResolvedPackageEntry> {
   const getPackage = deps.getPackage || (await import("./registry.ts")).getPackage;
   const row = getPackage(pkgId);
-  if (row.kind === "remote-image") return { ...row, ...(await row.resolve(deps.fetchImpl)) };
+  const fetchImpl = withinLimit(deps.fetchImpl);
+  if (row.kind === "remote-image") return { ...row, ...(await row.resolve(fetchImpl)) };
   if (!row.channel) return row;
 
-  const fetchImpl = deps.fetchImpl || fetch;
   try {
     const resp = await fetchImpl(`${CHANNEL_BASE}/${pkgId}/latest.json`, { cache: "no-store" });
     if (resp.status === 404) throw new PointerMissing("HTTP 404");

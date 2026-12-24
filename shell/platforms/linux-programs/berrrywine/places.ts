@@ -26,11 +26,13 @@ import { openSandbox } from "../../../../sdk/platform/native/linux/programs/bubb
 import {
   guestPrefix,
   guestUnit,
+  roomyLimits,
   runningGuests,
   sessionEnvironment,
   startGuest,
   stopGuest,
   watchGuest,
+  type GuestLimit,
 } from "../../../../sdk/platform/native/linux/programs/guest-program.ts";
 import { makeNamedPipe } from "../../../../sdk/platform/native/linux/programs/libc.ts";
 import { entryId } from "../../../../sdk/platform/native/linux/programs/program-entries.ts";
@@ -145,6 +147,8 @@ export interface PlacesOptions {
   picture(place: Place): Promise<string | null>;
   /** One ended at once, and this is why, as far as it is known. */
   failed(name: string, why: string): void;
+  /** One was ended because it took too much. */
+  exceeded(name: string, limit: GuestLimit): void;
   /** Keeps the app here while a program runs; returns the release. */
   stay(): () => void;
 }
@@ -404,7 +408,8 @@ export async function openPlaces(options: PlacesOptions) {
         folders: [
           {
             // Another program may write where this one's folder is.
-            from: holdFolder(place.inOwnFolder ? place.folder : inside(place, "folder")),
+            from: () =>
+              holdFolder(place.inOwnFolder ? place.folder : inside(place, "folder"), folder),
             to: FOLDER,
             writable: true,
           },
@@ -515,12 +520,18 @@ export async function openPlaces(options: PlacesOptions) {
         folder: "/",
         environment: guest.environment,
         files: guest.files,
+        limits: roomyLimits(),
       });
       follow(
         place,
-        over.then(async ({ code: result }) => {
+        over.then(async ({ code: result, limit }) => {
           await guest.over();
-          if (!result || performance.now() - began > STARTED_MS || ending.signal.aborted) return;
+          if (ending.signal.aborted) return;
+          if (limit) {
+            options.exceeded(name, limit);
+            return;
+          }
+          if (!result || performance.now() - began > STARTED_MS) return;
           const why = complaint(await tail(log));
           if (why) options.failed(name, why);
         }),

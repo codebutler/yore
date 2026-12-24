@@ -899,6 +899,7 @@ export const membersPdfPages = (o: M.PdfPages): ClassImpl<typeof D.PdfPages> => 
       open: (a, _c) => {
         o.open(new Uint8Array(a.bytes));
       },
+      reopen: async (a, _c) => await o.reopen(new Uint8Array(a.bytes)),
       close: (_a, _c) => {
         o.close();
       },

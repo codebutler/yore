@@ -14,7 +14,7 @@ import {
   systemBusAddress,
   type DBusConnection,
 } from "../../../sdk/platform/native/linux/dbus/connection.ts";
-import { openDrives } from "../../../sdk/platform/native/linux/drives.ts";
+import { hearDrivesLeave, openDrives } from "../../../sdk/platform/native/linux/drives.ts";
 import { bindDriveHost } from "../../../sdk/platform/drives.ts";
 import { bindFileServersHost } from "../../../sdk/platform/file-servers.ts";
 import { linuxFileServers } from "../../../sdk/platform/native/linux/file-servers-bus.ts";
@@ -51,7 +51,9 @@ import { useComputerFormats } from "../../../sdk/platform/native/linux/formats.t
 import { useComputerCalendar } from "../../../sdk/std/internal/calendar.ts";
 import { bindPrivateContentHost } from "../../../sdk/platform/private-content.ts";
 import { linuxPrivateContent } from "./private-content.ts";
+import { bindInactiveWindowHost } from "../../../sdk/platform/inactive-windows.ts";
 import { bindPermissionQuestionHost } from "../../../sdk/platform/permission-questions.ts";
+import { linuxInactiveWindows } from "./inactive-windows.ts";
 import { linuxPermissionQuestions } from "./permission-questions.ts";
 import { bindProcessHost } from "../../../sdk/platform/processes.ts";
 import { bindPtyHost } from "../../../sdk/platform/pty.ts";
@@ -347,13 +349,18 @@ export function bindLinuxAppSeams(options: {
   const inputDevices = openInputDevices();
   // It asks for nothing before something follows it.
   const printing = openCups({ bus: system });
-  const drives = openDrives({ bus: system, uid: userInfo().uid });
   // Opened by the first service that keeps a record, not by every app.
   let storage: ReturnType<typeof createNativeServiceStorage> | null = null;
   let peers: typeof RTCPeerConnection | null = null;
   const peerConnection = () => (peers ??= nativePeerConnectionClass(options.rtc));
   let session: Promise<DBusConnection> | null = null;
-  const sessionBus = () => (session ??= openBus());
+  // Whoever has a window opens it, and may hold a file of a drive.
+  const sessionBus = () =>
+    (session ??= openBus().then((bus) => {
+      hearDrivesLeave(bus);
+      return bus;
+    }));
+  const drives = openDrives({ bus: system, session: sessionBus, uid: userInfo().uid });
   const yoreNet = linuxYoreNetService(
     sessionBus,
     yoreNetAway({
@@ -457,6 +464,9 @@ export function bindLinuxAppSeams(options: {
     ),
     bindSeam("bindPrivateContentHost", () =>
       bindPrivateContentHost(linuxPrivateContent(sessionBus)),
+    ),
+    bindSeam("bindInactiveWindowHost", () =>
+      bindInactiveWindowHost(linuxInactiveWindows(sessionBus)),
     ),
     bindSeam("bindPermissionQuestionHost", () =>
       bindPermissionQuestionHost(linuxPermissionQuestions(sessionBus)),

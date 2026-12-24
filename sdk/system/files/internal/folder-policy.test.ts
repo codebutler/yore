@@ -11,7 +11,14 @@ import { createMemoryByteTree, createMemoryMetaStore } from "./backends/memory-t
 import { createTreeUserFs, createTreeUserFsStorage } from "./backends/tree-user-fs.ts";
 import { createVfsInstance } from "./vfs-instance.ts";
 import { QUIET_MS } from "./versions-policy.ts";
-import { holdsProgramData, isReservedIn, sharedPathIn } from "../../sharing/internal/reserved.ts";
+import {
+  holdsProgramData,
+  isHiddenBelow,
+  isHiddenIn,
+  isReservedIn,
+  overlapOf,
+  sharedPathIn,
+} from "../../sharing/internal/reserved.ts";
 import { vfsAppDataFolder, vfsFolder } from "./vfs-folders.ts";
 
 describe("folder-wide policy for /Home/Library/linux", () => {
@@ -112,6 +119,25 @@ describe("folder-wide policy for /Home/Library/linux", () => {
       expect(sharedPathIn(path, folders), path).toBeNull();
       expect(isReservedIn(path, folders), path).toBe(true);
     }
+  });
+
+  test("a hidden folder, and any folder in one, is never shared", () => {
+    const folders = { folder: vfsFolder, appDataFolder: vfsAppDataFolder };
+    for (const path of ["/.ssh", "/Home/.ssh", ".config/app", "/Documents/.keys/old"]) {
+      expect(isHiddenIn(path, folders), path).toBe(true);
+      expect(sharedPathIn(path, folders), path).toBeNull();
+    }
+    for (const path of ["/Documents", "/a.b", "/Desktop"])
+      expect(isHiddenIn(path, folders), path).toBe(false);
+    // Only what is below the home folder counts, or else its whole name.
+    expect(isHiddenBelow("/srv/.homes/ada/Music", "/srv/.homes/ada")).toBe(false);
+    expect(isHiddenBelow("/srv/.keys", "/home/ada")).toBe(true);
+  });
+
+  test("of two shared folders, neither is in the other", () => {
+    expect(overlapOf("/Documents/Papers", ["/Documents"])).toBe("inside");
+    expect(overlapOf("/Documents", ["/Music", "/Documents/Papers"])).toBe("holds");
+    expect(overlapOf("/Documents 2", ["/Documents"])).toBeNull();
   });
 
   test("supports explicit versioning opt-in for guest home or per-record override", () => {

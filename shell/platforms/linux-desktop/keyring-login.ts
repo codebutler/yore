@@ -4,6 +4,7 @@
 import {
   changeKeyringPassword,
   reasonOf,
+  unlockKeyring,
   type PasswordChanger,
 } from "../../../sdk/platform/native/linux/keyring.ts";
 import type { KeyringGuard } from "../../../sdk/platform/native/linux/keyring-files.ts";
@@ -127,7 +128,7 @@ export async function askAtLogin(login: KeyringLogin): Promise<Uint8Array | null
   let from: Uint8Array | null;
   try {
     from = await untilRight(ask, first, async (password) =>
-      (await secrets.unlockWith(keyring, path, password))
+      (await unlockKeyring(secrets, login.files, keyring, path, password))
         ? ""
         : "Wrong password. If you changed your login password, enter the old one.",
     );

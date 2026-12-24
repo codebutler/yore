@@ -27,13 +27,16 @@ import {
   openSync,
   readdirSync,
   readFileSync,
+  readlinkSync,
   renameSync,
   rmSync,
   statSync,
+  symlinkSync,
   writeSync,
 } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { YoreError } from "../../../std/errors.ts";
+import { bootClock, type BootTime } from "./boot-clock.ts";
 import { exchangeFiles, setFileTime } from "./file-calls.ts";
 import { isSealed, opensKeyring, readKeyring, type KeyringContent } from "./keyring-format.ts";
 
@@ -43,6 +46,9 @@ const COPY = ".yore-copy";
 /** The one before that: a file may be damaged where only its password tells. */
 const OLDER = ".yore-copy-2";
 const BROKEN = ".broken";
+/** When a copy was put back: a link that leads nowhere, since a file with
+ *  something in it may find no room then. */
+const NOTE = ".yore-put-back";
 /** A file of ours that is not finished. */
 const NEXT = ".yore-next-";
 
@@ -215,9 +221,48 @@ function setAside(path: string, isOnlyOne: boolean): void {
     }
 }
 
+/** What tells the time nobody can set. */
+export type Clock = () => BootTime | null;
+
+/** Notes that the file with that time was put back now. The computer's start is
+ *  cut short: so long a target needs no block of its own on the disk. */
+function notePutBack(path: string, time: bigint, clock: Clock): void {
+  const now = clock();
+  if (!now) return;
+  try {
+    replace(path + NOTE, (next) => {
+      symlinkSync(`${now.boot.slice(0, 18)}:${String(now.since)}:${String(time)}`, next);
+      return true;
+    });
+  } catch (error) {
+    // The date tells it too, unless that is set meanwhile.
+    console.warn("[keyring] it is not noted when the copy was put back:", String(error));
+  }
+}
+
+/** When the file with that time was put back: "before" when the computer has
+ *  started since; null when there is no such note. */
+function notedPutBack(path: string, time: bigint, now: BootTime | null): number | "before" | null {
+  let note: string;
+  try {
+    note = readlinkSync(path + NOTE);
+  } catch {
+    return null;
+  }
+  const [boot, since, of] = note.split(":");
+  if (!now || of !== String(time)) return null;
+  return boot === now.boot.slice(0, 18) ? Number(since) : "before";
+}
+
 /** Puts the copy in the place of `broken`; false when that is not there any
  *  more. */
-function putBack(path: string, broken: Look, copy: string, isOnlyOne: boolean): boolean {
+function putBack(
+  path: string,
+  broken: Look,
+  copy: string,
+  isOnlyOne: boolean,
+  clock: Clock,
+): boolean {
   try {
     setAside(path, isOnlyOne);
   } catch (error) {
@@ -245,26 +290,38 @@ function putBack(path: string, broken: Look, copy: string, isOnlyOne: boolean): 
     rmSync(next, { force: true });
   }
   syncFolder(dirname(path));
+  notePutBack(path, broken.time, clock);
   return true;
 }
 
 /** Whether what is there now was put there in the place of a broken file, and
  *  not written since. A keyring that started later, at `started`, has read it. */
-const wasPutBack = (path: string, { time, placed }: Look, started: number): boolean =>
-  statSync(path + BROKEN, { bigint: true, throwIfNoEntry: false })?.mtimeNs === time &&
-  Number(placed / 1_000_000n) > started;
+function wasPutBack(path: string, { time, placed }: Look, started: number, clock: Clock): boolean {
+  const now = clock();
+  const noted = notedPutBack(path, time, now);
+  if (noted === "before") return false;
+  if (noted !== null) return noted > started;
+  // By the date then, which is right as long as nobody has set it since.
+  const booted = now ? Date.now() - now.since : 0;
+  return (
+    statSync(path + BROKEN, { bigint: true, throwIfNoEntry: false })?.mtimeNs === time &&
+    Number(placed / 1_000_000n) - booted > started
+  );
+}
 
 /** The keyrings that hold less than one that runs since `started` has of them
- *  in memory: what was put back, and not written since. */
-export const notWrittenSince = (folder: string, started: number): string[] =>
+ *  in memory: what was put back, and not written since. One that cannot be
+ *  looked at now, and was put back once, may be such a one. */
+export const notWrittenSince = (folder: string, started: number, clock = bootClock): string[] =>
   namesIn(folder).filter((name) => {
     if (!name.endsWith(ENDING)) return false;
     const path = join(folder, name);
     try {
       const seen = look(path);
-      return isWhole(seen) && wasPutBack(path, seen, started);
-    } catch {
-      return false;
+      return isWhole(seen) && wasPutBack(path, seen, started, clock);
+    } catch (error) {
+      console.warn(`[keyring] ${name} cannot be looked at:`, String(error));
+      return existsSync(path + BROKEN);
     }
   });
 
@@ -321,12 +378,13 @@ export async function tendKeyrings(
   options: {
     readonly copies?: Map<string, bigint>;
     readonly atRest?: boolean;
-    /** When the keyring started that runs now, in milliseconds since 1970. */
+    /** When the keyring started that runs now (`processStart`). */
     readonly started?: number;
     readonly write?: WriteWhole;
+    readonly clock?: Clock;
   } = {},
 ): Promise<Tended> {
-  const { copies, write = writeWhole } = options;
+  const { copies, write = writeWhole, clock = bootClock } = options;
   const mended: Mended[] = [];
   const lost: string[] = [];
   const renewed: string[] = [];
@@ -340,7 +398,7 @@ export async function tendKeyrings(
         // The user deleted the keyring: nothing of it is to stay. One that was
         // gone before the desktop came keeps its copies.
         if (copies?.delete(name))
-          for (const each of [COPY, OLDER]) rmSync(path + each, { force: true });
+          for (const each of [COPY, OLDER, NOTE]) rmSync(path + each, { force: true });
         return;
       }
       if (seen.content === "unknown") return;
@@ -352,7 +410,7 @@ export async function tendKeyrings(
         if (!isSealed(seen.content) || keepCopy(path, seen, write)) renewed.push(name);
         else if (
           last === undefined
-            ? wasPutBack(path, seen, options.started ?? Infinity)
+            ? wasPutBack(path, seen, options.started ?? Infinity, clock)
             : last !== seen.time
         )
           mended.push(mendedBy(name, seen.content));
@@ -362,8 +420,8 @@ export async function tendKeyrings(
       if (!isStill(path, seen)) continue;
       const kept = lastCopy(path);
       if (kept) {
-        if (!putBack(path, seen, kept.from, options.atRest === true && seen.bytes.length > 0))
-          continue;
+        const isOnlyOne = options.atRest === true && seen.bytes.length > 0;
+        if (!putBack(path, seen, kept.from, isOnlyOne, clock)) continue;
         copies?.set(name, seen.time);
         mended.push(mendedBy(name, kept.content));
       } else if (options.atRest && !seen.bytes.length) {
@@ -442,12 +500,23 @@ export interface KeyringGuard {
    *  that the keyring that runs since `started` has of the collection at `path`
    *  is on the disk. What is in its memory alone it writes now, by `again`,
    *  which gets the file's name; false when it is locked. Rejects, in words for
-   *  the user, when nothing can be saved, or this could not. */
+   *  the user, when nothing can be saved, or this could not, or when it cannot
+   *  be found out. */
   settle(
     path: string,
     started: number,
     again: (name: string) => Promise<"asked" | "locked" | "nothing">,
   ): Promise<boolean>;
+  /** What would be lost if `password` were given to the keyring that runs since
+   *  `started`, for the collection at `path`, which is locked: after a wrong one
+   *  oo7 goes on with what the file has. "nothing" also when that is all it has;
+   *  "wrong" when something is in its memory alone, and that is no password of
+   *  the file; "unknown" when there is such a thing and the file does not tell. */
+  wouldLose(
+    path: string,
+    started: number,
+    password: Uint8Array,
+  ): Promise<"nothing" | "wrong" | "unknown">;
   /** Does `work`, which changes a keyring, and rejects in words for the user
    *  when its file is not whole after that. It has been mended then. */
   readonly saving: <T>(work: () => Promise<T>) => Promise<T>;
@@ -464,7 +533,11 @@ export interface KeyringGuard {
   forgetOlder(path: string): void;
 }
 
-export function guardKeyrings(folder: string, write = writeWhole): KeyringGuard {
+export function guardKeyrings(
+  folder: string,
+  write = writeWhole,
+  clock: Clock = bootClock,
+): KeyringGuard {
   const lookAll = () => {
     const all = new Map<string, Look | null>();
     for (const name of namesIn(folder).filter((each) => each.endsWith(ENDING)))
@@ -479,24 +552,41 @@ export function guardKeyrings(folder: string, write = writeWhole): KeyringGuard 
   const room = () => {
     requireRoom(folder, write);
   };
+  /** The file of the collection at `path`, when a keyring that runs since
+   *  `started` has more of it in memory. A broken one has no copy by then. */
+  const inMemory = async (path: string, started: number): Promise<string | undefined> => {
+    const { lost } = await tendKeyrings(folder, { clock });
+    return [...lost, ...notWrittenSince(folder, started, clock)].find((name) =>
+      isFileOf(name, path),
+    );
+  };
   return {
     room,
     async settle(path, started, again) {
       room();
-      const waiting = async () => {
-        await tendKeyrings(folder);
-        return notWrittenSince(folder, started).find((name) => isFileOf(name, path));
-      };
-      const name = await waiting();
+      const name = await inMemory(path, started);
       if (name === undefined) return true;
       const answer = await again(name).catch((error: unknown) => {
         console.warn(`[keyring] ${name} cannot be saved again:`, String(error));
         return "failed" as const;
       });
       if (answer === "locked") return false;
-      if (answer === "nothing" || (await waiting()) === undefined) return true;
+      if (answer === "nothing" || (await inMemory(path, started)) === undefined) return true;
       room();
       throw new YoreError(NOT_SAVED, "EIO");
+    },
+    async wouldLose(path, started, password) {
+      const name = await inMemory(path, started);
+      if (name === undefined) return "nothing";
+      let seen: Look | null = null;
+      try {
+        seen = look(join(folder, name));
+      } catch (error) {
+        console.warn(`[keyring] ${name} cannot be read:`, String(error));
+      }
+      // Any opens one that holds nothing.
+      if (!isWhole(seen) || !seen.content.items.length) return "unknown";
+      return (await opensKeyring(seen.content, password)) ? "nothing" : "wrong";
     },
     async saving(work) {
       room();
@@ -505,7 +595,7 @@ export function guardKeyrings(folder: string, write = writeWhole): KeyringGuard 
         [...before.keys()].map((name) => [name, lastCopy(join(folder, name))]),
       );
       const result = await work();
-      await tendKeyrings(folder);
+      await tendKeyrings(folder, { clock });
       for (const [name, now] of lookAll()) {
         const was = before.get(name);
         if (!now || now.time === was?.time) continue;
@@ -518,8 +608,8 @@ export function guardKeyrings(folder: string, write = writeWhole): KeyringGuard 
       return result;
     },
     async mend(path, started) {
-      if ((await tendKeyrings(folder)).lost.length) return false;
-      return notWrittenSince(folder, started).every((name) => isFileOf(name, path));
+      if ((await tendKeyrings(folder, { clock })).lost.length) return false;
+      return notWrittenSince(folder, started, clock).every((name) => isFileOf(name, path));
     },
     async opens(path, password) {
       const files = [...lookAll()].filter(([name]) => isFileOf(name, path));

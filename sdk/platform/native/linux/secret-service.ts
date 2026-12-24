@@ -37,6 +37,8 @@ const SESSION = `${SECRETS_PATH}/collection/session`;
 const NONE = "/";
 
 export interface SecretService extends SecretStore {
+  /** `all`: rejects when one of them cannot be read, instead of leaving it out. */
+  collections(options?: { readonly all: true }): Promise<SecretCollection[]>;
   /** Unlocks one with its password, and asks nobody; false when that is not
    *  its password. */
   unlockWith(keyring: PasswordTaker, collection: string, password: Uint8Array): Promise<boolean>;
@@ -58,7 +60,7 @@ export interface PasswordTaker {
   readonly still: () => Promise<boolean>;
   /** It is oo7, whose files are known (keyring-files.ts). */
   readonly isOo7?: boolean;
-  /** In milliseconds since 1970. */
+  /** `processStart`. */
   readonly startedAt?: number;
 }
 
@@ -214,25 +216,25 @@ export function openSecretService(
   ];
 
   return {
-    async collections() {
+    async collections(options) {
       const [[standard], service] = await Promise.all([
         call(SECRETS_PATH, "ReadAlias", "s", ["default"], `${API}.Service`),
         readProperties(bus, SECRETS, SECRETS_PATH, `${API}.Service`),
       ]);
-      const all = await Promise.allSettled(
-        list(service["Collections"]).map(async (each): Promise<SecretCollection> => {
-          const path = text(each);
-          const held = await readProperties(bus, SECRETS, path, `${API}.Collection`);
-          return {
-            path,
-            label: text(held["Label"]),
-            locked: held["Locked"] === true,
-            isDefault: path === text(standard),
-            temporary: path === SESSION,
-            size: list(held["Items"]).length,
-          };
-        }),
-      );
+      const asked = list(service["Collections"]).map(async (each): Promise<SecretCollection> => {
+        const path = text(each);
+        const held = await readProperties(bus, SECRETS, path, `${API}.Collection`);
+        return {
+          path,
+          label: text(held["Label"]),
+          locked: held["Locked"] === true,
+          isDefault: path === text(standard),
+          temporary: path === SESSION,
+          size: list(held["Items"]).length,
+        };
+      });
+      if (options?.all) return Promise.all(asked);
+      const all = await Promise.allSettled(asked);
       return all.flatMap((each) => (each.status === "fulfilled" ? [each.value] : []));
     },
     async items(collection) {

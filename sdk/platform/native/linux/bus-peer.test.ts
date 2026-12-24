@@ -43,8 +43,6 @@ test("a file that is gone, and a process that is, vouch for nothing", async () =
 });
 
 test("a process tells when it started", () => {
-  writeFileSync(join(proc, "uptime"), "100.25 350.00\n");
-  // 42 seconds after a start that was 100.25 seconds ago.
-  expect(processStart("7@4200", proc, 1_000_000)).toBe(941_750);
-  expect(processStart("7@4200", join(proc, "none"))).toBe(0);
+  expect(processStart("7@4200")).toBe(42_000);
+  expect(processStart("7@")).toBe(0);
 });

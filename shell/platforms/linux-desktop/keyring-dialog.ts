@@ -97,7 +97,9 @@ async function askSecret(
     // The desktop's own words come first. The caller's, however long, are in a
     // box of their own: they push neither these nor the buttons away.
     if (asks)
-      body.child(new Text(asks.asks).preWrap()).child(new Text(asks.path).size(12).preWrap());
+      body
+        .child(new Text(asks.asks).preWrap())
+        .child(new Text(asks.path).size(12).preWrap().wrapAnywhere());
     const words = new Box().flexCol().gap(8).maxH(WORDS_HEIGHT).scrollY();
     if (asks && (question.message || question.description || question.warning))
       words.child(new Text("It says:").style("caption"));

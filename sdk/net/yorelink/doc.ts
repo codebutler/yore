@@ -20,7 +20,8 @@
 //   - cursor rendering (read from awareness.getStates() on rAF)
 //   - at-most-one-session enforcement (the shim is reentrant)
 //
-// Whoever holds the link may be in the session and edit it. Who somebody is
+// Whoever holds the link may be in the session and edit it. A guest reads only
+// until the host is there and its document has come. Who somebody is
 // says their proof on this very connection (yorenet/internal/peer-proof.ts):
 // a guest has found the host only once it is proven to have the invite's key,
 // and nobody is listed under a key they have not proven.
@@ -68,13 +69,18 @@ async function loadIdentity(): Promise<void> {
 }
 
 // Connection state surfaced to the app via onStatusChange:
-//   'connecting'   — peer joined, no host seen yet (read-only)
-//   'connected'    — a host is present (editable)
+//   'connecting'   — peer joined, no host seen yet, or not its document (read-only)
+//   'connected'    — a host is present and its document is here (editable)
 //   'disconnected' — host left or never appeared (read-only)
 // The host is always 'connected'. Peers flip live as the host comes and
 // goes (auto-recover); a peer that never finds a host within
 // CONNECT_TIMEOUT_MS gives up to 'disconnected'.
 const CONNECT_TIMEOUT_MS = 8000;
+/** How long a guest waits for the host's document before it asks again: longer
+ *  each time, up to the last. An answer is lost when the line stalls for ten
+ *  seconds. */
+const ASK_AGAIN_MS = 15_000;
+const LAST_ASK_AGAIN_MS = 60_000;
 
 /** How long a room may take to let go: whoever leaves it closes a window or
  *  quits, and it gets nothing from here any more. */
@@ -301,15 +307,21 @@ export async function joinSession(opts: {
   /** The member is proven to have the key it says. */
   const isProven = (peerId: string, m: Member) => proof.keyOf(peerId) === m.pubkey;
 
+  /** Who has sent all that they have of the document. */
+  const documentsFrom = new Set<string>();
+  /** The host's document is here. It stays, also while the host is gone. */
+  let hasDocument = false;
+  let askTimer: ReturnType<typeof setTimeout> | null = null;
+
   /** The members that say they are the host an invite names. */
   const saidHosts = () =>
     [...members].filter(
       ([, m]) => m.role === "host" && (!expectHostPubkey || m.pubkey === expectHostPubkey),
     );
 
-  /** The host, proven when an invite says who it is. */
-  const foundHost = (): Member | null =>
-    saidHosts().find(([peerId, m]) => !expectHostPubkey || isProven(peerId, m))?.[1] ?? null;
+  /** The host in each of its connections, proven when an invite says who it is. */
+  const hosts = () => saidHosts().filter(([peerId, m]) => !expectHostPubkey || isProven(peerId, m));
+  const foundHost = (): Member | null => hosts()[0]?.[1] ?? null;
 
   /** What to say of a host that is there and has not proven to be it. */
   const hostProblem = (): string => {
@@ -375,16 +387,36 @@ export async function joinSession(opts: {
     }
   };
 
+  /** Asks the host for its document again after `wait`, and then again, until
+   *  `stopAsking`. */
+  const askAgainIn = (wait: number): ReturnType<typeof setTimeout> =>
+    setTimeout(() => {
+      trace("ask-again", { waited: wait });
+      for (const [peerId] of hosts()) sendSyncStep1To(peerId);
+      askTimer = askAgainIn(Math.min(wait * 2, LAST_ASK_AGAIN_MS));
+    }, wait);
+
+  const stopAsking = () => {
+    if (askTimer) clearTimeout(askTimer);
+    askTimer = null;
+  };
+
   // Recompute peer state from membership, then notify. Host stays
   // 'connected'. Peer: host present (and proven, if an invite link was
-  // used) → 'connected'; host gone after we'd connected, or there and not
-  // proven → 'disconnected'; a host reappearing flips back to 'connected'
-  // (auto-recover). 'connecting' holds until host appears, or until there has
-  // been time enough and nobody (or nobody any more) says to be the host.
+  // used) and its document here → 'connected'; host gone after we'd connected,
+  // or there and not proven → 'disconnected'; a host reappearing flips back to
+  // 'connected' (auto-recover). 'connecting' holds until the host's document is
+  // here, or until there has been time enough and nobody (or nobody any more)
+  // says to be the host. What is written into a document that has not come yet
+  // would be lost, or stand beside the host's.
   let timeIsUp = false;
   const recomputeAndFire = () => {
     if (role === "peer") {
-      if (foundHost()) setStatus("connected");
+      const there = hosts();
+      hasDocument ||= there.some(([peerId]) => documentsFrom.has(peerId));
+      if (there.length && !hasDocument && !stopped) askTimer ??= askAgainIn(ASK_AGAIN_MS);
+      else stopAsking();
+      if (there.length) setStatus(hasDocument ? "connected" : "connecting");
       else if (
         status === "connected" ||
         hostProblem() ||
@@ -410,6 +442,7 @@ export async function joinSession(opts: {
         clearTimeout(connectTimer);
         connectTimer = null;
       }
+      stopAsking();
       if (netUnsub) {
         netUnsub();
         netUnsub = null;
@@ -459,6 +492,9 @@ export async function joinSession(opts: {
 
   /** @type {Set<string>} */
   const syncStep1SentTo: Set<string> = new Set();
+  /** Answers that are still going out, by who asked. Whoever asks again then
+   *  has the document on its way, and what changed since follows it. */
+  const answering = new Map<string, Promise<void>>();
 
   function sendSyncStep1To(peerId: string) {
     if (stopped) return;
@@ -495,10 +531,22 @@ export async function joinSession(opts: {
       // can reply with what we don't have.
       const messageType = syncProtocol.readSyncMessage(decoder, replyEnc, ydoc, "remote");
       if (encoding.length(replyEnc) > 0) {
-        own(sendSync(encoding.toUint8Array(replyEnc), peerId), "readSyncMessage reply");
+        if (!answering.has(peerId)) {
+          const answer: Promise<void> = sendSync(encoding.toUint8Array(replyEnc), peerId).finally(
+            () => {
+              if (answering.get(peerId) === answer) answering.delete(peerId);
+            },
+          );
+          answering.set(peerId, answer);
+          own(answer, "readSyncMessage reply");
+        }
       }
       if (!syncStep1SentTo.has(peerId)) sendSyncStep1To(peerId);
-      void messageType; // suppress unused-var lint if any
+      if (messageType === syncProtocol.messageYjsSyncStep2 && !documentsFrom.has(peerId)) {
+        trace("document", { peerId, bytes: bytes.byteLength });
+        documentsFrom.add(peerId);
+        if (role === "peer" && !hasDocument) recomputeAndFire();
+      }
     } catch (e) {
       console.warn("[y-session] readSyncMessage failed:", e);
     }
@@ -531,6 +579,8 @@ export async function joinSession(opts: {
   room.onPeerLeave((peerId: string) => {
     trace("peer-leave", { peerId });
     syncStep1SentTo.delete(peerId);
+    answering.delete(peerId);
+    documentsFrom.delete(peerId);
   });
 
   // ── Awareness ───────────────────────────────────────────────────────

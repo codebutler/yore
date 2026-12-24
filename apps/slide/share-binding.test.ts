@@ -49,7 +49,7 @@ class Person {
   }
 }
 
-type Bind = (doc: Y.Doc, person: Person) => ReturnType<typeof createSlideBinding>;
+type Bind = (doc: Y.Doc, person: Person) => Omit<ReturnType<typeof createSlideBinding>, "shown">;
 const newer: Bind = (doc, person) => createSlideBinding(doc, asEntry(person));
 const asEntry = (person: Person) => person as unknown as Parameters<typeof createSlideBinding>[1];
 
@@ -482,4 +482,30 @@ test("the older maps hold whole cards, and nothing that older versions do not kn
   const meta = readUnits(net.docs[0].getMap("meta"));
   expect(isRecord(meta) && meta).toEqual({ width: 640, height: 400, order: ["two"] });
   await Promise.resolve();
+});
+
+test("it is known when a guest's window shows the deck that has come", async () => {
+  const { docs, deliver } = joinDocs();
+  const [ada, bob] = [new Person(deck()), new Person(parseStack(""))];
+  const [host, guest] = [newer(docs[0], ada), createSlideBinding(docs[1], asEntry(bob))];
+  // Showing it takes a while.
+  let show = () => {};
+  const slow = new Promise<void>((resolve) => {
+    show = resolve;
+  });
+  Object.assign(bob, { applyCollab: () => slow });
+  guest.observe();
+  host.seed();
+  deliver();
+  let isShown = false;
+  const shown = guest.shown().then(() => {
+    isShown = true;
+  });
+  await Bun.sleep(1);
+  expect(isShown).toBe(false);
+  show();
+  await shown;
+  expect(bob.cards).toEqual(["one", "two"]);
+  guest.unobserve();
+  for (const doc of docs) doc.destroy();
 });

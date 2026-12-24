@@ -18,6 +18,7 @@
 //       seed(),            // host only: copy entry's model into the Y types
 //       push(),            // local → shared: diff entry's model into the doc
 //       observe(),         // shared → local: wire Y observers + re-render
+//       shown(),           // only where that takes a while: once it is done
 //       unobserve(),       // detach observers
 //     }),
 //   });
@@ -42,6 +43,7 @@ import { flagLog } from "../../../platform/perf-debug.ts";
 import { readPersistentValue } from "../../../platform/renderer/persistent-storage.ts";
 import { YoreError } from "../../../std/errors.ts";
 import { withinTime } from "../../../std/internal/time-limit.ts";
+import { promiseFrom } from "../../../std/promise.ts";
 import { folderPolicyForPath } from "../../../system/files/policy.ts";
 
 function currentIdentity(): { signingPubkey: string; screenName: string | null } | null {
@@ -74,6 +76,9 @@ interface DocBinding {
   seed?: () => void | Promise<void>;
   push?: () => void | Promise<void>;
   observe?: () => void;
+  /** Resolves once what the others sent until now is in the window. For a
+   *  binding that shows it later than it comes. */
+  shown?: () => void | Promise<void>;
   unobserve?: () => void | Promise<void>;
 }
 
@@ -377,6 +382,25 @@ export function createYoreLink<TEntry extends object>({
       hooks,
     };
     session = current;
+    // A guest edits once the document is in the window, not only here.
+    let isShown = conn.role === "host" || !binding.shown;
+    let showing: Promise<void> | null = null;
+    const tellStatus = (status: YoreLinkStatus) => {
+      if (status.state === "connected" && !isShown) {
+        showing ??= promiseFrom(() => binding.shown?.()).then(
+          () => {
+            isShown = true;
+            if (!current.leaving && current.status) tellStatus(current.status);
+          },
+          (error: unknown) => {
+            // The next status asks again.
+            showing = null;
+            trace("not shown yet", String(error));
+          },
+        );
+        hooks.onStatus?.({ ...status, state: "connecting" });
+      } else hooks.onStatus?.(status);
+    };
     let isTold = false;
     awareness.on("change", () => {
       if (isTold) return;
@@ -399,7 +423,7 @@ export function createYoreLink<TEntry extends object>({
           // Forward the whole status (participants, hostDocName, …); only
           // the role is ours to pin.
           current.status = { ...s, role: conn.role };
-          hooks.onStatus?.(current.status);
+          tellStatus(current.status);
         },
         onTeardown: () => {
           if (current.leaving) return;

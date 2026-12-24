@@ -135,3 +135,52 @@ test("a room that fails after the sharing was stopped is no error", async () => 
     assert.deepEqual(stops, ["left"]);
   `);
 });
+
+test("a guest is connected once its window shows the document", async () => {
+  await run(`
+    const asked = [];
+    const slow = createYoreLink({ appId: "app", scheme: "slow", createBinding: () => ({
+      shown: () => new Promise((resolve, reject) => asked.push({ resolve, reject })),
+    }) });
+    const states = () => statuses.map((s) => s.state);
+    const entry = {};
+    const start = slow.startPeer(entry, invite, hooks);
+    await settle();
+    joins[0].arrive();
+    await start;
+    const says = (state) =>
+      joins[0].hooks.onStatusChange({ state, memberCount: 2, participants: [{}, {}] });
+    says("connecting");
+    assert.equal(asked.length, 0);
+    says("connected");
+    says("connected");
+    assert.equal(asked.length, 1);
+    assert.deepEqual(states(), ["connecting", "connecting", "connecting"]);
+    // It could not be shown: the next status asks again.
+    asked[0].reject(new Error("not yet"));
+    await settle();
+    says("connected");
+    assert.equal(asked.length, 2);
+    // The host went meanwhile: the last status counts.
+    says("disconnected");
+    asked[1].resolve();
+    await settle();
+    assert.equal(states().at(-1), "disconnected");
+    says("connected");
+    assert.equal(states().at(-1), "connected");
+    assert.equal(statuses.at(-1).memberCount, 2);
+    assert.equal(asked.length, 2);
+    await slow.stopSharing(entry);
+
+    // A host has it in its window.
+    statuses.length = 0;
+    const own = slow.startHost({}, hooks);
+    await settle();
+    joins[1].hooks.onStatusChange({ state: "connected", memberCount: 1, participants: [{}] });
+    joins[1].arrive();
+    await own;
+    assert.deepEqual(states(), ["connected"]);
+    assert.equal(asked.length, 2);
+    await slow.stopActive();
+  `);
+});

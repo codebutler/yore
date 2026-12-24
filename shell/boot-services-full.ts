@@ -778,7 +778,7 @@ function createWorkerDesktopServices(): DesktopBootService {
                   if (binary) {
                     const bytes =
                       data instanceof Uint8Array ? data : new Uint8Array(data as ArrayBufferLike);
-                    (ch as ByteChannel).send(bytes, to, meta ?? undefined);
+                    return (ch as ByteChannel).sendAwait(bytes, to, meta ?? undefined);
                   } else {
                     (ch as RoomChannel).send(data as JsonValue, to);
                   }

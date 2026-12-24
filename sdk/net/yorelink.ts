@@ -498,7 +498,7 @@ export class Session {
     return this.#link.role === "host" ? this.#name : this.#link.status().hostDocName;
   }
 
-  /** "connecting" (a peer waiting for the host), "connected", "disconnected" (the host left) or "left". */
+  /** "connecting" (a peer waiting for the host and its values), "connected", "disconnected" (the host left) or "left". */
   get state(): string {
     return this.#left ? "left" : this.#link.status().state;
   }
@@ -524,7 +524,7 @@ export class Session {
     }));
   }
 
-  /** Waits until the host is there (true) or the session gave up on them (false). The host is there at once. */
+  /** Waits until the host and the shared values are there (true) or the session gave up on them (false). The host is there at once. */
   waitForHost(): Promise<boolean> {
     if (this.#left) return Promise.resolve(false);
     if (this.state === "connected") return Promise.resolve(true);

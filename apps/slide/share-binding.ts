@@ -404,6 +404,8 @@ export function createSlideBinding(
     push() {
       publish();
     },
+    /** Resolves once the deck in the window is the one that has come. */
+    shown: () => applied,
     observe() {
       parts.observe(queueApply);
       whole.observe(() => {

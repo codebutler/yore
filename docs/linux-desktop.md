@@ -351,6 +351,10 @@ file. So the desktop looks after the files in `~/.local/share/keyrings/v1`
   `<file>.broken-1` and so on, since it may be all there is. Where there is no
   copy, oo7 cannot start with such a file: the notification's Start Over sets it
   aside.
+- When that was is noted beside it, in time since the computer started, which
+  nobody can set: `<file>.yore-put-back`, a link that leads nowhere, for which a
+  full disk still has room. So the desktop knows after it has started again, or the
+  clock was set, whether the running oo7 has more than the file.
 - oo7 still has what was new. The desktop says that passwords are not saved, and
   has oo7 write again once there is room (it sets one password's name to what it
   is). If oo7 ends before that, what was new is lost, and the desktop says so.
@@ -369,7 +373,9 @@ module it goes with the next two changes.
 the desktop's notification says otherwise. The last password of a keyring that was
 removed on a full disk is there again after the next login. A keyring that is
 locked while something in it is not saved forgets that with the first wrong
-password, since oo7 reads its file again then.
+password, since oo7 reads its file again then. Yore gives it none of which the
+file says that it is wrong; but `pam_oo7` tries the login's password on every
+locked keyring, also on one that has another.
 
 *A keyring asks through the desktop*, as `org.gnome.keyring.SystemPrompter`
 (`secret-prompter.ts`, the way oo7 and GNOME Keyring ask). The dialog is the

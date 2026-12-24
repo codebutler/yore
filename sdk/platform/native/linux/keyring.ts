@@ -141,7 +141,10 @@ export async function saveKeyringAgain(
   secrets: Pick<SecretService, "collections" | "items" | "rename">,
   file: string,
 ): Promise<"asked" | "locked" | "nothing"> {
-  const keyring = (await secrets.collections()).find(({ path }) => isFileOf(file, path));
+  // All of them: one that could not be read just now is not one it has not.
+  const keyring = (await secrets.collections({ all: true })).find(({ path }) =>
+    isFileOf(file, path),
+  );
   if (!keyring?.size) return "nothing";
   if (keyring.locked) return "locked";
   const items = await secrets.items(keyring.path);
@@ -170,6 +173,32 @@ export async function settleKeyring(
   if (isOo7) return files.settle(path, startedAt ?? 0, (name) => saveKeyringAgain(secrets, name));
   files.room();
   return true;
+}
+
+/** Unlocks the collection at `path` with its password, and asks nobody; false
+ *  when that is not its password. A wrong one costs nothing (`wouldLose`), and
+ *  one of which that cannot be said does not go to the keyring: rejects then,
+ *  as `UncheckedPassword`. */
+export async function unlockKeyring(
+  secrets: Pick<SecretService, "unlockWith">,
+  files: Pick<KeyringGuard, "wouldLose">,
+  keyring: PasswordTaker,
+  path: string,
+  password: Uint8Array,
+): Promise<boolean> {
+  const lost = keyring.isOo7
+    ? await files.wouldLose(path, keyring.startedAt ?? 0, password)
+    : "nothing";
+  if (lost === "unknown") throw new UncheckedPassword();
+  return lost === "nothing" && (await secrets.unlockWith(keyring, path, password));
+}
+
+/** Whether a password is right cannot be told before the keyring has it. Asked
+ *  by the keyring itself (`unlock`) it is no danger: oo7 tries that one first. */
+export class UncheckedPassword extends Error {
+  constructor() {
+    super("Your passwords are locked. Unlock them, then try again.");
+  }
 }
 
 /** Gives a collection another password; `from` has just opened it. What went

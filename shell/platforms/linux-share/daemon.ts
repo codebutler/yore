@@ -10,6 +10,7 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { networkInterfaces, userInfo } from "node:os";
 import type { Socket } from "node:net";
+import { keepOutOfDumps } from "../../../sdk/platform/native/linux/core-dumps.ts";
 import {
   connectDBus,
   systemBusAddress,
@@ -311,6 +312,8 @@ export async function main(
   env: Readonly<Record<string, string | undefined>>,
   makeWorker: () => ListeningWorker,
 ): Promise<void> {
+  // The hash of the share's password opens the share as the password does.
+  keepOutOfDumps();
   const ended = new AbortController();
   for (const signal of ["SIGTERM", "SIGINT", "SIGHUP"] as const)
     process.on(signal, () => {

@@ -13,7 +13,7 @@ import {
   write as vfsWrite,
 } from "../../files.ts";
 import type { FileIcon } from "../../files/internal/entries.ts";
-import { isFileInside } from "../../files/internal/files-binding.ts";
+import { isFileInside, realPathOf } from "../../files/internal/files-binding.ts";
 import { mayServe } from "../../sharing/internal/where-it-leads.ts";
 import { toVfsIcon } from "../../files/internal/icons.ts";
 import { mimeForName } from "../../files/internal/mime.ts";
@@ -116,9 +116,25 @@ export function toLocal(remotePath: string) {
   return remotePath === "/" ? home() : home() + remotePath;
 }
 
-// At-or-under one of the shared roots.
+/** Whether a name on the way has a dot at its start: programs keep passwords
+ *  and keys in such files, and whoever shares a folder does not see them in it. */
+const isHidden = (path: string) => path.includes("/.");
+
+/** At or under one of the shared roots, and not hidden. */
 export function isVisible(remotePath: string, shared: SharedPaths) {
-  return isInside(remotePath, shared);
+  return isInside(remotePath, shared) && !isHidden(remotePath);
+}
+
+/** Whether what is at `path` is really in the shared folder `root`, and no link
+ *  to a hidden file of it. One that is not there yet is where its folder is. */
+async function isOpenIn(path: string, root: string): Promise<boolean> {
+  if (!(await isFileInside(path, root))) return false;
+  try {
+    const [real, top] = await Promise.all([realPathOf(path), realPathOf(root)]);
+    return top !== null && (real === null || !isHidden(real.slice(top.length)));
+  } catch {
+    return false;
+  }
 }
 
 // Visible, and still inside the shared folder once links are followed: a
@@ -131,9 +147,9 @@ export async function isShared(remotePath: string, shared: SharedPaths): Promise
 /** The shared folder that what is at `remotePath` is served from; null when it
  *  is not. */
 async function servedRoot(remotePath: string, shared: SharedPaths): Promise<string | null> {
-  const root = shared.find((sp) => isInside(remotePath, [sp]));
+  const root = shared.find((sp) => isVisible(remotePath, [sp]));
   if (root === undefined || !(await mayServe(toLocal(root)))) return null;
-  return (await isFileInside(toLocal(remotePath), toLocal(root))) ? toLocal(root) : null;
+  return (await isOpenIn(toLocal(remotePath), toLocal(root))) ? toLocal(root) : null;
 }
 
 // Inside a shared root (strictly deeper than the shared folder itself).
@@ -186,7 +202,9 @@ async function doList(remotePath: string, shared: SharedPaths): Promise<HostResp
     return { ok: false, error: "ENOENT" };
   }
   const kept = await Promise.all(
-    entries.map(async (e) => ((await isFileInside(e.path, root)) ? e : null)),
+    entries.map(async (e) =>
+      !isHidden(`/${e.name}`) && (await isOpenIn(e.path, root)) ? e : null,
+    ),
   );
   return {
     ok: true,
@@ -214,7 +232,8 @@ export async function doStat(remotePath: string, shared: SharedPaths): Promise<H
 function targetThere({ type, target }: FileEntry, shared: SharedPaths): string | null {
   const inHome = typeof target === "string" && target.startsWith(home() + "/");
   if (!inHome) return webAddress(type, target);
-  return sharedTarget({ type, target: target.slice(home().length) }, shared);
+  const there = sharedTarget({ type, target: target.slice(home().length) }, shared);
+  return there !== null && isHidden(there) ? null : there;
 }
 
 async function doRead(remotePath: string, shared: SharedPaths): Promise<HostResp> {
@@ -333,9 +352,11 @@ export async function refusedThere(
   if (!rel || rel.includes("/")) return "EROFS";
   if (rel === ".." || rel === ".") return "EINVAL";
   if (rel.length > MAX_LABEL) return "ENAMETOOLONG";
+  // They would not see it, nor would the user here.
+  if (isHidden(remotePath)) return "EROFS";
   const localPath = toLocal(remotePath);
   if (!(await mayServe(toLocal(parent)))) return "EROFS";
-  if (!(await isFileInside(localPath, toLocal(parent)))) return "EROFS";
+  if (!(await isOpenIn(localPath, toLocal(parent)))) return "EROFS";
   // Defense in depth: confirm the VFS agrees this is writable.
   return isWritablePath(localPath) ? null : "EROFS";
 }

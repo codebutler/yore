@@ -19,7 +19,7 @@ export function plainPath(path: string): string | null {
 
 /** The folder that holds every program's data folder. Files names none for
  *  it; any id's data folder has it as its parent. */
-function programData(folders: Pick<ReservedFolders, "appDataFolder">): string {
+export function programData(folders: Pick<ReservedFolders, "appDataFolder">): string {
   const data = folders.appDataFolder("sharing");
   return data.slice(0, data.lastIndexOf("/"));
 }

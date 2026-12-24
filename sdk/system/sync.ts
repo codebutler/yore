@@ -31,7 +31,7 @@ import type { Program } from "./program/internal/program.ts";
 import { syncWorkerTransport } from "./sync/internal/transport.ts";
 import { checkMayGive } from "./files/internal/files-binding.ts";
 import { forDesktop } from "./program/internal/calling.ts";
-import { checkProgramMay } from "./scripting/internal/permissions.ts";
+import { checkProgramMay, PermissionError } from "./scripting/internal/permissions.ts";
 import { parseSyncJoinParams } from "./sync/invite.ts";
 import { syncRoot } from "./sync/internal/folders.ts";
 import {
@@ -167,6 +167,10 @@ async function checkMayPair({ program, localRoot }: SyncOptions): Promise<void> 
   // Says why it refuses one, where the files' judge says only that it does.
   syncRoot(localRoot);
   await checkMayGive(localRoot);
+  if (!program) return;
+  const { agreesToSync } = await import("./sync/hidden-folder.ts");
+  if (!(await agreesToSync(localRoot)))
+    throw new PermissionError(`the user does not want ${localRoot} synced`);
 }
 
 function questionOf(view: ShareStatusView): SyncQuestion | null {

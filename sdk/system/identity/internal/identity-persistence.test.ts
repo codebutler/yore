@@ -177,6 +177,42 @@ test("a hidden folder that was shared is not any more, whatever it is called, an
   }
 });
 
+test("a shared link that leads to a hidden folder later is not shared any more, and that is said each time", async () => {
+  releaseFolders();
+  let leads = "/Home/Music";
+  const releaseFiles = bindVfsFolders({
+    realPath: (path) => Promise.resolve(path === "/Home/link" ? leads : path),
+    mayGive: () => Promise.resolve(),
+  });
+  const store = records();
+  store.store(shares(["/link", "/Shared"]));
+  const told: string[] = [];
+  const release = bindIdentityPersistence(store.persistence);
+  let stop = () => {};
+  const until = async (isSo: () => boolean) => {
+    for (let i = 0; i < 100 && !isSo(); i++) await new Promise((done) => setTimeout(done, 10));
+  };
+  try {
+    await neighborIdentity();
+    stop = tellOfStoppedShares((path) => told.push(path), 5);
+    for (const times of [1, 2]) {
+      expect(getSharedPathsSync()).toContain("/link");
+      leads = "/Home/.ssh";
+      await until(() => told.length >= times && !store.neighbor()?.stopped);
+      expect(told).toEqual(Array.from({ length: times }, () => "/link"));
+      expect(getSharedPathsSync()).toEqual(["/Shared"]);
+      expect(store.neighbor()?.sharedPaths).toEqual(["/Shared"]);
+      leads = "/Home/Music";
+      expect(await addSharedPath("/link")).toBe("added");
+    }
+  } finally {
+    stop();
+    release();
+    releaseFiles();
+    releaseFolders = bindVfsFolders();
+  }
+});
+
 test("a folder that nobody can find is not served, and is asked for again until it can be", async () => {
   releaseFolders();
   // Neither the folder nor the home folder is there, then only the one.

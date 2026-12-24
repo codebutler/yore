@@ -517,9 +517,9 @@ export class ShareHost {
     const isDropped = !!entry.id && this.#dropped.has(entry.id);
     // (Whether a marked file is still as a machine left it is asked at its open.)
     const readOnly = share.readOnly || (!isDir && !isDropped && !isMarked(entry));
-    const attributes = isDir
-      ? FILE_ATTR.DIRECTORY
-      : (readOnly ? FILE_ATTR.READONLY : 0) | FILE_ATTR.ARCHIVE;
+    const attributes =
+      (isDir ? FILE_ATTR.DIRECTORY : (readOnly ? FILE_ATTR.READONLY : 0) | FILE_ATTR.ARCHIVE) |
+      (entry.name?.startsWith(".") ? FILE_ATTR.HIDDEN : 0);
     return {
       name: entry.name ?? "",
       isDir,

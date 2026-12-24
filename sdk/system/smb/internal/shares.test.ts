@@ -3,7 +3,7 @@
 
 import { describe, expect, test } from "bun:test";
 import type { FileEntry, WriteRecord } from "../../files.ts";
-import { NTSTATUS } from "./types.ts";
+import { FILE_ATTR, NTSTATUS } from "./types.ts";
 import {
   isValidGuestCreateName,
   matchSmbPattern,
@@ -228,13 +228,15 @@ describe("ShareHost drop-box & security invariants", () => {
       { path: "/Home/Shared", type: "folder" },
       { path: "/Home/Shared/Hello.txt", type: "file", body: "hello world" },
       { path: "/Home/Shared/Secret.txt", type: "file", body: "hidden", hidden: true },
+      { path: "/Home/Shared/.env", type: "file", body: "x" },
       { path: "/Home/Shared/Sub", type: "folder" },
       { path: "/Home/ReadOnly", type: "folder" },
     ]);
     const specs = shareSpecs(["/Shared", "/ReadOnly"], (p) => vfs.isWritablePath(p), "/Home");
     const host = new ShareHost({ vfs, shares: specs, isShared: () => true });
 
-    // List root excludes hidden files
+    // List root excludes hidden files; a name with a dot at its start comes
+    // marked as hidden.
     const dir = await host.open({
       ownerSession: "s1",
       shareName: "Shared",
@@ -244,7 +246,9 @@ describe("ShareHost drop-box & security invariants", () => {
       createOptions: CREATE_OPT.DIRECTORY_FILE,
     });
     const entries = await host.queryDirectory(dir.handleId, "*");
-    expect(entries.map((e) => e.name).sort()).toEqual([".", "..", "Hello.txt", "Sub"]);
+    expect(entries.map((e) => e.name).sort()).toEqual([".", "..", ".env", "Hello.txt", "Sub"]);
+    const marked = entries.filter((e) => (e.attributes & FILE_ATTR.HIDDEN) !== 0);
+    expect(marked.map((e) => e.name)).toEqual([".env"]);
     await host.closeHandle(dir.handleId);
 
     // Case-insensitive read

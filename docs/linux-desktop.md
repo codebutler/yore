@@ -2142,10 +2142,10 @@ they saved with what was typed.
 - The network for Mac programs that run by themselves, and for Palm programs.
 - A Mac program with the user's files has the computer's network, and with it the
   ports the computer answers on for itself (127.0.0.1): the engine's MacTCP opens
-  connections to those too. The abstract sockets of the session's services it
-  reaches only on a kernel before 6.12, or without Landlock, and only if somebody
-  broke out of the engine: `yore-apart.c` keeps it from them. X11's answers nobody
-  (`server/x11.rs`).
+  connections to those too (#3134). The abstract sockets of the session's services it does
+  not reach: `yore-apart.c` keeps it from them. Whether that works is tried before
+  each start (`yore-apart --check`). Where it does not (a kernel before 6.12 or without
+  Landlock, or a bubblewrap that is setuid), the program has no network.
 - Archiver unpacks a `.sit` without resource forks; Executor keeps them.
 - A Mac program with the user's files cannot move a file from one of the folders to
   another, or exchange two files between them: each is a mount of its own in the

@@ -44,12 +44,20 @@ const reached = (apart: string) => {
 test.skipIf(!can)("it reaches no abstract socket of a program outside", () => {
   using server = Bun.listen({ unix: name, socket: { data() {} } });
   expect(server).toBeDefined();
-  expect(reached(build("yore-apart"))).toEqual([false, true]);
-  // On an older kernel it starts, and reaches it.
-  expect(reached(build("yore-apart-old", "-DSHUT_IN_TEST_ABI=5"))).toEqual([true, true]);
+  const apart = build("yore-apart");
+  expect(reached(apart)).toEqual([false, true]);
+  expect(Bun.spawnSync([apart, "--check"]).exitCode).toBe(0);
 });
 
-test.skipIf(!builds)("it is the program it was given, with its end", () => {
+test.skipIf(!builds)("where the kernel cannot, it says so and starts nothing", () => {
+  const apart = build("yore-apart-old", "-DSHUT_IN_TEST_ABI=5");
+  expect(Bun.spawnSync([apart, "--check"]).exitCode).toBe(1);
+  const run = Bun.spawnSync([apart, "sh", "-c", "echo started"]);
+  expect(run.exitCode).toBe(126);
+  expect(run.stdout.toString()).toBe("");
+});
+
+test.skipIf(!can)("it is the program it was given, with its end", () => {
   const apart = build("yore-apart-again");
   expect(Bun.spawnSync([apart, "sh", "-c", "exit 7"]).exitCode).toBe(7);
   expect(Bun.spawnSync([apart, "/not/there"]).exitCode).toBe(127);

@@ -77,6 +77,35 @@ test.if(process.platform === "linux")("only what is named is in a sandbox", () =
   }
 });
 
+const bubblewrap = Bun.file("/usr/bin/bwrap");
+const isSetuid = (await bubblewrap.exists()) && ((await bubblewrap.stat()).mode & 0o4000) !== 0;
+test.if(process.platform === "linux")(
+  "a program has the network only if it can be kept from the session's services",
+  () => {
+    const commandWith = (apart: string) => {
+      const sandbox = openSandbox(
+        { folder: "/", folders: [], environment: {}, network: { apart } },
+        ["true"],
+      );
+      sandbox.close();
+      return sandbox.command;
+    };
+    // `true` and `false` answer in the place of `yore-apart --check`.
+    if (!isSetuid) {
+      const kept = commandWith("/usr/bin/true");
+      expect(kept.slice(0, 2)).toEqual(["/usr/bin/true", "bwrap"]);
+      expect(kept).not.toContain("--unshare-net");
+      expect(kept).toContain("/etc/resolv.conf");
+    }
+    for (const apart of ["/usr/bin/false", "/not/there"]) {
+      const command = commandWith(apart);
+      expect(command[0]).toBe("bwrap");
+      expect(command).toContain("--unshare-net");
+      expect(command).not.toContain("/etc/resolv.conf");
+    }
+  },
+);
+
 test.if(process.platform === "linux")("a bare sandbox holds the programs and nothing else", () => {
   const sandbox = openBareSandbox(["/usr/bin/true"]);
   try {

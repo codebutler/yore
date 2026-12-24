@@ -8,12 +8,13 @@
 //
 // The network (`network`) is the computer's own, and with it come the ports the
 // computer answers on for itself (127.0.0.1) and the abstract sockets of the
-// session's services. From those `yore-apart` keeps it, where the kernel can
-// (Linux 6.12); on X11's the desktop answers nobody (yore-native's
-// server/x11.rs).
+// session's services. From those `yore-apart` keeps it. Where that does not work (a
+// kernel that cannot, or a bubblewrap that is the administrator's when it runs) the
+// program has no network at all. That is tried before each start.
 //
 // It holds against a program that was made to get out of it, as far as the
 // kernel and the graphics driver, which the program reaches, have no fault.
+import { spawnSync } from "node:child_process";
 import { closeSync, lstatSync, readlinkSync, statSync, writeSync } from "node:fs";
 import type { ApartSocket } from "../wayland/apart-socket.ts";
 import { openPipe } from "./libc.ts";
@@ -66,7 +67,8 @@ export interface SandboxOptions {
   /** It may read the game controllers. Keyboards and mice stay the desktop's:
    *  the user's programs may not open them. */
   readonly controllers?: boolean;
-  /** It has the computer's network (above). `apart`: where `yore-apart` is. */
+  /** It has the computer's network, where it can be kept from the session's
+   *  services (above). `apart`: where `yore-apart` is. */
   readonly network?: { readonly apart: string };
   /** Its processes may look into each other: Wine's have to. */
   readonly traces?: boolean;
@@ -137,6 +139,14 @@ function isSetuid(): boolean {
   }
 }
 
+/** Whether a program with the computer's network can be kept from the abstract
+ *  sockets of others: `yore-apart` tries it, on a socket of its own. */
+function canKeepApart(apart: string): boolean {
+  if (!isSetuid() && spawnSync(apart, ["--check"], { stdio: "ignore" }).status === 0) return true;
+  console.warn("[sandbox] no network: a program could not be kept from the session's services");
+  return false;
+}
+
 /** Hands `bytes` to the program that is started next, through an open file. */
 function handed(bytes: Uint8Array): number {
   const PIPE_HOLDS = 65536;
@@ -163,7 +173,8 @@ export function openSandbox(
   };
   /** The number the program has it under. */
   const give = (file: number) => String(FIRST + files.push(file) - 1);
-  const { wayland, network, traces = false } = options;
+  const { wayland, traces = false } = options;
+  const network = options.network && canKeepApart(options.network.apart) ? options.network : null;
   const environment: Record<string, string> = {
     HOME,
     USER: "user",
@@ -245,7 +256,7 @@ export function openSandbox(
     args.push("--remount-ro", "/", "--chdir", options.folder, "--seccomp", filter);
     // The socket answers for as long as this is held.
     if (hold) args.push("--sync-fd", hold);
-    const start = network && !isSetuid() ? [network.apart, "bwrap"] : ["bwrap"];
+    const start = network ? [network.apart, "bwrap"] : ["bwrap"];
     return { command: [...start, ...args, "--", ...command], files, close };
   } catch (error) {
     close();

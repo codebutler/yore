@@ -67,15 +67,49 @@ export async function showWork<T>(
   }
 }
 
+function requireName(name: string): void {
+  if (name.includes("/") || name.includes("\0")) throw new Error("A name can’t contain “/”.");
+  if (!name.trim() || name === "." || name === "..") throw new Error("Choose another name.");
+}
+
 export async function renameFile(
   id: string,
   name: string,
   files: AppVfs = boundFileSystem(),
 ): Promise<void> {
-  if (name.includes("/") || name.includes("\0")) throw new Error("A name can’t contain “/”.");
-  if (!name.trim() || name === "." || name === "..") throw new Error("Choose another name.");
+  requireName(name);
   // Collision protection is checked inside the Home storage transaction.
   await files.renameById(id, { name, overwrite: false });
+}
+
+/** An item, as its folder lists it. */
+export interface ListedItem {
+  readonly id?: string | undefined;
+  readonly path: string;
+  /** Where a symbolic link leads. */
+  readonly linkTarget?: unknown;
+  /** The link's own id: `id` is that of what it leads to. */
+  readonly linkId?: unknown;
+}
+const isLink = (linkTarget: unknown) => typeof linkTarget === "string";
+
+/** Gives the item another name: of a symbolic link the link, and not what it
+ *  leads to. */
+export async function renameItem(
+  item: ListedItem,
+  name: string,
+  files: AppVfs = boundFileSystem(),
+): Promise<void> {
+  const { path } = item;
+  if (!isLink(item.linkTarget)) {
+    await renameFile(item.id || path, name, files);
+    return;
+  }
+  requireName(name);
+  if ((await files.stat(path))?.linkId !== item.linkId)
+    throw new Error("Another item has its place.");
+  const to = path.slice(0, path.lastIndexOf("/") + 1) + name;
+  if (to !== path) await files.move(path, to, { overwrite: false });
 }
 
 const duplicateQueues = new WeakMap<AppVfs, Promise<void>>();
@@ -99,12 +133,15 @@ export function duplicateFile(path: string, files: AppVfs = boundFileSystem()): 
       try {
         const id = copy.id;
         if (id === undefined) throw new Error("Duplicated staging entry has no file id");
-        await files.renameById(id, { name, overwrite: false });
+        await renameItem({ ...copy, path: staging }, name, files);
       } catch (error) {
         try {
           const id = copy.id;
           if (id === undefined) throw new Error("Duplicated staging entry lost its file id");
-          if ((await files.pathFor(id)) === staging) await files.remove(staging);
+          const isThere = isLink(copy["linkTarget"])
+            ? (await files.stat(staging))?.linkId === copy["linkId"]
+            : (await files.pathFor(id)) === staging;
+          if (isThere) await files.remove(staging);
         } catch (cleanup) {
           throw new AggregateError([error, cleanup], "Duplicate publication and cleanup failed");
         }

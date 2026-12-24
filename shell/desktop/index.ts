@@ -98,6 +98,7 @@ declare const console: Omit<typeof globalThis.console, "warn"> & {
 // The slice of a VFS entry the desktop reads (structural — listForView's
 // inferred union is looser than any single record type).
 type DesktopEntry = {
+  id?: string;
   type?: string;
   path: string;
   target?: string;
@@ -330,11 +331,16 @@ function createDesktop(services: DesktopBackgroundServices) {
         openIconMenu(
           cx,
           cy,
-          { ...entry, id: entry.path, type: entry.type || "file" },
+          { ...entry, type: entry.type || "file" },
           {
             onOpen: () => openEntry(entry),
             onRename: (onCommit) =>
-              desktop?.beginRename(entry.path, onCommit, entry.type === "folder"),
+              desktop?.beginRename(
+                entry.path,
+                onCommit,
+                entry.type === "folder",
+                (name) => entry.path.slice(0, entry.path.lastIndexOf("/") + 1) + name,
+              ),
           },
         ),
       persistPosition: ({ x, y }: IconPos) =>

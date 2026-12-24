@@ -2526,6 +2526,89 @@ test("an alias is a symbolic link, listed as what it leads to", async () => {
   expect((await fs.stat(join(home, "Files")))?.x).toBe(10);
 });
 
+test("what becomes of a link is not told of what it leads to", async () => {
+  for (const kind of ["file", "folder"])
+    for (const first of ["item", "link"]) {
+      const base = join(home, `${kind} ${first}`);
+      const target = join(base, "target");
+      const at = (name: string) => join(base, name);
+      await mkdir(base);
+      if (kind === "file") writeFileSync(target, "a");
+      else await mkdir(target);
+      let report: (path: string) => void = () => {};
+      const files = createRealFileSystem({
+        ops: {
+          ...testOps(root, home),
+          // (Not every host can say where a folder is.)
+          pathOfInode: () => Promise.resolve(null),
+          watch: (_path, changed) => {
+            report = changed;
+            return () => {};
+          },
+        },
+        appDataRoot: appData,
+        closed: { yore: [] },
+      });
+      const events: { path?: string; kind?: string; id?: string }[] = [];
+      const heard = Promise.withResolvers<null>();
+      const watched = files.watch(base, (event) => {
+        events.push(event as { path?: string; kind?: string; id?: string });
+        if (event.path === at("last")) heard.resolve(null);
+      });
+      listening.add(() => {
+        watched.cancel();
+      });
+      if (first === "item") await files.stat(target);
+      const id = (await files.mkAlias(at("link"), target)).id ?? "";
+      await files.move(at("link"), at("renamed"));
+      await files.copy(at("renamed"), at(".copying"));
+      await files.move(at(".copying"), at("copy"));
+      for (const name of ["link", "renamed", ".copying", "copy"]) report(at(name));
+      // Another program renames one, and then what they lead to is changed.
+      renameSync(at("copy"), at("other"));
+      report(at("copy"));
+      report(at("other"));
+      if (kind === "file") writeFileSync(target, "changed");
+      report(target);
+      writeFileSync(at("last"), "");
+      report(at("last"));
+      await heard.promise;
+      expect(events.filter((event) => event.kind && event.id === id)).toEqual([]);
+      if (kind === "file") expect(events).toContainEqual({ path: target, id });
+      expect(await files.pathFor(id)).toBe(target);
+    }
+});
+
+test("restoring a link from the Trash does not move what it leads to", async () => {
+  const target = join(home, "Documents/a.txt");
+  const [trashed, back] = [join(home, "Trash-link"), join(home, "link")];
+  const files = createRealFileSystem({
+    ops: { ...testOps(root, home), pathOfInode: () => Promise.resolve(null) },
+    appDataRoot: appData,
+    closed: { yore: [] },
+    trash: {
+      restore: (path) => {
+        renameSync(path, back);
+        return Promise.resolve(back);
+      },
+      empty: () => Promise.resolve(),
+    },
+  });
+  writeFileSync(target, "a");
+  await symlink(target, trashed);
+  const id = (await files.stat(target))?.id ?? "";
+  const events: { path?: string; kind?: string }[] = [];
+  const watched = files.watch(home, (event) => {
+    events.push(event as { path?: string; kind?: string });
+  });
+  expect(await files.restoreFromTrash(trashed)).toBe(back);
+  watched.cancel();
+  expect(events).toContainEqual({ path: trashed, kind: "remove" });
+  expect(events).toContainEqual({ path: back });
+  expect(events.some(({ kind }) => kind === "move")).toBe(false);
+  expect(await files.pathFor(id)).toBe(target);
+});
+
 test("deleting or copying a folder never goes through the links in it", async () => {
   const docs = join(home, "Documents");
   await fs.writeText(join(docs, "keep.txt"), "keep");

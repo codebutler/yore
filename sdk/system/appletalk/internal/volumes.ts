@@ -485,6 +485,9 @@ export interface VolumeHostOptions {
   /** Whether the folder at this VFS path is still shared (asked at every
    *  call). Absent: the volumes are fixed for the run. */
   isShared?: (path: string) => boolean;
+  /** Whether what that folder leads to now may be given to others (asked at each
+   *  use). Absent: it always may. */
+  mayServe?: ((path: string) => Promise<boolean>) | undefined;
   /** Persistent AFP Desktop database (FPOpenDT / dt* calls 0x50–0x57). Absent:
    *  the host declines dt calls and the engine keeps an in-memory database. */
   desktopDb?: DesktopDb;
@@ -509,6 +512,7 @@ export class VolumeHost {
   readonly #limits: Limits;
   readonly #callTimeout: number;
   readonly #isShared: (path: string) => boolean;
+  readonly #mayServe: (path: string) => Promise<boolean>;
   readonly #desktopDb: DesktopDb | null;
   #queue: Promise<void> = Promise.resolve();
   /** Set by stopping()/close(): only fork calls for forks already open are taken. */
@@ -533,6 +537,7 @@ export class VolumeHost {
     };
     this.#callTimeout = options.callTimeoutMs ?? CALL_TIMEOUT_MS;
     this.#isShared = options.isShared ?? (() => true);
+    this.#mayServe = options.mayServe ?? (() => Promise.resolve(true));
     this.#desktopDb = options.desktopDb ?? null;
     this.#vfs = options.vfs;
     for (const spec of options.volumes) this.#volumes.set(spec.volumeID, new Volume(spec));
@@ -1628,6 +1633,7 @@ export class VolumeHost {
     const root = volume.spec.path;
     if (!taken && !this.#isShared(root))
       return fail(AFP.accessDenied, `${volume.spec.name} is no longer shared`);
+    if (!(await this.#mayServe(root))) return fail(AFP.objectNotFound, `${root} leads elsewhere`);
     if (write && (volume.spec.readOnly || !this.#vfs.isWritablePath(node.path)))
       return fail(AFP.accessDenied, `${node.path} is not writable`);
     let path = node.path;

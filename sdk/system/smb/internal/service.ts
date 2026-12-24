@@ -111,6 +111,8 @@ export interface SmbServiceDeps {
     onChange(fn: () => void): () => void;
   };
   readonly vfs: ShareVfs;
+  /** See ShareHostOptions. */
+  readonly mayServe?: (path: string) => Promise<boolean>;
   readonly spawnEngine: (
     backend: SmbServerBackend,
     onCrash: (reason: string) => void,
@@ -350,6 +352,7 @@ export class SmbService {
       const shareHost = new ShareHost({
         vfs: this.#deps.vfs,
         shares: specs,
+        mayServe: this.#deps.mayServe,
         isShared: (path) => {
           const cur = this.#deps.sharing.state();
           if (!cur.on) return false;

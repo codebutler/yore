@@ -25,12 +25,10 @@ import {
   assertIdentityPersistenceRevision,
 } from "../identity/internal/identity-persistence.ts";
 import { hasRealFiles } from "../../platform/real-files.ts";
-import { YoreError } from "../../std/errors.ts";
 import { appDataFolder, folder } from "../files.ts";
-import { checkMayGive, realPathOf } from "../files/internal/files-binding.ts";
-import { forDesktop } from "../program/internal/calling.ts";
 import { neighborsWorkerTransport } from "./internal/transport.ts";
-import { isHiddenBelow, isHiddenIn, sharedPathIn } from "../sharing/internal/reserved.ts";
+import { isHiddenIn, sharedPathIn } from "../sharing/internal/reserved.ts";
+import { whereItLeads } from "../sharing/internal/where-it-leads.ts";
 
 /** What a computer shares before its user has said anything. Yore's own
  *  files in a browser hold what was put there to be found, so sharing is on;
@@ -84,12 +82,16 @@ let asked = 0;
 /** By folder, when it was last taken off the list. */
 const withdrawn = new Map<string, number>();
 /** Whether a folder may be shared, as its disk said last. One whose disk has
- *  said nothing yet is not shared, and stays stored. */
+ *  said nothing yet, or could not say, is not shared, and stays stored. */
 const given = new Map<string, boolean>();
 /** Those of them that lead to a hidden folder, whatever they are called. */
 const leadToHidden = new Set<string>();
 /** Who is asked now: a disk that is silent is not asked again and again. */
-const asking = new Map<string, Promise<boolean>>();
+const asking = new Map<string, Promise<boolean | null>>();
+/** Asks those again that could not say: soon, then less and less often. */
+let again: ReturnType<typeof setTimeout> | undefined;
+let pause = 0;
+const [AGAIN_MS, MOST_AGAIN_MS] = [1000, 60_000];
 /** How long a start waits for the disks of what is shared. */
 const LOAD_MS = 1000;
 function syncIdentityLifetime(): void {
@@ -104,6 +106,7 @@ function syncIdentityLifetime(): void {
   hostnameProp.set("");
   stopFollowing?.();
   stopFollowing = null;
+  clearTimeout(again);
   heard++;
   turn = Promise.resolve();
   withdrawn.clear();
@@ -137,12 +140,25 @@ function adopt(rec: NetFsIdentity, stored: NetFsIdentity): void {
 function take(rec: NetFsIdentity, stored: NetFsIdentity): void {
   const mine = ++heard;
   const revision = cacheRevision;
-  const adoptNewest = () => {
-    if (mine === heard && cached === rec && identityPersistenceRevision() === revision)
-      adopt(rec, stored);
+  const isNewest = () =>
+    mine === heard && cached === rec && identityPersistenceRevision() === revision;
+  if (!isNewest()) return;
+  adopt(rec, stored);
+  clearTimeout(again);
+  again = undefined;
+  pause = AGAIN_MS;
+  const askEach = () => {
+    again = undefined;
+    for (const path of stored.sharedPaths) if (!given.has(path)) void ask(path).then(heardOf);
   };
-  adoptNewest();
-  for (const path of stored.sharedPaths) void ask(path).then(adoptNewest);
+  const heardOf = (isAllowed: boolean | null) => {
+    if (!isNewest()) return;
+    adopt(rec, stored);
+    if (isAllowed !== null || again !== undefined) return;
+    again = setTimeout(askEach, pause);
+    pause = Math.min(pause * 2, MOST_AGAIN_MS);
+  };
+  for (const path of stored.sharedPaths) void ask(path).then(heardOf);
 }
 
 /** Hears another process (Settings, where each app is one) change what this
@@ -310,7 +326,8 @@ export async function addSharedPath(
   await check();
   const [shared] = shareable([path]);
   if (shared === undefined) return isHiddenIn(path, { folder }) ? "hidden" : "reserved";
-  if (!(await ask(shared))) return leadToHidden.has(shared) ? "hidden" : "reserved";
+  // (One that cannot say yet is on the list, and is served once it has.)
+  if ((await ask(shared)) === false) return leadToHidden.has(shared) ? "hidden" : "reserved";
   const isWanted = () => (withdrawn.get(shared) ?? 0) < mine;
   await change(rec, (now) => {
     if (isWanted() && !now.sharedPaths.includes(shared)) now.sharedPaths.push(shared);
@@ -379,8 +396,7 @@ const notRefused = (paths: readonly unknown[]): string[] =>
 function dropRefused(rec: NetFsIdentity, paths: readonly string[]): void {
   rec.sharedPaths = notRefused(paths);
   const hidden = paths.filter(
-    (path) =>
-      typeof path === "string" && (isHiddenIn(path, { folder }) || leadToHidden.has(path)),
+    (path) => typeof path === "string" && (isHiddenIn(path, { folder }) || leadToHidden.has(path)),
   );
   if (hidden.length) rec.stopped = [...new Set([...(rec.stopped ?? []), ...hidden])];
 }
@@ -407,12 +423,14 @@ export function tellOfStoppedShares(tell: (path: string) => void): () => void {
   });
 }
 
-/** Asks the disk of the shared folder `path`; never fails. */
-function ask(path: string): Promise<boolean> {
+/** Asks the disk of the shared folder `path`; null when it cannot say. Never
+ *  fails. */
+function ask(path: string): Promise<boolean | null> {
   const pending = asking.get(path);
   if (pending) return pending;
   const answer = isGiven(path).then((isAllowed) => {
-    given.set(path, isAllowed);
+    if (isAllowed === null) given.delete(path);
+    else given.set(path, isAllowed);
     asking.delete(path);
     return isAllowed;
   });
@@ -432,18 +450,9 @@ async function answersOf(paths: readonly string[]): Promise<void> {
 }
 
 /** Whether what is really at the shared folder `path` may be shared, whoever
- *  put it on the list: it may be a link to Yore's own, or to a hidden folder. An
- *  error of its disk refuses nothing. */
-async function isGiven(path: string): Promise<boolean> {
-  try {
-    const [real, home] = await forDesktop(async () => {
-      await checkMayGive(folder("home") + path);
-      return [await realPathOf(folder("home") + path), await realPathOf(folder("home"))] as const;
-    });
-    const isHidden = real !== null && home !== null && isHiddenBelow(real, home);
-    leadToHidden[isHidden ? "add" : "delete"](path);
-    return !isHidden;
-  } catch (error) {
-    return !(error instanceof YoreError && error.code === "EACCES");
-  }
+ *  put it on the list: it may be a link to Yore's own, or to a hidden folder. */
+async function isGiven(path: string): Promise<boolean | null> {
+  const lead = await whereItLeads(folder("home") + path);
+  leadToHidden[lead === "hidden" ? "add" : "delete"](path);
+  return lead === null ? null : lead === "given";
 }

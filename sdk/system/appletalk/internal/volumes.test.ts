@@ -468,6 +468,28 @@ describe("one call at a time", () => {
 });
 
 describe("authorization is decided at use time", () => {
+  test("a folder that leads elsewhere now is not served", async () => {
+    let isGiven = true;
+    const host = new VolumeHost({
+      vfs: memoryVfs({ "/Home/Shared/a.txt": "a" }),
+      volumes: volumeSpecs(["/Shared"], () => true, "/Home"),
+      mayServe: () => Promise.resolve(isGiven),
+    });
+    let id = 1;
+    const open = async () =>
+      decodeRecord(
+        await host.handle({
+          id: id++,
+          op: OP.forkOpen,
+          status: 0,
+          payload: new RecordWriter().u16(1).u32(2).str("a.txt").u8(0).u16(1).done(),
+        }),
+      ).status;
+    expect(await open()).toBe(0);
+    isGiven = false;
+    expect(await open()).toBe(AFP.objectNotFound);
+  });
+
   async function prepared() {
     const share = { live: true };
     const h = setup(undefined, share);

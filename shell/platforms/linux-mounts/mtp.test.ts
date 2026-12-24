@@ -197,10 +197,15 @@ function phone(storages: readonly string[], can: readonly number[]) {
   const scratch = mkdtempSync(join(tmpdir(), "yore-mtp-"));
   scratches.push(scratch);
   const unsent: string[] = [];
-  const device = openMtpDevice(pipes, scratch, (_path, name) => {
-    unsent.push(readFileSync(name, "utf8"));
-    return Promise.resolve();
-  });
+  const device = openMtpDevice(
+    pipes,
+    scratch,
+    (_path, name) => {
+      unsent.push(readFileSync(name, "utf8"));
+      return Promise.resolve();
+    },
+    () => {},
+  );
   return { add, things, asked, secret, mood, unsent, ...device };
 }
 const ALL = [0x100b, 0x100c, 0x100d, 0x101b, 0x9804];
@@ -294,6 +299,22 @@ test("a file that is sent again takes the first one's place only when it is ther
   expect(save("three")).rejects.toThrow();
   expect(onPhone()).toEqual([["a.txt", "two"]]);
   expect(unsent).toEqual(["three"]);
+});
+
+test("a file takes another's place on a phone, which then has only the one", async () => {
+  const { volume, things } = phone(["Phone"], ALL);
+  for (const [name, text] of [
+    ["/a.txt", "old"],
+    ["/.a.part", "newer"],
+  ] as const) {
+    const file = await volume.open(name, NEW, signal);
+    await file.write(0, bytes(text), signal);
+    await file.close(signal);
+  }
+  await volume.rename("/.a.part", "/a.txt", true, signal);
+  expect(
+    Array.from(things.values(), (each) => [each.name, new TextDecoder().decode(each.bytes)]),
+  ).toEqual([["a.txt", "newer"]]);
 });
 
 test("a folder with something in it that the phone tells nothing of is not deleted", async () => {

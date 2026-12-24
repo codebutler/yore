@@ -674,7 +674,14 @@ export async function moveRealItem(
       const there = await whatIsAt(from, to, tools.volumeKind);
       if (there === "perhaps") throw onlyRespelled();
       if (there === "unknown") throw cannotList();
-      await rename(from, to);
+      try {
+        await rename(from, to);
+      } catch (error) {
+        // Told to replace a file, no system says that there is one: it is what
+        // our own mounts say of two spellings.
+        if (codeOf(error) !== "EEXIST" || (await itemAt(from))?.isDirectory()) throw error;
+        throw onlyRespelled();
+      }
     } else await renameToNew(from, to, tools.renameNew, tools.volumeKind);
   } catch (error) {
     if (codeOf(error) !== "EXDEV" || !options.acrossVolumes) throw error;

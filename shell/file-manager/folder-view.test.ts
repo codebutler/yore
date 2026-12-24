@@ -9,7 +9,15 @@ import * as files from "../../sdk/system/files.ts";
 import * as apps from "../../sdk/system/apps.ts";
 import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
 import { expect, spyOn, test, beforeAll, afterAll } from "bun:test";
-import { Box, ColumnBrowser, DataTable, IconGrid, Input, Window } from "../../sdk/gui/toolkit.ts";
+import {
+  Box,
+  ColumnBrowser,
+  DataTable,
+  IconGrid,
+  Input,
+  Text,
+  Window,
+} from "../../sdk/gui/toolkit.ts";
 import { RecordingRenderer, type WidgetNode } from "../../sdk/gui/widget-kernel.ts";
 import { bindAppRuntime } from "../../sdk/system/apps.ts";
 import {
@@ -433,3 +441,39 @@ for (const mode of ["icons", "list", "columns"] as const) {
     }
   });
 }
+
+test("a folder that takes its time says so, and counts nothing until it is listed", async () => {
+  const host = recordingEnvironment();
+  const unbindFiles = bindTrash();
+  const win = new Window({ frame: { name: "slow-folder" } });
+  const listed = Promise.withResolvers<files.FileEntry[]>();
+  const list = spyOn(files, "list").mockReturnValue(listed.promise);
+  const writable = spyOn(files, "isWritablePath").mockReturnValue(false);
+  const glyph = spyOn(apps, "iconForType").mockReturnValue("px-file");
+  const counts: number[] = [];
+  host.environment.mount(win);
+  const view = createFolderView({
+    path: "/Home/dead",
+    readOnly: true,
+    onListChange: (entries) => void counts.push(entries.length),
+  });
+  view.mountInto(win);
+  win.visible(true);
+  const says = () =>
+    descendants(win).some((node) => node instanceof Text && node.getText() === "Opening “dead”…");
+  try {
+    expect(says()).toBe(false);
+    await Bun.sleep(1200);
+    expect(says()).toBe(true);
+    expect(counts).toEqual([]);
+    listed.resolve([{ id: "a", path: "/Home/dead/a", name: "a", type: "file" }]);
+    for (let turn = 0; turn < 20; turn++) await Promise.resolve();
+    expect(says()).toBe(false);
+    expect(counts).toEqual([1]);
+  } finally {
+    view.destroy();
+    win.dispose();
+    unbindFiles();
+    for (const spy of [list, writable, glyph]) spy.mockRestore();
+  }
+});

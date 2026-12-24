@@ -76,6 +76,7 @@ import {
   Icon,
   IconGrid,
   dangerColor,
+  foregroundColor,
   signal,
   type FileTile,
   type FileTileSync,
@@ -181,6 +182,11 @@ function parentOf(path: string): string {
   const i = path.lastIndexOf("/");
   return i <= 0 ? "/" : path.slice(0, i);
 }
+
+/** How long a folder may take to open before the view says so, and before it
+ *  says that nothing answers there. */
+const OPENING_MS = 1000;
+const NO_ANSWER_MS = 10_000;
 
 function joinPath(dir: string, name: string): string {
   return dir === "/" ? "/" + name : dir + "/" + name;
@@ -492,6 +498,10 @@ export function createFolderView(opts: {
   let refocusList = !!opts.focusList;
   let body: Widget | null = null;
   let renderGeneration = 0;
+  let endOpening = () => {};
+  root.own(() => {
+    endOpening();
+  });
   let destroyed = false;
   const readDestroyed = () => destroyed;
   // The latest current-folder listing (every mode) — getEntry()'s fallback.
@@ -568,6 +578,25 @@ export function createFolderView(opts: {
     return path === "/" ? entries.filter((entry) => entry.path !== "/Neighbors") : entries;
   }
 
+  /** Until the end it returns: says where the files would be that the folder is
+   *  not listed yet, once that takes a while. */
+  function sayOpening(): () => void {
+    const name =
+      currentPath === "/" ? "Yore Computer" : currentPath.slice(currentPath.lastIndexOf("/") + 1);
+    const note = new Text().uiFont().foreground(foregroundColor(0.6)).textAlign("center").p(24);
+    const opening = setTimeout(() => {
+      root.replaceChildren([note.text(`Opening “${name}”…`)]);
+    }, OPENING_MS);
+    const silent = setTimeout(() => {
+      note.text(`“${name}” isn’t responding.`);
+    }, NO_ANSWER_MS);
+    return () => {
+      clearTimeout(opening);
+      clearTimeout(silent);
+      note.dispose();
+    };
+  }
+
   async function doRender(generation: number) {
     // A column strip is re-listed in place only while it still shows this
     // folder. A path change rebuilds it so the previous folder's rows are
@@ -592,11 +621,15 @@ export function createFolderView(opts: {
       // applied so folders cluster at the top — matches the listing path.
       entries = entriesOverride;
     } else {
+      endOpening();
+      if (!keepStrip) endOpening = sayOpening();
+      const ended = endOpening;
       try {
         entries = await listFolderEntries(currentPath);
       } catch (e) {
         listErr = e as Error;
       }
+      ended();
     }
     if (destroyed || generation !== renderGeneration) return;
     entries = sortEntries(entries);
@@ -1457,28 +1490,39 @@ export function createFolderView(opts: {
     const generation = ++columnGeneration;
     const f = focus.get();
     const chain = columnChain(f);
+    const isCurrent = () =>
+      !destroyed &&
+      generation === columnGeneration &&
+      strip === columnStrip &&
+      columnStripReusable(chain[0] ?? null, currentPath);
     const listings: ColumnListing[] = [];
+    // One that takes its time does not keep the others from showing.
+    const listNext = async (path: string) => {
+      const slow = setTimeout(() => {
+        if (listings.length && isCurrent()) drawColumns(strip, listings);
+      }, OPENING_MS);
+      try {
+        listings.push(await listColumn(path, listings.length, seed));
+      } finally {
+        clearTimeout(slow);
+      }
+    };
     for (let i = 0; i < chain.length; i++) {
       const path = chain[i];
       if (path === undefined)
         throw new RangeError(`Folder column index ${String(i)} is out of range`);
-      listings.push(await listColumn(path, i, seed));
+      await listNext(path);
     }
     // Drill: a lone focused folder previews its contents one column right.
     const lastListing = listings[listings.length - 1];
     const focused = f ? lastListing?.entries.find((e) => e.path === f) : null;
     if (f && focused?.type === "folder" && selectionSet.size <= 1) {
-      listings.push(await listColumn(f, listings.length, seed));
+      await listNext(f);
     }
-    if (
-      destroyed ||
-      generation !== columnGeneration ||
-      strip !== columnStrip ||
-      !columnStripReusable(chain[0] ?? null, currentPath)
-    ) {
-      return;
-    }
+    if (isCurrent()) drawColumns(strip, listings);
+  }
 
+  function drawColumns(strip: ColumnBrowser, listings: readonly ColumnListing[]): void {
     const previous = columns;
     const next: FolderColumn[] = listings.map((listing, i) => {
       const existing = itemAt(previous, i);

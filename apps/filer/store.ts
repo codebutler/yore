@@ -33,6 +33,12 @@ export function pathLabel(path: string): string {
   return i < 0 ? path : path.slice(i + 1) || "/";
 }
 
+/** Nothing while the folder is not listed: not that it is empty. */
+export function itemCount(entries: readonly unknown[] | null): string {
+  if (!entries) return "";
+  return `${String(entries.length)} ${entries.length === 1 ? "item" : "items"}`;
+}
+
 // ── Icon size ────────────────────────────────────────────────────────────
 // The icon view's picture sizes, small to large; the status bar's slider
 // steps through them. Thumbnails are drawn for the chosen one.
@@ -109,10 +115,15 @@ export function createNav(
   let curId = startId;
   let curPath = startPath;
 
+  // The user's last move is the one that counts: a folder that is slow to
+  // answer does not open over where they went meanwhile.
+  let moves = 0;
+
   async function navigate(path: string, opts: { replace?: boolean; fromBack?: boolean } = {}) {
     const p = normalizePath(path);
+    const move = opts.replace ? moves : ++moves;
     const stat = await vfsStat(p).catch(() => null);
-    if (!stat || stat.id == null) return;
+    if (move !== moves || !stat || stat.id == null) return;
     const id: string = stat.id;
     const changed = id !== curId;
     if (opts.replace) {
@@ -128,6 +139,7 @@ export function createNav(
   }
   async function goBack() {
     if (index <= 0) return;
+    moves++;
     index -= 1;
     const id = historyIdAt(index);
     const p = await pathFor(id);
@@ -138,6 +150,7 @@ export function createNav(
   }
   async function goForward() {
     if (index >= history.length - 1) return;
+    moves++;
     index += 1;
     const id = historyIdAt(index);
     const p = await pathFor(id);

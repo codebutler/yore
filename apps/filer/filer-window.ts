@@ -54,6 +54,7 @@ import {
   createNav,
   createTreeStore,
   recoverPath,
+  itemCount,
   normalizePath,
   parentOf,
   pathLabel,
@@ -147,7 +148,8 @@ interface FolderTab extends FilerDocumentTab {
   nav: NavController;
   selectedPaths: Set<string>;
   folderView: FolderViewHandle | null;
-  lastEntries: FilerEntry[];
+  /** What its folder lists; null until that is known. */
+  lastEntries: readonly FilerEntry[] | null;
   findQuery: string;
   /** The folder Find searches under: where the user last took the tab. It
    *  stays put while the tab shows the folders its matches are in. */
@@ -368,9 +370,7 @@ export async function openFiler(
     view.findQuery.set(tab.findQuery);
     switching = false;
     presentFind(tab);
-    view.statusText.set(
-      `${String(tab.lastEntries.length)} ${tab.lastEntries.length === 1 ? "item" : "items"}`,
-    );
+    view.statusText.set(itemCount(tab.lastEntries));
     pathField?.dispose();
     pathField = new PathField({
       path: tab.currentPath,
@@ -434,6 +434,7 @@ export async function openFiler(
     else {
       const focusList = tab.folderView?.listHasFocus() ?? false;
       tab.folderView?.destroy();
+      tab.lastEntries = null;
       tab.folderView = createFolderView({
         path,
         parent: win,
@@ -454,9 +455,7 @@ export async function openFiler(
         onListChange: (entries) => {
           tab.lastEntries = entries;
           if (tab === current()) {
-            currentView().statusText.set(
-              `${String(entries.length)} ${entries.length === 1 ? "item" : "items"}`,
-            );
+            currentView().statusText.set(itemCount(entries));
             canRename.set(tab.folderView?.canRename() ?? false);
           }
         },
@@ -660,7 +659,7 @@ export async function openFiler(
       nav: navigation(() => tab, id, path),
       selectedPaths: new Set(selected ? [selected] : []),
       folderView: null,
-      lastEntries: [],
+      lastEntries: null,
       findQuery: "",
       findRoot: path,
       revealed: false,
@@ -897,7 +896,7 @@ export async function openFiler(
     const selectedPath = selection?.size ? [...selection][0] : undefined;
     const selectedEntry = selectedPath
       ? (tab.folderView?.getEntry(selectedPath) ??
-        tab.lastEntries.find((entry) => entry.path === selectedPath))
+        tab.lastEntries?.find((entry) => entry.path === selectedPath))
       : undefined;
     if (key.key === "Enter" && !key.meta && !key.ctrl && !key.alt && !key.shift && selectedEntry) {
       if (tab.folderView)

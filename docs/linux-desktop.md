@@ -1400,7 +1400,10 @@ where it is made (`permissionDialog`, `askToAllow`, `confirmPermission`,
 `openDialog`'s `grants`, and each dialog with `agree`), and `sent-input.ts` lets nothing that was sent
 through to a window with the mark: no press, no key, and not the pointer either. A
 Yore app that asks in a window of its own says so to the desktop first
-(`AskPermission`). Everything else is reached. A visitor's Escape takes such a
+(`AskPermission`), and while that window is the active one, no panel or overlay of
+another program's lies on it: one that would is under the windows for that
+long (`clearQuestion`, `clients.ts`), unless it has the keyboard and covers all of the
+question, as a lock screen does. Everything else is reached. A visitor's Escape takes such a
 question away, as it does the desktop's question for a password: whoever asked is
 told no for this once, and nothing of it is kept. For a question whose no would be
 kept (`takenAway`), the asker is told that it was not answered. A program's Escape

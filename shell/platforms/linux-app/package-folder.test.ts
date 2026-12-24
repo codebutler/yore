@@ -52,7 +52,9 @@ test("a file has its name once it is whole and right", async () => {
   expect(await store.has("models", "a.gguf")).toBe(false);
   await store.fetchInto?.(file("a.gguf"), how);
   expect(how.loaded.at(-1)).toBe(content.length);
-  expect(new Uint8Array(readFileSync(packageFilePath(folder, "models", "a.gguf")))).toEqual(content);
+  expect(new Uint8Array(readFileSync(packageFilePath(folder, "models", "a.gguf")))).toEqual(
+    content,
+  );
   expect(readdirSync(join(folder, "models"))).toEqual(["a.gguf"]);
   expect(await store.delete("models", "a.gguf")).toBe(true);
   expect(await store.delete("models", "a.gguf")).toBe(false);

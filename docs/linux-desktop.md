@@ -1270,6 +1270,25 @@ given that the desktop has, that are another program's, that would be typing
 one key, which every program has a use for. On a locked screen, and while a
 password is typed into the desktop, no program hears any, and none is asked about.
 
+### How often a program may ask
+
+Every question the portal has the desktop put for a program goes through one
+place (`program-questions.ts`): to use the desktop, to hear keys, to see the
+screen, to pick a colour, to take a picture, and the portal's own ("Allow … to
+Take Screenshots?"). One of a program at a time. After a no the next has Don't
+Ask Again, which Settings ▸ Security lists ("ask you for anything") and forgets.
+After three in a row that were not agreed to, the program is refused for five
+minutes and nobody is asked. All programs the portal knows no name of count as
+one, and their Don't Ask Again holds until the user logs off.
+
+Refused so is an error on the bus and no answer: the portal keeps any answer to
+a question of its own but yes as a no for good.
+
+Only the portal is heard (`fromPortal` in `portal-session.ts`): another program
+on the bus could name whichever one it liked. What a program did to be asked
+about takes a second to be read before it can be agreed to (`whenReadable`), and
+that second does not pass on a locked screen.
+
 ### Programs that use the desktop
 
 A program that wants the mouse, the keyboard or the touch screen (help from afar,
@@ -1283,14 +1302,17 @@ What it does comes in where a visitor's input does, by the visitors' gate
 (`visitor-gate.ts`): it ends when the screen locks or the saver starts, and waits
 while the desktop asks for a password or whether another program may do this. A
 press or a key at the computer takes from it what it holds, and does not end it.
+It is no sign of a user either: the saver, the dark and the lock come as if nobody
+were there (`person` in `remote-input.ts`). A program that needs the screen to stay
+on asks for that (`Inhibit`), and the tray shows that it does.
 One program at a time, and none is asked about while someone uses the desktop from
 another computer.
 
 Neither a visitor nor a program answers a question that gives a permission: to
 share the screen, the portal's own ones, a new Bluetooth keyboard, what a script
 may do, the folder a program for another system gets. Such a question is marked
-where it is made (`permissionDialog`, `confirmPermission`, `openDialog`'s `grants`,
-and each dialog with `agree`), and `sent-input.ts` lets nothing that was sent
+where it is made (`permissionDialog`, `askToAllow`, `confirmPermission`,
+`openDialog`'s `grants`, and each dialog with `agree`), and `sent-input.ts` lets nothing that was sent
 through to a window with the mark: no press, no key, and not the pointer either. A
 Yore app that asks in a window of its own says so to the desktop first
 (`AskPermission`). Everything else is reached. A visitor's Escape takes such a
@@ -1302,9 +1324,10 @@ a program that has the keyboard and can type in a terminal.
 
 Always Allow is offered only to a program that asks for it and that the portal
 knows by a name. What makes it so is a secret the portal keeps for that program:
-another that says the same name is asked about. Settings ▸ Security lists it and
-takes it back for the next time; the icon ends the one that lasts. For more than
-was allowed then, the user is asked again, and each time for a window: only a
+another that says the same name is asked about. It is kept with what it was for,
+the devices and the screen, so the portal's store cannot make more of it. Settings
+▸ Security lists it: Never ends the one that lasts too, Ask is for the next time.
+For more than was allowed then, the user is asked again, and each time for a window: only a
 whole screen has a name that stays.
 
 Keys go by the layout in use. What a program types by its sign goes to the key
@@ -1753,6 +1776,11 @@ Other programs take pictures of the screen with `ext_image_copy_capture_v1`, or
 the older `wlr-screencopy`; one in a sandbox asks the portal, which asks the
 user. `ext_image_copy_capture_v1` offers the screen, with or without the
 pointer, but neither a single window nor the pointer alone.
+
+**Flatpaks.** The desktop knows one by the connection Flatpak makes for it
+(`wp_security_context_v1`), and refuses it what every sandboxed program is
+refused. Flatpak makes such a connection since 1.15.6, when it was built with it:
+the programs of an older one count as programs without a sandbox.
 
 **Programs kept apart.** A program in a sandbox of Yore's own
 (`programs/bubblewrap.ts`: a Windows program the user chose "Run" for) connects

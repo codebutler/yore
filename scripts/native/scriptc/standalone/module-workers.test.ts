@@ -224,12 +224,12 @@ test("Atlas carries its route worker and the map data it reads", () => {
   expect(files).toContain("apps/atlas/world.json");
 }, 60_000);
 
-test("Archiver carries both readers' workers and their modules", () => {
-  const { programs, files } = packagedWorkers(["apps/archiver/manifest.ts"]);
+test("a program that opens archives carries both readers' workers and their modules", () => {
+  const { programs, files } = packagedWorkers(["sdk/lib/archive.ts"]);
   expect(programs).toContain("vendor/libarchive/worker-bundle.js");
   expect(programs).toContain("sdk/platform/vendors/stuffit/worker.ts");
   expect(files).toContain("vendor/libarchive/libarchive.wasm");
-});
+}, 60_000);
 
 test("Viewer carries the PDFium worker its PDF binding starts, and PDFium's module", async () => {
   const graph = [

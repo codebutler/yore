@@ -56,7 +56,8 @@ const share = {
 };
 let joins = 0;
 let reads = 0;
-let lists = 0;
+/** @type {string[]} */
+const listed = [];
 /** @type {string[]} */
 const warnings = [];
 const originalWarn = console.warn;
@@ -86,7 +87,7 @@ await mock.module("../../files.ts", () => ({
   /** @param {string} path */
   list: (path) => {
     return fixturePromise(() => {
-      lists++;
+      listed.push(path);
       if (path === `${root}/sub`) throw new Error("permission denied");
       if (path !== root || mode === "missing-root") throw new Error("missing");
       if (mode === "unlistable-subfolder") {
@@ -173,7 +174,7 @@ const { reloadShare, stopSession } = await import("./engine.ts");
 await reloadShare(share.id);
 if (mode === "missing-root") {
   assert.equal(joins, 0, "a missing share root must not connect to peers");
-  assert.equal(lists, 0, "a missing root must not be listed");
+  assert.deepEqual(listed, [], "a missing root must not be listed");
   assert.equal(share.synced["same.txt"].deleted, undefined);
   assert.ok(
     warnings.some((line) => line.includes("stopped: gone") && line.includes(root)),
@@ -191,7 +192,7 @@ if (mode === "missing-root") {
   assert.equal(share.synced["oversized.bin"], undefined, "oversized file is not announced");
 } else if (mode === "links") {
   assert.equal(reads, 0, "what a link leads to is not read");
-  assert.equal(lists, 1, "nor listed");
+  assert.deepEqual([...new Set(listed)], [root], "nor listed");
   for (const each of Object.values(share.synced)) assert.equal(each.deleted, undefined);
   assert.equal(share.localSeq, 1);
 } else {

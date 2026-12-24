@@ -78,6 +78,15 @@ function proactiveDebug(...args: unknown[]): void {
   }
 }
 
+/** What the user and the model say to each other is the user's own, and what an
+ *  app prints may be kept in a log that is sent along with a problem: it is
+ *  printed only when `yore.butler.debug` is set. What tools read (the text of
+ *  documents and notes) is only counted, unless it is set to "tools". */
+const chatDebugLevel = (): string | null => readLocalStorage("yore.butler.debug");
+function chatDebug(...args: unknown[]): void {
+  if (chatDebugLevel()) console.log("[butler]", ...args);
+}
+
 export function create(context: AppFactoryContext) {
   const store = createButlerStore();
   let driver: ButlerDriver | null = null;
@@ -770,9 +779,8 @@ export function create(context: AppFactoryContext) {
       execToolCall,
       specs: toolSpecs(),
       extra,
-      log: (...a: unknown[]) => {
-        console.log("[butler]", ...a);
-      },
+      log: chatDebug,
+      logResults: chatDebugLevel() === "tools",
     };
     if (modelSupportsNativeTools(store.model())) {
       return runNativeToolTurn(persona, history, deps, signal);
@@ -807,8 +815,8 @@ export function create(context: AppFactoryContext) {
     try {
       const messagesForModel = store.messagesForModel();
       const systemForModel = buildSystemContent();
-      console.log("[butler] → system:", systemForModel);
-      console.log("[butler] → messages:", messagesForModel);
+      chatDebug("→ system:", systemForModel);
+      chatDebug("→ messages:", messagesForModel);
       const toolsEnabled = store.toolsOn();
       const generate = async (): Promise<{ text: string; toolResult: string | null }> => {
         if (toolsEnabled) {
@@ -829,7 +837,7 @@ export function create(context: AppFactoryContext) {
         return { text: out, toolResult: null };
       };
       const res = await Promise.race([generate(), engineFailed]);
-      console.log("[butler] ← raw:", res.text);
+      chatDebug("← raw:", res.text);
       acc = res.text.replace(/<think>[\s\S]*?<\/think>\s*/g, "").trim();
       // Fallback confirmation when the reply phase came back empty but a tool ran.
       if (!acc && res.toolResult) {

@@ -2134,6 +2134,65 @@ test("what is typed before the OS hears that a popup closed goes to its window",
   }
 });
 
+test("what is typed while the key that closes a popup is handled goes to its window", async () => {
+  const escape = { 6: 27, 7: 41, 8: 0, 9: 0, 13: 0, 14: 0 };
+  const b = { 6: 98, 7: 5, 8: 0, 9: 0, 13: 0, 14: 0 };
+  // The B key; and text that has no key of its own, after Escape's release.
+  for (const [sent, text] of [
+    [
+      [
+        [7, escape],
+        [6, b],
+        [8, {}],
+        [7, b],
+      ],
+      "b",
+    ],
+    [
+      [
+        [7, escape],
+        [8, {}],
+      ],
+      "é",
+    ],
+  ] as const) {
+    const s = standalone();
+    try {
+      const field = new Input();
+      const { win, os } = await placedAt(s, "Alpha", 600, 300, { body: field });
+      s.native.focus(os);
+      field.focus();
+      await s.settle();
+      win.openCommandPalette();
+      await s.settle();
+      const [palette] = popups(s, "menu");
+      if (!palette) throw new Error("no palette window");
+      // The palette is still open when these come, and the app reads them after
+      // it has closed.
+      let pressed = false;
+      s.environment.services.keyboard.push(
+        "typist",
+        (event) => {
+          if (event.key === "Escape" && !pressed) {
+            pressed = true;
+            for (const [kind, fields] of sent)
+              s.native.push(palette, kind, fields, kind === 8 ? text : "");
+          }
+          return false;
+        },
+        { tier: "first" },
+      );
+      s.native.push(palette, 6, escape);
+      await s.settle(300);
+      expect(pressed).toBe(true);
+      expect(palette.disposed).toBe(true);
+      expect(field.getValue()).toBe(text);
+    } finally {
+      s.dispose();
+    }
+  }
+});
+
 test("suggestions for a field take the pointer and leave it the keyboard", async () => {
   const s = standalone();
   try {

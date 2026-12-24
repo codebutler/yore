@@ -384,9 +384,19 @@ export function recordingNativeApp(kit: SkiaTarget["kit"]) {
           (child.options.parent === handle || child.parented?.parent === handle)
         )
           child.window().dispose();
+      const parent = fake.options.parent && handles.get(fake.options.parent);
+      // What waits for it goes with it, but a popup's keys and text go to its
+      // parent (yore-native's `closed_popup.rs`).
+      const { kind } = fake.options;
+      const isPopup = kind === "menu" || kind === "tooltip";
+      const heir = isPopup && parent && !parent.disposed ? fake.options.parent : undefined;
+      const waiting = queue.splice(0);
+      for (const event of waiting)
+        if (event.window !== handle) queue.push(event);
+        else if (heir && [6, 7, 8, 9].includes(event.values[0] ?? 0))
+          queue.push({ ...event, window: heir });
       if (key !== fake) return;
       key = null;
-      const parent = fake.options.parent && handles.get(fake.options.parent);
       if (parent && !parent.disposed) focused(parent);
     },
   };

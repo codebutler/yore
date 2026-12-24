@@ -574,7 +574,7 @@ test("buddies come from anybody's archive when the user says so, and only they",
 
 test("an app that runs is not brought anything", async () => {
   const { to } = computer({ running: (apps) => Promise.resolve(apps.map((id) => id)) });
-  const opened = await openProfileArchive(await archive({ "Library/mail/a": "x" }), to);
+  const opened = await openProfileArchive(await archive({ "Library/mail/Inbox/a": "x" }), to);
   expect(opened.bring(ALL)).rejects.toThrow("Quit mail first");
   expect(everything()).toEqual({});
 });

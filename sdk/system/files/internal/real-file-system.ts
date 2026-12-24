@@ -2287,7 +2287,7 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     } catch (error) {
       console.warn("[files] no version was kept of", path, error);
     }
-    await keepBeside(path, "theirs", await ops.read(path));
+    await keepBeside(path, "theirs");
   }
 
   /** Leaves the document `id` as another program has it, and keeps the
@@ -2327,10 +2327,22 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     return entryFor(path, stat);
   }
 
-  async function keepBeside(path: string, kept: SaveAnswer, bytes: Uint8Array) {
+  /** A copy of the file at `path` beside it, or a file with `bytes` that is as
+   *  private as that from the start. */
+  async function keepBeside(path: string, kept: SaveAnswer): Promise<string>;
+  async function keepBeside(path: string, kept: SaveAnswer, bytes: Uint8Array): Promise<Written>;
+  async function keepBeside(path: string, kept: SaveAnswer, bytes?: Uint8Array) {
     const folder = dirname(path);
-    const name = await uniqueName(folder, besideName(basename(path), kept));
-    return writeFile(join(folder, name), bytes, UNVERSIONED);
+    const beside = join(folder, await uniqueName(folder, besideName(basename(path), kept)));
+    // (Of what a link leads to, not of the link.)
+    await copy(await ops.placeOf(path), beside);
+    if (!bytes) return beside;
+    try {
+      return await writeFile(beside, bytes, UNVERSIONED);
+    } catch (error) {
+      await remove(beside).catch(() => undefined);
+      throw error;
+    }
   }
 
   async function writeById(id: string, record: FileRecord, opts?: WriteOptions) {

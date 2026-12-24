@@ -7,6 +7,7 @@ import { afterAll, afterEach, beforeEach, expect, setSystemTime, test } from "bu
 import { randomBytes } from "node:crypto";
 import {
   appendFile,
+  chmod,
   link,
   mkdir,
   mkdtemp,
@@ -554,6 +555,25 @@ test("a file that looks the same is asked about too, and stays beside what repla
   expect(await readFile(path, "utf8")).toBe("mine 3");
   expect(await readFile(join(docs, "a (other version).txt"), "utf8")).toBe("theirs");
   await save("mine 4");
+  await close();
+});
+
+test("the file beside a private one is as private", async () => {
+  const path = join(docs, "a.txt");
+  await fs.writeText(path, "start");
+  await chmod(path, 0o600);
+  // Too little room for versions.
+  await restart({ free: 1 });
+  const { save, close } = await showing(path);
+  await writeFile(path, "theirs");
+  expect(await refusal(save("mine 1"))).toBe("ECHANGED");
+  const modeOf = async (name: string) => (await stat(join(docs, name))).mode & 0o777;
+  expect(await modeOf("a (your version).txt")).toBe(0o600);
+  await save("mine 2", "open");
+  expect(await modeOf("a (your version).txt")).toBe(0o600);
+  await save("mine 3", "mine");
+  expect(await modeOf("a (other version).txt")).toBe(0o600);
+  expect(await modeOf("a.txt")).toBe(0o600);
   await close();
 });
 

@@ -51,6 +51,10 @@ export function followById(
   /** Where the file is, as far as it was told. */
   let at: string | undefined;
   let isGone = false;
+  const where = () => at;
+  /** Whether it is there, and in `folder`. */
+  const isIn = (folder: string | undefined) =>
+    Boolean(!isGone && folder && at?.startsWith(`${folder}/`));
   const look = async () => vfs.pathFor(id);
   const placed = look().then(
     (path) => {
@@ -66,24 +70,25 @@ export function followById(
     // (A storage that tells of each file itself knows better: a disk that was
     // pulled out has none of them, and they may be back.)
     if (evt.kind === "remove" && !evt.untold) return null;
-    if (at === undefined) {
+    if (where() === undefined) {
       await placed;
       // The folder moved while the file was looked for, which was found after it.
-      if (evt.kind === "move" && !isGone && evt.to && at?.startsWith(`${evt.to}/`))
-        return { kind: "move", to: at };
+      const to = where();
+      if (evt.kind === "move" && to !== undefined && isIn(evt.to)) return { kind: "move", to };
     }
     const folder = evt.kind === "move" ? evt.from : evt.path;
-    if (isGone || !folder || !at?.startsWith(`${folder}/`)) return null;
+    const was = where();
+    if (!folder || !was || !isIn(folder)) return null;
     if (evt.kind === "move") {
       if (evt.to === undefined) return null;
       // (Kept at once: a move is told at both of its ends.)
-      at = evt.to + at.slice(folder.length);
+      at = evt.to + was.slice(folder.length);
       return { kind: "move", to: at };
     }
     // It may have been moved out in the meantime. A look that fails says nothing.
     const now = await look().catch(() => undefined);
     if (now) at = now;
-    if (now !== null || isGone) return null;
+    if (now !== null || !isIn(folder)) return null;
     isGone = true;
     return { kind: "remove" };
   }

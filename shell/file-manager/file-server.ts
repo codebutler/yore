@@ -29,9 +29,11 @@ import {
   alertDialog,
   confirmDialog,
   customDialog,
+  progressDialog,
   type DialogParent,
 } from "../../sdk/system/dialog.ts";
 import { stat } from "../../sdk/system/files.ts";
+import { reachFolder } from "./reach-folder.ts";
 
 const isWanted = (error: unknown) => error instanceof YoreError && error.code === "EACCES";
 /** What a failure says, with a full stop. */
@@ -259,7 +261,7 @@ export async function openFileDevice(
   }
 }
 
-/** How long a folder of another computer has to say that it is there. */
+/** How long a menu waits for the folder it is about. */
 const ANSWER_MS = 4000;
 
 /** What is at `path`, or null when it does not say in time. */
@@ -277,22 +279,35 @@ export async function statInTime(path: string): ReturnType<typeof stat> {
   }
 }
 
-/** Whether the folder that a server is here answers. While it does not, the
- *  user is told, and may have it tried again. */
-export async function reachFileServer(
+/** Whether the folder that a server is here answers, however late. While it does
+ *  not, the user is told, and may give it up. */
+export function reachFileServer(
   { label, path }: Pick<FileServer, "label"> & { readonly path: string },
   parent: DialogParent,
 ): Promise<boolean> {
-  while (!(await statInTime(path)))
-    if (
-      !(await confirmDialog(`“${label}” isn’t responding.`, {
+  const answers = () =>
+    stat(path).then(
+      (entry) => entry !== null,
+      () => false,
+    );
+  return reachFolder(answers, {
+    opening(onCancel) {
+      const shown = progressDialog(
+        { title: "Open Folder", message: `Opening “${label}”…` },
+        onCancel,
+      );
+      return () => {
+        shown.close();
+      };
+    },
+    away: (signal) =>
+      confirmDialog(`“${label}” isn’t responding.`, {
         title: "Can’t Open Folder",
         okLabel: "Try Again",
         parent,
-      }))
-    )
-      return false;
-  return true;
+        signal,
+      }),
+  });
 }
 
 /** Whether this computer can have a server's folder as one of its own. */

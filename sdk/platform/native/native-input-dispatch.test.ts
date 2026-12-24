@@ -248,6 +248,18 @@ test("focus lost cancels the pointer and key captures and blurs every root, unti
   ]);
 });
 
+test("a window that gets the keyboard lets go of the key that closed the one before it", () => {
+  const keyboard = new UiKeyboard();
+  const r = recording(undefined, keyboard);
+  const dialog = keyboard.push("dialog", () => true);
+  r.send(keyC(6));
+  dialog();
+  // The dialog's window went with the key's release and its own focus lost.
+  r.send(record(11));
+  r.send(record(8, {}, "é"));
+  expect(typed(r)).toEqual([{ type: "text", text: "é" }]);
+});
+
 test("a record that is not input is left alone", () => {
   const r = recording();
   expect(r.send(record(28, { 2: 1, 3: 2 }))).toBe(false);

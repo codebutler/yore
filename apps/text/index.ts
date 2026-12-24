@@ -80,6 +80,12 @@ import {
   setWindowRevert,
 } from "../../sdk/system/windows/state.ts";
 import { editorHistory } from "../../sdk/lib/history.ts";
+import {
+  linesFit,
+  LONG_LINE_UNITS,
+  LONG_LINES_LIMIT_UNITS,
+  mostLaidOut,
+} from "../../sdk/std/long-lines.ts";
 import { signal } from "../../sdk/std/signal.ts";
 import { storage } from "../../sdk/system/prefs/app-state.ts";
 import { buildTextView, type TextViewHandle, type TextViewOpts } from "./view.ts";
@@ -94,10 +100,6 @@ import {
   LIVE_MARKDOWN_PREVIEW_LIMIT_UNITS,
   statusCounts,
   FILE_LIMIT_BYTES,
-  linesFit,
-  LONG_LINE_UNITS,
-  LONG_LINES_LIMIT_UNITS,
-  mostLaidOut,
   WORD_WRAP_KEY,
   isReadingAloud,
 } from "./text-model.ts";

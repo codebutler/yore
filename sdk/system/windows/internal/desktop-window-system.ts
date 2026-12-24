@@ -319,6 +319,11 @@ export class DesktopWindowSystem {
     };
   }
 
+  /** Whether `win` is a transient that is leaving (`suspendTransientInput`). */
+  isTransientLeaving(win: Window): boolean {
+    return this.#departingTransients.has(win);
+  }
+
   inputWindow(win: Window): Window {
     const modal = this.#transients
       .slice()

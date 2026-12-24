@@ -6897,8 +6897,10 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
         code: !!code,
         language: code?.language,
         codeState: code,
+        wholeLines: this.environment?.services.longLines !== "in-part",
       },
     );
+    if (presentation.linesTooLong) this.hostServices?.windows?.linesTooLong?.(node);
     if (presentation.changed) {
       owner.authored = presentation.document;
       if (code) {

@@ -242,6 +242,9 @@ export function dispatchNativeInput<Tree>(
   }
   if (kind === 10 || kind === 11) {
     renderer.textInput({ type: "focus", focused: kind === 11 });
+    // Losing the keyboard lets go of what is held. So does getting it: a window
+    // that closed with it could no longer say that it lost it.
+    if (kind === 11) keyboard.captureCancellation().finish();
     if (kind === 10) {
       renderer.pointer(window.pointerOwner ?? window.root, {
         type: "cancel",

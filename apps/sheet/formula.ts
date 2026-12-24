@@ -13,7 +13,15 @@
 // '#VALUE', '#DIV/0', '#CIRCULAR'. paintCell in index.js styles cells
 // whose value starts with '#' as errors.
 
-import { cellRef, colLetter, letterCol, parseRef, SheetState } from "./sheet-model.ts";
+import {
+  cellRef,
+  colLetter,
+  letterCol,
+  MOST_COLS,
+  MOST_ROWS,
+  parseRef,
+  SheetState,
+} from "./sheet-model.ts";
 import { itemAt } from "../../sdk/std/array.ts";
 import { propertyAt } from "../../sdk/std/record.ts";
 
@@ -257,9 +265,65 @@ function parse(src: string): AstNode {
   return ast;
 }
 
+// ── Ranges ─────────────────────────────────────────────────────────────
+
+interface CellRange {
+  readonly c0: number;
+  readonly c1: number;
+  readonly r0: number;
+  readonly r1: number;
+}
+
+/** Where a reference points, or null when no sheet has a cell there. */
+function placeOf(token: string): { col: number; row: number } | null {
+  const at = parseRef(token);
+  return at && at.col <= MOST_COLS && at.row <= MOST_ROWS ? at : null;
+}
+
+function rangeOf({ start, end }: RangeNode): CellRange | null {
+  const [a, b] = [placeOf(start), placeOf(end)];
+  return (
+    a &&
+    b && {
+      c0: Math.min(a.col, b.col),
+      c1: Math.max(a.col, b.col),
+      r0: Math.min(a.row, b.row),
+      r1: Math.max(a.row, b.row),
+    }
+  );
+}
+
+/** Finds the cells with something in them that a range covers, row by row. A
+ *  range can be much larger than what is in the sheet, so it is walked only
+ *  when it is the smaller of the two. */
+function cellFinder(cells: SheetState["cells"]): (range: CellRange) => string[] {
+  const refs = Object.keys(cells);
+  let placed: { ref: string; col: number; row: number }[] | null = null;
+  return ({ c0, c1, r0, r1 }) => {
+    if ((c1 - c0 + 1) * (r1 - r0 + 1) <= refs.length) {
+      const found: string[] = [];
+      for (let row = r0; row <= r1; row++)
+        for (let col = c0; col <= c1; col++) {
+          const ref = cellRef(col, row);
+          if (propertyAt(cells, ref)) found.push(ref);
+        }
+      return found;
+    }
+    placed ??= refs
+      .flatMap((ref) => {
+        const at = placeOf(ref);
+        return at && cells[ref] && cellRef(at.col, at.row) === ref ? [{ ref, ...at }] : [];
+      })
+      .sort((a, b) => a.row - b.row || a.col - b.col);
+    return placed
+      .filter(({ col, row }) => col >= c0 && col <= c1 && row >= r0 && row <= r1)
+      .map(({ ref }) => ref);
+  };
+}
+
 // ── Dependency extraction ──────────────────────────────────────────────
 
-function dependencies(ast: AstNode): string[] {
+function dependencies(ast: AstNode, cellsIn: EvalCtx["cellsIn"]): string[] {
   const out = new Set<string>();
   walk(ast);
   return [...out];
@@ -276,16 +340,8 @@ function dependencies(ast: AstNode): string[] {
         return;
       }
       case "range": {
-        const a = parseRef(n.start.replace(/\$/g, ""));
-        const b = parseRef(n.end.replace(/\$/g, ""));
-        if (!a || !b) return;
-        const c0 = Math.min(a.col, b.col),
-          c1 = Math.max(a.col, b.col);
-        const r0 = Math.min(a.row, b.row),
-          r1 = Math.max(a.row, b.row);
-        for (let r = r0; r <= r1; r++) {
-          for (let c = c0; c <= c1; c++) out.add(cellRef(c, r));
-        }
+        const range = rangeOf(n);
+        if (range) for (const ref of cellsIn(range)) out.add(ref);
         return;
       }
       case "unary":
@@ -310,11 +366,15 @@ function dependencies(ast: AstNode): string[] {
 type CellValue = string | number | boolean | null | undefined;
 interface RangeValue {
   __range: true;
+  /** What its first cell has: the range as a single value. */
+  first: CellValue;
+  /** What is in it, without its empty cells. */
   values: CellValue[];
 }
 type EvalResult = CellValue | RangeValue;
 interface EvalCtx {
   lookup(ref: string): CellValue;
+  cellsIn(range: CellRange): string[];
 }
 
 const ERRORS = new Set(["#REF", "#NAME", "#VALUE", "#DIV/0", "#CIRCULAR", "#NUM"]);
@@ -352,21 +412,16 @@ function evalNode(n: AstNode, ctx: EvalCtx): EvalResult {
       return n.value;
     case "ref": {
       const ref = n.value.replace(/\$/g, "");
-      return ctx.lookup(ref);
+      return placeOf(ref) ? ctx.lookup(ref) : "#REF";
     }
     case "range": {
-      const a = parseRef(n.start.replace(/\$/g, ""));
-      const b = parseRef(n.end.replace(/\$/g, ""));
-      if (!a || !b) return "#REF";
-      const c0 = Math.min(a.col, b.col),
-        c1 = Math.max(a.col, b.col);
-      const r0 = Math.min(a.row, b.row),
-        r1 = Math.max(a.row, b.row);
-      const out: CellValue[] = [];
-      for (let r = r0; r <= r1; r++) {
-        for (let c = c0; c <= c1; c++) out.push(ctx.lookup(cellRef(c, r)));
-      }
-      return { __range: true, values: out };
+      const range = rangeOf(n);
+      if (!range) return "#REF";
+      return {
+        __range: true,
+        first: ctx.lookup(cellRef(range.c0, range.r0)),
+        values: ctx.cellsIn(range).map((ref) => ctx.lookup(ref)),
+      };
     }
     case "unary": {
       const v = evalNode(n.child, ctx);
@@ -398,7 +453,7 @@ function isRangeValue(v: unknown): v is RangeValue {
 
 // Range values flatten to single values when used in scalar context.
 function flatten(v: EvalResult): CellValue {
-  if (isRangeValue(v)) return v.values[0] ?? 0;
+  if (isRangeValue(v)) return v.first ?? 0;
   return v;
 }
 
@@ -573,13 +628,14 @@ function recalc(state: SheetState): void {
   const cells = state.cells;
   const formulas: FormulaEntry[] = [];
   const parseFailures = new Map<string, string>();
+  const cellsIn = cellFinder(cells);
 
   for (const ref of Object.keys(cells)) {
     const cell = propertyAt(cells, ref);
     if (!cell || cell.f == null) continue;
     try {
       const ast = parse(cell.f);
-      const deps = dependencies(ast);
+      const deps = dependencies(ast, cellsIn);
       formulas.push({ ref, ast, deps });
     } catch {
       parseFailures.set(ref, "#VALUE");
@@ -627,7 +683,7 @@ function recalc(state: SheetState): void {
     if (!f) continue;
     let v: EvalResult;
     try {
-      v = evalNode(f.ast, { lookup });
+      v = evalNode(f.ast, { lookup, cellsIn });
     } catch {
       v = "#VALUE";
     }
@@ -635,11 +691,6 @@ function recalc(state: SheetState): void {
     if (!cell) continue;
     cell.v = flatten(v);
   }
-}
-
-function evaluate(ast: AstNode, ctx: EvalCtx): CellValue {
-  const v = evalNode(ast, ctx);
-  return flatten(v);
 }
 
 // ── Structural reference shifting ─────────────────────────────────────
@@ -713,7 +764,7 @@ export function shiftFormulaRefs(src: string, shift: RefShift): string {
   const toks = [...normalizeFormulaSource(src).matchAll(TOKEN_RE)].map((m) => ({
     text: m[0],
     start: m.index,
-    ref: itemAt(m, 2) != null,
+    ref: itemAt(m, 2) != null && placeOf(m[0]) !== null,
     colon: m[5] === ":",
     blank: m[0].trim() === "",
   }));
@@ -791,15 +842,16 @@ export function formulaPieces(src: string): (string | FormulaRef)[] {
   for (const match of src.matchAll(TOKEN_RE)) {
     const token = itemAt(match, 2);
     if (token == null) continue;
-    const [, colMark = "", letters = "", rowMark = "", row = ""] = referenceParts(token);
+    const [, colMark = "", letters = "", rowMark = ""] = referenceParts(token);
+    const at = placeOf(token);
     // No sheet has a cell there: it is text like any other.
-    if (Number(row) < 1 || letters.length > 3 || row.length > 5) continue;
+    if (!at) continue;
     if (match.index > end) pieces.push(src.slice(end, match.index));
     pieces.push({
       colMark,
-      col: letterCol(letters),
+      col: at.col,
       rowMark,
-      row: Number(row),
+      row: at.row,
       isLower: letters === letters.toLowerCase(),
     });
     end = match.index + token.length;
@@ -808,4 +860,4 @@ export function formulaPieces(src: string): (string | FormulaRef)[] {
   return pieces;
 }
 
-export { parse, evaluate, dependencies, recalc };
+export { parse, recalc };

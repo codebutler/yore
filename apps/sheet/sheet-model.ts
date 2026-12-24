@@ -46,6 +46,9 @@ export interface SheetState {
 // ── Grid + size constants ─────────────────────────────────────────────────
 export const DEFAULT_COLS = 26;
 export const DEFAULT_ROWS = 100;
+/** No sheet is larger, whatever its file or somebody else says: up to ZZZ99999. */
+export const MOST_COLS = 18_278;
+export const MOST_ROWS = 99_999;
 export const DEFAULT_COL_WIDTH = 80;
 export const DEFAULT_ROW_HEIGHT = 22;
 export const HEADER_COL_WIDTH = 36;

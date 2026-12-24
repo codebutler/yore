@@ -3,8 +3,9 @@
 //
 // Apps that open a writable file resolve its inode at open time,
 // then track it via this helper. Whenever the file's path changes
-// (rename, move, parent-folder rename), `onPath(newPath)` fires;
-// when the file is removed entirely, `onGone()` fires.
+// (rename, move, also of a folder it is in, the Trash included),
+// `onPath(newPath)` fires; when the file is removed for good, alone or with
+// a folder it is in, `onGone()` fires.
 //
 //   followById(vfs, id, {
 //     onPath(newPath),   // fires after a move/rename whose subject is id
@@ -13,10 +14,9 @@
 //   })
 //   → returns an unsubscribe function.
 //
-// Implementation: subscribes to the supplied VFS instance and dispatches by matching the
-// event's id against the held id. Since vfs/index.js now stamps `id`
-// on every change event (and matches across move endpoints), there's
-// no path-string juggling.
+// Implementation: subscribes to the supplied VFS instance and matches the
+// event's id against the held id. An event of a folder names the folder only,
+// so the file's own path is kept to know whether the file was in it.
 
 import type { AppVfs } from "./internal/vfs-instance.ts";
 
@@ -27,6 +27,8 @@ interface FollowEvent {
   fromId?: string;
   toId?: string;
   kind?: string;
+  path?: string;
+  from?: string;
   to?: string;
 }
 
@@ -45,19 +47,55 @@ export function followById(
   let active = true;
   let latestDelivery: object | null = null;
   const isCurrent = (receipt: object) => active && latestDelivery === receipt;
+  /** Where the file is, as far as it was told. */
+  let at: string | undefined;
+  let isGone = false;
+  const look = async () => vfs.statById(id);
+  const placed = look().then(
+    (entry) => {
+      at ??= entry?.path ?? undefined;
+    },
+    () => {},
+  );
+
+  /** What the move or removal of another item is to the file: its own, when that
+   *  is a folder it is in; else nothing. */
+  async function throughFolder(evt: FollowEvent): Promise<FollowEvent | null> {
+    if (evt.kind !== "move" && evt.kind !== "remove") return null;
+    if (at === undefined) await placed;
+    const folder = evt.kind === "move" ? evt.from : evt.path;
+    if (isGone || !folder || !at?.startsWith(`${folder}/`)) return null;
+    if (evt.kind === "move") {
+      if (evt.to === undefined) return null;
+      // (Kept at once: a move is told at both of its ends.)
+      at = evt.to + at.slice(folder.length);
+      return { kind: "move", to: at };
+    }
+    // It may have been moved out in the meantime. A look that fails says nothing.
+    const entry = await look().catch(() => undefined);
+    if (entry) at = entry.path ?? undefined;
+    if (entry !== null || isGone) return null;
+    isGone = true;
+    return { kind: "remove" };
+  }
+
   // Cast: sdk/system/files/internal's subscribe still carries a call-site-union handler type
   // mid-conversion; the handler receives the invalidate event object.
-  const handler = async (evt: FollowEvent) => {
-    const eventId = evt.id || evt.fromId || evt.toId;
-    if (!active || eventId !== id) return;
+  const handler = async (heard: FollowEvent) => {
+    if (!active) return;
+    const eventId = heard.id || heard.fromId || heard.toId;
+    const evt = eventId === id ? heard : await throughFolder(heard);
+    if (!active || !evt) return;
     const receipt = {};
     latestDelivery = receipt;
+    isGone = evt.kind === "remove";
     if (evt.kind === "remove") {
       if (isCurrent(receipt)) onGone?.();
       return;
     }
     if (evt.kind === "move") {
       const newPath = evt.to;
+      at = newPath ?? at;
       if (isCurrent(receipt)) onPath?.(newPath);
       if (!onChange || !isCurrent(receipt)) return;
       const entry = await vfs.statById(id).catch(() => null);

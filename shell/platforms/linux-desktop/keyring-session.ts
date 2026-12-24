@@ -5,7 +5,9 @@ import type { DBusConnection } from "../../../sdk/platform/native/linux/dbus/con
 import {
   asksForFirstPassword,
   enableKeyring,
+  hasKeyring,
   identifyAsker,
+  knownKeyring,
   lockedAfterLogin,
   lockedLogin,
   loginGavePassword,
@@ -13,17 +15,29 @@ import {
   startKeyring,
 } from "../../../sdk/platform/native/linux/keyring.ts";
 import {
+  guardKeyrings,
+  isFileOf,
+  keyringFolder,
+  tendKeyrings,
+  type Tended,
+} from "../../../sdk/platform/native/linux/keyring-files.ts";
+import {
   serveSecretPrompter,
   type SecretAnswer,
   type SecretQuestion,
 } from "../../../sdk/platform/native/linux/secret-prompter.ts";
-import { openSecretService } from "../../../sdk/platform/native/linux/secret-service.ts";
+import {
+  openSecretService,
+  type SecretService,
+} from "../../../sdk/platform/native/linux/secret-service.ts";
 import type { Turns } from "../../../sdk/platform/native/linux/turns.ts";
 import { errorText } from "../../../sdk/std/errors.ts";
 import { alertDialog } from "../../../sdk/system/dialog.ts";
-import { notify } from "../../../sdk/system/notify.ts";
+import { notify, type Notification } from "../../../sdk/system/notify.ts";
 import { storage } from "../../../sdk/system/prefs/app-state.ts";
+import { dateTimeText } from "../../../sdk/system/time-format.ts";
 import { askPrivately, firstPassword } from "./keyring-dialog.ts";
+import { keepKeyrings, type Unsaved } from "./keyring-keeper.ts";
 import { askAtLogin, whileLocked, type KeyringLogin } from "./keyring-login.ts";
 
 /** How long a program's own question may have waited behind ours, and is
@@ -76,13 +90,60 @@ function tellOfOthers(
   );
 }
 
+const TITLE = { title: "Saved Passwords", timeout: 0 } as const;
+
+/** Says what became of the user's passwords before the keyring started. */
+function tellOfMended({ mended, lost, emptied }: Tended): void {
+  const [first] = mended;
+  if (first)
+    notify(`Yore put back your saved passwords from ${dateTimeText(first.savedAt)}.`, TITLE);
+  if (emptied.length) notify("Your saved passwords are gone. Their file was empty.", TITLE);
+  if (lost.length) notify("Your saved passwords can’t be read. Their file is damaged.", TITLE);
+}
+
+const UNSAVED: Record<Exclude<Unsaved, "saved">, string> = {
+  full: "The disk is full, so new passwords aren’t saved. Make space.",
+  locked: "New passwords aren’t saved. Unlock your passwords in Settings ▸ Secrets.",
+  failing: "New passwords can’t be saved on this disk.",
+};
+
+/** Says that passwords are not saved, and once they are. */
+function unsavedTeller(): (unsaved: Unsaved) => void {
+  let shown: Notification | null = null;
+  return (unsaved) => {
+    shown?.dismiss();
+    shown = null;
+    if (unsaved === "saved") notify("Your new passwords are saved now.", { title: TITLE.title });
+    else shown = notify(UNSAVED[unsaved], TITLE);
+  };
+}
+
+/** Has a keyring write all it has. It does so for any change: one password's
+ *  name is set to what it is. */
+export async function saveKeyringAgain(
+  secrets: Pick<SecretService, "collections" | "items" | "rename">,
+  file: string,
+): Promise<"asked" | "locked" | "nothing"> {
+  const keyring = (await secrets.collections()).find(({ path }) => isFileOf(file, path));
+  if (!keyring?.size) return "nothing";
+  if (keyring.locked) return "locked";
+  const items = await secrets.items(keyring.path);
+  // It is said to be saved now, so it had better be the last one that was.
+  const [last] = items.sort((a, b) => b.modified - a.modified);
+  if (!last) return "nothing";
+  await secrets.rename(last.path, last.label);
+  return "asked";
+}
+
 /** Has programs' passwords kept, and asks the user for the one that locks them. */
 export async function serveKeyring(
   bus: DBusConnection,
   session: KeyringSession,
 ): Promise<() => void> {
   const { data, turns, signal } = session;
-  const secrets = openSecretService(bus);
+  const folder = keyringFolder(data);
+  const files = guardKeyrings(folder);
+  const secrets = openSecretService(bus, undefined, files.saving);
   /** The user said no to a question of the keyring's. */
   let refused = false;
   /** What has just unlocked the login keyring, wiped once it was used. */
@@ -138,6 +199,7 @@ export async function serveKeyring(
         renewed: () => renewedKeyring(bus, wait),
         gavePassword,
         secrets,
+        files,
         ask: (question, onlyLocked) =>
           onlyLocked
             ? whileLocked(
@@ -171,7 +233,38 @@ export async function serveKeyring(
     return () => {};
   });
   const gavePassword = loginGavePassword(session.runtime);
-  startKeyring(bus, data)
+  const copies = new Map<string, bigint>();
+  /** Mends the files, which oo7 does not start with otherwise. */
+  const mendFirst = async () => {
+    const atRest = !(await hasKeyring(bus));
+    const found = await tendKeyrings(folder, { copies, atRest });
+    if (atRest || session.atLogin) tellOfMended(found);
+    // It came before the desktop, and has left out what it could not read.
+    if (!atRest && session.atLogin && found.mended.length) await renewedKeyring(bus, wait);
+  };
+  const keepFiles = () => {
+    if (signal.aborted) return;
+    // Its writes are looked at by the keeper, and not by `files` too.
+    const plain = openSecretService(bus);
+    signal.addEventListener("abort", () => {
+      plain.dispose();
+    });
+    keepKeyrings({
+      folder,
+      copies,
+      owner: async () => {
+        const keyring = await knownKeyring(bus);
+        return keyring?.isOo7 ? keyring.name : "";
+      },
+      saveAgain: (file) => saveKeyringAgain(plain, file),
+      tell: unsavedTeller(),
+      signal,
+    });
+  };
+  mendFirst()
+    .catch(failed)
+    .then(() => startKeyring(bus, data))
+    .finally(keepFiles)
     .then(async (became) => {
       if (typeof became === "object") {
         console.warn(

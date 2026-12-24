@@ -321,10 +321,39 @@ before the desktop (its unit is enabled), what the login gave cannot be seen any
 more: the dialog fits both cases, and the change is offered if the password that
 opened the keyring is not the login's. When a change fails, oo7 is started again
 (it would go on with a password in memory that is not in its file), both
-passwords are tried, and a dialog says which one opens the keyring now. After Not Now, a
+passwords are tried, and a dialog says which one opens the keyring now. It is not
+started again while its file is broken: its memory is all there is then. After Not Now, a
 program that needs a password asks for itself. With
 `-password optional pam_oo7.so` at the end of `/etc/pam.d/passwd` the keyring's
 changes with the login's; a password that root sets for a user never reaches it.
+
+*A save on a full disk empties oo7's file.* oo7 0.7.1 writes a new file and gives
+it the old one's name, and does not notice that the write failed: `dump`
+(`client/src/file/api/mod.rs`) calls tokio's `write_all`, which only hands the
+bytes on, and then `sync_all`, which waits for them and drops their error. The
+file has 0 bytes then, or ends early, every program hears that its password is
+saved, and only oo7's memory has them all. It does not start again with such a
+file. So the desktop looks after the files in `~/.local/share/keyrings/v1`
+(`keyring-files.ts`, `keyring-keeper.ts`), whoever had them written:
+
+- After each change it copies a keyring that is whole to `<file>.yore-copy`,
+  encrypted as it is and for the user alone. Where there is no room for a copy it
+  gives the file that second name instead. A keyring without a password, which
+  holds everything in the clear, is not copied, and a deleted one's copy goes too.
+- A broken file gets its copy back, also before oo7 is started at login, and
+  a notification says from when it is. The broken one stays beside it as
+  `<file>.broken`; before oo7 starts, one with something in it as
+  `<file>.broken-1` and so on, since it may be all there is.
+- oo7 still has what was new. The desktop says that passwords are not saved, and
+  has oo7 write again once there is room (it sets one password's name to what it
+  is). If oo7 ends before that, what was new is lost.
+- Yore's own programs try the space first, by writing as much as the keyring needs
+  and removing it, and look at the file after each change. A new password for the
+  keyring is one only when it opens the file.
+
+The copy has the password that the keyring had when it was made. A new password
+is in the next copy at once; should an older copy ever be put back, the question
+at login asks for the old password, and offers to change it.
 
 *A keyring asks through the desktop*, as `org.gnome.keyring.SystemPrompter`
 (`secret-prompter.ts`, the way oo7 and GNOME Keyring ask). The dialog is the

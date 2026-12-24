@@ -4983,6 +4983,8 @@ export class SkiaTree {
       this.#pictureScroll = this.layout.scrollOffsets;
       this.#pictureHitRevision = this.hitRevision;
       this.#pictureStale = true;
+      // Before what it asks of is cleared.
+      const change = this.#liveChange();
       this.#damaged.clear();
       // A raster recorded after direct paints is a first one again, as a
       // display list's is.
@@ -5014,7 +5016,7 @@ export class SkiaTree {
                     : `${String(this.#pictureMisses)} consecutive input changes`,
         );
       this.#blitPlan = { kind: "direct" };
-      return this.#liveChange();
+      return change;
     }
     this.#notLive();
     let reuse = this.cachedPicture !== null && unchanged && !this.#pictureStale;

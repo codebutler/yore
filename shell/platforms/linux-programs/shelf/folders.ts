@@ -1,6 +1,6 @@
 // Where a shelf's games are on the disk.
 import { execFile } from "node:child_process";
-import { lstat, mkdir, readdir, realpath, rename, rm, stat } from "node:fs/promises";
+import { chmod, lstat, mkdir, readdir, realpath, rename, rm, stat } from "node:fs/promises";
 import { basename, join, relative } from "node:path";
 import { promisify } from "node:util";
 import { errorText } from "../../../../sdk/std/errors.ts";
@@ -53,6 +53,9 @@ export const filledFolder = (
 /** Moves the whole `folder` into `parent` by the first name for `called` that
  *  nothing has there. */
 async function giveName(folder: string, parent: string, called: string): Promise<string> {
+  // An archive may have made it read-only: such a one cannot be moved, and no
+  // game could be saved in it.
+  await chmod(folder, (await stat(folder)).mode | 0o700);
   for (let n = 1; ; n++) {
     const path = join(parent, numbered(called, n));
     if (await isThere(path)) continue;

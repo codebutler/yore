@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { mkdtempSync, realpathSync } from "node:fs";
-import { mkdir, readdir, readFile, rm, utimes, writeFile } from "node:fs/promises";
+import { chmod, mkdir, readdir, readFile, rm, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { filledFolder } from "./folders.ts";
@@ -55,6 +55,13 @@ test("a folder has its name only once it is whole", () =>
     expect(seen).toEqual([[], ["GAME"]]);
     expect((await readdir(top)).sort()).toEqual(["GAME", "GAME 2"]);
     expect(await readFile(join(top, "GAME 2/PLAY.EXE"), "utf8")).toBe("MZ");
+  }));
+
+test("a folder that came read-only gets its name too", () =>
+  inFolder(async (top) => {
+    const folder = await filledFolder(top, "GAME", (made) => chmod(made, 0o555));
+    await writeFile(join(folder, "SAVE"), "1");
+    expect(await readdir(folder)).toEqual(["SAVE"]);
   }));
 
 test("two that are made at once get a name each, and one that fails leaves nothing", () =>

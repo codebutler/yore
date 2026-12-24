@@ -139,9 +139,13 @@ process asks before it does (`checkMayOpen`, `checkMayGive`), since the program 
 not known there. Whoever carries it out asks again, for nobody: a folder that is,
 holds or leads to Yore's own is neither synced nor shared, whatever its record
 says. The keys of the synced folders lie in the app data, as the sync service's
-files; no program opens those. What this does not stop: another
-app that a script was allowed to control opens files as itself, and between the
-look at a path and the opening of it somebody else could change a link.
+files; no program opens those. Between the look at a path and its use another
+program may put a link in the place of a folder in it. So an operation on a file
+holds the folder of the item open, refuses it when a link led there, and reaches
+the item through it (`open-folders.ts`); a copy or a removal of a folder goes on
+in the same way, and so does the Trash. What this does not stop: another app that
+a script was allowed to control opens files as itself, and a path that is handed
+to another process is looked up again there.
 
 **Letting others in.** A program that did not come with Yore can turn file
 sharing, the web site and the remote shell off, not on (`letting-in.ts`). Remote

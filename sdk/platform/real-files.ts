@@ -105,6 +105,13 @@ export type RealMoving = (
 export interface RealFileOperations {
   /** Yore attributes, where the host binding has them. */
   readonly attributes?: RealFileAttributes;
+  /** Runs `run` on `places`, each a real one (`placeOf`), by paths that lead
+   *  through the folders they are in: these are held open meanwhile, so what
+   *  gets their names is not what is used. A link that has the place of such a
+   *  folder is refused. The operations do not follow one that an item itself
+   *  became, either, but for `stat` and the attributes that are only read.
+   *  Where a host or a volume cannot do that, `run` gets the places. */
+  within?<T>(places: readonly string[], run: (at: string[]) => Promise<T>): Promise<T>;
   /** The item at `path`, or null when there is none. */
   stat(path: string): Promise<RealStat | null>;
   /** A folder's items, in no particular order. */

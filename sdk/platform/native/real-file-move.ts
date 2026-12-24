@@ -15,6 +15,7 @@ import {
   rename,
   rm,
   rmdir,
+  stat,
   symlink,
   unlink,
   type FileHandle,
@@ -27,6 +28,7 @@ import {
   type RealFileAttributes,
   type RealMoveOptions,
 } from "../real-files.ts";
+import { anotherByNow, sameInode, withFolder } from "./open-folders.ts";
 import { copyYoreAttributes } from "./real-file-attribute-copy.ts";
 import { volumeKind, type VolumeKind } from "./volume-kind.ts";
 import { writeAll } from "./write-all.ts";
@@ -82,8 +84,6 @@ async function itemAt(path: string): Promise<Stats | null> {
     throw error;
   }
 }
-
-const sameInode = (a: Stats, b: Stats) => a.dev === b.dev && a.ino === b.ino;
 
 /** Whether `to` is `from` itself, found under another spelling of its name (a
  *  volume that does not tell capitals apart). Two hard links are two items. */
@@ -185,16 +185,15 @@ export async function openAsSeen(
   was: Stats,
   access = constants.O_RDONLY,
 ): Promise<FileHandle> {
-  const another = () => new YoreError(`EBUSY: ${path} is another item by now`, "EBUSY");
   // (Non-blocking: a pipe put there must not keep us waiting.)
   const file = await open(path, access | constants.O_NOFOLLOW | constants.O_NONBLOCK).catch(
     (error: unknown) => {
-      throw codeOf(error) === "ELOOP" ? another() : error;
+      throw codeOf(error) === "ELOOP" ? anotherByNow(path) : error;
     },
   );
   try {
     const now = await file.stat();
-    if (!now.isFile() || !sameInode(now, was)) throw another();
+    if (!now.isFile() || !sameInode(now, was)) throw anotherByNow(path);
     return file;
   } catch (error) {
     await file.close();
@@ -377,10 +376,11 @@ export async function fillEmpty(path: string, was: Stats, from: FileHandle): Pro
   }
 }
 
-/** What was copied, in the order it was: a folder before what is in it. */
+/** An item that was copied, with those in it that were. */
 interface Copied {
-  readonly path: string;
+  readonly name: string;
   readonly was: Stats;
+  readonly items: readonly Copied[];
 }
 
 const unchanged = (was: Stats, now: Stats) =>
@@ -412,8 +412,7 @@ async function copyItem(
   to: string,
   whole: boolean,
   tools: MoveTools,
-): Promise<Copied[]> {
-  const copied: Copied[] = [];
+): Promise<Copied> {
   const kind = await (tools.volumeKind ?? volumeKind)(dirname(to));
   const sure = whole || kind !== "disk";
   // Its real place: a relative link leads on from there.
@@ -422,7 +421,7 @@ async function copyItem(
   async function dress(was: Stats, path: string, at: string): Promise<void> {
     // Someone else's owner is the system's to give; the group may be the user's.
     await chown(at, was.uid, was.gid).catch(async () => {
-      await chown(at, (await lstat(at)).uid, was.gid).catch(() => undefined);
+      await chown(at, (await stat(at)).uid, was.gid).catch(() => undefined);
     });
     if (tools.attributes)
       await copyYoreAttributes(tools.attributes, path, at).catch((error: unknown) => {
@@ -430,20 +429,25 @@ async function copyItem(
       });
   }
 
-  async function copy(path: string, real: string, at: string): Promise<void> {
+  async function copy(path: string, real: string, at: string): Promise<Copied> {
     const was = await lstat(path);
-    copied.push({ path, was });
+    const items: Copied[] = [];
     if (was.isSymbolicLink()) {
       await symlink(copiedLink(await readlink(path), dirname(real), root), at);
     } else if (was.isDirectory()) {
       await mkdir(at, 0o700);
-      for (const name of await readdir(path))
-        await copy(join(path, name), join(real, name), join(at, name));
-      if (whole) {
-        await folderOnDisk(at);
-        await dress(was, path, at);
-      }
-      if (at !== to) await withFolder(at, (folder) => openUp(folder, was, whole));
+      // (Both stay the same two folders, whatever their names lead to later.)
+      await withFolder(path, was, (inside) =>
+        withFolder(at, null, async (into, made) => {
+          for (const name of await readdir(inside))
+            items.push(await copy(join(inside, name), join(real, name), join(into, name)));
+          if (whole) {
+            await handleOnDisk(made).catch(() => undefined);
+            await dress(was, inside, into);
+          }
+          if (at !== to) await openUp(made, was, whole);
+        }),
+      );
     } else if (was.isFile()) {
       const file = await openAsSeen(path, was);
       try {
@@ -474,10 +478,26 @@ async function copyItem(
       if (whole && !unchanged(was, await lstat(path)))
         throw new YoreError(`EBUSY: ${path} changed while it was copied`, "EBUSY");
     } else throw new YoreError(`${path} is a device or a pipe, not a file`, "ENOTSUP");
+    return { name: basename(real), was, items };
   }
 
-  await copy(from, root, to);
-  return copied;
+  return copy(from, root, to);
+}
+
+/** Removes the original at `path` of what was copied, and only that: anything
+ *  new in a folder stays, and so does the folder. `gone` hears of each item. */
+async function removeCopied(path: string, { was, items }: Copied, gone: () => void): Promise<void> {
+  if (was.isDirectory()) {
+    await withFolder(path, was, async (inside) => {
+      for (const item of items) await removeCopied(join(inside, item.name), item, gone);
+    });
+    await rmdir(path);
+  } else {
+    if (!unchanged(was, await lstat(path)))
+      throw new YoreError(`EBUSY: ${path} changed while it was moved`, "EBUSY");
+    await unlink(path);
+  }
+  gone();
 }
 
 /** Whether `copy` has as many bytes as the file at `path`, by reading both: a
@@ -508,19 +528,6 @@ async function openUp(copy: FileHandle, was: Stats, moved: boolean): Promise<voi
   const mode = (moved ? modeOfMoved : modeOfCopy)(was, await copy.stat());
   await copy.chmod(mode).catch(() => undefined);
   if (moved) await copy.utimes(was.atime, was.mtime).catch(() => undefined);
-}
-
-/** Runs `use` with the folder at `path` open, whatever that name is later. */
-async function withFolder<T>(path: string, use: (folder: FileHandle) => Promise<T>): Promise<T> {
-  const folder = await open(
-    path,
-    constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW,
-  );
-  try {
-    return await use(folder);
-  } finally {
-    await folder.close();
-  }
 }
 
 /** Refuses to put a folder into itself, which has no end. */
@@ -554,12 +561,12 @@ export async function copyRealItem(from: string, to: string, tools: MoveTools): 
   if (await itemAt(to)) throw taken(to);
   await requireOutside(from, to);
   await staged(to, async (place) => {
-    const [top] = await copyItem(from, place, false, tools);
+    const { was } = await copyItem(from, place, false, tools);
     const name = () => renameToNew(place, to, tools.renameNew);
-    if (!top?.was.isDirectory()) return name();
-    await withFolder(place, async (folder) => {
+    if (!was.isDirectory()) return name();
+    await withFolder(place, null, async (_inside, folder) => {
       await name();
-      await openUp(folder, top.was, false);
+      await openUp(folder, was, false);
     });
   });
 }
@@ -577,24 +584,16 @@ async function moveAcross(
   const failure = await staged(to, async (place) => {
     const copied = await copyItem(from, place, true, tools);
     const copy = await lstat(place);
-    const top = copied[0]?.was;
+    const { was } = copied;
     const give = async () => {
       if (overwrite) await rename(place, to);
       else await renameToNew(place, to, tools.renameNew);
       await folderOnDisk(dirname(to));
       let removed = 0;
       try {
-        // What is in a folder goes before the folder, and only what was
-        // copied: anything new in it stays, and so does it.
-        for (const { path, was } of copied.reverse()) {
-          if (was.isDirectory()) await rmdir(path);
-          else {
-            if (!unchanged(was, await lstat(path)))
-              throw new YoreError(`EBUSY: ${path} changed while it was moved`, "EBUSY");
-            await unlink(path);
-          }
+        await removeCopied(from, copied, () => {
           removed += 1;
-        }
+        });
       } catch (error) {
         // With the original still whole, it is as if nothing had happened.
         // (What is there by now may be another's, and is not ours to undo.)
@@ -605,12 +604,12 @@ async function moveAcross(
       }
       return null;
     };
-    if (!top?.isDirectory()) return give();
-    return withFolder(place, async (folder) => {
+    if (!was.isDirectory()) return give();
+    return withFolder(place, null, async (_inside, folder) => {
       try {
         return await give();
       } finally {
-        await openUp(folder, top, true);
+        await openUp(folder, was, true);
       }
     });
   });

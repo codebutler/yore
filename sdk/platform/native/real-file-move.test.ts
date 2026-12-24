@@ -18,7 +18,7 @@ import {
   utimes,
   writeFile,
 } from "node:fs/promises";
-import { existsSync, renameSync } from "node:fs";
+import { existsSync, renameSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { execFileSync } from "node:child_process";
 import { basename, dirname, join } from "node:path";
@@ -204,6 +204,24 @@ describe("move to another volume", () => {
     expect(await text(join(f, "outside"))).toBe("precious");
     expect(await text(join(f, "absolute"))).toBe("precious");
     expect(await text(at("precious"))).toBe("precious");
+  });
+
+  test("removes only from the folders it copied", async () => {
+    await mkdir(at("here", "f", "sub"), { recursive: true });
+    await writeFile(at("here", "f", "sub", "file"), "file");
+    await mkdir(at("other"));
+    await writeFile(at("other", "file"), "precious");
+    // Another program puts a link in a folder's place, once all is copied.
+    const moving = operations((from, to) => {
+      if (basename(to) === "f" && dirname(to) === at("there") && !from.startsWith(at("here"))) {
+        renameSync(at("here", "f", "sub"), at("away"));
+        symlinkSync(at("other"), at("here", "f", "sub"));
+      }
+      return between(from, to);
+    });
+    expect(await code(moving.move(at("here", "f"), at("there", "f"), across))).toBe("EBUSY");
+    expect(await text(at("other", "file"))).toBe("precious");
+    expect(await text(at("away", "file"))).toBe("file");
   });
 
   test("never replaces another item there", async () => {

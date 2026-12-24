@@ -30,7 +30,8 @@ folders.** What you save beside them stays with the program, in
 
 A folder that you share with neighbors is missing there, so that nothing a
 program writes reaches them. If the shared one is inside another, such as
-Documents, the folder in Documents that leads to it is empty for the program.
+Documents, the folder in Documents that leads to it is empty for the program, and
+nothing can be saved there.
 What you share while a program runs, it still sees until you start it again. A
 shared folder that you have since deleted still counts, and can hide the whole
 folder it was in: take it off the list of shared folders.

@@ -86,7 +86,7 @@ test("what comes is cut where a piece ends", async () => {
   expect(all).toEqual([[1, 2], [3, 4, 5], [6]]);
   const short = cut(coming(), [2, 5]);
   await short.next();
-  expect(await short.next().then(() => "", String)).toContain("ended");
+  expect(await short.next().then(() => "", String)).toContain("connection");
 });
 
 test("a new Mac has the disk it is given, once", async () => {

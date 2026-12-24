@@ -44,9 +44,10 @@ export interface SandboxCover {
   readonly isFolder: boolean;
 }
 
-/** The arguments that put nothing in the place of what is there. */
+/** The arguments that put nothing in the place of what is there, for good: what
+ *  was saved in an empty folder there would be gone with the sandbox. */
 const covered = ({ at, isFolder }: SandboxCover): string[] =>
-  isFolder ? ["--tmpfs", at] : ["--ro-bind", "/dev/null", at];
+  isFolder ? ["--tmpfs", at, "--remount-ro", at] : ["--ro-bind", "/dev/null", at];
 
 export interface SandboxOptions {
   /** Where the program starts, as it sees it. */
@@ -54,7 +55,7 @@ export interface SandboxOptions {
   readonly folders: readonly SandboxFolder[];
   readonly layers?: readonly SandboxLayers[];
   /** What is in one of the folders and not for the program, by the paths it
-   *  would find it at: there is nothing there. */
+   *  would find it at: there is nothing there, and nothing can be saved there. */
   readonly covers?: readonly SandboxCover[];
   /** Short files made for it, by the path it finds them at. */
   readonly texts?: Readonly<Record<string, string>>;

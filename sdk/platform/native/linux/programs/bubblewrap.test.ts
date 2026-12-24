@@ -23,6 +23,28 @@ test.if(process.platform === "linux")("a folder that was opened is given as that
   }
 });
 
+// The program is told "saved", and it would be gone with the sandbox.
+test.if(process.platform === "linux")("nothing can be saved in a folder that is covered", () => {
+  const sandbox = openSandbox(
+    {
+      folder: "/",
+      folders: [{ from: "/srv", to: "/home", writable: true }],
+      covers: [{ at: "/home/Documents/Work", isFolder: true }],
+      environment: {},
+    },
+    ["true"],
+  );
+  try {
+    const text = sandbox.command.join(" ");
+    const cover = " --tmpfs /home/Documents/Work --remount-ro /home/Documents/Work ";
+    expect(text).toContain(cover);
+    // Else the folder would be put over the cover.
+    expect(text.indexOf(cover)).toBeGreaterThan(text.indexOf(" --bind /srv /home "));
+  } finally {
+    sandbox.close();
+  }
+});
+
 // Opening the pipes for its filter needs the system's C library.
 test.if(process.platform === "linux")("only what is named is in a sandbox", () => {
   const folder = mkdtempSync(join(tmpdir(), "yore-sandbox-"));

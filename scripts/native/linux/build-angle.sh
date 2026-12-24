@@ -32,12 +32,14 @@ if [ "$(cat "$tools/gn.sha256" 2>/dev/null)" != "$sum" ]; then
   echo "$sum" > "$tools/gn.sha256"
 fi
 
-# A folder laid out as the one of Google's clang.
+# A folder laid out as the one of Google's clang, with the compiler's own headers:
+# called from there, it looks for them there.
 version="$(basename "$(clang -print-resource-dir)")"
 llvm="$tools/llvm"
 rm -rf "$llvm"
 mkdir -p "$llvm/bin" "$llvm/lib/clang/$version/lib/$machine-unknown-linux-gnu"
 for tool in clang clang++ lld ld.lld llvm-ar llvm-nm llvm-objcopy llvm-readelf llvm-strip; do ln -s "$(command -v $tool)" "$llvm/bin/$tool"; done
+ln -s "$(clang -print-resource-dir)/include" "$llvm/lib/clang/$version/include"
 ln -s "$(gcc -print-libgcc-file-name)" "$llvm/lib/clang/$version/lib/$machine-unknown-linux-gnu/libclang_rt.builtins.a"
 cd "$angle"
 mkdir -p "$out"

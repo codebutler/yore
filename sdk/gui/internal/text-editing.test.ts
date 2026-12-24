@@ -6,7 +6,7 @@ import { TextEditingSession } from "./text-editing.ts";
 import type { EditingInput } from "../../platform/renderer/editing-contract.ts";
 import { createReplacementRequestId } from "./editing-session-contract.ts";
 import { CodeEditor } from "./widgets/code-editor.ts";
-import { LONG_LINES_LIMIT_UNITS } from "../../std/long-lines.ts";
+import { LONG_LINE_LIMIT_UNITS } from "../../std/long-lines.ts";
 
 const modifiers = { shift: false, alt: false, ctrl: false, meta: false };
 
@@ -1238,8 +1238,8 @@ test("Unicode navigation shares segmentation across carets and retires it on eve
 });
 
 test("an edit that leaves lines too long to lay out is refused, and nothing changes", () => {
-  const half = "a".repeat(LONG_LINES_LIMIT_UNITS / 2);
-  const part = half.slice(10);
+  const half = "a".repeat(LONG_LINE_LIMIT_UNITS / 2);
+  const part = (half + half).slice(10);
   const lines = `${"b".repeat(100)}\n`.repeat(30_000);
   const session = new TextEditingSession(`${part}\n${part}`);
   const apply = (input: EditingInput, wholeLines = true) =>

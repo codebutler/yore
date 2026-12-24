@@ -79,8 +79,8 @@ import {
 import { editorHistory } from "../../sdk/lib/history.ts";
 import {
   linesFit,
+  LONG_LINE_LIMIT_UNITS,
   LONG_LINE_UNITS,
-  LONG_LINES_LIMIT_UNITS,
   mostLaidOut,
 } from "../../sdk/std/long-lines.ts";
 import { signal } from "../../sdk/std/signal.ts";
@@ -831,7 +831,7 @@ export function create() {
     return {
       accepts: (text: { readonly length: number; toString(): string }) =>
         // Most are too short to be read again at each change.
-        mostLaidOut(text.length) <= LONG_LINES_LIMIT_UNITS || linesFit(text.toString()),
+        mostLaidOut(text.length) <= LONG_LINE_LIMIT_UNITS || linesFit(text.toString()),
     };
   }
 

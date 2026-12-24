@@ -140,6 +140,56 @@ watch() {
     return
   done
 }
+# Whether every monitor's socket says that nothing is in it. One that cannot
+# say, and a computer that names none, may well show a picture.
+no_monitor() {
+  sockets=""
+  for socket in "${YORE_MONITORS:-/sys/class/drm}"/card*-*/status; do
+    # What a picture is written to memory with is no monitor.
+    case $socket in *-Writeback-*) continue ;; esac
+    is=""
+    { read -r is <"$socket"; } 2>/dev/null
+    [ "$is" = disconnected ] || return 1
+    sockets=1
+  done
+  [ -n "$sockets" ]
+}
+# No monitor is no fault: Yore's login screen has nothing to be on, and the
+# login in text is there until one comes, should the sockets be wrong. Ends the
+# script when somebody logged in with it.
+until_monitor() {
+  say "no monitor: a login in text until there is one"
+  (: >"$run/text") 2>/dev/null
+  take_display text
+  # A program in the background has the terminal's keys only from here.
+  if command -v tuigreet >/dev/null; then
+    tuigreet --time --sessions /usr/share/wayland-sessions --cmd yore-session <&3 &
+  elif command -v agreety >/dev/null; then
+    agreety --max-failures 1000 --cmd yore-session <&3 &
+  else
+    sleep 2
+    return
+  fi
+  screen=$! came=""
+  while kill -0 "$screen" 2>/dev/null; do
+    sleep 1
+    no_monitor && continue
+    came=1
+    end_screen
+    break
+  done
+  wait "$screen"
+  status=$?
+  screen=""
+  [ -z "$stopping" ] || exit 0
+  # One that was told to end may call that a good end, with nobody logged in.
+  [ -n "$came" ] || [ "$status" != 0 ] || exit 0
+  # It was ended in the middle of its work: the terminal is as it had it.
+  stty sane <&3 2>/dev/null
+  cancel_login
+  [ -n "$came" ] || sleep 2
+}
+exec 3<&0
 stopping=""
 stop() {
   stopping=1
@@ -149,6 +199,10 @@ trap stop TERM INT HUP
 
 while :; do
   rm -f "$run/beat" "$run/started" "$run/ready" "$run/text"
+  if no_monitor; then
+    until_monitor
+    continue
+  fi
   keyboard
   take_display ready
   # A disk that is full or broken by now must not keep the screen away.

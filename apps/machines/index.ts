@@ -14,6 +14,7 @@
 // window lives in view.ts/gallery-view.ts/vm-view.ts.
 
 import { registerService, type AppFactoryContext } from "../../sdk/system/apps.ts";
+import { clearInstanceCache } from "../../sdk/system/windows/mount.ts";
 import { mountToolkitInstanceWindow } from "../../sdk/system/windows/toolkit-app.ts";
 import { toolkitApp } from "../../sdk/system/windows/toolkit-app.ts";
 import { environmentOf } from "../../sdk/gui/environment.ts";
@@ -895,6 +896,9 @@ export function createMachines(context: AppFactoryContext) {
     let handle: VmHandle | null = null;
     let paused = false;
 
+    // A window of this machine that closed a moment ago is still there while it
+    // fades, and its Unload is over: it is not to be this start's.
+    clearInstanceCache("machines", vm.id);
     const {
       win,
       value: { handle: vmView },
@@ -933,7 +937,10 @@ export function createMachines(context: AppFactoryContext) {
             handle?.monitor?.write(new TextEncoder().encode(cmd + "\r"));
           },
         }),
-    );
+    ).catch(async (error: unknown) => {
+      await releaseLock();
+      throw error;
+    });
 
     // Machines was quit while the window was made.
     if (isClosed()) {

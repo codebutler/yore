@@ -1285,9 +1285,14 @@ Refused so is an error on the bus and no answer: the portal keeps any answer to
 a question of its own but yes as a no for good.
 
 Only the portal is heard (`fromPortal` in `portal-session.ts`): another program
-on the bus could name whichever one it liked. What a program did to be asked
-about takes a second to be read before it can be agreed to (`whenReadable`), and
-that second does not pass on a locked screen.
+on the bus could name whichever one it liked. A question can be agreed to only
+after a second in front of the user (`whenReadable`), which does not pass on a
+locked screen.
+
+What the portal itself remembers, whether a program may take pictures of the
+screen or use the camera, it keeps in its own store. Settings ▸ Security lists
+those answers with the others and changes them there
+(`sdk/platform/native/linux/portal-permissions.ts`).
 
 ### Programs that use the desktop
 

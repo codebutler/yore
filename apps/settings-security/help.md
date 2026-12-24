@@ -10,6 +10,8 @@ When a script first tries to control an app — launching it, quitting it, or se
 - **Never** — scripts are always denied for the app.
 - **Ask** — forgets the saved choice; the next attempt prompts again.
 
+**Programs Acting as You** lists what else you answered for good. On a computer of your own, other programs stand there too: those you gave the mouse and the keyboard with Always Allow (**Never** also ends one that uses them now), those that may or may not take pictures of the screen or use the camera, and those you told **Don't Ask Again**. **Ask** lets such a program ask again.
+
 ## File History
 
 Yore keeps older versions of files as they change: see **Version History** on a file, or **History** in the app that has it open. This page shows the space they take, and the files whose versions take most.

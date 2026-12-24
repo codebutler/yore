@@ -362,6 +362,17 @@ export const SEAMS = [
     unbound: PROBED,
   },
   {
+    seam: "bindPortalPermissionsHost",
+    module: "sdk/platform/portal-permissions.ts",
+    owner: {
+      yoreos: "unavailable",
+      "macos-app": "unavailable",
+      "ios-app": "unavailable",
+      "linux-app": "platform",
+    },
+    unbound: PROBED,
+  },
+  {
     seam: "bindSystemClockHost",
     module: "sdk/platform/system-clock.ts",
     owner: {

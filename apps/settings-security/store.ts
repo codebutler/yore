@@ -10,8 +10,15 @@ import {
   SCRIPT_RUN_DOING,
   decisionSubject,
   loadPermissions,
+  setPermission,
   type SavedPermission,
 } from "../../sdk/system/scripting.ts";
+
+import {
+  portalPermissions,
+  setPortalPermission,
+  type PortalPermission,
+} from "../../sdk/system/portal-permissions.ts";
 
 export { setPermission, type SavedPermission as PermValue } from "../../sdk/system/scripting.ts";
 
@@ -35,10 +42,44 @@ export interface ProgramDecision {
   readonly value: SavedPermission;
   /** It is only kept that it may not: there is no Always. */
   readonly onlyNever?: true;
+  /** The portal keeps it, and not Yore. */
+  readonly portal?: PortalPermission;
 }
 
-/** Every saved decision, split into app control and programs acting as the user
- *  (program rows sorted by program, then by what they do). */
+const PORTAL_DOING: Readonly<Record<PortalPermission["what"], string>> = {
+  picture: "take pictures of the screen",
+  camera: "use the camera",
+};
+
+/** What the computer's portal remembers of its own questions. */
+export async function loadPortalDecisions(): Promise<ProgramDecision[]> {
+  return (await portalPermissions()).map((portal) => ({
+    key: `portal ${portal.what} ${portal.app}`,
+    title: portal.name,
+    path: portal.app,
+    doing: PORTAL_DOING[portal.what],
+    value: portal.value,
+    portal,
+  }));
+}
+
+/** Saves another answer where the first is kept; "ask" forgets it. */
+export const setProgramDecision = (
+  { key, portal }: ProgramDecision,
+  value: SavedPermission | "ask",
+): Promise<void> => (portal ? setPortalPermission(portal, value) : setPermission(key, value));
+
+/** By program, then by what they do. */
+export const inOrder = (programs: readonly ProgramDecision[]): ProgramDecision[] =>
+  programs.toSorted(
+    (a, b) =>
+      a.title.localeCompare(b.title) ||
+      a.path.localeCompare(b.path) ||
+      a.doing.localeCompare(b.doing),
+  );
+
+/** Every decision Yore saved, split into app control and programs acting as the
+ *  user. */
 export async function loadDecisions(): Promise<{
   apps: AppDecision[];
   programs: ProgramDecision[];
@@ -76,11 +117,5 @@ export async function loadDecisions(): Promise<{
         value,
       });
   }
-  programs.sort(
-    (a, b) =>
-      a.title.localeCompare(b.title) ||
-      a.path.localeCompare(b.path) ||
-      a.doing.localeCompare(b.doing),
-  );
   return { apps, programs };
 }

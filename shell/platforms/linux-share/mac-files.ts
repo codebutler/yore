@@ -6,11 +6,11 @@
 // file servers for Macs write it (AppleDouble). One is made only for a file
 // that has more to keep than its name says.
 //
-// What is written here goes past Yore's own older versions of files. What a file
-// held before a Mac that still has it open wrote over it is kept beside it, hidden,
-// until the Mac closes the file (kept-files.ts); where it never does, or leaves the
-// file empty, that goes in the Trash. So does what a Mac deletes: many programs
-// save by deleting the old file.
+// The files are written here and not through the files service, which keeps older
+// versions. What a file held before a Mac that still has it open wrote over it is
+// kept beside it, hidden, until the Mac closes the file (kept-files.ts); where it
+// never does, or leaves the file empty, that goes in the Trash. So does what a Mac
+// deletes: many programs save by deleting the old file.
 //
 // A folder is looked at only, or changed as if it were the Mac's own disk, as
 // its owner says. Links are neither shown nor followed (within.ts).

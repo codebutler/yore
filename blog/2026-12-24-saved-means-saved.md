@@ -80,8 +80,8 @@ otherwise it belongs to the user.
 
 ## On a real disk
 
-On Yore's Linux desktop the same server shares real folders, and writes past the
-history that Yore keeps of files. So there the old letter is copied into a hidden
+On Yore's Linux desktop the same server writes real files itself, and not through
+the part of Yore that keeps their older versions. So there the old letter is copied into a hidden
 folder beside it, and deleted once the Mac has closed the new one. If the Mac never
 does, the copy goes in the Trash. What a Mac deletes goes there too: it used to be
 gone at once, and deleting the old file is how many programs save.

@@ -75,12 +75,19 @@ export function capturePortal(
     sender: string | undefined,
     handle: DBusValue | undefined,
     work: (closed: AbortSignal) => Promise<PortalAnswer>,
+    how?: { readonly isKept: boolean },
   ) =>
     // (It can be closed from the start.)
-    runRequest(bus, handle, "the screen", async (closed) => {
-      await fromPortal(bus, sender);
-      return closed.aborted ? [CANCELLED, NOTHING] : work(closed);
-    });
+    runRequest(
+      bus,
+      handle,
+      "the screen",
+      async (closed) => {
+        await fromPortal(bus, sender);
+        return closed.aborted ? [CANCELLED, NOTHING] : work(closed);
+      },
+      how,
+    );
 
   const cast: PortalCast = {
     wants: (session) => wanted.has(session),
@@ -211,24 +218,28 @@ export function capturePortal(
           in: "osssssa{sv}",
           out: "ua{sv}",
           call: ([handle, app, , title, subtitle, body, given], { sender }) =>
-            run(sender, handle, async (signal) => {
-              const asked = properties(given);
-              const label = (name: string, otherwise: string) =>
-                text(asked[name]).replaceAll(/_(.)/g, "$1") || otherwise;
-              // (Not offered here not to be asked again: the portal keeps a no.)
-              const yes = await options.questions.ask(programOf(text(app)), signal, () =>
-                options.confirm({
-                  title: text(title),
-                  body: [text(subtitle), text(body)].filter(Boolean).join("\n\n"),
-                  agree: label("grant_label", "Allow"),
-                  refuse: label("deny_label", "Don't Allow"),
-                  signal,
-                }),
-              );
-              // As an answer it would be kept as the user's own no.
-              if (yes === null) throw refused("The user is not asked now");
-              return [yes ? DONE : CANCELLED, NOTHING];
-            }),
+            run(
+              sender,
+              handle,
+              async (signal) => {
+                const asked = properties(given);
+                const label = (name: string, otherwise: string) =>
+                  text(asked[name]).replaceAll(/_(.)/g, "$1") || otherwise;
+                // (Not offered here not to be asked again: the portal keeps a no.)
+                const yes = await options.questions.ask(programOf(text(app)), signal, () =>
+                  options.confirm({
+                    title: text(title),
+                    body: [text(subtitle), text(body)].filter(Boolean).join("\n\n"),
+                    agree: label("grant_label", "Allow"),
+                    refuse: label("deny_label", "Don't Allow"),
+                    signal,
+                  }),
+                );
+                if (yes === null) throw refused("The user is not asked now");
+                return [yes ? DONE : CANCELLED, NOTHING];
+              },
+              { isKept: true },
+            ),
         },
       },
     },

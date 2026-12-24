@@ -376,7 +376,7 @@ async function doWrite(
     const bytes = new TextEncoder().encode(body ?? "").length;
     share = await from.room(bytes);
     const id = body ? await writeNew(localPath, says, body) : await from.makeEmpty(localPath, says);
-    if (id) await share?.kept(id, bytes);
+    if (id) await share?.kept(id, localPath, bytes);
     const { size } = await readBlob(localPath);
     return { ok: true, data: { path: remotePath, size } };
   } catch (error) {

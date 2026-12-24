@@ -174,7 +174,7 @@ export const MarkdownView = defineClass("MarkdownView", {
       t.handle(Notice),
       "For a document somebody else wrote: from now on its pictures from the web are not loaded, and this is the bar that says so. It shows only while the document has some; its Show Pictures loads them in this view from then on (`documentFrom`: whose). Place it above the view.",
       {
-        docs: '```wren\nimport "gui/toolkit" for Column\nimport "gui/content" for MarkdownView\nvar page = MarkdownView.new().markdown("![A map](https://example.com/map.png)")\nvar pane = Column.new(page.pictureBar(), page)\n```',
+        docs: '```wren\nimport "gui/toolkit" for Box\nimport "gui/content" for MarkdownView\nvar page = MarkdownView.new().markdown("![A map](https://example.com/map.png)")\nvar pane = Box.new().flow("column").children([page.pictureBar(), page])\n```',
       },
     ),
     documentFrom: method(
@@ -184,7 +184,7 @@ export const MarkdownView = defineClass("MarkdownView", {
       {
         fluent: true,
         nowait: true,
-        docs: '```wren\nimport "gui/toolkit" for Column\nimport "gui/content" for MarkdownView\nvar page = MarkdownView.new()\nvar pane = Column.new(page.pictureBar(), page)\npage.documentFrom("ada", "Ada").markdown("![A map](https://example.com/map.png)")\n```',
+        docs: '```wren\nimport "gui/toolkit" for Box\nimport "gui/content" for MarkdownView\nvar page = MarkdownView.new()\nvar pane = Box.new().flow("column").children([page.pictureBar(), page])\npage.documentFrom("ada", "Ada").markdown("![A map](https://example.com/map.png)")\n```',
       },
     ),
     embed: method(

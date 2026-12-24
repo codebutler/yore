@@ -73,6 +73,7 @@ await mock.module("../../files.ts", () => ({
   write: async () => {},
   mkdir: async () => {},
   moveToTrash: async () => {},
+  rename: async () => {},
   remove: async () => {},
   openWrite: () => fixturePromise(() => ({ write: async () => {}, close: async () => {} })),
   /** @param {string} path */

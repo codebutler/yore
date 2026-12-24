@@ -497,6 +497,25 @@ describe("the Yore volume", () => {
     expect(y.resolve(note)?.body).toBe("Cello\n");
   });
 
+  test("a program's fsync saves the file, and hears when that fails", async () => {
+    const y = await setup();
+    const note = "/Home/Documents/note.txt";
+    await y.volume.write(note, 0, enc("Jello"));
+    expect(y.resolve(note)?.body).toBe("Hello\n");
+    await y.volume.sync(note);
+    expect(y.resolve(note)?.body).toBe("Jello\n");
+    y.calls.length = 0;
+    await y.volume.sync(note);
+    expect(y.calls.filter((call) => call.startsWith("patch"))).toEqual([]);
+    y.fill(true);
+    await y.volume.write(note, 0, enc("C"));
+    expect(await rejects(y.volume.sync(note))).toBe(errno.ENOSPC);
+    y.fill(false);
+    await y.volume.sync(note);
+    expect(y.resolve(note)?.body).toBe("Cello\n");
+    expect(await rejects(y.volume.sync("/Home/Documents/none.txt"))).toBe(errno.ENOENT);
+  });
+
   test("a late save never goes over what another program saved meanwhile", async () => {
     const y = await setup();
     const told: boolean[] = [];
@@ -574,10 +593,20 @@ describe("the Yore volume", () => {
     // The guest hears of an error at the write that failed.
     disk.fail(Object.assign(new Error("full"), { code: "ENOSPC" }));
     expect(await rejects(y.volume.write(big, 0, enc("a")))).toBe(errno.ENOSPC);
+    // So it does at its fsync, which may be asked for again.
+    expect(await rejects(y.volume.sync(big))).toBe(errno.ENOSPC);
     disk.fail(null);
+    const synced = () => disk.done.filter((what) => what === "sync").length;
+    expect(synced()).toBe(0);
+    await y.volume.sync(big);
+    expect(synced()).toBe(1);
+    await y.volume.sync(big); // nothing was written since
+    expect(synced()).toBe(1);
+    await y.volume.write(big, 0, enc("b"));
     await y.volume.flush();
-    expect(disk.done.filter((what) => what === "open")).toHaveLength(1);
     expect(disk.done.at(-1)).toBe("close");
+    await y.volume.sync(big); // also once it is closed
+    expect(disk.done.slice(-3)).toEqual(["open", "sync", "close"]);
     expect(y.calls.filter((call) => call.includes(big))).toEqual([]); // its content was never put together anew
   });
 

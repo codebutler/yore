@@ -33,6 +33,11 @@ export function diskOf(files: Map<string, string>) {
           const before = read().padEnd(at, "\0");
           return before.slice(0, at) + text(bytes) + before.slice(at + bytes.length);
         });
+      const sync = () => {
+        if (failure) return Promise.reject(failure);
+        done.push("sync");
+        return Promise.resolve();
+      };
       return Promise.resolve({
         get size() {
           return read().length;
@@ -40,11 +45,8 @@ export function diskOf(files: Map<string, string>) {
         write: (bytes: Uint8Array) => writeAt(read().length, bytes),
         writeAt,
         truncate: (size: number) => act(`cut ${String(size)}`, () => read().slice(0, size)),
-        flush: () => {
-          if (failure) return Promise.reject(failure);
-          done.push("sync");
-          return Promise.resolve();
-        },
+        flush: sync,
+        sync,
         save: () => Promise.resolve(),
         close() {
           done.push("close");

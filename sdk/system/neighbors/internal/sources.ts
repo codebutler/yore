@@ -1578,6 +1578,13 @@ export function createNeighborsFs(options: NeighborsFsOptions): NeighborsFs {
             const bytes = await source.read(offset, length);
             if (bytes.length > length)
               throw new YoreError(`More of ${sub} came than was asked for`, "EIO");
+            // For a guest no bytes are the end of the file, and its `mv` would
+            // then remove the original.
+            if (!bytes.length && length > 0 && offset < size)
+              throw new YoreError(
+                `Only ${String(offset)} of ${String(size)} bytes of ${sub} came`,
+                "EIO",
+              );
             return bytes;
           },
           close,

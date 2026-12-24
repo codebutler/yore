@@ -108,6 +108,7 @@ record PromptOptions {
   okLabel as String or Null
   cancelLabel as String or Null
   trim as Bool or Null
+  password as Bool or Null
 }
 
 record SaveFileOptions {

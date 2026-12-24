@@ -906,6 +906,7 @@ export function create() {
           parent: from,
           title: "Send invite",
           okLabel: "Send",
+          password: true,
         })) || null;
     }
     const outcome = await store.inviteToRoom(recipientPubkey, { slug, password }).catch(() => null);

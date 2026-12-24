@@ -7,6 +7,7 @@
 import { fileOperation } from "./files-binding.ts";
 import type {
   HistoryUsage,
+  SeenPlace,
   SessionInfo,
   SessionParticipant,
   VersionListRow,
@@ -91,11 +92,11 @@ export type BackendFs = {
   patch?(sub: string, partial: object, ctx?: WriteCtx): Promise<object | null>;
   remove?(sub: string): Promise<void>;
   /** Rejects with EEXIST where another item is at `dstSub`, unless
-   *  `overwrite` says to replace it. */
+   *  `overwrite` says to replace it. `was`: see `UserFsBackend.move`. */
   move?(
     srcSub: string,
     dstSub: string,
-    opts?: { readonly overwrite?: boolean },
+    opts?: { readonly overwrite?: boolean; readonly was?: SeenPlace },
   ): Promise<object | null>;
   isWritablePath?(sub: string): boolean;
   xattrsFor?(sub: string): Xattrs | null;

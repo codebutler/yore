@@ -151,4 +151,14 @@ export type WriteCtx = {
   /** The file as the writer read it, when the write only puts that in another
    *  form (reword.ts): no version of it is kept. */
   rewords?: { readonly modifiedAt: number };
+  /** What was seen at the path. The write is refused (`EBUSY`) where something
+   *  else is, or that was changed since (sight.ts). */
+  over?: SeenPlace;
 };
+
+/** A path as it was seen. */
+export interface SeenPlace {
+  readonly record: { readonly id: string; readonly modifiedAt: number } | null;
+  /** The folder it is in. */
+  readonly parentId: string;
+}

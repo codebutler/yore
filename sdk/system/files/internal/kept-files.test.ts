@@ -494,8 +494,8 @@ async function exchanged({ shared = false, numbered = false, trashed = false } =
         }
         return found?.kind === "file" && numbered ? { ...found, inode: -numbers++ } : found;
       },
-      async write(path, bytes, holds) {
-        const made = await real.write(path, bytes, holds);
+      async write(path, bytes, ...how) {
+        const made = await real.write(path, bytes, ...how);
         const run = onceWritten;
         onceWritten = null;
         await run?.();
@@ -642,6 +642,55 @@ test("a folder is deleted with what was in it, not with what a link in its place
     await files.remove(dirname(file)).catch(() => {});
     expect([looks, await readdir(join(home, "elsewhere"))]).toEqual([looks, ["settings"]]);
     await without();
+  }
+});
+
+const came = () => new Blob(["came"]);
+
+test("what comes gets into the folder that was seen, or nowhere", async () => {
+  for (let looks = 1; looks <= 8; looks++)
+    for (const name of ["settings", "new"]) {
+      const { files, file, exchangeAfter } = await exchanged();
+      const sight = await files.sightOf?.(join(dirname(file), name));
+      exchangeAfter(looks);
+      // (It may be refused.)
+      await sight?.write(came()).catch(() => {});
+      const elsewhere = join(home, "elsewhere");
+      expect([looks, name, await readdir(elsewhere)]).toEqual([looks, name, ["settings"]]);
+      expect(await readFile(join(elsewhere, "settings"), "utf8")).toBe("KEEP");
+      await without();
+    }
+});
+
+test("what was saved after it was seen is not replaced, moved or thrown away", async () => {
+  const { files, file } = await exchanged();
+  const thrown = throwsAway();
+  try {
+    const before = await files.sightOf?.(file);
+    // Into the same file, as many programs save.
+    await writeFile(file, "saved meanwhile");
+    for (const change of [
+      () => before?.write(came()),
+      () => before?.rename("renamed"),
+      () => before?.moveToTrash(new Map()),
+    ]) {
+      let failed: unknown = null;
+      await change()?.catch((error: unknown) => {
+        failed = error;
+      });
+      expect(codeOf(failed)).toBe("EBUSY");
+    }
+    expect(await readFile(file, "utf8")).toBe("saved meanwhile");
+    expect(thrown.all).toEqual([]);
+
+    const renamed = await (await files.sightOf?.(file))?.rename("mine");
+    await renamed?.left.write(came());
+    expect(await readFile(file, "utf8")).toBe("came");
+    await renamed?.there.moveToTrash(new Map());
+    expect(thrown.all).toEqual(["saved meanwhile"]);
+    expect(await readdir(dirname(file))).toEqual(["settings"]);
+  } finally {
+    thrown.stop();
   }
 });
 

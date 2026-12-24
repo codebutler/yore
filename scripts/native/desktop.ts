@@ -895,7 +895,14 @@ export async function startNativeDesktop(options: {
     await files.init();
     const vfs = applicationVfs(files);
     cleanups.push(bindCallingContext(createWorkContext()));
-    cleanups.push(bindFileSystem({ ...vfs, invalidate: files.invalidate, mount: files.mount }));
+    cleanups.push(
+      bindFileSystem({
+        ...vfs,
+        invalidate: files.invalidate,
+        mount: files.mount,
+        sightOf: files.sightOf,
+      }),
+    );
     let preferences!: ReturnType<typeof createAppearancePreferences>;
     const libraryManifest = options.linked
       ? {}

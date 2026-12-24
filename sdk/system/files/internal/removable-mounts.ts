@@ -261,6 +261,12 @@ export function withRemovableMounts(base: FileSystemHost): FileSystemHost {
     patchById: (id, ...rest) => readOnlyId("change", id, () => base.patchById(id, ...rest)),
     removeById: (id) => readOnlyId("remove", id, () => base.removeById(id)),
     renameById: (id, ...rest) => readOnlyId("rename", id, () => base.renameById(id, ...rest)),
+    // (Where nothing is written there is nothing to look for.)
+    sightOf: (path) =>
+      readOnly("change", [path], async () => {
+        if (!base.sightOf) throw new YoreError("ENOTSUP: sightOf", "ENOTSUP");
+        return base.sightOf(path);
+      }),
     write: (...args) => readOnly("write", [args[0]], () => base.write(...args)),
     writeText: (...args) => readOnly("write", [args[0]], () => base.writeText(...args)),
     writeBlob: (...args) => readOnly("write", [args[0]], () => base.writeBlob(...args)),

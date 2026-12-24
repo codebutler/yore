@@ -5,6 +5,7 @@ import { YoreError } from "../../../std/errors.ts";
 import { callingProgram, forDesktop } from "../../program/internal/calling.ts";
 import type { Program } from "../../program/internal/program.ts";
 import { closeRecords } from "./closed-records.ts";
+import type { Sight } from "./sight.ts";
 
 /** The top of a disc, or a folder that holds other things than one program. */
 export type FolderKind = "disc" | "wide";
@@ -31,6 +32,8 @@ export type FileSystemHost = AppVfs &
     readonly picked?: (program: Program, paths: readonly string[]) => Promise<void>;
     /** See `lastingId`. */
     readonly lastingId?: (path: string) => Promise<string | null>;
+    /** See `sightOf`. */
+    readonly sightOf?: (path: string) => Promise<Sight>;
   };
 let current: FileSystemHost | null = null;
 export function bindFileSystem(host: FileSystemHost): () => void {
@@ -135,6 +138,12 @@ export async function lastingId(path: string): Promise<string | null> {
   const files = boundFileSystem() as FileSystemHost;
   if (files.lastingId) return files.lastingId(path);
   return (await files.stat(path))?.id ?? null;
+}
+/** What is at `path` now, to change it only while it is still that. */
+export async function sightOf(path: string): Promise<Sight> {
+  const files = boundFileSystem() as FileSystemHost;
+  if (!files.sightOf) throw new YoreError("Filesystem does not support sightOf", "ENOTSUP");
+  return files.sightOf(path);
 }
 /** Whether a path can lead elsewhere through a symbolic link: the files are the
  *  computer's own. */

@@ -11,7 +11,7 @@ import {
   resolveWriteSession,
   sweepSessions,
 } from "./version-ledger.ts";
-import type { HistoryFile, WriteCtx, SessionInfo } from "./file-records.ts";
+import type { HistoryFile, SeenPlace, WriteCtx, SessionInfo } from "./file-records.ts";
 import { usageOf } from "./history-usage.ts";
 import { LEFT_OVER, isLeftOver, leftoverGroups, mayBeEngines, type Leftover } from "./leftovers.ts";
 import type { SessionRow } from "./versions-policy.ts";
@@ -19,6 +19,7 @@ import { YoreError } from "../../../std/errors.ts";
 import { contentChanged, payloadSize } from "./versions-policy.ts";
 import { folderPolicyForSubPath } from "./folder-policy.ts";
 import { validateEntryName } from "./linux-posix.ts";
+import { notAsSeen } from "./sight.ts";
 import {
   USER_FS_ROOT_ID,
   type UserFsBackend,
@@ -37,6 +38,23 @@ function dbg(...args: unknown[]) {
 function basename(path: string) {
   if (path === "/" || !path) return "";
   return path.slice(path.lastIndexOf("/") + 1);
+}
+
+/** Refuses a path that is not as it was seen: it is in the folder `parentId`,
+ *  and `record` is there. */
+function requireSeen(
+  seen: SeenPlace | undefined,
+  parentId: string | null | undefined,
+  record: Pick<UserRecord, "id" | "modifiedAt"> | null,
+  subPath: string,
+): void {
+  if (
+    seen &&
+    (seen.parentId !== parentId ||
+      seen.record?.id !== record?.id ||
+      seen.record?.modifiedAt !== record?.modifiedAt)
+  )
+    throw notAsSeen(subPath);
 }
 
 function dirname(path: string) {
@@ -382,9 +400,11 @@ export function createUserFs({
         const parentPath = dirname(subPath);
         const parent = await resolveSubPath(tx, parentPath);
         if (!parent || parent.type !== "folder") {
+          if (ctx?.over) throw notAsSeen(subPath);
           throw new Error("ENOENT: parent not found: " + parentPath);
         }
         const existing = await tx.getChild(parent.id, name);
+        requireSeen(ctx?.over, parent.id, existing, subPath);
         const next: UserRecord = {
           ...prepared,
           id: existing?.id || createId(),
@@ -420,9 +440,10 @@ export function createUserFs({
       });
     },
 
-    move(srcSubPath, dstSubPath, { overwrite = false } = {}) {
+    move(srcSubPath, dstSubPath, { overwrite = false, was } = {}) {
       return storage.write(async (tx) => {
         const record = await resolveSubPath(tx, srcSubPath);
+        requireSeen(was, record?.parentId, record, srcSubPath);
         if (!record) throw new Error("ENOENT: " + srcSubPath);
         const destinationName = basename(dstSubPath);
         validateEntryName(destinationName);

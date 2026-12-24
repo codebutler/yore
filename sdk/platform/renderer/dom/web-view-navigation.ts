@@ -24,6 +24,20 @@ export function reportNavigation(
   // The page's elements are of its own realm: `instanceof Element` is false.
   const closest = (target: EventTarget | null, selector: string) =>
     target && "closest" in target ? (target as Element).closest(selector) : null;
+  /** A place in the page itself, which is scrolled here: from a frame,
+   *  `scrollIntoView` would move the desktop as well. */
+  const goWithin = (fragment: string) => {
+    let name = fragment;
+    try {
+      name = decodeURIComponent(fragment);
+    } catch {
+      // It is meant as it is written.
+    }
+    const view = doc.defaultView;
+    const place = doc.getElementById(name) ?? doc.getElementsByName(name)[0];
+    if (place) view?.scrollBy(0, place.getBoundingClientRect().top);
+    else if (!name || name === "top") view?.scrollTo(0, 0);
+  };
   const follow = (event: MouseEvent) => {
     // An `a` in a drawing may lead somewhere with no `href` to be seen, and in
     // a formula anything can be a link.
@@ -31,6 +45,7 @@ export function reportNavigation(
     if (!link) return;
     event.preventDefault();
     const href = link.getAttribute("href") ?? link.getAttribute("xlink:href");
+    if (href?.startsWith("#")) goWithin(href.slice(1));
     if (href) report({ type: "link", href });
   };
   doc.addEventListener("click", follow);

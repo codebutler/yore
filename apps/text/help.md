@@ -9,7 +9,7 @@ A plain-text editor — no formatting, just the characters you type.
 
 - A `.md` or `.html` file has a preview. Pictures it would load from the web
   wait there for **Show Pictures**: loading one tells its site that you opened
-  the file.
+  the file. A link in it opens in Surf.
 
 ## Files
 

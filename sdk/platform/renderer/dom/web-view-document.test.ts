@@ -103,3 +103,33 @@ test("a link of any kind is reported and not followed", () => {
   expect(press("p", {})).toBe(true);
   expect(reports).toEqual(["/a", "/b", "/c", "/d"].map((href) => ({ type: "link", href })));
 });
+
+test("a link to a place in the page itself scrolls to it", () => {
+  let press: ((event: unknown) => void) | undefined;
+  const scrolled: unknown[] = [];
+  const place = (top: number) => ({ getBoundingClientRect: () => ({ top }) });
+  reportNavigation(
+    {
+      addEventListener: (type: string, listener: (event: unknown) => void) => {
+        if (type === "click") press = listener;
+      },
+      getElementById: (id: string) => (id === "the end" ? place(300) : null),
+      getElementsByName: (name: string) => (name === "old" ? [place(-40)] : []),
+      defaultView: {
+        scrollBy: (x: number, y: number) => scrolled.push(["by", x, y]),
+        scrollTo: (x: number, y: number) => scrolled.push(["to", x, y]),
+      },
+    } as unknown as Document,
+    () => {},
+  );
+  for (const href of ["#the%20end", "#old", "#", "#nowhere", "#100%", "/a"])
+    press?.({
+      target: { closest: () => ({ getAttribute: () => href }) },
+      preventDefault: () => {},
+    });
+  expect(scrolled).toEqual([
+    ["by", 0, 300],
+    ["by", 0, -40],
+    ["to", 0, 0],
+  ]);
+});

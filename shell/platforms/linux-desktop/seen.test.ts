@@ -36,6 +36,30 @@ test("with the screens off it draws only while somebody looks from elsewhere", (
   expect(now.changes).toBe(4);
 });
 
+test("whoever looks from elsewhere sees on while the screens light up", () => {
+  const { now, seen } = desktop({});
+  const shown = createShown({ ownScreens: true });
+  /** What programs are told, as the surface tells it. */
+  const told = (status: { hidden: boolean; inFlight: number; presentedFrame: number }) => {
+    shown.look(status);
+    return shown.since() !== null || seen.isWatched();
+  };
+  const off = { hidden: true, inFlight: 0, presentedFrame: 7 };
+  const lighting = { ...off, hidden: false };
+  expect([told(off), told(lighting)]).toEqual([false, false]);
+  const leave = seen.watch();
+  expect([told(off), told(lighting), told({ ...lighting, presentedFrame: 8 })]).toEqual([
+    true,
+    true,
+    true,
+  ]);
+  now.elsewhere = true;
+  expect(told(off)).toBe(false);
+  now.elsewhere = false;
+  leave();
+  expect(told(off)).toBe(false);
+});
+
 test("in a window of another desktop's it draws nothing while that is hidden", () => {
   const { seen } = desktop(null);
   seen.watch();

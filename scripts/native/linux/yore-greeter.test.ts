@@ -69,11 +69,17 @@ esac`,
       YORE_GREETER_STATE: join(home, "state"),
       XDG_RUNTIME_DIR: join(home, "runtime"),
       TMPDIR: home,
+      YORE_MONITORS: join(home, "drm"),
     };
     return {
       home,
       run,
       env,
+      /** What a monitor's socket says: `connected`, `disconnected`, `unknown`. */
+      socket(name: string, is: string) {
+        mkdirSync(join(home, "drm", name), { recursive: true });
+        writeFileSync(join(home, "drm", name, "status"), `${is}\n`);
+      },
       said: () => readFileSync(said, "utf8").trim().split("\n").filter(Boolean),
       /** Runs it to its end; what was run, and how it ended. */
       login(extra: Readonly<Record<string, string>> = {}) {
@@ -249,6 +255,65 @@ esac`,
     );
     expect(waits.login({ YORE_HAND_OVER_RUN: gone })).toEqual(["wait", "wait", "wait", "text", 0]);
   }, 30_000);
+
+  test("with no monitor there is a login in text, and Yore's once one comes", async () => {
+    const pc = computer({ turns: [`${starts}; exit 0`], tuigreet: "exec /bin/sleep 60" });
+    pc.socket("card0-HDMI-A-1", "disconnected");
+    pc.socket("card0-DP-1", "disconnected");
+    pc.socket("card0-Writeback-1", "unknown");
+    const script = spawn(shell[0] ?? "", [...shell.slice(1), SCRIPT], { env: pc.env });
+    const ended = new Promise((resolve) => script.on("exit", resolve));
+    while (!pc.said().includes("text")) await Bun.sleep(5);
+    await Bun.sleep(100);
+    expect(pc.said()).toEqual(["text"]);
+    pc.socket("card0-DP-1", "connected");
+    expect(await ended).toBe(0);
+    // It was no fault, and what the text login had begun is called off.
+    expect(pc.said()).toEqual(["text", "cancel", screen]);
+    expect(existsSync(join(pc.run, "faults"))).toBe(false);
+  });
+
+  test("who logs in with no monitor is in, and a socket that cannot say is tried", () => {
+    const pc = computer({ turns: [`${starts}; exit 0`] });
+    pc.socket("card0-HDMI-A-1", "disconnected");
+    expect(pc.login()).toEqual(["text", 0]);
+    pc.socket("card0-VGA-1", "unknown");
+    expect(pc.login()).toEqual([screen, 0]);
+  });
+
+  test("with no monitor, what fails is not taken again, and Yore's comes last", () => {
+    const turns = [`${starts}; exit 0`];
+    const alone = (options: Parameters<typeof computer>[0]) => {
+      const pc = computer({ turns, ...options });
+      pc.socket("card0-HDMI-A-1", "disconnected");
+      return pc.login();
+    };
+    expect(alone({ tuigreet: "exit 1" })).toEqual(["text", "cancel", "agreety", 0]);
+    expect(alone({ tuigreet: "exit 1", agreety: "exit 1" })).toEqual([
+      "text",
+      "cancel",
+      "agreety",
+      "cancel",
+      screen,
+      0,
+    ]);
+    expect(alone({ tuigreet: null, agreety: null })).toEqual([screen, 0]);
+  }, 30_000);
+
+  test("greetd being stopped between two login screens starts no other", async () => {
+    const pc = computer({ turns: ["exit 70", `${shown}; exec /bin/sleep 60`] });
+    // It waits a while after the first fault.
+    writeFileSync(
+      join(pc.home, "sleep"),
+      `#!/bin/sh\n[ "$1" != 5 ] || : > "${pc.home}/waits"\nexec /bin/sleep "0.$1"\n`,
+    );
+    const script = spawn(shell[0] ?? "", [...shell.slice(1), SCRIPT], { env: pc.env });
+    const ended = new Promise((resolve) => script.on("exit", resolve));
+    while (!existsSync(join(pc.home, "waits"))) await Bun.sleep(5);
+    script.kill("SIGTERM");
+    expect(await ended).toBe(0);
+    expect(pc.said()).toEqual([screen]);
+  });
 
   test("greetd being stopped stops it, with the login screen", async () => {
     const pc = computer({ turns: [`${shown}; exec /bin/sleep 60`] });

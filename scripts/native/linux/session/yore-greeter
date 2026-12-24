@@ -140,6 +140,62 @@ watch() {
     return
   done
 }
+# Whether every monitor's socket says that nothing is in it. One that cannot
+# say, and a computer that names none, may well show a picture.
+no_monitor() {
+  sockets=""
+  for socket in "${YORE_MONITORS:-/sys/class/drm}"/card*-*/status; do
+    # What a picture is written to memory with is no monitor.
+    case $socket in *-Writeback-*) continue ;; esac
+    is=""
+    { read -r is <"$socket"; } 2>/dev/null
+    [ "$is" = disconnected ] || return 1
+    sockets=1
+  done
+  [ -n "$sockets" ]
+}
+# No monitor is no fault: Yore's login screen has nothing to be on, and the
+# login in text is there until one comes, should the sockets be wrong. Ends the
+# script when somebody logged in with it. One that fails is not taken again, and
+# with none left Yore's is tried, monitor or not.
+broken="" blind=""
+until_monitor() {
+  text=""
+  for name in tuigreet agreety; do
+    case $broken in *"$name"*) continue ;; esac
+    if command -v "$name" >/dev/null; then text=$name && break; fi
+  done
+  [ -n "$text" ] || { blind=1 && return; }
+  say "no monitor: a login in text until there is one"
+  (: >"$run/text") 2>/dev/null
+  take_display text
+  # A program in the background has the terminal's keys only from here.
+  if [ "$text" = tuigreet ]; then
+    tuigreet --time --sessions /usr/share/wayland-sessions --cmd yore-session <&3 &
+  else
+    agreety --max-failures 1000 --cmd yore-session <&3 &
+  fi
+  screen=$! came=""
+  [ -z "$stopping" ] || end_screen &
+  while kill -0 "$screen" 2>/dev/null; do
+    sleep 1
+    no_monitor && continue
+    came=1
+    end_screen
+    break
+  done
+  wait "$screen"
+  status=$?
+  screen=""
+  [ -z "$stopping" ] || exit 0
+  # One that was told to end may call that a good end, with nobody logged in.
+  [ -n "$came" ] || [ "$status" != 0 ] || exit 0
+  # It was ended in the middle of its work: the terminal is as it had it.
+  stty sane <&3 2>/dev/null
+  cancel_login
+  [ -n "$came" ] || broken="$broken $text"
+}
+exec 3<&0
 stopping=""
 stop() {
   stopping=1
@@ -148,13 +204,20 @@ stop() {
 trap stop TERM INT HUP
 
 while :; do
+  # greetd may have been stopped while there was nothing to end.
+  [ -z "$stopping" ] || exit 0
   rm -f "$run/beat" "$run/started" "$run/ready" "$run/text"
+  if [ -z "$blind" ] && no_monitor; then
+    until_monitor
+    continue
+  fi
   keyboard
   take_display ready
   # A disk that is full or broken by now must not keep the screen away.
   (: >>"$log") 2>/dev/null || log=/dev/null
   HOME="$state" yore-compositor --login "$run" >>"$log" 2>&1 &
   screen=$!
+  [ -z "$stopping" ] || end_screen &
   watch &
   watcher=$!
   while :; do wait "$screen"; status=$?; kill -0 "$screen" 2>/dev/null || break; done

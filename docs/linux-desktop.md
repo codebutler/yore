@@ -195,7 +195,8 @@ Yore's own; no other package's is edited. `/etc/pam.d/yore-login`
 (`session/yore-login.pam`) is greetd's own login with the module after it, and
 greetd uses it (`service`, under `[general]`) while Yore's login screen is
 switched on. greetd does not start when the file it is told of is missing, so
-that is switched off before the package is removed. `/etc/pam.d/yore` is the
+that is switched off before the package is removed, and a configuration that
+names it by hand gets `greetd` back. `/etc/pam.d/yore` is the
 lock screen's. The module takes the password with the check there, and does
 nothing with it until the session after it, which the helper opens only once it
 has said that the password was right: a keyring that hangs does not hold the
@@ -481,7 +482,8 @@ frame reached the screens, and there is something to type or point with
 does not beat for 15 is ended, and what greetd had begun with it is called off
 (`yore-compositor --cancel-login`). A second fault with no login between gives
 the screen to tuigreet, or to greetd's own `agreety`; ten minutes later the next
-login screen is Yore's again, with one try. Ctrl+Alt+Backspace gives the login in
+login screen is Yore's again, with one try. No monitor is no fault: the login in
+text is there until one comes, then Yore's. Ctrl+Alt+Backspace gives the login in
 text at once. PAM's questions are asked one after another, as greetd passes them
 on. Only who was let in is remembered, and it is light or dark as their desktop
 was: a session leaves that word in a file of its user's in `/var/lib/yore-looks`

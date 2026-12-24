@@ -24,6 +24,8 @@ process.on("exit", () => {
 
 /** Whether the disk has no room for the record of a share. */
 let isFull = false;
+/** What another program writes at the moment in which that shows. @type {string | null} */
+let written = null;
 const disk = bunRealFileOperations(() => Promise.resolve(null), {
   renameNew: bunRenameNew(),
   exchange: bunExchange(),
@@ -33,8 +35,10 @@ const files = createRealFileSystem({
     ...disk,
     homeDirectory: () => home,
     write: (path, ...rest) => {
-      if (isFull && path.includes("share.json"))
+      if (isFull && path.includes("share.json")) {
+        if (written) writeFileSync(written, "theirs");
         return Promise.reject(Object.assign(new Error("ENOSPC"), { code: "ENOSPC" }));
+      }
       return disk.write(path, ...rest);
     },
   },
@@ -160,6 +164,12 @@ if (mode === "offline") {
   // What was made for them is gone, and what was there is not touched.
   for (const path of [notes, theirs, join(home, "Work/New")]) assert.ok(!existsSync(path), path);
   assert.ok(existsSync(join(plans, "today.txt")));
+  // A file that came meanwhile stays, also one that a list leaves out.
+  written = join(notes, ".hidden");
+  await assert.rejects(createShare({ name: "Notes" }), full);
+  assert.ok(existsSync(written));
+  rmSync(notes, { recursive: true });
+  written = null;
   isFull = false;
   // Tried again, it has the name it was given.
   assert.equal((await createShare({ name: "Notes" })).localRoot, notes);

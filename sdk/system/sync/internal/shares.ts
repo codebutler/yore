@@ -66,7 +66,8 @@ async function undo(id: string, made: readonly string[]): Promise<void> {
     await deleteShare(id);
     for (const folder of made) {
       if (!(await exists(folder))) continue;
-      if ((await list(folder)).length) return;
+      // (Hidden items are somebody's files too: a list leaves them out.)
+      if ((await list(folder, { hidden: true })).length) return;
       await remove(folder);
     }
   } catch (error) {

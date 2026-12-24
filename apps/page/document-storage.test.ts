@@ -213,9 +213,12 @@ test("a document that is still too deep fails to be written, and is sent as HTML
     saved: () => {},
     failed: (error) => told.push(error),
   });
-  // oxlint-disable-next-line typescript/await-thenable -- Bun's rejects matcher returns a Promise despite its void declaration.
-  await expect(owner.save(checkpointPageDocument(surface, policy))).rejects.toThrow("too large");
-  expect(told).toEqual([expect.objectContaining({ code: "EFBIG" })]);
+  const refusal: unknown = await owner.save(checkpointPageDocument(surface, policy)).then(
+    () => null,
+    (error: unknown) => error,
+  );
+  expect(refusal).toMatchObject({ code: "EFBIG" });
+  expect(told).toEqual([refusal]);
   expect(
     await checkpointPagePeerSnapshot(
       { checkpointDocument: () => fixturePromise(() => ({ html, tree: root })) },

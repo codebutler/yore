@@ -15,17 +15,18 @@
 // It holds against a program that was made to get out of it, as far as the
 // kernel and the graphics driver, which the program reaches, have no fault.
 import { spawnSync } from "node:child_process";
-import { closeSync, lstatSync, readlinkSync, statSync, writeSync } from "node:fs";
+import { closeSync, lstatSync, readlinkSync, rmSync, statSync, writeSync } from "node:fs";
 import type { ApartSocket } from "../wayland/apart-socket.ts";
 import { openPipe } from "./libc.ts";
 import { systemCallFilter, type Machine } from "./system-calls.ts";
 
 /** A file or folder of the computer's, and where the program finds it. */
 export interface SandboxFolder {
-  /** Its path, or the open file or folder itself, which is closed with the
-   *  sandbox: by a path the program finds what is there when it starts, and in
-   *  a folder that another program writes to that may be a link by then. */
-  readonly from: string | number;
+  /** Its path, or what opens the file or folder itself, which is closed with
+   *  the sandbox, or if there comes to be none: by a path the program finds what
+   *  is there when it starts, and in a folder that another program writes to that
+   *  may be a link by then. */
+  readonly from: string | (() => number);
   readonly to: string;
   /** The program may change it. */
   readonly writable?: boolean;
@@ -40,24 +41,14 @@ export interface SandboxLayers {
   readonly to: string;
 }
 
-export interface SandboxCover {
-  readonly at: string;
-  readonly isFolder: boolean;
-}
-
-/** The arguments that put nothing in the place of what is there, for good: what
- *  was saved in an empty folder there would be gone with the sandbox. */
-const covered = ({ at, isFolder }: SandboxCover): string[] =>
-  isFolder ? ["--tmpfs", at, "--remount-ro", at] : ["--ro-bind", "/dev/null", at];
-
 export interface SandboxOptions {
   /** Where the program starts, as it sees it. */
   readonly folder: string;
   readonly folders: readonly SandboxFolder[];
   readonly layers?: readonly SandboxLayers[];
-  /** What is in one of the folders and not for the program, by the paths it
-   *  would find it at: there is nothing there, and nothing can be saved there. */
-  readonly covers?: readonly SandboxCover[];
+  /** The folders in one of those that are not for the program, by the paths it
+   *  would find them at: there is nothing in them, and nothing can be saved there. */
+  readonly covers?: readonly string[];
   /** Short files made for it, by the path it finds them at. */
   readonly texts?: Readonly<Record<string, string>>;
   /** All it knows of the environment, but for where its own folders are. */
@@ -189,7 +180,7 @@ export function openSandbox(
     const hold = wayland && give(wayland.hold);
     const folders = options.folders.map(({ from, to, writable }) => {
       const bind = writable ? "--bind" : "--ro-bind";
-      return typeof from === "number" ? [`${bind}-fd`, give(from), to] : [bind, from, to];
+      return typeof from === "string" ? [bind, from, to] : [`${bind}-fd`, give(from()), to];
     });
     const filter = give(handed(systemCallFilter(machine, { traces })));
     const args = [
@@ -246,7 +237,8 @@ export function openSandbox(
     if (options.controllers)
       args.push("--dev-bind-try", "/dev/input", "/dev/input", "--ro-bind-try", UDEV, UDEV);
     for (const each of folders) args.push(...each);
-    for (const each of options.covers ?? []) args.push(...covered(each));
+    // What was saved in there would be gone with the sandbox, so nothing can be.
+    for (const at of options.covers ?? []) args.push("--tmpfs", at, "--remount-ro", at);
     for (const [path, text] of Object.entries(options.texts ?? {}))
       args.push("--ro-bind-data", give(handed(new TextEncoder().encode(text))), path);
     if (wayland) args.push("--ro-bind", wayland.path, `${RUNTIME}/${WAYLAND}`);
@@ -260,6 +252,8 @@ export function openSandbox(
     return { command: [...start, ...args, "--", ...command], files, close };
   } catch (error) {
     close();
+    // Nobody will come to it.
+    if (wayland) rmSync(wayland.path, { force: true });
     throw error;
   }
 }

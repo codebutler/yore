@@ -5,10 +5,7 @@
 import { randomBytes } from "node:crypto";
 import { lstat, mkdir, readlink, realpath, rename } from "node:fs/promises";
 import { basename, dirname, join, resolve } from "node:path";
-import type {
-  SandboxCover,
-  SandboxFolder,
-} from "../../../../sdk/platform/native/linux/programs/bubblewrap.ts";
+import type { SandboxFolder } from "../../../../sdk/platform/native/linux/programs/bubblewrap.ts";
 import { isFolder, isIn } from "./folders.ts";
 import { holdAnyFolder } from "./held.ts";
 
@@ -106,7 +103,7 @@ export async function homeInSandbox(
   to: string,
   home: string,
   given: readonly GivenFolder[],
-): Promise<{ folders: SandboxFolder[]; covers: SandboxCover[] }> {
+): Promise<{ folders: SandboxFolder[]; covers: string[] }> {
   await mkdir(own, { recursive: true });
   const inside = (path: string) => path.slice(home.length + 1);
   for (const { path } of given) await clearPlace(own, inside(path));
@@ -115,13 +112,11 @@ export async function homeInSandbox(
       { from: own, to, writable: true },
       // Another program may write where these are.
       ...given.map(({ path }) => ({
-        from: holdAnyFolder(path),
+        from: () => holdAnyFolder(path),
         to: `${to}/${inside(path)}`,
         writable: true,
       })),
     ],
-    covers: given.flatMap(({ empty }) =>
-      empty.map((path) => ({ at: `${to}/${inside(path)}`, isFolder: true })),
-    ),
+    covers: given.flatMap(({ empty }) => empty.map((path) => `${to}/${inside(path)}`)),
   };
 }

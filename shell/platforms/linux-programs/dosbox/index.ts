@@ -76,7 +76,7 @@ export function create(context: AppFactoryContext) {
         names,
         sandbox: {
           folder: DISK,
-          folders: [{ from: holdFolder(place, data), to: DISK, writable: true }],
+          folders: [{ from: () => holdFolder(place, data), to: DISK, writable: true }],
           texts: { [settings]: text },
           environment: {},
           controllers: true,

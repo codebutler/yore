@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { mkdtempSync, openSync, rmSync } from "node:fs";
+import { existsSync, fstatSync, mkdtempSync, openSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { openBareSandbox, openSandbox } from "./bubblewrap.ts";
@@ -9,7 +9,7 @@ test.if(process.platform === "linux")("a folder that was opened is given as that
   const sandbox = openSandbox(
     {
       folder: "/game",
-      folders: [{ from: openSync(folder, "r"), to: "/game", writable: true }],
+      folders: [{ from: () => openSync(folder, "r"), to: "/game", writable: true }],
       environment: {},
     },
     ["true"],
@@ -23,13 +23,46 @@ test.if(process.platform === "linux")("a folder that was opened is given as that
   }
 });
 
+test("what was opened is closed when a folder can't be", () => {
+  const folder = mkdtempSync(join(tmpdir(), "yore-sandbox-"));
+  const path = join(folder, "socket");
+  writeFileSync(path, "");
+  const wayland = { path, hold: openSync(folder, "r") };
+  let opened = -1;
+  const folders = [
+    {
+      from: () => {
+        opened = openSync(folder, "r");
+        return opened;
+      },
+      to: "/one",
+    },
+    {
+      from: (): number => {
+        throw new Error("it is a link");
+      },
+      to: "/two",
+    },
+  ];
+  try {
+    expect(() => openSandbox({ folder: "/", folders, environment: {}, wayland }, ["true"])).toThrow(
+      "it is a link",
+    );
+    expect(opened).toBeGreaterThan(-1);
+    for (const file of [opened, wayland.hold]) expect(() => fstatSync(file)).toThrow();
+    expect(existsSync(path)).toBe(false);
+  } finally {
+    rmSync(folder, { recursive: true });
+  }
+});
+
 // The program is told "saved", and it would be gone with the sandbox.
 test.if(process.platform === "linux")("nothing can be saved in a folder that is covered", () => {
   const sandbox = openSandbox(
     {
       folder: "/",
       folders: [{ from: "/srv", to: "/home", writable: true }],
-      covers: [{ at: "/home/Documents/Work", isFolder: true }],
+      covers: ["/home/Documents/Work"],
       environment: {},
     },
     ["true"],

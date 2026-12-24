@@ -14,7 +14,6 @@ import { emptyApplication } from "../../../../apps/executor/empty-application.ts
 import type { MacStart } from "../../../../apps/executor/may-start.ts";
 import {
   openSandbox,
-  type SandboxCover,
   type SandboxFolder,
 } from "../../../../sdk/platform/native/linux/programs/bubblewrap.ts";
 import { sessionEnvironment } from "../../../../sdk/platform/native/linux/programs/guest-program.ts";
@@ -151,7 +150,7 @@ export async function macCommand(options: MacOptions): Promise<MacCommand> {
   };
   const withFiles = start.access === "files";
   const folders: SandboxFolder[] = [{ from: options.looks, to: room.looks }];
-  const covers: SandboxCover[] = [];
+  const covers: string[] = [];
   const places: MacPlace[] = [
     { inside: `${room.disk}/${SYSTEM}`, path: browser ? join(disk, SYSTEM) : system, own: true },
   ];
@@ -163,7 +162,7 @@ export async function macCommand(options: MacOptions): Promise<MacCommand> {
     places.push(
       { inside, path: join(at, HOME) },
       ...documents.map(({ path }) => ({ inside: inside + path.slice(home.length), path })),
-      ...given.covers.map((cover) => ({ inside: cover.at, path: null })),
+      ...given.covers.map((folder) => ({ inside: folder, path: null })),
     );
   }
   let program: string | null = null;
@@ -182,7 +181,7 @@ export async function macCommand(options: MacOptions): Promise<MacCommand> {
     if (known === null) {
       const to = `${room.disk}/${place}`;
       // Another program may write where this folder is.
-      folders.push({ from: holdFolder(folder, data), to, writable: true });
+      folders.push({ from: () => holdFolder(folder, data), to, writable: true });
       places.push({ inside: to, path: folder });
     }
     folders.push(

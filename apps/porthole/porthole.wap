@@ -101,7 +101,7 @@ windows:
         binds:
           text: item.detail
         props:
-          opacity: 0.6
+          foreground: "foreground@0.6"
           padding: "0 8"
           verticalAlignment: middle
           widthSizing: fill

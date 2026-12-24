@@ -17,7 +17,7 @@ const SETTLE_MS = 2500;
 /** As many as the login's dialog has room for. */
 const LINES = 3;
 
-const RESTING = "Wait five minutes.";
+const RESTING = "Too many wrong numbers. Wait five minutes.";
 
 function progressOf({ code, typed, wrong }: Stranger): string {
   if (code === null) return RESTING;
@@ -83,7 +83,7 @@ export function strangerRow(strangers: ReadSignal<readonly Stranger[]>): Box {
     .gap(4)
     .children([
       numberSentence(only, "New keyboard? Type", "New keyboard?"),
-      new Text("Type a keyboard's number to use it:")
+      new Text("To use a new keyboard, type its number on it:")
         .size(15)
         .bindVisible(computed(() => count.get() > 1)),
       ...Array.from({ length: LINES }, (_, at) => {
@@ -184,6 +184,11 @@ export function askAboutStrangers(strangers: Strangers, settleMs = SETTLE_MS): (
     const ask = async (stranger: Stranger, ended: AbortSignal) => {
       const { address, name, isKeyboard } = stranger;
       const now = computed(() => asked.get().find((each) => each.address === address) ?? null);
+      // Its keyboard part may come after the question.
+      const typing = computed(() => {
+        const each = now.get();
+        return each?.isKeyboard ? each : null;
+      });
       const dialog = permissionDialog({
         title: isKeyboard ? "New Keyboard" : "New Bluetooth Device",
         body: new Box()
@@ -191,8 +196,13 @@ export function askAboutStrangers(strangers: Strangers, settleMs = SETTLE_MS): (
           .gap(8)
           .w(360)
           .children([
-            new Text(`Allow “${name}” to ${isKeyboard ? "type on" : "control"} this computer?`),
-            ...(isKeyboard ? [numberSentence(now, "Or type")] : []),
+            new Text().bindText(
+              computed(
+                () =>
+                  `Allow “${name}” to ${isKeyboard || typing.get() ? "type on" : "control"} this computer?`,
+              ),
+            ),
+            numberSentence(typing, "Or type"),
           ]),
         // What Enter and Escape press: this may open as the user types.
         okLabel: "Don't Allow",

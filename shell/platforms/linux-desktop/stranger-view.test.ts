@@ -45,16 +45,18 @@ test("the login says one keyboard's number in a sentence, and has a line for eac
   strangers.set([KEYS]);
   expect(said(row)).toBe("New keyboard? Type\n482913\non it.");
   strangers.set([{ ...KEYS, code: null, wrong: true }]);
-  expect(said(row)).toBe("New keyboard?\nWait five minutes.");
+  expect(said(row)).toBe("New keyboard?\nToo many wrong numbers. Wait five minutes.");
   strangers.set([PAD, { ...KEYS, typed: 2 }]);
   expect(said(row)).toContain(
-    "Type a keyboard's number to use it:\nPad\n100007\nField Keys\n482913\n••",
+    "To use a new keyboard, type its number on it:\nPad\n100007\nField Keys\n482913\n••",
   );
   expect(said(row)).not.toContain("more");
   strangers.set([PAD, { ...KEYS, code: "000001", wrong: true }]);
   expect(said(row)).toContain("Field Keys\n000001\nWrong number.");
   strangers.set([{ ...PAD, code: null, wrong: true }, KEYS]);
-  expect(said(row)).toContain("Pad\nWait five minutes.\nField Keys\n482913");
+  expect(said(row)).toContain(
+    "Pad\nToo many wrong numbers. Wait five minutes.\nField Keys\n482913",
+  );
   strangers.set([...Array.from({ length: 4 }, () => PAD), KEYS]);
   expect(said(row)).toContain("and 2 more");
   row.dispose();
@@ -184,6 +186,9 @@ test("the desktop asks, Enter is no, and one let in meanwhile is not asked about
   expect(said(keys)).toContain("482913");
   expect(said(mouse)).toContain("Allow “Pad” to control this computer?");
   expect(said(mouse)).not.toMatch(/\d{6}/);
+  // It turns out to have keys as well.
+  asked.set([PAD, KEYS]);
+  expect(said(mouse)).toContain("Allow “Pad” to type on this computer?\nOr type\n100007");
   asked.set([KEYS]);
   await until(() => !mouse.isVisible());
   expect([keys.isVisible(), mouse.isVisible()]).toEqual([true, false]);

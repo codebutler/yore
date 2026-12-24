@@ -367,7 +367,12 @@ function chooserView(cx: ViewCx) {
       case "same-code":
         return yesOrNo(question, `Does “${label}” show ${question.code} too?`, "No", "Yes");
       case "also-types":
-        return yesOrNo(question, `Allow “${label}” to type too?`, "Don't Allow", "Allow");
+        return yesOrNo(
+          question,
+          `“${label}” can also type like a keyboard. Connect it?`,
+          "Don't Connect",
+          "Connect",
+        );
       case undefined:
         break;
     }

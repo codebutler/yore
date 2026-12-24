@@ -1248,7 +1248,7 @@ test("dialog sizing and mobile chrome are shared layout policy without DOM style
 });
 
 test("an alert gets wider for its buttons, as far as it may, and what it says does not", () => {
-  const measured = (maxWidth?: number) => {
+  const measured = (maxWidth?: number, viewportWidth = 1024) => {
     const options = {
       name: "Question",
       dialog: "alert" as const,
@@ -1260,14 +1260,14 @@ test("an alert gets wider for its buttons, as far as it may, and what it says do
     );
     const window = new Window({ frame: options })
       .child(words)
-      .child(new Box().flexRow().flexNone().gap(8).padX(16).children(buttons));
+      .child(new Box().flexRow().flexWrap("wrap").flexNone().gap(8).padX(16).children(buttons));
     const snapshot = frameOf(window).snapshot();
     const scene = new RetainedScene(snapshot);
     const layout = new SceneLayout();
     try {
       layout.flush(scene, {
         ...environment,
-        metrics: { ...environment.metrics, viewportWidth: 1024, containingWidth: 1024 },
+        metrics: { ...environment.metrics, viewportWidth, containingWidth: viewportWidth },
         frameOptions: options,
         frameActive: false,
       });
@@ -1276,6 +1276,7 @@ test("an alert gets wider for its buttons, as far as it may, and what it says do
         frame: width(snapshot.id),
         words: width(words.id),
         buttons: buttons.map((each) => width(each.id)),
+        lines: new Set(buttons.map((each) => layout.get(each.id).rect.top)).size,
       };
     } finally {
       layout.dispose();
@@ -1291,7 +1292,14 @@ test("an alert gets wider for its buttons, as far as it may, and what it says do
   expect(wide.words).toBe(438);
   // 10 px a character, and what a button adds round them.
   expect(wide.buttons[1]).toBeGreaterThan("Always Allow".length * 10);
-  expect(wide.buttons[1]).toBeGreaterThan(narrow.buttons[1] ?? 0);
+  expect(wide.lines).toBe(1);
+  // Where the buttons do not fit, they take another line, none of them broken.
+  expect(narrow.buttons).toEqual(wide.buttons);
+  expect(narrow.lines).toBe(2);
+  const small = measured(640, 420);
+  expect(small.frame).toBe(420 - 24);
+  expect(small.buttons).toEqual(wide.buttons);
+  expect(small.lines).toBeGreaterThan(1);
 });
 
 test("phone windows give editable fields the same touch sizes as the DOM", () => {

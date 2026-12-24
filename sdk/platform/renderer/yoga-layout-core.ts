@@ -52,6 +52,7 @@ export function resolveLayoutLength(
     case "calculation": {
       const left = resolveLayoutLength(value.left, metrics, axis);
       const right = resolveLayoutLength(value.right, metrics, axis);
+      if (value.operator === "min") return Math.min(left, right);
       return value.operator === "add" ? left + right : left - right;
     }
     default:
@@ -98,6 +99,13 @@ function track(
       if (candidate.unit === "calculation") {
         const left = linearize(candidate.left);
         const right = linearize(candidate.right);
+        if (candidate.operator === "min") {
+          // Which is smaller depends on the grid's own width, which a track
+          // cannot ask: only lengths with the same share of it compare here.
+          if (left.percentage !== right.percentage)
+            throw new Error("A grid track cannot be the smaller of two shares of its grid");
+          return left.points <= right.points ? left : right;
+        }
         const sign = candidate.operator === "add" ? 1 : -1;
         return {
           percentage: left.percentage + sign * right.percentage,

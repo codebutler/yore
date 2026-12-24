@@ -12,6 +12,7 @@ import type { Dispose } from "../../std/signal.ts";
 import { isWebAddress } from "../../platform/web-address.ts";
 import type { NamedPaintStates, PaintState } from "../../platform/renderer/paint-contract.ts";
 import type { ContentState, GlyphState, WebViewSandbox } from "../../platform/renderer/types.ts";
+import { REFUSED_PAGE } from "./refused-page.ts";
 import { beginsHeld, heldPage, mentionsWebContent, withoutLinks } from "./web-page.ts";
 
 /** Whether one program may use the network. Asked about when it first needs it. */
@@ -136,11 +137,6 @@ export const WEB_PAINT = [
 
 /** A picture that shows nothing. */
 const NO_PICTURE = "data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==";
-
-/** What a view shows in place of a page by its address, after a no. */
-export const REFUSED_PAGE =
-  '<body style="margin: 12px; font: 14px sans-serif; color: rgb(var(--c-fg))">' +
-  "This page is not shown, because the program may not use the network.</body>";
 
 /** A page as it is shown before the program may use the network. Its scripts
  *  could go anywhere, so a page that runs some waits for the answer, as one that

@@ -354,7 +354,14 @@ export function openDialog({
         if (signal?.aborted) return;
         resolve(explicitResult ? explicitResult.value : raw === null ? cancelValue : raw);
       })
-      .catch(reject);
+      .catch((error: unknown) => {
+        // One that failed to show is gone, and what it was marked as with it.
+        try {
+          win?.dispose();
+        } finally {
+          reject(error);
+        }
+      });
   });
 
   const dialogPromise = promise as Promise<unknown> & {

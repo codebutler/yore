@@ -1083,7 +1083,9 @@ through to a window with the mark: no press, no key, and not the pointer either.
 Yore app that asks in a window of its own says so to the desktop first
 (`AskPermission`). Everything else is reached. A question in front of the whole
 desktop waits, with all behind it, for whoever is at the computer. Not marked are
-the panels of Settings, the choice of a file, and what a screen reader presses.
+the panels of Settings, the choice of a file, and what a screen reader presses:
+the mark keeps a permission from being given by one press, and does not hold back
+a program that has the keyboard and can type in a terminal.
 
 Always Allow is offered only to a program that asks for it and that the portal
 knows by a name. What makes it so is a secret the portal keeps for that program:

@@ -123,9 +123,9 @@ export async function confirmEmptyTrash(parent: DialogParent = null): Promise<vo
       new Map((await listForView(trash)).map((entry) => [String(entry.path), entry]));
     /** Where the item is among `entries`, by another name too. */
     const itIn = (entries: ReadonlyMap<string, FileEntry>, item: FileEntry) => {
-      // (A link has the id of what it leads to, and one of its own.)
+      // (A link has one of its own: its id is that of what it leads to.)
       const isIt = (now: FileEntry | undefined) =>
-        now?.id === item.id && now?.linkId === item.linkId;
+        now?.linkId === item.linkId && (Boolean(item.linkId) || now?.id === item.id);
       const there = entries.get(String(item.path));
       return isIt(there) ? there : [...entries.values()].find(isIt);
     };

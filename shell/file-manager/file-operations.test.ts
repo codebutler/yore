@@ -334,11 +334,19 @@ test("Empty Trash deletes all it can, and names what stayed", async () => {
 });
 
 test("Empty Trash leaves what got an item's name while it asked", async () => {
-  const { trash, files, said, confirm, end } = await trashWith(["a.txt", "asleep", "file", "same"]);
+  const { root, trash, files, said, confirm, end } = await trashWith([
+    "a.txt",
+    "asleep",
+    "file",
+    "same",
+  ]);
   try {
     await symlink("../Documents", join(trash, "link"));
+    await symlink("../later", join(trash, "waiting"));
     files.sleep(join(trash, "asleep"));
     confirm.mockImplementation(async () => {
+      // What a link leads to comes and goes, and it is the same link.
+      await mkdir(join(root, "later"));
       await rename(join(trash, "file"), join(trash, "moved"));
       await symlink("moved", join(trash, "file"));
       for (const name of ["a.txt", "asleep", "link"]) await rm(join(trash, name));

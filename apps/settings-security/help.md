@@ -10,7 +10,7 @@ When a script first tries to control an app — launching it, quitting it, or se
 - **Never** — scripts are always denied for the app.
 - **Ask** — forgets the saved choice; the next attempt prompts again.
 
-**Programs Acting as You** lists what else you answered for good. On a computer of your own, other programs stand there too: those you gave the mouse and the keyboard with Always Allow (**Never** also ends one that uses them now), those that may or may not take pictures of the screen or use the camera, and those you told **Don't Ask Again**. **Ask** lets such a program ask again.
+**Programs Acting as You** lists what else you answered for good. On a computer of your own, other programs stand there too: those you gave the mouse and the keyboard with Always Allow (**Never** also ends one that uses them now), those that may or may not take pictures of the screen or use the camera, and those you answered with **Never Allow**, which may not ask you for anything. **Ask** lets such a program ask again.
 
 ## File History
 

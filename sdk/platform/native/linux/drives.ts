@@ -65,9 +65,9 @@ export function readVolumes(objects: ManagedObjects, uid: number): Volume[] {
 function refusal(error: unknown, label: string): Error {
   const code = error instanceof DBusError ? error.code : "";
   if (code.endsWith(".DeviceBusy"))
-    return new Error(`“${label}” is in use. Close its files, then try again.`);
+    return new Error(`“${label}” is in use. Close the programs that use it, then try again.`);
   if (code.includes("NotAuthorized"))
-    return new Error(`You don’t have permission to use “${label}”.`);
+    return new Error(`You don’t have permission to eject “${label}”.`);
   return error instanceof Error ? error : new Error(String(error));
 }
 

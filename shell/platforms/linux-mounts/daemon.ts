@@ -247,16 +247,19 @@ export async function runMounts(options: {
     copyInto(folders.user.downloads, called(path).replace(/^\.+/, "") || "File", name);
   /** Puts it into Downloads, and tells the user where it is either way. */
   const keepAndTell = async (path: string, name: string, title: string, isWhole: boolean) => {
-    const what = isWhole ? "A copy is" : "An incomplete copy is";
+    const doubt = isWhole ? "" : " It may be incomplete.";
     try {
       const kept = await keep(path, name);
-      notices.show(`${what} in ${basename(folders.user.downloads)}, as “${basename(kept)}”.`, {
-        title,
-        timeout: 0,
-      });
+      notices.show(
+        `A copy is in ${basename(folders.user.downloads)}, as “${basename(kept)}”.${doubt}`,
+        {
+          title,
+          timeout: 0,
+        },
+      );
     } catch (why) {
       const said = why instanceof Error ? why.message : String(why);
-      notices.show(`${what} in ${name}. Couldn’t move it to Downloads: ${said}`, {
+      notices.show(`A copy is in ${name}.${doubt} Couldn’t move it to Downloads: ${said}`, {
         title,
         timeout: 0,
       });

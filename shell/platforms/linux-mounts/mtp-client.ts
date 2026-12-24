@@ -365,7 +365,7 @@ export class MtpClient {
           // There is no telling what it says next: it is begun anew.
           this.close(
             new YoreError(
-              "The device isn’t responding. Unplug it, then plug it in again",
+              "The device isn’t responding. Try again, or unplug it and plug it in",
               "ETIMEDOUT",
             ),
           );

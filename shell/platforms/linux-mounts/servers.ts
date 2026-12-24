@@ -339,7 +339,10 @@ export function createServers(options: ServersOptions): FileServersService & {
         await drop(id, each, each.state === "lost");
       } catch (error) {
         if ((error as { code?: string }).code !== "EBUSY") throw error;
-        throw new YoreError(`“${each.label}” is in use. Close its files, then try again.`, "EBUSY");
+        throw new YoreError(
+          `“${each.label}” is in use. Close the programs that use it, then try again.`,
+          "EBUSY",
+        );
       }
     },
     async forget(id) {

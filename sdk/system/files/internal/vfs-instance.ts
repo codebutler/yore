@@ -136,6 +136,8 @@ export type VfsEvent = {
   fromId?: string;
   toId?: string;
   bookkeeping?: boolean;
+  /** What was in a removed folder went with it, and no event tells of it. */
+  untold?: boolean;
 };
 // Bivariance hack: listeners annotated with narrower event shapes at
 // their own call sites must stay assignable.
@@ -1483,7 +1485,7 @@ export function createVfsInstance(options: VfsInstanceOptions) {
     requireItem(item.id, rec, path);
     if (!backend.fs.remove) throw new TypeError("Backend does not implement remove");
     await backend.fs.remove(sub);
-    notifyChange(path, { kind: "remove", id });
+    notifyChange(path, { kind: "remove", id, untold: true });
   }
 
   // ── Id-keyed facade ──────────────────────────────────────────────────
@@ -1600,7 +1602,7 @@ export function createVfsInstance(options: VfsInstanceOptions) {
     const path = backend.path + (rec.path === "/" ? "" : String(rec.path));
     if (!backend.fs.removeById) throw new TypeError("Backend does not implement removeById");
     await backend.fs.removeById(id);
-    notifyChange(path, { kind: "remove", id });
+    notifyChange(path, { kind: "remove", id, untold: true });
   }
 
   // Rename or move within the same backend by id. `name` (and optionally

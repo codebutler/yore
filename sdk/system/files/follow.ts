@@ -30,6 +30,7 @@ interface FollowEvent {
   path?: string;
   from?: string;
   to?: string;
+  untold?: boolean;
 }
 
 export interface FollowCallbacks {
@@ -39,7 +40,7 @@ export interface FollowCallbacks {
 }
 
 export function followById(
-  vfs: Pick<AppVfs, "watch" | "statById">,
+  vfs: Pick<AppVfs, "watch" | "statById" | "pathFor">,
   id: string | null | undefined,
   { onPath, onGone, onChange }: FollowCallbacks = {},
 ) {
@@ -50,10 +51,10 @@ export function followById(
   /** Where the file is, as far as it was told. */
   let at: string | undefined;
   let isGone = false;
-  const look = async () => vfs.statById(id);
+  const look = async () => vfs.pathFor(id);
   const placed = look().then(
-    (entry) => {
-      at ??= entry?.path ?? undefined;
+    (path) => {
+      at ??= path ?? undefined;
     },
     () => {},
   );
@@ -62,7 +63,15 @@ export function followById(
    *  is a folder it is in; else nothing. */
   async function throughFolder(evt: FollowEvent): Promise<FollowEvent | null> {
     if (evt.kind !== "move" && evt.kind !== "remove") return null;
-    if (at === undefined) await placed;
+    // (A storage that tells of each file itself knows better: a disk that was
+    // pulled out has none of them, and they may be back.)
+    if (evt.kind === "remove" && !evt.untold) return null;
+    if (at === undefined) {
+      await placed;
+      // The folder moved while the file was looked for, which was found after it.
+      if (evt.kind === "move" && !isGone && evt.to && at?.startsWith(`${evt.to}/`))
+        return { kind: "move", to: at };
+    }
     const folder = evt.kind === "move" ? evt.from : evt.path;
     if (isGone || !folder || !at?.startsWith(`${folder}/`)) return null;
     if (evt.kind === "move") {
@@ -72,9 +81,9 @@ export function followById(
       return { kind: "move", to: at };
     }
     // It may have been moved out in the meantime. A look that fails says nothing.
-    const entry = await look().catch(() => undefined);
-    if (entry) at = entry.path ?? undefined;
-    if (entry !== null || isGone) return null;
+    const now = await look().catch(() => undefined);
+    if (now) at = now;
+    if (now !== null || isGone) return null;
     isGone = true;
     return { kind: "remove" };
   }

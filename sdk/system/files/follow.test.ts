@@ -7,13 +7,6 @@ import { followById } from "./follow.ts";
 type FollowVfs = Parameters<typeof followById>[0];
 type FollowListener = Parameters<FollowVfs["watch"]>[1];
 
-/** Every follower asks where its file is as it starts. The rest is `answer`'s. */
-function afterStart(answer: () => Promise<unknown>, followers = 1) {
-  let starts = 0;
-  return () =>
-    starts++ < followers ? Promise.resolve({ id: "record", path: "/Home/record" }) : answer();
-}
-
 function deferred<T>() {
   let resolve!: (value: T) => void;
   const promise = new Promise<T>((done) => {
@@ -37,10 +30,10 @@ test("unsubscribe suppresses an admitted delayed stat completion", async () => {
         listener = null;
       });
     },
-    statById: afterStart(() => {
+    async statById() {
       statStarted();
       return pending.promise;
-    }),
+    },
   } as unknown as FollowVfs;
 
   const unsubscribe = followById(vfs, "record", {
@@ -65,12 +58,12 @@ test("move callback unsubscribe prevents the follow-up stat from starting", asyn
         listener = null;
       });
     },
-    statById: afterStart(() =>
-      fixturePromise(() => {
+    statById() {
+      return fixturePromise(() => {
         statCalls++;
         return null;
-      }),
-    ),
+      });
+    },
   } as unknown as FollowVfs;
 
   unsubscribe = followById(vfs, "record", {
@@ -98,7 +91,9 @@ test("an old completion cannot affect a replacement subscription", async () => {
         listeners.delete(listener);
       });
     },
-    statById: afterStart(() => stats[statIndex++].promise, 2),
+    statById() {
+      return stats[statIndex++].promise;
+    },
   } as unknown as FollowVfs;
 
   const unsubscribeOld = followById(vfs, "record", {
@@ -135,7 +130,9 @@ test("a newer delivery receipt suppresses an older delayed stat result", async (
         listener = null;
       });
     },
-    statById: afterStart(() => stats[statIndex++].promise),
+    statById() {
+      return stats[statIndex++].promise;
+    },
   } as unknown as FollowVfs;
 
   followById(vfs, "record", { onChange: (entry) => changes.push(entry) });
@@ -147,9 +144,9 @@ test("a newer delivery receipt suppresses an older delayed stat result", async (
   expect(changes).toEqual([{ id: "record", body: "current" }]);
 });
 
-test("a file is gone with its folder only when nothing has its id any more", async () => {
+/** A follower of the file "record", over a storage that says what `where` does. */
+function follower(where: () => Promise<string | null>) {
   let listener: FollowListener | null = null;
-  let answer: () => Promise<unknown> = () => Promise.reject(new Error("offline"));
   const heard: string[] = [];
   const vfs = {
     watch(_prefix: string, next: FollowListener) {
@@ -158,34 +155,63 @@ test("a file is gone with its folder only when nothing has its id any more", asy
         listener = null;
       });
     },
-    statById: afterStart(() => answer()),
+    pathFor: () => where(),
   } as unknown as FollowVfs;
   followById(vfs, "record", {
     onPath: (path) => heard.push(String(path)),
     onGone: () => heard.push("gone"),
   });
-  const tell = async (event: Parameters<FollowListener>[0]) => {
-    await listener?.(event);
+  const tell = async (event: Record<string, unknown>) => {
+    await listener?.({ id: "folder", ...event } as Parameters<FollowListener>[0]);
   };
+  return { heard, tell };
+}
+
+test("a file is gone with its folder only when nothing has its id any more", async () => {
+  let answer: () => Promise<string | null> = () => Promise.resolve("/Home/record");
+  const { heard, tell } = follower(() => answer());
+  const removed = (path: string) => tell({ kind: "remove", path, untold: true });
   // A look that fails says nothing.
-  await tell({ id: "folder", kind: "remove", path: "/Home" });
+  answer = () => Promise.reject(new Error("offline"));
+  await removed("/Home");
   expect(heard).toEqual([]);
   // It left the folder just before.
-  answer = () => Promise.resolve({ id: "record", path: "/Desk/record" });
-  await tell({ id: "folder", kind: "remove", path: "/Home" });
+  answer = () => Promise.resolve("/Desk/record");
+  await removed("/Home");
   // So what becomes of the old place is nothing to it, even where its id is
   // unknown for a moment.
   answer = () => Promise.resolve(null);
-  await tell({ id: "folder", kind: "remove", path: "/Home" });
-  await tell({ id: "folder", kind: "move", path: "/Home", from: "/Home", to: "/House" });
-  await tell({ id: "other", kind: "remove", path: "/Desk/rec" });
+  await removed("/Home");
+  await tell({ kind: "move", path: "/Home", from: "/Home", to: "/House" });
+  await removed("/Desk/rec");
   expect(heard).toEqual([]);
   // A move is told at both of its ends.
-  const move = { id: "folder", kind: "move", from: "/Desk", to: "/Table" };
+  const move = { kind: "move", from: "/Desk", to: "/Table" };
   await tell({ ...move, path: "/Desk" });
   await tell({ ...move, path: "/Table" });
   expect(heard).toEqual(["/Table/record"]);
-  await tell({ id: "folder", kind: "remove", path: "/Table" });
-  await tell({ id: "folder", kind: "remove", path: "/Table" });
+  await removed("/Table");
+  await removed("/Table");
   expect(heard).toEqual(["/Table/record", "gone"]);
+});
+
+test("a folder that went closes nothing where the storage tells of each file itself", async () => {
+  // A disk that was pulled out: nobody finds its files, and they may be back.
+  let answer: string | null = "/Volumes/Stick/record";
+  const { heard, tell } = follower(() => Promise.resolve(answer));
+  await tell({ kind: "write", path: "/Home" });
+  answer = null;
+  await tell({ kind: "remove", path: "/Volumes/Stick" });
+  expect(heard).toEqual([]);
+  await tell({ id: "record", kind: "remove", path: "/Volumes/Stick/record" });
+  expect(heard).toEqual(["gone"]);
+});
+
+test("a folder that moves while its file is looked for is followed", async () => {
+  const looked = deferred<string | null>();
+  const { heard, tell } = follower(() => looked.promise);
+  const told = tell({ kind: "move", path: "/Desk", from: "/Desk", to: "/Table" });
+  looked.resolve("/Table/record");
+  await told;
+  expect(heard).toEqual(["/Table/record"]);
 });

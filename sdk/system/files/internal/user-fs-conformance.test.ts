@@ -41,6 +41,26 @@ export function defineUserFsConformance(
       }
     });
 
+    test("of two patches made at once, both stay", async () => {
+      const fs = createBackend();
+      try {
+        await fs.init();
+        const made = await fs.write("/Letter", { type: "file", blob: new Blob(["Dear"]), size: 4 });
+        await Promise.all([
+          fs.patch("/Letter", { macType: "TEXT" }),
+          fs.patch("/Letter", { forks: { rsrc: new Blob(["styles"]) } }),
+          fs.patch("/Letter", { x: 12 }),
+        ]);
+        const now = await fs.readById(made.id);
+        expect(now).toMatchObject({ id: made.id, name: "Letter", macType: "TEXT", x: 12 });
+        const forks = now.forks as Record<string, Blob>;
+        expect(await forks.rsrc?.text()).toBe("styles");
+        await expect(fs.patch("/Nothing", { x: 1 })).rejects.toThrow("ENOENT");
+      } finally {
+        await fs.dispose();
+      }
+    });
+
     test("a patch with new text replaces a blob-backed file's bytes", async () => {
       const fs = createBackend();
       try {

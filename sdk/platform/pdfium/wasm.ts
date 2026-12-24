@@ -96,7 +96,7 @@ export async function loadPdfium(
   log: PdfiumLog = (stream, line) => {
     console.warn(`[pdfium] ${stream === 2 ? "stderr" : "stdout"}: ${line}`);
   },
-  url: URL = PDFIUM_WASM_URL,
+  most = 2147483648,
 ): Promise<Pdfium> {
   let memory: WasmMemory | null = null;
   let heap: Uint8Array = new Uint8Array(0);
@@ -209,11 +209,10 @@ export async function loadPdfium(
       if (!memory || !growMemory) return 0;
       const size = memory.buffer.byteLength;
       const want = requested >>> 0;
-      const max = 2147483648;
-      if (want > max) return 0;
+      if (want > most) return 0;
       for (let cut = 1; cut <= 4; cut *= 2) {
         const over = Math.min(size * (1 + 0.2 / cut), want + 100663296);
-        const target = Math.min(max, Math.ceil(Math.max(want, over) / 65536) * 65536);
+        const target = Math.min(most, Math.ceil(Math.max(want, over) / 65536) * 65536);
         try {
           growMemory(Math.ceil((target - size) / 65536));
           return 1;
@@ -298,7 +297,7 @@ export async function loadPdfium(
     fd_seek: (): number => EBADF,
   };
 
-  const instance = await host.instantiate(url, { env, wasi_snapshot_preview1: wasi });
+  const instance = await host.instantiate(PDFIUM_WASM_URL, { env, wasi_snapshot_preview1: wasi });
   const exports = instance.exports;
   const exported = (name: string): Call => {
     const value = exports[name];

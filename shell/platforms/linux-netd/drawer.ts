@@ -19,6 +19,9 @@ import { loadPdfium } from "../../../sdk/platform/pdfium/wasm.ts";
 import { sentPicture } from "../../../sdk/system/neighbors/internal/sent-picture.ts";
 import { BEGUN, READY, type DrawingQuestion } from "./drawing-question.ts";
 
+/** The most memory a PDF may take. */
+const PDF_MEMORY = 512 * 1024 * 1024;
+
 const say = (bytes: Uint8Array) =>
   new Promise<void>((done, failed) => {
     process.stdout.write(bytes, (error) => {
@@ -47,7 +50,7 @@ export async function runDrawer(library: string): Promise<void> {
   await say(Uint8Array.of(READY));
   const { question, bytes } = await heard();
   const { kind, page, px } = question;
-  const pdfium = kind === "pdf" ? await loadPdfium(engineWasmHost, () => {}) : null;
+  const pdfium = kind === "pdf" ? await loadPdfium(engineWasmHost, () => {}, PDF_MEMORY) : null;
   await say(Uint8Array.of(BEGUN));
   let source: NativeThumbnailSource | null = null;
   if (kind === "text") source = { kind, bytes, page };

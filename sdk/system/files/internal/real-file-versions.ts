@@ -165,8 +165,9 @@ export interface RealFileHistory {
   /** The file holds the window's text now: the version kept meanwhile goes. */
   asideSaved(id: string, context: WriteCtx | undefined): Promise<void>;
   /** Whether what the file holds is the user's own doing in Yore (a document
-   *  window's save, an older version put back), not another program's. */
-  isOwn(id: string, stat: RealStat): Promise<boolean>;
+   *  window's save, an older version put back), and no other program wrote to
+   *  it since it was from `readAt`. */
+  isOwn(id: string, stat: RealStat, readAt: number): Promise<boolean>;
   usage(): Promise<HistoryUsage>;
   begin(
     file: FileMoment,

@@ -86,9 +86,13 @@ export function createLateAnswers<T>({ quiet = QUIET_MS, first = FIRST_MS } = {}
         for (const [index, asked] of open)
           void asked.then((value) => {
             answers.set(index, { value });
-            hasHeard = true;
             steps = 0;
             if (--left === 0) finish();
+            else if (!hasHeard) {
+              hasHeard = true;
+              clearTimeout(timer);
+              step();
+            }
           });
         if (left === 0) finish();
         else step();

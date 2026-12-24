@@ -24,7 +24,8 @@ export interface KeyringLogin {
    *  when that is not known. */
   readonly gavePassword: boolean | null;
   readonly secrets: Pick<SecretService, "unlockWith" | "changeWith" | "lock">;
-  readonly ask: (question: SecretQuestion) => Promise<SecretAnswer | null>;
+  /** `whileLocked`: the question goes, unanswered, once the keyring is open. */
+  readonly ask: (question: SecretQuestion, whileLocked: boolean) => Promise<SecretAnswer | null>;
   /** Whether that is the user's login password, and what the system says. */
   checkLogin(password: Uint8Array): Promise<{ right: boolean; message?: string }>;
   /** Tells the user what did not work. */
@@ -74,6 +75,31 @@ const RENEW = question({
   cancelLabel: "Keep the Old One",
 });
 
+/** Shows a question about a locked keyring until it is answered, or the keyring
+ *  was opened by another way: the screen's password opens it too. */
+export async function whileLocked<T>(
+  isLocked: () => Promise<boolean>,
+  show: (gone: AbortSignal) => Promise<T>,
+  lookMs = 2000,
+): Promise<T> {
+  const gone = new AbortController();
+  // Looked for: not every keeper tells that the system's login opened it.
+  const looks = setInterval(() => {
+    isLocked().then(
+      (locked) => {
+        if (!locked) gone.abort();
+      },
+      // One that does not answer is not open.
+      () => {},
+    );
+  }, lookMs);
+  try {
+    return await show(gone.signal);
+  } finally {
+    clearInterval(looks);
+  }
+}
+
 /** Asks until an answer is right or the user says no; the right one. */
 async function untilRight(
   ask: KeyringLogin["ask"],
@@ -82,7 +108,7 @@ async function untilRight(
 ): Promise<Uint8Array | null> {
   let warning = "";
   for (;;) {
-    const answer = await ask({ ...asked, warning });
+    const answer = await ask({ ...asked, warning }, asked !== RENEW);
     if (!answer) return null;
     warning = await problem(answer.password);
     if (!warning) return answer.password;

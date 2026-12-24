@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { SecretQuestion } from "../../../sdk/platform/native/linux/secret-prompter.ts";
-import { askAtLogin } from "./keyring-login.ts";
+import { askAtLogin, whileLocked } from "./keyring-login.ts";
 
 const LOGIN = {
   path: "/login",
@@ -24,6 +24,7 @@ async function login(options: {
 }) {
   const { breaks } = options;
   const asked: SecretQuestion[] = [];
+  const onlyLocked: boolean[] = [];
   const told: string[] = [];
   const checked: string[] = [];
   // As oo7 has it: in memory, read from the file when it starts.
@@ -56,8 +57,9 @@ async function login(options: {
           : Promise.resolve();
       },
     },
-    ask(question) {
+    ask(question, whenLocked) {
       asked.push(question);
+      onlyLocked.push(whenLocked);
       const typed = options.typed.shift();
       if (typed === undefined) throw new Error("asked too often");
       return Promise.resolve(
@@ -79,10 +81,32 @@ async function login(options: {
     file,
     checked,
     asked,
+    onlyLocked,
     told,
     warnings: asked.map(({ warning }) => warning),
   };
 }
+
+test("the question goes when the keyring opens by another way", async () => {
+  let locked = true;
+  const shown = whileLocked(
+    () => Promise.resolve(locked),
+    (gone) =>
+      new Promise<string>((resolve) => {
+        gone.addEventListener("abort", () => {
+          resolve("gone");
+        });
+      }),
+    1,
+  );
+  expect(await Promise.race([shown, new Promise((r) => setTimeout(r, 20, "there"))])).toBe("there");
+  locked = false;
+  expect(await shown).toBe("gone");
+  // Only the question for the password that opens it: the next one is asked of
+  // an open keyring.
+  const { onlyLocked } = await login({ gavePassword: true, typed: ["old", "new"] });
+  expect(onlyLocked).toEqual([true, false]);
+});
 
 test("an unlocked keyring is not asked about", async () => {
   expect(await login({ open: true, typed: [] })).toMatchObject({ now: null, asked: [] });

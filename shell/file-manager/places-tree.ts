@@ -244,6 +244,9 @@ export function createTreeStore(opts: {
   };
   const nodesById = new Map<string, TreeNodeData>([["/", rootNode]]);
   const loaded = new Set<string>();
+  /** The folder being listed for the tree. What changes in it now may come too
+   *  late for the listing. */
+  let listing: string | null = null;
   /** The loaded folders, each watched on its disk too. `treeWatch` hears what is
    *  told of them: these only have it looked for. */
   const watches = new Map<string, FileWatch>();
@@ -405,7 +408,9 @@ export function createTreeStore(opts: {
     }
     dbg("ensureLoaded fetch", path);
     watchLoaded(path);
+    listing = path;
     const kids = await fetchChildren(path);
+    listing = null;
     if (destroyed) return;
     // sameNode=false: the node was replaced while its children loaded.
     const sameNode = nodesById.get(path) === node;
@@ -677,7 +682,7 @@ export function createTreeStore(opts: {
       return;
     }
     const paths = evt.kind === "move" ? [evt.from, evt.to] : [evt.path];
-    if (!paths.some((p) => p && loaded.has(parentOf(p)))) return;
+    if (!paths.some((p) => p && (loaded.has(parentOf(p)) || listing === parentOf(p)))) return;
     if (evt.kind === "move" || evt.kind === "remove") {
       scheduleReload();
       return;

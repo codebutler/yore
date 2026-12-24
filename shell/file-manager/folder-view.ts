@@ -170,14 +170,20 @@ interface FolderColumn {
    *  column's rows and scroll. */
   items: readonly ColumnBrowserItem[];
   labels: Map<string, IconGridLabel>;
+  err: Error | null;
+  /** The run of `syncColumns` that listed it: a later one says more. */
+  generation: number;
 }
 
 interface ColumnListing {
   path: string;
   entries: FolderEntry[];
   err: Error | null;
-  fresh: boolean;
+  /** The run that listed it; null when it is what the column shows already. */
+  generation: number | null;
 }
+
+type ColumnSeed = Omit<ColumnListing, "generation">;
 
 const COLUMN_WIDTH = 200;
 /** The icon view's picture size unless a caller chooses one. */
@@ -561,8 +567,11 @@ export function createFolderView(opts: {
   // while its folder stays in the stack).
   const dropTargets = new WeakSet<Widget>();
   let columnGeneration = 0;
-  /** Every column was to be listed again, and that is not shown yet. */
-  let isRelisting = false;
+  /** The last run of `syncColumns` that is shown. As with a folder's own files,
+   *  one that a later run overtook is still shown. */
+  let shownColumns = 0;
+  /** The last run that lists every column again, while that is not shown. */
+  let relisting: number | null = null;
   const focus = signal<string | null>(deepestUnder(selectionSet));
 
   // The deepest selected path below the current folder — where a rebuilt
@@ -577,7 +586,7 @@ export function createFolderView(opts: {
 
   function resetColumns() {
     columnGeneration += 1;
-    isRelisting = false;
+    relisting = null;
     columnStrip = null;
     columns = [];
   }
@@ -763,7 +772,7 @@ export function createFolderView(opts: {
         body = columnStrip;
         root.replaceChildren([body]);
       }
-      await syncColumns({ path: currentPath, entries, err: listErr, fresh: true });
+      await syncColumns({ path: currentPath, entries, err: listErr });
       return;
     }
     if (inPlace) {
@@ -1678,48 +1687,62 @@ export function createFolderView(opts: {
     return chain;
   }
 
+  const asShown = ({ path, entries, err }: FolderColumn): ColumnListing => ({
+    path,
+    entries,
+    err,
+    generation: null,
+  });
+
   async function listColumn(
     path: string,
     index: number,
-    seed: ColumnListing | undefined,
+    seed: ColumnSeed | undefined,
+    generation: number,
   ): Promise<ColumnListing> {
-    if (seed && index === 0 && seed.path === path) return seed;
+    if (seed && index === 0 && seed.path === path) return { ...seed, generation };
     const cached = itemAt(columns, index);
-    if (!seed && cached?.path === path) {
-      return { path, entries: cached.entries, err: null, fresh: false };
-    }
+    if (!seed && cached?.path === path) return asShown(cached);
     watchShown(path);
     try {
       const entries = await listFolderEntries(path);
-      return { path, entries: sortEntries(entries), err: null, fresh: true };
+      return { path, entries: sortEntries(entries), err: null, generation };
     } catch (e) {
-      return { path, entries: [], err: e as Error, fresh: true };
+      return { path, entries: [], err: e as Error, generation };
     }
   }
 
   // Reconcile the rendered stack with `(currentPath, focus)`. With a seed
   // (a full refresh) every column re-lists; without one (a click or key)
   // unchanged columns keep their widgets, rows and scroll offsets.
-  async function syncColumns(seed?: ColumnListing): Promise<void> {
+  async function syncColumns(seed?: ColumnSeed): Promise<void> {
     const strip = columnStrip;
     if (!strip) return;
     const generation = ++columnGeneration;
-    if (seed) isRelisting = true;
+    if (seed) relisting = generation;
     const f = focus.get();
     const chain = columnChain(f);
     const isCurrent = () =>
       !destroyed &&
-      generation === columnGeneration &&
+      generation > shownColumns &&
+      // (A later choice shows other columns.)
+      f === focus.get() &&
       strip === columnStrip &&
       columnStripReusable(chain[0] ?? null, currentPath);
     const listings: ColumnListing[] = [];
-    // One that takes its time does not keep the others from showing.
+    // One that takes its time does not keep the others from showing, and is
+    // itself shown as it was meanwhile.
     const listNext = async (path: string) => {
       const slow = setTimeout(() => {
-        if (listings.length && isCurrent()) drawColumns(strip, listings);
+        if (!listings.length || !isCurrent() || (seed && holds.size)) return;
+        const wanted = [...chain, f];
+        const others = columns.slice(listings.length);
+        const changed = others.findIndex((each, i) => each.path !== wanted[listings.length + i]);
+        const kept = changed < 0 ? others : others.slice(0, changed);
+        drawColumns(strip, [...listings, ...kept.map(asShown)]);
       }, OPENING_MS);
       try {
-        listings.push(await listColumn(path, listings.length, seed));
+        listings.push(await listColumn(path, listings.length, seed, generation));
       } finally {
         clearTimeout(slow);
       }
@@ -1737,14 +1760,16 @@ export function createFolderView(opts: {
       await listNext(f);
     }
     if (!isCurrent()) return;
-    const isOvertaking = isRelisting && !seed;
-    isRelisting = false;
+    const isOvertaking = !seed && relisting !== null && relisting < generation;
+    if (isOvertaking || relisting === generation) relisting = null;
     if (seed && holds.size) {
       isBehind = true;
       return;
     }
+    shownColumns = generation;
     drawColumns(strip, listings);
-    watchOnly(listings.map(({ path }) => path));
+    // (A later run watches what it is listing.)
+    if (generation === columnGeneration) watchOnly(listings.map(({ path }) => path));
     // A click came before what others changed was listed.
     if (isOvertaking) refresh();
   }
@@ -1753,11 +1778,17 @@ export function createFolderView(opts: {
     const previous = columns;
     const next: FolderColumn[] = listings.map((listing, i) => {
       const existing = itemAt(previous, i);
-      if (existing && existing.path === listing.path && !listing.fresh) return existing;
+      if (
+        existing?.path === listing.path &&
+        (listing.generation === null || listing.generation < existing.generation)
+      )
+        return existing;
       const column: FolderColumn = {
         path: listing.path,
         entries: listing.entries,
         labels: new Map(),
+        err: listing.err,
+        generation: listing.generation ?? 0,
         items: listing.err
           ? []
           : listing.entries.map((entry) => {
@@ -1774,26 +1805,25 @@ export function createFolderView(opts: {
       // (Another choice of files dims others: the rows say so.)
       const isSame =
         existing?.path === column.path &&
+        existing.err?.message === column.err?.message &&
         sameEntries(existing.entries, column.entries) &&
         JSON.stringify(existing.items) === JSON.stringify(column.items);
-      return isSame ? existing : column;
+      if (!isSame) return column;
+      existing.generation = column.generation;
+      return existing;
     });
     columns = next;
     syncColumnMarks();
     strip.columns(
-      next.map((column, i) => {
-        const listing = itemAt(listings, i);
-        if (listing === undefined) throw new Error("Missing folder listing for column");
-        return {
-          id: column.path,
-          label:
-            column.path === "/"
-              ? "Yore Computer"
-              : column.path.slice(column.path.lastIndexOf("/") + 1),
-          items: column.items,
-          error: listing.err ? notListed(column.path, listing.err) : null,
-        };
-      }),
+      next.map((column) => ({
+        id: column.path,
+        label:
+          column.path === "/"
+            ? "Yore Computer"
+            : column.path.slice(column.path.lastIndexOf("/") + 1),
+        items: column.items,
+        error: column.err ? notListed(column.path, column.err) : null,
+      })),
     );
     for (const column of next) {
       const box = strip.columnWidget(column.path);

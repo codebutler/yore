@@ -5,6 +5,7 @@ import {
   type FileSystemHost,
 } from "../../sdk/system/files/internal/files-binding.ts";
 import { bindAppRuntime } from "../../sdk/system/apps.ts";
+import type { FileChange } from "../../sdk/system/files.ts";
 import { createTreeStore, probesForChildren, type TreeNodeData } from "./places-tree.ts";
 import { bindFileServersHost, type FileServer } from "../../sdk/platform/file-servers.ts";
 import { propertyAt } from "../../sdk/std/record.ts";
@@ -41,6 +42,8 @@ const FOLDERS: Record<string, string[]> = {
 
 /** The folders that are watched now. */
 const watched = new Set<string>();
+/** Tells the tree of a change, as the filesystem does. */
+let tell: (change: FileChange) => void = () => {};
 
 function bindFakeFolders(delay: (path: string) => number): () => void {
   const entry = (path: string) => ({
@@ -61,8 +64,9 @@ function bindFakeFolders(delay: (path: string) => number): () => void {
     stat: (path: string) => fixturePromise(() => entry(path)),
     listMounts: () => [],
     isEjectable: () => false,
-    watch(path: string, _changed: unknown, options?: { itemsOnly?: boolean }) {
+    watch(path: string, changed: typeof tell, options?: { itemsOnly?: boolean }) {
       if (options?.itemsOnly) watched.add(path);
+      else tell = changed;
       return { cancel: () => options?.itemsOnly && watched.delete(path) };
     },
     invalidate: () => {},
@@ -120,6 +124,31 @@ test("expanding a folder while a rebuild runs keeps its children", async () => {
     await settle();
     expect(childLabels(store.roots(), "/Home")).toEqual(["Desktop", "Documents", "Music"]);
   } finally {
+    store.destroy();
+    unbind();
+  }
+});
+
+test("a folder made while its parent is listed is in the tree", async () => {
+  let isSlow = false;
+  const unbind = bindFakeFolders((path) => (isSlow && path === "/Home/Documents" ? 40 : 1));
+  const store = createTreeStore({ onChange: () => {} });
+  const before = propertyAt(FOLDERS, "/Home/Documents") ?? [];
+  try {
+    await store.setCurrentPath("/Home/Documents");
+    await settle();
+    isSlow = true;
+    const opened = store.toggle("/Home/Documents", true);
+    await settle(10);
+    // (What is being listed was read before.)
+    FOLDERS["/Home/Documents"] = ["Made", ...before];
+    tell({ path: "/Home/Documents/Made" });
+    await opened;
+    expect(childLabels(store.roots(), "/Home/Documents")).toEqual(["Wrench"]);
+    await settle(500);
+    expect(childLabels(store.roots(), "/Home/Documents")).toEqual(["Made", "Wrench"]);
+  } finally {
+    FOLDERS["/Home/Documents"] = before;
     store.destroy();
     unbind();
   }

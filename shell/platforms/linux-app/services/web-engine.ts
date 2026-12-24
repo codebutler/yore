@@ -96,6 +96,9 @@ const bindWebEngine: SingleAppBinding = (app) => {
         throw error;
       }
     },
+    opened: () => {
+      asker.opened();
+    },
     claim: (take, handOver) => pictures.claim(take, handOver),
   };
   const release = app.provide("engines", {

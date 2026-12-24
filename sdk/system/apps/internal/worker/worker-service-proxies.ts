@@ -935,8 +935,7 @@ export function installWorkerServiceProxies(options: {
       computerName: () => call<string>("sharing", "computerName", []),
       setComputerName: (name) => call<"saved" | "empty">("sharing", "setComputerName", [name]),
       setFileSharing: (on) => callVoid("sharing", "setFileSharing", [on]),
-      shareFolder: (path) =>
-        call<ShareAnswer>("sharing", "shareFolder", [path]),
+      shareFolder: (path) => call<ShareAnswer>("sharing", "shareFolder", [path]),
       unshareFolder: (path) => callVoid("sharing", "unshareFolder", [path]),
       setWebServing: (on) => callVoid("sharing", "setWebServing", [on]),
       setShellServing: (on) => callVoid("sharing", "setShellServing", [on]),

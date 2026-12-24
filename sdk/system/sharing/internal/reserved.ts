@@ -72,10 +72,7 @@ export const stoppedShareWords = (path: string) => ({
 });
 
 /** What of `shared` holds the folder `path`, or is in it; null for neither. */
-export function overlapOf(
-  path: string,
-  shared: readonly string[],
-): "inside" | "holds" | null {
+export function overlapOf(path: string, shared: readonly string[]): "inside" | "holds" | null {
   if (shared.some((each) => path.startsWith(`${each}/`))) return "inside";
   return shared.some((each) => each.startsWith(`${path}/`)) ? "holds" : null;
 }

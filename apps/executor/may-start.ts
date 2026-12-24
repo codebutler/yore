@@ -290,6 +290,20 @@ export function createMacGate(
     };
   }
 
+  /** Whether the copy `folder` is of a program called otherwise than `name`,
+   *  though as far as the folder's own name goes the same. */
+  async function isOthers(folder: string, name: string): Promise<boolean> {
+    const there = await files.list(folder).catch(() => []);
+    if (there.some((it) => it.name === name)) return false;
+    for (const { name: other } of there)
+      if (
+        other?.slice(0, 16) === name.slice(0, 16) &&
+        (await known(files, `${folder}/${other}`, false))
+      )
+        return true;
+    return false;
+  }
+
   async function mayStart(path: string): Promise<MacStart | null> {
     const name = nameOf(path);
     const { folder: own, isShared: theirs } = await placeOf(path);
@@ -314,7 +328,10 @@ export function createMacGate(
     if (folder && !onDisk && (alone(it) || !it.ours))
       return started(access, path, it, folder, digest, false);
 
-    const kept = `${copies()}/${name.slice(0, 16)} ${digest.slice(0, 12)}`;
+    const base = `${copies()}/${name.slice(0, 16)} ${digest.slice(0, 12)}`;
+    let kept = base;
+    // The same program by another long name is there: that one keeps its copy.
+    for (let n = 2; await isOthers(kept, name); n++) kept = `${base} ${String(n)}`;
     for (const dir of [places.data(), copies(), kept]) await files.mkdir(dir).catch(() => {});
     for (let tries = 0; tries < 2; tries++) {
       await copyTo(kept, path, it, own);

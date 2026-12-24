@@ -1,9 +1,9 @@
 // What a DOS game is on the disk: a folder, which becomes its C:, and the
 // program in it that is started.
-import { copyFile, readdir, realpath } from "node:fs/promises";
-import { basename, join, sep } from "node:path";
+import { readdir, realpath } from "node:fs/promises";
+import { basename, dirname, join, sep } from "node:path";
 import { programPlace } from "../../../../sdk/system/emulated.ts";
-import { copyFolder, freshFolder } from "../shelf/folders.ts";
+import { copyFolder, copyInto, freshFolder } from "../shelf/folders.ts";
 import { dosName } from "./configuration.ts";
 
 const PROGRAM = /\.(?:exe|com|bat)$/i;
@@ -65,6 +65,8 @@ export interface FoundProgram {
   readonly folder: string;
   /** Its path in the folder. */
   readonly program: string;
+  /** Where it was copied from, if it was. */
+  readonly from?: string;
 }
 
 /** The disk of the program `file`: the folder it is in, when that is the
@@ -79,9 +81,9 @@ export async function diskOf(
 ): Promise<FoundProgram | null> {
   const { folder: own, isShared } = await programPlace(file, parent);
   const name = basename(file);
-  if (own && isShared) return { folder: await copyFolder(own, parent), program: name };
+  if (own && isShared) return { folder: await copyFolder(own, parent), program: name, from: file };
   if (own) return (await agrees(own)) ? { folder: own, program: name } : null;
   const folder = await realpath(await freshFolder(parent, name.replace(/\.[^.]*$/, "")));
-  await copyFile(file, join(folder, name));
-  return { folder, program: name };
+  await copyInto(dirname(file), folder, [name]);
+  return { folder, program: name, from: file };
 }

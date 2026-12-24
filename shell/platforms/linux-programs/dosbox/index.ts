@@ -22,6 +22,8 @@ import { diskOf, dosPath, isDosProgram, programsIn, type FoundProgram } from "./
 const APP = "dosbox";
 const PROMPT = "prompt";
 const PROGRAM = "program";
+/** Where it was copied from. */
+const FROM = "from";
 
 export function create(context: AppFactoryContext) {
   /** Where the games that came in an archive are. */
@@ -79,14 +81,23 @@ export function create(context: AppFactoryContext) {
     programs.set(new Map([...programs.get(), [item.id, found]]));
   };
 
-  const add = (name: string, { folder, program }: FoundProgram): string => {
+  const add = (name: string, { folder, program, from }: FoundProgram): string => {
     // The same program again is the game that is there.
     const same = shelf.items
       .get()
       .find((item) => item.place === folder && item.values[PROGRAM] === program);
     if (same) return same.id;
-    return shelf.add({ name, place: folder, menu: true, values: { [PROGRAM]: program } });
+    return shelf.add({
+      name,
+      place: folder,
+      menu: true,
+      values: { [PROGRAM]: program, ...(from === undefined ? {} : { [FROM]: from }) },
+    });
   };
+
+  /** The game that was copied from there: it has what was saved in it, and stays
+   *  as it is when that is another by now. Removed, it is copied anew. */
+  const copyOf = (from: string) => shelf.items.get().find((item) => item.values[FROM] === from)?.id;
 
   /** Adds the game in `folder`; throws when there is none. */
   const addFolder = async (given: string): Promise<string> => {
@@ -94,11 +105,17 @@ export function create(context: AppFactoryContext) {
     // A game writes to its disk, and there is one game to a disk.
     if (folderKind(folder) === "wide")
       throw new Error(`${folder} holds other things too. Choose the folder of one game.`);
+    const known = copyOf(folder);
+    if (known) return known;
     const [program] = await programsIn(folder);
     if (!program) throw new Error(`No DOS program was found in ${folder}.`);
     // Others write to one that is on another computer.
-    const disk = isSharedPlace(folder) ? await copyFolder(folder, games()) : folder;
-    return add(basename(given), { folder: disk, program });
+    if (!isSharedPlace(folder)) return add(basename(given), { folder, program });
+    return add(basename(given), {
+      folder: await copyFolder(folder, games()),
+      program,
+      from: folder,
+    });
   };
 
   /** Adds the archive or the program `file`, once the user agreed to what the
@@ -112,6 +129,8 @@ export function create(context: AppFactoryContext) {
       .get()
       .find((item) => join(item.place, String(item.values[PROGRAM] ?? "")) === file);
     if (known) return known.id;
+    const copied = copyOf(file);
+    if (copied !== undefined) return copied;
     const found = await diskOf(file, games(), (folder) =>
       confirmPermission(`Run “${name}”? It can change the files in “${basename(folder)}”.`, {
         title: "Run",

@@ -376,6 +376,33 @@ test("an open menu keeps every key from what is behind it, and type-ahead still 
   }
 });
 
+test("a letter that does not go on from the one before starts a new search in the menu", async () => {
+  const host = recordingEnvironment(500, false);
+  const chosen: string[] = [];
+  const behind: string[] = [];
+  host.keyboard.push(
+    "behind",
+    (event) => {
+      if (event.kind === "down") behind.push(event.key);
+      return false;
+    },
+    { tier: "semantic" },
+  );
+  const item = (label: string) => ({ label, onClick: () => void chosen.push(label) });
+  try {
+    openMenu({ x: 10, y: 10, items: [item("Cut"), item("Copy"), item("Paste")] }, host.environment);
+    await settleMenu();
+    // No pause between the letters.
+    for (const key of ["p", "c", "Enter"])
+      host.keyboard.dispatch({ ...arrowRight, key, code: key });
+    await settleMenu();
+    expect(chosen).toEqual(["Cut"]);
+    expect(behind).toEqual([]);
+  } finally {
+    host.environment.dispose();
+  }
+});
+
 // ── MenuStack (pure stack controller, parity items #14/#15) ──
 
 test("MenuStack.closeFrom tears down deepest-first and fires onClose per level", () => {

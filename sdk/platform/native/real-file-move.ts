@@ -45,10 +45,12 @@ const messageOf = (error: unknown): string =>
 
 const taken = (path: string) => new YoreError(`EEXIST: ${path} already exists`, "EEXIST");
 
+/** The longest name every volume takes, in bytes (an encrypted home's). */
+const LONGEST_NAME = 143;
+
 let sequence = 0;
-/** A name of our own for what is not whole yet. It carries nothing of the
- *  real one, which may already be as long as a name can be. `owner` begins what
- *  one program finds its own by. */
+/** A name of our own for what is not whole yet. `owner` begins what one program
+ *  finds its own by. */
 export function temporaryIn(folder: string, owner = ""): string {
   sequence += 1;
   const mark = Math.random().toString(36).slice(2, 8);
@@ -56,6 +58,16 @@ export function temporaryIn(folder: string, owner = ""): string {
     folder,
     `${REAL_WRITE_TEMP_PREFIX}${owner}${String(process.pid)}-${String(sequence)}-${mark}`,
   );
+}
+
+/** One beside `path` for its new bytes. It ends with the file's own name (see
+ *  `nameToUser`), or with what there is room for of its end. */
+export function temporaryFor(path: string): string {
+  const temporary = temporaryIn(dirname(path));
+  const letters = Array.from(basename(path));
+  const room = LONGEST_NAME - Buffer.byteLength(basename(temporary)) - 1;
+  while (Buffer.byteLength(letters.join("")) > room) letters.shift();
+  return `${temporary}-${letters.join("")}`;
 }
 
 async function itemAt(path: string): Promise<Stats | null> {
@@ -486,7 +498,8 @@ async function staged<T>(to: string, make: (place: string) => Promise<T>): Promi
   const folder = temporaryIn(dirname(to));
   await mkdir(folder, 0o700);
   try {
-    return await make(join(folder, "item"));
+    // (By its own name: a server that does not take it says which file it was.)
+    return await make(join(folder, basename(to)));
   } finally {
     // (Never through a link: `rm` takes a link by itself.)
     await rm(folder, { recursive: true, force: true }).catch((error: unknown) => {

@@ -18,17 +18,23 @@ import {
   utimes,
   writeFile,
 } from "node:fs/promises";
-import { existsSync } from "node:fs";
+import { existsSync, renameSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { execFileSync } from "node:child_process";
 import { basename, dirname, join } from "node:path";
-import type { RealFileAttributes, RealFileOperations, RealMoveOptions } from "../real-files.ts";
+import {
+  nameToUser,
+  type RealFileAttributes,
+  type RealFileOperations,
+  type RealMoveOptions,
+} from "../real-files.ts";
 import {
   copyOpenFile,
   modeOfCopy,
   modeOfMoved,
   openAsSeen,
   rewriteInPlace,
+  temporaryFor,
   type RenameNew,
 } from "./real-file-move.ts";
 import { bunRenameNew } from "./real-file-rename.ts";
@@ -290,6 +296,27 @@ describe("copy", () => {
     expect(await text(at("other"))).toBe("other");
     expect(await code(ops.copy(at("f"), at("f", "in")))).toBe("EINVAL");
   });
+});
+
+test("what is not whole yet says at its end which file it is", async () => {
+  const says = (path: string) => nameToUser(basename(temporaryFor(path)));
+  expect(says("/a/Letter – 1.txt")).toBe("Letter – 1.txt");
+  expect(says("/a/.hidden")).toBe(".hidden");
+  // One with no room for all of it has its end, in whole letters.
+  const long = `${"é".repeat(120)}.txt`;
+  expect(Buffer.byteLength(basename(temporaryFor(`/a/${long}`)))).toBeLessThanOrEqual(143);
+  expect(says(`/a/${long}`)).toMatch(/^é+\.txt$/);
+  expect(nameToUser("Letter.txt")).toBe("Letter.txt");
+  // A copy has its own name in a folder of ours.
+  await writeFile(at("a"), "a");
+  let under = "";
+  await operations((from, to) => {
+    under = basename(from);
+    renameSync(from, to);
+    return null;
+  }).copy(at("a"), at("Letter.txt"));
+  expect(under).toBe("Letter.txt");
+  expect(await names()).toEqual(["Letter.txt", "a"]);
 });
 
 describe("whoever else can change the folder", () => {

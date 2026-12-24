@@ -51,7 +51,7 @@ test("a document too large for its format says so", () => {
   const notice = saveFailureNotice(
     "Book",
     "Page",
-    Object.assign(new Error("Rich-text tree is too large"), { code: "EFBIG" }),
+    Object.assign(new Error("The document is too large"), { code: "EFBIG" }),
     undefined,
     undefined,
   );

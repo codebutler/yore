@@ -64,7 +64,7 @@ function documentTree(value: unknown): RichTextTreeNode {
   const active = new WeakSet();
   const read = (candidate: unknown, depth: number): RichTextTreeNode => {
     if (depth > MAX_DEPTH || ++count > MAX_NODES)
-      throw Object.assign(new Error("Rich-text tree is too large"), { code: "EFBIG" });
+      throw Object.assign(new Error("The document is too large"), { code: "EFBIG" });
     const node = object(candidate, "node");
     if (active.has(node)) throw new Error("Rich-text tree contains a cycle");
     active.add(node);

@@ -21,7 +21,7 @@ export interface Question<T> {
   /** What is asked about: one place, one question. */
   readonly key: string;
   /** Never rejects. */
-  ask(): Promise<T>;
+  readonly ask: () => Promise<T>;
 }
 
 export type Answer<T> =

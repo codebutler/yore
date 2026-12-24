@@ -2355,7 +2355,7 @@ test("an item that does not answer holds up none of its folder's others", async 
   await mkdir(dead);
   writeFileSync(join(home, "notes.txt"), "x");
   const ops = testOps(root, home);
-  const { stat } = ops;
+  const stat = ops.stat.bind(ops);
   let asked = 0;
   let isDead = false;
   let wake = () => {};

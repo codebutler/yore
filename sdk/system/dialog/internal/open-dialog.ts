@@ -13,7 +13,6 @@ import { desktopEnvironment } from "../../environment/internal/ui-environment.ts
 import { isMobile } from "../../environment/internal/mobile.ts";
 import { whenReadable } from "./in-front.ts";
 import { markPermission } from "./permission-questions.ts";
-import { windowSystem } from "../../../gui/internal/window-system.ts";
 import { sheetIsReachableOn } from "../../windows/internal/sheet-reachability.ts";
 
 /**

@@ -1530,15 +1530,12 @@ export async function hostConnect(
     scopeIndex === undefined && liveYoreIdentity && matches(IDENTITY_YORE, liveYoreIdentity, ip)
       ? "::1"
       : ip;
-  // tcpip.js leaves a host-originated connect to an unbound local port pending
-  // until our 15-second timeout. Refuse it before opening a half-open PCB:
-  // all host TCP listeners on this stack are registered through services. One
+  // Every host TCP listener on this stack is registered through services, so a
+  // port of this computer's nobody listens on is refused without asking. One
   // that does not answer this opener is refused the same way; the listener
   // checks for itself, whatever address led to it.
   if (isOwnAddress(connectIp) && !services.answersOnTcp(port, opener)) {
-    throw Object.assign(new Error(`vnet: connection refused at ${ip}:${String(port)}`), {
-      code: "ECONNREFUSED",
-    });
+    throw connectError("ECONNREFUSED", ip, port);
   }
   const duplexP = liveStack.tcp.connect({ host: connectIp, port, interface: scopedInterface });
   services.trackOpener(liveStack, opener, duplexP);
@@ -1550,8 +1547,15 @@ export async function hostConnect(
         resolve({ ok: false });
       }, HOST_CONNECT_MS);
     }),
-  ]);
-  if (timer) clearTimeout(timer);
+  ])
+    .catch((error: unknown) => {
+      const { code } = error as { code?: string };
+      if (code === "ECONNREFUSED" || code === "ETIMEDOUT") throw connectError(code, ip, port);
+      throw error;
+    })
+    .finally(() => {
+      clearTimeout(timer);
+    });
   if (!timedOut.ok) {
     // Best-effort abort of the still-pending connect: one lwIP makes after all
     // is closed at once, so that it takes no place among the connections.
@@ -1560,9 +1564,16 @@ export async function hostConnect(
         adaptByteStream(d).close();
       })
       .catch(() => {});
-    throw new Error(`vnet: connect to ${ip}:${String(port)} timed out`);
+    throw connectError("ETIMEDOUT", ip, port);
   }
   return adaptByteStream(timedOut.d);
+}
+
+/** Why a connection was not made. A shell or a program shows the message. */
+function connectError(code: "ECONNREFUSED" | "ETIMEDOUT", ip: string, port: number): Error {
+  const at = `${ip.includes(":") ? `[${ip}]` : ip}:${String(port)}`;
+  const message = code === "ECONNREFUSED" ? `connection refused by ${at}` : `${at} did not answer`;
+  return Object.assign(new Error(message), { code });
 }
 
 /** Opens a UDP socket from this computer to one host. `opener`: as hostConnect(). */

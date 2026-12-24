@@ -20,3 +20,20 @@ export async function quitForSessionEnd<T>(quit: () => Promise<T>): Promise<T> {
 export function isSessionEnding(): boolean {
   return ending > 0;
 }
+
+const quitting = new Set<string>();
+
+/** Says that app `id` is quitting: its windows are closed one after the other,
+ *  by the app's end and not each by its user. Returns what ends it. */
+export function noteAppQuitting(id: string): () => void {
+  quitting.add(id);
+  return () => {
+    quitting.delete(id);
+  };
+}
+
+/** Whether a window of app `id` that closes now is closed because the app
+ *  quits. */
+export function isAppQuitting(id: string): boolean {
+  return quitting.has(id);
+}

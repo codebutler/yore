@@ -22,6 +22,8 @@ Sticky notes pinned to the desktop — quick reminders that stay in view.
 
 - Notes are stored as files in `Documents/Stickies`, so they survive reloads
   and show up in Filer like any other document.
+- If another program changes a note while you type in it, Stickies asks whose
+  text to keep. The other text stays in the note's Version History.
 
 ## Scripting
 

@@ -227,6 +227,10 @@ test("a camera's one storage is its top, and is read a part at a time", async ()
   const file = await volume.open("/DCIM/A.JPG", { read: true, write: false }, signal);
   expect(new TextDecoder().decode(await file.read(6, 100, signal))).toBe("there");
   expect(await file.read(11, 5, signal)).toHaveLength(0);
+  // Less than the camera says there is: no end of a file.
+  const [first] = [...camera.things.values()].filter(({ name }) => name === "A.JPG");
+  if (first) first.bytes = bytes("hello");
+  expect(file.read(5, 6, signal)).rejects.toMatchObject({ code: "EIO" });
   expect(await volume.stat("/DCIM/B.JPG", signal)).toBeNull();
   // It cannot take any.
   expect(volume.open("/x", NEW, signal)).rejects.toMatchObject({ code: "EROFS" });

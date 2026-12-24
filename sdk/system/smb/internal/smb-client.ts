@@ -923,12 +923,15 @@ async function handshakeSmb2(
                 }),
               );
               const hdr = parseSmb2Header(resp);
-              if (!hdr || hdr.status === NTSTATUS.END_OF_FILE) break;
-              if (hdr.status !== NTSTATUS.SUCCESS) {
-                throw new SmbStatusError(hdr.status, "SMB2 read failed");
-              }
+              if (hdr?.status === NTSTATUS.END_OF_FILE) break;
+              // Anything else that brings no bytes is no end: whoever took it
+              // for one would believe that it has the whole file.
+              if (hdr?.status !== NTSTATUS.SUCCESS)
+                throw new SmbStatusError(hdr?.status ?? NTSTATUS.INVALID_SMB, "SMB2 read failed");
               const data = parseSmb2ReadResponse(resp);
-              if (!data || data.length === 0) break;
+              if (!data || data.length > take)
+                throw new SmbStatusError(NTSTATUS.INVALID_SMB, "bad SMB2 read response");
+              if (data.length === 0) break;
               chunks.push(data);
               pos += data.length;
               rem -= data.length;
@@ -1718,11 +1721,18 @@ async function handshakeSmb1(
                 ),
               );
               const hdr = parseSmb1Header(resp);
-              if (!hdr || hdr.status !== NTSTATUS.SUCCESS) break;
+              if (hdr?.status === NTSTATUS.END_OF_FILE) break;
+              // (As in SMB2: an error is no end.)
+              if (hdr?.status !== NTSTATUS.SUCCESS)
+                throw new SmbStatusError(hdr?.status ?? NTSTATUS.INVALID_SMB, "SMB1 read failed");
+              if (resp.length < 47)
+                throw new SmbStatusError(NTSTATUS.INVALID_SMB, "bad SMB1 read response");
               const rdv = new DataView(resp.buffer, resp.byteOffset + 33);
               const dLen = rdv.getUint16(10, true);
               const dOff = rdv.getUint16(12, true);
-              if (dLen === 0 || dOff + dLen > resp.length) break;
+              if (dLen === 0) break;
+              if (dLen > take || dOff + dLen > resp.length)
+                throw new SmbStatusError(NTSTATUS.INVALID_SMB, "bad SMB1 read response");
               chunks.push(resp.slice(dOff, dOff + dLen));
               pos += dLen;
               rem -= dLen;

@@ -461,7 +461,10 @@ async function copyItem(
         // Another computer's folder may say only when a file is closed that it
         // did not take it, and the runtime does not pass that on.
         const least = Math.min(was.size, (await lstat(path)).size);
-        if ((await copy.stat()).size < least && !(await hasAll(copy, path, was)))
+        // The original of a move is removed then: one that could be read only in
+        // part would be lost, so what it says of itself counts.
+        const isShort = (await copy.stat()).size < least;
+        if (isShort && (whole || !(await hasAll(copy, path, was))))
           throw new YoreError(`EIO: not all of ${path} arrived at ${to}`, "EIO");
         if (sure) await handleOnDisk(copy);
         await openUp(copy, was, whole);

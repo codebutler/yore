@@ -37,6 +37,8 @@ import {
   sharingEnabledProp,
   getSharedPaths,
   hostnameProp,
+  changeablePathsProp,
+  setMachinesMayChange,
   silentPathsProp,
 } from "../../sdk/system/neighbors/identity.ts";
 import {
@@ -688,6 +690,21 @@ export function buildSharingTabs(): SharingTabsHandle {
   const server = folderSharing();
   const others = server && networkFolders(server, () => computer.get());
 
+  /** Whether machines on the Yore LAN may also change what is in `folder`. */
+  const changeable = signal<string[]>(changeablePathsProp.get());
+  onCleanup(
+    changeablePathsProp.on((paths) => {
+      changeable.set(paths);
+    }),
+  );
+  const changeBox = (folder: string) =>
+    new Checkbox("Others may change it")
+      .m(0)
+      .flexNone()
+      .size(13)
+      .bindChecked(computed(() => changeable.get().includes(folder)))
+      .onChange((on) => void setMachinesMayChange(folder, on));
+
   const folderRows = each(
     computed((): (string | { readonly silent: string })[] => {
       const all = [...folders.get(), ...silent.get().map((path) => ({ silent: path }))];
@@ -701,7 +718,7 @@ export function buildSharingTabs(): SharingTabsHandle {
         typeof row === "string" ? path : `${path} (not reachable)`,
         "Stop sharing",
         () => void removeFolder(path),
-        typeof row === "string" ? others?.changeBox(path) : undefined,
+        typeof row === "string" ? (others ? others.changeBox(path) : changeBox(path)) : undefined,
       );
     },
   )

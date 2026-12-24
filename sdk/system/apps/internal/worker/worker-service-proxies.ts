@@ -914,6 +914,7 @@ export function installWorkerServiceProxies(options: {
       getSharedPaths: () => call<string[]>("neighbors", "getSharedPaths", []),
       getSharingEnabled: () => call<boolean>("neighbors", "getSharingEnabled", []),
       setSharingEnabled: (enabled) => call<boolean>("neighbors", "setSharingEnabled", [enabled]),
+      setMachinesMayChange: (path, on) => callVoid("neighbors", "setMachinesMayChange", [path, on]),
       mountVolume: (path, opts) =>
         call<NeighborMountOutcome>("neighbors", "mountVolume", [
           path,

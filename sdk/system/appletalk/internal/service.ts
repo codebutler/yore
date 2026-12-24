@@ -618,7 +618,7 @@ export class AppleTalkService {
     try {
       const payload = VolumeHost.encodeServerStart(name, volumes, {
         hostsDesktop: !!this.#deps.desktopDb,
-        canMove: !!this.#deps.vfs.whole,
+        canMove: !!(this.#deps.vfs.whole ?? this.#deps.vfs.changes),
       });
       dbg(
         "request",

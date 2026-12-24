@@ -73,9 +73,9 @@ const APP_TABLE: Readonly<Record<string, AppManifest>> = { ...DESKTOP_APPS, ...L
  *  it cannot work, or show settings that change nothing on this computer. */
 export const NOT_ON_LINUX: Readonly<Record<string, string>> = {
   linux: "an emulated Linux, on a Linux: the Terminal is the system's own",
-  tic80: "its engine draws with WebGL, which a standalone app has none of",
-  classicube: "its engine draws with WebGL, which a standalone app has none of",
-  tuxracer: "its engine draws with WebGL, which a standalone app has none of",
+  tic80: "the system has it as a package of its own",
+  classicube: "the system has it as a package of its own",
+  tuxracer: "the system has it as a package of its own",
   "design-notes": "this desktop cannot say yet what is under the pointer, so no note can be taken",
 };
 

@@ -151,6 +151,8 @@ export function treeProblems(root) {
     "usr/lib/yore/libyore-rtc.so",
     "usr/lib/yore/libyore-cast.so",
     "usr/lib/yore/llama/llama-server",
+    "usr/lib/yore/angle/libEGL.so",
+    "usr/lib/yore/angle/libGLESv2.so",
     "usr/lib/yore/libyore-web.so",
     "usr/lib/yore/web/libyore-web-process.so",
     "usr/lib/yore/libyore-fuse.so",
@@ -297,7 +299,7 @@ async function main(args) {
   const problems = treeProblems(root);
   if (existsSync(join(lib, "yore.aot"))) problems.push(...programProblems(lib));
   const natives = readdirSync(lib).filter((name) => /\.so(\.|$)|^bun$/.test(name));
-  for (const file of [...natives, "llama/llama-server"]) {
+  for (const file of [...natives, "llama/llama-server", "angle/libGLESv2.so"]) {
     if (!statSync(join(lib, file)).isFile()) continue;
     const { stdout } = spawnSync("ldd", [join(lib, file)], { encoding: "utf8" });
     for (const line of stdout.split("\n"))

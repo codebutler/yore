@@ -21,6 +21,7 @@
 #                           console (engine/libretro.c), Doom (engine/doom),
 #                           WASM-4 on Wasmtime (engine/wasm4.c), Ruffle
 #                           (engine/flash) and projectM (engine/milkdrop.c)
+#   build-natives.sh angle  angle/: WebGL (build-angle.sh)
 #   build-natives.sh llama  llama/: llama.cpp's server, which runs the language
 #                           models Butler talks to, and one library per kind of
 #                           processor, chosen as it starts
@@ -69,7 +70,7 @@ ffi() {
   local skia="$cache/skia-cache/skia" out="$cache/skia-cache/skia/out/NativeLinux"
   export CARGO_HOME="$cache/cargo" CARGO_TARGET_DIR="$native/cargo-target"
   cargo build --release --locked --manifest-path "$here/sdk/platform/native/yore-native/Cargo.toml" \
-    --no-default-features --features input,skia -j "$jobs"
+    --no-default-features --features input,skia,webgl -j "$jobs"
   clang++ -std=c++20 -O2 -DNDEBUG -fPIC -shared -fvisibility=hidden \
     -DSK_GANESH -DSK_GL -DSK_UNICODE_ICU_IMPLEMENTATION -I"$skia" \
     "$here/sdk/platform/native/skia/bindings.cc" "$here/sdk/platform/native/skia/svg.cc" \
@@ -331,7 +332,11 @@ llama() {
   ls -la "$out"
 }
 
+angle() {
+  "$here/scripts/native/linux/build-angle.sh"
+}
+
 for step in "$@"; do
-  case "$step" in sdl | yoga | ffi | rtc | cast | media | web | engines | llama) "$step" ;; *) echo "unknown step: $step" >&2; exit 2 ;; esac
+  case "$step" in sdl | yoga | ffi | rtc | cast | media | web | engines | angle | llama) "$step" ;; *) echo "unknown step: $step" >&2; exit 2 ;; esac
 done
 ls -la "$native/lib"

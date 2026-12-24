@@ -5,9 +5,10 @@
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::ffi::{c_int, c_void};
-use std::os::fd::RawFd;
+use std::os::fd::{AsRawFd, IntoRawFd, OwnedFd, RawFd};
 use std::rc::Rc;
 
+use smithay::backend::allocator::dmabuf::Dmabuf;
 use smithay::backend::allocator::{Format, Fourcc, Modifier};
 
 use crate::skia::bridge::*;
@@ -19,11 +20,13 @@ use super::host;
 const DEVICE: c_int = 0x322C;
 const DRM_RENDER_NODE_FILE: c_int = 0x3377;
 const DRM_DEVICE_FILE: c_int = 0x3233;
-const LINUX_DMA_BUF: u32 = 0x3270;
+pub const LINUX_DMA_BUF: u32 = 0x3270;
 const WIDTH: c_int = 0x3057;
 const HEIGHT: c_int = 0x3056;
 const FOURCC: c_int = 0x3271;
 const NONE: c_int = 0x3038;
+const SYNC_NATIVE_FENCE: u32 = 0x3144;
+const SYNC_NATIVE_FENCE_FD: c_int = 0x3145;
 /// Each plane's descriptor, offset, pitch, and modifier's halves.
 const PLANES: [[c_int; 5]; 4] = [
     [0x3272, 0x3273, 0x3274, 0x3443, 0x3444],
@@ -58,6 +61,51 @@ pub struct Plane {
     pub descriptor: RawFd,
     pub offset: u32,
     pub pitch: u32,
+}
+
+/// The parts of `buffer`, whose descriptors stay its own.
+pub fn planes(buffer: &Dmabuf) -> Vec<Plane> {
+    buffer
+        .handles()
+        .zip(buffer.offsets())
+        .zip(buffer.strides())
+        .map(|((handle, offset), pitch)| Plane {
+            descriptor: handle.as_raw_fd(),
+            offset,
+            pitch,
+        })
+        .collect()
+}
+
+/// What an EGL image of the picture `planes` hold is made with.
+pub fn image_attributes(
+    width: c_int,
+    height: c_int,
+    Format { code, modifier }: Format,
+    planes: &[Plane],
+) -> Vec<c_int> {
+    let mut attributes = vec![WIDTH, width, HEIGHT, height, FOURCC, code as u32 as c_int];
+    for (plane, [fd, at, stride, low, high]) in planes.iter().zip(PLANES) {
+        attributes.extend([
+            fd,
+            plane.descriptor,
+            at,
+            plane.offset as c_int,
+            stride,
+            plane.pitch as c_int,
+        ]);
+        if modifier != Modifier::Invalid {
+            let modifier = u64::from(modifier);
+            attributes.extend([
+                low,
+                modifier as u32 as c_int,
+                high,
+                (modifier >> 32) as c_int,
+            ]);
+        }
+    }
+    attributes.push(NONE);
+    attributes
 }
 
 /// EGL's calls for pictures of other programs.
@@ -187,35 +235,15 @@ impl Calls {
         &self,
         width: c_int,
         height: c_int,
-        Format { code, modifier }: Format,
+        format: Format,
         planes: &[Plane],
     ) -> Result<Picture, String> {
-        let mut attributes = vec![WIDTH, width, HEIGHT, height, FOURCC, code as u32 as c_int];
-        for (plane, [fd, at, stride, low, high]) in planes.iter().zip(PLANES) {
-            attributes.extend([
-                fd,
-                plane.descriptor,
-                at,
-                plane.offset as c_int,
-                stride,
-                plane.pitch as c_int,
-            ]);
-            if modifier != Modifier::Invalid {
-                let modifier = u64::from(modifier);
-                attributes.extend([
-                    low,
-                    modifier as u32 as c_int,
-                    high,
-                    (modifier >> 32) as c_int,
-                ]);
-            }
-        }
-        attributes.push(NONE);
+        let attributes = image_attributes(width, height, format, planes);
         let none = std::ptr::null_mut();
         let image =
             unsafe { (self.create)(self.display, none, LINUX_DMA_BUF, none, attributes.as_ptr()) };
         if image.is_null() {
-            return Err(format!("the GPU takes no {code} buffer like this"));
+            return Err(format!("the GPU takes no {} buffer like this", format.code));
         }
         // The texture keeps what it needs of the image.
         let picture = Picture::shared(width, height, |target| unsafe {
@@ -224,30 +252,75 @@ impl Calls {
         unsafe { (self.destroy)(self.display, image) };
         picture
     }
-}
 
-unsafe extern "C" fn release_picture(picture: *mut c_void) {
-    if !picture.is_null() {
-        unsafe { drop(Rc::from_raw(picture.cast::<Picture>())) };
+    /// Has the GPU wait for `fence` before what is drawn next.
+    pub fn wait(&self, fence: OwnedFd) -> Result<(), String> {
+        let calls = (
+            entry!(
+                c"eglCreateSyncKHR",
+                fn(*mut c_void, u32, *const c_int) -> *mut c_void
+            ),
+            entry!(
+                c"eglWaitSyncKHR",
+                fn(*mut c_void, *mut c_void, c_int) -> c_int
+            ),
+            entry!(c"eglDestroySyncKHR", fn(*mut c_void, *mut c_void) -> u32),
+        );
+        let (Some(create), Some(wait), Some(destroy)) = calls else {
+            return Err("EGL waits for no fence".into());
+        };
+        let attributes = [SYNC_NATIVE_FENCE_FD, fence.as_raw_fd(), NONE];
+        unsafe {
+            let sync = create(self.display, SYNC_NATIVE_FENCE, attributes.as_ptr());
+            if sync.is_null() {
+                return Err("EGL takes no fence".into());
+            }
+            // It is EGL's now.
+            let _ = fence.into_raw_fd();
+            wait(self.display, sync, 0);
+            destroy(self.display, sync);
+        }
+        Ok(())
     }
 }
 
-/// `picture` as an image of `host`'s Skia context, which keeps it.
-pub fn image_of(host: u32, picture: Rc<Picture>, opaque: c_int) -> Result<u32, String> {
-    let (texture, format) = (picture.texture, picture.format);
-    let (width, height) = (picture.width, picture.height);
+unsafe extern "C" fn release<T>(kept: *mut c_void) {
+    if !kept.is_null() {
+        unsafe { drop(Rc::from_raw(kept.cast::<T>())) };
+    }
+}
+
+/// How Skia reads a picture.
+#[derive(Clone, Copy)]
+pub struct Reading {
+    /// Its alpha is not looked at.
+    pub opaque: bool,
+    /// Its first row is the lowest.
+    pub bottom_up: bool,
+}
+
+/// One a page or a program drew: its first row is the highest.
+fn top_down(opaque: c_int) -> Reading {
+    Reading {
+        opaque: opaque != 0,
+        bottom_up: false,
+    }
+}
+
+/// `picture` as an image of `host`'s Skia context, which keeps `kept`.
+fn borrow<T>(host: u32, picture: &Picture, kept: Rc<T>, reading: Reading) -> Result<u32, String> {
     let image = unsafe {
         yore_skia_borrow_gl_texture(
             host,
-            texture,
+            picture.texture,
             TEXTURE_2D,
-            format,
-            width,
-            height,
-            opaque,
-            0,
-            Some(release_picture),
-            Rc::into_raw(picture) as *mut c_void,
+            picture.format,
+            picture.width,
+            picture.height,
+            c_int::from(reading.opaque),
+            c_int::from(reading.bottom_up),
+            Some(release::<T>),
+            Rc::into_raw(kept) as *mut c_void,
         )
     };
     if image == 0 {
@@ -257,21 +330,27 @@ pub fn image_of(host: u32, picture: Rc<Picture>, opaque: c_int) -> Result<u32, S
     }
 }
 
-/// `picture` as an image of the app's own, which no window has to outlive.
-fn app_image(picture: Rc<Picture>, opaque: c_int) -> Result<u32, String> {
+/// `picture` as an image of `host`'s Skia context, which keeps it.
+pub fn image_of(host: u32, picture: Rc<Picture>, opaque: c_int) -> Result<u32, String> {
+    borrow(host, &picture.clone(), picture, top_down(opaque))
+}
+
+/// `picture` as an image of the app's own, which no window has to outlive, and
+/// which keeps `kept`: what the picture is in.
+pub fn app_image<T>(picture: &Picture, kept: Rc<T>, reading: Reading) -> Result<u32, String> {
     let context = host::skia_context()?;
     let owner = unsafe { yore_skia_host_put(std::ptr::null_mut(), None, context, 1, None) };
     if owner == 0 {
         return Err(last_error_already_set());
     }
-    let image = image_of(owner, picture, opaque);
+    let image = borrow(owner, picture, kept, reading);
     // The image keeps it from here.
     unsafe { yore_skia_handle_erase(owner) };
     image
 }
 
 /// Runs `draw` with the app's GL context current, and tells Skia of it.
-fn beside_skia<T>(draw: impl FnOnce() -> Result<T, String>) -> Result<T, String> {
+pub fn beside_skia<T>(draw: impl FnOnce() -> Result<T, String>) -> Result<T, String> {
     let context = host::skia_context()?;
     let result = draw();
     unsafe { yore_skia_gl_reset_state(context) };
@@ -284,7 +363,7 @@ thread_local! {
     static COPIES: RefCell<HashMap<u32, Rc<Picture>>> = RefCell::new(HashMap::new());
 }
 
-fn calls() -> Result<Rc<Calls>, String> {
+pub fn calls() -> Result<Rc<Calls>, String> {
     CALLS.with_borrow_mut(|calls| {
         if calls.is_none() {
             *calls = Calls::load().map(Rc::new);
@@ -320,11 +399,7 @@ pub unsafe extern "C" fn ys_shared_formats(
             let count = found.len().min(capacity.max(0) as usize);
             for (at, format) in found.iter().take(count).enumerate() {
                 let modifier = u64::from(format.modifier);
-                let values = [
-                    format.code as u32,
-                    modifier as u32,
-                    (modifier >> 32) as u32,
-                ];
+                let values = [format.code as u32, modifier as u32, (modifier >> 32) as u32];
                 unsafe {
                     std::ptr::copy_nonoverlapping(values.as_ptr(), formats.add(at * 3), 3);
                 }
@@ -368,7 +443,8 @@ pub unsafe extern "C" fn ys_shared_image(
             .collect();
         let format = Format { code, modifier };
         let picture = beside_skia(|| calls()?.import(width, height, format, &planes))?;
-        app_image(Rc::new(picture), opaque)
+        let picture = Rc::new(picture);
+        app_image(&picture.clone(), picture, top_down(opaque))
     })
 }
 
@@ -415,7 +491,7 @@ pub unsafe extern "C" fn ys_shared_pixels(
             COPIES.with_borrow_mut(|copies| copies.insert(slot, picture.clone()));
             Ok(picture)
         })?;
-        app_image(picture, opaque)
+        app_image(&picture.clone(), picture, top_down(opaque))
     })
 }
 

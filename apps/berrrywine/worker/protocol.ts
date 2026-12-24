@@ -504,6 +504,8 @@ export interface OpenUrlMessage {
  *  `sawWindow` = at least one guest window ever appeared. */
 export interface ExitedMessage {
   type: "exited";
+  /** Guest paths of the files whose last changes could not be written. */
+  unsaved: string[];
   reason: string | null;
   sawWindow: boolean;
 }
@@ -526,6 +528,8 @@ export interface UnimplementedMessage {
 
 export interface ShutdownDoneMessage {
   type: "shutdown-done";
+  /** Guest paths of the files whose last changes could not be written. */
+  unsaved: string[];
 }
 
 /** The guest EDIT clipboard changed (a copy happened in the guest) — main

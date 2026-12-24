@@ -195,7 +195,11 @@ export function stageFiles(options: {
         await rename(`${at}~`, at);
         // Its name too, or a power cut leaves only the other one.
         const folder = await openFile(options.scratch, "r");
-        await folder.sync().finally(() => folder.close());
+        try {
+          await folder.sync();
+        } finally {
+          await folder.close();
+        }
       }
       held.noted = says;
     });

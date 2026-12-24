@@ -17,7 +17,7 @@ test("more letters stay on the item that has them, and one letter again goes on"
   const search = new ListTypeAhead(() => time);
   const items = ["German", "Romanian", "Romanian (Windows)", "Russian", "Russian (DOS)"];
   const type = (text: string, from: number) =>
-    [...text].reduce((at, key) => search.find(key, items, at, (item) => item), from);
+    Array.from(text).reduce((at, key) => search.find(key, items, at, (item) => item), from);
   expect(type("russ", 0)).toBe(3);
   time += 800;
   expect(type("rrr", 0)).toBe(3);

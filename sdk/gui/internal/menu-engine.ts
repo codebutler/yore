@@ -29,6 +29,7 @@ import { Text } from "./widgets/text.ts";
 import { accentColor, em, foregroundColor, px, type Widget } from "./widgets/widget.ts";
 import type { WidgetId } from "../../platform/renderer/types.ts";
 import { MenuIndicator } from "./widgets/menu-indicator.ts";
+import { ListTypeAhead } from "./list-typeahead.ts";
 import { captionContent, captionText, parseMnemonic } from "./mnemonic.ts";
 import { requiredItem } from "../../std/array.ts";
 import { requiredValue } from "./invariant.ts";
@@ -389,27 +390,6 @@ export class SafeZone {
   }
 }
 
-// ── Typeahead (pure) ──
-
-/** First-letter jump: the index of the next item (wrapping from `active`)
- *  whose label starts with `ch` (case-insensitive), or null if nothing
- *  matches. Ported from context-menu-keyboard.js's jumpToLetter. Consumes a
- *  printable key ONLY on a match — the caller must let a non-match fall
- *  through to any other handler. */
-export function jumpToLetter(
-  labels: ReadonlyArray<string | undefined>,
-  active: number,
-  ch: string,
-): number | null {
-  const lo = ch.toLowerCase();
-  const n = labels.length;
-  for (let off = 1; off <= n; off++) {
-    const i = (active + off) % n;
-    if (labels[i]?.toLowerCase().startsWith(lo)) return i;
-  }
-  return null;
-}
-
 // ── Menu stack (pure controller) ──
 
 export interface StackEntry<T = unknown> {
@@ -550,6 +530,7 @@ function wireMenuKeyboard(
   // same place, which must not take the highlight back from the keyboard.
   let pointer: { x: number; y: number } | null = null;
   let keyed = false;
+  const typeAhead = new ListTypeAhead();
   const highlight = () => {
     applyHighlight(items, active);
     opts.onHighlight?.(items[active]?.row);
@@ -655,9 +636,9 @@ function wireMenuKeyboard(
         highlight();
         return true;
       }
-      const labels = items.map((it) => it.label);
-      const jump = jumpToLetter(labels, active, e.key);
-      if (jump == null) return false;
+      // A key that finds nothing is left to whoever else wants it.
+      const jump = typeAhead.find(e.key, items, active, (it) => it.label);
+      if (jump < 0) return false;
       active = jump;
       highlight();
       return true;

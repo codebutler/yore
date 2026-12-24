@@ -174,12 +174,7 @@ export function openSftpFolder(server: SftpServer, folder: string, asks: string)
         if (target === top) return "/";
         return target.startsWith(`${top}/`) ? target.slice(top.length) : "";
       }, true),
-    space: () =>
-      link.ask(async (client) => {
-        const space = await client.space(there("/"));
-        if (!space) throw new YoreError("The server does not tell", "ENOSYS");
-        return space;
-      }, true),
+    space: () => link.ask((client) => client.space(there("/")), true),
   };
   return {
     volume,

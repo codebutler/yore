@@ -271,6 +271,7 @@ export function bunRealFileOperations(
       for (let at = path; ; at = dirname(at)) {
         try {
           const volume = await statfs(at, { bigint: true });
+          if (volume.blocks === 0n) return null;
           return {
             free: availableDiskBytes(volume),
             total: Number(volume.blocks * volume.bsize),

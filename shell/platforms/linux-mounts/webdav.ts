@@ -540,7 +540,7 @@ export function openWebFolder(
     setModified: (path, at) => setTime(partsAt(path), at),
     async space(signal) {
       const said = (await find(client, top, 0, signal, PROPFIND_SPACE))?.entries[0];
-      if (!said || said.free === null) throw new YoreError("The server does not tell", "ENOSYS");
+      if (!said || said.free === null) return null;
       return { total: said.free + (said.used ?? 0), free: said.free };
     },
   };

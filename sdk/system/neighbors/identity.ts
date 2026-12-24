@@ -437,6 +437,9 @@ const notRefused = (paths: readonly unknown[]): string[] =>
  *  the user has to hear of: others were let in there. */
 function dropRefused(rec: NetFsIdentity, paths: readonly string[]): void {
   rec.sharedPaths = notRefused(paths);
+  // Shared again later, machines may change nothing in it until the user says so.
+  for (const path of rec.changeablePaths ?? [])
+    if (!rec.sharedPaths.includes(path)) setChangeable(rec, path, false);
   const hidden = paths.filter(
     (path) => typeof path === "string" && (isHiddenIn(path, { folder }) || leadToHidden.has(path)),
   );

@@ -187,7 +187,7 @@ test("a shared link that leads to a hidden folder later is not shared any more, 
     mayGive: () => Promise.resolve(),
   });
   const store = records();
-  store.store(shares(["/link", "/Shared"]));
+  store.store({ ...shares(["/link", "/Shared"]), changeablePaths: ["/link"] });
   const told: string[] = [];
   const release = bindIdentityPersistence(store.persistence);
   let stop = () => {};
@@ -206,6 +206,8 @@ test("a shared link that leads to a hidden folder later is not shared any more, 
       expect(store.neighbor()?.sharedPaths).toEqual(["/Shared"]);
       leads = "/Home/Music";
       expect(await addSharedPath("/link")).toBe("added");
+      // Nor may machines change what is in it now, as they might before.
+      expect(changeablePathsProp.get()).toEqual([]);
     }
   } finally {
     stop();

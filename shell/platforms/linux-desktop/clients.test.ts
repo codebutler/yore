@@ -481,6 +481,22 @@ test("a program's next window has the keyboard when its last one had it", async 
   expect(calls).toContain("keyboard 3");
 });
 
+test("behind the lock no program has the keyboard, and then the right one", async () => {
+  const { calls, clients, say, appear, make } = rig();
+  appear(1);
+  await make();
+  say({ type: "focus-requested", id: 1 });
+  calls.length = 0;
+  clients.lockChanged(true);
+  expect(calls).toEqual(["keyboard null"]);
+  // One that opens meanwhile has to wait for it.
+  appear(3);
+  await make();
+  expect(calls.filter((call) => call.startsWith("keyboard"))).toEqual(["keyboard null"]);
+  clients.lockChanged(false);
+  expect(calls.at(-1)).toBe("keyboard 3");
+});
+
 test("the next window of a program whose question was answered comes to the front", async () => {
   const answered = async (
     between: (d: ReturnType<typeof rig>) => void = () => {},

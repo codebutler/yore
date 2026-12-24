@@ -1070,8 +1070,9 @@ renderer already has for assistive technology (`accessibility-tree.ts`): roles,
 names, states, values, text and what can be done. AccessKit's Unix adapter
 carries it to the accessibility bus (`yore-native`, `accessibility.rs`), and
 nothing is built while nobody reads (`org.a11y.Status`). A menu is in the tree of
-the window it belongs to. A password field says that it is one and how long its
-text is. Other programs publish their own; the desktop passes none on.
+the window it belongs to. A password field says that it is one, and neither its
+text nor how long that is. Other programs publish their own; the desktop passes
+none on.
 
 **The keys** (`key-monitor.ts`). Orca asks for them over D-Bus, as it does in
 GNOME (`org.freedesktop.a11y.KeyboardMonitor`): it has a key of its own (Insert or
@@ -1080,8 +1081,11 @@ Orca's bus name can ask, only while the user has it on, and what is typed goes t
 that connection alone. Its own key does nothing here (`input.rs`); pressed twice
 it is the key itself.
 
-**Behind the lock** nothing is read or done. The lock screen is the only tree
-left, and the earlier ones are taken back. What was asked on one side of the lock
+**Behind the lock** the desktop tells of nothing and does nothing. The lock
+screen is the only tree it has left, and the earlier ones are taken back. No
+program has the keyboard, so Orca reads the lock screen as the window in use; the
+trees that programs publish themselves, Yore's apps included, stay on the bus,
+and a program of the user's could still read them there. What was asked on one side of the lock
 is not done on the other (`reader.ts`), and the lock takes every kind of event it
 does not know. While a password is typed, there or in a field of the desktop's,
 Orca hears its own key and what is pressed with it, and no letter.

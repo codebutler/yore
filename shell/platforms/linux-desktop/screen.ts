@@ -70,6 +70,8 @@ export interface ScreenOptions {
     keyTaken(evdev: number, down: boolean, time: number): void;
     /** What they hold, they let go of. */
     letGo(): void;
+    /** Nobody has the keyboard until it opens again. */
+    lockChanged(locked: boolean): void;
   };
   /** The computer's screens and sleep, where they are this desktop's. */
   readonly rest?: Omit<RestOptions, "isHeld" | "lock" | "now">;
@@ -312,6 +314,7 @@ export function createScreen(options: ScreenOptions): Screen {
         clients.freePointer();
         clients.letGo();
       }
+      clients.lockChanged(locked);
       limitSaverWait(locked ? LOCKED_WAIT_SEC : null);
     },
     here,

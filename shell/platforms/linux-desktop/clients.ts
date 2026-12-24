@@ -338,6 +338,9 @@ export interface LinuxClients {
   release(at: { readonly x: number; readonly y: number }, route: () => void): void;
   /** What is dragged goes nowhere. */
   letGo(): void;
+  /** While the screen is locked no program has the keyboard, so none is what a
+   *  screen reader reads as the window in use. Then it is given back. */
+  lockChanged(locked: boolean): void;
   /** Writes text no key makes where the program that has the keyboard takes
    *  it; one that has not said that it has a text field gets none. */
   write(text: string): void;
@@ -442,6 +445,7 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
   let mayHold = 0;
   /** Whose surface has the keyboard. */
   let keyboardOf: number | null = null;
+  let isLocked = false;
   /** The held keys whose sign was written, and to whom: nobody was told of the
    *  key. */
   const signs = new Map<number, number | null>();
@@ -1246,7 +1250,7 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
 
   function giveKeyboard(id: number | null) {
     keyboardOf = id;
-    server.activate(id);
+    if (!isLocked) server.activate(id);
   }
 
   /** The keyboard with no window active: the panel's that has it, else the
@@ -1862,6 +1866,11 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
       else server.leave();
       const icon = popups.get(dragIcon);
       if (icon) place(icon);
+    },
+    lockChanged(locked) {
+      if (locked === isLocked) return;
+      isLocked = locked;
+      server.activate(locked ? null : keyboardOf);
     },
     freePointer,
     covers: (x, y) => programAt(x, y) !== 0,

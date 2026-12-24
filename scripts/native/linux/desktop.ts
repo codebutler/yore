@@ -1039,6 +1039,9 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
               letGo: () => {
                 running().letGo();
               },
+              lockChanged: (locked) => {
+                made.lockChanged(locked);
+              },
             },
           });
           screen = watched;

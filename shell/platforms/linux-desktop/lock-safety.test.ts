@@ -94,6 +94,7 @@ beforeEach(() => {
       freePointer() {},
       keyTaken() {},
       letGo() {},
+      lockChanged() {},
     },
     rest: {
       darken: (on) => (dark = on),

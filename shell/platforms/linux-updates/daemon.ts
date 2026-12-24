@@ -10,7 +10,7 @@
 // is read by then: nothing is imported, and no file of Yore's opened, after it
 // has begun to answer.
 import { spawn, spawnSync } from "node:child_process";
-import { mkdirSync, readdirSync, readlinkSync } from "node:fs";
+import { mkdirSync, readdirSync, readlinkSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import {
   connectDBus,
@@ -32,6 +32,7 @@ import {
   YORE_PACKAGE,
 } from "../../../sdk/platform/native/linux/kept-packages.ts";
 import {
+  cannotResume,
   hasOutdated,
   PACMAN_ENVIRONMENT,
   PROCEED,
@@ -272,6 +273,9 @@ export async function runUpdatesDaemon(options: {
     clearTimeout(unanswered);
     waitingFor = 0;
     said += made.text();
+    // The next one begins with those from the start.
+    for (const name of cannotResume(made.text()))
+      for (const cache of caches) rmSync(join(cache, `${name}.part`), { force: true });
     transaction = null;
     return { ...made.read(), status };
   };

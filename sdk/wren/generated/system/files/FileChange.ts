@@ -21,7 +21,7 @@ export const FileChange = defineValue("FileChange", {
   },
   fieldDocs: {
     path: "The path that changed.",
-    kind: 'How: "remove", "move", "mount", "unmount"; absent for a write.',
+    kind: 'How: "remove", "move", "mount", "unmount"; absent for a write. "lost": more changed than could be told, so look at what is there.',
     id: "The changed file's id (it survives renames and moves).",
     from: "A move's old path.",
     to: "A move's new path.",

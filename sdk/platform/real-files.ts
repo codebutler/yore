@@ -33,6 +33,10 @@ export interface RealStat {
 /** A symbolic link: where it leads (absolute), and the link's own inode. */
 export interface RealLink extends Pick<RealStat, "device" | "inode" | "createdAt"> {
   readonly target: string;
+  /** Why it cannot be followed: nothing is there, or it leads round to itself
+   *  (`gone`), or what is there may not or cannot be looked at (`closed`). The
+   *  link is there all the same, and all else is said of the link itself. */
+  readonly broken?: "gone" | "closed";
 }
 
 /** A volume's space, in bytes. */
@@ -130,6 +134,15 @@ export interface RealUse {
   readonly makes?: boolean | undefined;
 }
 
+/** An item as the folder it is in has it. */
+export interface RealName {
+  readonly name: string;
+  /** `unknown` where the folder does not say. */
+  readonly kind: RealStat["kind"] | "link" | "unknown";
+  /** Where a link leads, whatever is there. */
+  readonly target?: string;
+}
+
 /** The host's real files. Every operation rejects with a Node-style error
  *  whose `code` is the errno name (`ENOENT`, `EEXIST`, `EACCES`, …). */
 export interface RealFileOperations {
@@ -144,7 +157,12 @@ export interface RealFileOperations {
   within?<T>(uses: readonly RealUse[], run: (at: string[]) => Promise<T>): Promise<T>;
   /** The item at `path`, or null when there is none. */
   stat(path: string): Promise<RealStat | null>;
-  /** A folder's items, in no particular order. */
+  /** The names in a folder, in no particular order, and what the folder itself
+   *  says each is: no item is asked, so one that does not answer (a server
+   *  that is gone) holds nothing up. */
+  names(path: string): Promise<RealName[]>;
+  /** A folder's items, in no particular order, its broken links with them.
+   *  Rejects when an item that is there cannot be looked at. */
   list(path: string): Promise<{ name: string; stat: RealStat }[]>;
   read(path: string): Promise<Uint8Array>;
   /** Up to `length` bytes from `offset`, without reading the rest: fewer only
@@ -217,6 +235,9 @@ export interface RealFileOperations {
       /** Not everything could be told: what is in `path` has to be looked at.
        *  A host that cannot say so never calls it. */
       readonly onLost?: () => void;
+      /** The folder itself went, or another has its place: nothing more is told
+       *  of what is there. */
+      readonly onGone?: () => void;
     },
   ): () => void;
 }

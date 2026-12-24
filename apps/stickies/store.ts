@@ -57,12 +57,14 @@ export async function migrateLegacyNotes(dirIcon: FileIcon): Promise<void> {
   const STICKIES_DIR = stickiesDir();
   const legacy = await vfsStat(LEGACY_DIR).catch(() => null);
   if (!legacy || (legacy as { type?: string }).type !== "folder") return;
-  const children = (await vfsList(LEGACY_DIR).catch(() => [])) as Array<{
+  const children = (await vfsList(LEGACY_DIR).catch(() => null)) as Array<{
     type?: string;
     name: string;
     path: string;
     id: string;
-  }>;
+  }> | null;
+  // Not listed is not empty: the folder stays.
+  if (!children) return;
   if (!children.length) {
     try {
       await vfsRemove(LEGACY_DIR);

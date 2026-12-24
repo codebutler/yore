@@ -154,6 +154,10 @@ export type SeenItem = Pick<RealStat, "device" | "inode" | "createdAt"> &
     readonly exact?: boolean;
   };
 
+/** What the path of `stat` leads to: nothing, where it is a link that cannot be
+ *  followed. */
+export const ledTo = (stat: RealStat | null): RealStat | null => (stat?.link?.broken ? null : stat);
+
 /** Another item is at `path` than the one an operation is for. */
 export const anotherItem = (path: string) =>
   new YoreError(`EBUSY: ${path} is another item by now`, "EBUSY");
@@ -336,7 +340,7 @@ export function keepYoreFiles(ops: RealFileOperations, given: Given): KeptFiles 
     if (place === trash) {
       if (!whole) return null;
       let most: PlaceKind | null = null;
-      for (const { name } of await ops.list(trash)) {
+      for (const { name } of await ops.names(trash)) {
         const kind = await wasBefore(all, `${trash}/${name}`, true);
         if (kind !== null && kind !== "hidden") return kind;
         most ??= kind;
@@ -482,7 +486,7 @@ export function keepYoreFiles(ops: RealFileOperations, given: Given): KeptFiles 
     );
   const moving: KeptFiles["moving"] = (was, moved) => async (from, to, run) => {
     // The folder that has the name now, or none, whatever is there after a question.
-    const into = await ops.stat(dirname(to));
+    const into = ledTo(await ops.stat(dirname(to)));
     return using(
       [
         { path: from, as: "itself", alone: true, was },
@@ -533,6 +537,7 @@ export function keepYoreFiles(ops: RealFileOperations, given: Given): KeptFiles 
         set: (path, name, value, was) => open(path, (at) => attributes.set(at, name, value), was),
         remove: (path, name, was) => open(path, (at) => attributes.remove(at, name), was),
       },
+      names: (path) => read(path, (at) => ops.names(at)),
       list: (path, was) => read(path, (at) => ops.list(at), was),
       read: (path, was) => read(path, (at) => ops.read(at), was),
       readAt: (path, offset, length) => read(path, (at) => ops.readAt(at, offset, length)),

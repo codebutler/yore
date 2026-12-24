@@ -1,9 +1,9 @@
 // File-management policy shared by desktop icons and every Filer view.
-import { boundFileSystem } from "../../sdk/system/files/internal/files-binding.ts";
+import { boundFileSystem, listForView } from "../../sdk/system/files/internal/files-binding.ts";
 import { confirmDialog, type DialogParent } from "../../sdk/system/dialog.ts";
 import { errorText } from "../../sdk/std/errors.ts";
 import { notify } from "../../sdk/system/notify.ts";
-import { isInTrash } from "../../sdk/system/files/internal/trash-path.ts";
+import type { FileEntry } from "../../sdk/system/files.ts";
 import type { AppVfs } from "../../sdk/system/files/internal/vfs-instance.ts";
 
 const AWAY = "The other computer isn’t responding. Try again when it is back.";
@@ -94,10 +94,19 @@ export function duplicateFile(path: string, files: AppVfs = boundFileSystem()): 
   return operation;
 }
 
+/** At most three names, and how many more: “a”, “b” and 2 other items. */
+function named(names: readonly string[]): string {
+  const shown = names.slice(0, names.length > 3 ? 2 : 3).map((name) => `“${name}”`);
+  const more = names.length - shown.length;
+  if (more) shown.push(`${String(more)} other items`);
+  const last = shown.pop() ?? "";
+  return shown.length ? `${shown.join(", ")} and ${last}` : last;
+}
+
 export async function confirmEmptyTrash(parent: DialogParent = null): Promise<void> {
   const files = boundFileSystem();
   const trash = files.folder("trash");
-  const items = await reportFileOperation("Couldn’t read Trash", () => files.list(trash));
+  const items = await reportFileOperation("Couldn’t read Trash", () => listForView(trash));
   if (!items.length) return;
   if (
     !(await confirmDialog(
@@ -106,13 +115,38 @@ export async function confirmEmptyTrash(parent: DialogParent = null): Promise<vo
     ))
   )
     return;
-  // Delete only the items shown by this confirmation, using their stable IDs.
-  // Entries restored while the dialog was open must survive.
+  // Delete only the very items this confirmation showed. One that was restored
+  // while it was open stays where it is, and another that has its name by now
+  // stays too: `remove` takes the item with this id, or none.
   await reportFileOperation("Couldn’t empty Trash", async () => {
+    const inTrash = async () =>
+      new Map((await listForView(trash)).map((entry) => [String(entry.path), entry]));
+    /** Where the item is among `entries`, by another name too. */
+    const itIn = (entries: ReadonlyMap<string, FileEntry>, item: FileEntry) => {
+      // (A link has one of its own: its id is that of what it leads to.)
+      const isIt = (now: FileEntry | undefined) =>
+        now?.linkId === item.linkId && (Boolean(item.linkId) || now?.id === item.id);
+      const there = entries.get(String(item.path));
+      return isIt(there) ? there : [...entries.values()].find(isIt);
+    };
+    const before = await inTrash();
     for (const item of items) {
-      if (!item.id) continue;
-      const path = await files.pathFor(item.id);
-      if (path && isInTrash(path, trash)) await files.remove(path);
+      const now = itIn(before, item);
+      // (One that still does not answer would hold up all the others.)
+      if (!now || now.isLate) continue;
+      const id = now.linkTarget ? now.linkId : now.id;
+      if (typeof id !== "string") continue;
+      await files.remove(String(now.path), { id }).catch((error: unknown) => {
+        console.warn("[trash] could not delete", now.path, error);
+      });
     }
+    const after = await inTrash();
+    // Of a late one, then or now, nobody can say that it is another.
+    const stayed = items.filter((item) => {
+      const there = after.get(String(item.path));
+      return itIn(after, item) ?? (item.isLate ? there : there?.isLate);
+    });
+    if (stayed.length)
+      notify(`Couldn’t delete ${named(stayed.map((item) => String(item.name)))} from the Trash.`);
   });
 }

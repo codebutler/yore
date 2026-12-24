@@ -5,8 +5,8 @@
 //! server; `display/` the screens and devices themselves, for a desktop that is
 //! no other session's window; `accessibility.rs` what a screen reader is told of
 //! a window; `keyboard.rs` what the keyboards of both type; `keys.rs` which keys
-//! are down, and which program was told so; `bus.rs` the open files a D-Bus
-//! passes.
+//! are down, and which program was told so; `dropped.rs` the files let go on a
+//! window; `bus.rs` the open files a D-Bus passes.
 
 #[cfg(feature = "skia")]
 mod accessibility;
@@ -14,6 +14,8 @@ mod accessibility;
 pub mod bus;
 #[cfg(feature = "skia")]
 pub mod display;
+#[cfg(feature = "skia")]
+mod dropped;
 #[cfg(feature = "skia")]
 pub(crate) mod gl;
 #[cfg(feature = "skia")]

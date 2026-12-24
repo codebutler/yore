@@ -177,13 +177,13 @@ export interface LinuxSurfaceHost {
   drawFrame(): void;
   /** The pointer: where it is and what it looks like (null: hidden). */
   pointer(): DrawnPointer | null;
-  /** Lets files go at a place on the desktop, as if dragged there from
-   *  outside it. */
-  drop(
-    paths: readonly string[],
-    at: { readonly x: number; readonly y: number },
-    own: boolean,
-  ): void;
+  /** Files are let go at a place on the desktop, as if dragged there from
+   *  outside it: answers what drops them, once they are known, on what is there
+   *  now. */
+  drop(at: {
+    readonly x: number;
+    readonly y: number;
+  }): (paths: readonly string[], own: boolean) => void;
   /** Has the next turn come now: there is something new to ask for. */
   wake(): void;
   /** Hears the session leaving. */
@@ -385,8 +385,8 @@ export async function presentLinuxSurface(options: LinuxSurfaceOptions): Promise
   const externalDrop = createExternalFileDrop({
     mimeOf: (path) => mimeForName(path.slice(path.lastIndexOf("/") + 1)),
     over: (x, y) => host.renderer.externalFileOver(x, y),
-    accept: (x, y) => host.renderer.acceptExternalFileDrop(x, y),
-    paths: (paths, x, y, own) => host.renderer.dropPaths(paths, x, y, !own),
+    hold: (x, y) => host.renderer.holdFileDrop(x, y),
+    byPath: true,
     cancel: () => {
       host.renderer.cancelExternalFileDrag();
     },
@@ -450,11 +450,7 @@ export async function presentLinuxSurface(options: LinuxSurfaceOptions): Promise
         wake.wake();
       },
       pointer: () => (picture && pointer.known ? { ...picture, x: pointer.x, y: pointer.y } : null),
-      drop(paths, at, own) {
-        externalDrop.event(13, at.x, at.y, "");
-        for (const path of paths) externalDrop.event(15, at.x, at.y, path);
-        externalDrop.event(16, at.x, at.y, "", own ? 1 : 0);
-      },
+      drop: (at) => externalDrop.hold(at.x, at.y),
       wake: wake.wake,
       onSuspend(callback) {
         suspendListeners.add(callback);

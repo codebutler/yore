@@ -22,7 +22,7 @@ import type { FileRecord, WriteRecord } from "./entries.ts";
 import { partsByteLength } from "./open-write.ts";
 import { toVfsIcon } from "./icons.ts";
 import { rewordContext } from "./reword.ts";
-import { vfsWatch, type WatchOptions } from "./file-watch.ts";
+import { hears, vfsWatch, type WatchOptions } from "./file-watch.ts";
 // VFS facade + mount table. One mount table here; one dispatcher;
 // every op flows through this module.
 //
@@ -132,6 +132,13 @@ export type VfsEvent = {
 // Bivariance hack: listeners annotated with narrower event shapes at
 // their own call sites must stay assignable.
 export type VfsListener = { fire(evt: VfsEvent): unknown }["fire"];
+
+/** How a folder is listed. */
+export interface ListRequest {
+  readonly hidden?: boolean;
+  /** Not to wait for items that do not answer (see `listForView`). */
+  readonly late?: boolean;
+}
 
 // Synthesize a stable id for read-only entries that aren't backed by
 // IDB. These ids don't persist anywhere — they're computed once per
@@ -263,9 +270,9 @@ export function createVfsInstance(options: VfsInstanceOptions) {
   // the listener. Used by desktop icons (/Home/Desktop), Filer windows
   // (current folder), trash-icon glyph (/Home/Trash), etc.
 
-  const subscribers = new Set<{ prefix: string; fn: VfsListener }>();
+  const subscribers = new Set<{ prefix: string; fn: VfsListener; itemsOnly: boolean }>();
   function watch(prefix: string, fn: VfsListener, options: WatchOptions = {}) {
-    const entry = { prefix, fn };
+    const entry = { prefix, fn, itemsOnly: options.itemsOnly ?? false };
     subscribers.add(entry);
     return vfsWatch(() => {
       subscribers.delete(entry);
@@ -295,7 +302,7 @@ export function createVfsInstance(options: VfsInstanceOptions) {
       }
     }
     for (const s of subscribers) {
-      if (path.startsWith(s.prefix)) {
+      if (hears(s, path)) {
         try {
           s.fn({ path, ...extra });
         } catch (e) {
@@ -534,7 +541,7 @@ export function createVfsInstance(options: VfsInstanceOptions) {
     return live != null && entry.type !== "folder" ? { ...entry, size: live } : entry;
   }
 
-  async function list(path: string, options: { hidden?: boolean } = {}): Promise<FileEntry[]> {
+  async function list(path: string, options: ListRequest = {}): Promise<FileEntry[]> {
     path = normalize(path);
     const backend = backendFor(path);
     if (backend) {

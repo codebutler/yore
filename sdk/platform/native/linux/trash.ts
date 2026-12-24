@@ -26,6 +26,8 @@ export interface XdgTrash {
   empty(): Promise<void>;
   /** The trashed items on other volumes. */
   elsewhere(): Promise<string[]>;
+  /** The folders those are in, or would be once something is trashed there. */
+  places(): Promise<string[]>;
   /** An item in the Trash was deleted: so is its record. */
   forget(trashed: string): Promise<void>;
 }
@@ -174,13 +176,18 @@ export function createXdgTrash(options: XdgTrashOptions): XdgTrash {
     });
   }
 
-  /** This user's trash on every other volume. */
-  async function others(): Promise<{ root: string; names: string[] }[]> {
+  /** Where this user's trash on every other volume is, or would be. */
+  async function otherRoots(): Promise<string[]> {
     const own = `.Trash-${String(options.uid)}`;
     const tops = await (options.volumes?.() ?? Promise.resolve([]));
     const roots = new Set([...used.keys(), ...tops.map((top) => join(top, own))]);
     roots.delete(options.home);
-    const found = await Promise.all([...roots].map(lookAt));
+    return [...roots];
+  }
+
+  /** This user's trash on every other volume. */
+  async function others(): Promise<{ root: string; names: string[] }[]> {
+    const found = await Promise.all((await otherRoots()).map(lookAt));
     // (One volume may be mounted at two places.)
     return [...new Map(found.flatMap((one) => (one ? [[one.key, one] as const] : []))).values()];
   }
@@ -323,6 +330,8 @@ export function createXdgTrash(options: XdgTrashOptions): XdgTrash {
 
     elsewhere: async () =>
       (await others()).flatMap(({ root, names }) => names.map((name) => join(root, "files", name))),
+
+    places: async () => (await otherRoots()).map((root) => join(root, "files")),
 
     async forget(trashed) {
       const files = dirname(trashed);

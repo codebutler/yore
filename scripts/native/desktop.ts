@@ -1432,7 +1432,7 @@ export async function startNativeDesktop(options: {
     const externalDrop = createExternalFileDrop({
       mimeOf: (path) => Bun.file(path).type || "application/octet-stream",
       over: (x, y) => renderer.host.renderer.externalFileOver(x, y),
-      accept: (x, y) => renderer.host.renderer.acceptExternalFileDrop(x, y),
+      hold: (x, y) => renderer.host.renderer.holdFileDrop(x, y),
       cancel: () => {
         renderer.host.renderer.cancelExternalFileDrag();
       },

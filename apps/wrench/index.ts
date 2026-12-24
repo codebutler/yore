@@ -473,6 +473,7 @@ export function create() {
     draftBody: { ...WRENCH_RECORD, body: "" },
     open: (p: string) => openProject(p),
     save: (win) => flushSave(entryOf(win)),
+    isSharing: (win) => sharing(entryOf(win)),
     // The document dialog (New Project at a launch, the New… and Open…
     // document commands): its templates, the installed apps, Help.
     fileAccept: ".wrench,.wap",

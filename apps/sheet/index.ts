@@ -156,6 +156,10 @@ export function create() {
     draftBody: () => ({ type: "sheet", creator: "sheet", body: emptyBodyJson() }),
     open: (p: string) => show(p),
     save: (win) => getWindowInstance(win, sheetWindowInstanceKey)?.driver?.flushSave(),
+    isSharing: (win) => {
+      const entry = getWindowInstance(win, sheetWindowInstanceKey);
+      return !!entry?.shareMod?.isSharing(entry);
+    },
     exporter: {
       formats: ["pdf", "csv"],
       async build(win, format: string) {

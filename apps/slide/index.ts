@@ -208,6 +208,10 @@ export function create() {
       driver?.endEditing();
       return driver?.flushSave();
     },
+    isSharing: (win) => {
+      const entry = getWindowInstance(win, slideWindowInstanceKey);
+      return !!entry?.shareMod?.isSharing(entry);
+    },
   };
 
   // Sharing module is lazy — the network stack stays offline until Share.

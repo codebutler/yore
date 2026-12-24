@@ -155,6 +155,7 @@ export function create(context: AppFactoryContext) {
     draftBody: { type: "image", creator: "brush", body: "" },
     open: (p: string) => show(p),
     save: (win) => getWindowInstance(win, brushWindowInstanceKey)?.driver?.flushSave(),
+    isSharing: (win) => !!getWindowInstance(win, brushWindowInstanceKey)?.share,
     beforeClose: async (win) => {
       const entry = getWindowInstance(win, brushWindowInstanceKey);
       if (!entry) return;

@@ -176,6 +176,7 @@ export function create() {
       driver?.exitSymbolEdit();
       return driver?.flushSave();
     },
+    isSharing: (win) => !!getWindowInstance(win, burstWindowInstanceKey)?.share,
     exporter: {
       formats: ["png", "svg"],
       async build(win: BurstWin, format: string) {

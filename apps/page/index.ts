@@ -176,6 +176,10 @@ export function create() {
     draftBody: { type: "page", creator: "page", body: "<p></p>" },
     open: (p: string) => show(p),
     save: (win) => getWindowInstance(win, pageWindowInstanceKey)?.driver?.flushSave(),
+    isSharing: (win) => {
+      const entry = getWindowInstance(win, pageWindowInstanceKey);
+      return !!entry?.shareMod?.isSharing(entry);
+    },
     exporter: {
       formats: ["pdf", "html", "md"],
       // Page has no export that is a Page document: the web page is the

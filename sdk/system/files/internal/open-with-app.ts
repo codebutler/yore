@@ -54,11 +54,7 @@ export async function openWithApp(
 ) {
   const app = propertyAt(APPS, appId);
   if (!app) {
-    showOpenError(
-      `Can’t open “${entryName(entry)}” — the “${appId}” app isn’t installed.`,
-      entry,
-      parent,
-    );
+    showOpenError(`Can’t open “${entryName(entry)}” — “${appId}” is not installed.`, entry, parent);
     return;
   }
   let mod;
@@ -71,7 +67,7 @@ export async function openWithApp(
   }
   if (typeof mod.openFile !== "function") {
     showOpenError(
-      `Can’t open “${entryName(entry)}” — “${app.label || appId}” doesn’t know how to open files.`,
+      `Can’t open “${entryName(entry)}” — “${app.label || appId}” doesn’t open files.`,
       entry,
       parent,
     );

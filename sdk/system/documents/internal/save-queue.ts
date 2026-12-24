@@ -55,10 +55,7 @@ export function saveQueue(
         try {
           const content = typeof snapshot === "string" ? snapshot : await snapshot;
           if (content !== saved) {
-            if (refused)
-              throw new Error(
-                "The file could not be read when it was opened, so it is not replaced.",
-              );
+            if (refused) throw new Error("The file couldn’t be read, so it is not replaced.");
             written(await write(content, base));
             saved = content;
           }

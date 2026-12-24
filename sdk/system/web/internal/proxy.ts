@@ -501,7 +501,7 @@ export async function handleConnection(conn: ProxyConn): Promise<void> {
   if (neighbor && req.method === "POST") {
     await writeHttpResponse(conn.socket.writable, {
       status: 403,
-      body: "This site takes a form only through the sender's own Yore computer.",
+      body: "Open this site in Yore to send the form.",
     });
     return;
   }

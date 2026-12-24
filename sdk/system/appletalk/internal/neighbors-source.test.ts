@@ -404,7 +404,7 @@ describe("a guest session", () => {
     expect(host.find(1, "Letter")?.data.length).toBe(BIG.length);
     expect(host.find(1, "Letter")?.rsrc).toEqual(RSRC);
     expect(text("Letter (old copy)")).toBe("by its id");
-    expect(notices.join()).toContain("What it was before is “Letter (old copy)”");
+    expect(notices.join()).toContain("The older version is “Letter (old copy)”");
     await fs.remove(`${at}/Letter`);
     await fs.move(`${at}/Letter (old copy)`, `${at}/Letter`);
     before.id = ((await fs.stat(`${at}/Letter`)) as { id: string }).id;

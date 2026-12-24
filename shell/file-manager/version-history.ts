@@ -206,7 +206,7 @@ export async function openVersionHistory(
   }
 
   async function name(v: SavedVersionView) {
-    const next = await promptDialog("Name this version:", {
+    const next = await promptDialog("Name:", {
       parent,
       title: "Name Version",
       defaultValue: v.name ?? "",

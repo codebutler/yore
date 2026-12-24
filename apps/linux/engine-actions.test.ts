@@ -104,6 +104,8 @@ test("an unavailable Debian image offers nix-wasm and says why", async () => {
   expect(asked[0]).toContain("not published yet");
   expect(asked[2]).toContain("newer version of Yore");
 });
-test("the JSPI message still names the browsers", () => {
-  expect(bootFallbackMessage(new UnsupportedJspiError())).toContain("WebAssembly JSPI");
+test("a browser that cannot run Debian is offered nix-wasm", () => {
+  expect(bootFallbackMessage(new UnsupportedJspiError())).toBe(
+    "This browser can’t run Debian. Use nix-wasm instead?",
+  );
 });

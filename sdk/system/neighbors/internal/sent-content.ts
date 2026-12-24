@@ -45,15 +45,12 @@ export async function sentBody(
     else {
       body = await wordsIn(content);
       if (body === null)
-        throw new YoreError(
-          `“${name}” was not sent: that computer’s version of Yore takes only text and pictures`,
-          "ENOTSUP",
-        );
+        throw new YoreError(`“${name}” was not sent: that computer needs a newer Yore`, "ENOTSUP");
     }
   }
   if (body === null || body.length > MAX_BYTES)
     throw new YoreError(
-      `“${name}” was not sent: that computer’s version of Yore takes files of up to ${String((MAX_BYTES * 3) / 4 / 1024)} KB`,
+      `“${name}” is over ${String((MAX_BYTES * 3) / 4 / 1024)} KB: that computer needs a newer Yore`,
       "ETOOBIG",
     );
   return body;

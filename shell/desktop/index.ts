@@ -414,10 +414,10 @@ function createDesktop(services: DesktopBackgroundServices) {
           const e = err as { code?: string; message?: string } | null | undefined;
           const msg =
             e?.code === "EROFS"
-              ? `Can't trash "${name}" — it's owned by an app.`
+              ? `“${name}” belongs to an app and can’t be moved to the Trash.`
               : // Preserve interpolation (including its Symbol refusal) for legacy thrown values.
                 // oxlint-disable-next-line typescript/restrict-template-expressions
-                `Couldn't trash "${name}": ${e?.message || err}`;
+                `Couldn’t move “${name}” to the Trash: ${e?.message || err}`;
           notify(msg);
           console.error("[desktop] moveToTrash failed:", err);
         }),
@@ -477,7 +477,7 @@ function createDesktop(services: DesktopBackgroundServices) {
   }
 
   function showBrokenAliasToast(entry: DesktopEntry) {
-    notify(`"${nameOf(entry)}" could not be found.`, { timeout: 5000, actions: ["Remove"] }, () => {
+    notify(`Can’t find “${nameOf(entry)}”.`, { timeout: 5000, actions: ["Remove"] }, () => {
       vfsRemove(entry.path).catch(() => {});
     });
   }

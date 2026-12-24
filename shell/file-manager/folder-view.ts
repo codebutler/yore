@@ -442,7 +442,7 @@ export function createFolderView(opts: {
 
   async function showMountError(entry: FolderEntry, error: string) {
     const { alertDialog } = await import("../../sdk/system/dialog.ts");
-    await alertDialog(`“${entry.name ?? entry.path}” could not be mounted. ${error}`, {
+    await alertDialog(`“${entry.name ?? entry.path}” couldn’t be opened. ${error}`, {
       parent: sheetParent(),
     });
   }
@@ -905,7 +905,7 @@ export function createFolderView(opts: {
       prepareExport: (paths) => prepareFileDragSnapshot(paths),
       onExportError: (error) =>
         notify(
-          `Couldn’t export selection: ${error instanceof Error ? error.message : String(error)}`,
+          `Couldn’t drag out these files: ${error instanceof Error ? error.message : String(error)}`,
         ),
       onStart: (paths) => {
         draggingPaths = paths;
@@ -944,7 +944,7 @@ export function createFolderView(opts: {
         },
         onExternalDropError: (error) =>
           notify(
-            `Couldn’t read dropped files: ${error instanceof Error ? error.message : String(error)}`,
+            `Couldn’t read these files: ${error instanceof Error ? error.message : String(error)}`,
           ),
         onExternalDrop: async (files) => {
           if (files.length) await importExternalDropFilesInto(files, targetPath);
@@ -971,7 +971,7 @@ export function createFolderView(opts: {
       },
       onExternalDropError: (error) =>
         notify(
-          `Couldn’t read dropped files: ${error instanceof Error ? error.message : String(error)}`,
+          `Couldn’t read these files: ${error instanceof Error ? error.message : String(error)}`,
         ),
       onExternalDrop: async (files) => {
         if (files.length) await importExternalDropFilesInto(files, targetPath);
@@ -1287,7 +1287,7 @@ export function createFolderView(opts: {
       prepareExport: (paths) => prepareFileDragSnapshot(paths),
       onExportError: (error) =>
         notify(
-          `Couldn’t export selection: ${error instanceof Error ? error.message : String(error)}`,
+          `Couldn’t drag out these files: ${error instanceof Error ? error.message : String(error)}`,
         ),
       onStart: (paths) => {
         draggingPaths = paths;
@@ -1320,7 +1320,7 @@ export function createFolderView(opts: {
         },
         onExternalDropError: (error) =>
           notify(
-            `Couldn’t read dropped files: ${error instanceof Error ? error.message : String(error)}`,
+            `Couldn’t read these files: ${error instanceof Error ? error.message : String(error)}`,
           ),
         onExternalDrop: async (files) => {
           if (files.length) await importExternalDropFilesInto(files, entry.path);

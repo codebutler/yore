@@ -21,7 +21,7 @@ export async function replaceByDownload(
     const why = error instanceof Error ? error.message : String(error);
     // It is safe in the Trash if it cannot come back.
     if (trashed) await restoreFromTrash(trashed).catch(() => {});
-    tell(`“${nameOf(path)}” was not replaced: ${why}. The download is “${nameOf(made)}”`);
+    tell(`“${nameOf(path)}” was not replaced: ${why}. It is saved as “${nameOf(made)}”`);
     return false;
   }
 }

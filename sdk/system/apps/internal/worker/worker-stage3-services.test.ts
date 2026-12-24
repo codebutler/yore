@@ -687,12 +687,13 @@ test("settings-packages proxies packages.list/install/remove, storage persistenc
     );
     const win = desktop.windows[0];
 
-    // Click "Keep my files when storage is low" to invoke storage.persist RPC.
+    // Click "Protect My Files" to invoke storage.persist RPC.
     const keepBtn = required(
       find(
         win,
         (n) =>
-          widgetKernel(n).state.semantics.role === "button" && textOf(n).includes("Keep my files"),
+          widgetKernel(n).state.semantics.role === "button" &&
+          textOf(n).includes("Protect My Files"),
       ),
       "storage protection button",
     );

@@ -21,11 +21,7 @@ export function documentSaves(
       documentSaveFailed(win, error);
     },
     unreadable: (error) => {
-      documentUnreadable(
-        win,
-        `“${win.label()}” could not be read. An empty document is shown instead, and the file is left as it is.`,
-        error,
-      );
+      documentUnreadable(win, `Can’t read “${win.label()}”. The file was not changed.`, error);
     },
   });
 }

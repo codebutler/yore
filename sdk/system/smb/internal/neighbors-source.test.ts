@@ -745,8 +745,7 @@ describe("Yore's files and a share, through the VFS", () => {
       expect(there("\u00e5.txt")).toBe("newest");
       expect(there("\u00e5 (old copy).txt")).toBe("newer");
       expect(notices).toEqual([
-        "“\u00e5.txt” is there now as it was last saved here, which had been cut short. " +
-          "What it was before is “\u00e5 (old copy).txt”.",
+        "“\u00e5.txt” is saved now. The older version is “\u00e5 (old copy).txt”.",
       ]);
       expect([...guest.files.keys()].filter((path) => path.includes("~yore"))).toEqual([]);
     } finally {

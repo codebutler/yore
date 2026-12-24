@@ -384,11 +384,7 @@ export async function openEntry(
     // host provides a chooser (the desktop's Open With dialog).
     const chooser = loadOpenWithChooser();
     if (!chooser) {
-      showOpenError(
-        `Can’t open “${entryName(entry)}” — no app handles this file, and choosing one is not available here.`,
-        entry,
-        parent,
-      );
+      showOpenError(`Can’t open “${entryName(entry)}” — no app opens this file.`, entry, parent);
       return;
     }
     return (await chooser)(entry, parent);
@@ -398,7 +394,7 @@ export async function openEntry(
   const appId = defaultAppFor(entry);
   if (!appId) {
     showOpenError(
-      `Can’t open “${entryName(entry)}” — no app handles files of type “${String(entry.type)}”.`,
+      `Can’t open “${entryName(entry)}” — no app opens this kind of file.`,
       entry,
       parent,
     );

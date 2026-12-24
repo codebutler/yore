@@ -283,7 +283,7 @@ export class CalendarBook {
     if (latest && destination !== (latest.calendarId || "mine")) {
       if (latest.conflict)
         return {
-          problem: "Choose an event version before moving it to another calendar.",
+          problem: "Choose a version of this event first.",
           confirm: null,
           propose: false,
         };
@@ -300,7 +300,7 @@ export class CalendarBook {
         const target = folders.find((f) => f.id === destination)?.name || "My Calendar";
         return {
           problem: null,
-          confirm: `Move “${latest.title || "(untitled)"}” to ${target}? It will disappear from ${source} for everyone.`,
+          confirm: `Move “${latest.title || "(untitled)"}” to ${target}? It leaves ${source} for everyone.`,
           propose: false,
         };
       }

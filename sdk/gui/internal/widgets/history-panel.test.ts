@@ -304,7 +304,7 @@ test("Name This Version… names the document as it is now", () => {
 
 test("history off (a share session): steps dim and refuse, versions still preview", () => {
   const { list, savedList, timeline, renderer, log, opacity, text } = setup();
-  const notice = text("History is off");
+  const notice = text("Off while shared");
   expect(widgetKernel(notice).state.layout.hidden).toBe(true);
   timeline.set({ ...timeline.get(), enabled: false });
   expect(widgetKernel(notice).state.layout.hidden).toBe(false);
@@ -330,7 +330,7 @@ test("a reset names where the history now starts; a limit reports drops; empty S
 test("a file that keeps no versions says so and offers no Name This Version…", () => {
   const { panel, saved, versionsUnavailable, text, button } = setup();
   saved.set({ named: [], sessions: [], older: [] });
-  const unavailable = text("No versions are kept here.");
+  const unavailable = text("No versions are kept here");
   const footer = requiredFixtureValue(
     all(panel).find((n) => n.childNodes.includes(button("Name This Version…"))),
     "history-panel.test.ts: the Name This Version… footer",

@@ -586,7 +586,7 @@ export function createNewsCore(deps: NewsDeps): NewsCore {
       const text = target.trim();
       if (looksLikeFeedUrl(text)) return null;
       const pubkey = parseFollowTarget(text);
-      if (!pubkey) return "That doesn't look like a feed pubkey, follow link, or RSS URL.";
+      if (!pubkey) return "This is not a feed key, link or RSS address.";
       if (pubkey === me.pubkey) return "That's your own feed.";
       return null;
     },
@@ -598,8 +598,7 @@ export function createNewsCore(deps: NewsDeps): NewsCore {
         return text;
       }
       const pubkey = parseFollowTarget(text);
-      if (!pubkey)
-        throw new Error("That doesn't look like a feed pubkey, follow link, or RSS URL.");
+      if (!pubkey) throw new Error("This is not a feed key, link or RSS address.");
       if (pubkey === me.pubkey) throw new Error("That's your own feed.");
       await followPeer(pubkey);
       return pubkey;

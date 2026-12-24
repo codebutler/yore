@@ -27,7 +27,7 @@ export function hasConnections(): boolean {
 
 function host() {
   const bound = systemNetworkHost();
-  if (!bound) throw new Error("This computer's network cannot be set up from here");
+  if (!bound) throw new Error("This computer’s network can’t be changed here");
   return bound;
 }
 

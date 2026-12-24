@@ -50,32 +50,32 @@ export function stopWords(stop: ShareStop, role?: ShareRole): StopWords {
   switch (stop.why) {
     case "gone":
       return {
-        text: "The folder is not there. Sync goes on when it is back.",
+        text: "The folder is gone. Sync goes on when it is back.",
         choices: [LOOK_AGAIN],
       };
     case "unreadable":
       return {
-        text: "The folder cannot be opened. Sync goes on when it can.",
+        text: "The folder can’t be opened. Sync goes on when it can.",
         choices: [LOOK_AGAIN],
       };
     case "other":
       if (!stop.files && !stop.folders)
         return {
-          text: "Another folder is in the place of the one that was synced. Sync looks at it again in a moment.",
+          text: "This is not the folder that was synced. Sync checks it again in a moment.",
           choices: [LOOK_AGAIN],
         };
       return {
-        text: `${stop.files ? `${of} are` : folders(stop.folders ?? 0)} not here, and this may be another folder than the one that was synced. The other computers were not told.`,
+        text: `${stop.files ? `${of} are` : folders(stop.folders ?? 0)} missing here. This may be another folder. Nothing was deleted on other computers.`,
         choices: [LOOK_AGAIN, back],
       };
     case "empty":
       return {
-        text: `Nothing that was synced is in the folder any more (${files(stop.known)}). The other computers were not told.`,
+        text: `The folder is empty: ${files(stop.known)} gone. Nothing was deleted on other computers.`,
         choices: missing,
       };
     case "many":
       return {
-        text: `${of} are gone. The other computers were not told.`,
+        text: `${of} are gone. Nothing was deleted on other computers.`,
         choices: missing,
       };
   }
@@ -84,7 +84,7 @@ export function stopWords(stop: ShareStop, role?: ShareRole): StopWords {
 /** What is said of files that only the user's own `.syncignore` keeps back. */
 export function letOutWords(rules: readonly string[]): string {
   const named = rules.map((rule) => `“${rule}”`).join(", ");
-  return `The .syncignore of another computer took the place of yours, and would let more out: ${named}. What yours kept back is still only here.`;
+  return `Sync files you kept back? Another computer’s .syncignore no longer leaves out ${named}. They are still only here.`;
 }
 export const LET_OUT_LABEL = "Sync It Too";
 
@@ -99,14 +99,13 @@ export function questionRules(question: string): string[] | null {
 }
 
 const PROBLEM_WORDS: Record<ProblemReason, string> = {
-  unreadable: "cannot be read",
-  link: "is a link, and what it leads to is not synced",
+  unreadable: "can’t be read",
+  link: "is a link and is not synced",
   large: `is larger than ${String(MAX_FILE_BYTES / (1024 * 1024))} MB and is not synced`,
-  trash: "was deleted elsewhere, but could not go to the Trash",
-  write: "could not be written",
-  full: "waits, for the disk is almost full. It comes once there is room",
-  spelling:
-    "came from elsewhere, and a file here that is not synced has that name in other letters",
+  trash: "was deleted elsewhere, but couldn’t go to the Trash here",
+  write: "couldn’t be written",
+  full: "waits: the disk is almost full",
+  spelling: "waits: another file here has the same name in other letters",
 };
 
 export function problemWords(problem: ShareProblem): string {

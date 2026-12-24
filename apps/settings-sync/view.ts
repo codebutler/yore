@@ -123,7 +123,7 @@ function syncView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<SyncView, "
   });
 
   async function onCreate(): Promise<void> {
-    const name = await promptDialog("Name for this synced folder:", {
+    const name = await promptDialog("Name:", {
       parent: cx.window,
       title: "New Synced Folder",
       defaultValue: "Documents Sync",
@@ -183,7 +183,7 @@ function syncView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<SyncView, "
       await refresh();
     } catch (e) {
       console.warn("[settings-sync] answer failed", e);
-      status.set(failureText("Could not go on with this folder.", e));
+      status.set(failureText("Couldn’t resume this folder.", e));
     }
   }
 
@@ -232,7 +232,7 @@ function syncView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<SyncView, "
       inviteRow.child(
         tintBtn("Copy read-only").onClick(async () => {
           const ok = await copyText(await linkFor(s, { readOnly: true }));
-          status.set(ok ? "Read-only invite link copied." : "Clipboard unavailable.");
+          status.set(ok ? "Read-only link copied." : "Clipboard unavailable.");
         }),
       );
 

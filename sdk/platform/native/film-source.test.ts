@@ -75,8 +75,7 @@ test("a film of the web that is too large is refused with a sentence, and not ke
     const at = (path: string) => `http://127.0.0.1:${String(server.port)}/${path}`;
     for (const path of ["said", "endless"])
       expect(await small(at(path), signal).catch(String)).toBe(
-        "Error: This film is larger than 2 KB, the most that is played from the web. " +
-          "Download it, and play the file",
+        "Error: This film is larger than 2 KB. Download it to play it",
       );
     expect(readdirSync(folder)).toEqual([]);
     const fits = await small(at("fits"), signal);

@@ -71,7 +71,7 @@ test("large native writes require confirmed space, including headroom", async ()
     expect(await vfs.storageQuotaShortfall(100)).toBeNull();
     expect(await vfs.storageQuotaShortfall(101)).toContain("Not enough disk space");
     fail = true;
-    expect(await vfs.storageQuotaShortfall(100)).toContain("capacity check failed");
+    expect(await vfs.storageQuotaShortfall(100)).toContain("did not start");
     expect(await vfs.storageQuotaShortfall(0)).toBeNull();
   } finally {
     await vfs.dispose();
@@ -89,8 +89,8 @@ test("missing or malformed capacity estimates cannot authorize a large write", a
   try {
     await withoutEstimate.init();
     await malformed.init();
-    expect(await withoutEstimate.storageQuotaShortfall(100)).toContain("capacity is unknown");
-    expect(await malformed.storageQuotaShortfall(100)).toContain("capacity is unknown");
+    expect(await withoutEstimate.storageQuotaShortfall(100)).toContain("did not start");
+    expect(await malformed.storageQuotaShortfall(100)).toContain("did not start");
   } finally {
     await Promise.all([withoutEstimate.dispose(), malformed.dispose()]);
   }

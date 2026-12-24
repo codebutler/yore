@@ -82,7 +82,7 @@ export async function dropOnFolder(
   let dst = targetFolderPath === "/" ? "/" + name : targetFolderPath + "/" + name;
   if (dst === srcPath) return null;
   if (!files.isWritablePath(targetFolderPath)) {
-    notify(`Can't drop into "${basename(targetFolderPath)}" — read only.`);
+    notify(`“${basename(targetFolderPath)}” is read-only.`);
     return null;
   }
   // Avoid clobber: if a file with the same name already lives in the
@@ -97,22 +97,22 @@ export async function dropOnFolder(
   const copy = async () => {
     try {
       await files.copy(srcPath, dst);
-      if (finalName !== name) notify(`Copied as "${finalName}" — "${name}" already exists.`);
+      if (finalName !== name) notify(`Copied as “${finalName}”.`);
       return dst;
     } catch (copyErr) {
-      notify(`Couldn't copy "${name}": ${describe(copyErr)}`);
+      notify(`Couldn’t copy “${name}”: ${describe(copyErr)}`);
       return null;
     }
   };
   if (options.copy) return copy();
   try {
     await files.move(srcPath, dst);
-    if (finalName !== name) notify(`Renamed to "${finalName}" — "${name}" already exists.`);
+    if (finalName !== name) notify(`Renamed to “${finalName}”.`);
     return dst;
   } catch (err) {
     const code = (err as { code?: string } | null)?.code;
     if (err && (code === "EXDEV" || code === "EROFS")) return copy();
-    notify(`Couldn't move "${name}": ${describe(err)}`);
+    notify(`Couldn’t move “${name}”: ${describe(err)}`);
     return null;
   }
 }

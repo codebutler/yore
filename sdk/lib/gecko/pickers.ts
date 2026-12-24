@@ -72,7 +72,7 @@ export async function handlePicker(
       });
       if (!path || isAborted()) return null;
       if (holdsProgramData(path, { appDataFolder }))
-        throw new Error(`${path} holds every program's data and can't be uploaded.`);
+        throw new Error(`${path} holds the data of your apps and can’t be uploaded.`);
       const entry = await stat(path);
       if (!entry || entry.type !== "folder" || !entry.name)
         throw new Error("The selected folder is unavailable.");

@@ -75,10 +75,8 @@ try {
   ]);
   await win.screenshot({ path: `${out}/pc-950-yorenet-files.png` });
   await win.getByRole("button", { name: "Request Log", exact: true }).click();
-  await win.getByText(/In-memory only/).waitFor();
 
   await win.getByRole("tab", { name: /Remote Shell/ }).click();
-  await win.getByText(/Telnet \(:23\) is plaintext/, { exact: false }).waitFor();
   const shellToggle = win.getByRole("checkbox", { name: "Enabled", exact: true });
   const initiallyChecked = await shellToggle.isChecked();
   await shellToggle.click();

@@ -355,7 +355,7 @@ try {
     );
     await menuSave("#text", "Save Link As…");
     await saveAs("save-folder");
-    await until(() => snapshot().includes("A folder already uses that name"));
+    await until(() => snapshot().includes("A folder already has that name"));
     shot("save-folder-error");
     click("OK");
     await until(() => evaluate("geckoProbeEngine.saves.size") === 0);

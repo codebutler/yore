@@ -1329,7 +1329,7 @@ tests:
           var form = TestRun.open("BeaconWindow")
           Fake.dialogs.answer("Paste a feed", "nonsense")
           form.run("follow")
-          Expect.value(Fake.dialogs.shown[-1]).toEqual("That doesn't look like a feed pubkey, follow link, or RSS URL.")
+          Expect.value(Fake.dialogs.shown[-1]).toEqual("This is not a feed key, link or RSS address.")
         }
         it.should("offer the post of someone not followed to subscribe to") {
           var grace = FakeNet.news.peer("Grace")

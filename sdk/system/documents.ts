@@ -270,12 +270,12 @@ function createDocumentCommands(win: DocWin, documentCfg: DocumentCfg): Document
     ),
   );
   const save = row("save", "Save…").onRun(() => {
-    attempt(win, "Save", "The document could not be saved in Documents. It is still a draft.", () =>
+    attempt(win, "Save", "Couldn’t save the document. It is still a draft.", () =>
       doSave(win, documentCfg),
     );
   });
   const move = row("move", "Move…").onRun(() => {
-    attempt(win, "Move", "The document could not be moved.", () => doMove(win, documentCfg));
+    attempt(win, "Move", "Couldn’t move the document.", () => doMove(win, documentCfg));
   });
   const duplicate = row("duplicate", "Duplicate").onRun(() => {
     attempt(win, "Duplicate", "The document could not be duplicated.", () =>

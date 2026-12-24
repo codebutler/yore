@@ -91,11 +91,10 @@ test("a computer that has not proven its key is listed with the reason and never
   ]);
   listFails = { code: "asked" };
   expect(await netFS.connect("Ann·cccc")).toEqual({
-    error:
-      "It runs a version of Yore that cannot prove who it is yet. Update it, or reload its page.",
+    error: "It needs a newer Yore. Update it, or reload its page.",
   });
   expect(await netFS.connect("Eve·dddd")).toEqual({
-    error: "It did not prove who it is, so nothing is sent to it.",
+    error: "It did not prove who it is.",
   });
 });
 

@@ -232,7 +232,7 @@ let unsubs: Array<() => void> = [];
 export async function createRemoteDesktopInvite(): Promise<string> {
   const joined = () => lobby?.joined;
   if (!enabled.get() || isPageHidden() || !joined() || !desktopCapture()?.available())
-    throw new Error("Enable Remote Desktop and wait for YoreNet before making an invite");
+    throw new Error("Turn on Remote Desktop first, and wait for YoreNet");
   const identity = await loadOrCreate();
   if (!enabled.get() || isPageHidden() || !joined())
     throw new Error("Remote Desktop is no longer available");

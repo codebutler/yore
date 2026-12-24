@@ -435,7 +435,7 @@ export function createKernelService(opts: KernelServiceOptions = {}) {
       reportBootProgress({ stage: "preparing", mode });
       const lock = await acquireResourceLock(LINUX_LOCK_NAME);
       if (!lock) {
-        throw new Error("Linux is already running in another tab — close it before starting here.");
+        throw new Error("Linux is running in another tab. Close it there first.");
       }
       stateLock = lock;
 
@@ -540,10 +540,7 @@ export function createKernelService(opts: KernelServiceOptions = {}) {
         }
         if (state.base) {
           if (!img.stateBaseline || img.stateBaseline.source.id !== state.base.id) {
-            throw new Error(
-              "The Linux system baseline is missing or does not match this installation. " +
-                "Restore the pinned image or use Reset Linux.",
-            );
+            throw new Error("This Linux system can’t start any more. Use Reset Linux.");
           }
         }
         const resolvedState = state;
@@ -1276,7 +1273,7 @@ export function createKernelService(opts: KernelServiceOptions = {}) {
     if (!lock) {
       lock = await acquireResourceLock(LINUX_LOCK_NAME);
       if (!lock) {
-        throw new Error("Linux is already running in another tab — close it before resetting.");
+        throw new Error("Linux is running in another tab. Close it there first.");
       }
       stateLock = lock;
     }
@@ -1336,7 +1333,7 @@ export function createKernelService(opts: KernelServiceOptions = {}) {
     if (!lock) {
       lock = await acquireResourceLock(LINUX_LOCK_NAME);
       if (!lock) {
-        throw new Error("Linux is already running in another tab — close it before rolling back.");
+        throw new Error("Linux is running in another tab. Close it there first.");
       }
       stateLock = lock;
     }

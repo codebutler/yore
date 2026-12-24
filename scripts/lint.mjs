@@ -11,7 +11,8 @@
 // still checked in the program of its own one, with everything it imports.
 //
 // Every part runs, whatever the ones before it found, and the worst exit code
-// counts. Arguments go to each part as they are (`--fix`, `--config …`).
+// counts. Options go to each part as they are (`--fix`, `--config …`). With
+// paths (`bun run lint sdk/gui/menu.ts`), one run lints those and nothing else.
 
 import { spawnSync } from "node:child_process";
 import { readdirSync } from "node:fs";
@@ -33,6 +34,16 @@ export function lintParts(sdkEntries) {
   return [["apps"], ...inSdk(true).map((path) => [path]), inSdk(false), ["shell"], ["scripts"]];
 }
 
+/** Oxlint's options whose value may be an argument of its own. */
+const TAKES_VALUE =
+  /^(-[cAWDf]|--(config|tsconfig|allow|warn|deny|ignore-path|ignore-pattern|max-warnings|format|debug|threads|report-unused-disable-directives-severity))$/;
+
+/** Whether the arguments name what to lint, instead of the whole tree.
+ *  @param {readonly string[]} args */
+export function namesPaths(args) {
+  return args.some((arg, at) => !arg.startsWith("-") && !TAKES_VALUE.test(args[at - 1] ?? ""));
+}
+
 /** @param {string[]} part @param {string[]} args @returns {number} its exit code */
 function lint(part, args) {
   const result = spawnSync(
@@ -49,11 +60,13 @@ function lint(part, args) {
 }
 
 if (import.meta.main) {
+  const args = process.argv.slice(2);
+  if (namesPaths(args)) process.exit(lint([], args));
   let worst = 0;
   for (const part of lintParts(readdirSync(`${root}sdk`))) {
     const started = performance.now();
     console.log(`lint ${part.join(" ")}`);
-    const code = lint(part, process.argv.slice(2));
+    const code = lint(part, args);
     const seconds = ((performance.now() - started) / 1000).toFixed(1);
     console.log(`lint ${part.join(" ")}: exit ${String(code)}, ${seconds}s`);
     worst = Math.max(worst, code);

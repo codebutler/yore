@@ -1,12 +1,14 @@
-import { test, expect } from "bun:test";
+import { test, expect, spyOn } from "bun:test";
 import {
   decodeNpubOrHex,
+  disposeNostrSession,
   encodeNpub,
   ensureNostr,
   nostrAccount,
   _resetNostrForTests,
 } from "./ensure.ts";
 import { mockReset, mockInject, isMockNostrEnabled } from "./mock.ts";
+import * as relays from "./relays.ts";
 import { mediaProxyUrl } from "./media-url.ts";
 import { generateKeypair } from "../../identity/internal/keys.ts";
 import { bindIdentityPersistence } from "../../identity/internal/identity-persistence.ts";
@@ -108,6 +110,23 @@ test("a desktop under test keeps Nostr in memory, whatever its relay", async () 
   } finally {
     if (before === undefined) delete process.env["YORE_NET_TEST_RELAY"];
     else process.env["YORE_NET_TEST_RELAY"] = before;
+    mockReset();
+  }
+});
+
+test("the network in memory that stood in for a failed start ends with its session", async () => {
+  const failing = spyOn(relays, "userRelays").mockImplementation(() => {
+    throw new Error("no relays to be read");
+  });
+  try {
+    await relaysCalled(async () => {
+      expect((await ensureNostr()).mock).toBe(true);
+      expect((await nostrAccount()).mock).toBe(true);
+      await disposeNostrSession();
+      expect((await nostrAccount()).mock).toBe(false);
+    });
+  } finally {
+    failing.mockRestore();
     mockReset();
   }
 });

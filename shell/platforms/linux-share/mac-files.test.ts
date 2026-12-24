@@ -330,20 +330,27 @@ test("what a Mac empties and closes is in the Trash", async () => {
   }
 });
 
-test("what no Trash takes stays beside the file, and the user is told", async () => {
+test("what no Trash takes stays beside the file, and the user is told once", async () => {
   const said = spyOn(console, "warn").mockImplementation(() => {});
   try {
     const mac = mount();
+    expect(await mac.write("note.txt", "old styles", true)).toBe(0);
     writeFileSync(join(root, "Trash"), "no folder");
-    const { fork } = await mac.open("note.txt", CHANGE, false, ROOT);
-    await mac.call(OP.forkSetLength, (w) => w.u32(fork).u64(0));
-    await mac.call(OP.forkClose, (w) => w.u32(fork));
-    expect(hidden()).toHaveLength(1);
-    const [stays = ""] = hidden();
-    expect(stays).toStartWith(".yore-write-old-");
-    expect(onDisk(`${stays}/note.txt`)).toBe("what the owner wrote");
+    const data = await mac.open("note.txt", CHANGE, false, ROOT);
+    const styles = await mac.open("note.txt", CHANGE, true, ROOT);
+    for (const { fork } of [data, styles])
+      await mac.call(OP.forkWrite, (w) =>
+        w.u32(fork).u64(0).bytes(new TextEncoder().encode("NEW")),
+      );
+    await mac.stop();
+    const stay = hidden();
+    expect(stay).toHaveLength(2);
+    expect(stay.every((name) => name.startsWith(".yore-write-old-"))).toBe(true);
+    const held = stay.flatMap((name) => readdirSync(join(papers, name)));
+    expect(held.sort()).toEqual(["._note.txt", "note.txt"]);
     expect(told).toHaveLength(1);
-    expect(told[0]).toContain(stays);
+    for (const name of stay) expect(told[0]).toContain(name);
+    expect(told[0]).not.toContain("._");
   } finally {
     said.mockRestore();
   }

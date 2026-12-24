@@ -389,13 +389,15 @@ export function macFiles(
     const had = kept.get(id);
     kept.delete(id);
     // (The newest first: where the file is empty, that one takes its place.)
-    for (const left of had ? [...had.data, ...had.rsrc].reverse() : [])
-      if (how === "whole") await letGoOfKept(left);
-      else {
-        const said = await settleKept(left, options, how === "cut short");
-        const why = how === "emptied" ? "a file was emptied" : "a save was cut short";
-        if (said !== null) console.warn(`[old-macs] ${why}: ${said}`);
-      }
+    const all = had ? [...had.data, ...had.rsrc].reverse() : [];
+    if (how === "whole") for (const left of all) await letGoOfKept(left);
+    else
+      await settleKept(
+        all,
+        options,
+        how === "emptied" ? "a file was emptied" : "a save was cut short",
+        how === "cut short",
+      );
   }
 
   const free = async () => {

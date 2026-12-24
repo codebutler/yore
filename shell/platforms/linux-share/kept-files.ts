@@ -99,13 +99,15 @@ async function* leftIn(
 }
 
 /** Puts the file kept in the folder `path` back in its place, if there is an empty
- *  one and `mayPutBack`, or else in the Trash, and answers what the log is told.
+ *  one and `mayPutBack`, or else in the Trash, and answers what the log is told;
+ *  `stay` hears of what no Trash took.
  *  Both folders are held open: whoever may write there can give a folder's name to
  *  a link meanwhile, and what that leads to is not ours to move. */
-export const settleKept = (
+const settleOne = (
   { root, path }: Left,
   aside: Aside,
-  mayPutBack = true,
+  mayPutBack: boolean,
+  stay: (file: string, folder: string) => void,
 ): Promise<string | null> =>
   within(root, path, leadsOut, (by) =>
     within(root, `${path}/.`, leadsOut, async (inside) => {
@@ -145,9 +147,9 @@ export const settleKept = (
         const stays = STAYS + nameOf(path).slice(LEFT.length);
         await renameToNew(by, `${folderOf(by)}/${stays}`, aside.renameNew);
         said.push(`it stays in ${folder}/${stays}`);
-        aside.notify(
-          `An old Mac did not finish saving ${refused.join(", ")}. The version before is in ${folder}/${stays}`,
-        );
+        // (A resource fork goes by its file's name.)
+        for (const name of refused)
+          stay(`${folder}/${name.replace(/^\._/, "")}`, `${folder}/${stays}`);
         return said.join("; ");
       }
       // (One that is not empty by now stays.)
@@ -155,6 +157,28 @@ export const settleKept = (
       return said.join("; ") || null;
     }),
   );
+
+/** Settles what files held: `why` is for the log. The user hears once of a file
+ *  that no Trash took, however many folders it is in. */
+export async function settleKept(
+  kept: readonly Left[],
+  aside: Aside,
+  why: string,
+  mayPutBack = true,
+): Promise<void> {
+  const stays = new Map<string, string[]>();
+  for (const left of kept) {
+    // One that fails is looked at again at the next start.
+    const said = await settleOne(left, aside, mayPutBack, (file, folder) => {
+      stays.set(file, [...(stays.get(file) ?? []), folder]);
+    }).catch((error: unknown) => `what is kept in ${left.path} stays there: ${String(error)}`);
+    if (said !== null) console.warn(`[old-macs] ${why}: ${said}`);
+  }
+  for (const [file, folders] of stays)
+    aside.notify(
+      `The Trash did not take what ${nameOf(file)} held before. It is in ${folders.join(" and ")}`,
+    );
+}
 
 /** Looks through `shares` for what an earlier run left, before a Mac may write. */
 export async function putBackKept(
@@ -180,13 +204,7 @@ export async function putBackKept(
   if (!isWhole)
     console.warn("[old-macs] not every shared folder was looked through for what a save left");
   isOver = true;
-  for (const left of found) {
-    // One that fails is looked at again at the next start.
-    const said = await settleKept(left, aside).catch(
-      (error: unknown) => `what is kept in ${left.path} stays there: ${String(error)}`,
-    );
-    if (said !== null) console.warn(`[old-macs] a save was cut short: ${said}`);
-  }
+  await settleKept(found, aside, "a save was cut short");
 }
 
 /** Deletes a folder that is needed no more. */

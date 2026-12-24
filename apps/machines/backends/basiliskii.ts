@@ -242,7 +242,13 @@ async function flushExtfsToHome(files: BasiliskExtfsFile[]): Promise<void> {
           ...finder,
         } as FileRecord;
         if (doc.invisible) await vfsWrite(path, { ...record, versioning: false });
-        else await documents.write(path, record);
+        else {
+          // Earlier sessions wrote documents as files that keep no versions, and such
+          // a file has none of what it holds now either.
+          if ((current as { versioning?: unknown } | null)?.versioning === false)
+            await vfsPatch(path, { versioning: true });
+          await documents.write(path, record);
+        }
       }
       // A file the Mac made visible again leaves the hidden folder (the
       // hidden folder is ours; a visible file is never removed).

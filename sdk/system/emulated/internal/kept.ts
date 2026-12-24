@@ -5,9 +5,14 @@
 //
 // - A file goes to the Trash when it is deleted, or another file is moved onto it.
 //   When it can't, it stays, and the program gets the error.
-// - What the program made itself since it was started goes for good.
-// - A new file that takes the name of one the program has deleted, or renamed and
-//   then deleted, or is moved onto, is that file: it has its identity and versions.
+// - What the program made just before goes for good: it is what a save needs for a
+//   moment. What it made earlier is the user's work by now.
+// - A new file that takes the name of one the program has just deleted, or renamed
+//   and then deleted, or is moved onto, is that file: it has its identity and
+//   versions.
+// - Only if a version of the old contents is kept, though: no history takes them all
+//   (a very large file, a key, a disk that is nearly full). Without one the old file
+//   goes to the Trash, and the new one is a new file.
 //
 // It is about files. Folders are as `removeOne` and `moveOne` leave them.
 
@@ -19,14 +24,20 @@ type MoveOver = { readonly overwrite: boolean };
 export interface KeptFiles {
   stat(path: string): Promise<object | null>;
   readBlob(path: string): Promise<Blob>;
-  write(path: string, record: object): Promise<unknown>;
+  write(path: string, record: object, ...rest: unknown[]): Promise<unknown>;
   remove(path: string): Promise<unknown>;
   /** Never onto a file that is there, unless `overwrite` says so. */
   move(from: string, to: string, opts?: MoveOver): Promise<unknown>;
   patch?(path: string, fields: object): Promise<unknown>;
 }
 
-/** The Trash of this computer. */
+/** How long after a file was deleted a new one of its name is its new form. */
+export const NAME_BACK_MS = 10_000;
+
+/** How long a file the program made is nothing but the program's own. */
+export const JUST_MADE_MS = 60_000;
+
+/** The Trash of this computer, and the history of its files. */
 export interface Trash {
   /** Where it is, null when it is no folder a program can come to. What is deleted
    *  there is gone. */
@@ -35,6 +46,8 @@ export interface Trash {
   put(path: string): Promise<string>;
   /** Moves it back to where it was, or beside it; its path there. */
   restore(path: string): Promise<string>;
+  /** Keeps the file at `path` as it is now as a version; whether there is one. */
+  keepVersion(path: string): Promise<boolean>;
 }
 
 /** What the desktop shows of a file, which no program here knows of. */
@@ -46,32 +59,57 @@ const pick = (it: DriveRecord, names: readonly string[]): Record<string, unknown
   Object.fromEntries(
     Object.entries(it).filter(([name, value]) => names.includes(name) && value != null),
   );
+/** What stays with the file `old` when it is `next` from now on: its looks, and what
+ *  a Mac keeps, unless `next` has some of that. A program of another system knows
+ *  of nothing of the kind. */
+const staying = (old: DriveRecord, next: DriveRecord) => {
+  const isMac = Object.keys(pick(next, MAC)).length > 0;
+  return pick(old, isMac ? LOOKS : [...LOOKS, ...MAC]);
+};
 const isLink = (it: DriveRecord) => typeof it.linkTarget === "string" || it.type === "alias";
 /** A file with bytes of its own. */
 const isPlain = (it: DriveRecord | null): it is DriveRecord =>
   it !== null && it.type !== "folder" && !isLink(it);
 
 /** `files` for one program, from its start to its end. */
-export function keptFiles<F extends KeptFiles>(files: F, trash: Trash): F {
-  /** The ids of the files the program has made. */
-  const made = new Set<unknown>();
+export function keptFiles<F extends KeptFiles>(
+  files: F,
+  trash: Trash,
+  now: () => number = () => performance.now(),
+): F {
+  /** When the program made its files, by their ids. */
+  const made = new Map<unknown, number>();
   /** What it has deleted, by the names it had. */
-  const thrown = new Map<string, { readonly at: string; readonly id: unknown }>();
+  const thrown = new Map<
+    string,
+    { readonly at: string; readonly id: unknown; readonly time: number }
+  >();
   /** By id, what a file of the user's was called before the program renamed it. */
   const calledBefore = new Map<unknown, string>();
 
   const stat = (path: string) => files.stat(path) as Promise<DriveRecord | null>;
 
   const isMade = (it: DriveRecord) => it.id !== undefined && !isLink(it) && made.has(it.id);
+  /** Nobody misses it when it is gone. */
+  const isPassing = (it: DriveRecord) =>
+    isMade(it) && now() - (made.get(it.id) ?? 0) < JUST_MADE_MS;
 
-  /** The deleted file that had this name, back there. Null: there is none, or it
-   *  is not in the Trash any more. */
+  /** Whether what the file at `path` holds is in its history: it may be written
+   *  over. */
+  const hasVersion = (path: string): Promise<boolean> =>
+    trash.keepVersion(path).catch((error: unknown) => {
+      console.warn("[files] no version is kept of", path, error);
+      return false;
+    });
+
+  /** The file that had this name and was just deleted, back there to be written
+   *  over. Null: there is none, or its place is in the Trash. */
   async function bringBack(path: string): Promise<DriveRecord | null> {
     const item = thrown.get(path);
-    if (item?.id === undefined) return null;
     thrown.delete(path);
+    if (item?.id === undefined || now() - item.time > NAME_BACK_MS) return null;
     try {
-      if ((await stat(item.at))?.id !== item.id) return null;
+      if ((await stat(item.at))?.id !== item.id || !(await hasVersion(item.at))) return null;
       const back = await trash.restore(item.at);
       if (back !== path) await files.move(back, path, { overwrite: false });
       return await stat(path);
@@ -86,12 +124,13 @@ export function keptFiles<F extends KeptFiles>(files: F, trash: Trash): F {
     try {
       at = await trash.put(path);
     } catch (error) {
-      // The files of another computer have no Trash here, whoever deletes them.
+      // The Trash takes files of its own disk only: those of another computer, or of
+      // another volume, have none here, whoever deletes them.
       if ((error as { code?: unknown } | null)?.code !== "EXDEV") throw error;
       await files.remove(path);
       return;
     }
-    const item = { at, id: it.id };
+    const item = { at, id: it.id, time: now() };
     thrown.set(path, item);
     const before = calledBefore.get(it.id);
     if (before !== undefined) thrown.set(before, item);
@@ -100,7 +139,7 @@ export function keptFiles<F extends KeptFiles>(files: F, trash: Trash): F {
   /** Gives the file `old` at `to` all that `it` at `from` holds. */
   async function fill(to: string, old: DriveRecord, from: string, it: DriveRecord) {
     const mac = pick(it, MAC);
-    const fields = { ...pick(old, LOOKS), ...mac, ...pick(it, ["type", "mime", "origName"]) };
+    const fields = { ...staying(old, it), ...mac, ...pick(it, ["type", "mime", "origName"]) };
     const { body, blob: held } = it as { body?: unknown; blob?: unknown };
     if (typeof body === "string" && held == null) await files.write(to, { ...fields, body });
     else {
@@ -108,7 +147,7 @@ export function keptFiles<F extends KeptFiles>(files: F, trash: Trash): F {
       await files.write(to, { ...fields, blob, size: blob.size });
     }
     // A disk of real files keeps these apart from the bytes.
-    if (Object.keys(mac).length || Object.keys(pick(old, MAC)).length)
+    if (Object.keys(mac).length)
       await files.patch?.(to, {
         macType: undefined,
         macCreator: undefined,
@@ -119,29 +158,34 @@ export function keptFiles<F extends KeptFiles>(files: F, trash: Trash): F {
   }
 
   async function write(path: string, record: object, ...rest: unknown[]): Promise<unknown> {
-    const put = files.write as (...args: unknown[]) => Promise<unknown>;
     const there = await stat(path);
     // The program gives bytes; what else is known of the file stays with it.
-    if (isPlain(there))
-      return put(path, { ...pick(there, [...LOOKS, ...MAC]), ...record }, ...rest);
-    if (there) return put(path, record, ...rest);
+    if (there) {
+      const kept = isPlain(there) ? pick(there, [...LOOKS, ...MAC]) : {};
+      return files.write(path, { ...kept, ...record }, ...rest);
+    }
     const back = await bringBack(path);
-    const done = await put(path, { ...(back && pick(back, LOOKS)), ...record }, ...rest);
+    const done = await files.write(
+      path,
+      { ...(back && staying(back, record)), ...record },
+      ...rest,
+    );
     const id = back ? undefined : (await stat(path))?.id;
-    if (id !== undefined) made.add(id);
+    if (id !== undefined) made.set(id, now());
     return done;
   }
 
   async function remove(path: string): Promise<void> {
     const it = await stat(path);
     const bin = trash.folder();
-    if (!it || it.type === "folder" || isMade(it) || (bin !== null && within(path, bin))) {
+    if (!it || it.type === "folder" || isPassing(it) || (bin !== null && within(path, bin))) {
       await files.remove(path);
       return;
     }
     const before = calledBefore.get(it.id);
     const next = before !== undefined && before !== path ? await stat(before) : null;
-    if (before === undefined || !isPlain(it) || !isPlain(next) || !isMade(next)) {
+    const isSave = before !== undefined && isPlain(it) && isPlain(next) && isMade(next);
+    if (!isSave || !(await hasVersion(path))) {
       await throwAway(path, it);
       return;
     }
@@ -160,14 +204,14 @@ export function keptFiles<F extends KeptFiles>(files: F, trash: Trash): F {
     if (there && !opts?.overwrite) return files.move(from, to, opts); // refused there
     if (isPlain(it) && isMade(it)) {
       const old = there ?? (await bringBack(to));
-      if (isPlain(old)) {
+      if (isPlain(old) && (!there || (await hasVersion(to)))) {
         await fill(to, old, from, it);
         return files.remove(from);
       }
     }
-    if (there && !isMade(there)) await throwAway(to, there);
+    if (there && !isPassing(there)) await throwAway(to, there);
     const done = await files.move(from, to, opts);
-    if (it.id !== undefined && !isMade(it)) {
+    if (it.id !== undefined && !isPassing(it)) {
       const before = calledBefore.get(it.id) ?? from;
       if (before === to) calledBefore.delete(it.id);
       else calledBefore.set(it.id, before);

@@ -452,11 +452,15 @@ export class TextEditingSession {
     this.#buffer.select([{ anchor, focus }]);
     this.#preferredColumn = null;
   }
+  /** The name of a change the program makes: the one it gave (once), or `label`.
+   *  What the user does has a name of its own. */
+  #named(label: string): string {
+    const given = this.#label;
+    this.#label = null;
+    return given ?? label;
+  }
   #replace(text: string, label: string, typing = false): void {
-    // Typing has its own name; the one given waits for the change it is for.
-    const given = typing ? null : this.#label;
-    this.#buffer.replace(text, given ?? label, typing && !this.#preedit);
-    if (!typing) this.#label = null;
+    this.#buffer.replace(text, label, typing && !this.#preedit);
     this.#preedit = null;
     this.#preferredColumn = null;
   }
@@ -1162,9 +1166,8 @@ export class TextEditingSession {
         this.#dragBase = [];
         this.#buffer.edit(
           [{ from: 0, to: this.#document.length, text: replacement.text }],
-          this.#label ?? "Edit",
+          this.#named("Edit"),
         );
-        this.#label = null;
         if (replacement.undo === "reset") {
           this.#buffer.clearHistory();
           this.#collaboration?.clearHistory();
@@ -2296,18 +2299,17 @@ export class TextEditingSession {
         this.#dragBase = [];
         this.#buffer.edit(
           [{ from: 0, to: this.#document.length, text: action.document }],
-          this.#label ?? "Edit",
+          this.#named("Edit"),
         );
-        this.#label = null;
         break;
       case "replace-all":
         if (!readOnly) {
           this.#select(0, this.#document.length);
-          this.#replace(action.text, "Replace");
+          this.#replace(action.text, this.#named("Replace"));
         }
         break;
       case "insert-at-cursor":
-        if (!readOnly) this.#replace(action.text, "Insert");
+        if (!readOnly) this.#replace(action.text, this.#named("Insert"));
         break;
       case "type-text":
         if (!readOnly) this.#replace(action.text, "Typing", true);
@@ -2318,7 +2320,7 @@ export class TextEditingSession {
           const end = this.#document.length;
           const prefix = end && !this.#document.endsWith("\n") ? "\n" : "";
           this.#select(end);
-          this.#replace(prefix + action.text + "\n", "Insert");
+          this.#replace(prefix + action.text + "\n", this.#named("Insert"));
           this.#select(end + prefix.length + (action.cursorOffset ?? action.text.length));
         }
         break;
@@ -2326,7 +2328,7 @@ export class TextEditingSession {
         if (!readOnly) {
           const prefix = this.#document ? "\n" : "";
           this.#select(this.#document.length);
-          this.#replace(prefix + action.text, "Insert");
+          this.#replace(prefix + action.text, this.#named("Insert"));
         }
         break;
       case "apply-edits":

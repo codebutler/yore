@@ -12,7 +12,7 @@ import {
   createTreeUserFsStorage,
 } from "../../files/internal/backends/tree-user-fs.ts";
 import { createVfsInstance } from "../../files/internal/vfs-instance.ts";
-import { keptFiles, type Trash } from "./kept.ts";
+import { JUST_MADE_MS, keptFiles, NAME_BACK_MS, type Trash } from "./kept.ts";
 
 const DIR = "/Home/Letters";
 const LETTER = `${DIR}/Letter`;
@@ -44,6 +44,7 @@ async function program(change: Partial<Trash> = {}) {
   await vfs.checkpoint(LETTER, { label: "first" });
   const id = (await vfs.stat(LETTER))?.id;
 
+  let time = 0;
   const files = keptFiles(
     {
       stat: (path: string) => vfs.stat(path),
@@ -58,9 +59,14 @@ async function program(change: Partial<Trash> = {}) {
       folder: () => "/Home/Trash",
       put: (path) => vfs.moveToTrash(path),
       restore: (path) => vfs.restoreFromTrash(path),
+      keepVersion: async (path) => (await vfs.checkpoint(path)) !== null,
       ...change,
     },
+    () => time,
   );
+  const wait = (ms: number) => {
+    time += ms;
+  };
   const save = (path: string, text: string) =>
     files.write(path, { type: "file", blob: new Blob([text]), size: text.length });
   const names = async (path: string) =>
@@ -71,7 +77,7 @@ async function program(change: Partial<Trash> = {}) {
     expect((await vfs.stat(path))?.id).toBe(id);
     expect((await vfs.listVersions(path)).map(({ label }) => label)).toContain("first");
   };
-  return { vfs, files, save, names, isLetter };
+  return { vfs, files, save, names, isLetter, wait };
 }
 
 test("a file that is deleted is in the Trash, with its history", async () => {
@@ -167,8 +173,9 @@ test("a file the Trash doesn't take is not deleted", async () => {
     put: () => Promise.reject(new Error("no")),
   });
   await vfs.write(`${DIR}/Other`, { type: "file", blob: new Blob(["other"]) });
-  await expect(files.remove(LETTER)).rejects.toThrow("no");
-  await expect(files.move(`${DIR}/Other`, LETTER, { overwrite: true })).rejects.toThrow("no");
+  const failure = (work: Promise<unknown>) => work.then(String, String);
+  expect(await failure(files.remove(LETTER))).toContain("no");
+  expect(await failure(files.move(`${DIR}/Other`, LETTER, { overwrite: true }))).toContain("no");
   await isLetter(LETTER, "old");
   await save(LETTER, "new");
   await isLetter(LETTER, "new");
@@ -182,4 +189,87 @@ test("a file of another computer is deleted there: it has no Trash here", async 
   await files.remove(LETTER);
   expect(await names(DIR)).toEqual([]);
   await vfs.dispose();
+});
+
+test("a new file of that name much later is another file", async () => {
+  const { vfs, files, save, isLetter, wait } = await program();
+  await files.remove(LETTER);
+  wait(NAME_BACK_MS + 1);
+  await save(LETTER, "another");
+  expect(await vfs.readText(LETTER)).toBe("another");
+  await isLetter("/Home/Trash/Letter", "old");
+  await vfs.dispose();
+});
+
+test("what the program made a while ago goes to the Trash", async () => {
+  const { vfs, files, save, names, isLetter, wait } = await program();
+  await save(`${DIR}/Mine`, "an hour's work");
+  wait(JUST_MADE_MS);
+  await files.move(`${DIR}/Mine`, `${DIR}/Mine.bak`);
+  await save(`${DIR}/Mine`, "more work");
+  await files.remove(`${DIR}/Mine.bak`);
+  expect(await names("/Home/Trash")).toEqual([]);
+  expect(await vfs.readText(`${DIR}/Mine`)).toBe("more work");
+  await files.remove(`${DIR}/Mine`);
+  expect(await vfs.readText("/Home/Trash/Mine")).toBe("more work");
+  await isLetter(LETTER, "old");
+  await vfs.dispose();
+});
+
+test("where no version is kept, the old file is in the Trash after every kind of save", async () => {
+  const refusals = [
+    () => Promise.resolve(false),
+    () => Promise.reject(new Error("the disk is nearly full")),
+  ];
+  type Kept = Awaited<ReturnType<typeof program>>;
+  const saves: ((kept: Kept) => Promise<unknown>)[] = [
+    async ({ files, save }) => {
+      await files.remove(LETTER);
+      await save(LETTER, "new");
+    },
+    async ({ files, save }) => {
+      await save(`${DIR}/~temp`, "new");
+      await files.move(`${DIR}/~temp`, LETTER, { overwrite: true });
+    },
+    async ({ files, save }) => {
+      await save(`${DIR}/~temp`, "new");
+      await files.remove(LETTER);
+      await files.move(`${DIR}/~temp`, LETTER);
+    },
+  ];
+  for (const keepVersion of refusals)
+    for (const save of saves) {
+      const kept = await program({ keepVersion });
+      await save(kept);
+      expect(await kept.vfs.readText(LETTER)).toBe("new");
+      expect(await kept.names(DIR)).toEqual(["Letter"]);
+      await kept.isLetter("/Home/Trash/Letter", "old");
+      await kept.vfs.dispose();
+    }
+  const { vfs, files, save, names, isLetter } = await program({
+    keepVersion: () => Promise.resolve(false),
+  });
+  await files.move(LETTER, `${DIR}/Letter.bak`);
+  await save(LETTER, "new");
+  await files.remove(`${DIR}/Letter.bak`);
+  expect(await vfs.readText(LETTER)).toBe("new");
+  expect(await names(DIR)).toEqual(["Letter"]);
+  await isLetter("/Home/Trash/Letter.bak", "old");
+  await vfs.dispose();
+});
+
+test("a Mac file saved through a new one that has no type keeps its type and its fork", async () => {
+  for (const deletes of [false, true]) {
+    const { vfs, files, save } = await program();
+    if (deletes) {
+      await files.remove(LETTER);
+      await save(LETTER, "new");
+    } else {
+      await save(`${DIR}/~temp`, "new");
+      await files.move(`${DIR}/~temp`, LETTER, { overwrite: true });
+    }
+    expect(await vfs.stat(LETTER)).toMatchObject(MAC);
+    expect(await (await vfs.readFork(LETTER, "rsrc"))?.text()).toBe("fork");
+    await vfs.dispose();
+  }
 });

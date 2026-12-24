@@ -426,6 +426,7 @@ describe("the Yore volume", () => {
         await files.move(at, path);
         return path;
       },
+      keepVersion: () => Promise.resolve(true),
     });
     const volume = createYoreVolume(kept, LIB, { now: clock, saveDelayMs: 0 });
     const note = "/Home/Documents/note.txt";

@@ -534,6 +534,7 @@ async function macWithKeptFiles() {
     folder: () => "/Home/Trash",
     put: (path) => it.vfs.moveToTrash(path),
     restore: (path) => it.vfs.restoreFromTrash(path),
+    keepVersion: async (path) => (await it.vfs.checkpoint(path)) !== null,
   });
   return { ...it, mac: macVolumeBacking(kept as unknown as MacVfsApi, DISK, it.storage) };
 }

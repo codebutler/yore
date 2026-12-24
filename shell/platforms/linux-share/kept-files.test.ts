@@ -1,4 +1,4 @@
-// What a save that was cut short left is put back only where nothing is lost.
+// What a save that was cut short left is settled once, and nothing is lost.
 import { afterEach, beforeEach, expect, spyOn, test as anywhere } from "bun:test";
 import {
   existsSync,
@@ -7,22 +7,26 @@ import {
   readdirSync,
   readFileSync,
   realpathSync,
+  renameSync,
   rmSync,
   symlinkSync,
   writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
+import { tmpdir, userInfo } from "node:os";
 import { join } from "node:path";
+import { createXdgTrash } from "../../../sdk/platform/native/linux/trash.ts";
 import { OWN_KEPT, putBackKept } from "./kept-files.ts";
 
 // (Files are reached through /proc.)
 const test = anywhere.skipIf(process.platform !== "linux");
 
 let papers = "";
+let bin = "";
 let said: string[] = [];
 let warn: ReturnType<typeof spyOn>;
 beforeEach(() => {
   papers = realpathSync(mkdtempSync(join(tmpdir(), "yore-kept-")));
+  bin = realpathSync(mkdtempSync(join(tmpdir(), "yore-bin-")));
   said = [];
   warn = spyOn(console, "warn").mockImplementation((...text: unknown[]) => {
     said.push(text.join(" "));
@@ -31,6 +35,7 @@ beforeEach(() => {
 afterEach(() => {
   warn.mockRestore();
   rmSync(papers, { recursive: true, force: true });
+  rmSync(bin, { recursive: true, force: true });
 });
 
 const at = (...names: string[]) => join(papers, ...names);
@@ -42,36 +47,73 @@ function leave(mark: string, name: string, old = "old", folder = "") {
   writeFileSync(at(folder, kept, name), old);
   return kept;
 }
-const look = (change = true) => putBackKept([{ name: "Papers", path: papers, change }], null);
+const look = (change = true) =>
+  putBackKept(
+    [{ name: "Papers", path: papers, change }],
+    createXdgTrash({ home: join(bin, "Trash"), uid: userInfo().uid }),
+  );
+const trashed = () =>
+  existsSync(join(bin, "Trash")) ? readdirSync(join(bin, "Trash", "files")).sort() : [];
+const inTrash = (name: string) => readFileSync(join(bin, "Trash", "files", name), "utf8");
 
-test("a file that is missing or empty gets back what it held", async () => {
-  leave("a", "missing");
-  leave("b", "empty", "older", "In/Here");
+test("an empty file gets back what it held", async () => {
+  leave("a", "empty", "older", "In/Here");
   writeFileSync(at("In", "Here", "empty"), "");
   await look();
-  expect(text("missing")).toBe("old");
   expect(text("In", "Here", "empty")).toBe("older");
-  expect(readdirSync(papers).sort()).toEqual(["In", "missing"]);
   expect(readdirSync(at("In", "Here"))).toEqual(["empty"]);
-  expect(said).toHaveLength(2);
+  expect(trashed()).toEqual([]);
+  expect(said).toHaveLength(1);
 });
 
-test("anything else stays as it is, and is named", async () => {
-  const saved = leave("a", "note");
+test("where a file has something in it, or is gone, the old one is in the Trash", async () => {
+  leave("a", "note");
   writeFileSync(at("note"), "new");
+  leave("b", "deleted", "was here");
   // Cut short before all of the old bytes were on the disk.
-  const part = leave("b", ".yore-write-macs-b-1-1-x");
-  const beside = leave("c", "._gone");
-  const link = leave("d", "other");
-  rmSync(at(link, "other"));
-  symlinkSync(at("note"), at(link, "other"));
-  const before = readdirSync(papers).sort();
+  leave("c", ".yore-write-macs-c-1-1-x", "ol");
   await look();
-  expect(readdirSync(papers).sort()).toEqual(before);
+  expect(readdirSync(papers)).toEqual(["note"]);
   expect(text("note")).toBe("new");
-  expect(text(saved, "note")).toBe("old");
-  for (const kept of [saved, part, beside, link])
-    expect(said.filter((line) => line.includes(at(kept)))).toHaveLength(1);
+  expect(trashed()).toEqual([".yore-write-macs-c-1-1-x", "deleted", "note"]);
+  expect([inTrash("note"), inTrash("deleted")]).toEqual(["old", "was here"]);
+  const record = readFileSync(join(bin, "Trash", "info", "note.trashinfo"), "utf8");
+  expect(record).toContain(`Path=${at("note")}\n`);
+  expect(said).toHaveLength(3);
+  // It is settled: whoever empties or deletes the file later means it.
+  writeFileSync(at("note"), "");
+  await look();
+  expect(text("note")).toBe("");
+  expect(said).toHaveLength(3);
+});
+
+test("a link in the place of the kept folder leads nowhere", async () => {
+  const outside = join(bin, "outside");
+  mkdirSync(outside);
+  writeFileSync(join(outside, "key"), "secret");
+  const kept = leave("a", "key");
+  const { getuid } = process;
+  let swapped = 0;
+  // Asked once the folder is open.
+  const asked = spyOn(process as { getuid(): number }, "getuid").mockImplementation(() => {
+    if (!swapped++) {
+      renameSync(at(kept), at("aside"));
+      symlinkSync(outside, at(kept));
+    }
+    return getuid?.() ?? 0;
+  });
+  try {
+    await putBackKept(
+      [{ name: "Papers", path: papers, change: true }],
+      createXdgTrash({ home: join(bin, "Trash"), uid: userInfo().uid }),
+    );
+  } finally {
+    asked.mockRestore();
+  }
+  expect(swapped).toBeGreaterThan(0);
+  expect(readFileSync(join(outside, "key"), "utf8")).toBe("secret");
+  expect(inTrash("key")).toBe("old");
+  expect(existsSync(at("key"))).toBe(false);
 });
 
 test("what this run keeps, and a folder one only looks at, are let be", async () => {
@@ -80,8 +122,9 @@ test("what this run keeps, and a folder one only looks at, are let be", async ()
   writeFileSync(at(own, "busy"), "old");
   await look();
   expect(existsSync(at("busy"))).toBe(false);
+  expect(text(own, "busy")).toBe("old");
   leave("a", "missing");
   await look(false);
-  expect(existsSync(at("missing"))).toBe(false);
+  expect(trashed()).toEqual([]);
   expect(said).toEqual([]);
 });

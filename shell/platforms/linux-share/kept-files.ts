@@ -2,17 +2,16 @@
 // it. The old file is then still beside the one that was written over, whole, in
 // a folder of the server's own (`rewriteInPlace`).
 //
-// Where the file itself is missing or empty, the old one takes its place again.
-// Any other may be what the Mac saved last, or a mixture of both: which of the
-// two is wanted only its owner can tell, so both stay, and the log names them.
+// Where the file is empty, the old one takes its place again. One with something
+// in it may be what the Mac saved last, or a mixture of both: which of the two is
+// wanted only its owner can tell. One that is missing was deleted or moved since,
+// for a save never removes it. There the old file goes in the Trash, under its
+// name, and the log says so. Either way it is settled at the first look: nothing
+// comes back by itself later.
 import type { Stats } from "node:fs";
-import { lstat, opendir, readdir, readFile, rm } from "node:fs/promises";
-import {
-  folderOnDisk,
-  renameToNew,
-  rewriteInPlace,
-  type RenameNew,
-} from "../../../sdk/platform/native/real-file-move.ts";
+import { lstat, opendir, readdir, rmdir, unlink } from "node:fs/promises";
+import type { XdgTrash } from "../../../sdk/platform/native/linux/trash.ts";
+import { openAsSeen, rewriteInPlace } from "../../../sdk/platform/native/real-file-move.ts";
 import { REAL_WRITE_TEMP_PREFIX } from "../../../sdk/platform/real-files.ts";
 import type { RealShare } from "./real-shares.ts";
 import { folderOf, within } from "./within.ts";
@@ -78,37 +77,50 @@ async function* leftIn(
   }
 }
 
-/** Puts the file kept in `path` back in its place, or says why it stays. */
-const putBack = ({ root, path }: Left, renameNew: RenameNew | null): Promise<string | null> =>
-  within(root, path, leadsOut, async (by) => {
-    const info = await lstat(by);
-    if (!info.isDirectory() || info.uid !== process.getuid?.()) return "it is somebody else's";
-    const names = await readdir(by);
-    const [name] = names;
-    // Until all of it was on the disk it had no name but the folder's.
-    if (name === undefined || names.length > 1 || name.startsWith(REAL_WRITE_TEMP_PREFIX))
-      return "it is not whole, and the file was not written to yet";
-    const kept = `${by}/${name}`;
-    if (!(await lstat(kept)).isFile()) return "it is no file";
-    const place = `${folderOf(by)}/${name}`;
-    const now = await ifThere(place);
-    if (now && (!now.isFile() || now.size)) return `"${name}" has something in it`;
-    if (now) await rewriteInPlace(place, now, await readFile(kept));
-    else {
-      // What a Mac keeps beside a file is nothing without it.
-      if (name.startsWith("._") && !(await ifThere(`${folderOf(by)}/${name.slice(2)}`)))
-        return `"${name.slice(2)}" is gone`;
-      await renameToNew(kept, place, renameNew);
-      await folderOnDisk(folderOf(by));
-    }
-    await rm(by, { recursive: true, force: true });
-    return null;
-  });
+/** Puts the file kept in the folder `path` back in its place, or in the Trash,
+ *  and answers what the log is told. Both folders are held open: whoever may
+ *  write there can give a folder's name to a link meanwhile, and what that leads
+ *  to is not ours to move. */
+const settle = ({ root, path }: Left, trash: XdgTrash): Promise<string | null> =>
+  within(root, path, leadsOut, (by) =>
+    within(root, `${path}/.`, leadsOut, async (inside) => {
+      // Another user's server looks for its own.
+      if ((await lstat(inside)).uid !== process.getuid?.()) return null;
+      const folder = folderOf(path);
+      const said: string[] = [];
+      for (const name of await readdir(inside)) {
+        const kept = `${inside}/${name}`;
+        const old = await lstat(kept);
+        // (Until all of it was on the disk it had no name but the folder's.)
+        const now =
+          old.isFile() && !name.startsWith(REAL_WRITE_TEMP_PREFIX)
+            ? await ifThere(`${folderOf(by)}/${name}`)
+            : null;
+        if (now?.isFile() && !now.size) {
+          const file = await openAsSeen(kept, old);
+          try {
+            const bytes = new Uint8Array(await file.readFile());
+            await rewriteInPlace(`${folderOf(by)}/${name}`, now, bytes);
+          } finally {
+            await file.close();
+          }
+          await unlink(kept);
+          said.push(`${folder}/${name} holds again what it held before`);
+        } else {
+          const went = await trash.trash(kept, `${folder}/${name}`);
+          said.push(`what ${folder}/${name} held before is in the Trash (${went})`);
+        }
+      }
+      // (One that is not empty by now stays.)
+      await rmdir(by).catch(() => undefined);
+      return said.join("; ") || null;
+    }),
+  );
 
 /** Looks through `shares` for what an earlier run left, before a Mac may write. */
 export async function putBackKept(
   shares: readonly RealShare[],
-  renameNew: RenameNew | null,
+  trash: XdgTrash,
   lookMs = LOOK_MS,
 ): Promise<void> {
   const found: Left[] = [];
@@ -130,11 +142,10 @@ export async function putBackKept(
     console.warn("[old-macs] not every shared folder was looked through for what a save left");
   isOver = true;
   for (const left of found) {
-    const why = await putBack(left, renameNew).catch(String);
-    console.warn(
-      why === null
-        ? `[old-macs] a save was cut short: the old file is back in ${folderOf(left.path)}`
-        : `[old-macs] a save was cut short: what the file held before is still in ${left.path} (${why})`,
+    // One that fails is looked at again at the next start.
+    const said = await settle(left, trash).catch(
+      (error: unknown) => `what is kept in ${left.path} stays there: ${String(error)}`,
     );
+    if (said !== null) console.warn(`[old-macs] a save was cut short: ${said}`);
   }
 }

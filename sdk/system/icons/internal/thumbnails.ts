@@ -33,6 +33,7 @@ import type { CanvasPixels } from "../../../platform/renderer/canvas-values-cont
 import type { GlyphSpec } from "../../../platform/renderer/glyph-contract.ts";
 import { desktopEnvironment } from "../../environment/internal/ui-environment.ts";
 import { readBlob, resolveAlias } from "../../files.ts";
+import { openReadSource } from "../../files/internal/open-read-source.ts";
 import { fileThumbnail, mayHaveThumbnail } from "../../files/internal/file-thumbnail.ts";
 import { detectEntry } from "../../files/internal/type-detect.ts";
 import { upgradeGlyphSpecWhenDetected } from "../../icons.ts";
@@ -50,6 +51,8 @@ export interface ThumbnailEntry {
 /** Larger files keep their glyph: decoding them for an icon costs too much. */
 export const MAX_IMAGE_BYTES = 40 * 1024 * 1024;
 export const MAX_PDF_BYTES = 60 * 1024 * 1024;
+/** Where a movie would be read whole into memory; elsewhere its size is free. */
+export const MAX_READ_MOVIE_BYTES = 100 * 1024 * 1024;
 const TEXT_BYTES = 4096;
 /** Of the user's own page: past the pictures it may begin with. */
 const PAGE_BYTES = 1024 * 1024;
@@ -74,10 +77,27 @@ export function thumbnailKindForMime(
 }
 
 /** The start of a text, which is read, and told from markup, by the worker:
- *  a page can be made to take long. */
+ *  a page can be made to take long. The rest of the file is not read. */
 async function textSource(type: string, path: string, most: number): Promise<ThumbnailSource> {
   const page = type === "page";
-  return { kind: "text", bytes: (await readBlob(path)).slice(0, most), page };
+  const source = await openReadSource(path);
+  if (source instanceof Blob) return { kind: "text", bytes: source.slice(0, most), page };
+  try {
+    const bytes = await source.read(0, Math.min(most, source.size));
+    return { kind: "text", bytes: new Blob([new Uint8Array(bytes)]), page };
+  } finally {
+    await source.close();
+  }
+}
+
+/** A movie's bytes: a host that has them without reading the file gives them
+ *  whatever their size. */
+async function movieSource(path: string): Promise<ThumbnailSource | null> {
+  const source = await openReadSource(path);
+  if (source instanceof Blob) return { kind: "video", bytes: source };
+  await source.close();
+  if (source.size > MAX_READ_MOVIE_BYTES) return null;
+  return { kind: "video", bytes: await readBlob(path) };
 }
 
 /** An image's bytes, unless it is too large. The entry's own size is checked
@@ -104,7 +124,7 @@ async function sourceFor(entry: ThumbnailEntry, px: number): Promise<ThumbnailSo
     case "image":
       return imageSource(size, path);
     case "movie":
-      return { kind: "video", bytes: await readBlob(path) };
+      return movieSource(path);
     case "page":
       return textSource(entry.type, path, PAGE_BYTES);
     case "note":
@@ -118,7 +138,7 @@ async function sourceFor(entry: ThumbnailEntry, px: number): Promise<ThumbnailSo
         case "image":
           return imageSource(size, path);
         case "video":
-          return { kind: "video", bytes: await readBlob(path) };
+          return movieSource(path);
         case "pdf":
           return size > MAX_PDF_BYTES ? null : pdfPage(path, px);
         case "text":

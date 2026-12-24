@@ -188,6 +188,7 @@ export function createHeadlessWindow(
     },
     exportFile: () => false,
     exportFiles: () => false,
+    dragFiles: () => false,
     fileExportPending: () => false,
     printPdf(pdf, options) {
       if (!options.destination) {

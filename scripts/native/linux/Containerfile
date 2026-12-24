@@ -1,0 +1,18 @@
+# The Linux build container for the Yore desktop (build-skia.sh, build-natives.sh, build-apps.ts).
+# Its base is the Arch Linux ARM root filesystem the QEMU image is made from,
+# so a library built here links against what the guest has.
+FROM yore-archlinuxarm:base
+RUN sed -i 's/^#\?DisableSandbox.*/DisableSandbox/; s/^\[options\]/[options]\nDisableSandbox/' /etc/pacman.conf \
+ && pacman-key --init && pacman-key --populate archlinuxarm \
+ && pacman -Rdd --noconfirm linux-aarch64 linux-firmware 2>/dev/null; true
+RUN pacman -Syu --noconfirm --needed \
+      base-devel git python cmake ninja clang lld llvm rust pkgconf unzip nodejs \
+      wayland wayland-protocols libxkbcommon mesa libglvnd libdrm libinput seatd systemd-libs \
+      pixman pipewire libpipewire fontconfig freetype2 poppler-glib fuse3 pam dbus \
+      libx11 libxext libxcursor libxi libxfixes libxrandr libxss libdecor alsa-lib libpulse \
+      xorg-xwayland weston foot grim wtype wl-clipboard gn \
+ && pacman -Scc --noconfirm
+# ffmpeg is for libyore-media.so; the X11 programs for scripts/e2e/linux-desktop.ts.
+RUN pacman -Sy --noconfirm --needed ffmpeg xterm xwayland-satellite ttf-liberation && pacman -Scc --noconfirm
+ENV PATH=/opt/yore-linux/bun/bin:/usr/bin CARGO_HOME=/opt/yore-linux/cargo
+WORKDIR /src

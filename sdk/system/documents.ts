@@ -28,6 +28,7 @@
 // the app to push updates here — followById on the app side keeps the
 // label fresh, and pathFor keeps menu actions correct.
 
+import { errorText } from "../std/errors.ts";
 import { environmentOf } from "../gui/environment.ts";
 import { appFolderIcon } from "./files.ts";
 import { boundFileSystem } from "./files/internal/files-binding.ts";
@@ -55,6 +56,7 @@ import { destroyWindowGroup, setWindowDirty } from "./windows.ts";
 import { followById } from "./files/follow.ts";
 import { folderPolicyForPath } from "./files/policy.ts";
 import { getInstanceWindow } from "./windows/mount.ts";
+import { isSessionEnding } from "./windows/internal/session-end.ts";
 import {
   buildExportMenuItem,
   exportFormatLabel,
@@ -77,6 +79,11 @@ import {
   setWindowCloseAction,
 } from "./windows/internal/window-policy-state.ts";
 import { authorizeDocumentClose } from "./documents/internal/document-close-lifecycle.ts";
+import {
+  fileFailureReason,
+  moveDocumentFile,
+  moveToFreeName,
+} from "./documents/internal/document-move.ts";
 import { saveFailureNotice } from "./documents/internal/save-failure.ts";
 import { documentVersions } from "./documents/internal/version-availability.ts";
 import { documentsWorkerTransport } from "./documents/internal/transport.ts";
@@ -204,6 +211,33 @@ function revertAllowed(win: DocWin): boolean {
   return !!policy && (policy.enabled ? policy.enabled() : true);
 }
 
+/** Runs what a command does to a document's file. Nothing waits on a command,
+ *  so a failure is said here, on the window: `failed` says what was not done. */
+function attempt(win: DocWin, title: string, failed: string, run: () => Promise<unknown>): void {
+  void run().catch((error: unknown) => {
+    reportFailure(win, title, failed, error);
+  });
+}
+
+function reportFailure(win: DocWin, title: string, failed: string, error: unknown): void {
+  console.warn(`[document] ${title} failed:`, error);
+  void alertDialog(`${failed}\n\n${fileFailureReason(error)}`, { title, parent: win }).catch(
+    (alertError: unknown) => {
+      console.error("[document] the alert about it failed too:", alertError);
+    },
+  );
+}
+
+/** Asks whether the item at `to` may go to the Trash for a document that is
+ *  to have its name. */
+function confirmReplace(win: DocWin): (to: string) => Promise<boolean> {
+  return (to) =>
+    confirmDialog(
+      `“${basename(to)}” is already in “${basename(dirname(to)) || "/"}”.\n\nReplace it? The one that is there now goes to the Trash.`,
+      { title: "Replace", okLabel: "Replace", parent: win },
+    );
+}
+
 function createDocumentCommands(win: DocWin, documentCfg: DocumentCfg): DocumentCommandSet {
   const vfs = documentVfs(documentCfg);
   let found: DocumentFacts = {
@@ -221,7 +255,7 @@ function createDocumentCommands(win: DocWin, documentCfg: DocumentCfg): Document
   create?.onRun(() => {
     const cfg = documentCfg;
     if (cfg.templates?.length) void openDocumentDialog(cfg, win, "new");
-    else void doNew(cfg);
+    else attempt(win, "New", `${cfg.appLabel} can't make a new document.`, () => doNew(cfg));
   });
   if (create && documentCfg.templates?.length) create.label("New…");
   const open = row("open", "Open…").onRun(() => void openDocumentDialog(documentCfg, win, "open"));
@@ -233,9 +267,19 @@ function createDocumentCommands(win: DocWin, documentCfg: DocumentCfg): Document
       ),
     ),
   );
-  const save = row("save", "Save…").onRun(() => void doSave(win, documentCfg));
-  const move = row("move", "Move…").onRun(() => void doMove(win, documentCfg));
-  const duplicate = row("duplicate", "Duplicate").onRun(() => void doDuplicate(win, documentCfg));
+  const save = row("save", "Save…").onRun(() => {
+    attempt(win, "Save", "The document could not be saved in Documents. It is still a draft.", () =>
+      doSave(win, documentCfg),
+    );
+  });
+  const move = row("move", "Move…").onRun(() => {
+    attempt(win, "Move", "The document could not be moved.", () => doMove(win, documentCfg));
+  });
+  const duplicate = row("duplicate", "Duplicate").onRun(() => {
+    attempt(win, "Duplicate", "The document could not be duplicated.", () =>
+      doDuplicate(win, documentCfg),
+    );
+  });
   // Export (PDF + per-app formats) — saves a converted copy into the VFS.
   // Apps opt in via documentCfg.exporter; absent it, there is no command.
   const exporter = documentCfg.exporter
@@ -649,10 +693,6 @@ function savedAt(entry: unknown): number | undefined {
   return typeof at === "number" ? at : undefined;
 }
 
-function errorText(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
-
 /**
  * The path menu of a document window's title icon: the file's folders from
  * the nearest out to `home`, the home folder (to the root for a file outside it). Choosing
@@ -803,7 +843,7 @@ export async function nameDocumentVersion(
       await labelVersionById(String(inode), vid, name);
     }
   } catch (e) {
-    console.warn("[document] naming failed:", e);
+    reportFailure(win, "Name Version", "The version could not be named.", e);
   }
 }
 
@@ -844,7 +884,7 @@ async function doRevert(
     // gets reverted has earned the close-prompt.
     markDocumentEdited(win);
   } catch (e) {
-    console.warn("[document] revert failed:", e);
+    reportFailure(win, "Revert", "The document could not be reverted.", e);
   }
 }
 
@@ -999,7 +1039,7 @@ async function openDocumentDialog(
     await chooseDocument(documentCfg, { parent: win, tab });
   } catch (error) {
     console.error("[document] open failed:", error);
-    await alertDialog(`${documentCfg.appLabel} can't open that document.\n\n${String(error)}`, {
+    await alertDialog(`${documentCfg.appLabel} can't open that document.\n\n${errorText(error)}`, {
       title: "Open",
       parent: win,
     });
@@ -1017,11 +1057,7 @@ async function doSave(win: DocWin, documentCfg: DocumentCfg) {
     await alertDialog('Name cannot contain "/".', { parent: win, title: "Save" });
     return;
   }
-  try {
-    await promoteDraftToDocuments(documentCfg, path, trimmed);
-  } catch (e) {
-    console.warn("[document] save failed:", e);
-  }
+  await promoteDraftToDocuments(documentCfg, path, trimmed);
 }
 
 // Move a draft into /Home/Documents/<AppLabel>/<unique name>. Returns
@@ -1034,10 +1070,7 @@ async function promoteDraftToDocuments(
 ) {
   const docDir = await ensureDocumentsDir(documentCfg);
   const vfs = documentVfs(documentCfg);
-  const unique = await vfs.uniqueName(docDir, basename);
-  const target = `${docDir}/${unique}`;
-  await vfs.move(srcPath, target);
-  return target;
+  return moveToFreeName(vfs, srcPath, docDir, basename);
 }
 
 async function doMove(win: DocWin, documentCfg: DocumentCfg) {
@@ -1054,7 +1087,7 @@ async function doMove(win: DocWin, documentCfg: DocumentCfg) {
   if (picked === dirname(path)) return;
   const name = basename(path);
   const target = `${picked === "/" ? "" : picked}/${name}`;
-  await vfs.move(path, target);
+  await moveDocumentFile(vfs, path, target, confirmReplace(win));
 }
 
 async function doDuplicate(win: DocWin, documentCfg: DocumentCfg) {
@@ -1129,7 +1162,7 @@ export function installDocumentClose(
   setWindowClosePrompt(win, async () => {
     const path = await currentPath(win, vfs);
     return authorizeDocumentClose({
-      draft: isDraftPath(documentCfg, path),
+      draft: isDraftPath(documentCfg, path) && !isSessionEnding(),
       edited: isWindowDocumentEdited(win),
       unsaved: saveFailures.has(win),
       confirmDiscard: async () =>
@@ -1431,13 +1464,15 @@ function beginRename(win: DocWin, documentCfg: DocumentCfg) {
             await promoteDraftToDocuments(documentCfg, path, next);
           } else {
             const parent = dirname(path);
-            await vfs.move(path, `${parent === "/" ? "" : parent}/${next}`);
+            const target = `${parent === "/" ? "" : parent}/${next}`;
+            if (!(await moveDocumentFile(vfs, path, target, confirmReplace(win))))
+              win.title(originalText);
           }
           // followById in the app fires updateTitle, which rewrites the
           // label. No manual textContent set needed here.
         } catch (e) {
-          console.warn("[document] rename failed:", e);
           win.title(originalText);
+          reportFailure(win, "Rename", `The document could not be named “${next}”.`, e);
         }
       })();
       retirement.own(completion);

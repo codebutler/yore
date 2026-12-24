@@ -252,7 +252,12 @@ export interface NeighborHostFs {
    *  have none (they are not read whole for an icon). */
   thumbnail?(host: string, remote: string, ask: ThumbnailAsk): Promise<Blob | null>;
   /** Within one host only; a move between hosts is refused before this. */
-  move?(host: string, srcRemote: string, dstRemote: string): Promise<NeighborRecord | null>;
+  move?(
+    host: string,
+    srcRemote: string,
+    dstRemote: string,
+    opts: { readonly overwrite: boolean },
+  ): Promise<NeighborRecord | null>;
   /** A file is made there once and whole, and cannot be changed later. */
   readonly writesOnce?: boolean;
   /** Synchronous, from what the source already holds (the VFS asks per
@@ -422,7 +427,11 @@ export type NeighborsFs = BackendFs & {
   writesOnce(sub: string): boolean;
   mkdir(sub: string, opts?: object): Promise<object | null>;
   patch(sub: string, partial?: object, ctx?: WriteCtx): Promise<object | null>;
-  move(srcSub: string, dstSub?: string): Promise<object | null>;
+  move(
+    srcSub: string,
+    dstSub?: string,
+    opts?: { readonly overwrite?: boolean },
+  ): Promise<object | null>;
   remove(sub: string): Promise<void>;
   isWritablePath(sub: string): boolean;
   ownsId(id: string): boolean;
@@ -1434,14 +1443,16 @@ export function createNeighborsFs(options: NeighborsFsOptions): NeighborsFs {
       return rec ? stamp(t.segment, rec) : null;
     },
 
-    async move(srcSub: string, dstSub?: string) {
+    async move(srcSub: string, dstSub?: string, opts?: { readonly overwrite?: boolean }) {
       const src = await target(srcSub);
       const fs = src.state.source.fs;
       if (!fs.move || dstSub === undefined) throwErofs(srcSub);
       const dst = splitSub(dstSub);
       if (dst.segment !== src.segment || !isWritablePath(srcSub) || !isWritablePath(dstSub))
         throwErofs(srcSub);
-      const rec = await fs.move(src.host.id, src.remote, dst.remote);
+      const rec = await fs.move(src.host.id, src.remote, dst.remote, {
+        overwrite: opts?.overwrite === true,
+      });
       return rec ? stamp(src.segment, rec) : null;
     },
 
@@ -1478,12 +1489,14 @@ export function createNeighborsFs(options: NeighborsFsOptions): NeighborsFs {
     },
     async renameById(id: string, opts?: object) {
       const sub = await byIdTarget(id);
-      const o = (opts ?? {}) as { name?: unknown; parentId?: unknown };
+      const o = (opts ?? {}) as { name?: unknown; parentId?: unknown; overwrite?: unknown };
       // A rename in place only: a move by id names a parent this composite
       // would have to resolve too, and nothing asks for it yet.
       if (typeof o.name !== "string" || !o.name || o.name.includes("/") || o.parentId != null)
         throwErofs("id " + id);
-      return this.move(sub, sub.slice(0, sub.lastIndexOf("/") + 1) + o.name);
+      return this.move(sub, sub.slice(0, sub.lastIndexOf("/") + 1) + o.name, {
+        overwrite: o.overwrite === true,
+      });
     },
 
     async pathFor(id: string) {

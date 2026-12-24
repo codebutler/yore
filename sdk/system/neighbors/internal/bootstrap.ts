@@ -72,19 +72,30 @@ function isSharingActive() {
   return getSharingEnabledSync() && getState() === "online";
 }
 
+/** Tells the desktop's list of services (Task Manager) that this one began or
+ *  ended, where there is a desktop. */
+let servicesChanged = () => {};
+
+/** Runs neighbors as a service of the desktop. */
 export async function start() {
+  if (booted) return;
+  registerService("sharing", {
+    label: "Sharing",
+    isActive: isSharingActive,
+    quit: () => setSharingEnabled(false),
+  });
+  servicesChanged = notifyServicesChanged;
+  await startNeighbors();
+}
+
+/** The same with no desktop around it: a service of the computer's own. */
+export async function startNeighbors() {
   if (booted) return;
   booted = true;
   // Warm the machine identity so self-listing under /Neighbors and
   // client.resolvePeer → SELF work before the first announce.
   await getIdentity().catch((e: unknown) => {
     console.warn("[net-fs] identity load failed:", e);
-  });
-
-  registerService("sharing", {
-    label: "Sharing",
-    isActive: isSharingActive,
-    quit: () => setSharingEnabled(false),
   });
 
   // Re-render /Neighbors whenever the host roster changes.
@@ -114,7 +125,7 @@ export async function start() {
     // property.on fires immediately with current value; skip the boot
     // call so we don't tear/build the lobby before the seed below.
     if (prev === undefined) return;
-    notifyServicesChanged();
+    servicesChanged();
     vfsInvalidate("/Neighbors");
     // The toggle only adds/removes the "sharing" REASON — the lobby stays up
     // while YoreNet's packet overlay remains online; file access itself
@@ -139,7 +150,7 @@ async function startLobby() {
     // Roster may already have entries (peers' hellos arrive between
     // joinRoom and our first listener firing) — kick a re-render.
     vfsInvalidate("/Neighbors");
-    notifyServicesChanged();
+    servicesChanged();
   } catch (e) {
     console.error("[net-fs] bootstrap failed:", e);
   }
@@ -159,7 +170,7 @@ function stopLobby() {
     lobby.stop();
   } catch {}
   vfsInvalidate("/Neighbors");
-  notifyServicesChanged();
+  servicesChanged();
 }
 
 /** Undoes start() when the desktop session ends: subscriptions dropped, the
@@ -172,6 +183,7 @@ export function stop() {
   _unsubLobby = _unsubNetwork = _unsubEnabled = null;
   lobbyReasons.clear();
   if (lobby.isStarted()) stopLobby();
+  servicesChanged = () => {};
 }
 
 // Lazy dial helper. The netFS backend calls this from `list('/')` (a real

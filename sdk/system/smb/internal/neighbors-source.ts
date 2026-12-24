@@ -573,13 +573,19 @@ export class SmbNeighbors implements NeighborSource {
       });
     },
 
-    move: async (hostId, srcRemote, dstRemote) => {
+    move: async (hostId, srcRemote, dstRemote, { overwrite }) => {
       const src = this.#resolveSharePath(hostId, srcRemote);
       const dst = this.#resolveSharePath(hostId, dstRemote);
       if (src.shareName !== dst.shareName) {
         throw new YoreError("Cross-share move is not supported", "EXDEV");
       }
-      await src.share.rename(src.relPath, dst.relPath, true);
+      try {
+        await src.share.rename(src.relPath, dst.relPath, overwrite);
+      } catch (error) {
+        if (error instanceof SmbStatusError && error.status === NTSTATUS.OBJECT_NAME_COLLISION)
+          throw new YoreError(`EEXIST: ${dstRemote} already exists`, "EEXIST");
+        throw error;
+      }
       return await this.fs.stat(hostId, dstRemote);
     },
 

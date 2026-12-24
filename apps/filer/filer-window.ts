@@ -6,6 +6,7 @@ import * as browserVfs from "../../sdk/system/files.ts";
 import { mountToolkitInstanceWindow } from "../../sdk/system/windows/toolkit-app.ts";
 import { getAllInstanceWindows } from "../../sdk/system/windows/mount.ts";
 import {
+  folder,
   watch as vfsWatch,
   stat as vfsStat,
   moveToTrash as vfsMoveToTrash,
@@ -94,8 +95,13 @@ async function openTornOff(request: DocumentTearOffRequest): Promise<void> {
   }
 }
 function ownWindowTask(owner: UiEnvironment | null, completion: Promise<unknown>): void {
-  if (owner) owner.retirement.own(completion);
-  else {
+  if (owner) {
+    owner.retirement.own(completion);
+    // The window keeps the failure until it closes; the log has it now.
+    completion.catch((error: unknown) => {
+      console.error("[filer] operation failed:", error);
+    });
+  } else {
     // A detached notification has no window lifetime. Report its original
     // failure without making a failed diagnostic another unhandled rejection.
     void completion.catch((error: unknown) => {
@@ -828,6 +834,11 @@ export async function openFiler(
       if (!live() || !event.path) return;
       for (const tab of tabs.get()) {
         const path = tab.currentPath;
+        // An ejected volume took this tab's folder with it.
+        if (event.kind === "unmount" && `${path}/`.startsWith(`${event.path}/`)) {
+          await tab.nav.navigate(folder("home"));
+          continue;
+        }
         if (!event.path.startsWith(path) && !path.startsWith(event.path)) continue;
         if (event.kind === "move" && event.id === tab.currentId) continue;
         await refresh(tab, path, tab.currentId);

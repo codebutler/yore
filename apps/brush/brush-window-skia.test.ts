@@ -1,6 +1,8 @@
 import { fixturePromise } from "../../sdk/std/testing/promise.ts";
 import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
+import * as dialogs from "../../sdk/system/dialog.ts";
+import * as documents from "../../sdk/system/documents.ts";
 import { canvasDrawing } from "../../sdk/gui/canvas-surface.ts";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
@@ -90,6 +92,7 @@ test("the production Brush driver draws every tool on the CPU CanvasKit host", a
     setBg: () => {},
     setStatus: (value: string) => (viewState.status = value),
     setCoords: (value: string) => (viewState.coords = value),
+    setReadOnly: () => {},
     setShareStatus: () => {},
     clearShareStatus: () => {},
   } satisfies BrushViewHandle;
@@ -121,11 +124,15 @@ test("the production Brush driver draws every tool on the CPU CanvasKit host", a
     shareInfo: null,
     unfollow: null,
   };
+  let fileBlob: Blob | null = null;
+  // A real disk's file: what it is comes with its record, its bytes do not.
+  let diskBytes = new Blob([]);
   let writeHandler: (id: string, record: object) => Promise<object> = () =>
     fixturePromise(() => ({}));
   const vfs = {
     isWritablePath: () => true,
-    readById: () => fixturePromise(() => ({ body: "" })),
+    readById: () => fixturePromise(() => ({ body: "", ...(fileBlob ? { blob: fileBlob } : {}) })),
+    readBlob: () => fixturePromise(() => diskBytes),
     writeById: (id: string, record: object) => writeHandler(id, record),
   } as AppVfs;
   let scheduledSave: (() => void) | null = null;
@@ -400,6 +407,7 @@ test("the production Brush driver draws every tool on the CPU CanvasKit host", a
     ).data,
   ).toEqual(beforeRejectedHandleResize);
 
+  const told = spyOn(documents, "documentSaveFailed").mockImplementation(() => {});
   const firstWrite = deferred<object>();
   const secondWrite = deferred<object>();
   const firstWriteEntered = deferred<undefined>();
@@ -443,6 +451,7 @@ test("the production Brush driver draws every tool on the CPU CanvasKit host", a
   )();
   await timerWriteEntered.promise;
   expect(driver.flushSave()).rejects.toBe(timerFailure);
+  expect(told.mock.calls.map(([, error]) => error)).toEqual([firstFailure, timerFailure]);
   await Promise.resolve();
   writeHandler = () => fixturePromise(() => ({}));
   driver.scheduleSave();
@@ -554,6 +563,40 @@ test("the production Brush driver draws every tool on the CPU CanvasKit host", a
       ),
     ).data.some((value) => value !== 255),
   ).toBe(true);
+
+  // A file that is no picture Brush can read: it says so, and what is drawn
+  // cannot be saved over it.
+  // The window of this test is never on a desktop, so it shows when asked.
+  const showing = spyOn(win, "isSuspended").mockReturnValue(false);
+  const refusal = spyOn(dialogs, "alertDialog").mockResolvedValue(undefined);
+  const logged = spyOn(console, "error").mockImplementation(() => {});
+  fileBlob = new Blob(["<svg xmlns='http://www.w3.org/2000/svg'/>"]);
+  entry.id = "drawing";
+  entry.path = "/Home/drawing.svg";
+  await driver.loadInto();
+  expect(entry.readOnly).toBe(true);
+  expect(refusal.mock.calls[0]?.[0]).toContain("drawing.svg” is not a picture Brush can read");
+  // The file is a picture again (a version put back).
+  fileBlob = null;
+  await driver.loadInto();
+  expect(entry.readOnly).toBe(false);
+  // A picture on a real disk is shown, not taken for a new one: the next
+  // stroke would have saved an empty picture over it.
+  const drawn = requiredFixtureValue(kit.MakeSurface(9, 7), "a small CanvasKit surface");
+  const shot = drawn.makeImageSnapshot();
+  const png = requiredFixtureValue(shot.encodeToBytes(), "PNG bytes of the small surface");
+  shot.delete();
+  drawn.dispose();
+  diskBytes = new Blob([png.slice()]);
+  await driver.loadInto();
+  expect(driver.canvasSize()).toEqual({ width: 9, height: 7 });
+  diskBytes = new Blob(["not a picture"]);
+  await driver.loadInto();
+  expect(entry.readOnly).toBe(true);
+  expect(refusal).toHaveBeenCalledTimes(2);
+  showing.mockRestore();
+  refusal.mockRestore();
+  logged.mockRestore();
 
   if (entry.saveTimer) clearTimeout(entry.saveTimer);
   mounted.dispose();

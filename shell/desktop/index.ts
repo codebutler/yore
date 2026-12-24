@@ -1,4 +1,6 @@
+import { isAliasEntry } from "../../sdk/system/files/internal/alias-entry.ts";
 import { builtinPosition, parseBuiltinPositions } from "./builtin-positions.ts";
+import { shownEntries } from "../../sdk/system/files/hidden.ts";
 import { promiseFrom } from "../../sdk/std/promise.ts";
 import { startBackgroundServices } from "../background-service-lifetime.ts";
 import type { DesktopBackgroundServices } from "../background-service-lifetime.ts";
@@ -206,10 +208,8 @@ function createDesktop(services: DesktopBackgroundServices) {
             const source = paths[index];
             if (source === undefined)
               throw new RangeError(`Desktop drop path ${String(index)} is missing`);
-            const name = source.slice(source.lastIndexOf("/") + 1);
-            const desktopFolder = folder("desktop");
-            const moved = await dropOnFolder(source, desktopFolder, dropKeys(point));
-            if (moved) {
+            const landed = await dropOnFolder(source, folder("desktop"), dropKeys(point));
+            if (landed) {
               const area = iconArea();
               const position = snapToCell(
                 {
@@ -218,8 +218,8 @@ function createDesktop(services: DesktopBackgroundServices) {
                 },
                 area,
               );
-              await vfsPatch(`${desktopFolder}/${name}`, savedPosition(position, area)).catch(
-                (error: unknown) => console.warn("[desktop] drop position patch failed:", error),
+              await vfsPatch(landed, savedPosition(position, area)).catch((error: unknown) =>
+                console.warn("[desktop] drop position patch failed:", error),
               );
             }
           }
@@ -315,7 +315,7 @@ function createDesktop(services: DesktopBackgroundServices) {
       name: nameOf(entry),
       glyph,
       entry, // renderer upgrades generic file glyphs via libmagic detection
-      isAlias: entry.type === "alias" || entry.type === "shortcut",
+      isAlias: isAliasEntry(entry),
       isShared: entry.type === "folder" && isSharedPath(entry.path),
       isBuiltin: false,
       savedPos: entry.x != null && entry.y != null ? { x: entry.x, y: entry.y } : null,
@@ -492,7 +492,7 @@ function createDesktop(services: DesktopBackgroundServices) {
     // reposition doesn't drop the user's multi-select. Restored by id
     // after re-mounting; icons that no longer exist (moved to trash etc.)
     // naturally fall out of the set.
-    const entries = (await vfsList(folder("desktop"))) as DesktopEntry[];
+    const entries = shownEntries((await vfsList(folder("desktop"))) as DesktopEntry[], false);
     if (isDisposed() || myGen !== rerenderGen) return;
 
     // Stable order for auto-flowed icons (those without a saved position):

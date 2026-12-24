@@ -29,9 +29,19 @@ import { shellViewport } from "../../../platform/viewport.ts";
 import { UiKeyboard } from "../../../platform/ui-keyboard.ts";
 import { ManualUiScheduler } from "../../../platform/ui-scheduler.ts";
 import { bindTestStorage } from "../../../platform/storage-test-fixture.ts";
-import { Box, Button, Input, Menu, Text, type Window } from "../../../gui/toolkit.ts";
+import {
+  Box,
+  Button,
+  Input,
+  Menu,
+  Overlay,
+  rgbColor,
+  Text,
+  type Window,
+} from "../../../gui/toolkit.ts";
 import { openContextMenu } from "../../../gui/menu.ts";
 import { displayScale } from "../../../gui/internal/display-scale.ts";
+import { openListbox } from "../../../gui/internal/widgets/listbox.ts";
 import { openPopover } from "../../../gui/internal/widgets/popover.ts";
 import { windowSystem } from "../../../gui/internal/widgets/window.ts";
 import { frameHitRegions } from "../../../gui/internal/window-frame/hit-regions.ts";
@@ -82,10 +92,14 @@ function standalone(
     /** The OS moves and resizes windows from their hit regions (the debug
      *  measurement mode) instead of Yore. */
     readonly osFrameGestures?: boolean;
+    /** Windows show what is behind them, and popups have no shadow (Linux). */
+    readonly seeThroughPopups?: boolean;
     /** Hears the menu bar items chosen (app event 38). */
     readonly menuCommand?: (id: string) => void;
     /** Reads the windows' assets (their masks and images). */
     readonly read?: (path: string) => Promise<Uint8Array>;
+    /** Whether things move (default: reduced motion). */
+    readonly motion?: boolean;
     /** Stands between the host and the real renderer (a test watching
      *  what the host asks of it). */
     readonly wrapRender?: (render: NativeWindowRenderer) => NativeWindowRenderer;
@@ -113,7 +127,7 @@ function standalone(
     assets: { read: options.read ?? (() => fixturePromise(() => new Uint8Array())) },
     palette: () => appearance.palette,
     colorScheme: () => appearance.scheme,
-    reducedMotion: () => true,
+    reducedMotion: () => !options.motion,
     desktop: () => host.desktop(),
     environment: () => environment,
     cursor: (value) => {
@@ -141,6 +155,7 @@ function standalone(
     ),
     {
       osFrameGestures: options.osFrameGestures === true,
+      seeThroughPopups: options.seeThroughPopups === true,
       ...(options.menuCommand ? { menuCommand: options.menuCommand } : {}),
     },
   );
@@ -204,6 +219,7 @@ function standalone(
   return {
     native,
     saved,
+    scheduler,
     host,
     render,
     appearance,
@@ -864,6 +880,55 @@ test("a window whose present found no drawable waits for the OS, not the run loo
   }
 });
 
+test("a window presents a frame the OS waits for, though nothing in it changed", async () => {
+  const s = standalone();
+  try {
+    const { os } = await placedAt(s, "Alpha", 300, 200, { width: 400, height: 300 });
+    await s.settle();
+    s.host.pump();
+    s.host.pump();
+    const before = os.presents;
+    s.host.pump();
+    expect(os.presents).toBe(before);
+    // Wayland gives a window its next size with the frame after this one.
+    s.native.push(os, 40);
+    s.host.pump();
+    expect(os.presents).toBe(before + 1);
+    s.host.pump();
+    expect(os.presents).toBe(before + 1);
+  } finally {
+    s.dispose();
+  }
+});
+
+test("a window in motion draws until it has arrived, with no event to wake it", async () => {
+  const s = standalone({ motion: true });
+  try {
+    const { win: a, os: osA } = await placedAt(s, "Alpha", 600, 300);
+    a.motion(["opacity"], 100, "linear");
+    s.host.pump();
+    a.opacity(0.5);
+    s.host.pump();
+    // A slow frame: the next one is only drawn if the last one asked for it.
+    s.scheduler.advance(40);
+    expect(s.render.wantsDraw()).toBe(true);
+    const moving = osA.presents;
+    s.host.pump();
+    expect(osA.presents).toBe(moving + 1);
+    s.scheduler.advance(80);
+    expect(s.render.wantsDraw()).toBe(true);
+    s.host.pump();
+    // The frame of where it ends is drawn, and then it rests.
+    expect(osA.presents).toBe(moving + 2);
+    expect(s.render.wantsDraw()).toBe(false);
+    s.scheduler.advance(80);
+    s.host.pump();
+    expect(osA.presents).toBe(moving + 2);
+  } finally {
+    s.dispose();
+  }
+});
+
 test("a popup whose present found no drawable waits for the OS, not the run loop", async () => {
   const s = standalone();
   try {
@@ -995,6 +1060,40 @@ test("the OS's hit regions are read again when the frame changes, not every pump
   }
 });
 
+test("a window the OS zooms draws at the size it has until the OS gives it another", async () => {
+  const s = standalone({ osFrameGestures: true });
+  try {
+    const a = await s.mount("Alpha");
+    await s.settle();
+    const [os] = s.native.windows;
+    if (!os) throw new Error("no OS window");
+    const small = { width: a.frame().width, height: a.frame().height };
+    const size = () => ({ width: a.frame().width, height: a.frame().height });
+    const zoomed = { width: 1200, height: 700 };
+    const resized = async (next: typeof small) => {
+      os.rect = { ...os.rect, ...next };
+      os.revision++;
+      await s.settle();
+    };
+    // Its own Maximize button: the OS has not answered.
+    toggleMaximize(a);
+    await s.settle();
+    expect(windowSystem(a).frameState().maximized).toBe(true);
+    expect({ frame: size(), os: os.rect }).toMatchObject({ frame: small, os: small });
+    await resized(zoomed);
+    expect(size()).toEqual(zoomed);
+    // And back: not at the size it remembers before the window has it.
+    toggleMaximize(a);
+    await s.settle();
+    expect(windowSystem(a).frameState().maximized).toBe(false);
+    expect({ frame: size(), os: os.rect }).toMatchObject({ frame: zoomed, os: zoomed });
+    await resized(small);
+    expect(size()).toEqual(small);
+  } finally {
+    s.dispose();
+  }
+});
+
 test("a window that cannot resize gets a fixed OS window with no resize regions", async () => {
   const s = standalone({ osFrameGestures: true });
   try {
@@ -1031,6 +1130,33 @@ test("a dialog over its window asks for the key window once, with no tug of war"
     // lost on the other) does not make the host ask again.
     expect(osA.ops.filter((op) => op === "focus")).toHaveLength(1);
     expect(osDialog.ops.filter((op) => op === "focus")).toHaveLength(1);
+  } finally {
+    s.dispose();
+  }
+});
+
+test("windows of a group go inactive together, whichever of them had the keyboard", async () => {
+  const s = standalone();
+  try {
+    const lead = await s.mount("Lead", { group: "band" });
+    const other = await s.mount("Other", { group: "band" });
+    await s.settle();
+    const [osLead, osOther] = s.native.windows;
+    if (!osLead || !osOther) throw new Error("no OS windows");
+    const active = () => [lead, other].map((win) => windowSystem(win).frameState().active);
+    s.native.focus(null);
+    await s.settle();
+    expect(active()).toEqual([false, false]);
+    osLead.ops.length = 0;
+    osOther.ops.length = 0;
+    s.native.focus(osLead);
+    await s.settle();
+    expect(active()).toEqual([true, true]);
+    // The other one only looks active: the keyboard stays where it is.
+    expect([...osLead.ops, ...osOther.ops]).not.toContain("focus");
+    s.native.focus(null);
+    await s.settle();
+    expect(active()).toEqual([false, false]);
   } finally {
     s.dispose();
   }
@@ -1391,12 +1517,19 @@ test("maximize and Tile when the OS resizes: Yore's zoom is the OS window's, and
     zoom();
     await s.settle(400);
     expect(a.frame()).toMatchObject({ width: USABLE.width, height: USABLE.height });
-    // Yore's restore: the OS window unzooms back where it was.
+    // Yore's restore: the OS unzooms its window back where it was.
     toggleMaximize(a);
     await s.settle(400);
     expect(windowSystem(a).frameState().maximized).toBe(false);
     expect(osA.ops.filter((op) => op === "restore")).toHaveLength(1);
-    expect(osA.rect).toEqual(before);
+    // Its size is the OS's to change: Yore asks for none and keeps the frame.
+    expect(osA.rect).toEqual(USABLE);
+    expect(a.frame()).toMatchObject({ width: USABLE.width, height: USABLE.height });
+    osA.rect = { ...before };
+    osA.osResize(before.width, before.height);
+    s.native.push(osA, 28, { 2: before.x, 3: before.y });
+    await s.settle(400);
+    expect(a.frame()).toMatchObject({ width: before.width, height: before.height });
 
     // The OS zooms it (the green button, a titlebar double-click): Yore
     // follows, and asks nothing back.
@@ -1421,6 +1554,37 @@ test("maximize and Tile when the OS resizes: Yore's zoom is the OS window's, and
       y: USABLE.y + Math.round(tiled.top),
       width: Math.ceil(tiled.width),
     });
+    // From the whole screen too: the half is Yore's own size, not the OS's.
+    toggleMaximize(a);
+    await s.settle(400);
+    zoom();
+    await s.settle(400);
+    snapWindow(a, "right");
+    await s.settle(400);
+    expect(windowSystem(a).frameState().maximized).toBe(false);
+    expect(Math.abs(a.frame().width - USABLE.width / 2)).toBeLessThanOrEqual(2);
+    expect(Math.abs(osA.rect.x - USABLE.width / 2)).toBeLessThanOrEqual(2);
+  } finally {
+    s.dispose();
+  }
+});
+
+test("a palette left open closes when the app goes to the background", async () => {
+  const s = standalone();
+  try {
+    const win = await s.mount("Alpha");
+    await s.settle();
+    const [os] = s.native.windows;
+    if (!os) throw new Error("no OS window");
+    s.native.focus(os);
+    await s.settle();
+    win.openCommandPalette();
+    await s.settle();
+    expect(s.native.windows.length).toBe(2);
+    Object.assign(s.native.appStatus, { active: false });
+    s.native.push(os, 10);
+    await s.settle(400);
+    expect(s.native.windows.filter((each) => !each.disposed)).toHaveLength(1);
   } finally {
     s.dispose();
   }
@@ -1760,6 +1924,264 @@ test("text input follows the keyboard into a popup menu and back", async () => {
     await s.settle(300);
     expect(window.disposed).toBe(true);
     expect(osA.textInputActive).toBe(true);
+  } finally {
+    s.dispose();
+  }
+});
+
+test("suggestions for a field take the pointer and leave it the keyboard", async () => {
+  const s = standalone();
+  try {
+    const field = new Input();
+    const { os } = await placedAt(s, "Alpha", 600, 300, { body: field });
+    s.native.focus(os);
+    const focus: boolean[] = [];
+    field.onFocusChange((focused) => {
+      focus.push(focused);
+    });
+    field.focus();
+    await s.settle();
+    const type = async (text: string) => {
+      s.native.push(os, 8, {}, text);
+      await s.settle();
+    };
+    await type("a");
+    expect(field.getValue()).toBe("a");
+    const anchor = { left: 20, right: 60, top: 40, bottom: 50 };
+    const open = [
+      () => openListbox({ anchor: field }, s.environment).rows([new Text("apple")]),
+      () => openPopover({ anchor, content: new Text("Hint"), keyboard: "opener" }, s.environment),
+    ];
+    for (const [index, opened] of open.entries()) {
+      s.native.push(os, 2, { 2: 20, 3: 40, 8: 0 });
+      const list = opened();
+      await s.settle();
+      const [window] = popups(s, "menu");
+      if (!window) throw new Error("no window for the suggestions");
+      expect(window.options.takesKeyboard).toBe(false);
+      expect(s.native.key()).toBe(os);
+      expect(focus).toEqual([true]);
+      expect([os.textInputActive, window.textInputActive]).toEqual([true, false]);
+      // Another program has the keyboard: the field does not keep it for the
+      // list, as a window does for its menu.
+      if (index === open.length - 1) {
+        s.native.push(os, 10);
+        await s.settle();
+        expect(focus).toEqual([true, false]);
+      } else await type("b");
+      list.close();
+      await s.settle(300);
+    }
+    expect(field.getValue()).toBe("ab");
+  } finally {
+    s.dispose();
+  }
+});
+
+// ── An overlay over the whole desktop ──
+
+/** An overlay holding a `width` by `height` panel, as Quick Look's. */
+function panelOver(s: ReturnType<typeof standalone>, width: number, height: number) {
+  let dismissed = 0;
+  const panel = new Box()
+    .w(width)
+    .h(height)
+    .flexNone()
+    .shadows([
+      { color: rgbColor(0, 0, 0, 0.25), offsetX: 0, offsetY: 24, blur: 64, spread: 0 },
+      { color: rgbColor(0, 0, 0, 1), offsetX: 8, offsetY: 8, blur: 0, spread: 0 },
+    ]);
+  const overlay = new Overlay()
+    .backdrop(0.2, 0.4)
+    .flexCol()
+    .items("center")
+    .justify("center")
+    .onDismiss(() => {
+      dismissed++;
+    })
+    .child(panel)
+    .open(s.environment);
+  return { overlay, panel, dismissed: () => dismissed };
+}
+
+test("an overlay's panel is a window over the one it was opened from, larger than it", async () => {
+  const s = standalone();
+  try {
+    const { os: osA } = await placedAt(s, "Alpha", 600, 300);
+    s.native.focus(osA);
+    s.native.push(osA, 2, { 2: 10, 3: 60, 8: 0 });
+    await s.settle();
+    const { overlay, panel } = panelOver(s, 700, 500);
+    await s.settle();
+    const [window] = popups(s, "menu");
+    if (!window) throw new Error("the panel has no window");
+    // In the middle of Alpha (240 by 140), past every edge of it.
+    expect(window.rect).toEqual({ x: -230, y: -180, width: 700, height: 500 });
+    expect(window.options).toMatchObject({ borderless: true, parent: s.native.handleOf(osA) });
+    expect(window.options.seeThrough).toBeUndefined();
+    expect(window.presents).toBeGreaterThan(0);
+    // What it holds grows: it is in the middle still.
+    panel.h(600);
+    await s.settle();
+    expect(window.rect).toEqual({ x: -230, y: -230, width: 700, height: 600 });
+    overlay.close();
+    await s.settle();
+    expect(window.disposed).toBe(true);
+  } finally {
+    s.dispose();
+  }
+});
+
+test("a panel stays on the display, but where the window system sees to that", async () => {
+  for (const osFrameGestures of [false, true]) {
+    const s = standalone({ osFrameGestures });
+    try {
+      const { os: osA } = await placedAt(s, "Alpha", 40, 20);
+      s.native.push(osA, 2, { 2: 10, 3: 60, 8: 0 });
+      await s.settle();
+      panelOver(s, 700, 500);
+      await s.settle();
+      const [window] = popups(s, "menu");
+      if (!window) throw new Error("the panel has no window");
+      expect({ x: window.rect.x, y: window.rect.y }).toEqual(
+        osFrameGestures ? { x: -230, y: -180 } : { x: -40, y: -20 },
+      );
+    } finally {
+      s.dispose();
+    }
+  }
+});
+
+test("a panel's window has its shadow in it where the OS gives it none", async () => {
+  const s = standalone({ seeThroughPopups: true });
+  try {
+    const { os: osA } = await placedAt(s, "Alpha", 600, 300);
+    s.native.push(osA, 2, { 2: 10, 3: 60, 8: 0 });
+    await s.settle();
+    panelOver(s, 700, 500);
+    await s.settle();
+    const [window] = popups(s, "menu");
+    if (!window) throw new Error("the panel has no window");
+    expect(window.options.seeThrough).toBe(true);
+    expect(window.rect).toEqual({ x: -294, y: -220, width: 828, height: 628 });
+  } finally {
+    s.dispose();
+  }
+});
+
+test("a panel's keys are its window's, and a press on that window is on its backdrop", async () => {
+  const s = standalone();
+  try {
+    let clicks = 0;
+    const body = new Box().fill().onClick(() => {
+      clicks++;
+    });
+    const { win: a, os: osA } = await placedAt(s, "Alpha", 600, 300, { body });
+    s.native.focus(osA);
+    s.native.push(osA, 2, { 2: 10, 3: 60, 8: 0 });
+    await s.settle();
+    const heard: string[] = [];
+    a.onKey((key) => {
+      heard.push(key.key);
+      key.consume();
+    });
+    const { panel, dismissed } = panelOver(s, 60, 40);
+    let pressed = 0;
+    panel.onClick(() => {
+      pressed++;
+    });
+    await s.settle();
+    const [window] = popups(s, "menu");
+    if (!window) throw new Error("the panel has no window");
+    // SDL gives a popup menu the keyboard: the arrow arrives there.
+    s.native.push(window, 6, { 6: 0x40000051, 7: 81, 8: 0, 9: 0, 13: 0, 14: 0 });
+    s.native.push(window, 7, { 6: 0x40000051, 7: 81, 8: 0, 9: 0, 13: 0, 14: 0 });
+    await s.settle();
+    expect(heard).toEqual(["ArrowDown"]);
+    expect(windowSystem(a).frameState().active).toBe(true);
+    // A press in the panel is the panel's.
+    s.native.push(window, 3, { 2: 20, 3: 20, 4: 1, 8: 0 });
+    s.native.push(window, 4, { 2: 20, 3: 20, 4: 1, 8: 0 });
+    await s.settle();
+    expect([pressed, dismissed(), clicks]).toEqual([1, 0, 0]);
+    s.native.push(osA, 3, { 2: 10, 3: 60, 4: 1, 8: 0 });
+    s.native.push(osA, 4, { 2: 10, 3: 60, 4: 1, 8: 0 });
+    await s.settle();
+    expect([pressed, dismissed(), clicks]).toEqual([1, 1, 0]);
+  } finally {
+    s.dispose();
+  }
+});
+
+test("another window coming to the front dismisses a panel, its own does not", async () => {
+  const s = standalone();
+  try {
+    const { os: osB } = await placedAt(s, "Beta", 100, 100);
+    const { os: osA } = await placedAt(s, "Alpha", 600, 300);
+    s.native.focus(osA);
+    s.native.push(osA, 2, { 2: 10, 3: 60, 8: 0 });
+    await s.settle();
+    const { dismissed } = panelOver(s, 300, 200);
+    await s.settle();
+    s.native.focus(osA);
+    await s.settle();
+    expect(dismissed()).toBe(0);
+    s.native.focus(osB);
+    await s.settle();
+    expect(dismissed()).toBe(1);
+  } finally {
+    s.dispose();
+  }
+});
+
+test("another program coming to the front, or the window system, dismisses a panel", async () => {
+  const s = standalone();
+  try {
+    const { os: osA } = await placedAt(s, "Alpha", 600, 300);
+    s.native.focus(osA);
+    s.native.push(osA, 2, { 2: 10, 3: 60, 8: 0 });
+    await s.settle();
+    const { dismissed } = panelOver(s, 300, 200);
+    await s.settle();
+    const [window] = popups(s, "menu");
+    if (!window) throw new Error("the panel has no window");
+    s.native.push(window, 1);
+    await s.settle();
+    expect(dismissed()).toBe(1);
+    Object.assign(s.native.appStatus, { active: false });
+    s.native.push(window, 10);
+    await s.settle();
+    expect(dismissed()).toBe(2);
+  } finally {
+    s.dispose();
+  }
+});
+
+test("a window whose popup lost the keyboard to another program has it again after", async () => {
+  const s = standalone();
+  try {
+    const { win, os } = await placedAt(s, "Alpha", 600, 300);
+    s.native.focus(os);
+    s.native.push(os, 2, { 2: 10, 3: 60, 8: 0 });
+    await s.settle();
+    panelOver(s, 300, 200);
+    await s.settle();
+    const [popup] = popups(s, "menu");
+    if (!popup) throw new Error("the panel has no window");
+    // The popup menu takes the keyboard from its window, and another
+    // program's window from the popup.
+    s.native.push(os, 10);
+    s.native.push(popup, 11);
+    await s.settle();
+    expect(windowSystem(win).frameState().active).toBe(true);
+    Object.assign(s.native.appStatus, { active: false });
+    s.native.push(popup, 10);
+    await s.settle();
+    expect(windowSystem(win).frameState().active).toBe(false);
+    Object.assign(s.native.appStatus, { active: true });
+    s.native.push(os, 11);
+    await s.settle();
+    expect(windowSystem(win).frameState().active).toBe(true);
   } finally {
     s.dispose();
   }

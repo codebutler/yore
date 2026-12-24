@@ -241,6 +241,10 @@ export const PROGRAM_ACTIONS = {
     doing: "read and change your calendar and send invitations as you",
   },
   yorelink: { title: "Share as You", doing: "share live sessions as you" },
+  "local-network": {
+    title: "Reach Your Local Network",
+    doing: "connect to programs on this computer and devices on your network",
+  },
   network: {
     title: "Change Network Settings",
     doing: "change your network settings and what this desktop shares",

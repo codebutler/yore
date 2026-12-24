@@ -27,6 +27,20 @@ export function boundFileSystem(): AppVfs {
   if (!current) throw new Error("Desktop filesystem is not bound");
   return current;
 }
+/** Whether `path` is in the folder `root` once every symbolic link on the way
+ *  is followed. One that is not there yet is where its folder is. */
+export async function isFileInside(path: string, root: string): Promise<boolean> {
+  const realPath = current?.realPath;
+  // Yore's own files have no links to follow on the way to one.
+  if (!realPath) return path === root || path.startsWith(`${root}/`);
+  try {
+    const top = await realPath(root);
+    const real = (await realPath(path)) ?? (await realPath(path.slice(0, path.lastIndexOf("/"))));
+    return top !== null && real !== null && (real === top || real.startsWith(`${top}/`));
+  } catch {
+    return false;
+  }
+}
 /** Where `path` is once every symbolic link on the way is followed; null when
  *  nothing is there. */
 export async function realPathOf(path: string): Promise<string | null> {

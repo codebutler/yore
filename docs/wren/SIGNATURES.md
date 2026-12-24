@@ -8852,8 +8852,10 @@ Reads and writes files on the desktop's filesystem, the same one Filer shows.
 - `static patch(_,_)` → `system/files.Files.patch` — `patch(path as String, partial as FileRecord) as FileEntry`. Changes some of the fields of the entry at path and returns it.
 - `static patch(_,_,_)` → `system/files.Files.patch` — `patch(path as String, partial as FileRecord, opts as PatchOptions) as FileEntry`. Changes some of the fields of the entry at path and returns it.
 - `static rename(_,_)` → `system/files.Files.rename` — `rename(srcPath as String, dstPath as String) as FileEntry`. Renames (or moves, within one volume) the item at srcPath to dstPath; returns it.
+- `static rename(_,_,_)` → `system/files.Files.rename` — `rename(srcPath as String, dstPath as String, opts as MoveOptions) as FileEntry`. Renames (or moves, within one volume) the item at srcPath to dstPath; returns it.
 - `static copy(_,_)` → `system/files.Files.copy` — `copy(srcPath as String, dstPath as String) as FileEntry`. Copies the file or directory at srcPath to dstPath (across volumes too) and returns the copy.
 - `static move(_,_)` → `system/files.Files.move` — `move(srcPath as String, dstPath as String) as FileEntry`. Moves the item at srcPath to dstPath within one volume; returns it.
+- `static move(_,_,_)` → `system/files.Files.move` — `move(srcPath as String, dstPath as String, opts as MoveOptions) as FileEntry`. Moves the item at srcPath to dstPath within one volume; returns it.
 - `static readBlob(_)` → `system/files.Files.readBlob` — `readBlob(path as String) as Bytes`. The raw bytes of the file at path, as a String of bytes, however the file stores them.
 - `static size(_)` → `system/files.Files.size` — `size(path as String) as Num`. How many bytes the file at path holds, however the file stores them.
 - `static readText(_)` → `system/files.Files.readText` — `readText(path as String) as String`. The text of the file at path (a note, a `.txt`, a `.wren` script), decoded as UTF-8.
@@ -9627,14 +9629,16 @@ A right click on the bare desktop, as Screen.onRightClick reports it.
 The screen saver: its pool of savers, its idle wait, preview and lock.
 
 - `static active` → `system/screensaver.Screensaver.active` — `active as Bool (read-only)`. Whether a screen saver has the screen now.
+- `static asksForPassword()` → `system/screensaver.Screensaver.asksForPassword` — `asksForPassword() as Bool`. Whether locking the screen asks for a password here: where Yore is the computer's own desktop.
 - `static savers()` → `system/screensaver.Screensaver.savers` — `savers() as List(of SaverInfo)`. Every screen saver the desktop has, by name, and whether each is in the pool.
 - `static getConfig()` → `system/screensaver.Screensaver.getConfig` — `getConfig() as SaverConfig`. How the screen saver is set up now.
 - `static setIdleTimeout()` → `system/screensaver.Screensaver.setIdleTimeout` — `setIdleTimeout()`. Sets how long the desktop waits idle before a saver plays, in seconds, or null for never (remembered).
 - `static setIdleTimeout(_)` → `system/screensaver.Screensaver.setIdleTimeout` — `setIdleTimeout(seconds as Num)`. Sets how long the desktop waits idle before a saver plays, in seconds, or null for never (remembered).
 - `static setSaverEnabled(_,_)` → `system/screensaver.Screensaver.setSaverEnabled` — `setSaverEnabled(id as String, on as Bool)`. Puts the saver `id` in the idle pool or takes it out (remembered).
+- `static setSaverLocks(_)` → `system/screensaver.Screensaver.setSaverLocks` — `setSaverLocks(on as Bool)`. Whether the screen is locked once a saver has played for a minute (remembered; only where Yore is the computer's own desktop).
 - `static previewSaver(_)` → `system/screensaver.Screensaver.previewSaver` — `previewSaver(id as String) as Bool`. Plays the saver `id` as a preview (any input ends it); false when one is already playing or savers are switched off here.
 - `static activateSaver(_)` → `system/screensaver.Screensaver.activateSaver` — `activateSaver(id as String)`. Plays the saver `id` now, exactly as the idle timer would.
-- `static lockScreen()` → `system/screensaver.Screensaver.lockScreen` — `lockScreen()`. Plays a saver from the pool now (the Start menu's Lock Screen).
+- `static lockScreen()` → `system/screensaver.Screensaver.lockScreen` — `lockScreen()`. Locks the screen, where Yore is the computer's own desktop; elsewhere plays a saver from the pool (the Start menu's Lock Screen).
 - `static allowSaver(_)` → `system/screensaver.Screensaver.allowSaver` — `allowSaver(id as String) as Bool`. Whether the saver `id` may run. One made from a file that may not have been written on this computer is asked about, unless `ask` is false; any other may. The idle wait and Lock Screen never ask: they play another one.
 - `static allowSaver(_,_)` → `system/screensaver.Screensaver.allowSaver` — `allowSaver(id as String, ask as Bool) as Bool`. Whether the saver `id` may run. One made from a file that may not have been written on this computer is asked about, unless `ask` is false; any other may. The idle wait and Lock Screen never ask: they play another one.
 - `static onActiveChange(_)` → `system/screensaver.Screensaver.onActiveChange` — `onActiveChange(fn as Fn(ActiveChangeEvent))`. Fires each time active changes, for as long as the program runs.
@@ -9653,6 +9657,7 @@ How the screen saver is set up.
 
 - `timeoutSec` — `timeoutSec as Num or Null`. Seconds of idle before a saver plays, or null for never.
 - `enabled` — `enabled as Map(of String, Bool)`. Which savers are in the pool, by id (one missing from here is in it).
+- `locks` — `locks as Bool`. Whether the screen is locked once a saver has played for a minute, where Yore is the computer's own desktop.
 
 ## ActiveChangeEvent (value, import "system/screensaver")
 

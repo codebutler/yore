@@ -61,6 +61,7 @@ export {
   saveFileDialog,
 } from "./dialog/internal/file-picker.ts";
 export type {
+  FileFilter,
   FileKind,
   OpenFileOptions,
   OpenFolderOptions,

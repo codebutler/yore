@@ -2,7 +2,11 @@ import { expect, test } from "bun:test";
 import { readFile } from "node:fs/promises";
 import { createAudioDecoder } from "./decoder-client.ts";
 
-const native = test.skipIf(process.platform !== "darwin" || !process.env.YORE_SKIA_FFI_LIBRARY);
+const native = test.skipIf(
+  process.platform === "linux"
+    ? !process.env.YORE_MEDIA_LIBRARY
+    : process.platform !== "darwin" || !process.env.YORE_SKIA_FFI_LIBRARY,
+);
 for (const [path, channels, rate] of [
   ["../../../../blog/assets/2026-10-05-one-speech-pipeline/sam.wav", 1, 22050],
   ["../../../../vendor/tuxracer/assets/music/winning.mp3", 2, 44100],
@@ -60,3 +64,20 @@ native(
     await closing;
   },
 );
+native("a jump lands on the frame asked for", async () => {
+  const bytes = await readFile(
+    new URL("../../../../blog/assets/2026-10-05-one-speech-pipeline/sam.wav", import.meta.url),
+  );
+  const decoder = createAudioDecoder(
+    bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength),
+  );
+  try {
+    const { sampleRate } = await decoder.ready;
+    const [whole] = await decoder.read(8192);
+    await decoder.seek(3000 / sampleRate);
+    const [after] = await decoder.read(1024);
+    expect(after).toEqual(whole.slice(3000, 4024));
+  } finally {
+    await decoder.dispose();
+  }
+});

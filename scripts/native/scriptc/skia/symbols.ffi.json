@@ -981,6 +981,12 @@
       "returns": "i32"
     },
     {
+      "name": "sc_ys_host_files_drag",
+      "symbol": "ys_host_files_drag",
+      "params": ["u32", "mutable-bytes"],
+      "returns": "i32"
+    },
+    {
       "name": "sc_ys_host_file_export_pending",
       "symbol": "ys_host_file_export_pending",
       "params": ["u32"],

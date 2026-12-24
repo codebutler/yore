@@ -27,9 +27,11 @@
  * @wren-service
  */
 
-import type { JsonValue } from "../std/json-value.ts";
+import { socketHost } from "../platform/sockets.ts";
 import { isWebAddress } from "../platform/web-address.ts";
+import type { JsonValue } from "../std/json-value.ts";
 import type { Program } from "../system/program/internal/program.ts";
+import { checkProgramMay } from "../system/scripting/internal/permissions.ts";
 import { checkMayUseNetwork } from "../system/scripting/internal/program-network.ts";
 
 /** How to make a request: its method and headers. */
@@ -172,13 +174,22 @@ async function request(
     ...(body !== undefined ? { body } : {}),
     ...(options.signal ? { signal: options.signal } : {}),
   };
-  if (!isWebAddress(address)) {
+  const web = isWebAddress(address);
+  // On a computer of its own no browser keeps a page to its own site: every
+  // address goes through the sockets' own rules, a redirect's included.
+  const own = options.program ? socketHost() : null;
+  if (!own && !web) {
     // Yore's own address may still send the request on to another.
     const reply = await globalThis.fetch(address, { ...init, redirect: "manual" });
     const sentOn = reply.type === "opaqueredirect" || (reply.status >= 301 && reply.status <= 308);
     if (!sentOn || reply.status === 304) return response(reply);
   }
-  await checkMayUseNetwork(options.program);
+  if (web || !own) await checkMayUseNetwork(options.program);
+  if (own) {
+    // Asked besides, before it reaches this computer or its network.
+    const mayReachLocal = () => checkProgramMay(options.program, "local-network");
+    return response(await own.fetch(address, init, mayReachLocal));
+  }
   return response(await globalThis.fetch(address, init));
 }
 

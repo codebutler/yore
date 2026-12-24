@@ -1,0 +1,124 @@
+import { expect, test } from "bun:test";
+import { WifiPasswordError } from "../../system-network.ts";
+import type { DBusConnection, DBusMatch } from "./dbus/connection.ts";
+import { Variant, type DBusMessage, type DBusValue } from "./dbus/wire.ts";
+import { openNetworkManager } from "./network-manager.ts";
+
+const NM = "org.freedesktop.NetworkManager";
+const RADIO = "/radio";
+const HOME = new TextEncoder().encode("Home");
+type Groups = Map<string, Map<string, Variant>>;
+
+/** NetworkManager with the network "Home" saved; `right` is its password. */
+function networkManager(right: string, adds: boolean | "plain" = true) {
+  const saved = new Map<string, Groups>([
+    [
+      "/saved/1",
+      new Map([
+        [
+          "connection",
+          new Map([
+            ["id", new Variant("s", "Home")],
+            ["uuid", new Variant("s", "the-old-one")],
+            ["timestamp", new Variant("t", 5n)],
+          ]),
+        ],
+        ["802-11-wireless", new Map([["ssid", new Variant("ay", HOME)]])],
+        ["802-11-wireless-security", new Map([["key-mgmt", new Variant("s", "sae")]])],
+        ["ipv4", new Map([["method", new Variant("s", "manual")]])],
+      ]),
+    ],
+  ]);
+  const listeners = new Set<{ match: DBusMatch; listener: (message: DBusMessage) => void }>();
+  const state = (...body: number[]) => {
+    for (const { match, listener } of listeners)
+      if (match.member === "StateChanged") listener({ body } as unknown as DBusMessage);
+  };
+  const objects = () =>
+    new Map<string, DBusValue>([
+      [
+        RADIO,
+        new Map<string, DBusValue>([
+          [`${NM}.Device`, new Map([["DeviceType", 2]])],
+          [`${NM}.Device.Wireless`, new Map<string, DBusValue>([["AccessPoints", ["/point"]]])],
+        ]),
+      ],
+      ["/point", new Map([[`${NM}.AccessPoint`, new Map([["Ssid", HOME]])]])],
+      ...[...saved.keys()].map((path): [string, DBusValue] => [
+        path,
+        new Map([[`${NM}.Settings.Connection`, new Map()]]),
+      ]),
+      ["/org/freedesktop/NetworkManager", new Map([[NM, new Map([["State", 70]])]])],
+    ]);
+  const bus = {
+    subscribe(match: DBusMatch, listener: (message: DBusMessage) => void) {
+      const each = { match, listener };
+      listeners.add(each);
+      return () => listeners.delete(each);
+    },
+    call({ path, member, body = [] }: { path: string; member: string; body?: DBusValue[] }) {
+      if (member === "GetManagedObjects") return Promise.resolve([objects()]);
+      if (member === "GetSettings") return Promise.resolve([saved.get(path)]);
+      if (member === "Delete") saved.delete(path);
+      if (member === "AddAndActivateConnection") {
+        if (!adds) return Promise.reject(new Error("not authorized"));
+        const settings = body[0] as Groups;
+        if (adds === "plain" && settings.size > 1)
+          return Promise.reject(new Error("ipv4.method: invalid"));
+        saved.set("/saved/2", settings);
+        const given = settings.get("802-11-wireless-security")?.get("psk")?.value;
+        setTimeout(() => {
+          if (given === right) state(100, 90, 0);
+          else state(120, 60, 7);
+        });
+        return Promise.resolve(["/saved/2", "/active"]);
+      }
+      return Promise.resolve([]);
+    },
+  } as unknown as DBusConnection;
+  return { bus, saved };
+}
+
+async function opened(right: string, adds: boolean | "plain" = true) {
+  const { bus, saved } = networkManager(right, adds);
+  const network = openNetworkManager(bus);
+  for (let i = 0; i < 200 && !network.read(); i++) await Bun.sleep(5);
+  expect(network.read()?.wifi?.networks[0]).toMatchObject({ name: "Home", known: true });
+  return { network, saved };
+}
+
+test("a password that is refused leaves the saved network as it was", async () => {
+  const { network, saved } = await opened("right");
+  const before = saved.get("/saved/1");
+  // It fails while it is waited for.
+  const tried = network.join("Home", "wrong").catch((error: unknown) => error);
+  expect(await tried).toBeInstanceOf(WifiPasswordError);
+  expect([...saved]).toEqual([["/saved/1", before as Groups]]);
+  network.dispose();
+});
+
+test("one that cannot be added leaves it too", async () => {
+  const { network, saved } = await opened("right", false);
+  expect(await network.join("Home", "right").catch(String)).toContain("not authorized");
+  expect([...saved.keys()]).toEqual(["/saved/1"]);
+  network.dispose();
+});
+
+test("a password that is right takes the old one's place, with the user's settings", async () => {
+  const { network, saved } = await opened("right");
+  await network.join("Home", "right");
+  expect([...saved.keys()]).toEqual(["/saved/2"]);
+  const now = saved.get("/saved/2");
+  expect(now?.get("ipv4")?.get("method")?.value).toBe("manual");
+  expect([...(now?.get("connection")?.keys() ?? [])]).toEqual(["id"]);
+  expect([...(now?.get("802-11-wireless-security")?.keys() ?? [])]).toEqual(["psk"]);
+  network.dispose();
+});
+
+test("settings that are not taken back do not keep the user off the network", async () => {
+  const { network, saved } = await opened("right", "plain");
+  await network.join("Home", "right");
+  expect([...saved.keys()]).toEqual(["/saved/2"]);
+  expect([...(saved.get("/saved/2")?.keys() ?? [])]).toEqual(["802-11-wireless-security"]);
+  network.dispose();
+});

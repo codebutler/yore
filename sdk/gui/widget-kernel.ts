@@ -846,6 +846,8 @@ export interface WidgetRoot {
   pressWindowAction(action: "default" | "cancel"): boolean;
   /** True when cancellation can run a focus or editor callback. */
   cancelInput(node: WidgetNode, options?: { preserveLegacyFocus?: boolean }): boolean;
+  /** Lets go of a keyboard focus whose widget is gone, with no event for it. */
+  releaseDisposedFocus(): void;
   admitSubtrees(nodes: readonly WidgetNode[]): void;
   hasSnapshotAdmission(): boolean;
   updateCheckState(node: WidgetNode, patch: StatePatch): boolean;
@@ -2763,6 +2765,7 @@ export class WidgetNode {
       if (index >= 0) parent.childNodes.splice(index, 1);
       root?.unindexSubtree(this);
       parent.#queueChildren();
+      root?.releaseDisposedFocus();
     }
     while (this.childNodes.length) {
       const child = this.childNodes[0];
@@ -3536,6 +3539,10 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
       editingFocused: (id) => {
         const owner = this.#inputScope?.focus.current();
         return owner?.root === this && owner.id === id && this.focusEligible(id);
+      },
+      holdsFocus: (id) => {
+        const owner = this.#inputScope?.focus.current();
+        return owner?.root === this && owner.id === id;
       },
       userInteractionEligible: (ownerId, targetWidgets) =>
         this.#userInteractionEligible(ownerId, targetWidgets),
@@ -5207,6 +5214,16 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
     return mayRunCallbacks;
   }
 
+  /** A disposed widget had the keyboard: nothing has it now, and keys go to
+   *  the window again. The renderer's own report comes with the next frame,
+   *  for a widget this root no longer knows. */
+  releaseDisposedFocus(): void {
+    const scope = this.#inputScope;
+    const owner = scope?.focus.current();
+    if (!scope || owner?.root !== this || this.#find(owner.id)) return;
+    this.#commitFocus(scope.focus.observe(owner, false));
+  }
+
   #ownsFocusRelease(token: number): boolean {
     return this.#focusRelease?.token === token;
   }
@@ -5239,6 +5256,12 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
     if (event.type === "pointer") return event.phase === "down" && event.button === 0;
     if (event.type === "vector-canvas-pointer")
       return event.sample.phase === "down" && event.sample.button === 0;
+    return false;
+  }
+
+  #inWindowBody(target: WidgetNode): boolean {
+    for (let node: WidgetNode | null = target; node; node = node.parent)
+      if (node.kind === "window-body") return true;
     return false;
   }
 
@@ -5282,8 +5305,12 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
       const owner = this.#inputScope?.focus.current();
       if (owner?.root === this) {
         const node = this.#find(owner.id);
-        if (node && (this.textEditState(node) !== null || this.#richEditors.has(owner.id)))
+        if (node && (this.textEditState(node) !== null || this.#richEditors.has(owner.id))) {
+          // The window's own chrome is not content: closing, moving or
+          // resizing it leaves the caret in the content.
+          if (this.#inWindowBody(node) && !this.#inWindowBody(pressed)) return;
           this.#requestFocus(null, false, true);
+        }
       }
     }
   }
@@ -5294,6 +5321,8 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
   };
 
   focusEligible = (id: WidgetId): boolean => {
+    // Suggestions for a field: it keeps the focus while one is picked.
+    if (widgetKernel(this.node).state.interactions.keysWithOpener) return false;
     const target = this.#find(id);
     return Boolean(
       target &&

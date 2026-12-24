@@ -88,6 +88,7 @@ export const DESKTOP_KEYBOARD_INGRESS_UNAVAILABLE: DesktopKeyboardIngress = Obje
 
 /** Exact measurement of one root generation. */
 export interface DesktopInputFrameReceipt {
+  /** Where the root can take the pointer: its frame and its input margins. */
   readonly rect: Rect;
   readonly visible: boolean;
   /** Exact retained hit within the root; a pass-through overlay can occupy
@@ -124,8 +125,11 @@ export interface DesktopInputRoots {
   snapshot(): DesktopInputRootSnapshot;
   /** Cancel one exact physical pointer without clearing unrelated focus/input. */
   cancelPointer(root: DesktopInputRootReceipt, pointerId: number): void;
-  /** Cancel the exact acquisitions in all supplied roots for geometry/session loss. */
-  cancelSession(roots: readonly DesktopInputRootReceipt[]): void;
+  /** Cancel the exact acquisitions in all supplied roots for geometry/session
+   * loss, the keyboard focus among them. What it returns gives the focus back
+   * to what had it, unless something else has taken it since: the keyboard
+   * did not leave because the picture changed its size. */
+  cancelSession(roots: readonly DesktopInputRootReceipt[]): () => void;
   /** Fires after delivery is refused but before the old renderer tree is stopped. */
   onRootRetiring(callback: (root: DesktopInputRootReceipt) => void): Dispose;
 }

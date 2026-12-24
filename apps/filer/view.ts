@@ -2,6 +2,7 @@
 // host, and status bar composed as one semantic toolkit tree. Shared folder and path
 // widgets are replaced through the two public Box hosts as navigation changes.
 
+import { hiddenFilesShown, showHiddenFiles } from "../../sdk/system/files/hidden.ts";
 import {
   Tree,
   Box,
@@ -29,7 +30,7 @@ import {
   Icon,
   run,
 } from "../../sdk/gui/toolkit.ts";
-import { computed, signal, type ReadSignal, type Signal } from "../../sdk/std/signal.ts";
+import { computed, signal, untrack, type ReadSignal, type Signal } from "../../sdk/std/signal.ts";
 import { mountView } from "../../sdk/gui/view.ts";
 import { isMobile } from "../../sdk/system/environment.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
@@ -271,6 +272,16 @@ function filerView(window: Window, opts: FilerViewOptions): FilerViewHandle {
           viewMode.set(mode);
         }),
     );
+  window.addCommand(
+    new Command("filer.show-hidden", "Show Hidden Files")
+      .icon("eye")
+      .group("View")
+      .shortcut("mod+shift+.")
+      .bindChecked(hiddenFilesShown())
+      .onRun(() => {
+        showHiddenFiles(!untrack(() => hiddenFilesShown().get()));
+      }),
+  );
   window.titleCommands([]);
 
   // Back/Forward/Up and Find are commands; the path field and the view

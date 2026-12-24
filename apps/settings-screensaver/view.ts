@@ -26,9 +26,11 @@ import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 import { APPS, eligibleSaverIds } from "../../sdk/system/apps.ts";
 import { glyphForApp } from "../../sdk/system/icons.ts";
 import {
+  asksForPassword,
   getConfig,
   setIdleTimeout,
   setSaverEnabled,
+  setSaverLocks,
   previewSaver,
   allowSaver,
 } from "../../sdk/system/screensaver.ts";
@@ -69,6 +71,7 @@ function screensaverView(
   const selected = signal<string | null>(null);
   const enabledMap = signal<Partial<Record<string, boolean>>>({});
   const timeoutValue = signal("null");
+  const locks = signal(true);
   const anyEnabled = computed(() => Object.values(enabledMap.get()).some(Boolean));
 
   const labelFor = (id: string): string => {
@@ -94,6 +97,7 @@ function screensaverView(
         });
     timeoutValue.set(cfg.timeoutSec == null ? "null" : String(cfg.timeoutSec));
     selected.set(ids.find((id) => map[id]) ?? null);
+    locks.set(cfg.locks);
   }
 
   function pick(id: string, on: boolean): void {
@@ -140,7 +144,7 @@ function screensaverView(
             .h(16)
             .size(16)
             .flexNone()
-            .child(new Icon((glyphForApp(id) || "px-image").replace(/^px-/, "")).w(16).h(16)),
+            .child(new Icon(glyphForApp(id) ?? "px-image").w(16).h(16)),
         )
         .child(new Text().grow().text(labelFor(id)))
     );
@@ -227,6 +231,15 @@ function screensaverView(
     .child(poolSection)
     .child(new Box().flexRow().justify("end").gap(8).child(previewBtn))
     .child(timeoutRow);
+  if (asksForPassword())
+    root.child(
+      new Checkbox("Ask for the password after it has played a minute")
+        .bindChecked(locks)
+        .onChange((on) => {
+          locks.set(on);
+          setSaverLocks(on);
+        }),
+    );
 
   return { root, refresh };
 }

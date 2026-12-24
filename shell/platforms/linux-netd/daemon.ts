@@ -1,0 +1,279 @@
+// `yore-netd`: YoreNet for the whole computer, apart from every app. It
+// connects when the user logs in (Settings ▸ YoreNet), offers neighbors the
+// folders the user shares, and shows theirs as files under
+// `$XDG_RUNTIME_DIR/yore/neighbors`. It has no window; Settings reads and
+// switches it over the session bus.
+import { mkdirSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { basename, join, parse } from "node:path";
+import {
+  connectDBus,
+  sessionBusAddress,
+  systemBusAddress,
+} from "../../../sdk/platform/native/linux/dbus/connection.ts";
+import { bindComputerNameHost } from "../../../sdk/platform/computer-name.ts";
+import { linuxComputerName } from "../../../sdk/platform/native/linux/computer-name.ts";
+import { mountFuse } from "../../../sdk/platform/native/linux/fuse/mount.ts";
+import { linuxInodePath } from "../../../sdk/platform/native/linux/inode-path.ts";
+import type { XdgFolders } from "../../../sdk/platform/native/linux/xdg.ts";
+import { serveYoreNet } from "../../../sdk/platform/native/linux/yorenet-bus.ts";
+import { bunRenameNew } from "../../../sdk/platform/native/real-file-rename.ts";
+import { bunRealFileOperations } from "../../../sdk/platform/native/real-files.ts";
+import { nativePeerConnectionClass } from "../../../sdk/platform/native/rtc/peer-connection.ts";
+import { bindNetworkHost } from "../../../sdk/platform/network-host.ts";
+import { bindRealFileOperations } from "../../../sdk/platform/real-files.ts";
+import { bindStorageHost } from "../../../sdk/platform/storage-host.ts";
+import { bindPeerConnectionProvider } from "../../../sdk/platform/webrtc-host.ts";
+import { bindFileSystem } from "../../../sdk/system/files/internal/files-binding.ts";
+import { bunSqliteFileHost } from "../../../sdk/system/files/internal/backends/bun-sqlite-host.ts";
+import { createRealFileSystem } from "../../../sdk/system/files/internal/real-file-system.ts";
+import { bindIdentityPersistence } from "../../../sdk/system/identity/internal/identity-persistence.ts";
+import { getIdentitySync, getSharingEnabledSync } from "../../../sdk/system/neighbors/identity.ts";
+import * as neighbors from "../../../sdk/system/neighbors/internal/bootstrap.ts";
+import * as client from "../../../sdk/system/neighbors/internal/client.ts";
+import { useThumbnailMaker } from "../../../sdk/system/neighbors/internal/host-thumbnails.ts";
+import { getRoster } from "../../../sdk/system/neighbors/internal/lobby.ts";
+import type { NetFsProxyEntry } from "../../../sdk/system/neighbors/internal/proxy-vfs.ts";
+import {
+  disconnect,
+  ensureOnline,
+  getAutoConnect,
+  getLastError,
+  getRelayCount,
+  networkState,
+  peerStats,
+} from "../../../sdk/system/yorenet.ts";
+import { linuxNamedFolders, linuxYoreFolders, neighborsFolder } from "../linux-app/folders.ts";
+import { linuxNetwork } from "../linux-app/network.ts";
+import { busNotices } from "../linux-app/notices.ts";
+import { openSharedYoreStore } from "../macos-app/shared-store.ts";
+import { bindSeam } from "../seams.ts";
+import { neighborsVolume, type NeighborFiles } from "./volume.ts";
+
+/** How long to wait before trying again to connect: longer each time. */
+const RETRY_FIRST_MS = 15_000;
+const RETRY_LONGEST_MS = 5 * 60_000;
+/** How long the end waits for files on their way to a neighbor. */
+const LAST_FILES_MS = 5000;
+
+/** Writes `bytes` into `folder` as `name`, or as the next free name like it;
+ *  the path it got. */
+export function keepIn(folder: string, name: string, bytes: Uint8Array): string {
+  mkdirSync(folder, { recursive: true });
+  const { name: stem, ext } = parse(name);
+  for (let nth = 1; ; nth++) {
+    const path = join(folder, nth === 1 ? name : `${stem} ${String(nth)}${ext}`);
+    try {
+      writeFileSync(path, bytes, { flag: "wx" });
+      return path;
+    } catch (error) {
+      if ((error as { code?: string }).code !== "EEXIST" || nth > 999) throw error;
+    }
+  }
+}
+
+const files: NeighborFiles = {
+  // Looking for neighbors is what connects, as opening Neighbors does.
+  ensureNetwork: neighbors.ensureNetworkForBrowse,
+  // This computer is its own neighbor, where it shares anything.
+  ownIdentity: () => (getSharingEnabledSync() ? getIdentitySync() : null),
+  getPeers: getRoster,
+  list: async (pubkey, path) => (await client.list(pubkey, path)) as NetFsProxyEntry[],
+  stat: async (pubkey, path) => (await client.stat(pubkey, path)) as NetFsProxyEntry | null,
+  read: async (pubkey, path) => (await client.read(pubkey, path)) as NetFsProxyEntry | null,
+  readPart: client.readPart,
+  write: client.write,
+};
+
+/** Keeps the computer connected as the user has it set: at login, and again
+ *  when it could not be (no network yet) or was lost. */
+function stayConnected() {
+  let wanted = getAutoConnect();
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  let wait = RETRY_FIRST_MS;
+  const attempt = async () => {
+    try {
+      await ensureOnline();
+      wait = RETRY_FIRST_MS;
+    } catch (error) {
+      console.warn("[yore-netd] not connected:", error instanceof Error ? error.message : error);
+      throw error;
+    }
+  };
+  const later = () => {
+    if (!wanted || timer) return;
+    timer = setTimeout(() => {
+      timer = null;
+      attempt().catch(() => {});
+    }, wait);
+    wait = Math.min(wait * 2, RETRY_LONGEST_MS);
+  };
+  const stop = networkState.on((state) => {
+    if (state === "offline") later();
+  });
+  if (wanted) attempt().catch(() => {});
+  const quiet = () => {
+    if (timer) clearTimeout(timer);
+    timer = null;
+  };
+  return {
+    connect() {
+      wanted = true;
+      quiet();
+      return attempt();
+    },
+    disconnect() {
+      wanted = false;
+      quiet();
+      return disconnect();
+    },
+    stop() {
+      wanted = false;
+      quiet();
+      stop();
+    },
+  };
+}
+
+/** Runs until `ended` aborts. */
+export async function runYoreNetDaemon(options: {
+  readonly folders: XdgFolders;
+  /** The WebRTC library. */
+  readonly rtc: string;
+  readonly ended: AbortSignal;
+}): Promise<void> {
+  const { folders, ended } = options;
+  const own = linuxYoreFolders(folders);
+  const releases: (() => void | Promise<void>)[] = [];
+  const push = (release: () => void | Promise<void>) => releases.push(release);
+  try {
+    const store = openSharedYoreStore(own.appData, bunSqliteFileHost, own.settings);
+    push(() => {
+      store.dispose();
+    });
+    push(bindSeam("bindStorageHost", () => bindStorageHost(store.preferences)));
+    push(bindSeam("bindIdentityPersistence", () => bindIdentityPersistence(store.identity)));
+    const system = connectDBus(systemBusAddress());
+    push(
+      bindSeam("bindComputerNameHost", () => bindComputerNameHost(linuxComputerName(() => system))),
+    );
+    const ops = bunRealFileOperations(linuxInodePath, { renameNew: bunRenameNew() });
+    push(bindSeam("bindRealFileOperations", () => bindRealFileOperations(ops)));
+    const real = createRealFileSystem({
+      ops,
+      appDataRoot: own.appData,
+      folders: linuxNamedFolders(folders),
+    });
+    push(bindSeam("bindFileSystem", () => bindFileSystem(real)));
+    let peers: typeof RTCPeerConnection | null = null;
+    const peerConnection = () => (peers ??= nativePeerConnectionClass(options.rtc));
+    push(bindSeam("bindNetworkHost", () => bindNetworkHost(linuxNetwork(peerConnection))));
+    push(bindSeam("bindPeerConnectionProvider", () => bindPeerConnectionProvider(peerConnection)));
+
+    // Nothing here draws: neighbors keep their glyphs for this computer's files.
+    push(useThumbnailMaker(() => "none"));
+    await neighbors.startNeighbors();
+    push(neighbors.stop);
+    push(() => disconnect());
+    const connection = stayConnected();
+    push(() => {
+      connection.stop();
+    });
+
+    const bus = await connectDBus(sessionBusAddress());
+    push(() => {
+      bus.close();
+    });
+    const served = await serveYoreNet(bus, {
+      read: () => {
+        const { peerCount, roomCount, txBytes, rxBytes } = peerStats.get();
+        return {
+          state: networkState.get(),
+          error: getLastError()?.message ?? "",
+          relays: getRelayCount(),
+          peerCount,
+          roomCount,
+          txBytes,
+          rxBytes,
+        };
+      },
+      connect: () => connection.connect(),
+      disconnect: () => connection.disconnect(),
+    });
+    if (!served) throw new Error("Another yore-netd runs in this session");
+    push(() => {
+      served.stop();
+    });
+    const changed = () => {
+      served.changed();
+    };
+    const quiet = [networkState.on(changed), peerStats.on(changed)];
+    push(() => {
+      for (const stop of quiet) stop();
+    });
+
+    const folder = neighborsFolder(folders);
+    if (!folder) throw new Error("XDG_RUNTIME_DIR is not set: there is no session");
+    // What one that was killed left behind. (Nothing is mounted: it says so.)
+    spawnSync("fusermount3", ["-u", "-z", "-q", "--", folder], { stdio: "ignore" });
+    mkdirSync(folder, { recursive: true, mode: 0o700 });
+    // A program was told its file is there, and may have deleted its own.
+    const notices = busNotices(() => Promise.resolve(bus), { id: "filer", name: "Neighbors" });
+    const mount = await mountFuse(
+      folder,
+      "yore-neighbors",
+      neighborsVolume(files),
+      (path, bytes, error) => {
+        console.warn("[yore-netd] a file was not taken:", path, error);
+        const kept = keepIn(folders.user.downloads, basename(path), bytes);
+        notices.show(`It is kept as ${kept}.`, {
+          title: `“${basename(path)}” could not be put on the other computer`,
+          timeout: 0,
+        });
+        return Promise.resolve();
+      },
+    );
+    push(() => {
+      mount.unmount();
+    });
+    push(() => mount.finish(LAST_FILES_MS));
+    console.log(`[yore-netd] neighbors are in ${folder}`);
+    await Promise.race([
+      mount.ended.then(() => {
+        throw new Error(`${folder} was unmounted`);
+      }),
+      new Promise<void>((done) => {
+        if (ended.aborted) done();
+        ended.addEventListener("abort", () => {
+          done();
+        });
+      }),
+    ]);
+  } finally {
+    for (const release of releases.reverse()) {
+      try {
+        await release();
+      } catch (error) {
+        console.warn("[yore-netd] ending:", error);
+      }
+    }
+  }
+}
+
+/** `yore-netd`, run by the shared Bun beside its libraries. */
+export async function main(folders: XdgFolders, lib: string): Promise<void> {
+  const ended = new AbortController();
+  for (const signal of ["SIGTERM", "SIGINT", "SIGHUP"] as const)
+    process.on(signal, () => {
+      ended.abort();
+    });
+  let status = 0;
+  try {
+    await runYoreNetDaemon({ folders, rtc: join(lib, "libyore-rtc.so"), ended: ended.signal });
+  } catch (error) {
+    console.error("[yore-netd]", error instanceof Error ? error.message : error);
+    status = 1;
+  }
+  // A socket still winding down does not keep it.
+  process.exit(status);
+}

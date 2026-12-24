@@ -2353,8 +2353,15 @@ export const membersWindow = (o: M.Window): ClassImpl<typeof D.Window> => {
         o.appearance(
           ((r) => ({
             ...compact(r),
+            clientDecorated:
+              r.clientDecorated == null
+                ? undefined
+                : typeof r.clientDecorated === "string"
+                  ? literal(r.clientDecorated, ["no-shadow"] as const)
+                  : r.clientDecorated,
             contentSizeLimits:
               r.contentSizeLimits == null ? undefined : compact(r.contentSizeLimits),
+            inputMargins: r.inputMargins == null ? undefined : compact(r.inputMargins),
           }))(a.appearance),
         );
       },

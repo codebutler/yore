@@ -1,13 +1,16 @@
 import { fixturePromise } from "../sdk/std/testing/promise.ts";
 import { required as requiredFixtureValue } from "../sdk/std/testing/required.ts";
 import { expect, test } from "bun:test";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, readdir, readlink, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { bindStorageHost, type KeyValueStorage } from "../sdk/platform/storage-host.ts";
 import { createNativeVfs } from "../sdk/system/apps/internal/native-app-vfs.ts";
 import { applicationVfs } from "../sdk/system/files/internal/vfs-instance.ts";
+import { list, remove } from "../sdk/system/files.ts";
 import { bindFileSystem } from "../sdk/system/files/internal/files-binding.ts";
+import { desktopEntryText, desktopLinkText } from "../sdk/platform/native/linux/desktop-entry.ts";
+import { launcherAt } from "./platforms/linux-desktop/programs.ts";
 import { bindIdentityPersistence } from "../sdk/system/identity/internal/identity-persistence.ts";
 import type { IdentityRecord } from "../sdk/system/identity/internal/identity-storage.ts";
 import {
@@ -16,6 +19,8 @@ import {
   setSharedPaths,
   type NetFsIdentity,
 } from "../sdk/system/neighbors/identity.ts";
+import { bunRealFileOperations } from "../sdk/platform/native/real-files.ts";
+import { createRealFileSystem } from "../sdk/system/files/internal/real-file-system.ts";
 import { recordingEnvironment } from "../sdk/gui/test-environment.ts";
 import { createDesktopRuntime } from "./desktop-runtime.ts";
 import { testHostPlatform } from "./test-host-platform.ts";
@@ -325,5 +330,98 @@ test("original default manifests use host assets, retry failed reads and preserv
     releaseIdentity();
     releaseStorage();
     await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("a home that is the user's own is added to once, and nothing in it replaced", async () => {
+  const home = await mkdtemp(join(tmpdir(), "yore-kept-home-"));
+  const releaseStorage = bindStorageHost({
+    local: store(),
+    session: store(),
+    onLocalChange: () => () => {},
+  });
+  const releaseFiles = bindFileSystem(
+    createRealFileSystem({
+      ops: { ...bunRealFileOperations(), homeDirectory: () => home },
+      appDataRoot: join(home, ".data"),
+      folders: {
+        games: join(home, "Games"),
+        shared: join(home, "Public"),
+        site: join(home, "Site"),
+        // Turned off in user-dirs.dirs.
+        documents: home,
+      },
+      launcher: (path) => launcherAt(path, [join(home, ".share")]),
+      shortcut: (name, url) => ({
+        name: `${name}.desktop`,
+        text: desktopLinkText({ name, url }),
+      }),
+    }),
+  );
+  let room = false;
+  const assets = {
+    read: async (path: string) => {
+      if (path === "music/numb.mid" && !room) throw new Error("No space left on device");
+      return new Uint8Array(await readFile(resolve(import.meta.dir, "..", path)));
+    },
+  };
+  const at = (...path: string[]) => join(home, ...path);
+  try {
+    const amp = at(".share/applications/computer.yore.amp.desktop");
+    const appFile = (id: string) => (id === "amp" ? amp : null);
+    await mkdir(at(".share/applications"), { recursive: true });
+    await writeFile(amp, desktopEntryText({ name: "Amp", exec: ["yore-amp"] }));
+    await mkdir(at("Music"));
+    await mkdir(at("Desktop"));
+    await writeFile(at("Desktop/mine.txt"), "mine");
+    await writeFile(at("Music/Sandstorm.mid"), "mine");
+    await seedSystemDefaults(assets, "kept", appFile);
+    expect(await readFile(at("Desktop/mine.txt"), "utf8")).toBe("mine");
+    expect(await readFile(at("Music/Sandstorm.mid"), "utf8")).toBe("mine");
+    expect(await readFile(at("Music/Barbie Girl.mid"))).toEqual(
+      await readFile(resolve(import.meta.dir, "../music/barbie-girl.mid")),
+    );
+    expect(await readdir(at("Games"))).toContain("Bottled.gen");
+    expect((await readdir(at("Desktop"))).sort()).toEqual([
+      "Amp",
+      "GitHub.desktop",
+      "Home",
+      "codebutler.com.desktop",
+      "mine.txt",
+    ]);
+    expect(await readlink(at("Desktop/Home"))).toBe(home);
+    expect(await readlink(at("Desktop/Amp"))).toBe(amp);
+    const entries = await list(at("Desktop"));
+    const shown = (name: string) => entries.find((each) => each.name === name);
+    expect(shown("Amp")).toMatchObject({
+      type: "app",
+      appId: "amp",
+      label: "Amp",
+      linkTarget: amp,
+    });
+    expect(shown("Home")).toMatchObject({ type: "folder", icon: { base: "px-home" }, ordinal: 0 });
+    expect(shown("GitHub.desktop")).toMatchObject({
+      type: "shortcut",
+      label: "GitHub",
+      target: "https://github.com/codebutler/pc",
+    });
+    expect(await readdir(home)).not.toContain("Teapot.obj");
+    expect(await readdir(at("Music"))).not.toContain("Numb.mid");
+
+    // One that did not fit comes when there is room; then a home is its user's.
+    room = true;
+    await seedSystemDefaults(assets, "kept", appFile);
+    expect(await readdir(at("Music"))).toContain("Numb.mid");
+    await rm(at("Music/Barbie Girl.mid"));
+    // Deleting the link to a home leaves the home.
+    await remove(at("Desktop/Home"));
+    expect(await readdir(home)).toContain("Music");
+    await seedSystemDefaults(assets, "kept", appFile);
+    expect(await readdir(at("Music"))).not.toContain("Barbie Girl.mid");
+    expect(await readdir(at("Desktop"))).not.toContain("Home");
+  } finally {
+    releaseFiles();
+    releaseStorage();
+    await rm(home, { recursive: true, force: true });
   }
 });

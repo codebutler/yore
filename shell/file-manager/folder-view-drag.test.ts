@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { recordingEnvironment } from "../../sdk/gui/test-environment.ts";
 import { Window } from "../../sdk/gui/toolkit.ts";
 import type { WidgetNode } from "../../sdk/gui/widget-kernel.ts";
+import { bindTestStorage } from "../../sdk/platform/storage-test-fixture.ts";
 import { createNativeVfs } from "../../sdk/system/apps/internal/native-app-vfs.ts";
 import * as apps from "../../sdk/system/apps.ts";
 import { bindFileSystem } from "../../sdk/system/files/internal/files-binding.ts";
@@ -55,7 +56,7 @@ beforeAll(async () => {
   await vfs.init();
   vfs.mount("/Far", far);
   const glyph = spyOn(apps, "iconForType").mockReturnValue("px-image");
-  undo.push(bindFileSystem(vfs), () => {
+  undo.push(bindFileSystem(vfs), bindTestStorage(new Map()), () => {
     glyph.mockRestore();
   });
   beginFileExports();

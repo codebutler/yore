@@ -23,6 +23,9 @@ export interface TrayIconState {
    * notification icon (Wine's Shell_NotifyIcon). Drawn at the tray's glyph
    * size; `icon` is ignored while it is set. */
   readonly pixels?: CanvasPixels | null;
+  /** The URL of a picture whose shape is drawn in the tray's own colour, as a
+   * pixelarticon is; it goes before `pixels` and `icon`. */
+  readonly mask?: string | null;
   /** Semantic foreground tint for stateful system icons (e.g. YoreNet). */
   readonly color?: Color;
   readonly attention?: boolean;

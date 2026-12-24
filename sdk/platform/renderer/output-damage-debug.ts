@@ -40,6 +40,7 @@ let detail = false;
 let installed = false;
 let serial = 0;
 const recent: OutputDamageFrame[] = [];
+const totals = { verified: 0, mismatches: 0 };
 
 /** Read the flags once and, when either is on, install `yoreOutputDamage`.
  *  Storage not bound yet, or a read that throws: read it at a later frame. */
@@ -98,6 +99,12 @@ export function setOutputDamageDebug(flags: {
   if (tint || verify) exposeGlobal();
 }
 
+/** How many clipped frames were checked against a full compose since the
+ *  flags were reset, and how many differed. */
+export function outputDamageTotals(): { readonly verified: number; readonly mismatches: number } {
+  return { ...totals };
+}
+
 /** Forget every recorded frame and turn the flags off, to be read from
  *  storage again at the next frame (tests). The ring keeps
  *  only the last RECENT frames, so a file that left it full makes a later
@@ -108,12 +115,18 @@ export function resetOutputDamageDebug(): void {
   verify = false;
   detail = false;
   serial = 0;
+  totals.verified = totals.mismatches = 0;
   recent.length = 0;
 }
 
 /** Record a frame for `yoreOutputDamage`; nothing is kept while both flags are off. */
 export function noteOutputDamageFrame(frame: Omit<OutputDamageFrame, "frame">): void {
   if (!tint && !verify) return;
+  if (frame.verified) totals.verified++;
+  if (frame.verified === "mismatch") {
+    totals.mismatches++;
+    console.warn("[skia-output-damage] mismatch", { frame: serial + 1, ...frame });
+  }
   recent.push({ frame: ++serial, ...frame });
   if (recent.length > RECENT) recent.shift();
 }

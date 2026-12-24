@@ -256,7 +256,7 @@ export interface SkiaCanvas {
   drawImage(img: SkiaImage, left: number, top: number, paint?: SkiaPaint | null): void;
   drawPicture?(picture: SkiaPicture): void;
   /** Sprite draws from a shared mask atlas. Native hosts without this method
-   *  keep drawing the source picture. */
+   *  draw each sprite as an image. */
   drawAtlas?(
     atlas: SkiaImage,
     srcRects: number[],

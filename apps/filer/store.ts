@@ -320,7 +320,8 @@ export async function walkFind(
         hits.push(e);
         batchSinceReport++;
       }
-      if (e.type === "folder" && e.path && !shouldSkipChild(e.path, rootPath)) {
+      // (Not through a link, which may lead back up.)
+      if (e.type === "folder" && !e.linkTarget && e.path && !shouldSkipChild(e.path, rootPath)) {
         queue.push(e.path);
         depths.set(e.path, depth + 1);
       }

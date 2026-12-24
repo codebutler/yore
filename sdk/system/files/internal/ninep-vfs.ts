@@ -29,7 +29,7 @@ export interface NinePFiles {
   write: NinePVfs["write"];
   mkdir: NinePVfs["mkdir"];
   remove: NinePVfs["remove"];
-  move: NinePVfs["move"];
+  move(src: string, dst: string, opts: { overwrite: boolean }): Promise<unknown>;
   openWrite?(path: string, opts: VfsOpenWriteOptions): Promise<FileWriter>;
 }
 
@@ -237,7 +237,7 @@ export function ninePVfs(files: NinePFiles): NinePVfs {
     },
     async move(src, dst) {
       unkept.moving(src);
-      return files.move(src, dst);
+      return files.move(src, dst, { overwrite: true });
     },
   };
   const openWrite = files.openWrite?.bind(files);

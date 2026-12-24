@@ -10,8 +10,8 @@
 //
 // Bands, bottom to top:
 //   background < desktop < sticky < windowBase < alwaysOnTop < dockGuide
-//   < modal < taskbar < vignette < curtain < dialog < saver < lock < tooltip
-//   < menu < crash
+//   < modal < taskbar < vignette < curtain < dialog < saver < tooltip < menu
+//   < crash < lock
 //
 // Ordinary windows count up from `windowBase` and wrap before `alwaysOnTop`;
 // always-on-top windows count up from `alwaysOnTop` and wrap before
@@ -43,7 +43,6 @@ export const Z_LAYERS = Object.freeze({
   // The screensaver paints above an open dialog: a full-screen
   // takeover always wins.
   saver: 100600,
-  lock: 100700,
   /** Passive hover hints above ordinary UI, below open menus. */
   tooltip: 109900,
   // Above every dialog host and tooltip; shared by menus, standalone listboxes,
@@ -51,6 +50,9 @@ export const Z_LAYERS = Object.freeze({
   menu: 110000,
   /** The crash screen (shell/bsod.ts): over everything, menus included. */
   crash: 120000,
+  /** The lock screen: over all of it, a guest program's own menus and the
+   *  crash screen included. Nothing shows until it is unlocked. */
+  lock: 130000,
 });
 
 export type ZLayer = keyof typeof Z_LAYERS;

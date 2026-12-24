@@ -1,10 +1,13 @@
 // The desktop-wide master volume and mute: persisted, pushed down to the
 // platform's master gain, and mirrored on the `yore.audio` bus property the
 // tray's volume control follows. The public setters are sdk/system/audio.ts.
+// Where the computer has a volume Yore can set (sdk/platform/system-volume.ts)
+// that is the master volume: Yore plays at full scale and keeps none itself.
 
 import { storage } from "../../prefs/app-state.ts";
 import { property as busProperty } from "../../bus.ts";
 import { setMasterGainValue } from "../../../platform/audio.ts";
+import { systemVolumeHost } from "../../../platform/system-volume.ts";
 import { storageHostBound } from "../../../platform/storage-host.ts";
 
 export const TOPIC_AUDIO = "yore.audio";
@@ -27,6 +30,7 @@ let muted = storageAtLoad ? storage.getBool("yore-muted", false) : false;
 export const audioProp = busProperty(TOPIC_AUDIO, { volume: desiredVolume, muted });
 
 function effectiveGain() {
+  if (systemVolumeHost()) return 1;
   return muted ? 0 : desiredVolume;
 }
 
@@ -37,8 +41,12 @@ setMasterGainValue(effectiveGain());
 
 /** Reload after a session selects its storage host, including repeated native sessions. */
 export function restoreAudioPreferences(): void {
-  desiredVolume = clampVol(storage.getNumber("yore-volume", 0.8));
-  muted = storage.getBool("yore-muted", false);
+  const system = systemVolumeHost();
+  if (system) ({ volume: desiredVolume, muted } = system.read() ?? { volume: 0, muted: true });
+  else {
+    desiredVolume = clampVol(storage.getNumber("yore-volume", 0.8));
+    muted = storage.getBool("yore-muted", false);
+  }
   setMasterGainValue(effectiveGain());
   audioProp.set({ volume: desiredVolume, muted });
 }
@@ -48,14 +56,18 @@ export const mutedNow = () => muted;
 
 export function storeVolume(v: number) {
   desiredVolume = clampVol(v);
-  storage.setNumber("yore-volume", desiredVolume);
+  const system = systemVolumeHost();
+  if (system) system.set(desiredVolume);
+  else storage.setNumber("yore-volume", desiredVolume);
   setMasterGainValue(effectiveGain());
   audioProp.set({ volume: desiredVolume, muted });
 }
 
 export function storeMuted(m: unknown) {
   muted = !!m;
-  storage.setBool("yore-muted", muted);
+  const system = systemVolumeHost();
+  if (system) system.setMuted(muted);
+  else storage.setBool("yore-muted", muted);
   setMasterGainValue(effectiveGain());
   audioProp.set({ volume: desiredVolume, muted });
 }

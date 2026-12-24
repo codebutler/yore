@@ -2,7 +2,8 @@ import type { CanvasImageHost } from "../canvas.ts";
 import { pngDataUrlFromRgba } from "../pixels-png.ts";
 import type { SkiaApi } from "../renderer/skia-api.ts";
 
-function imageDataUrl(src: string): { mime: string; bytes: Uint8Array } {
+/** The picture a `data:` URL carries. */
+export function imageDataUrl(src: string): { mime: string; bytes: Uint8Array } {
   const comma = src.indexOf(",");
   if (comma < 0) throw new Error("Invalid image data URL");
   const metadata = src.slice(5, comma).toLowerCase().split(";");

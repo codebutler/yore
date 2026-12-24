@@ -50,7 +50,7 @@ import { isWritablePath, pathFor, readById, readText, stat } from "../../system/
 import { dropletStem } from "../../system/scripting/internal/droplet-manifest.ts";
 import { isLaunchCancellation } from "../../system/apps/internal/launch-failure.ts";
 import type { FileProgram } from "../../system/scripting/internal/script-run.ts";
-import { quitApp, maybeQuit } from "../../system/apps.ts";
+import { getProc, maybeQuit, quitApp } from "../../system/apps.ts";
 import { hideWindowGroup } from "../../system/windows.ts";
 import { alertDialog } from "../../system/dialog.ts";
 import { terminalIO } from "./terminal-io.ts";
@@ -391,8 +391,15 @@ function systemDeps(
       hideWindowGroup(win, { skipDirtyCheck: true });
     },
     isShowing: (win) => win.isShowing() && !win.isMinimized() && !win.isClosed(),
+    // The run it speaks for is over, so nothing else keeps the app: without
+    // this a program of its own ends before the message is up.
     alert: async (message, title) => {
-      await alertDialog(message, { title });
+      const release = getProc(id).keepAlive();
+      try {
+        await alertDialog(message, { title });
+      } finally {
+        release();
+      }
     },
   };
 }
@@ -588,11 +595,18 @@ export function installedAppProgram(
         if (!own) throw new Error(`it has no entry "${String(entry)}".`);
         project = { ...project, project: { ...project.project, startup: own.startup } };
       }
+      // A package never asks; a file that a program of its own runs does.
+      if (admit) {
+        const { libraries } = carried;
+        const name = file.slice(file.lastIndexOf("/") + 1).replace(/\.wap$/i, "");
+        await admit({ kind: "app", name, path: file, text, libraries });
+      }
       return {
         project,
         title,
         path,
-        packaged: true,
+        // What was asked about is asked about for the network too.
+        ...(admit ? { source: { text, libraries: carried.libraries } } : { packaged: true }),
         // The run resolves the program's imports with no file of its own.
         libraries: Object.fromEntries(
           Object.entries(carried.libraries).map(([name, text]) => [

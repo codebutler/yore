@@ -17,6 +17,7 @@ import { desktopEnvironment } from "../../sdk/system/environment/internal/ui-env
 // promotes the volume itself; its synthetic /Discs container is hidden from
 // PC's children.
 
+import { hiddenFilesShown, shownEntries } from "../../sdk/system/files/hidden.ts";
 import {
   list as vfsList,
   stat as vfsStat,
@@ -42,7 +43,7 @@ import {
   volumeAt,
   type NeighborMountedVolume,
 } from "../../sdk/system/neighbors/internal/service.ts";
-import { effect } from "../../sdk/std/signal.ts";
+import { effect, untrack } from "../../sdk/std/signal.ts";
 
 // localStorage["yore.files.placesDebug"]="1" traces every load, reveal,
 // rebuild and change the Locations tree store makes ([places-tree]).
@@ -59,6 +60,12 @@ export interface TreeNodeData {
 }
 
 const NEIGHBORS_MOUNT = "/Neighbors";
+/** Where the neighbors are: Yore's own folder for them, or the one the
+ *  computer mounts (yore-netd's, on Linux). */
+const neighborsMounts = (): string[] =>
+  listMounts()
+    .filter((m) => m.path === NEIGHBORS_MOUNT || m.backend === "neighbors")
+    .map((m) => m.path);
 const HOST_ICON = "px-monitor";
 /** Sentinel node id for the Host slot while no host folder is mounted.
  *  Selecting it opens the folder picker instead of navigating. */
@@ -97,7 +104,9 @@ function neighborVolumeNode(v: NeighborMountedVolume): TreeNodeData {
  *  a session it is a listing that cannot answer. Folders there always show a
  *  triangle; expanding one lists it. */
 export function probesForChildren(path: string): boolean {
-  return path !== NEIGHBORS_MOUNT && !path.startsWith(NEIGHBORS_MOUNT + "/");
+  return ![NEIGHBORS_MOUNT, ...neighborsMounts()].some(
+    (mount) => path === mount || path.startsWith(mount + "/"),
+  );
 }
 
 /** Whether an explicit open of `path` should go through the Neighbors
@@ -146,10 +155,10 @@ interface MountSplit {
 
 function classifyMounts(): MountSplit {
   const paths = listMounts().map((m) => m.path);
-  const network = paths.filter((p) => p === NEIGHBORS_MOUNT);
+  const network = neighborsMounts();
   const hostMount = paths.find((p) => isHostMount(p)) ?? null;
   const volumes = paths
-    .filter((p) => p !== NEIGHBORS_MOUNT && isEjectable(p) && !isHostMount(p))
+    .filter((p) => !network.includes(p) && isEjectable(p) && !isHostMount(p))
     .sort((a, b) => pathLeaf(a).localeCompare(pathLeaf(b)));
   return { network, volumes, hostMount };
 }
@@ -251,7 +260,7 @@ export function createTreeStore(opts: {
   async function fetchChildren(path: string): Promise<TreeNodeData[]> {
     let items: FileEntry[] = [];
     try {
-      items = await vfsList(path);
+      items = shownEntries(await vfsList(path));
     } catch {
       return [];
     }
@@ -276,7 +285,7 @@ export function createTreeStore(opts: {
         };
         let hasSub = false;
         try {
-          hasSub = (await vfsList(e.path as string)).some((c) => c.type === "folder");
+          hasSub = shownEntries(await vfsList(e.path as string)).some((c) => c.type === "folder");
         } catch {
           /* ignore */
         }
@@ -297,7 +306,7 @@ export function createTreeStore(opts: {
       /* ignore */
     }
     const node: TreeNodeData = { id: path, label, ...iconFields(icon) };
-    if (path === NEIGHBORS_MOUNT) {
+    if (!probesForChildren(path)) {
       // Don't probe the /Neighbors root for children just to draw a
       // disclosure triangle: listing it is a "browse" that every neighbor
       // source may answer by bringing its network up (YoreNet dials — see
@@ -309,7 +318,7 @@ export function createTreeStore(opts: {
     }
     let hasSub = false;
     try {
-      hasSub = (await vfsList(path)).some((c) => c.type === "folder");
+      hasSub = shownEntries(await vfsList(path)).some((c) => c.type === "folder");
     } catch {
       /* ignore */
     }
@@ -377,7 +386,7 @@ export function createTreeStore(opts: {
     const roots: TreeNodeData[] = [rootNode];
     const { network, volumes, hostMount } = classifyMounts();
     for (const p of [...network, ...volumes]) {
-      const node = await buildMountRoot(p, pathLeaf(p));
+      const node = await buildMountRoot(p, network.includes(p) ? "Neighbors" : pathLeaf(p));
       if (destroyed) return;
       nodesById.set(p, node);
       roots.push(node);
@@ -502,6 +511,14 @@ export function createTreeStore(opts: {
     }, 120);
   }
 
+  let hiddenShown = untrack(() => hiddenFilesShown().get());
+  const hiddenEffect = effect(() => {
+    const now = hiddenFilesShown().get();
+    if (now === hiddenShown) return;
+    hiddenShown = now;
+    scheduleReload();
+  });
+
   const treeWatch = vfsWatch("/", async (evt) => {
     if (destroyed) return;
     // Mounts/unmounts change the top-level root forest — always rebuild,
@@ -540,6 +557,7 @@ export function createTreeStore(opts: {
       clearTimeout(reloadTimer);
       reloadTimer = null;
     }
+    hiddenEffect();
     treeWatch.cancel();
   }
 

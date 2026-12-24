@@ -5,7 +5,7 @@
 // YoreOS root for a Wrench package) binds the shared seams and the app's
 // files, which are built over the real file operations bound here.
 
-import { bindSeam } from "../seams.ts";
+import { bindSeam, SEAMS, type SeamName } from "../seams.ts";
 import { unavailable, type StandalonePlatform } from "../unavailable.ts";
 import { bindBootPresentation } from "../../../sdk/platform/boot-presentation.ts";
 import { bindImageScalingHost } from "../../../sdk/platform/blob.ts";
@@ -60,6 +60,9 @@ export function bindStandaloneAppPlatform(
       missing(feature);
     });
   const releases: Array<() => void> = [];
+  /** Whether `platform` provides the seam itself: its own root then binds it. */
+  const provides = (seam: SeamName) =>
+    SEAMS.find((entry) => entry.seam === seam)?.owner[platform] === "platform";
   try {
     releases.push(bindSeam("bindStorageHost", () => bindStorageHost(storage)));
     releases.push(
@@ -130,25 +133,27 @@ export function bindStandaloneAppPlatform(
         bindMidiSynthFactory(() => missing("The MIDI synthesizer")),
       ),
     );
-    releases.push(
-      bindSeam("bindNetworkHost", () =>
-        bindNetworkHost({
-          read: () => missing("Network status"),
-          subscribe: () => missing("Network status"),
-          probe: () => missingLater("Network status"),
-        }),
-      ),
-    );
+    if (!provides("bindNetworkHost"))
+      releases.push(
+        bindSeam("bindNetworkHost", () =>
+          bindNetworkHost({
+            read: () => missing("Network status"),
+            subscribe: () => missing("Network status"),
+            probe: () => missingLater("Network status"),
+          }),
+        ),
+      );
     releases.push(
       bindSeam("bindPixelEncodingHost", () =>
         bindPixelEncodingHost({ encodePixels: () => missingLater("Image encoding") }),
       ),
     );
-    releases.push(
-      bindSeam("bindServiceStorageHost", () =>
-        bindServiceStorageHost({ transaction: () => missingLater("Service storage") }),
-      ),
-    );
+    if (!provides("bindServiceStorageHost"))
+      releases.push(
+        bindSeam("bindServiceStorageHost", () =>
+          bindServiceStorageHost({ transaction: () => missingLater("Service storage") }),
+        ),
+      );
     // An alert with Talking Alerts on says why it is silent; with them off
     // the announcer is never asked.
     releases.push(

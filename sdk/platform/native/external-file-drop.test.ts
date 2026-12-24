@@ -317,3 +317,34 @@ test("a drop no target takes hands its paths to the host, unread", () => {
   expect(unclaimed).toHaveLength(1);
   return drop.dispose();
 });
+
+test("where files are the machine's own, a drop is offered by path before anything is read", async () => {
+  const offered: string[] = [];
+  const read: string[] = [];
+  const drop = createExternalFileDrop({
+    mimeOf,
+    over: () => true,
+    accept: () => () => true,
+    cancel() {},
+    paths(paths, x, y, own) {
+      offered.push(`${paths.join()} ${String(x)},${String(y)} ${own ? "own" : "other"}`);
+      return own;
+    },
+    read: (path) => {
+      read.push(path);
+      return Promise.resolve({ name: path, mime: "text/plain", bytes: new Uint8Array() });
+    },
+    onError: (error) => {
+      throw error;
+    },
+  });
+  for (const own of [1, 0]) {
+    drop.event(13, 0, 0, "");
+    drop.event(15, 1, 2, "/a");
+    drop.event(15, 1, 2, "/b");
+    drop.event(16, 1, 2, "", own);
+  }
+  await drop.dispose();
+  expect(offered).toEqual(["/a,/b 1,2 own", "/a,/b 1,2 other"]);
+  expect(read).toEqual(["/a", "/b"]);
+});

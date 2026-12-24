@@ -9,6 +9,7 @@ import type {
   WriteOptions,
   PatchOptions,
   MkdirOptions,
+  MoveOptions,
   CheckpointOptions,
   SessionOptions,
 } from "../../files.ts";
@@ -812,8 +813,8 @@ export function createVfsInstance(options: VfsInstanceOptions) {
     return entry;
   }
 
-  async function rename(srcPath: string, dstPath: string): Promise<FileEntry> {
-    return move(srcPath, dstPath);
+  async function rename(srcPath: string, dstPath: string, opts?: MoveOptions): Promise<FileEntry> {
+    return move(srcPath, dstPath, opts);
   }
 
   // Copy a file or directory from src to dst. Unlike move, copy works across
@@ -951,7 +952,8 @@ export function createVfsInstance(options: VfsInstanceOptions) {
     return write(dstPath, payload);
   }
 
-  async function move(srcPath: string, dstPath: string): Promise<FileEntry> {
+  /** Refuses (EEXIST) to replace another item unless `overwrite` says so. */
+  async function move(srcPath: string, dstPath: string, opts?: MoveOptions): Promise<FileEntry> {
     srcPath = normalize(srcPath);
     dstPath = normalize(dstPath);
     const srcBackend = writableBackend("move from", srcPath);
@@ -966,7 +968,9 @@ export function createVfsInstance(options: VfsInstanceOptions) {
     const srcSub = subPathFor(srcBackend, srcPath);
     const dstSub = subPathFor(dstBackend, dstPath);
     if (!srcBackend.fs.move) throw new TypeError("Backend does not implement move");
-    const result = await srcBackend.fs.move(srcSub, dstSub);
+    const result = await srcBackend.fs.move(srcSub, dstSub, {
+      overwrite: opts?.overwrite === true,
+    });
     const entry = reshapeOne(dstBackend, result);
     // Enriched move event so editor apps can follow the file. id is the
     // *same* inode on both sides (the whole point of the inode model);
@@ -1395,7 +1399,11 @@ export function createVfsInstance(options: VfsInstanceOptions) {
     if (!before) throw new Error("ENOENT: id " + id);
     const beforePath = backend.path + (before.path === "/" ? "" : String(before.path));
     if (!backend.fs.renameById) throw new TypeError("Backend does not implement renameById");
-    const after = await backend.fs.renameById(id, { name, parentId, overwrite });
+    const after = await backend.fs.renameById(id, {
+      name,
+      parentId,
+      overwrite: overwrite === true,
+    });
     const entry = reshapeOne(backend, after);
     const moveEvt = {
       kind: "move",

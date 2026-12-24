@@ -1,7 +1,7 @@
 import { YoreError } from "../../sdk/std/errors.ts";
 
 /** The platform roots Yore runs as. */
-export type PlatformName = "macos-app" | "ios-app" | "yoreos";
+export type PlatformName = "macos-app" | "ios-app" | "linux-app" | "yoreos";
 
 /** The roots that package one app as an OS application. */
 export type StandalonePlatform = Exclude<PlatformName, "yoreos">;
@@ -18,6 +18,8 @@ export function unavailable(feature: string, platform: PlatformName): never {
       ? "a standalone app"
       : platform === "ios-app"
         ? "the iOS app"
-        : "YoreOS";
+        : platform === "linux-app"
+          ? "a standalone Linux app"
+          : "YoreOS";
   throw new YoreError(`${feature} is not available in ${where}`, "ENOTSUP");
 }

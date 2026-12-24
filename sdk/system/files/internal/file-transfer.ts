@@ -90,7 +90,9 @@ async function snapshotEntry(
   // An alias is meaningful inside Yore, but has no portable file payload.
   // Keep its VFS path available for internal drops; the refusal is reported
   // only if the drag leaves the desktop, never when it is prepared on hover.
-  if (entry.type === "alias") return { refused: ALIAS_EXPORT_REFUSAL };
+  // A symbolic link is one too, and may lead to a folder it is in.
+  if (entry.type === "alias" || typeof entry.linkTarget === "string")
+    return { refused: ALIAS_EXPORT_REFUSAL };
   const name = basename(path);
   checkName(name);
   if (entry.type === "folder") {

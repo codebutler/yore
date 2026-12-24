@@ -2,14 +2,8 @@
 // Address resolution happens in vnet/index.ts and routing stays entirely in
 // tcpip.js/lwIP's forwarding table.
 
-export interface HostSocket {
-  send(bytes: Uint8Array): void;
-  close(): void;
-  /** What came before this was set is handed over then. */
-  onData: ((bytes: Uint8Array) => void) | null;
-  /** The other side closed; heard at once when it already has. */
-  onClose: ((error: boolean) => void) | null;
-}
+import type { HostSocket } from "../../../platform/sockets.ts";
+export type { HostSocket };
 
 export interface ByteDuplex {
   readable: ReadableStream<Uint8Array>;
@@ -21,6 +15,8 @@ export interface ByteDuplex {
 /** How long what is on its way may take once the other end has closed. */
 const LAST_SEND_MS = 30_000;
 
+/** `duplex` as a socket. What came before `onData` was set is handed over then,
+ *  and `onClose` is heard at once when the other side already closed. */
 export function adaptByteStream(duplex: ByteDuplex, lastSendMs = LAST_SEND_MS): HostSocket {
   const writer = duplex.writable.getWriter();
   const reader = duplex.readable.getReader();

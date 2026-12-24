@@ -73,7 +73,7 @@ export interface VfsBackingApi {
   write(path: string, record: object): Promise<unknown>;
   mkdir(path: string): Promise<unknown>;
   remove(path: string): Promise<void>;
-  move(src: string, dst: string): Promise<unknown>;
+  move(src: string, dst: string, opts: { overwrite: boolean }): Promise<unknown>;
 }
 
 /** Re-throw a js/vfs error as a VfsError carrying a POSIX `.code` the servicer
@@ -252,7 +252,7 @@ export function vfsSyncBacking(vfs: VfsBackingApi, rootDir: string): VfsSyncBack
 
     async move(src, dst) {
       try {
-        await vfs.move(full(src), full(dst));
+        await vfs.move(full(src), full(dst), { overwrite: true });
       } catch (e) {
         wrap(e, src);
       }

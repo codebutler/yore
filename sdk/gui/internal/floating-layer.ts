@@ -15,6 +15,8 @@
 // the next one.
 
 import { flagLog } from "../../platform/perf-debug.ts";
+import type { DesktopRect } from "../../platform/desktop-area.ts";
+import { primaryScreen, screenOf, screens } from "../../platform/screens.ts";
 import type { FloatingArea, UiEnvironment } from "../../platform/ui-environment.ts";
 import type { WidgetNode } from "../widget-kernel.ts";
 import { Z_LAYERS } from "../../platform/z-bands.ts";
@@ -296,14 +298,27 @@ export function fitFloating(
   };
 }
 
+/** The box of `bounds`, as the desktop's areas take it. */
+export function boundsRect(bounds: Bounds): DesktopRect {
+  const { left, top, right, bottom } = bounds;
+  return { left, top, width: right - left, height: bottom - top };
+}
+
 /** Where the floating root `root` may lie, in its own coordinates: the
  *  host's area for it (`geometry.floatingArea`), else the viewport at
  *  (0, 0). Placement works inside it, so a host whose roots do not start at
- *  the viewport's corner keeps them on its screen. */
-export function floatingArea(root: WidgetNode, environment: UiEnvironment): FloatingArea {
+ *  the viewport's corner keeps them on its screen. On a desktop of several
+ *  screens it is the one the anchor is on. */
+export function floatingArea(
+  root: WidgetNode,
+  environment: UiEnvironment,
+  anchor?: Bounds | null,
+): FloatingArea {
   const { geometry } = environment.services;
   const hosted = geometry.floatingArea?.(root);
   if (hosted) return hosted;
+  const all = screens();
+  if (all.length > 1) return anchor ? screenOf(boundsRect(anchor), all) : primaryScreen();
   const viewport = geometry.read();
   return { left: 0, top: 0, width: viewport.width, height: viewport.height };
 }

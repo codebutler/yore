@@ -140,10 +140,38 @@ export function defineUserFsConformance(
         await fs.checkpointById(destination.id);
         await fs.writeById(destination.id, { type: "file", body: "new" });
         expect(await fs.listVersionsById(destination.id)).toHaveLength(1);
-        const moved = await fs.move("/A/source", "/A/destination");
+        const moved = await fs.move("/A/source", "/A/destination", { overwrite: true });
         expect(moved.id).toBe(source.id);
         expect(await fs.statById(destination.id)).toBeNull();
         expect(await fs.listVersionsById(destination.id)).toEqual([]);
+      } finally {
+        await fs.dispose();
+      }
+    });
+
+    test("a move or a rename never replaces another item unless it is told to", async () => {
+      const fs = createBackend();
+      const codeOf = (call: Promise<unknown>) =>
+        call.then(
+          () => "done",
+          (error: unknown) => (error as { code?: unknown }).code,
+        );
+      try {
+        await fs.init();
+        await fs.mkdir("/A");
+        const source = await fs.write("/A/source", { type: "file", body: "source" });
+        const other = await fs.write("/A/other", { type: "file", body: "other" });
+        expect(await codeOf(fs.move("/A/source", "/A/other"))).toBe("EEXIST");
+        expect(await codeOf(fs.renameById(source.id, { name: "other" }))).toBe("EEXIST");
+        expect((await fs.read("/A/source")).body).toBe("source");
+        expect((await fs.read("/A/other")).body).toBe("other");
+        expect((await fs.stat("/A/other"))?.id).toBe(other.id);
+        // Its own name, spelled another way, is no other item's.
+        expect((await fs.move("/A/source", "/A/Source")).id).toBe(source.id);
+        expect((await fs.renameById(source.id, { name: "other", overwrite: true })).id).toBe(
+          source.id,
+        );
+        expect((await fs.read("/A/other")).body).toBe("source");
       } finally {
         await fs.dispose();
       }

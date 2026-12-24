@@ -74,7 +74,7 @@ import {
 import { moduleWorkersBootThroughBlob } from "../../../../platform/module-worker-boot.ts";
 import { windowSystem, type Window } from "../../../../gui/internal/widgets/window.ts";
 import { desktopWorkArea } from "../../../../platform/desktop-area.ts";
-import { windowEffects } from "../../../../platform/renderer/window-effects.ts";
+import { windowEffectsAvailable } from "../../../../platform/renderer/window-effects.ts";
 import { isMobile, isTouch } from "../../../environment.ts";
 import { messageDialog } from "../../../dialog.ts";
 import { ResponsivenessPrompt } from "../../../windows/internal/responsiveness-prompt.ts";
@@ -1017,11 +1017,11 @@ export function spawnAppWorker(
     try {
       const cfg = getScreensaverConfig();
       return {
-        config: { timeoutSec: cfg.timeoutSec, enabled: { ...cfg.enabled } },
+        config: { timeoutSec: cfg.timeoutSec, enabled: { ...cfg.enabled }, locks: cfg.locks },
         active: screensaverActive.get(),
       };
     } catch {
-      return { config: { timeoutSec: 120, enabled: {} }, active: false };
+      return { config: { timeoutSec: 120, enabled: {}, locks: true }, active: false };
     }
   };
 
@@ -1463,12 +1463,15 @@ export function spawnAppWorker(
       case "call":
         void callService(message.service, message.method, message.args).then(
           (result) => post({ kind: "reply", to: message.seq, result: sanitizeCloneable(result) }),
-          (error: unknown) =>
+          (error: unknown) => {
+            const failure = error as { message?: unknown; code?: unknown } | null | undefined;
             post({
               kind: "reply",
               to: message.seq,
-              error: String((error as { message?: unknown } | null | undefined)?.message ?? error),
-            }),
+              error: String(failure?.message ?? error),
+              ...(typeof failure?.code === "string" ? { errorCode: failure.code } : {}),
+            });
+          },
         );
         return;
       case "ack": {
@@ -2036,7 +2039,7 @@ export function spawnAppWorker(
           automated: safePage(isAutomatedBrowser, false),
           colorScheme: prefs?.colorScheme ?? "light",
           reducedMotion: prefs?.reducedMotion ?? false,
-          effectsAvailable: windowEffects().hostsEnabled(),
+          effectsAvailable: windowEffectsAvailable(),
           viewport,
           workArea: resolvedWorkArea(),
           appsCatalog,

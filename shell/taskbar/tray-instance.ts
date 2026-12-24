@@ -167,10 +167,13 @@ export function createTrayInstance({
   function glyphWidget(
     source: ReadSignal<string | null | undefined>,
     pixels: ReadSignal<CanvasPixels | null | undefined>,
+    mask: ReadSignal<string | null | undefined>,
     size: number,
   ): Box {
     const slot = new Box().inlineFlex().items("center").justify("center").w(size).h(size);
     const content = bindWidget(() => {
+      const shape = mask.get();
+      if (shape) return new Box().w(size).h(size).mask(shape);
       const image = pixels.get();
       if (image) {
         const canvas = new Canvas().backing(image.width, image.height).w(size).h(size);
@@ -199,6 +202,7 @@ export function createTrayInstance({
     const glyph = glyphWidget(
       computed(() => icon.spec.get().icon),
       computed(() => icon.spec.get().pixels),
+      computed(() => icon.spec.get().mask),
       sizing.glyphSize,
     )
       .motion(["opacity"], 120, "ease-out")

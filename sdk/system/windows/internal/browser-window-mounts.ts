@@ -14,7 +14,7 @@ import { installDocumentWindow } from "../../documents.ts";
 import type { Window as SemanticWindow } from "../../../gui/toolkit.ts";
 import { windowSystem as frameSystem } from "../../../gui/internal/widgets/window.ts";
 import type { UiEnvironment } from "../../../platform/ui-environment.ts";
-import { viewport } from "../../../platform/viewport.ts";
+import { primaryScreen } from "../../../platform/screens.ts";
 import { windowAnimationState } from "./window-state.ts";
 import type { DesktopWindowSystem } from "./desktop-window-system.ts";
 import type { AppProcessScope } from "../../apps/internal/app-registry-types.ts";
@@ -142,17 +142,20 @@ async function completeBrowserNormalWindow(
     microtask: (callback) => {
       queueMicrotask(callback);
     },
-    viewport,
+    screen: primaryScreen,
     nextPosition: () => cascadePosition(state),
     geometryKey: () => windowGeometryKey(appWindow, request.geometryKey),
     appWindowPlaces: () => appWindowPlaces(appWindow, state.mountedWindows),
-    isSnapped: () => windowAnimationState(appWindow).snapRegion !== null,
+    isSnapped: () => {
+      const state = windowAnimationState(appWindow);
+      return state.snapRegion !== null || state.coversScreen;
+    },
     onGeometrySettled: (listener) =>
       frameSystem(appWindow).onFrameEvent((event) => {
         if (event.type === "geometry-settled") listener();
       }),
     geometry: state.dependencies.geometry,
-    workArea: workingArea,
+    workArea: () => workingArea(appWindow.frame()),
     maximize: () => {
       maximizeWindow(appWindow);
     },

@@ -901,3 +901,33 @@ test("packed artwork snaps to device pixels, not canvas units, on a scaled canva
   expect(device.every((alpha) => alpha === 0 || alpha === 255)).toBe(true);
   expect(await read(2, 2)).toEqual(device);
 });
+
+// The launch bar's globe was missing from the frame it came in, while the
+// desktop showed the same one: the first draw only asked for it.
+test("an icon another window has is drawn the first time it is asked for", async () => {
+  const other = makeIcons();
+  let repaints = 0;
+  const icons = new SkiaIcons(kit, readIcon, () => repaints++, { rasterizeSvg });
+  const surface = requireFixture(kit.MakeSurface(48, 48), "a surface");
+  try {
+    await preload(other, "globe");
+    icons.collectBlankDraws();
+    icons.draw(surface.getCanvas(), "px-globe", ICON_RECT, RED);
+    expect([...icons.takeBlankDraws()]).toEqual([]);
+    const pixels = surface.getCanvas().readPixels(0, 0, {
+      width: 48,
+      height: 48,
+      colorType: kit.ColorType.RGBA_8888,
+      alphaType: kit.AlphaType.Unpremul,
+      colorSpace: kit.ColorSpace.SRGB,
+    });
+    expect(pixels?.some((value) => value !== 0)).toBe(true);
+    // It is on screen: nothing is to be drawn again for it.
+    await Bun.sleep(0);
+    expect(repaints).toBe(0);
+  } finally {
+    icons.dispose();
+    other.dispose();
+    surface.dispose();
+  }
+});

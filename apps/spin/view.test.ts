@@ -3,12 +3,14 @@ import { bindVfsFolders } from "../../sdk/system/testing/internal/folders.ts";
 import { fixturePromise } from "../../sdk/std/testing/promise.ts";
 import { required } from "../../sdk/std/testing/required.ts";
 import { recordingEnvironment } from "../../sdk/gui/test-environment.ts";
-import { CodeEditor, WebView, Window } from "../../sdk/gui/toolkit.ts";
+import { CodeEditor, Text, WebView, Window } from "../../sdk/gui/toolkit.ts";
 import type { WidgetNode } from "../../sdk/gui/widget-kernel.ts";
 import type { EventMap, RequestContext, RenderPreviewResult } from "./store.ts";
 
 const original = await import("./store.ts");
 const path = "/Home/Site/index.md";
+/** What the page holds; undefined when it is not text. */
+let pageText: string | undefined = "Initial";
 let save: (path: string, body: string) => Promise<boolean> = () => fixturePromise(() => true);
 let preview: (
   source: string,
@@ -29,7 +31,7 @@ const registration = mock.module("./store.ts", () => ({
       pages: [{ path, name: "index.md" }],
     })),
   loadPageRecord: () =>
-    fixturePromise(() => ({ path, name: "index.md", type: "webpage", body: "Initial" })),
+    fixturePromise(() => ({ path, name: "index.md", type: "webpage", body: pageText })),
   savePage: (path: string, body: string) => save(path, body),
   renderPreviewSource: (source: string, request: RequestContext, overlay: EventMap) =>
     preview(source, request, overlay),
@@ -91,6 +93,27 @@ async function fixture() {
   };
   return { host, root, view, editor, edit };
 }
+
+test("Spin opens no editor over a file that is not text", async () => {
+  pageText = undefined;
+  try {
+    const host = recordingEnvironment();
+    const root = new Window({ frame: { name: "spin-unread" } });
+    host.environment.mount(root);
+    const view = buildSpinView(root);
+    await view.handle.onShown();
+    expect(nodes(root).some((node) => node instanceof CodeEditor)).toBe(false);
+    expect(
+      nodes(root).some((node) => node instanceof Text && node.getText().startsWith("Not opened")),
+    ).toBe(true);
+    await view.handle.onQuit();
+    view.dispose();
+    root.dispose();
+    host.environment.dispose();
+  } finally {
+    pageText = "Initial";
+  }
+});
 
 test("Spin quit snapshots the pending edit and waits for its final native save", async () => {
   const saving = deferred<boolean>();

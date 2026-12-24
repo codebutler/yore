@@ -4,7 +4,7 @@ import { decodeRichTextDocument, encodeRichTextDocument } from "../../sdk/gui/ri
 import { parseRichHtml } from "../../sdk/platform/renderer/rich-text-html.ts";
 import { wordProcessorPolicy } from "../../sdk/platform/renderer/rich-text-policy.ts";
 import type { RichTextTreeNode } from "../../sdk/platform/renderer/rich-text-contract.ts";
-import { createPagePersistence } from "./persistence.ts";
+import { saveQueue } from "../../sdk/system/documents/saves.ts";
 import { checkpointPageDocument, loadPageDocument } from "./document-storage.ts";
 
 const policy = wordProcessorPolicy(() => false);
@@ -43,12 +43,12 @@ test("historical HTML stays byte-for-byte unchanged on no-op close, then writes 
   const source = "<p>Legacy <b>note</b></p>";
   const surface = editor();
   const writes: string[] = [];
-  const owner = createPagePersistence((body) => {
+  const owner = saveQueue((body) => {
     return fixturePromise(() => {
       writes.push(body);
     });
   });
-  owner.loaded(await loadPageDocument(source, surface, policy));
+  owner.loaded(null, await loadPageDocument(source, surface, policy));
   expect(surface.loads).toEqual(["html"]);
   await owner.save(checkpointPageDocument(surface, policy));
   expect(writes).toEqual([]);
@@ -63,12 +63,12 @@ test("versioned Page load uses the tree action and does not rewrite an unchanged
   const source = encodeRichTextDocument(parseRichHtml("<h1>Saved</h1>", policy).root, policy);
   const surface = editor();
   const writes: string[] = [];
-  const owner = createPagePersistence((body) => {
+  const owner = saveQueue((body) => {
     return fixturePromise(() => {
       writes.push(body);
     });
   });
-  owner.loaded(await loadPageDocument(source, surface, policy));
+  owner.loaded(null, await loadPageDocument(source, surface, policy));
   expect(surface.loads).toEqual(["tree"]);
   await owner.save(checkpointPageDocument(surface, policy));
   expect(writes).toEqual([]);
@@ -77,15 +77,15 @@ test("versioned Page load uses the tree action and does not rewrite an unchanged
 test("reverting from an edited tree to historical HTML resets the save baseline", async () => {
   const surface = editor();
   const writes: string[] = [];
-  const owner = createPagePersistence((body) => {
+  const owner = saveQueue((body) => {
     return fixturePromise(() => {
       writes.push(body);
     });
   });
-  owner.loaded(await loadPageDocument("<p>Original</p>", surface, policy));
+  owner.loaded(null, await loadPageDocument("<p>Original</p>", surface, policy));
   surface.edit("<p>Edited</p>");
   await owner.save(checkpointPageDocument(surface, policy));
-  owner.loaded(await loadPageDocument("<p>Original</p>", surface, policy));
+  owner.loaded(null, await loadPageDocument("<p>Original</p>", surface, policy));
   await owner.save(checkpointPageDocument(surface, policy));
   expect(writes).toHaveLength(1);
   expect(decodeRichTextDocument(writes[0], policy).html).toBe("<p>Edited</p>");

@@ -12,6 +12,10 @@ A live list of every running app and background service.
 - **Kill** forces a process to stop immediately. Use this only when a
   process won't quit on its own.
 
+Where Yore runs the computer itself (Yore on Linux) the list is of every
+program on it, Yore's and others', with the processor time and memory each
+uses. Quit and Kill work on your own programs.
+
 ## Bus
 
 A live monitor for the desktop's internal event bus.

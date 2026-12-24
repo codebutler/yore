@@ -29,3 +29,7 @@ test("an unreadable file cannot become a deletion", async () => {
 test("unchanged files reuse hashes and oversized files are not announced", async () => {
   await runFixture("scan-cost");
 });
+
+test("what a symbolic link leads to is not shared, and what was there is no deletion", async () => {
+  await runFixture("links");
+});

@@ -5,7 +5,7 @@ export const manifest = {
   kind: "app",
   category: "system",
   icon: "px-terminal",
-  description: "A real terminal — BusyBox ash running wasm coreutils over the VFS.",
+  description: "A terminal, with tabs and split panes.",
   credits: [
     CREDITS.ghostty,
     CREDITS.xterm,

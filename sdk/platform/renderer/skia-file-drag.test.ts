@@ -862,3 +862,64 @@ test("a widget that allows file drops takes OS files as the paths the desktop im
   }
   sandbox.environment.dispose();
 });
+
+test("the machine's own files are offered to the host as they move, and end here once it takes them", () => {
+  const app = fixture();
+  try {
+    let ended = 0;
+    const offered: string[] = [];
+    let read = 0;
+    app.source.fileDragSource({
+      paths: () => ["/home/a"],
+      prepareExport() {
+        read++;
+        return Promise.resolve(null);
+      },
+      onEnd() {
+        ended++;
+      },
+    });
+    app.renderer.exportFile = () => false;
+    app.renderer.dragPaths = (paths, x) => {
+      offered.push(`${paths.join()}@${String(x)}`);
+      return x > 200;
+    };
+    app.pointer("down", 20);
+    app.pointer("move", 140);
+    expect(ended).toBe(0);
+    app.pointer("move", 210);
+    app.pointer("move", 220);
+    app.pointer("up", 140);
+    expect(offered).toEqual(["/home/a@140", "/home/a@210"]);
+    // Files handed on as they are, are never read: a press on a folder would
+    // read all that is in it.
+    expect(read).toBe(0);
+    expect(ended).toBe(1);
+    expect(app.events.filter((event) => event.startsWith("drop"))).toEqual([]);
+  } finally {
+    app.dispose();
+  }
+});
+
+test("files dropped by path land where a drag from inside would, a copy when they are another program's", () => {
+  const drops: string[] = [];
+  const app = fixture(false, 1, undefined, (target) => {
+    target.fileDropTarget({
+      accepts: (paths) => paths.every((path) => path !== "/no"),
+      dropEffect: "move",
+      onDrop: (paths, point) => {
+        drops.push(`${paths.join()} ${point.modifiers?.alt ? "copy" : "move"}`);
+      },
+    });
+  });
+  try {
+    expect(app.renderer.dropPaths(["/a", "/b"], 140, 20, false)).toBe(true);
+    expect(app.renderer.dropPaths(["/a"], 140, 20, true)).toBe(true);
+    expect(app.renderer.dropPaths(["/no"], 140, 20, false)).toBe(false);
+    // Nothing there takes files.
+    expect(app.renderer.dropPaths(["/a"], 20, 20, false)).toBe(false);
+    expect(drops).toEqual(["/a,/b move", "/a copy"]);
+  } finally {
+    app.dispose();
+  }
+});

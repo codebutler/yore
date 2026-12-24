@@ -109,12 +109,12 @@ export function addWindowCommands(win: Window, actions: WindowCommandActions): D
 
   const maximize = new Command("window.maximize", "Maximize")
     .icon("expand")
-    .enabled(win.canMaximize())
     .onRun(() => actions.toggleMaximize(win));
   stops.push(
     effect(() => {
       maximize.label(system.watchFrameState()?.maximized ? "Restore" : "Maximize");
     }),
+    effect(() => void maximize.enabled(win.canMaximize())),
   );
   add(maximize);
 
@@ -135,14 +135,16 @@ export function addWindowCommands(win: Window, actions: WindowCommandActions): D
       .icon(icon)
       .group(WINDOW_COMMAND_GROUP)
       .shortcut(WINDOW_COMMAND_CHORDS[`window.tile-${region}`] ?? null)
-      .enabled(win.canMaximize())
       .onRun(() => actions.snap(win, region));
-    stops.push(effect(() => void tile.checked(actions.snapRegion(win) === region)));
+    stops.push(
+      effect(() => void tile.checked(actions.snapRegion(win) === region)),
+      effect(() => void tile.enabled(win.canMaximize())),
+    );
     return tile;
   });
-  add(
-    new Command("window.tile", "Tile").icon("grid-2x2").enabled(win.canMaximize()).submenu(tiles),
-  );
+  const tile = new Command("window.tile", "Tile").icon("grid-2x2").submenu(tiles);
+  stops.push(effect(() => void tile.enabled(win.canMaximize())));
+  add(tile);
 
   // Move to Desktop ▸ comes and goes with the desktops (there is none until
   // the virtual desktops start, and a window can mount before they do), so

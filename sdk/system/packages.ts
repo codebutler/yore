@@ -43,7 +43,7 @@ import {
   ensureDisc as ensureDiscCore,
   ensurePackage as ensurePackageCore,
 } from "./packages/internal/install.ts";
-import { loadPackageRows, publishedOf } from "./packages/internal/status.ts";
+import { listedHere, loadPackageRows, publishedOf } from "./packages/internal/status.ts";
 import {
   installPackage,
   ownerLabel,
@@ -102,7 +102,9 @@ export interface PackageInfo {
 export async function packages(): Promise<PackageInfo[]> {
   const remote = packagesWorkerTransport();
   if (remote) return remote.packages();
-  const rows = await loadPackageRows();
+  const rows = (await loadPackageRows()).filter((row) =>
+    listedHere(row, Boolean(ownerOfPackage(row.pkg.pkgId))),
+  );
   return rows.map(({ pkg, state, rec, reason }) => ({
     id: pkg.pkgId,
     title: pkg.title,

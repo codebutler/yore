@@ -1,0 +1,209 @@
+import { afterEach, beforeEach, expect, jest, test } from "bun:test";
+import type { NativeSkiaEvent } from "../../../sdk/platform/native/skia/objects.ts";
+import { screensaverActive } from "../../../sdk/system/screensaver/internal/active.ts";
+import { createScreen, type Screen } from "./screen.ts";
+
+let screen: Screen;
+let locked: boolean;
+let asked: boolean;
+let calls: string[];
+
+const event = (kind: number, dx = 0) => {
+  const values = new Float64Array(20);
+  values[0] = kind;
+  values[6] = dx;
+  return { values, text: "" } as Pick<NativeSkiaEvent, "values" | "text">;
+};
+
+beforeEach(() => {
+  jest.useFakeTimers();
+  locked = false;
+  asked = false;
+  calls = [];
+  screen = createScreen({
+    lock: {
+      locked: () => locked,
+      lock() {
+        locked = true;
+        calls.push("lock");
+      },
+      take: ({ values }) => {
+        if (locked) calls.push(`password ${String(values[0])}`);
+        return locked;
+      },
+    },
+    observed: {
+      event: ({ values }) => calls.push(`heard ${String(values[0])}`),
+      touched: () => calls.push("touched"),
+    },
+    clients: {
+      activeNow: () => calls.push("active"),
+      keepAwake: (on) => calls.push(on ? "stay on" : "may go off"),
+      ask: () => asked,
+      freePointer: () => calls.push("pointer free"),
+      letGo: () => calls.push("keys let go"),
+      keyTaken: (evdev, down) => calls.push(`${String(evdev)} ${down ? "down" : "up"}, unheard`),
+    },
+    now: () => 0,
+  });
+});
+afterEach(() => {
+  screensaverActive.set(false);
+  screen.dispose();
+  jest.useRealTimers();
+});
+
+test("a saver that has played a minute locks the screen, and one touched before does not", () => {
+  screensaverActive.set(true);
+  jest.advanceTimersByTime(59_000);
+  screensaverActive.set(false);
+  jest.advanceTimersByTime(5000);
+  expect(calls).not.toContain("lock");
+  screensaverActive.set(true);
+  jest.advanceTimersByTime(60_000);
+  expect(calls).toContain("lock");
+});
+
+test("a saver and the lock screen take the pointer from the program that holds it", () => {
+  screensaverActive.set(true);
+  expect(calls).toEqual(["pointer free"]);
+  screensaverActive.set(false);
+  screen.lockChanged(true);
+  screen.lockChanged(false);
+  // A key held while it is locked types nothing more.
+  expect(calls).toEqual(["pointer free", "pointer free", "keys let go"]);
+});
+
+test("over a locked screen the first key only takes the saver away", () => {
+  locked = true;
+  screensaverActive.set(true);
+  expect(screen.take(event(6))).toBe(true);
+  screensaverActive.set(false);
+  // The letter that key made is not part of the password.
+  expect(screen.take(event(8))).toBe(true);
+  expect(calls).toEqual(["pointer free", "active", "touched"]);
+  screen.take(event(6));
+  screen.take(event(8));
+  expect(calls).toEqual([
+    "pointer free",
+    "active",
+    "touched",
+    "touched",
+    "password 6",
+    "password 8",
+  ]);
+});
+
+test("what is typed on a locked screen is told to nobody", () => {
+  locked = true;
+  screen.take(event(6));
+  screen.take(event(8));
+  expect(calls.filter((call) => call.startsWith("heard"))).toEqual([]);
+});
+
+test("programs keep up with Caps Lock on a locked screen", () => {
+  const caps = (kind: number, repeat = 0) => {
+    const made = event(kind);
+    made.values[13] = 58;
+    made.values[9] = repeat;
+    return made;
+  };
+  screen.take(caps(6));
+  screen.take(caps(7));
+  expect(calls.filter((call) => call.startsWith("58"))).toEqual([]);
+  locked = true;
+  calls.length = 0;
+  screen.take(caps(6));
+  screen.take(caps(6, 1));
+  screen.take(caps(7));
+  expect(calls.filter((call) => call.startsWith("58"))).toEqual([
+    "58 down, unheard",
+    "58 up, unheard",
+  ]);
+});
+
+test("a table that is knocked does not wake it", () => {
+  locked = true;
+  screensaverActive.set(true);
+  screen.take(event(2, 1));
+  screen.take(event(2, 1));
+  expect(calls).not.toContain("touched");
+  screen.take(event(2, 4));
+  expect(calls).toContain("touched");
+});
+
+test("a program that shows a film keeps the screen on while it asks", () => {
+  asked = true;
+  jest.advanceTimersByTime(1000);
+  const release = screen.hold();
+  asked = false;
+  jest.advanceTimersByTime(1000);
+  expect(calls).toEqual(["stay on"]);
+  release();
+  release();
+  expect(calls).toEqual(["stay on", "may go off"]);
+});
+
+const finger = (phase: number, id = 0) => {
+  const made = event(39);
+  made.values[4] = phase;
+  made.values[5] = id;
+  return made;
+};
+
+test("a finger is the user's doing, and the one that takes a saver away does nothing more", () => {
+  expect(screen.take(finger(1))).toBe(false);
+  expect(calls).toEqual(["active", "heard 39"]);
+  screensaverActive.set(true);
+  expect(screen.take(finger(1, 3))).toBe(true);
+  screensaverActive.set(false);
+  expect(screen.take(finger(2, 3))).toBe(true);
+  expect(screen.take(finger(3, 3))).toBe(true);
+  expect(screen.take(finger(1, 3))).toBe(false);
+});
+
+test("a held key types only where it was pressed: on the locked screen, or off it", () => {
+  const key = (kind: number, evdev: number, repeat = 0) => {
+    const made = event(kind);
+    made.values[13] = evdev;
+    made.values[9] = repeat;
+    return made;
+  };
+  const typed = (evdev: number, repeat = 0) => [
+    screen.take(key(6, evdev, repeat)),
+    screen.take(event(8)),
+  ];
+  const lock = (on: boolean) => {
+    locked = on;
+    screen.lockChanged(on);
+    calls = [];
+  };
+  expect(typed(30)).toEqual([false, false]);
+  expect(typed(30, 1)).toEqual([false, false]);
+  lock(true);
+  // Still down from before: no part of the password.
+  typed(30, 1);
+  expect(calls).toEqual([]);
+  typed(31);
+  typed(31, 1);
+  expect(calls.filter((call) => call.startsWith("password"))).toEqual([
+    "password 6",
+    "password 8",
+    "password 6",
+    "password 8",
+  ]);
+  // The Return that unlocked it opens nothing on the desktop.
+  typed(28);
+  lock(false);
+  expect(typed(28, 1)).toEqual([true, true]);
+  screen.take(key(7, 28));
+  expect(typed(28)).toEqual([false, false]);
+  // Nor is the key that only took the saver away typed by being held.
+  lock(true);
+  screensaverActive.set(true);
+  typed(32);
+  screensaverActive.set(false);
+  calls = [];
+  typed(32, 1);
+  expect(calls).toEqual([]);
+});

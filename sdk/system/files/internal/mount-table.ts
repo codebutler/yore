@@ -79,7 +79,13 @@ export type BackendFs = {
   mkdir?(sub: string, opts?: object): Promise<object | null>;
   patch?(sub: string, partial: object, ctx?: WriteCtx): Promise<object | null>;
   remove?(sub: string): Promise<void>;
-  move?(srcSub: string, dstSub: string): Promise<object | null>;
+  /** Rejects with EEXIST where another item is at `dstSub`, unless
+   *  `overwrite` says to replace it. */
+  move?(
+    srcSub: string,
+    dstSub: string,
+    opts?: { readonly overwrite?: boolean },
+  ): Promise<object | null>;
   isWritablePath?(sub: string): boolean;
   xattrsFor?(sub: string): Xattrs | null;
   ownsId?(id: string): boolean;
@@ -88,6 +94,7 @@ export type BackendFs = {
   writeById?(id: string, record: object, ctx?: WriteCtx): Promise<object | null>;
   patchById?(id: string, partial: object, ctx?: WriteCtx): Promise<object | null>;
   removeById?(id: string): Promise<void>;
+  /** As `move`: another item that has the name is replaced only on request. */
   renameById?(
     id: string,
     opts?: { name?: string; parentId?: string | null; overwrite?: boolean },

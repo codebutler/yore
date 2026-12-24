@@ -569,6 +569,7 @@ export interface WorkerScreensaverState {
   readonly config: {
     readonly timeoutSec: number | null;
     readonly enabled: Readonly<Record<string, boolean>>;
+    readonly locks: boolean;
   };
   readonly active: boolean;
 }
@@ -1098,6 +1099,8 @@ export type MainMessage =
       readonly to: number;
       readonly result?: unknown;
       readonly error?: string;
+      /** The error's `code`, when it has one (`EEXIST`). */
+      readonly errorCode?: string;
     }
   /** Main's answer to a worker `claim-drawing-target` request (concrete host adapter attaches native transferables). */
   | {

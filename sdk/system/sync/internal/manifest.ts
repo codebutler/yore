@@ -13,6 +13,8 @@ export interface LocalTreeScan {
   entries: Map<string, SyncEntry>;
   /** Paths (including directory prefixes) that were present but could not be scanned. */
   unavailable: Set<string>;
+  /** Symbolic links. What one leads to is not in the share, and may hold it. */
+  links: Set<string>;
   /** Files over `MAX_FILE_BYTES`. */
   large: Set<string>;
   rootAvailable: boolean;
@@ -27,6 +29,7 @@ export async function walkLocalTree(
 ): Promise<LocalTreeScan> {
   const out = new Map<string, SyncEntry>();
   const unavailable = new Set<string>();
+  const links = new Set<string>();
   const large = new Set<string>();
   async function walk(abs: string): Promise<void> {
     // Never walk the Library sync sidecars or sync-excluded subtrees.
@@ -46,6 +49,10 @@ export async function walkLocalTree(
       const rel = relFromRoot(localRoot, e.path as string);
       if (rel == null || rel === "") continue;
       if (!sanitizeRelPath(rel) || isOwnName(rel)) continue;
+      if (e.linkTarget) {
+        if (!ignore.isIgnored(rel, e.type === "folder")) links.add(rel);
+        continue;
+      }
       if (e.type === "folder") {
         if (ignore.isIgnored(rel, true)) continue;
         out.set(rel, {
@@ -106,11 +113,11 @@ export async function walkLocalTree(
   try {
     const root = await stat(localRoot);
     if (!root || root.type !== "folder") {
-      return { entries: out, unavailable, large, rootAvailable: false };
+      return { entries: out, unavailable, links, large, rootAvailable: false };
     }
   } catch {
-    return { entries: out, unavailable, large, rootAvailable: false };
+    return { entries: out, unavailable, links, large, rootAvailable: false };
   }
   await walk(localRoot);
-  return { entries: out, unavailable, large, rootAvailable: !unavailable.has("") };
+  return { entries: out, unavailable, links, large, rootAvailable: !unavailable.has("") };
 }

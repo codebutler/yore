@@ -11,15 +11,15 @@ import {
   rgbColor as rgb,
   Text,
 } from "../../../gui/toolkit.ts";
-import type { Dispose } from "../../../gui/widget-kernel.ts";
+import { Surface } from "../../../gui/floating.ts";
 
-let container: Box | null = null;
-let unmountContainer: Dispose | null = null;
+let container: Surface | null = null;
 let toastCount = 0;
 
-function ensureContainer(): Box {
+function ensureContainer(): Surface {
   if (container) return container;
-  container = new Box()
+  // A Surface: on a canvas desktop only windows and surfaces take presses.
+  container = new Surface({ shadow: false })
     .fixed()
     .right(12)
     .bottom(44)
@@ -28,9 +28,7 @@ function ensureContainer(): Box {
     .gap(8)
     .items("end")
     .pointerEvents("none");
-  const mounted = desktopEnvironment().mount(container);
-  unmountContainer = mounted.dispose.bind(mounted);
-  return container;
+  return container.open(desktopEnvironment());
 }
 
 export function actionRow(
@@ -109,9 +107,7 @@ export function buildToast(
       toast.dispose();
       toastCount--;
       if (toastCount === 0 && container) {
-        unmountContainer?.();
-        unmountContainer = null;
-        container.dispose();
+        container.close();
         container = null;
       }
     }, 200);

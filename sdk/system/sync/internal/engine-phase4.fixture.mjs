@@ -6,6 +6,7 @@ import { mock } from "bun:test";
 import { fixturePromise } from "../../../std/testing/promise.ts";
 import { bytesToHex } from "../../../std/hex.ts";
 import { generateKeypair, signBytes, verifyBytes } from "../../identity/internal/keys.ts";
+import { bindFileSystem } from "../../files/internal/files-binding.ts";
 import { PROTOCOL_VERSION } from "./protocol.ts";
 import { sha256Hex } from "./hash.ts";
 import {
@@ -277,6 +278,14 @@ await mock.module("./lobby.ts", () => ({
     }));
   },
 }));
+
+// What asks for the files bound (a folder's lasting id, the room on its disk)
+// gets these.
+bindFileSystem(
+  /** @type {import("../../files/internal/files-binding.ts").FileSystemHost} */ (
+    /** @type {unknown} */ (await import("../../files.ts"))
+  ),
+);
 
 const status = await import("./status.ts");
 const engine = await import("./engine.ts");

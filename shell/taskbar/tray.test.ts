@@ -139,7 +139,7 @@ test("a tray icon with its own menu consumes the right-click before the taskbar 
   }
 });
 
-test("over a window that covers the taskbar, only what must stay in sight shows, with its menu", () => {
+test("over a window that covers the taskbar, only what must stay in sight shows, with its menu", async () => {
   for (const mobile of [false, true]) {
     const host = setup(mobile);
     const corner = () =>
@@ -164,6 +164,8 @@ test("over a window that covers the taskbar, only what must stay in sight shows,
       const [shown] = corner()?.childNodes ?? [];
       const before = host.mountedRoots.length;
       host.renderer.emit(press(shown.id));
+      // A menu opens once its rows are known.
+      for (let i = 0; i < 10; i++) await Promise.resolve();
       expect(host.mountedRoots.length).toBeGreaterThan(before);
       remove("seen");
       expect(corner()).toBeUndefined();

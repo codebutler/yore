@@ -11,7 +11,7 @@ const paint: PaintSpec = {
   join: "miter",
   miter: 4,
   antialias: true,
-  blend: "srcOver",
+  blend: "sourceOver",
   shader: null,
   pathEffect: null,
   maskFilter: null,

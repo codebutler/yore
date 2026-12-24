@@ -325,7 +325,7 @@ test("a letter that does not go on from the one before starts a new search in th
     },
     { tier: "semantic" },
   );
-  const item = (label: string) => ({ label, onClick: () => void chosen.push(label) });
+  const item = (label: string) => ({ label, action: () => void chosen.push(label) });
   try {
     openMenu({ x: 10, y: 10, items: [item("Cut"), item("Copy"), item("Paste")] }, host.environment);
     await settleMenu();
@@ -359,7 +359,7 @@ test("an open menu keeps every key from what is behind it, and type-ahead still 
     await settleMenu();
     return answer;
   };
-  const item = (label: string) => ({ label, onClick: () => void chosen.push(label) });
+  const item = (label: string) => ({ label, action: () => void chosen.push(label) });
   const unused = ["Backspace", "Delete", "z", "1", "ArrowLeft", "ArrowRight", "PageDown", "F2"];
   try {
     openMenu({ x: 10, y: 10, items: [item("Open"), item("Rename")] }, host.environment);

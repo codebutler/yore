@@ -84,15 +84,19 @@ export class MachineFiles {
     const last = this.#last.get(entry.id ?? "");
     const mark = markOf(entry);
     if (!last && !mark) return false;
+    const fork = await read.rsrc();
+    const rsrc = await digestOf(fork);
+    // (On a disk the time and the size are those of the data alone. Where no fork
+    // is there, or none can be kept, there is none of the user's to lose.)
     if (
       last &&
       typeof entry.modifiedAt === "number" &&
       entry.modifiedAt === last.modifiedAt &&
-      entry.size === last.size
+      entry.size === last.size &&
+      (!fork || rsrc === last.has.rsrc)
     )
       return true;
     const data = await digestOf(await read.data());
-    const rsrc = await digestOf(await read.rsrc());
     const isAsIn = (has: MachineContents | undefined | null) =>
       has?.data === data && has.rsrc === rsrc;
     // (A new name or a new colour is no new contents.)

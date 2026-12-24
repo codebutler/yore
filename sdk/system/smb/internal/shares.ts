@@ -1023,13 +1023,17 @@ export class ShareHost {
         h.held.dirty = h.held.writing = h.held.emptied = h.held.isBeside = false;
         await this.#held.end(h, false);
         await this.#removeBeside(h);
-        // (Null: the file is gone already.)
-        const isUsers = await this.#isUsers(h).catch(() => null);
-        if (!this.#dropped.has(h.vfsId) || isUsers === null) return null;
-        if (isUsers)
-          throw new SmbStatusError(NTSTATUS.ACCESS_DENIED, "the user has changed the file");
-        this.#dropped.delete(h.vfsId);
-        await this.#vfs.removeById(h.vfsId).catch(() => {});
+        if (!this.#dropped.has(h.vfsId)) return null;
+        try {
+          if (await this.#isUsers(h))
+            throw new SmbStatusError(NTSTATUS.ACCESS_DENIED, "the user has changed the file");
+          await this.#vfs.removeById(h.vfsId);
+          this.#dropped.delete(h.vfsId);
+        } catch (error) {
+          // Gone already, or taken out of the folder. After anything else it is
+          // still there, and the guest has to hear so.
+          if (mapVfsError(error) !== NTSTATUS.OBJECT_NAME_NOT_FOUND) throw error;
+        }
         return null;
       }
       if (!h.write) return null;

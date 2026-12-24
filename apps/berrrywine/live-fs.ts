@@ -725,7 +725,9 @@ function desktopNames(client: DriveClient) {
 function digest(bytes: Uint8Array): number {
   let a = 0xdeadbeef ^ bytes.length;
   let b = 0x41c6ce57 ^ bytes.length;
-  for (const byte of bytes) {
+  // By index: many times faster over a big file than for-of, and the guest waits.
+  for (let i = 0; i < bytes.length; i++) {
+    const byte = bytes[i] ?? 0;
     a = Math.imul(a ^ byte, 0x9e3779b1);
     b = Math.imul(b ^ byte, 0x5f356495);
   }

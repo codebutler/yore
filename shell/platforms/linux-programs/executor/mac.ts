@@ -25,10 +25,12 @@ import {
 } from "../../../../sdk/platform/native/linux/programs/heard.ts";
 import { makeNamedPipe } from "../../../../sdk/platform/native/linux/programs/libc.ts";
 import { openApartSocket } from "../../../../sdk/platform/native/linux/wayland/apart-socket.ts";
+import { ASIDE_PREFIX } from "../../../../sdk/system/files/internal/set-aside.ts";
 import { doubleName } from "../../../../sdk/system/files/classic-mac.ts";
 import { isIn } from "../shelf/folders.ts";
 import { holdFolder } from "../shelf/held.ts";
 import { homeInSandbox, inGiven, type GivenFolder } from "../shelf/home.ts";
+import { keptList, type MacPlace } from "./kept.ts";
 
 const ENGINE = "/usr/lib/yore/executor/executor";
 /** The disk's name, as every Mac came with. */
@@ -74,6 +76,8 @@ export interface MacCommand {
   readonly command: readonly string[];
   readonly environment: Readonly<Record<string, string>>;
   readonly files: readonly number[];
+  /** The folders it may write to that are not only the engine's. */
+  readonly places: readonly MacPlace[];
   /** Once it was started, or if it is not. */
   close(): void;
   /** Once it has ended. */
@@ -148,15 +152,25 @@ export async function macCommand(options: MacOptions): Promise<MacCommand> {
   const withFiles = start.access === "files";
   const folders: SandboxFolder[] = [{ from: options.looks, to: room.looks }];
   const covers: SandboxCover[] = [];
+  const places: MacPlace[] = [
+    { inside: `${room.disk}/${SYSTEM}`, path: browser ? join(disk, SYSTEM) : system, own: true },
+  ];
   if (withFiles) {
     const given = await homeInSandbox(join(at, HOME), `${room.disk}/${HOME}`, home, documents);
     folders.push(...given.folders);
     covers.push(...given.covers);
+    const inside = `${room.disk}/${HOME}`;
+    places.push(
+      { inside, path: join(at, HOME) },
+      ...documents.map(({ path }) => ({ inside: inside + path.slice(home.length), path })),
+      ...given.covers.map((cover) => ({ inside: cover.at, path: null })),
+    );
   }
   let program: string | null = null;
-  if (start.path === null || start.folder === null)
+  if (start.path === null || start.folder === null) {
     folders.push({ from: disk, to: room.disk, writable: true });
-  else {
+    places.push({ inside: room.disk, path: disk });
+  } else {
     const { folder } = start;
     // The neighbors' are there, where others write while it runs.
     if (isIn(runtime, folder))
@@ -165,9 +179,12 @@ export async function macCommand(options: MacOptions): Promise<MacCommand> {
     const isKept = hidden.some((it) => isIn(it, folder));
     const place = known === null ? folderOnDisk(folder, isKept) : `${HOME}/${known}`;
     program = `${place}/${basename(start.path)}`;
-    if (known === null)
+    if (known === null) {
+      const to = `${room.disk}/${place}`;
       // Another program may write where this folder is.
-      folders.push({ from: holdFolder(folder, data), to: `${room.disk}/${place}`, writable: true });
+      folders.push({ from: holdFolder(folder, data), to, writable: true });
+      places.push({ inside: to, path: folder });
+    }
     folders.push(
       { from: system, to: `${room.disk}/${SYSTEM}`, writable: true },
       { from: empty, to: room.empty },
@@ -213,6 +230,8 @@ export async function macCommand(options: MacOptions): Promise<MacCommand> {
       ENGINE,
       ...options.args,
       "--nodrivesearch",
+      `--keep-list=/settings/${keptList(mark)}`,
+      `--keep-prefix=${ASIDE_PREFIX}`,
       `--name=${name}`,
       `--app-id=${id}`,
       ...(options.sound ? ["--sound-output", room.sound] : ["--nosound"]),
@@ -223,6 +242,7 @@ export async function macCommand(options: MacOptions): Promise<MacCommand> {
     command: options.sound ? heard(sound, name, sandbox.command, MAC_SOUND) : [...sandbox.command],
     environment: { ...sessionEnvironment(), ...soundEnvironment() },
     files: sandbox.files,
+    places,
     close: () => {
       sandbox.close();
     },

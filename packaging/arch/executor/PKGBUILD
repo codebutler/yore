@@ -5,7 +5,7 @@
 pkgname=yore-executor
 pkgver=2026.12
 pkgrel=1
-_commit=74bf8ba212b0cc2a768064e095c107214e84f0b1
+_commit=5958eb2c68684ed4cdee76c654608d05eb3157a3
 pkgdesc="Runs programs of the classic Mac OS"
 arch=(aarch64)
 url="https://github.com/codebutler/executor"

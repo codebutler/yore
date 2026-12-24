@@ -2105,6 +2105,22 @@ and the rest in `%Name` beside it (AppleDouble). Files that come packed (`.bin`,
 `.hqx`, `.sit`, disk images) are unpacked that way by Executor, archives with
 `unar`.
 
+**What a Mac program deletes or writes over** goes to the Trash or becomes an
+earlier version. The engine works on the real files itself, so it only sets the
+old ones aside, in a folder `.yore-write-kept-…` beside them (`--keep-list`,
+`--keep-prefix`), and adds to a list what it put where. `executor/kept.ts` reads
+the list, and `set-aside.ts` settles each: a file that is there again under its name
+10 seconds later was saved, and the old one is a version of it; one whose name stays free
+goes to the Trash; one the program had made itself within the last minute is gone. What can
+be neither stays, and a message says where. If Yore or the computer goes down, the
+next start of the app settles the rest. A file that cannot be set aside is not
+deleted. No copy is made of a file of 64 MB or more before it is written over, nor
+where there is too little room. A folder that moves takes along what is set aside in
+it: the list tells of it, and one that was renamed from outside is found by the name
+of the folder in it. One moved elsewhere from outside before it is settled is not
+found; the log says so. The programs fill those folders and the list
+themselves, so each name in there is asked about like a path of theirs.
+
 Windows of one Mac program keep their places to one another through the Wayland
 protocol `xx-zones` (`server/zones.rs`), which any program may use.
 

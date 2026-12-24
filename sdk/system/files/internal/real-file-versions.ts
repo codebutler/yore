@@ -3,7 +3,7 @@
 // over a store of its own); without it real files keep no versions, and
 // asking for them rejects with ENOTSUP.
 
-import type { RealSpace, RealStat } from "../../../platform/real-files.ts";
+import { realFileOperations, type RealSpace, type RealStat } from "../../../platform/real-files.ts";
 import type {
   HistoryUsage,
   SessionParticipant,
@@ -151,6 +151,11 @@ export interface RealFileHistory {
    *  versions are kept of the file, or there is no space for this one beside
    *  what was kept here: none of that goes for it. */
   bring(file: FileAt, version: BroughtVersion): Promise<boolean>;
+  /** `old` is what `file` held before: the file whose name it has now, which
+   *  another program took away, or a copy made before it was written over.
+   *  Keeps that as a version, and what was kept of `old` with it. False when
+   *  no versions are kept of the file, or this one can't be. */
+  was(file: FileMoment, old: FileMoment): Promise<boolean>;
   usage(): Promise<HistoryUsage>;
   begin(
     file: FileMoment,
@@ -270,4 +275,43 @@ export async function takeOverVersions(id: string): Promise<void> {
 export async function bringVersion(id: string, version: BroughtVersion): Promise<boolean> {
   const file = await fileOf(id);
   return file && attached ? attached.history.bring(file, version) : false;
+}
+
+/** A file by the path it has, and by one that leads to it through the folder it
+ *  is in, held open (`RealFileOperations.within`). */
+export interface HeldPath {
+  readonly path: string;
+  readonly by: string;
+}
+
+/** `RealFileHistory.was` for two files that are there. False too where one of
+ *  them is a link, or no file. */
+export function keepAsBefore(file: HeldPath, old: HeldPath): Promise<boolean> {
+  return beforeHistoryCloses(asBefore(file, old));
+}
+
+async function asBefore(file: HeldPath, old: HeldPath): Promise<boolean> {
+  const history = here()?.history;
+  if (!history || !attached) return false;
+  const { files } = attached;
+  const ops = realFileOperations();
+  const at = async ({ path, by }: HeldPath): Promise<FileAt | null> => {
+    const stat = await ops.stat(by);
+    return stat?.kind === "file" && !stat.link ? { id: files.idAt(path, stat), path, stat } : null;
+  };
+  const [now, before] = [await at(file), await at(old)];
+  if (!now || !before) return false;
+  const contentOf = ({ stat }: FileAt, { by }: HeldPath) => ({
+    async read() {
+      const bytes = await ops.read(by).catch(() => null);
+      return bytes?.length === stat.size ? bytes : null;
+    },
+    close() {},
+  });
+  const kept = await history.was(
+    { ...now, content: contentOf(now, file) },
+    { ...before, content: contentOf(before, old) },
+  );
+  if (kept) files.changed(now.id);
+  return kept;
 }

@@ -4,7 +4,18 @@
 // through the open folder it is in (linux-share/within.ts), and a sandbox gets
 // a folder that was opened and looked at, not its name.
 import { closeSync, constants, lstatSync, openSync, readlinkSync } from "node:fs";
-import { copyFile, lstat, open, realpath, rename, rm, type FileHandle } from "node:fs/promises";
+import {
+  copyFile,
+  lstat,
+  open,
+  readdir,
+  realpath,
+  rename,
+  rm,
+  rmdir,
+  unlink,
+  type FileHandle,
+} from "node:fs/promises";
 import { basename, dirname, extname } from "node:path";
 import { folderKind } from "../../../../sdk/system/files/internal/files-binding.ts";
 import { within as withinShare } from "../../linux-share/within.ts";
@@ -111,6 +122,30 @@ export const replaceHeld = (root: string, path: string, text: string): Promise<v
     }
     await rename(next, by);
   });
+
+/** Whether a file is at `path`, and no folder, link or pipe. */
+export const isFileHeld = (path: string): Promise<boolean> =>
+  within("", path, led(path), async (by) => (await lstat(by)).isFile());
+
+/** Removes what is at `path`, whatever a guest made of it: a link goes, and what
+ *  it leads to stays. */
+export async function removeHeld(path: string): Promise<void> {
+  // (What is gone meanwhile, or the folder it was in, need not be removed.)
+  const by = <T>(work: (by: string) => Promise<T>) =>
+    within("", path, led(path), work).catch((error: unknown) => {
+      if ((error as { code?: unknown } | null)?.code === "ENOENT") return null;
+      throw error;
+    });
+  const names = await by(async (at) => {
+    if ((await lstat(at)).isDirectory()) return readdir(at);
+    await unlink(at);
+    return null;
+  });
+  if (!names) return;
+  // (Each is reached anew, so a folder that is a link by now leads nowhere.)
+  for (const name of names) await removeHeld(`${path}/${name}`);
+  await by((at) => rmdir(at));
+}
 
 const isFree = (path: string) =>
   lstat(path).then(

@@ -11,6 +11,7 @@ import {
   isItself,
   moveInto,
   putInto,
+  removeHeld,
   replaceHeld,
 } from "./held.ts";
 
@@ -125,5 +126,21 @@ linux("a copy takes the place of a link, and not of what it leads to", () =>
       () => undefined,
     );
     expect((await readdir(ours)).sort()).toEqual(["readme.hlp", "secret"]);
+  }),
+);
+
+linux("what a guest made of a file goes, and not what a link in it leads to", () =>
+  places(async ({ guest, ours }) => {
+    await mkdir(join(guest, "list/deep"), { recursive: true });
+    await symlink(ours, join(guest, "list/deep/link"));
+    await removeHeld(join(guest, "list"));
+    await symlink(ours, join(guest, "list"));
+    // Nothing is reached through it, and it goes itself.
+    const said = await removeHeld(join(guest, "list/secret")).catch(String);
+    expect(said).toContain("link");
+    await removeHeld(join(guest, "list"));
+    await removeHeld(join(guest, "list"));
+    expect(await readdir(guest)).toEqual([]);
+    expect(await readFile(join(ours, "secret"), "utf8")).toBe("secret");
   }),
 );

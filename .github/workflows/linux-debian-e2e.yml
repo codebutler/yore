@@ -3,8 +3,9 @@ name: Linux (Debian) E2E
 # Release acceptance lane for Debian on unkernel (#2617). It boots the live
 # published Debian image (https://yore.computer/packages/linux-debian/latest.json),
 # installs a package over the guest uplink, verifies reload persistence and both
-# Reset options, and round-trips through nix-wasm NOMMU, so it runs on pushes
-# to main and manual dispatches rather than the fast PR suite.
+# Reset options, and round-trips through nix-wasm NOMMU. The nightly run calls it
+# when something it covers changed since the last green night
+# (GUEST_PATHS in scripts/nightly.mjs), and it can be started by hand.
 on:
   workflow_dispatch:
     inputs:
@@ -16,26 +17,15 @@ on:
         description: "Pre-fetch latest.json and debian.erofs to a local HTTP range mirror"
         type: boolean
         default: false
-  push:
-    branches:
-      - main
-    paths:
-      - ".github/workflows/linux-debian-e2e.yml"
-      - "scripts/e2e/linux-debian.mjs"
-      - "scripts/e2e/lib/debian-image-mirror.mjs"
-      - "scripts/e2e/lib/linux-app.ts"
-      - "apps/linux/**"
-      - "sdk/lib/linux.ts"
-      - "sdk/lib/linux/internal/**"
-      - "sdk/platform/vendors/unkernel/**"
-      - "sdk/system/packages/internal/linux-debian-channel.ts"
-      - "vendor/unkernel/**"
+  workflow_call:
 
 permissions:
   contents: read
 
 concurrency:
-  group: linux-debian-e2e-${{ github.ref }}
+  # The night calls this too; `github.workflow` keeps the two from cancelling
+  # each other.
+  group: linux-debian-e2e-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:

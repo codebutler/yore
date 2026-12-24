@@ -47,6 +47,7 @@ import { windowSystem, type Window } from "../gui/internal/widgets/window.ts";
 import * as files from "../system/files.ts";
 import { followById } from "../system/files/follow.ts";
 import { checkMayOpen } from "../system/files/internal/files-binding.ts";
+import { forProgram } from "../system/program/internal/calling.ts";
 import {
   chooseDocument,
   createDraft,
@@ -105,10 +106,13 @@ export function kind(program: Program, spec: DocumentKindSpec, signal: AbortSign
 
 /** The desktop a kind runs on. */
 function desktopDeps(program: Program, spec: DocumentKindSpec, signal: AbortSignal): KindDeps {
+  // A kind works on long after the call that made it: its files are the
+  // program's all the same.
+  const asked = <T>(call: () => T): T => forProgram(program, call);
   return {
-    readById: (id) => files.readById(id),
+    readById: (id) => asked(() => files.readById(id)),
     writeById: (id, record, opts) =>
-      files.writeById(id, record as Parameters<typeof files.writeById>[1], opts),
+      asked(() => files.writeById(id, record as Parameters<typeof files.writeById>[1], opts)),
     saved: (win) => {
       documentSaved(win);
     },
@@ -133,8 +137,8 @@ function desktopDeps(program: Program, spec: DocumentKindSpec, signal: AbortSign
       (handle as Timer).cancel();
     },
     inodeOf: async (path) => {
-      await checkMayOpen(path);
-      const entry = await files.stat(path);
+      await asked(() => checkMayOpen(path));
+      const entry = await asked(() => files.stat(path));
       return entry?.id ? entry.id : null;
     },
     createDraft: (cfg) => createDraft(cfg),
@@ -143,8 +147,7 @@ function desktopDeps(program: Program, spec: DocumentKindSpec, signal: AbortSign
     isDraftPath: (cfg, path) => isDraftPath(cfg, path),
     documentsFolder: () => files.folder("documents"),
     removeDraft: async (path, edited) => {
-      if (edited) await files.moveToTrash(path);
-      else await files.remove(path);
+      await asked(() => (edited ? files.moveToTrash(path) : files.remove(path)));
     },
     install: installKindWindow,
     instanceKey: (win) => {

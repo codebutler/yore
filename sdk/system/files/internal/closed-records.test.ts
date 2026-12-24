@@ -7,19 +7,26 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   bindCallingContext,
+  byDesktop,
   caller,
   callContextUntilWait,
   callingProgram,
   forDesktop,
   forProgram,
   keepCaller,
+  strangersAtWork,
 } from "../../program/internal/calling.ts";
 import { makeProgram, type Program } from "../../program/internal/program.ts";
 import * as files from "../../files.ts";
 import { open as openArchive } from "../../../lib/archive.ts";
+import { recordingEnvironment } from "../../../gui/test-environment.ts";
+import { widgetKernel } from "../../../gui/internal/widget-kernel-access.ts";
+import { FileList } from "../../../gui/internal/widgets/file-list.ts";
+import { Image } from "../../../gui/internal/widgets/image.ts";
+import * as mail from "../../mail/internal/store.ts";
 import { deleteShare } from "../../sync/internal/store.ts";
 import { createNativeSqliteUserFs } from "./backends/native-sqlite-user-fs.ts";
-import { closeRecords, isServiceRecord } from "./closed-records.ts";
+import { closeRecords } from "./closed-records.ts";
 import {
   bindFileSystem,
   checkMayGive,
@@ -67,6 +74,7 @@ test("a stranger's program opens no record, however it names it", async () => {
   const { id } = await files.read(RECORD);
   const folderId = (await files.read(FOLDER)).id;
   const letter = await files.read("/Home/Documents/letter.txt");
+  const homeId = (await files.read("/Home")).id;
   const ways: Record<string, () => Promise<unknown>> = {
     read: () => files.read(RECORD),
     readText: () => files.readText(RECORD),
@@ -94,6 +102,19 @@ test("a stranger's program opens no record, however it names it", async () => {
       files.patch("/Home/Documents/letter.txt", { type: "alias", target: RECORD }),
     write: () => files.writeText(`${FOLDER}/other.json`, KEY),
     "write into it": () => files.writeText(RECORD, "{}"),
+    "write over the folder round it": () => files.writeText("/Home/Library", "gone"),
+    "move over the folder round it": () =>
+      files.move("/Home/Documents/letter.txt", "/Home/Library", { overwrite: true }),
+    "move over it by id": () =>
+      files.renameById(letter.id, { name: "Library", parentId: homeId, overwrite: true }),
+    "copy over the folder round it": () =>
+      files.copy("/Home/Documents/letter.txt", "/Home/Library/gecko"),
+    "make the folder round it another thing": () =>
+      files.patch("/Home/Library/gecko", { type: "file" }),
+    "say that the folder round it came from elsewhere": () =>
+      files.patch("/Home/Library/gecko", { originalPath: "/Home/Documents/gecko" }),
+    "say that an item came from there": () =>
+      files.patch("/Home/Documents/letter.txt", { originalPath: `${FOLDER}/share2.json` }),
     openWrite: () => files.openWrite(RECORD),
     mkdir: () => files.mkdir("/Home/Library/sync/mine"),
     "move into it": () => files.move("/Home/Documents/letter.txt", `${FOLDER}/share2.json`),
@@ -162,8 +183,105 @@ test("in the Trash a record is judged by where it came from", async () => {
   }
 });
 
+test("only what is in the Trash goes back, and never to a record's place", async () => {
+  const planted = "/Home/Documents/planted.json";
+  await files.write(planted, {
+    type: "file",
+    body: "{}",
+    originalPath: `${FOLDER}/planted.json`,
+  });
+  expect(await refusal(() => files.restoreFromTrash(planted))).toContain("is not in the Trash");
+  const thrown = await files.moveToTrash("/Home/Documents/letter.txt");
+  await files.patch(thrown, { originalPath: `${FOLDER}/letter.txt` });
+  expect(await refusal(() => files.restoreFromTrash(thrown))).toContain(closed);
+  // An item in a folder that was thrown away has no place of its own there.
+  await files.mkdir("/Home/Documents/a");
+  await files.writeText("/Home/Documents/a/b.txt", "b");
+  const folder = await files.moveToTrash("/Home/Documents/a");
+  expect(await refusal(() => files.restoreFromTrash(`${folder}/b.txt`))).toContain(
+    "is not in the Trash",
+  );
+  expect((await files.list(FOLDER)).map((entry) => entry.name)).toEqual(["share.json"]);
+});
+
+test("a record whose folder is gone is not found by its id", async () => {
+  const { id } = await files.read(RECORD);
+  await files.remove(FOLDER);
+  expect(await refusal(() => files.readById(id))).toContain(closed);
+  expect(await refusal(() => files.renameById(id, { name: "mine" }))).toContain(closed);
+  expect(await refusal(() => files.removeById(id))).toContain(closed);
+  // An id nobody has is only that.
+  expect(await refusal(() => files.readById("nobody"))).not.toContain(closed);
+});
+
+test("while a stranger's program runs, a record is closed to work of nobody's", async () => {
+  const strangers = strangersAtWork();
+  strangers(true);
+  try {
+    expect((await rejection(files.readText(RECORD))).message).toContain(closed);
+    expect((await rejection(files.remove("/Home/Library"))).message).toContain(closed);
+    expect(await files.readText("/Home/Documents/letter.txt")).toBe("a letter");
+    // Who keeps the records says so, however long it has waited.
+    const own = byDesktop(files.readText);
+    await Promise.resolve();
+    expect(await own(RECORD)).toBe(KEY);
+  } finally {
+    strangers(false);
+  }
+  expect(await files.readText(RECORD)).toBe(KEY);
+});
+
+test("a picture and a list are read for the program that made them, whoever shows them", async () => {
+  await files.writeText("/Home/Documents/dot.png", "a picture");
+  const host = recordingEnvironment(320, true, {
+    host: {
+      files: {
+        fileUrl: (path) => files.readURL(path),
+        listFolder: async (path) =>
+          (await files.list(path)).map((entry) => ({ name: entry.name ?? "", type: entry.type })),
+        folder: (name) => files.folder(name as files.FolderName),
+      },
+    },
+  });
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
+  try {
+    const made = forProgram(script(), () => ({
+      record: new Image().file(RECORD),
+      picture: new Image().file("/Home/Documents/dot.png"),
+      list: new FileList(FOLDER),
+    }));
+    // Shown later, when nobody knows whose they are.
+    await settle();
+    for (const [name, widget] of Object.entries(made))
+      widgetKernel(widget).mount(host.renderer, name, host.environment);
+    await settle();
+    expect(made.record.getSource()).toBeNull();
+    expect(made.picture.getSource()).not.toBeNull();
+    expect(made.list.getFiles()).toEqual([]);
+  } finally {
+    host.environment.dispose();
+  }
+});
+
+test("mail takes only its own letters by their ids", async () => {
+  const { id } = await files.read(RECORD);
+  await mail.deleteMessage(id);
+  expect(await mail.moveMessage(id, "Sent")).toBeNull();
+  await rejection(mail.updateEnvelope(id, { subject: "mine" }));
+  await rejection(mail.markRead(id));
+  expect(await files.readText(RECORD)).toBe(KEY);
+  const letter = await mail.writeMessage("Drafts", { msgId: "m1", subject: "Hello" });
+  expect((await mail.readEnvelope(letter.id))?.subject).toBe("Hello");
+  await mail.deleteMessage(letter.id);
+  expect(await mail.letterPath(letter.id)).toBeNull();
+});
+
 test("a folder that is left keeps its key nowhere, the Trash included", async () => {
+  const { id } = await files.read(RECORD);
   await deleteShare("abc");
+  // Leaving it again finds nothing to delete.
+  await deleteShare("abc");
+  expect(await files.statById(id)).toBeNull();
   expect(await files.stat(FOLDER)).toBeNull();
   expect(await files.list(files.folder("trash"), { hidden: true })).toEqual([]);
 });
@@ -214,10 +332,9 @@ test("a host over the computer's own files judges by itself", () => {
   expect(closeRecords(host)).toBe(host);
 });
 
-test("a record's place is known in any spelling", () => {
-  const at = (path: string) => isServiceRecord(files, path);
+test("a record's place is known in any spelling", async () => {
   for (const path of ["/Home/Library/sync", "/home/LIBRARY/Sync/x", "/Home/a/../Library/sync/"])
-    expect(at(path)).toBe(true);
+    expect(await refusal(() => checkMayOpen(path))).toContain(closed);
   for (const path of ["/Home/Library", "/Home/Library/syncs", "/Home/Library/gecko", "/"])
-    expect(at(path)).toBe(false);
+    await asScript(() => checkMayOpen(path));
 });

@@ -12,24 +12,25 @@
 // along itself (`keepCaller`).
 //
 // Where nothing is bound, or a browser's work has waited, nobody knows who
-// asks, and that is not the desktop.
+// asks, and that is not the desktop. What must stay closed is closed then while
+// a program from elsewhere runs (`strangersRun`); a service that opens it says
+// that it is the desktop at work (`byDesktop`).
+import { provideWorkOrigin } from "../../../platform/work-origin.ts";
 import type { Program } from "./program.ts";
 
 /** Keeps a value with the work a call starts, across its awaits, timers and
  *  callbacks (Bun's AsyncLocalStorage). */
 export interface CallingContext {
   run<T>(program: Program | null, call: () => T): T;
-  current(): Program | null;
-  /** It forgets the program once the call waits. */
-  readonly untilWait?: boolean;
+  /** Null for the desktop's own work, undefined where it is not known. */
+  current(): Program | null | undefined;
 }
 
 /** Knows the program while the call it made runs, and not after its first
  *  wait: all that a browser can tell. */
 export function callContextUntilWait(): CallingContext {
-  let at: Program | null = null;
+  let at: Program | null | undefined;
   return {
-    untilWait: true,
     run(program, call) {
       const before = at;
       at = program;
@@ -48,8 +49,11 @@ let context: CallingContext | null = null;
 export function bindCallingContext(next: CallingContext): () => void {
   if (context) throw new Error("The calling context is already bound");
   context = next;
+  const release = provideWorkOrigin(keepCaller);
   return () => {
-    if (context === next) context = null;
+    if (context !== next) return;
+    context = null;
+    release();
   };
 }
 
@@ -61,8 +65,15 @@ export function forProgram<T>(program: Program, call: () => T): T {
 /** `call`, done by the desktop itself: what a dialog shows and reads while the
  *  user is in it is the user's doing, whoever opened it. */
 export function forDesktop<T>(call: () => T): T {
-  return context?.current() ? context.run(null, call) : call();
+  return !context || context.current() === null ? call() : context.run(null, call);
 }
+
+/** `work`, done by the desktop itself whenever it is called: how a service
+ *  opens what it keeps from programs. */
+export const byDesktop =
+  <Args extends unknown[], Result>(work: (...args: Args) => Result) =>
+  (...args: Args): Result =>
+    forDesktop(() => work(...args));
 
 /** The program the work under way is done for; null for the desktop's own, and
  *  where that is not known. */
@@ -74,12 +85,39 @@ export function callingProgram(): Program | null {
  *  `undefined` where that is not known: no context is bound, or it is one that
  *  forgets. */
 export function caller(): Program | null | undefined {
-  return context?.current() ?? (context && !context.untilWait ? null : undefined);
+  return context?.current();
 }
 
-/** Runs calls for the program at work now, however long the work has waited by
+/** Runs calls for whoever is at work now, however long the work has waited by
  *  then. Taken before the first wait. */
 export function keepCaller(): <T>(call: () => T) => T {
-  const program = callingProgram();
-  return (call) => (program ? forProgram(program, call) : call());
+  const who = caller();
+  return (call) => (context && who !== undefined ? context.run(who, call) : call());
+}
+
+// Whether programs that did not come with Yore run: here, and in the threads
+// this one works for (an app's worker says so of its own).
+let strangers = 0;
+const hearers = new Set<(run: boolean) => void>();
+
+export const strangersRun = (): boolean => strangers > 0;
+
+/** Tells `hear` as the first one starts and the last one ends. */
+export function onStrangers(hear: (run: boolean) => void): () => void {
+  hearers.add(hear);
+  return () => {
+    hearers.delete(hear);
+  };
+}
+
+/** One place where programs run says here whether there is one from elsewhere. */
+export function strangersAtWork(): (run: boolean) => void {
+  let here = false;
+  return (run) => {
+    if (run === here) return;
+    here = run;
+    const before = strangersRun();
+    strangers += run ? 1 : -1;
+    if (strangersRun() !== before) for (const hear of hearers) hear(run);
+  };
 }

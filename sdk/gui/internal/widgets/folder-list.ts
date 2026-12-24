@@ -6,6 +6,7 @@
 import { signal } from "../../../std/signal.ts";
 import { dirRows, folderSpec, resolveFolder, type DirRow } from "../file-rows.ts";
 import type { FileHost } from "../host-services.ts";
+import { keepOrigin, type WorkOrigin } from "../../../platform/work-origin.ts";
 import { Icon } from "./icon.ts";
 import { type ListViewItem, ListView } from "./list-view.ts";
 import { Widget, foregroundColor } from "./widget.ts";
@@ -43,6 +44,8 @@ export class FolderList extends Widget {
   #folder: string;
   #listed: readonly DirRow[] = [];
   #generation = 0;
+  /** Who has the folder read: for them, whoever shows the list. */
+  #asked: WorkOrigin = keepOrigin();
   #hooked = false;
   readonly #change = new Listeners<(folder: string) => void>();
 
@@ -108,6 +111,7 @@ export class FolderList extends Widget {
    *  one. A host with no files lists nothing. */
   #read(): void {
     const at = ++this.#generation;
+    this.#asked = keepOrigin();
     const services = this.hostServices;
     if (services) this.#readWith(services.files, at);
     else if (!this.#hooked) {
@@ -122,7 +126,9 @@ export class FolderList extends Widget {
   #readWith(files: FileHost | undefined, at: number): void {
     const folder = resolveFolder(files, this.#folder);
     const listed =
-      files && folder !== null ? files.listFolder(folder).catch(() => []) : Promise.resolve([]);
+      files && folder !== null
+        ? this.#asked(() => files.listFolder(folder)).catch(() => [])
+        : Promise.resolve([]);
     void listed.then((entries) => {
       if (at !== this.#generation || this.lifecycle === "disposed") return;
       this.#listed = folder === null ? [] : dirRows(folder, entries);

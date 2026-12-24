@@ -18,8 +18,13 @@ import { YoreError } from "../../std/errors.ts";
 import { promiseFrom } from "../../std/promise.ts";
 import { wrenString } from "../../std/wren-literal.ts";
 import { typeMatches, validateArgs } from "../../system/scripting/dictionary.ts";
-import { forProgram } from "../../system/program/internal/calling.ts";
-import { makeProgram, programSpec, type Program } from "../../system/program/internal/program.ts";
+import { forProgram, strangersAtWork } from "../../system/program/internal/calling.ts";
+import {
+  cameWithYore,
+  makeProgram,
+  programSpec,
+  type Program,
+} from "../../system/program/internal/program.ts";
 import { desktopEnvironment } from "../../system/environment.ts";
 import {
   ctorList,
@@ -359,6 +364,7 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
     const frame = answerFrames.at(-1);
     if (frame) resolveFrame(frame, source);
   };
+  const strangers = strangersAtWork();
   // The default caller's lifetime: the VM's.
   const lifetime = new AbortController();
   // What the embedder does not say defaults to: no window, the VM's lifetime.
@@ -1445,7 +1451,9 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
     const bindingRefusal = refusing;
     const body = (raw: Record<string, unknown>, a: Record<string, unknown>) => {
       // What the member goes on to do is done for the calling program.
-      return forProgram(suppliedCaller()?.program ?? program, () => answer(raw, a));
+      const asks = suppliedCaller()?.program ?? program;
+      if (!cameWithYore(asks)) strangers(true);
+      return forProgram(asks, () => answer(raw, a));
     };
     const answer = (raw: Record<string, unknown>, a: Record<string, unknown>) => {
       const refused = bindingRefusal ?? memberRefusal(wire);
@@ -2068,6 +2076,7 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
     dispose() {
       if (disposed) return;
       disposed = true;
+      strangers(false);
       for (const token of tokens.keys()) resolveAnswer(token, "default", "dropped");
       // Awaited runs that will never end: the program is gone.
       for (const run of awaitedRuns.keys()) runDropped(run);

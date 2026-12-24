@@ -160,7 +160,8 @@ case ${1:-} in
     loginctl disable-linger "$name" 2>/dev/null
     loginctl terminate-user "$name" 2>/dev/null
     waited=0
-    while pgrep -u "$uid" >/dev/null; do
+    # Read from the kernel: a tool that is not there would say that none runs.
+    while grep -qsE "^Uid:.*[[:space:]]$uid([[:space:]]|\$)" "$root"/proc/[0-9]*/status; do
       [ "$waited" -lt 10 ] || no "Programs of $name still run. Restart the computer, and try again."
       waited=$((waited + 1))
       sleep 1

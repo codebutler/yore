@@ -160,7 +160,6 @@ export function create(context: AppFactoryContext) {
         defaults: {},
         settings: () => [],
         folder: ({ id }) => macFolder(data, id),
-        removal: () => "",
       }),
     {
       onQuit(view) {

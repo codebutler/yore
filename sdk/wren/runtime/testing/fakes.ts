@@ -47,6 +47,8 @@ import { createTestSharing, type TestSharing } from "../test-sharing.ts";
 import { createTestContacts } from "../test-contacts.ts";
 import { createTestArchives, type TestArchives } from "../test-archives.ts";
 import { createTestCalendar } from "../test-calendar.ts";
+import { createTestTime } from "../test-time.ts";
+import type { TimeReader } from "../../../system/time-format/internal/clock-text.ts";
 import { createTestNews, type TestNews } from "../test-news.ts";
 import {
   cleanContactCard,
@@ -278,6 +280,9 @@ export interface FakeOptions {
   readonly web?: ReadonlyMap<string, string>;
   readonly network?: { readonly hub: TestRoomHub; readonly peer: string };
   readonly screenName?: string;
+  /** How the program's user reads the time (default: in English, with the
+   *  hours that has). What the program chooses stays with these fakes. */
+  readonly timeReader?: TimeReader;
   readonly mailbox?: TestMailbox;
   readonly chat?: TestChatHub;
   readonly sessions?: TestSessionHub;
@@ -399,6 +404,7 @@ export function createFakes(opts: FakeOptions = {}): Fakes {
   const calendar = own(undefined, () =>
     createTestCalendar(() => nowMs, { pubkey: card.pubkey, name: card.screenName }),
   );
+  const time = own(undefined, () => createTestTime(opts.timeReader));
   const news = own(undefined, () =>
     createTestNews({
       screenName: card.screenName,
@@ -925,6 +931,7 @@ export function createFakes(opts: FakeOptions = {}): Fakes {
       },
       verify: () => false,
     }),
+    time.binding,
     ...standIns.bindings,
     stub(Http, {
       fetch: ({ url }) => httpResponse(url),

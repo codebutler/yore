@@ -2649,8 +2649,10 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
       removing.add(path);
       try {
         const info = await ops.stat(path);
+        // It may be on a volume that is not mounted there now.
+        if (!info) continue;
         const isOurs =
-          info?.kind === "directory" &&
+          info.kind === "directory" &&
           !info.link &&
           basename(path).startsWith(REAL_WRITE_TEMP_PREFIX) &&
           // (Yore puts one item in it.)

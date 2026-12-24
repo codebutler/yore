@@ -419,8 +419,12 @@ test("what a copy had to leave in a folder goes when the folder is looked at, an
   for (const name of [...gone, "films", "nothing"]) records.setUnfinished(join(share, name), true);
   records.setUnfinished(join(home, "Elsewhere", "film"), true);
   await fs.list(share);
-  while (records.unfinished().length > 1) await Bun.sleep(5);
-  expect(records.unfinished()).toEqual([join(home, "Elsewhere", "film")]);
+  while (records.unfinished().length > 2) await Bun.sleep(5);
+  // One that is not there now may be on a volume that is not mounted.
+  expect(records.unfinished().sort()).toEqual([
+    join(home, "Elsewhere", "film"),
+    join(share, "nothing"),
+  ]);
   expect((await readdir(share)).sort()).toEqual([
     ".yore-write-1-3-used",
     ".yore-write-1-4-other",

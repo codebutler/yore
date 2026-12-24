@@ -41,7 +41,7 @@ const reached = (apart: string) => {
   return JSON.parse(run.stdout.toString()) as unknown;
 };
 
-test.skipIf(!can)("it reaches no abstract socket of a program outside", async () => {
+test.skipIf(!can)("it reaches no abstract socket of a program outside", () => {
   using server = Bun.listen({ unix: name, socket: { data() {} } });
   expect(server).toBeDefined();
   expect(reached(build("yore-apart"))).toEqual([false, true]);

@@ -137,7 +137,7 @@ export async function installedSystem(folder: string): Promise<SystemFiles | nul
 
 export interface FetchSystemOptions {
   /** How much of it is there, 0 to 1. */
-  progress(part: number): void;
+  readonly progress: (part: number) => void;
   readonly signal: AbortSignal;
   readonly get?: Fetch;
 }

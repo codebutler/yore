@@ -469,6 +469,43 @@ describe("Unified SMB Client <-> Server loopback", () => {
     await client.close();
   });
 
+  test("a file is as long as the server says when it is opened, not in its listing", async () => {
+    const { backend } = makeTestBackend();
+    let behind = 6;
+    const client = await smb1ClientOf({
+      ...backend,
+      queryDirectory: async (handle, pattern, opts) =>
+        (await backend.queryDirectory(handle, pattern, opts)).map((entry) =>
+          entry.isDir ? entry : { ...entry, size: entry.size - behind },
+        ),
+    });
+    const share = await client.connectShare("Shared");
+    for (behind of [6, -6, 0]) {
+      expect(await share.sizeOf("Note.txt")).toBe(14);
+      expect(await share.stat("Note.txt")).toMatchObject({ name: "Note.txt", size: 14 });
+      expect(dec.decode(await share.readAll("Note.txt"))).toBe("loopback hello");
+    }
+    expect(await share.sizeOf("None.txt")).toBeNull();
+    await client.close();
+  });
+
+  test("a file whose length the server does not say is not read as a whole", async () => {
+    // The open says too little, as its 32 bits do of a file of 4 GB and more.
+    const { backend } = makeTestBackend();
+    const client = await smb1ClientOf({
+      ...backend,
+      open: async (request) => {
+        const opened = await backend.open(request);
+        return opened.stat.isDir ? opened : { ...opened, stat: { ...opened.stat, size: 3 } };
+      },
+    });
+    const share = await client.connectShare("Shared");
+    expect(await share.sizeOf("Note.txt").catch((e: unknown) => e)).toMatchObject({ code: "EIO" });
+    expect(await share.readAll("Note.txt").catch((e: unknown) => e)).toMatchObject({ code: "EIO" });
+    expect(await share.stat("Note.txt")).toMatchObject({ size: 14 });
+    await client.close();
+  });
+
   test("an error in the middle of a file is not its end", async () => {
     const { backend, files } = makeTestBackend();
     const long = new Uint8Array(200_000).map((_, at) => at % 251);

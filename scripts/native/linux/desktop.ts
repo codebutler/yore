@@ -89,6 +89,7 @@ import {
 } from "../../../sdk/system/apps.ts";
 import { openLinuxSound } from "../../../sdk/platform/native/linux/sound.ts";
 import { bindPrivateContentHost } from "../../../sdk/platform/private-content.ts";
+import { plainText } from "../../../sdk/platform/native/linux/plain-text.ts";
 import { bindScreenLockHost } from "../../../sdk/platform/screen-lock.ts";
 import { checkPassword, uncounted } from "../../../sdk/platform/native/linux/pam.ts";
 import {
@@ -1213,7 +1214,7 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
             capture.dispose();
           });
           const nameOf = (app: string) =>
-            (app ? installed().identify(app, 0).label : "") || "Another program";
+            plainText(app ? installed().identify(app, 0).label : "", 80) || "Another program";
           const shortcuts = createGlobalShortcuts({
             nameOf,
             questions,

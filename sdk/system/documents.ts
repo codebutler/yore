@@ -66,6 +66,7 @@ import { prepareFileDragSnapshot } from "./files/internal/file-transfer.ts";
 import { desktopEnvironment } from "./environment/internal/ui-environment.ts";
 import { notify, type Notification } from "./notify.ts";
 import {
+  hasEndedSharing,
   hasFailedSave,
   lastSave,
   noteFailedSave,
@@ -1373,6 +1374,7 @@ export function documentSaveFailed(win: DocWin, error: unknown): void {
     error,
     recovery,
     recovery ? exportFormatLabel(recovery.format) : undefined,
+    hasEndedSharing(win),
   );
   const shown = notify(
     notice.text,

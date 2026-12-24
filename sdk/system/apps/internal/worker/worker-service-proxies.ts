@@ -2105,7 +2105,18 @@ export function installWorkerServiceProxies(options: {
           // Judged here, where the app reports a failure: its word to the
           // desktop may still be on its way.
           try {
-            await lastSave(win, cfg);
+            await lastSave(win, {
+              ...cfg,
+              stopSharing: (closing) =>
+                cfg.stopSharing?.(closing)?.then((left) => {
+                  // The desktop tells the user of a save that fails now.
+                  if (left !== false)
+                    void call("documents", "sharingEnded", [callback.window]).catch(
+                      () => undefined,
+                    );
+                  return left;
+                }),
+            });
           } catch (error) {
             // The desktop tells the user of this rejection. Noted here too, so
             // that the next save that succeeds takes it back there.

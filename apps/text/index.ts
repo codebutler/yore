@@ -184,9 +184,13 @@ export function create() {
     draftBody: { type: "txt", creator: "text", body: "" },
     open: (p: string) => show(p),
     save: (win) => flushSave(entryOf(win)),
-    stopSharing: (win) => {
+    stopSharing: async (win) => {
       const entry = entryOf(win);
-      return entry && share.stopSharing(entry);
+      if (!entry) return false;
+      const shared = share.isSharing(entry);
+      // Also a session that is still starting.
+      await share.stopSharing(entry);
+      return shared;
     },
     beforeClose: async (win) => {
       const entry = entryOf(win);

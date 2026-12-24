@@ -7,6 +7,19 @@ import type { DocWin, DocumentCfg } from "../model.ts";
 
 const failures = new WeakMap<DocWin, { readonly error: unknown }>();
 
+/** Windows whose sharing the last save under way has ended. */
+const ended = new WeakSet<DocWin>();
+
+/** Whether the window's sharing ended for a last save that has not succeeded. */
+export function hasEndedSharing(win: DocWin): boolean {
+  return ended.has(win);
+}
+
+/** Records that the window's sharing ended for its last save. */
+export function noteSharingEnded(win: DocWin): void {
+  ended.add(win);
+}
+
 /** Whether the window holds edits a failed save left unsaved. */
 export function hasFailedSave(win: DocWin): boolean {
   return failures.has(win);
@@ -21,6 +34,7 @@ export function noteFailedSave(win: DocWin, error: unknown): boolean {
 
 /** Records a save that succeeded; false when none had failed. */
 export function noteSave(win: DocWin): boolean {
+  ended.delete(win);
   return failures.delete(win);
 }
 
@@ -32,13 +46,15 @@ async function write(win: DocWin, cfg: Saving): Promise<void> {
   await cfg.save?.(win);
   const failure = failures.get(win);
   if (failure) throw failure.error;
+  ended.delete(win);
 }
 
 /** Ends the window's sharing. A session that could not be left does not hold
  *  the window: nothing of the user's is lost with it. */
 async function endSharing(win: DocWin, cfg: Saving): Promise<void> {
   try {
-    await cfg.stopSharing?.(win);
+    const ending = cfg.stopSharing?.(win);
+    if (ending && (await ending) !== false) noteSharingEnded(win);
   } catch (error) {
     console.error("[documents] a window could not leave its session:", error);
   }

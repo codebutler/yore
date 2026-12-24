@@ -26,6 +26,7 @@ import type { AppFactoryContext, AppWindowContext } from "../app-registry-types.
 import type { WindowManifest } from "../../../windows/internal/window-mount-contract.ts";
 import type { WorkerAppMeta } from "../../../../gui/internal/app-worker-protocol.ts";
 import type { DocumentCfg } from "../../../documents/model.ts";
+import { hasEndedSharing, lastSave } from "../../../documents/internal/last-save.ts";
 import {
   getWindowHistory,
   getWindowRevert,
@@ -52,6 +53,7 @@ const agree = () =>
   } as unknown as Parameters<typeof setDialogWorkerTransport>[0]);
 
 const SHEET_ENTRY = new URL("../../../../../apps/sheet/index.ts", import.meta.url).href;
+const SHARED_DOCUMENTS_ENTRY = new URL("./shared-documents-app.fixture.ts", import.meta.url).href;
 
 async function until(
   condition: () => boolean | Promise<boolean>,
@@ -1114,6 +1116,60 @@ test("apps/sheet runs in a real worker: formulas, writable DocumentCfg, history/
     unbindStorage();
     unbindNotices();
     unbindDialogs();
+    desktop.dispose();
+  }
+});
+
+test("a worker app's last save ends the sharing, and the desktop knows it before the save fails", async () => {
+  const vfs = new MemoryDocVfs();
+  const desktop = createDesktop(vfs);
+  const unbindStorage = bindTestStorage();
+  const unbindFs = bindFileSystem(vfs.asAppVfs() as unknown as FileSystemHost);
+  const handle = spawnAppWorker({
+    app: "shared-documents-fixture",
+    label: "Shared Documents",
+    entry: SHARED_DOCUMENTS_ENTRY,
+    context: { ...desktop.context, appId: "shared-documents-fixture" },
+    current: () => true,
+    apps: makeAppsRuntime(desktop),
+    appsCatalog: STAGE6A_CATALOG,
+    onDeath: () => {},
+  });
+  try {
+    await handle.ready;
+    const app = required(handle.module.create?.(), "fixture create") as Record<
+      string,
+      (...args: unknown[]) => unknown
+    >;
+    await app.show();
+    await until(() => desktop.mountedWindows.length === 2, 10_000, "both windows");
+    const documentOf = (name: string) => {
+      const win = required(
+        desktop.mountedWindows.find((candidate) => candidate.name() === name),
+        name,
+      );
+      return { win, cfg: required(desktop.windowDocs.get(win), `${name}'s document`) };
+    };
+
+    // It has nothing to write, but a session to leave.
+    const shared = documentOf("Shared");
+    await lastSave(shared.win, shared.cfg);
+    expect(await app.left()).toEqual(["Shared"]);
+    expect(hasEndedSharing(shared.win)).toBe(false);
+
+    // The user is told of the failure as soon as it is here, and with it that
+    // the sharing has ended.
+    const refused = documentOf("Refused");
+    const known = await lastSave(refused.win, refused.cfg).then(
+      () => "saved",
+      (error: unknown) => ({ error, ended: hasEndedSharing(refused.win) }),
+    );
+    expect(known).toMatchObject({ error: { code: "ENOSPC" }, ended: true });
+    expect(await app.left()).toEqual(["Shared", "Refused"]);
+  } finally {
+    await handle.terminate();
+    unbindFs();
+    unbindStorage();
     desktop.dispose();
   }
 });

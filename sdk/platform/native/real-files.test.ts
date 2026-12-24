@@ -25,6 +25,7 @@ import { join } from "node:path";
 import { brokenLinks } from "./broken-links.fixture.ts";
 import { brokenBy, bunRealFileOperations, openHeld } from "./real-files.ts";
 import { bunOpenHeld } from "./real-file-holds.ts";
+import { bunExchange } from "./real-file-rename.ts";
 import { macInodePath } from "./macos/inode-path.ts";
 import { bindRealFileOperations, realFileOperations } from "../real-files.ts";
 
@@ -133,6 +134,26 @@ test("a save of a hard-linked file writes in place: every name sees it", async (
   expect(await readFile(b, "utf8")).toBe("two");
   expect((await stat(a)).ino).toBe(before.ino);
   expect((await readdir(root)).sort()).toEqual(["a.txt", "b.txt"]);
+});
+
+test("a guarded save goes over the file that is meant, and over no other", async () => {
+  const path = join(root, "letter.txt");
+  await writeFile(path, "one");
+  const guarded = bunRealFileOperations(macInodePath, { exchange: bunExchange() });
+  const refused = () => rejection(guarded.write(path, bytes("two"), undefined, () => false));
+  expect(await refused()).toMatchObject({ code: "EBUSY" });
+  await link(path, join(root, "same.txt"));
+  expect(await refused()).toMatchObject({ code: "EBUSY" });
+  expect(await readFile(path, "utf8")).toBe("one");
+  expect((await readdir(root)).sort()).toEqual(["letter.txt", "same.txt"]);
+  await guarded.write(path, bytes("two"), undefined, (item) => item?.size === 3);
+  expect(await readFile(join(root, "same.txt"), "utf8")).toBe("two");
+  await rm(path);
+  await symlink(join(root, "same.txt"), path);
+  expect(await rejection(guarded.write(path, bytes("three"), undefined, () => true))).toMatchObject(
+    { code: "EBUSY" },
+  );
+  expect(await readFile(join(root, "same.txt"), "utf8")).toBe("two");
 });
 
 /** The class of open files, whose methods a test watches or makes fail. */

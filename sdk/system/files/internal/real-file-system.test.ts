@@ -6,9 +6,11 @@ import {
   readdir,
   readlink,
   realpath,
+  rename,
   rm,
   stat,
   symlink,
+  writeFile,
 } from "node:fs/promises";
 import {
   existsSync,
@@ -720,6 +722,35 @@ test("moveToTrash hands the item to the bound file panels", async () => {
   }
   expect(trashed).toEqual([path]);
   expect(events).toContainEqual(expect.objectContaining({ kind: "remove", id }) as never);
+});
+
+test("another item that the host's Trash took by the name is given back", async () => {
+  const { bindFilePanelHost } = await import("../../../platform/file-panels.ts");
+  const trash = `${home}/.Trash`;
+  await mkdir(trash, { recursive: true });
+  for (const kind of ["file", "folder"]) {
+    const path = `${home}/Documents/${kind}`;
+    if (kind === "file") await fs.writeText(path, "meant");
+    else await fs.mkdir(path);
+    const release = bindFilePanelHost({
+      embeddable: false,
+      pick: () => Promise.resolve(null),
+      trash: async (item) => {
+        // Another program is quicker.
+        await rename(item, `${item} moved`);
+        await writeFile(item, "another's");
+        await rename(item, `${trash}/${kind}`);
+        return `${trash}/${kind}`;
+      },
+    });
+    try {
+      expect((await failure(() => fs.moveToTrash(path)))?.code).toBe("EBUSY");
+    } finally {
+      release();
+    }
+    expect(await readFile(path, "utf8")).toBe("another's");
+    expect(await readdir(trash)).toEqual([]);
+  }
 });
 
 test("a file the host's Trash refuses is where it was, under the name it had", async () => {

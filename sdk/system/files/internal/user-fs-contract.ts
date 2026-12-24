@@ -15,6 +15,7 @@ import type {
   VersionListRow,
   SessionInfo,
   WriteCtx,
+  SeenPlace,
   SessionParticipant,
 } from "./file-records.ts";
 import type { Leftover } from "./leftovers.ts";
@@ -100,11 +101,12 @@ export interface UserFsBackend {
   ): Promise<UserRecord & { path: string | null }>;
   remove(subPath: string): Promise<void>;
   /** Rejects with EEXIST where another record is at `dstSubPath`, unless
-   *  `overwrite` says to replace it. */
+   *  `overwrite` says to replace it, and with EBUSY where the one that moves is
+   *  not `was`, as that was seen. */
   move(
     srcSubPath: string,
     dstSubPath: string,
-    options?: { readonly overwrite?: boolean },
+    options?: { readonly overwrite?: boolean; readonly was?: SeenPlace },
   ): Promise<UserRecord & { path: string | null }>;
   statById(id: string): Promise<(UserRecord & { path: string | null }) | null>;
   readById(id: string): Promise<UserRecord & { path: string | null }>;

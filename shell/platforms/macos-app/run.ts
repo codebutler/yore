@@ -24,7 +24,7 @@ import {
 } from "../../../sdk/platform/native/real-files.ts";
 import type { StorageHost } from "../../../sdk/platform/storage-host.ts";
 import type { RealFileAttributes, RealFileOperations } from "../../../sdk/platform/real-files.ts";
-import type { RenameNew } from "../../../sdk/platform/native/real-file-move.ts";
+import type { Exchange, RenameNew } from "../../../sdk/platform/native/real-file-move.ts";
 import type { SqliteFileHost } from "../../../sdk/system/files/internal/backends/sqlite-host.ts";
 import type { RealFileSystemOptions } from "../../../sdk/system/files/internal/real-file-system.ts";
 import {
@@ -65,6 +65,8 @@ export interface PackagedAppPlatform {
   /** The rename that replaces nothing (Bun's `bunRenameNew`), where the
    *  toolchain can call it; without it a move claims the new name first. */
   readonly renameNew?: RenameNew | null;
+  /** Two items that take each other's name (Bun's `bunExchange`), the same. */
+  readonly exchange?: Exchange | null;
   /** Folders held open for an operation (open-folders.ts's `withinFolders`),
    *  where the toolchain can; without it an operation runs by name. */
   readonly within?: RealFileOperations["within"] | null;
@@ -124,6 +126,7 @@ export async function runPackagedAppOn(
       bunRealFileOperations(platform.inodePath, {
         attributes: platform.attributes,
         renameNew: platform.renameNew ?? null,
+        exchange: platform.exchange ?? null,
         within: platform.within ?? null,
         openHeld: platform.openHeld,
         ...(platform.openBlob ? { openBlob: platform.openBlob } : {}),

@@ -42,6 +42,7 @@
     "../../../../sdk/platform/native/open-folders.ts",
     "../../../../sdk/platform/native/real-file-move.ts",
     "../../../../sdk/platform/native/volume-kind.ts",
+    "../../../../sdk/platform/native/aside-name.ts",
     "../../../../sdk/platform/native/write-all.ts",
     "../../../../sdk/platform/native/real-file-rename.ts",
     "../../../../sdk/platform/native/macos/inode-path.ts",

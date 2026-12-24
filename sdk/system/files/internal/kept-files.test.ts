@@ -494,8 +494,8 @@ async function exchanged({ shared = false, numbered = false, trashed = false } =
         }
         return found?.kind === "file" && numbered ? { ...found, inode: -numbers++ } : found;
       },
-      async write(path, bytes, holds) {
-        const made = await real.write(path, bytes, holds);
+      async write(path, bytes, ...how) {
+        const made = await real.write(path, bytes, ...how);
         const run = onceWritten;
         onceWritten = null;
         await run?.();
@@ -641,6 +641,90 @@ test("a folder is deleted with what was in it, not with what a link in its place
     // (It may be refused.)
     await files.remove(dirname(file)).catch(() => {});
     expect([looks, await readdir(join(home, "elsewhere"))]).toEqual([looks, ["settings"]]);
+    await without();
+  }
+});
+
+const came = () => new Blob(["came"]);
+
+test("what comes gets into the folder that was seen, or nowhere", async () => {
+  for (let looks = 1; looks <= 8; looks++)
+    for (const name of ["settings", "new"]) {
+      const { files, file, exchangeAfter } = await exchanged();
+      const sight = await files.sightOf?.(join(dirname(file), name));
+      exchangeAfter(looks);
+      // (It may be refused.)
+      await sight?.write(came()).catch(() => {});
+      const elsewhere = join(home, "elsewhere");
+      expect([looks, name, await readdir(elsewhere)]).toEqual([looks, name, ["settings"]]);
+      expect(await readFile(join(elsewhere, "settings"), "utf8")).toBe("KEEP");
+      await without();
+    }
+});
+
+test("what was saved after it was seen is not replaced, moved or thrown away", async () => {
+  const { files, file } = await exchanged();
+  const thrown = throwsAway();
+  try {
+    const before = await files.sightOf?.(file);
+    // Into the same file, as many programs save.
+    await writeFile(file, "saved meanwhile");
+    for (const change of [
+      () => before?.write(came()),
+      () => before?.rename("renamed"),
+      () => before?.moveToTrash(new Map()),
+    ]) {
+      let failed: unknown = null;
+      await change()?.catch((error: unknown) => {
+        failed = error;
+      });
+      expect(codeOf(failed)).toBe("EBUSY");
+    }
+    expect(await readFile(file, "utf8")).toBe("saved meanwhile");
+    expect(thrown.all).toEqual([]);
+
+    const renamed = await (await files.sightOf?.(file))?.rename("mine");
+    await renamed?.left.write(came());
+    expect(await readFile(file, "utf8")).toBe("came");
+    await renamed?.there.moveToTrash(new Map());
+    expect(thrown.all).toEqual(["saved meanwhile"]);
+    expect(await readdir(dirname(file))).toEqual(["settings"]);
+  } finally {
+    thrown.stop();
+  }
+});
+
+test("nothing is written where a link leads that was seen, or that came since", async () => {
+  const { files, file } = await exchanged();
+  const folder = dirname(file);
+  const failure = async (change?: Promise<void>) => {
+    let failed: unknown = null;
+    await change?.catch((error: unknown) => {
+      failed = error;
+    });
+    return codeOf(failed);
+  };
+  try {
+    // One that leads nowhere, and one to the file beside it.
+    for (const [name, target] of [
+      ["broken", "none"],
+      ["whole", "settings"],
+    ] as const) {
+      const link = join(folder, name);
+      const free = await files.sightOf?.(link);
+      await symlink(target, link);
+      expect([name, await failure(free?.write(came()))]).toEqual([name, "EBUSY"]);
+      expect([name, await failure(free?.mkdir())]).toEqual([name, "EBUSY"]);
+      const seen = await files.sightOf?.(link);
+      expect([name, seen?.item?.isLink]).toEqual([name, true]);
+      expect([name, await failure(seen?.write(came()))]).toEqual([name, "ELOOP"]);
+      expect((await lstat(link)).isSymbolicLink()).toBe(true);
+    }
+    // And in no folder that such a link stands for.
+    expect((await files.sightOf?.(join(folder, "broken", "in it")))?.hasFolder).toBe(false);
+    expect((await readdir(folder)).sort()).toEqual(["broken", "settings", "whole"]);
+    expect(await readFile(file, "utf8")).toBe("mine");
+  } finally {
     await without();
   }
 });

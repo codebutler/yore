@@ -61,8 +61,16 @@ import { createDiskWatches } from "./disk-watches.ts";
 import { hears, vfsWatch, type WatchOptions } from "./file-watch.ts";
 import { asBlob, type FileWriter, type OpenWriteOpts } from "./open-write.ts";
 import { SERVICE_RECORDS } from "./closed-records.ts";
-import { anotherItem, keepYoreFiles, ledTo, type KeptPlaces, type SeenItem } from "./kept-files.ts";
+import {
+  anotherItem,
+  isSeen,
+  keepYoreFiles,
+  ledTo,
+  type KeptPlaces,
+  type SeenItem,
+} from "./kept-files.ts";
 import { mimeForName } from "./mime.ts";
+import { hasOnlySeen, notAsSeen, type Sight } from "./sight.ts";
 import { driveHost } from "../../../platform/drives.ts";
 import { fileServersHost } from "../../../platform/file-servers.ts";
 import { withRemovableMounts } from "./removable-mounts.ts";
@@ -1909,6 +1917,14 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     readonly context?: WriteCtx | undefined;
     /** Whether what it replaces may be kept as a version. */
     readonly versioned: boolean;
+    /** It is written only over what was seen there before (see `Sight`). */
+    readonly asSeen?: Seen | undefined;
+  }
+
+  /** What was at a path, and the folder it was in. */
+  interface Seen {
+    readonly item: RealStat | null;
+    readonly folder: RealStat;
   }
 
   /** How a program writes `record`. */
@@ -1945,10 +1961,12 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     seen?.link ? { ...stat, link: seen.link } : stat;
 
   async function writeNow(path: string, bytes: Uint8Array, how: WriteHow): Promise<Written> {
-    // A broken link is written through: what it leads to is a new file.
-    const before = ledTo(
-      how.id === undefined ? await ops.stat(path) : await documentAt(how.id, path),
-    );
+    const { asSeen } = how;
+    // A broken link is written through: what it leads to is a new file. (Not
+    // where the link was what was seen, see `Sight.write`.)
+    const before = asSeen
+      ? asSeen.item
+      : ledTo(how.id === undefined ? await ops.stat(path) : await documentAt(how.id, path));
     if (before?.kind === "directory") throw new YoreError(`EISDIR: ${path}`, "EISDIR");
     const id = how.id ?? (before ? idFor(before, path) : null);
     // The document keeps its id across the replacement, in this session and
@@ -1961,10 +1979,11 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     try {
       made = await ops.write(path, bytes, {
         was: before && { ...before, exact: how.id !== undefined },
+        unchanged: asSeen !== undefined,
         // (A new file has only the folder to go by, where a link to nothing leads.)
-        into: before
-          ? undefined
-          : ((await ops.stat(dirname(await ops.placeOf(path)))) ?? undefined),
+        into:
+          asSeen?.folder ??
+          (before ? undefined : ((await ops.stat(dirname(await ops.placeOf(path)))) ?? undefined)),
         holds: isHeldKind,
       });
     } catch (error) {
@@ -2267,6 +2286,8 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     readonly parent?: string | null | undefined;
     /** Called once something is being moved. */
     readonly begun?: (() => void) | undefined;
+    /** What moves, to another name in its folder, as it was seen there. */
+    readonly asSeen?: Seen | undefined;
   }
 
   /** Never replaces another item unless `overwrite` says so (EEXIST). */
@@ -2286,13 +2307,17 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     from: string,
     to: string,
     opts: MoveOptions,
-    { itemId, parent, begun }: MovedIds,
+    { itemId, parent, begun, asSeen }: MovedIds,
   ): Promise<FileEntry> {
     const folder = dirname(to);
     const into = parent
       ? await documentAt(parent, folder)
-      : (ledTo(await ops.stat(folder)) ?? undefined);
-    const info = itemId === undefined ? await ops.stat(from) : await documentAt(itemId, from);
+      : (asSeen?.folder ?? ledTo(await ops.stat(folder)) ?? undefined);
+    const info = asSeen
+      ? asSeen.item
+      : itemId === undefined
+        ? await ops.stat(from)
+        : await documentAt(itemId, from);
     if (!info) throw notFound(from);
     const id = idFor(info, from); // the id it holds, which the move reports
     if (opts.acrossVolumes && !info.link) track(id, from, info);
@@ -2306,6 +2331,7 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
       {
         was: { ...own(info), exact: itemId !== undefined },
         into: into && { ...into, exact: Boolean(parent) },
+        unchanged: asSeen !== undefined,
         ...(opts.overwrite ? { replaces: replaced && own(replaced) } : {}),
         begun,
       },
@@ -2578,8 +2604,38 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     return candidate;
   }
 
-  /** `itemId`: the item it has to be. */
-  async function moveToTrash(path: string, was = path, itemId?: string): Promise<string> {
+  /** Whether what a host's Trash took, which is at `trashed`, is `was`, as far as
+   *  can be told: a server may give an item another number with its new place,
+   *  and a program may not be let at the Trash. */
+  async function isInTrashAs(was: RealStat, trashed: string): Promise<boolean> {
+    const now = await ops.stat(trashed).catch(() => null);
+    if (!now) return true;
+    if (now.link) return was.link !== undefined;
+    if (isSeen(own(now), own(was), true)) return true;
+    return (
+      !was.link &&
+      now.kind === "directory" &&
+      was.kind === "directory" &&
+      now.modifiedAt === was.modifiedAt
+    );
+  }
+
+  /** Gives what was not meant for the Trash its place at `path` back. */
+  async function takeBack(trashed: string, path: string): Promise<void> {
+    await (options.trash ? restoreFromTrash(trashed) : move(trashed, path)).catch(
+      (error: unknown) => {
+        console.warn(`[real-files] another item at ${path} is in the Trash:`, error);
+      },
+    );
+  }
+
+  /** `itemId`: the item it has to be. `asSeen`: what was seen there. */
+  async function moveToTrash(
+    path: string,
+    was = path,
+    itemId?: string,
+    asSeen?: Seen,
+  ): Promise<string> {
     path = normalize(path);
     was = normalize(was);
     const panels = filePanelHost();
@@ -2591,19 +2647,31 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
       try {
         return await moveToTrash(named, named, itemId);
       } catch (error) {
-        // Not in the Trash: it is where it was.
-        if (await ops.stat(named)) await move(named, path);
+        // Not in the Trash: it is where it was. (What has the name by now may be
+        // another's, and keeps it.)
+        if (!foundAnother(error) && (await ops.stat(named))) await move(named, path);
         throw error;
       }
     }
-    const info = itemId === undefined ? await ops.stat(path) : await documentAt(itemId, path);
+    const info = asSeen
+      ? asSeen.item
+      : itemId === undefined
+        ? await ops.stat(path)
+        : await documentAt(itemId, path);
     if (!info) throw notFound(path);
     const id = idFor(info, path);
     const trashed = await guard.taking(
       path,
       (at, place) => (at === place ? panels.trash(place) : panels.trash(place, at)),
       { ...own(info), exact: itemId !== undefined },
+      asSeen !== undefined,
     );
+    // The system's own call may take a path, and with it what has the name by
+    // then. (Who saw the item before looks for more than that.)
+    if (!asSeen && !(await isInTrashAs(info, normalize(trashed)))) {
+      await takeBack(normalize(trashed), path);
+      throw anotherItem(path);
+    }
     // It keeps its inode (and so its id) in the Trash.
     records.movePaths(path, normalize(trashed));
     if (options.trash) trashChanged(normalize(trashed));
@@ -2642,6 +2710,84 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     notifyMove(path, restored, id, there.stat ?? info);
     trashChanged(path);
     return restored;
+  }
+
+  // ── What was seen before ─────────────────────────────────────────────
+  async function sightOf(path: string): Promise<Sight> {
+    path = normalize(path);
+    const around = await ops.stat(dirname(path));
+    // (That it cannot be looked into does not say that nothing is there.)
+    if (around?.link?.broken === "closed")
+      throw new YoreError(`EACCES: ${dirname(path)} cannot be looked into`, "EACCES");
+    const folder = ledTo(around);
+    return sighted(path, folder, folder && (await ops.stat(path)));
+  }
+
+  function sighted(path: string, folder: RealStat | null, item: RealStat | null): Sight {
+    /** Runs `change` for what was seen. */
+    const forSeen = <T>(change: (seen: Seen) => Promise<T>, other = path): Promise<T> =>
+      inOrder(order, [path, other], async () => {
+        if (!folder) throw notFound(`parent not found: ${dirname(path)}`);
+        return change({ item, folder });
+      });
+    const isAt = async (at: string): Promise<boolean> => {
+      const now = item && (await ops.stat(at).catch(() => null));
+      // (By its size and its time, too, where the system gives it another number.)
+      return now !== null && isSeen(own(now), item && own(item), true, true);
+    };
+    return {
+      item: item && {
+        type: item.kind === "directory" ? "folder" : "file",
+        size: item.size,
+        modifiedAt: item.modifiedAt,
+        isLink: item.link !== undefined,
+      },
+      hasFolder: folder?.kind === "directory",
+      isAt,
+      write: (blob) =>
+        forSeen(async (seen) => {
+          if (seen.item?.link) throw new YoreError(`ELOOP: ${path} is a link`, "ELOOP");
+          const record = { type: "file", mime: "application/octet-stream", blob } as const;
+          const bytes = await recordBytes(record, path);
+          withReceipt(
+            path,
+            record,
+            await writeNow(path, bytes, { ...howOf(record), asSeen: seen }),
+          );
+        }),
+      mkdir: () =>
+        forSeen(async (seen) => {
+          if (seen.item) throw notAsSeen(path);
+          await ops.mkdir(path, false, seen.folder).catch((error: unknown) => {
+            throw errorCode(error) === "EEXIST" ? notAsSeen(path) : error;
+          });
+          const info = await ops.stat(path);
+          if (!info) throw notAsSeen(path);
+          const id = idFor(info, path);
+          track(id, path, info);
+          notify(path, { id });
+        }),
+      rename: (name) => {
+        const to = join(dirname(path), name);
+        return forSeen(async (seen) => {
+          await move(path, to, {}, { asSeen: seen });
+          return { left: sighted(path, folder, null), there: sighted(to, folder, item) };
+        }, to);
+      },
+      moveToTrash: (inside) =>
+        forSeen(async (seen) => {
+          const trashed = normalize(await moveToTrash(path, path, undefined, seen));
+          // The Trash takes what has the name when it comes to that, and a
+          // folder with what is in it by then.
+          const isMeant =
+            (await isAt(trashed)) &&
+            (seen.item?.kind !== "directory" ||
+              (await hasOnlySeen(trashed, inside, (at) => list(at)).catch(() => false)));
+          if (isMeant) return;
+          await takeBack(trashed, path);
+          throw notAsSeen(path);
+        }),
+    };
   }
 
   // ── Folders ──────────────────────────────────────────────────────────
@@ -2709,6 +2855,7 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     read,
     readBlob,
     spaceAt: async (path: string) => (await ops.space?.(normalize(path))) ?? null,
+    sightOf,
     // A disk's number is given anew when it is plugged in, and some file
     // systems' at each start. It is left out only where the user's home is:
     // there is one of those, while two sticks may be copies of each other.

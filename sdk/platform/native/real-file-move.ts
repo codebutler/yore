@@ -28,7 +28,8 @@ import {
   type RealFileAttributes,
   type RealMoveOptions,
 } from "../real-files.ts";
-import { anotherByNow, sameInode, withFolder } from "./open-folders.ts";
+import { anotherByNow, sameInode, withFolder, withNewFolder } from "./open-folders.ts";
+import { asideOf } from "./aside-name.ts";
 import { copyYoreAttributes } from "./real-file-attribute-copy.ts";
 import { areTwoEntries } from "./two-entries.ts";
 import { volumeKind, type VolumeKind } from "./volume-kind.ts";
@@ -38,9 +39,14 @@ import { writeAll } from "./write-all.ts";
  *  the errno name of a failure (`EEXIST`), null once it is done. */
 export type RenameNew = (from: string, to: string) => string | null;
 
+/** Has the items at two paths take each other's name, in one step. Answers as
+ *  `RenameNew` does. */
+export type Exchange = (one: string, other: string) => string | null;
+
 export interface MoveTools {
   /** The host's one-step rename that replaces nothing, where it has one. */
   readonly renameNew?: RenameNew | null | undefined;
+  readonly exchange?: Exchange | null | undefined;
   readonly attributes?: RealFileAttributes | null | undefined;
   /** What stands behind a folder (`volumeKind` when none). */
   readonly volumeKind?: (path: string) => Promise<VolumeKind>;
@@ -187,6 +193,106 @@ export async function renameToNew(
   }
 }
 
+/** Whether `now` is the file `was`, with nothing written into it since. */
+const isUntouched = (was: Stats, now: Stats): boolean =>
+  sameInode(was, now) && was.size === now.size && was.mtimeMs === now.mtimeMs;
+
+/** Has the file at `from`, one of our own names, take the place of the item at
+ *  `to` that `isMeant` knows (null: of none). Another item that is there keeps
+ *  its name, and this rejects with `EBUSY`.
+ *
+ *  A look and a rename are two steps, and somebody may save between them. So
+ *  the two items take each other's name, and what was there is looked at when
+ *  nobody can put another in its place. Where that cannot be, what is there is
+ *  set aside first, under a name that the user finds if it comes to that. */
+export async function replaceMeant(
+  from: string,
+  to: string,
+  isMeant: (item: Stats | null) => boolean,
+  { renameNew, exchange, volumeKind: kindOf = volumeKind }: MoveTools,
+): Promise<void> {
+  /** Gives `item` the name `to` if nothing has it. */
+  const give = (item: string) =>
+    renameToNew(item, to, renameNew, kindOf).then(
+      () => true,
+      async (error: unknown) => {
+        if (codeOf(error) === "EEXIST") return false;
+        // (No name of ours is another spelling of it: what is there is another.)
+        if (codeOf(error) === "ENOTSUP" && (await itemAt(to))) return false;
+        throw error;
+      },
+    );
+  const there = await itemAt(to);
+  if (!isMeant(there)) throw anotherByNow(to);
+  if (!there) {
+    if (!(await give(from))) throw anotherByNow(to);
+    return;
+  }
+
+  /** Deletes what was replaced. With the new file in its place that is no
+   *  failure of the write. */
+  const letGo = (item: string) =>
+    unlink(item).catch((error: unknown) => {
+      console.warn(`[real-files] ${item}, which was replaced at ${to}, stays:`, error);
+    });
+  const beside = () => join(dirname(to), asideOf(basename(to), LONGEST_NAME));
+  const own = await lstat(from);
+  // A program behind a folder (FUSE) may not know that it was asked for more
+  // than a rename.
+  const canExchange = exchange && (await kindOf(dirname(to))) === "disk";
+  const refused = canExchange ? exchange(from, to) : "ENOSYS";
+  if (refused === "ENOENT") throw anotherByNow(to);
+  if (refused !== null && !NOT_KNOWN.has(refused))
+    throw new YoreError(`${refused}: cannot replace ${to}`, refused);
+  if (canExchange && refused === null) {
+    const had = await lstat(from);
+    if (isMeant(had)) return letGo(from);
+    // It was saved after the look: it gets its name back. What somebody else
+    // gave that name meanwhile is newer, and gets it back in turn.
+    const older = [had];
+    for (;;) {
+      const failed = exchange(from, to);
+      if (failed === "ENOENT") {
+        // Ours was deleted there. (Or it is taken again: once more.)
+        if (await give(from)) break;
+        continue;
+      }
+      if (failed !== null) {
+        const aside = beside();
+        await rename(from, aside);
+        throw new YoreError(`${to} could not be put back (${failed}); it is at ${aside}`, "EIO");
+      }
+      const back = await lstat(from);
+      if (isUntouched(own, back)) break;
+      // (One that was written into since, ours too, is a newer save.)
+      if (older.some((one) => isUntouched(one, back))) {
+        // What has the name now took the place of this one.
+        await letGo(from);
+        break;
+      }
+      older.push(back);
+    }
+    throw anotherByNow(to);
+  }
+
+  const aside = beside();
+  await renameToNew(to, aside, renameNew, kindOf).catch((error: unknown) => {
+    throw codeOf(error) === "ENOENT" ? anotherByNow(to) : error;
+  });
+  const had = await lstat(aside);
+  const came =
+    isMeant(had) &&
+    (await give(from).catch((error: unknown) =>
+      error instanceof Error ? error : new Error(String(error)),
+    ));
+  if (came === true) return letGo(aside);
+  // With another file at its name by now it keeps the other one: nobody knows
+  // whether who made that one had seen this one.
+  const isBack = await give(aside).catch(() => false);
+  if (!isBack) console.warn(`[real-files] what was at ${to} is at ${aside}`);
+  throw came || anotherByNow(to);
+}
+
 /** Waits until what an open file holds is on the disk. A volume that has no
  *  such thing is as safe as it gets; one that could not store it says so. */
 export async function handleOnDisk(file: { sync(): Promise<void> }): Promise<void> {
@@ -307,56 +413,73 @@ async function writeOver(file: FileHandle, bytes: Uint8Array): Promise<void> {
   await handleOnDisk(file);
 }
 
+/** What a file held, in a folder of its own beside it. */
+interface Kept {
+  /** Where that folder is. */
+  readonly at: string;
+  /** Deletes it, and nothing that has its name by now. */
+  letGo(): Promise<void>;
+}
+
 /** Keeps `old`, what the file at `path` holds, in a new folder beside it, under
  *  the file's own name. It has that name only once all of it is on the disk: what
  *  is found there after a power cut is whole. */
-async function keepBeside(
-  path: string,
-  was: Stats,
-  old: Uint8Array,
-  owner: string,
-): Promise<string> {
-  const kept = temporaryIn(dirname(path), owner);
-  await mkdir(kept, 0o700);
-  try {
-    const part = join(kept, basename(kept));
-    const copy = await open(part, "wx", 0o600);
+async function keepBeside(path: string, was: Stats, old: Uint8Array, owner: string): Promise<Kept> {
+  const at = temporaryIn(dirname(path), owner);
+  const name = basename(path);
+  return withNewFolder(at, async (inside, folder) => {
+    const part = join(inside, basename(at));
     try {
-      await writeAll(copy, old, 0);
-      // As the file was, for it may have to take its place. Not every volume
-      // has such things.
-      await copy.chmod(modeOfCopy(was, await copy.stat())).catch(() => undefined);
-      await copy.utimes(was.atime, was.mtime).catch(() => undefined);
-      await handleOnDisk(copy);
-    } finally {
-      await copy.close();
+      const copy = await open(part, "wx", 0o600);
+      try {
+        await writeAll(copy, old, 0);
+        // As the file was, for it may have to take its place. Not every volume
+        // has such things.
+        await copy.chmod(modeOfCopy(was, await copy.stat())).catch(() => undefined);
+        await copy.utimes(was.atime, was.mtime).catch(() => undefined);
+        await handleOnDisk(copy);
+      } finally {
+        await copy.close();
+      }
+      await rename(part, join(inside, name));
+    } catch (error) {
+      await rm(part, { force: true }).catch(() => undefined);
+      throw error;
     }
-    await rename(part, join(kept, basename(path)));
-    await folderOnDisk(kept);
+    await folderOnDisk(inside);
     await folderOnDisk(dirname(path));
-    return kept;
-  } catch (error) {
-    await rm(kept, { recursive: true, force: true }).catch(() => undefined);
-    throw error;
-  }
+    const own = await folder.stat();
+    return {
+      at,
+      letGo: () =>
+        withFolder(at, own, (its) => unlink(join(its, name)))
+          .then(() => rmdir(at))
+          .catch((error: unknown) => {
+            // The file itself is as it should be.
+            console.warn(`[real-files] ${at} was left behind:`, error);
+          }),
+    };
+  });
 }
 
 /** Gives the file at `path`, which `was` is of, new bytes and leaves it the
  *  same file (one with several names is one file under all of them). What it
  *  held is kept beside it until the new bytes are on the disk, and put back
  *  when they cannot be. `after` gets the file once that is done, still open.
- *  `owner`: see `temporaryIn`. */
+ *  `owner`: see `temporaryIn`. `isMeant` is asked of the file right before the
+ *  first byte is written: `EBUSY` when somebody else wrote into it. */
 export async function rewriteInPlace<T>(
   path: string,
   was: Stats,
   bytes: Uint8Array,
   after: (file: FileHandle) => Promise<T>,
   owner = "",
+  isMeant: (now: Stats) => boolean = () => true,
 ): Promise<T> {
   const file = await openAsSeen(path, was, constants.O_RDWR);
   try {
     const old = new Uint8Array(await file.readFile());
-    let kept: string | null = null;
+    let kept: Kept | null = null;
     // (An empty file has nothing to lose.)
     if (old.length)
       try {
@@ -365,9 +488,10 @@ export async function rewriteInPlace<T>(
         // A file may be the user's to write in a folder that is not.
         if (!["EACCES", "EPERM", "EROFS"].includes(String(codeOf(error)))) throw error;
       }
-    const letGo = async () => {
-      if (kept !== null) await rm(kept, { recursive: true, force: true });
-    };
+    if (!isMeant(await file.stat())) {
+      await kept?.letGo();
+      throw anotherByNow(path);
+    }
     try {
       await writeOver(file, bytes);
     } catch (error) {
@@ -376,14 +500,14 @@ export async function rewriteInPlace<T>(
       } catch {
         if (kept === null) throw error;
         throw new YoreError(
-          `${path} could not be written (${messageOf(error)}); what it held is in ${kept}`,
+          `${path} could not be written (${messageOf(error)}); what it held is in ${kept.at}`,
           "EIO",
         );
       }
-      await letGo();
+      await kept?.letGo();
       throw error;
     }
-    await letGo();
+    await kept?.letGo();
     return await after(file);
   } finally {
     await file.close();
@@ -590,18 +714,32 @@ async function requireOutside(from: string, to: string): Promise<void> {
 }
 
 /** Runs `make` on a place in a folder of our own beside `to`, which nobody
- *  else may read and which is gone afterwards. */
+ *  else may read and which is gone afterwards. The folder is held open: the place
+ *  is in it, whatever has its name meanwhile. */
 async function staged<T>(to: string, make: (place: string) => Promise<T>): Promise<T> {
   const folder = temporaryIn(dirname(to));
-  await mkdir(folder, 0o700);
+  const leftBehind = (error: unknown) => {
+    console.warn(`[real-files] ${folder} was left behind:`, error);
+  };
+  let isUsed = false as boolean;
   try {
-    // (By its own name: a server that does not take it says which file it was.)
-    return await make(join(folder, basename(to)));
-  } finally {
-    // (Never through a link: `rm` takes a link by itself.)
-    await rm(folder, { recursive: true, force: true }).catch((error: unknown) => {
-      console.warn(`[real-files] ${folder} was left behind:`, error);
+    return await withNewFolder(folder, async (inside) => {
+      isUsed = true;
+      // (By its own name: a server that does not take it says which file it was.)
+      const place = join(inside, basename(to));
+      try {
+        return await make(place);
+      } finally {
+        // (Never through a link: `rm` takes a link by itself.)
+        await rm(place, { recursive: true, force: true }).catch(leftBehind);
+      }
     });
+  } finally {
+    // (Only while it is empty, and closed: a server may not let go of an open one.)
+    if (isUsed)
+      await rmdir(folder).catch((error: unknown) => {
+        if (codeOf(error) !== "ENOENT") leftBehind(error);
+      });
   }
 }
 

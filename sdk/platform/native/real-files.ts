@@ -58,9 +58,11 @@ import {
   modeOfCopy,
   moveRealItem,
   openAsSeen,
+  replaceMeant,
   rewriteInPlace,
   temporaryFor,
   type Copies,
+  type Exchange,
   type MoveTools,
   type RenameNew,
 } from "./real-file-move.ts";
@@ -302,6 +304,10 @@ export interface BunRealFileOptions {
    *  (real-file-rename.ts), injected for the same reason; without it a move
    *  claims the new name first. */
   readonly renameNew?: RenameNew | null;
+  /** Two items that take each other's name in one step. A Bun host passes
+   *  `bunExchange()`; without it what a guarded write replaces is set aside
+   *  first. */
+  readonly exchange?: Exchange | null;
   /** Opens the folders an operation works in (`withinFolders`, of
    *  open-folders.ts), injected for the same reason. What is reached through
    *  one is the item of that name itself: a link there is not followed. */
@@ -379,7 +385,11 @@ export function bunRealFileOperations(
     });
   const attributes = options.attributes ?? null;
   const { openBlob } = options;
-  const tools: MoveTools = { renameNew: options.renameNew, attributes };
+  const tools: MoveTools = {
+    renameNew: options.renameNew,
+    exchange: options.exchange,
+    attributes,
+  };
   const openHold = options.openHeld ?? openHeld;
   /** Whether `path` is an item in a folder that is held open for this: it was
    *  no link when it was judged, and one that is there now is not followed. */
@@ -563,14 +573,17 @@ export function bunRealFileOperations(
         return null;
       }
     },
-    async write(path, bytes, holds = () => false) {
+    async write(path, bytes, holds = () => false, isMeant) {
+      const meant =
+        isMeant &&
+        ((item: Stats | null) => !item?.isSymbolicLink() && isMeant(item && realStat(item)));
       // A symlink is saved through: its target gets the bytes and the link
       // stays a link. (A dangling link's target is created by writing
       // through it.)
       let target = path;
       const link = await lstat(path).catch(() => null);
       if (link?.isSymbolicLink()) {
-        if (isExact(path)) throw anotherByNow(path);
+        if (isExact(path) || isMeant) throw anotherByNow(path);
         try {
           target = await realpath(path);
         } catch (error) {
@@ -593,8 +606,13 @@ export function bunRealFileOperations(
       // A file with several names (hard links) is one file: replacing it
       // would split the names apart, so it is rewritten in place.
       if (before && before.nlink > 1) {
-        const made = await rewriteInPlace(target, before, bytes, (file) =>
-          written(file, target, holds),
+        const made = await rewriteInPlace(
+          target,
+          before,
+          bytes,
+          (file) => written(file, target, holds),
+          undefined,
+          meant,
         );
         return closed(target, made, bytes);
       }
@@ -623,12 +641,15 @@ export function bunRealFileOperations(
         } finally {
           await file.close();
         }
-        await rename(temp, target);
+        if (meant) await replaceMeant(temp, target, meant, tools);
+        else await rename(temp, target);
         await folderOnDisk(dirname(target));
         return await closed(target, made, bytes);
       } catch (error) {
         made?.hold?.close();
-        await rm(temp, { force: true });
+        // (Never a file that was exchanged for it, and could not be put back.)
+        const left = made && (await lstat(temp).catch(() => null));
+        if (!left || left.ino === made?.stat.inode) await rm(temp, { force: true });
         throw error;
       }
     },

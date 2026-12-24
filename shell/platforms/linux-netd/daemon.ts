@@ -38,7 +38,7 @@ import { serveYoreNet, YORENET_BUS_NAME } from "../../../sdk/platform/native/lin
 import { privateFolder } from "../../../sdk/platform/native/private-folder.ts";
 import { createFileBlobs } from "../../../sdk/platform/native/real-file-blobs.ts";
 import { withinFolders } from "../../../sdk/platform/native/open-folders.ts";
-import { bunRenameNew } from "../../../sdk/platform/native/real-file-rename.ts";
+import { bunExchange, bunRenameNew } from "../../../sdk/platform/native/real-file-rename.ts";
 import { bunRealFileOperations } from "../../../sdk/platform/native/real-files.ts";
 import { nativePeerConnectionClass } from "../../../sdk/platform/native/rtc/peer-connection.ts";
 import { writeAll } from "../../../sdk/platform/native/write-all.ts";
@@ -310,6 +310,7 @@ export async function runYoreNetDaemon(options: {
     );
     const ops = bunRealFileOperations(linuxInodePath, {
       renameNew: bunRenameNew(),
+      exchange: bunExchange(),
       within: withinFolders,
       openBlob: createFileBlobs().open,
       watchPath: watchFolder,

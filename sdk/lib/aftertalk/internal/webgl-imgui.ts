@@ -79,7 +79,7 @@ export class WebGL2ImGuiRenderer {
       antialias: false,
       depth: false,
       stencil: false,
-      premultipliedAlpha: false,
+      premultipliedAlpha: this.#transparent,
       preserveDrawingBuffer: true,
     });
     if (!gl) {
@@ -464,8 +464,8 @@ export class WebGL2ImGuiRenderer {
         target.listIndices,
         target.x,
         target.y,
-        target.w,
-        target.h,
+        fbWidth / fbScaleX,
+        fbHeight / fbScaleY,
         fbScaleX,
         fbScaleY,
         fbHeight,

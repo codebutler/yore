@@ -49,6 +49,7 @@ import {
 } from "../system/windows/state.ts";
 import { mountToolkitWindow } from "../system/windows/toolkit-app.ts";
 import {
+  WASI_WIN_FLAG_FOCUSED,
   WASI_WIN_FLAG_NO_TASKBAR,
   WASI_WIN_FLAG_POPUP,
   WASI_WIN_FLAG_TOOLTIP,
@@ -635,7 +636,7 @@ function wireCanvasInput(
   isDisposed: () => boolean,
   coordMode: "local" | "desktop",
   onFocusWin?: () => void,
-): void {
+): () => void {
   const mapButton = (btn: number) => (btn === 2 ? 1 : btn === 1 ? 2 : 0);
   const toPos = (clientX: number, clientY: number) => {
     if (coordMode === "desktop") {
@@ -645,18 +646,57 @@ function wireCanvasInput(
     return { x: clientX - rect.left, y: clientY - rect.top };
   };
 
+  let draggingButton: number | null = null;
+  let offPointerAction: (() => void) | null = null;
+  if (coordMode === "desktop") {
+    const pointerActions = desktopEnvironment().services.pointerAction;
+    if (pointerActions) {
+      offPointerAction = pointerActions.subscribe((e) => {
+        if (draggingButton === null || isDisposed()) return undefined;
+        const { x, y } = toPos(e.x, e.y);
+        if (e.phase === "move") {
+          worker.postMessage({ type: "mouse-move", x, y });
+          return "prevent-default";
+        }
+        if (e.phase === "up" || e.phase === "cancel") {
+          const btn = draggingButton;
+          draggingButton = null;
+          worker.postMessage({
+            type: "mouse-button",
+            button: btn,
+            down: false,
+            x,
+            y,
+            ctrl: false,
+            shift: false,
+            alt: false,
+            meta: false,
+          });
+          return "prevent-default";
+        }
+        return undefined;
+      });
+    }
+  }
+
   canvas.onPointer((pt) => {
     if (isDisposed()) return;
     const { x, y } = toPos(pt.clientX, pt.clientY);
     if (pt.phase === "move") {
+      if (draggingButton !== null && offPointerAction) return;
       worker.postMessage({ type: "mouse-move", x, y });
     } else if (pt.phase === "down") {
       onFocusWin?.();
       canvas.focus();
-      canvas.capturePointer(pt.pointerId);
+      const mapped = mapButton(pt.button);
+      if (offPointerAction) {
+        draggingButton = mapped;
+      } else {
+        canvas.capturePointer(pt.pointerId);
+      }
       worker.postMessage({
         type: "mouse-button",
-        button: mapButton(pt.button),
+        button: mapped,
         down: true,
         x,
         y,
@@ -666,6 +706,9 @@ function wireCanvasInput(
         meta: pt.modifiers.meta,
       });
     } else if (pt.phase === "up" || pt.phase === "cancel") {
+      if (draggingButton !== null && offPointerAction) {
+        draggingButton = null;
+      }
       worker.postMessage({
         type: "mouse-button",
         button: mapButton(pt.button),
@@ -727,6 +770,12 @@ function wireCanvasInput(
   canvas.onFocusChange((focused) => {
     if (!isDisposed()) worker.postMessage({ type: "focus", focused });
   });
+
+  return () => {
+    draggingButton = null;
+    offPointerAction?.();
+    offPointerAction = null;
+  };
 }
 
 // ── Shared Core Host (networking, P2P, YoreFS mounts, native persistence) ─
@@ -1457,6 +1506,7 @@ interface DesktopViewRecord {
   hostBox: Box | null;
   window: Window | null;
   surface: Surface | null;
+  unwire: (() => void) | null;
   lastX: number;
   lastY: number;
   lastW: number;
@@ -1597,7 +1647,7 @@ export async function startAfterTalkDesktop(
     view.hostBox = primaryHost;
     view.window = win;
     transferViewCanvas(view.id, canvas, view.lastW, view.lastH);
-    wireCanvasInput(canvas, worker, isDisposed, "desktop", () => {
+    view.unwire = wireCanvasInput(canvas, worker, isDisposed, "desktop", () => {
       if (view.window) bringToFront(view.window);
       focusViewInWasm(view.id);
     });
@@ -1648,7 +1698,7 @@ export async function startAfterTalkDesktop(
       }
       stampStackPolicy(win, false);
       if (view.canvas) {
-        wireCanvasInput(view.canvas, worker, isDisposed, "desktop", () => {
+        view.unwire = wireCanvasInput(view.canvas, worker, isDisposed, "desktop", () => {
           bringToFront(win);
           focusViewInWasm(winId);
         });
@@ -1675,7 +1725,7 @@ export async function startAfterTalkDesktop(
     view.canvas = canvas;
     transferViewCanvas(view.id, canvas, view.lastW, view.lastH);
     if (!isTooltipOnly) {
-      wireCanvasInput(canvas, worker, isDisposed, "desktop", () => {
+      view.unwire = wireCanvasInput(canvas, worker, isDisposed, "desktop", () => {
         focusViewInWasm(view.id);
       });
     }
@@ -1683,6 +1733,8 @@ export async function startAfterTalkDesktop(
 
   function destroyView(view: DesktopViewRecord): void {
     views.delete(view.id);
+    view.unwire?.();
+    view.unwire = null;
     if (view.surface) {
       view.surface.close();
       view.surface = null;
@@ -1698,10 +1750,18 @@ export async function startAfterTalkDesktop(
       view.window.detach();
       view.window = null;
     }
-    // Check if any non-transient windows remain open.
+    // Check if any non-transient windows remain open; raise a survivor.
     const remainingTopLevel = [...views.values()].filter((v) => !v.transient);
     if (primaryAdopted && remainingTopLevel.length === 0) {
       callbacks.onAllClosed?.();
+      return;
+    }
+    const survivor = remainingTopLevel.find(
+      (v) => v.window && !v.window.isClosed() && !v.window.isMinimized(),
+    );
+    if (survivor?.window) {
+      bringToFront(survivor.window);
+      focusViewInWasm(survivor.id);
     }
   }
 
@@ -1840,6 +1900,7 @@ export async function startAfterTalkDesktop(
           hostBox: null,
           window: null,
           surface: null,
+          unwire: null,
           lastX: msg.x,
           lastY: msg.y,
           lastW: msg.w,
@@ -1857,6 +1918,7 @@ export async function startAfterTalkDesktop(
       case "view-geom": {
         const view = views.get(msg.id);
         if (!view) return;
+        const prevFlags = view.flags;
         view.lastX = msg.x;
         view.lastY = msg.y;
         view.lastW = msg.w;
@@ -1869,6 +1931,15 @@ export async function startAfterTalkDesktop(
           else view.window?.title(msg.title);
         }
         applyWindowGeometry(view);
+        if (
+          !view.transient &&
+          view.window &&
+          (msg.flags & WASI_WIN_FLAG_FOCUSED) !== 0 &&
+          (prevFlags & WASI_WIN_FLAG_FOCUSED) === 0
+        ) {
+          bringToFront(view.window);
+          lastFocusedId = view.id;
+        }
         return;
       }
       case "view-close": {
@@ -1932,6 +2003,8 @@ export async function startAfterTalkDesktop(
       disposedDesktop = true;
       for (const fn of unsubs.splice(0, unsubs.length)) fn();
       for (const v of views.values()) {
+        v.unwire?.();
+        v.unwire = null;
         if (v.surface) {
           v.surface.close();
           v.surface = null;

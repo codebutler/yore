@@ -1,13 +1,17 @@
-// sdk/lib/aftertalk.ts — EngineSurface("aftertalk") session hosting the real
-// Swift + Dear ImGui `AfterTalkGUI.wasm` off-thread on a retained Canvas.
+// sdk/lib/aftertalk.ts — Hosts the real Swift + Dear ImGui `AfterTalkGUI.wasm`
+// off-thread, supporting both:
+//   1. Multi-window native CSD desktop mode (`startAfterTalkDesktop`) — each
+//      AfterTalk window (`AfterTalk` Toolbar, `Chooser`, `File Browser`,
+//      `Settings`, `Peers`, `Mounted Volumes`, etc.) runs as its own real
+//      top-level chromeless Yore `Window`, and transient ImGui popups/menus
+//      float as borderless `Surface` overlays, backed by ONE shared WebGL2
+//      `OffscreenCanvas` in the worker (with automatic fallback to
+//      single-window mode on older WASM binaries).
+//   2. Single-canvas mode (`startAfterTalk`) — for `EngineSurface("aftertalk")`.
 //
-// Bridges:
-//   - EtherTalk Phase 2 L2 frames (`aftertalk_eth_*`) onto Yore's `vnet` bridge
-//   - WebRTC + Nostr AppleTalk P2P (`aftertalk_p2p_*`) via `BrowserP2PBridge`
-//   - Outbound TCP/UDP (`aftertalk_vnet_*`) through `sdk/net/socket.ts`
-//   - YoreFS AFP volume mounts (`aftertalk_yorefs_*`) through `sdk/system/appletalk.ts`
-//   - WASI config/home persistence (`/home/aftertalk/...`) into `vfs.appDataFolder("aftertalk")`
-//   - File open/save dialogs, Surf links, clipboard, PCM audio, and Light/Dark sync.
+// Persistence maps `/home/aftertalk/` directly onto YoreFS (`vfs.appDataFolder("aftertalk")`)
+// using YoreFS's native `forks.rsrc` (`com.apple.ResourceFork`) and `posix.xattrs`
+// (`com.apple.FinderInfo`, `org.aftertalk.ProDOSInfo`, etc.) — zero `.xattrs/` sidecars.
 
 import {
   commitCanvasWorkerFrame,
@@ -15,7 +19,7 @@ import {
   transferCanvasToWorker,
 } from "../gui/canvas-surface.ts";
 import { mountedEnvironmentOf } from "../gui/environment.ts";
-import type { Canvas, Window } from "../gui/toolkit.ts";
+import { Box, Canvas, Surface, type Window } from "../gui/toolkit.ts";
 import { connect, connectUdp, type Connection } from "../net/socket.ts";
 import { readLocalStorage } from "../platform/storage.ts";
 import {
@@ -26,25 +30,74 @@ import {
   unmountAfpShare,
   type MountedAfpVolume,
 } from "../system/appletalk.ts";
+import { on as busOn } from "../system/bus.ts";
 import { copyText, getClipboardText, readSystemClipboard } from "../system/clipboard.ts";
 import { openFileDialog, saveFileDialog } from "../system/dialog.ts";
+import { desktopEnvironment } from "../system/environment.ts";
+import { onWindowResize } from "../system/environment/host.ts";
 import * as vfs from "../system/files.ts";
+import type { FileEntry, FileRecord } from "../system/files.ts";
 import { storage } from "../system/prefs/app-state.ts";
 import { Filer, Surf } from "../system/scripting/clients.ts";
 import { addPort, enable as enableVnet, isEnabled as isVnetEnabled } from "../system/vnet.ts";
-import { createPcmStream, postCanvasToWorker, type PcmStream } from "./engine-worker.ts";
-import { ensureVfsDir, readVfsTree } from "./wasm-fs.ts";
-import type {
-  WorkerMountSummary,
-  WorkerPersistedFile,
+import { closeWindow, showWindowGroup } from "../system/windows.ts";
+import {
+  TOPIC_WINDOWS_CHANGED,
+  activeWindowGroup,
+  bringToFront,
+  workingArea,
+} from "../system/windows/state.ts";
+import { mountToolkitWindow } from "../system/windows/toolkit-app.ts";
+import {
+  WASI_WIN_FLAG_NO_TASKBAR,
+  WASI_WIN_FLAG_POPUP,
+  WASI_WIN_FLAG_TOOLTIP,
+  type WorkerMountSummary,
+  type WorkerPersistedNode,
+  type WorkerPersistedXattr,
 } from "./aftertalk/internal/aftertalk-worker.ts";
+import { createPcmStream, postCanvasToWorker, type PcmStream } from "./engine-worker.ts";
+import { ensureVfsDir } from "./wasm-fs.ts";
 
 export const DEFAULT_AFTERTALK_BASE_URL = "https://codebutler.github.io/AfterTalk/demo/";
+export const RESOURCE_FORK_XATTR = "com.apple.ResourceFork";
 const BASE_URL_OVERRIDE_KEY = "yore.aftertalk.baseUrl";
 const STORAGE_KEY = "yore-aftertalk-gui";
 const WORKER_URL = new URL("./aftertalk/internal/aftertalk-worker.ts", import.meta.url);
+const AFTERTALK_APP = "aftertalk";
+const AFTERTALK_GROUP = "aftertalk";
 
 type ToolkitCursor = Parameters<Canvas["cursor"]>[0];
+
+interface AfterTalkPosixTimespec {
+  readonly sec: number;
+  readonly nsec: number;
+}
+
+export interface AfterTalkPosixMeta {
+  readonly kind: "file" | "directory" | "symlink" | "fifo" | "socket" | "char" | "block";
+  readonly mode: number;
+  readonly uid: number;
+  readonly gid: number;
+  readonly rdev: number;
+  readonly nlink: number;
+  readonly inodeId?: string;
+  readonly atime: AfterTalkPosixTimespec;
+  readonly mtime: AfterTalkPosixTimespec;
+  readonly ctime: AfterTalkPosixTimespec;
+  readonly xattrs?: Readonly<Record<string, Uint8Array>>;
+}
+
+type AfterTalkPatchRecord = FileRecord & {
+  blob?: Blob;
+  forks?: Record<string, Blob>;
+  posix?: AfterTalkPosixMeta;
+};
+
+type AfterTalkFileEntry = FileEntry & {
+  readonly forks?: Readonly<Record<string, Blob>>;
+  readonly posix?: AfterTalkPosixMeta;
+};
 
 // ImGuiMouseCursor_ enum (imgui.h)
 const IMGUI_CURSORS: Readonly<Record<number, ToolkitCursor>> = {
@@ -62,6 +115,18 @@ const IMGUI_CURSORS: Readonly<Record<number, ToolkitCursor>> = {
   10: "not-allowed",
 };
 
+/** Subset of YoreFS operations needed for AfterTalk native persistence (injectable for tests). */
+export interface AfterTalkVfsLike {
+  stat(path: string): Promise<FileEntry | null>;
+  list(path: string): Promise<FileEntry[]>;
+  readBlob(path: string): Promise<Blob>;
+  readFork(path: string, name: string): Promise<Blob | null>;
+  writeBlob(path: string, bytes: Uint8Array): Promise<FileEntry>;
+  patch(path: string, partial: AfterTalkPatchRecord): Promise<FileEntry>;
+  mkdir(path: string): Promise<FileEntry>;
+  remove(path: string): Promise<void>;
+}
+
 /** Where AfterTalk's WASI `/home/aftertalk/...` files persist in Yore VFS. */
 function saveDir(): string {
   return vfs.appDataFolder("aftertalk");
@@ -73,19 +138,6 @@ export function aftertalkSavePath(relPath: string, rootDir?: string): string | n
   if (!parts.length || parts.some((p) => p === "." || p === "..")) return null;
   const base = rootDir ?? saveDir();
   return `${base}/${parts.join("/")}`;
-}
-
-/** Validates and resolves the sidecar VFS path for a persisted extended attribute. */
-export function aftertalkXattrPath(
-  relPath: string,
-  attrName: string,
-  rootDir?: string,
-): string | null {
-  if (!attrName) return null;
-  const parts = relPath.split("/").filter(Boolean);
-  if (!parts.length || parts.some((p) => p === "." || p === "..")) return null;
-  const base = rootDir ?? saveDir();
-  return `${base}/.xattrs/${parts.join("/")}/${encodeURIComponent(attrName)}`;
 }
 
 /** Resolves the CORS base URL for `AfterTalkGUI.wasm` and `assets/`. */
@@ -112,6 +164,222 @@ export function resolveAfterTalkBaseUrl(loadUrl?: string): string {
   return DEFAULT_AFTERTALK_BASE_URL;
 }
 
+// ── Native YoreFS `forks.rsrc` & `posix.xattrs` helpers ──────────────────
+
+function defaultPosixForEntry(entry: AfterTalkFileEntry): AfterTalkPosixMeta {
+  const existing = entry.posix;
+  const ms = typeof entry.modifiedAt === "number" ? entry.modifiedAt : Date.now();
+  const sec = Math.floor(ms / 1000);
+  const nsec = Math.max(0, Math.round((ms - sec * 1000) * 1_000_000));
+  const ts = { sec, nsec };
+  const isDir = entry.type === "folder";
+  if (existing) {
+    return {
+      kind: existing.kind,
+      mode: existing.mode,
+      uid: existing.uid,
+      gid: existing.gid,
+      rdev: existing.rdev,
+      nlink: existing.nlink,
+      ...(existing.inodeId ? { inodeId: existing.inodeId } : {}),
+      atime: existing.atime,
+      mtime: existing.mtime,
+      ctime: existing.ctime,
+      ...(existing.xattrs ? { xattrs: { ...existing.xattrs } } : {}),
+    };
+  }
+  return {
+    kind: isDir ? "directory" : "file",
+    mode: isDir ? 0o040755 : 0o100644,
+    uid: 0,
+    gid: 0,
+    rdev: 0,
+    nlink: isDir ? 2 : 1,
+    ...(entry.id ? { inodeId: entry.id } : {}),
+    atime: ts,
+    mtime: ts,
+    ctime: ts,
+  };
+}
+
+/** Recursively ensures `dirPath` exists in `fs`. */
+async function ensureDirIn(fs: AfterTalkVfsLike, dirPath: string): Promise<void> {
+  if (!dirPath || dirPath === "/") return;
+  if (await fs.stat(dirPath)) return;
+  const parent = dirPath.slice(0, dirPath.lastIndexOf("/")) || "/";
+  if (parent !== "/" && parent !== dirPath) {
+    await ensureDirIn(fs, parent);
+  }
+  try {
+    await fs.mkdir(dirPath);
+  } catch {
+    /* concurrent create */
+  }
+}
+
+/** Writes file bytes while preserving any existing native `forks` and `posix` metadata. */
+export async function persistAfterTalkFile(
+  fs: AfterTalkVfsLike,
+  path: string,
+  bytes: Uint8Array,
+): Promise<void> {
+  const existing = await fs.stat(path);
+  if (existing && existing.type !== "folder") {
+    const partial: AfterTalkPatchRecord = {
+      blob: new Blob([bytes.slice()]),
+      size: bytes.byteLength,
+    };
+    await fs.patch(path, partial);
+    return;
+  }
+  await ensureDirIn(fs, path.slice(0, path.lastIndexOf("/")));
+  await fs.writeBlob(path, bytes);
+}
+
+/** Sets a native xattr: `com.apple.ResourceFork` → `forks.rsrc`; all others → `posix.xattrs`. */
+export async function persistAfterTalkXattrSet(
+  fs: AfterTalkVfsLike,
+  path: string,
+  name: string,
+  bytes: Uint8Array,
+): Promise<void> {
+  const cur = (await fs.stat(path)) as AfterTalkFileEntry | null;
+  if (!cur) return;
+  if (name === RESOURCE_FORK_XATTR) {
+    const nextForks: Record<string, Blob> = {
+      ...cur.forks,
+      rsrc: new Blob([bytes.slice()], { type: "application/x-mac-resource-fork" }),
+    };
+    const partial: AfterTalkPatchRecord = { forks: nextForks };
+    await fs.patch(path, partial);
+    return;
+  }
+  const base = defaultPosixForEntry(cur);
+  const nextXattrs: Record<string, Uint8Array> = {
+    ...base.xattrs,
+    [name]: bytes.slice(),
+  };
+  const partial: AfterTalkPatchRecord = { posix: { ...base, xattrs: nextXattrs } };
+  await fs.patch(path, partial);
+}
+
+/** Removes a native xattr from `forks.rsrc` or `posix.xattrs`. */
+export async function persistAfterTalkXattrDelete(
+  fs: AfterTalkVfsLike,
+  path: string,
+  name: string,
+): Promise<void> {
+  const cur = (await fs.stat(path)) as AfterTalkFileEntry | null;
+  if (!cur) return;
+  if (name === RESOURCE_FORK_XATTR) {
+    if (!cur.forks || !("rsrc" in cur.forks)) return;
+    const nextForks: Record<string, Blob> = {};
+    for (const [k, v] of Object.entries(cur.forks)) {
+      if (k !== "rsrc") nextForks[k] = v;
+    }
+    const partial: AfterTalkPatchRecord = { forks: nextForks };
+    await fs.patch(path, partial);
+    return;
+  }
+  const existingXattrs = cur.posix?.xattrs;
+  if (!existingXattrs || !(name in existingXattrs)) return;
+  const base = defaultPosixForEntry(cur);
+  const nextXattrs: Record<string, Uint8Array> = {};
+  for (const [k, v] of Object.entries(existingXattrs)) {
+    if (k !== name) nextXattrs[k] = v.slice();
+  }
+  const nextPosix: AfterTalkPosixMeta = Object.keys(nextXattrs).length
+    ? { ...base, xattrs: nextXattrs }
+    : {
+        kind: base.kind,
+        mode: base.mode,
+        uid: base.uid,
+        gid: base.gid,
+        rdev: base.rdev,
+        nlink: base.nlink,
+        ...(base.inodeId ? { inodeId: base.inodeId } : {}),
+        atime: base.atime,
+        mtime: base.mtime,
+        ctime: base.ctime,
+      };
+  const partial: AfterTalkPatchRecord = { posix: nextPosix };
+  await fs.patch(path, partial);
+}
+
+/** Recursively reads all persisted files, folders, `forks.rsrc`, and `posix.xattrs`
+ *  from `rootDir` into transferable `WorkerPersistedNode[]` records. */
+export async function loadPersistedAfterTalkTree(
+  fs: AfterTalkVfsLike,
+  rootDir: string,
+): Promise<{ nodes: WorkerPersistedNode[]; transfer: Transferable[] }> {
+  await ensureDirIn(fs, rootDir);
+  const nodes: WorkerPersistedNode[] = [];
+  const transfer: Transferable[] = [];
+  const prefix = rootDir.endsWith("/") ? rootDir : `${rootDir}/`;
+
+  async function walk(dir: string): Promise<void> {
+    let entries: FileEntry[];
+    try {
+      entries = await fs.list(dir);
+    } catch {
+      return;
+    }
+    for (const rawEntry of entries) {
+      const entry = rawEntry as AfterTalkFileEntry;
+      const fullPath = entry.path;
+      if (!fullPath || !fullPath.startsWith(prefix)) continue;
+      const relPath = fullPath.slice(prefix.length);
+      if (!relPath || relPath === ".xattrs" || relPath.startsWith(".xattrs/")) continue;
+
+      const xattrs: WorkerPersistedXattr[] = [];
+      const posixXattrs = entry.posix?.xattrs;
+      if (posixXattrs) {
+        for (const [k, v] of Object.entries(posixXattrs)) {
+          const copy =
+            v instanceof Uint8Array
+              ? v.slice()
+              : new Uint8Array(
+                  (v as ArrayBufferView).buffer,
+                  (v as ArrayBufferView).byteOffset,
+                  (v as ArrayBufferView).byteLength,
+                ).slice();
+          xattrs.push({ name: k, bytes: copy.buffer });
+          transfer.push(copy.buffer);
+        }
+      }
+
+      if (entry.type === "folder") {
+        nodes.push({ relPath, isDir: true, xattrs });
+        await walk(fullPath);
+      } else {
+        try {
+          const rsrc = await fs.readFork(fullPath, "rsrc");
+          if (rsrc) {
+            const buf = await rsrc.arrayBuffer();
+            xattrs.push({ name: RESOURCE_FORK_XATTR, bytes: buf });
+            transfer.push(buf);
+          }
+        } catch {
+          /* ignore missing fork */
+        }
+        try {
+          const blob = await fs.readBlob(fullPath);
+          const buf = await blob.arrayBuffer();
+          nodes.push({ relPath, isDir: false, bytes: buf, xattrs });
+          transfer.push(buf);
+        } catch {
+          /* skip unreadable entry */
+        }
+      }
+    }
+  }
+
+  await walk(rootDir);
+  return { nodes, transfer };
+}
+
+// ── Shared Session Contracts ──────────────────────────────────────────────
+
 export interface AfterTalkSession {
   dispose(): Promise<void>;
 }
@@ -123,6 +391,22 @@ export interface AfterTalkLaunch {
   readonly onStatus?: (text: string) => void;
   readonly onTitle?: (title: string) => void;
   readonly onFailure: (message: string) => void;
+}
+
+export interface AfterTalkDesktopCallbacks {
+  readonly url?: string;
+  readonly getPrimaryWindow: () => Window | null;
+  readonly onStatus: (text: string) => void;
+  readonly onAdopted: () => void;
+  readonly onFailed: (message: string) => void;
+  readonly setPrimaryTitle: (title: string) => void;
+  readonly onAllClosed?: () => void;
+}
+
+export interface AfterTalkDesktopDriver {
+  requestClose(): void;
+  focusAll(): void;
+  dispose(): Promise<void>;
 }
 
 interface YoreFsMountReq {
@@ -138,10 +422,35 @@ interface YoreFsMountReq {
 
 type FromWorkerMsg =
   | { readonly type: "status"; readonly text: string }
-  | { readonly type: "ready"; readonly mac: string }
+  | { readonly type: "ready"; readonly mac: string; readonly multiWindow: boolean }
+  | { readonly type: "fallback-single-window" }
   | { readonly type: "error"; readonly message: string }
-  | { readonly type: "frame-commit" }
+  | { readonly type: "frame-commit"; readonly winId: number }
   | { readonly type: "cursor"; readonly cursor: number }
+  | {
+      readonly type: "view-open";
+      readonly id: number;
+      readonly x: number;
+      readonly y: number;
+      readonly w: number;
+      readonly h: number;
+      readonly flags: number;
+      readonly title: string;
+      readonly zOrder: number;
+      readonly primary: boolean;
+    }
+  | {
+      readonly type: "view-geom";
+      readonly id: number;
+      readonly x: number;
+      readonly y: number;
+      readonly w: number;
+      readonly h: number;
+      readonly flags: number;
+      readonly title: string;
+      readonly zOrder: number;
+    }
+  | { readonly type: "view-close"; readonly id: number }
   | { readonly type: "eth-tx"; readonly frame: ArrayBuffer }
   | { readonly type: "vfs-write"; readonly relPath: string; readonly bytes: ArrayBuffer }
   | { readonly type: "vfs-delete"; readonly relPath: string }
@@ -307,17 +616,146 @@ async function createOptionalP2PBridge(
   }
 }
 
-/** Starts the real `AfterTalkGUI.wasm` engine inside `canvas`. */
-export async function startAfterTalk(
-  canvas: Canvas,
-  launch: AfterTalkLaunch,
-): Promise<AfterTalkSession> {
-  const { signal } = launch;
-  signal.throwIfAborted();
+function parseJsonObj(raw: string): Record<string, unknown> {
+  try {
+    const v: unknown = raw ? JSON.parse(raw) : {};
+    return v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
+  } catch {
+    return {};
+  }
+}
 
-  launch.onStatus?.("Restoring AfterTalk settings…");
-  const saved = await readVfsTree(saveDir(), { ensure: true });
-  signal.throwIfAborted();
+function isTransientWindow(flags: number): boolean {
+  return (flags & (WASI_WIN_FLAG_POPUP | WASI_WIN_FLAG_TOOLTIP | WASI_WIN_FLAG_NO_TASKBAR)) !== 0;
+}
+
+function wireCanvasInput(
+  canvas: Canvas,
+  worker: Worker,
+  isDisposed: () => boolean,
+  coordMode: "local" | "desktop",
+  onFocusWin?: () => void,
+): void {
+  const mapButton = (btn: number) => (btn === 2 ? 1 : btn === 1 ? 2 : 0);
+  const toPos = (clientX: number, clientY: number) => {
+    if (coordMode === "desktop") {
+      return { x: Math.round(clientX), y: Math.round(clientY) };
+    }
+    const rect = canvas.measure();
+    return { x: clientX - rect.left, y: clientY - rect.top };
+  };
+
+  canvas.onPointer((pt) => {
+    if (isDisposed()) return;
+    const { x, y } = toPos(pt.clientX, pt.clientY);
+    if (pt.phase === "move") {
+      worker.postMessage({ type: "mouse-move", x, y });
+    } else if (pt.phase === "down") {
+      onFocusWin?.();
+      canvas.focus();
+      canvas.capturePointer(pt.pointerId);
+      worker.postMessage({
+        type: "mouse-button",
+        button: mapButton(pt.button),
+        down: true,
+        x,
+        y,
+        ctrl: pt.modifiers.ctrl,
+        shift: pt.modifiers.shift,
+        alt: pt.modifiers.alt,
+        meta: pt.modifiers.meta,
+      });
+    } else if (pt.phase === "up" || pt.phase === "cancel") {
+      worker.postMessage({
+        type: "mouse-button",
+        button: mapButton(pt.button),
+        down: false,
+        x,
+        y,
+        ctrl: pt.modifiers.ctrl,
+        shift: pt.modifiers.shift,
+        alt: pt.modifiers.alt,
+        meta: pt.modifiers.meta,
+      });
+    }
+  });
+
+  canvas.onRightClick(() => ({ type: "consume" }));
+
+  canvas.onWheel((wheel) => {
+    if (isDisposed()) return undefined;
+    const scale = wheel.unit === "line" ? 1 : wheel.unit === "page" ? 6 : 1 / 40;
+    worker.postMessage({
+      type: "wheel",
+      dx: -wheel.deltaX * scale,
+      dy: -wheel.deltaY * scale,
+    });
+    return { type: "prevent-default" };
+  });
+
+  canvas.onKeyStroke((key) => {
+    if (isDisposed()) return undefined;
+    const postKey = (clipboard?: string) => {
+      if (isDisposed()) return;
+      worker.postMessage({
+        type: "key",
+        down: key.kind === "down",
+        code: key.code,
+        key: key.key,
+        ctrl: key.ctrl,
+        shift: key.shift,
+        alt: key.alt,
+        meta: key.meta,
+        ...(clipboard !== undefined ? { clipboard } : {}),
+      });
+    };
+    const isPaste = key.kind === "down" && (key.meta || key.ctrl) && key.code === "KeyV";
+    if (isPaste) {
+      void readSystemClipboard()
+        .then((txt) => {
+          postKey(txt ?? getClipboardText());
+        })
+        .catch(() => {
+          postKey(getClipboardText());
+        });
+    } else {
+      postKey();
+    }
+    return key.meta ? { type: "prevent-default" } : { type: "consume" };
+  });
+
+  canvas.onFocusChange((focused) => {
+    if (!isDisposed()) worker.postMessage({ type: "focus", focused });
+  });
+}
+
+// ── Shared Core Host (networking, P2P, YoreFS mounts, native persistence) ─
+
+interface SharedHostState {
+  readonly worker: Worker;
+  readonly storageCache: Record<string, string>;
+  readonly p2pBridge: P2PBridgeInstance | null;
+  readonly p2pIdentityJson: string | null;
+  readonly persistedNodes: WorkerPersistedNode[];
+  readonly persistedTransfer: Transferable[];
+  readonly isDisposed: () => boolean;
+  handleCommonMessage(msg: FromWorkerMsg): boolean;
+  attachEthernet(mac: string): void;
+  dispose(): Promise<void>;
+}
+
+async function createSharedHost(opts: {
+  signal?: AbortSignal;
+  ownerWindow: () => Window | null;
+  onStatus?: (text: string) => void;
+}): Promise<SharedHostState> {
+  opts.signal?.throwIfAborted();
+  opts.onStatus?.("Restoring AfterTalk settings…");
+  const { nodes: persistedNodes, transfer: persistedTransfer } = await loadPersistedAfterTalkTree(
+    vfs,
+    saveDir(),
+  );
+  opts.signal?.throwIfAborted();
 
   let disposed = false;
   const isDisposed = () => disposed;
@@ -332,8 +770,8 @@ export async function startAfterTalk(
   const pendingTx: Uint8Array[] = [];
   let writes = Promise.resolve();
 
-  // Lightweight in-session L2 hub linking AfterTalkGUI, Yore's vnet bridge,
-  // and any WebRTC/Nostr P2P peer ports.
+  const worker = new Worker(WORKER_URL, { type: "module" });
+
   const p2pPorts = new Map<string, (frame: Uint8Array) => void>();
   const sendToVnet = (frame: Uint8Array) => {
     if (ethTxController) {
@@ -346,11 +784,10 @@ export async function startAfterTalk(
       pendingTx.push(frame);
     }
   };
-  let workerRef: Worker | null = null;
   const deliverToWorker = (frame: Uint8Array) => {
-    if (isDisposed() || !workerRef || frame.byteLength < 14) return;
+    if (isDisposed() || frame.byteLength < 14) return;
     const copy = frame.slice();
-    workerRef.postMessage({ type: "eth-rx", frame: copy.buffer }, [copy.buffer]);
+    worker.postMessage({ type: "eth-rx", frame: copy.buffer }, [copy.buffer]);
   };
   const p2pSwitch: P2PBridgeSwitch = {
     attach(portId, onFrame) {
@@ -375,82 +812,36 @@ export async function startAfterTalk(
     },
   };
 
-  // Initialize BrowserP2PBridge (WebRTC + Nostr signaling) with persisted seed.
   const p2pBridge = await createOptionalP2PBridge(p2pSwitch, storageCache["p2p_seed_hex"]);
-  signal.throwIfAborted();
+  if (opts.signal?.aborted) {
+    worker.terminate();
+    opts.signal.throwIfAborted();
+  }
   if (p2pBridge) {
     if (!storageCache["p2p_seed_hex"] && p2pBridge.identity.seedHex) {
       saveStorageEntry(storageCache, "p2p_seed_hex", p2pBridge.identity.seedHex);
     }
     p2pBridge.onEvent = (ev) => {
-      if (isDisposed() || !workerRef) return;
+      if (isDisposed()) return;
       const snap = ev.snapshot ?? p2pBridge.snapshot();
-      if (snap) workerRef.postMessage({ type: "p2p-state", json: JSON.stringify(snap) });
+      if (snap) worker.postMessage({ type: "p2p-state", json: JSON.stringify(snap) });
       if (ev.type === "peer_connected") {
-        workerRef.postMessage({ type: "action", name: "refresh" });
+        worker.postMessage({ type: "action", name: "refresh" });
       }
     };
     p2pBridge.onInboxMessage = (msg) => {
-      if (isDisposed() || !workerRef || !msg) return;
-      workerRef.postMessage({ type: "p2p-inbox", json: JSON.stringify(msg) });
+      if (isDisposed() || !msg) return;
+      worker.postMessage({ type: "p2p-inbox", json: JSON.stringify(msg) });
     };
   }
 
-  const env = mountedEnvironmentOf(canvas);
-  const readDpr = () => {
-    const scale = env?.services.geometry.read().scale;
-    return scale && Number.isFinite(scale) ? Math.max(1, Math.min(3, scale)) : 1;
-  };
-  const readDarkMode = () => env?.services.preferences.read().colorScheme === "dark";
-  const measured = canvas.measureLayout();
-  const initWidth = Math.max(320, Math.round(measured.width || 960));
-  const initHeight = Math.max(240, Math.round(measured.height || 640));
-  const initDpr = readDpr();
-
-  // Transfer an OffscreenCanvas (context: "offscreen") so the worker creates
-  // its own WebGL2 rendering context directly.
-  const transfer = transferCanvasToWorker(
-    canvas,
-    Math.max(1, Math.round(initWidth * initDpr)),
-    Math.max(1, Math.round(initHeight * initDpr)),
+  cleanups.push(
+    afpMounts.on((mounts) => {
+      if (!isDisposed()) {
+        worker.postMessage({ type: "yorefs-sync-mounts", mounts: summarizeMounts(mounts) });
+      }
+    }),
   );
-  const worker = new Worker(WORKER_URL, { type: "module" });
-  workerRef = worker;
-
-  if (transfer.displayPaced) {
-    onCanvasWorkerFrameDue(canvas, () => {
-      if (!isDisposed()) worker.postMessage({ type: "frame-due" });
-    });
-  }
-
-  if (env) {
-    cleanups.push(
-      env.services.preferences.subscribe(() => {
-        if (!isDisposed()) worker.postMessage({ type: "dark-mode", dark: readDarkMode() });
-      }),
-    );
-    cleanups.push(
-      env.services.geometry.subscribe(() => {
-        if (isDisposed()) return;
-        const rect = canvas.measure();
-        if (rect.width > 0 && rect.height > 0) {
-          worker.postMessage({
-            type: "resize",
-            width: Math.round(rect.width),
-            height: Math.round(rect.height),
-            dpr: readDpr(),
-          });
-        }
-      }),
-    );
-  }
-
-  const unsubMounts = afpMounts.on((mounts) => {
-    if (!isDisposed()) {
-      worker.postMessage({ type: "yorefs-sync-mounts", mounts: summarizeMounts(mounts) });
-    }
-  });
-  cleanups.push(unsubMounts);
 
   function enqueueVfsMutation(op: () => Promise<void>): void {
     writes = writes.then(op).catch((err: unknown) => {
@@ -593,7 +984,7 @@ export async function startAfterTalk(
   }
 
   async function handleDownloadFile(name: string, bytes: ArrayBuffer): Promise<void> {
-    const parent = launch.ownerWindow?.() ?? undefined;
+    const parent = opts.ownerWindow() ?? undefined;
     const dest = await saveFileDialog({ name, ...(parent ? { parent } : {}) });
     if (!dest || isDisposed()) return;
     await vfs.writeBlob(dest, new Uint8Array(bytes));
@@ -601,7 +992,7 @@ export async function startAfterTalk(
 
   async function handlePickFiles(reqId: number): Promise<void> {
     try {
-      const parent = launch.ownerWindow?.() ?? undefined;
+      const parent = opts.ownerWindow() ?? undefined;
       const picked = await openFileDialog(parent ? { parent } : {});
       if (isDisposed()) return;
       if (!picked) {
@@ -619,63 +1010,8 @@ export async function startAfterTalk(
     }
   }
 
-  let readyResolve!: () => void;
-  let readyReject!: (error: Error) => void;
-  const ready = new Promise<void>((resolve, reject) => {
-    readyResolve = resolve;
-    readyReject = reject;
-  });
-  let isReady = false;
-
-  const parseJsonObj = (raw: string): Record<string, unknown> => {
-    try {
-      const v: unknown = raw ? JSON.parse(raw) : {};
-      return v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
-    } catch {
-      return {};
-    }
-  };
-
-  worker.onmessage = (ev: MessageEvent<FromWorkerMsg>) => {
-    if (isDisposed()) return;
-    const msg = ev.data;
+  function handleCommonMessage(msg: FromWorkerMsg): boolean {
     switch (msg.type) {
-      case "status":
-        launch.onStatus?.(msg.text);
-        return;
-      case "ready": {
-        const rect = canvas.measure();
-        if (rect.width > 0 && rect.height > 0) {
-          worker.postMessage({
-            type: "resize",
-            width: Math.round(rect.width),
-            height: Math.round(rect.height),
-            dpr: readDpr(),
-          });
-        }
-        worker.postMessage({ type: "dark-mode", dark: readDarkMode() });
-        isReady = true;
-        readyResolve();
-        void attachEthernetPort(msg.mac).catch((err: unknown) => {
-          console.warn("[aftertalk] vnet attach failed:", err);
-        });
-        queueMicrotask(() => {
-          if (!isDisposed()) canvas.focus();
-        });
-        return;
-      }
-      case "error":
-        if (!isReady) readyReject(new Error(msg.message));
-        else launch.onFailure(msg.message);
-        return;
-      case "frame-commit":
-        commitCanvasWorkerFrame(canvas);
-        return;
-      case "cursor": {
-        const mapped = IMGUI_CURSORS[msg.cursor] ?? "default";
-        canvas.cursor(mapped);
-        return;
-      }
       case "eth-tx": {
         const frame = new Uint8Array(msg.frame);
         sendToVnet(frame);
@@ -686,144 +1022,122 @@ export async function startAfterTalk(
             /* ignore peer drop */
           }
         }
-        return;
+        return true;
       }
       case "vfs-write": {
         const path = aftertalkSavePath(msg.relPath);
-        if (!path) return;
+        if (!path) return true;
         const bytes = new Uint8Array(msg.bytes);
-        enqueueVfsMutation(async () => {
-          await ensureVfsDir(path.slice(0, path.lastIndexOf("/")));
-          await vfs.writeBlob(path, bytes);
-        });
-        return;
+        enqueueVfsMutation(() => persistAfterTalkFile(vfs, path, bytes));
+        return true;
       }
       case "vfs-delete": {
         const path = aftertalkSavePath(msg.relPath);
-        if (!path) return;
-        const xattrDir = aftertalkSavePath(`.xattrs/${msg.relPath}`);
+        if (!path) return true;
         enqueueVfsMutation(async () => {
           try {
             await vfs.remove(path);
           } catch {
             /* already removed */
           }
-          if (xattrDir) {
-            try {
-              await vfs.remove(xattrDir);
-            } catch {
-              /* no sidecar xattrs */
-            }
-          }
         });
-        return;
+        return true;
       }
       case "vfs-mkdir": {
         const path = aftertalkSavePath(msg.relPath);
-        if (!path) return;
-        enqueueVfsMutation(async () => {
-          await ensureVfsDir(path);
-        });
-        return;
+        if (!path) return true;
+        enqueueVfsMutation(() => ensureVfsDir(path));
+        return true;
       }
       case "vfs-xattr-set": {
-        const path = aftertalkXattrPath(msg.relPath, msg.name);
-        if (!path) return;
+        const path = aftertalkSavePath(msg.relPath);
+        if (!path) return true;
         const bytes = new Uint8Array(msg.bytes);
-        enqueueVfsMutation(async () => {
-          await ensureVfsDir(path.slice(0, path.lastIndexOf("/")));
-          await vfs.writeBlob(path, bytes);
-        });
-        return;
+        enqueueVfsMutation(() => persistAfterTalkXattrSet(vfs, path, msg.name, bytes));
+        return true;
       }
       case "vfs-xattr-delete": {
-        const path = aftertalkXattrPath(msg.relPath, msg.name);
-        if (!path) return;
-        enqueueVfsMutation(async () => {
-          try {
-            await vfs.remove(path);
-          } catch {
-            /* already removed */
-          }
-        });
-        return;
+        const path = aftertalkSavePath(msg.relPath);
+        if (!path) return true;
+        enqueueVfsMutation(() => persistAfterTalkXattrDelete(vfs, path, msg.name));
+        return true;
       }
       case "yorefs-mount":
         void handleYoreFsMount(msg.reqId, msg.req);
-        return;
+        return true;
       case "yorefs-unmount":
         void unmountAfpShare(msg.mountPath).catch((err: unknown) => {
           console.warn("[aftertalk] unmount failed:", err);
         });
-        return;
+        return true;
       case "yorefs-reveal":
         void Filer.openFolder({ path: msg.mountPath });
-        return;
+        return true;
       case "tcp-connect":
         void handleTcpConnect(msg.connId, msg.host, msg.port);
-        return;
+        return true;
       case "tcp-send": {
         const conn = tcpConns.get(msg.connId);
         if (conn?.open) conn.send(new Uint8Array(msg.bytes));
-        return;
+        return true;
       }
       case "tcp-close": {
         const conn = tcpConns.get(msg.connId);
         tcpConns.delete(msg.connId);
         conn?.close();
-        return;
+        return true;
       }
       case "udp-open":
         udpConns.set(msg.sockId, new Map());
-        return;
+        return true;
       case "udp-send":
         void handleUdpSend(msg.sockId, msg.host, msg.port, msg.bytes);
-        return;
+        return true;
       case "udp-close": {
         const peers = udpConns.get(msg.sockId);
         udpConns.delete(msg.sockId);
         if (peers) {
           for (const conn of peers.values()) conn.close();
         }
-        return;
+        return true;
       }
       case "p2p-start":
         p2pBridge?.start(parseJsonObj(msg.json));
-        return;
+        return true;
       case "p2p-update-config":
         p2pBridge?.updateConfig(parseJsonObj(msg.json));
-        return;
+        return true;
       case "p2p-stop":
         p2pBridge?.stop();
-        return;
+        return true;
       case "p2p-action":
         if (p2pBridge) {
           void p2pBridge.handleAction(parseJsonObj(msg.json)).catch((err: unknown) => {
             console.warn("[aftertalk] P2P action failed:", err);
           });
         }
-        return;
+        return true;
       case "p2p-accept-signal":
         if (p2pBridge) {
           void p2pBridge.acceptWebRTCSignal(msg.code).catch((err: unknown) => {
             console.warn("[aftertalk] P2P signal failed:", err);
           });
         }
-        return;
+        return true;
       case "clipboard-set":
         void copyText(msg.text);
-        return;
+        return true;
       case "download-file":
         void handleDownloadFile(msg.name, msg.bytes).catch((err: unknown) => {
           console.warn("[aftertalk] download save failed:", err);
         });
-        return;
+        return true;
       case "pick-files":
         void handlePickFiles(msg.reqId);
-        return;
+        return true;
       case "open-url":
         void Surf.openTab({ url: msg.url });
-        return;
+        return true;
       case "audio-pcm": {
         try {
           pcm ??= createPcmStream();
@@ -832,7 +1146,7 @@ export async function startAfterTalk(
         } catch {
           /* ignore audio drop */
         }
-        return;
+        return true;
       }
       case "audio-stop":
         if (pcm) {
@@ -843,127 +1157,32 @@ export async function startAfterTalk(
           }
           pcm = null;
         }
-        return;
+        return true;
       case "storage-set":
         saveStorageEntry(storageCache, msg.key, msg.value);
-        return;
+        return true;
+      default:
+        return false;
     }
-  };
+  }
 
-  worker.onerror = (ev: ErrorEvent) => {
-    if (isDisposed()) return;
-    const message = ev.message || "AfterTalk worker crashed";
-    if (!isReady) readyReject(new Error(message));
-    else launch.onFailure(message);
-  };
-
-  // Input & resize routing
-  const localPos = (clientX: number, clientY: number) => {
-    const rect = canvas.measure();
-    return { x: clientX - rect.left, y: clientY - rect.top };
-  };
-  const mapButton = (btn: number) => (btn === 2 ? 1 : btn === 1 ? 2 : 0);
-
-  canvas.onPointer((pt) => {
-    if (isDisposed()) return;
-    const { x, y } = localPos(pt.clientX, pt.clientY);
-    if (pt.phase === "move") {
-      worker.postMessage({ type: "mouse-move", x, y });
-    } else if (pt.phase === "down") {
-      canvas.focus();
-      canvas.capturePointer(pt.pointerId);
-      worker.postMessage({
-        type: "mouse-button",
-        button: mapButton(pt.button),
-        down: true,
-        x,
-        y,
-        ctrl: pt.modifiers.ctrl,
-        shift: pt.modifiers.shift,
-        alt: pt.modifiers.alt,
-        meta: pt.modifiers.meta,
-      });
-    } else if (pt.phase === "up" || pt.phase === "cancel") {
-      worker.postMessage({
-        type: "mouse-button",
-        button: mapButton(pt.button),
-        down: false,
-        x,
-        y,
-        ctrl: pt.modifiers.ctrl,
-        shift: pt.modifiers.shift,
-        alt: pt.modifiers.alt,
-        meta: pt.modifiers.meta,
-      });
-    }
-  });
-
-  canvas.onRightClick(() => ({ type: "consume" }));
-
-  canvas.onWheel((wheel) => {
-    if (isDisposed()) return undefined;
-    const scale = wheel.unit === "line" ? 1 : wheel.unit === "page" ? 6 : 1 / 40;
-    worker.postMessage({
-      type: "wheel",
-      dx: -wheel.deltaX * scale,
-      dy: -wheel.deltaY * scale,
-    });
-    return { type: "prevent-default" };
-  });
-
-  canvas.onKeyStroke((key) => {
-    if (isDisposed()) return undefined;
-    const postKey = (clipboard?: string) => {
-      if (isDisposed()) return;
-      worker.postMessage({
-        type: "key",
-        down: key.kind === "down",
-        code: key.code,
-        key: key.key,
-        ctrl: key.ctrl,
-        shift: key.shift,
-        alt: key.alt,
-        meta: key.meta,
-        ...(clipboard !== undefined ? { clipboard } : {}),
-      });
-    };
-    const isPaste = key.kind === "down" && (key.meta || key.ctrl) && key.code === "KeyV";
-    if (isPaste) {
-      void readSystemClipboard()
-        .then((txt) => {
-          postKey(txt ?? getClipboardText());
-        })
-        .catch(() => {
-          postKey(getClipboardText());
-        });
-    } else {
-      postKey();
-    }
-    return key.meta ? { type: "prevent-default" } : { type: "consume" };
-  });
-
-  canvas.onFocusChange((focused) => {
-    if (!isDisposed()) worker.postMessage({ type: "focus", focused });
-  });
-
-  canvas.onResize((sample) => {
-    if (isDisposed() || sample.id !== canvas.id || sample.width <= 0 || sample.height <= 0) return;
-    worker.postMessage({
-      type: "resize",
-      width: Math.round(sample.width),
-      height: Math.round(sample.height),
-      dpr: readDpr(),
-    });
-  });
+  const p2pIdentityJson = p2pBridge
+    ? JSON.stringify({
+        seedHex: p2pBridge.identity.seedHex,
+        peerID: p2pBridge.identity.peerID,
+        encryptionPublicKeyHex: p2pBridge.identity.encryptionPublicKeyHex,
+        peerCode: p2pBridge.identity.peerCode,
+        fingerprint: p2pBridge.identity.fingerprint,
+        defaultVirtualNetwork: p2pBridge.identity.defaultVirtualNetwork,
+      })
+    : null;
 
   let disposal: Promise<void> | undefined;
   const dispose = (): Promise<void> =>
     (disposal ??= (async () => {
       if (disposed) return;
       disposed = true;
-      signal.removeEventListener("abort", onAbort);
       abort.abort();
-      readyReject(new Error("AfterTalk session closed"));
       for (const fn of cleanups.splice(0, cleanups.length)) {
         try {
           fn();
@@ -1034,29 +1253,160 @@ export async function startAfterTalk(
       }, 200);
     })());
 
+  return {
+    worker,
+    storageCache,
+    p2pBridge,
+    p2pIdentityJson,
+    persistedNodes,
+    persistedTransfer,
+    isDisposed,
+    handleCommonMessage,
+    attachEthernet(mac: string) {
+      void attachEthernetPort(mac).catch((err: unknown) => {
+        console.warn("[aftertalk] vnet attach failed:", err);
+      });
+    },
+    dispose,
+  };
+}
+
+// ── Mode 1: Single-Canvas Session (`EngineSurface("aftertalk")`) ─────────
+
+/** Starts the real `AfterTalkGUI.wasm` engine inside a single `Canvas`. */
+export async function startAfterTalk(
+  canvas: Canvas,
+  launch: AfterTalkLaunch,
+): Promise<AfterTalkSession> {
+  const { signal } = launch;
+  const host = await createSharedHost({
+    signal,
+    ownerWindow: () => launch.ownerWindow?.() ?? null,
+    onStatus: launch.onStatus,
+  });
+  const { worker, isDisposed } = host;
+
+  const env = mountedEnvironmentOf(canvas);
+  const readDpr = () => {
+    const scale = env?.services.geometry.read().scale;
+    return scale && Number.isFinite(scale) ? Math.max(1, Math.min(3, scale)) : 1;
+  };
+  const readDarkMode = () => env?.services.preferences.read().colorScheme === "dark";
+  const measured = canvas.measureLayout();
+  const initWidth = Math.max(320, Math.round(measured.width || 960));
+  const initHeight = Math.max(240, Math.round(measured.height || 640));
+  const initDpr = readDpr();
+
+  const transfer = transferCanvasToWorker(
+    canvas,
+    Math.max(1, Math.round(initWidth * initDpr)),
+    Math.max(1, Math.round(initHeight * initDpr)),
+  );
+  if (transfer.displayPaced) {
+    onCanvasWorkerFrameDue(canvas, () => {
+      if (!isDisposed()) worker.postMessage({ type: "frame-due" });
+    });
+  }
+
+  const unsubs: Array<() => void> = [];
+  if (env) {
+    unsubs.push(
+      env.services.preferences.subscribe(() => {
+        if (!isDisposed()) worker.postMessage({ type: "dark-mode", dark: readDarkMode() });
+      }),
+    );
+    unsubs.push(
+      env.services.geometry.subscribe(() => {
+        if (isDisposed()) return;
+        const rect = canvas.measure();
+        if (rect.width > 0 && rect.height > 0) {
+          worker.postMessage({
+            type: "resize",
+            width: Math.round(rect.width),
+            height: Math.round(rect.height),
+            dpr: readDpr(),
+          });
+        }
+      }),
+    );
+  }
+
+  wireCanvasInput(canvas, worker, isDisposed, "local");
+  canvas.onResize((sample) => {
+    if (isDisposed() || sample.id !== canvas.id || sample.width <= 0 || sample.height <= 0) return;
+    worker.postMessage({
+      type: "resize",
+      width: Math.round(sample.width),
+      height: Math.round(sample.height),
+      dpr: readDpr(),
+    });
+  });
+
+  let readyResolve!: () => void;
+  let readyReject!: (error: Error) => void;
+  const ready = new Promise<void>((resolve, reject) => {
+    readyResolve = resolve;
+    readyReject = reject;
+  });
+  let isReady = false;
+
+  worker.onmessage = (ev: MessageEvent<FromWorkerMsg>) => {
+    if (isDisposed()) return;
+    const msg = ev.data;
+    if (host.handleCommonMessage(msg)) return;
+    switch (msg.type) {
+      case "status":
+        launch.onStatus?.(msg.text);
+        return;
+      case "ready": {
+        const rect = canvas.measure();
+        if (rect.width > 0 && rect.height > 0) {
+          worker.postMessage({
+            type: "resize",
+            width: Math.round(rect.width),
+            height: Math.round(rect.height),
+            dpr: readDpr(),
+          });
+        }
+        worker.postMessage({ type: "dark-mode", dark: readDarkMode() });
+        isReady = true;
+        readyResolve();
+        host.attachEthernet(msg.mac);
+        queueMicrotask(() => {
+          if (!isDisposed()) canvas.focus();
+        });
+        return;
+      }
+      case "error":
+        if (!isReady) readyReject(new Error(msg.message));
+        else launch.onFailure(msg.message);
+        return;
+      case "frame-commit":
+        commitCanvasWorkerFrame(canvas);
+        return;
+      case "cursor":
+        canvas.cursor(IMGUI_CURSORS[msg.cursor] ?? "default");
+        return;
+    }
+  };
+
+  worker.onerror = (ev: ErrorEvent) => {
+    if (isDisposed()) return;
+    const message = ev.message || "AfterTalk worker crashed";
+    if (!isReady) readyReject(new Error(message));
+    else launch.onFailure(message);
+  };
+
+  const dispose = async (): Promise<void> => {
+    signal.removeEventListener("abort", onAbort);
+    for (const fn of unsubs.splice(0, unsubs.length)) fn();
+    readyReject(new Error("AfterTalk session closed"));
+    await host.dispose();
+  };
   const onAbort = () => {
     void dispose();
   };
   signal.addEventListener("abort", onAbort, { once: true });
-
-  const persistedFiles: WorkerPersistedFile[] = [];
-  const extraTransfer: Transferable[] = [];
-  for (const file of saved) {
-    const copy = file.bytes.slice();
-    persistedFiles.push({ path: file.path, bytes: copy.buffer });
-    extraTransfer.push(copy.buffer);
-  }
-
-  const p2pIdentityJson = p2pBridge
-    ? JSON.stringify({
-        seedHex: p2pBridge.identity.seedHex,
-        peerID: p2pBridge.identity.peerID,
-        encryptionPublicKeyHex: p2pBridge.identity.encryptionPublicKeyHex,
-        peerCode: p2pBridge.identity.peerCode,
-        fingerprint: p2pBridge.identity.fingerprint,
-        defaultVirtualNetwork: p2pBridge.identity.defaultVirtualNetwork,
-      })
-    : null;
 
   const isMacOS =
     typeof navigator !== "undefined" && /Mac|iPhone|iPad|iPod/i.test(navigator.userAgent);
@@ -1066,20 +1416,25 @@ export async function startAfterTalk(
     transfer,
     {
       type: "init",
+      multiWindow: false,
       width: initWidth,
       height: initHeight,
+      workX: 0,
+      workY: 0,
+      workW: initWidth,
+      workH: initHeight,
       dpr: initDpr,
       darkMode: readDarkMode(),
       isMacOS,
       displayPaced: transfer.displayPaced,
       baseUrl: resolveAfterTalkBaseUrl(launch.url),
-      storageSeed: storageCache,
+      storageSeed: host.storageCache,
       mounts: summarizeMounts(listAfpMounts()),
-      persistedFiles,
-      p2pIdentityJson,
-      autoStartP2P: Boolean(p2pBridge),
+      persistedNodes: host.persistedNodes,
+      p2pIdentityJson: host.p2pIdentityJson,
+      autoStartP2P: Boolean(host.p2pBridge),
     },
-    extraTransfer,
+    host.persistedTransfer,
   );
 
   try {
@@ -1090,4 +1445,504 @@ export async function startAfterTalk(
   }
 
   return { dispose };
+}
+
+// ── Mode 2: Multi-Window Native CSD Desktop Session (`apps/aftertalk/`) ──
+
+interface DesktopViewRecord {
+  readonly id: number;
+  readonly primary: boolean;
+  readonly transient: boolean;
+  canvas: Canvas | null;
+  hostBox: Box | null;
+  window: Window | null;
+  surface: Surface | null;
+  lastX: number;
+  lastY: number;
+  lastW: number;
+  lastH: number;
+  flags: number;
+  title: string;
+  zOrder: number;
+}
+
+/** Boots AfterTalk in native CSD multi-window desktop mode (mirroring
+ *  `apps/berrrywine/wine-worker-shell.ts`), where each top-level AfterTalk
+ *  window is a real chromeless Yore `Window` and popups/menus float on top. */
+export async function startAfterTalkDesktop(
+  primaryHost: Box,
+  callbacks: AfterTalkDesktopCallbacks,
+): Promise<AfterTalkDesktopDriver> {
+  const env = mountedEnvironmentOf(primaryHost) ?? desktopEnvironment();
+  const readDpr = () => {
+    const scale = env.services.geometry.read().scale;
+    return scale && Number.isFinite(scale) ? Math.max(1, Math.min(3, scale)) : 1;
+  };
+  const readDarkMode = () => env.services.preferences.read().colorScheme === "dark";
+  const readArea = () => {
+    const area = workingArea();
+    return {
+      x: Math.round(area.left),
+      y: Math.round(area.top),
+      w: Math.max(320, Math.round(area.width)),
+      h: Math.max(240, Math.round(area.height)),
+    };
+  };
+
+  const host = await createSharedHost({
+    ownerWindow: () => callbacks.getPrimaryWindow(),
+    onStatus: callbacks.onStatus,
+  });
+  const { worker, isDisposed } = host;
+
+  const views = new Map<number, DesktopViewRecord>();
+  let currentCursor: ToolkitCursor = "default";
+  let fallbackCanvas: Canvas | null = null;
+  let frameDueScheduled = false;
+  let lastFocusedId = 0;
+  let primaryAdopted = false;
+  const unsubs: Array<() => void> = [];
+
+  function scheduleFrameDue(): void {
+    if (isDisposed() || frameDueScheduled) return;
+    frameDueScheduled = true;
+    queueMicrotask(() => {
+      frameDueScheduled = false;
+      if (!isDisposed()) worker.postMessage({ type: "frame-due" });
+    });
+  }
+
+  function applyCursor(cursor: ToolkitCursor): void {
+    if (cursor === currentCursor) return;
+    currentCursor = cursor;
+    if (fallbackCanvas) fallbackCanvas.cursor(cursor);
+    for (const v of views.values()) {
+      v.canvas?.cursor(cursor);
+    }
+  }
+
+  function stampStackPolicy(win: Window, primary: boolean): void {
+    win.appearance({
+      clientDecorated: true,
+      group: AFTERTALK_GROUP,
+      independentStack: true,
+      groupLead: primary,
+      detached: !primary,
+    });
+  }
+
+  function makeViewCanvas(w: number, h: number, interactive: boolean): Canvas {
+    const canvas = new Canvas()
+      .absolute()
+      .left(0)
+      .top(0)
+      .display("block")
+      .noOutline()
+      .noSelect()
+      .tabIndex(0)
+      .w(Math.max(1, Math.ceil(w)))
+      .h(Math.max(1, Math.ceil(h)))
+      .cursor(currentCursor)
+      .noDrag();
+    if (!interactive) canvas.pointerEvents("none");
+    return canvas;
+  }
+
+  function transferViewCanvas(winId: number, canvas: Canvas, w: number, h: number): void {
+    const dpr = readDpr();
+    const transfer = transferCanvasToWorker(
+      canvas,
+      Math.max(1, Math.ceil(w * dpr)),
+      Math.max(1, Math.ceil(h * dpr)),
+    );
+    if (transfer.displayPaced) {
+      onCanvasWorkerFrameDue(canvas, scheduleFrameDue);
+    }
+    postCanvasToWorker(worker, transfer, {
+      type: "view-canvas",
+      winId,
+      displayPaced: transfer.displayPaced,
+    });
+  }
+
+  function applyWindowGeometry(view: DesktopViewRecord): void {
+    const w = Math.max(1, Math.ceil(view.lastW));
+    const h = Math.max(1, Math.ceil(view.lastH));
+    const left = Math.round(view.lastX);
+    const top = Math.round(view.lastY);
+    view.canvas?.w(w).h(h);
+    if (view.transient && view.canvas) {
+      view.canvas.left(left).top(top);
+      view.surface?.z(900 + view.zOrder);
+      return;
+    }
+    if (view.window) {
+      view.window.setGeometry({ left, top, width: w, height: h });
+    }
+  }
+
+  function focusViewInWasm(id: number): void {
+    if (isDisposed()) return;
+    lastFocusedId = id;
+    worker.postMessage({ type: "focus-window", id });
+  }
+
+  function adoptPrimaryView(view: DesktopViewRecord): void {
+    const win = callbacks.getPrimaryWindow();
+    if (!win) return;
+    primaryAdopted = true;
+    const canvas = makeViewCanvas(view.lastW, view.lastH, true);
+    primaryHost.child(canvas);
+    view.canvas = canvas;
+    view.hostBox = primaryHost;
+    view.window = win;
+    transferViewCanvas(view.id, canvas, view.lastW, view.lastH);
+    wireCanvasInput(canvas, worker, isDisposed, "desktop", () => {
+      if (view.window) bringToFront(view.window);
+      focusViewInWasm(view.id);
+    });
+    callbacks.onAdopted();
+    callbacks.setPrimaryTitle(view.title || "AfterTalk");
+    stampStackPolicy(win, true);
+    applyWindowGeometry(view);
+    showWindowGroup(win);
+    queueMicrotask(() => {
+      if (!isDisposed()) canvas.focus();
+    });
+  }
+
+  function spawnSecondaryView(view: DesktopViewRecord): void {
+    const winId = view.id;
+    void mountToolkitWindow(
+      {
+        app: AFTERTALK_APP,
+        group: AFTERTALK_GROUP,
+        title: `AfterTalk · ${winId.toString(16)}`,
+        label: view.title || "AfterTalk",
+        width: Math.max(1, Math.ceil(view.lastW)),
+        height: Math.max(1, Math.ceil(view.lastH)),
+        noResize: true,
+        noMaximize: true,
+        noTitlebar: true,
+        minimized: true,
+        onClose: () => {
+          if (!isDisposed()) worker.postMessage({ type: "close-window", id: winId });
+        },
+      },
+      (win) => {
+        view.window = win;
+        win.title(view.title || "AfterTalk");
+        const hostBox = new Box().grow().relative().clip().minH(0);
+        win.flexCol().fill().child(hostBox);
+        const canvas = makeViewCanvas(view.lastW, view.lastH, true);
+        hostBox.child(canvas);
+        view.hostBox = hostBox;
+        view.canvas = canvas;
+        transferViewCanvas(winId, canvas, view.lastW, view.lastH);
+        return { hostBox };
+      },
+    ).then(({ win }) => {
+      if (isDisposed() || views.get(winId) !== view) {
+        void closeWindow(win);
+        return;
+      }
+      stampStackPolicy(win, false);
+      if (view.canvas) {
+        wireCanvasInput(view.canvas, worker, isDisposed, "desktop", () => {
+          bringToFront(win);
+          focusViewInWasm(winId);
+        });
+      }
+      applyWindowGeometry(view);
+      showWindowGroup(win);
+    });
+  }
+
+  function spawnTransientView(view: DesktopViewRecord): void {
+    const isTooltipOnly =
+      (view.flags & WASI_WIN_FLAG_TOOLTIP) !== 0 && (view.flags & WASI_WIN_FLAG_POPUP) === 0;
+    const surface = new Surface({ shadow: false })
+      .fixed()
+      .inset(0)
+      .z(900 + view.zOrder)
+      .pointerEvents("none");
+    const canvas = makeViewCanvas(view.lastW, view.lastH, !isTooltipOnly)
+      .left(Math.round(view.lastX))
+      .top(Math.round(view.lastY));
+    if (!isTooltipOnly) canvas.pointerEvents("auto");
+    surface.child(canvas).open(desktopEnvironment());
+    view.surface = surface;
+    view.canvas = canvas;
+    transferViewCanvas(view.id, canvas, view.lastW, view.lastH);
+    if (!isTooltipOnly) {
+      wireCanvasInput(canvas, worker, isDisposed, "desktop", () => {
+        focusViewInWasm(view.id);
+      });
+    }
+  }
+
+  function destroyView(view: DesktopViewRecord): void {
+    views.delete(view.id);
+    if (view.surface) {
+      view.surface.close();
+      view.surface = null;
+      view.canvas = null;
+      return;
+    }
+    if (view.canvas && view.hostBox) {
+      view.hostBox.remove(view.canvas);
+      view.canvas.dispose();
+      view.canvas = null;
+    }
+    if (!view.primary && view.window) {
+      view.window.detach();
+      view.window = null;
+    }
+    // Check if any non-transient windows remain open.
+    const remainingTopLevel = [...views.values()].filter((v) => !v.transient);
+    if (primaryAdopted && remainingTopLevel.length === 0) {
+      callbacks.onAllClosed?.();
+    }
+  }
+
+  function enterSingleWindowFallback(): void {
+    const win = callbacks.getPrimaryWindow();
+    if (!win || fallbackCanvas) return;
+    const width = 960;
+    const height = 640;
+    const dpr = readDpr();
+    win.setGeometry({ width, height });
+    win.appearance({ clientDecorated: false, group: AFTERTALK_GROUP });
+    const canvas = new Canvas()
+      .fill()
+      .display("block")
+      .noOutline()
+      .noSelect()
+      .tabIndex(0)
+      .opaque(true)
+      .keepFocused(true)
+      .cursor(currentCursor);
+    primaryHost.child(canvas);
+    fallbackCanvas = canvas;
+    callbacks.onAdopted();
+    callbacks.setPrimaryTitle("AfterTalk");
+
+    const rect = canvas.measure();
+    const logicalW = Math.max(320, Math.round(rect.width || width));
+    const logicalH = Math.max(240, Math.round(rect.height || height));
+    const transfer = transferCanvasToWorker(
+      canvas,
+      Math.max(1, Math.round(logicalW * dpr)),
+      Math.max(1, Math.round(logicalH * dpr)),
+    );
+    if (transfer.displayPaced) {
+      onCanvasWorkerFrameDue(canvas, scheduleFrameDue);
+    }
+    wireCanvasInput(canvas, worker, isDisposed, "local");
+    canvas.onResize((sample) => {
+      if (isDisposed() || sample.id !== canvas.id || sample.width <= 0 || sample.height <= 0)
+        return;
+      worker.postMessage({
+        type: "resize",
+        width: Math.round(sample.width),
+        height: Math.round(sample.height),
+        dpr: readDpr(),
+      });
+    });
+    postCanvasToWorker(worker, transfer, {
+      type: "single-canvas",
+      width: logicalW,
+      height: logicalH,
+      dpr,
+      displayPaced: transfer.displayPaced,
+    });
+    queueMicrotask(() => {
+      if (!isDisposed()) canvas.focus();
+    });
+  }
+
+  // Subscribe to Light/Dark changes, desktop resize, and Yore WM focus changes.
+  unsubs.push(
+    env.services.preferences.subscribe(() => {
+      if (!isDisposed()) worker.postMessage({ type: "dark-mode", dark: readDarkMode() });
+    }),
+  );
+  unsubs.push(
+    onWindowResize(() => {
+      if (isDisposed()) return;
+      const area = readArea();
+      worker.postMessage({
+        type: "work-area",
+        x: area.x,
+        y: area.y,
+        width: area.w,
+        height: area.h,
+        dpr: readDpr(),
+      });
+    }),
+  );
+  unsubs.push(
+    busOn(TOPIC_WINDOWS_CHANGED, () => {
+      if (isDisposed()) return;
+      const active = activeWindowGroup() === AFTERTALK_GROUP;
+      worker.postMessage({ type: "focus", focused: active });
+      if (!active) return;
+      // Sync taskbar-selected AfterTalk window into ImGui focus.
+      for (const v of views.values()) {
+        if (v.transient || !v.window || v.window.isClosed() || v.window.isMinimized()) continue;
+        if (v.window.isActive() && v.id !== lastFocusedId) {
+          focusViewInWasm(v.id);
+          v.canvas?.focus();
+          break;
+        }
+      }
+    }),
+  );
+
+  worker.onmessage = (ev: MessageEvent<FromWorkerMsg>) => {
+    if (isDisposed()) return;
+    const msg = ev.data;
+    if (host.handleCommonMessage(msg)) return;
+    switch (msg.type) {
+      case "status":
+        callbacks.onStatus(msg.text);
+        return;
+      case "ready":
+        worker.postMessage({ type: "dark-mode", dark: readDarkMode() });
+        host.attachEthernet(msg.mac);
+        return;
+      case "fallback-single-window":
+        enterSingleWindowFallback();
+        return;
+      case "error":
+        callbacks.onFailed(msg.message);
+        return;
+      case "frame-commit": {
+        if (msg.winId === 0 && fallbackCanvas) {
+          commitCanvasWorkerFrame(fallbackCanvas);
+          return;
+        }
+        const v = views.get(msg.winId);
+        if (v?.canvas) commitCanvasWorkerFrame(v.canvas);
+        return;
+      }
+      case "cursor":
+        applyCursor(IMGUI_CURSORS[msg.cursor] ?? "default");
+        return;
+      case "view-open": {
+        if (views.has(msg.id)) return;
+        const transient = isTransientWindow(msg.flags);
+        const view: DesktopViewRecord = {
+          id: msg.id,
+          primary: msg.primary && !transient && !primaryAdopted,
+          transient,
+          canvas: null,
+          hostBox: null,
+          window: null,
+          surface: null,
+          lastX: msg.x,
+          lastY: msg.y,
+          lastW: msg.w,
+          lastH: msg.h,
+          flags: msg.flags,
+          title: msg.title,
+          zOrder: msg.zOrder,
+        };
+        views.set(msg.id, view);
+        if (transient) spawnTransientView(view);
+        else if (view.primary) adoptPrimaryView(view);
+        else spawnSecondaryView(view);
+        return;
+      }
+      case "view-geom": {
+        const view = views.get(msg.id);
+        if (!view) return;
+        view.lastX = msg.x;
+        view.lastY = msg.y;
+        view.lastW = msg.w;
+        view.lastH = msg.h;
+        view.flags = msg.flags;
+        view.zOrder = msg.zOrder;
+        if (msg.title && msg.title !== view.title) {
+          view.title = msg.title;
+          if (view.primary) callbacks.setPrimaryTitle(msg.title);
+          else view.window?.title(msg.title);
+        }
+        applyWindowGeometry(view);
+        return;
+      }
+      case "view-close": {
+        const view = views.get(msg.id);
+        if (view) destroyView(view);
+        return;
+      }
+    }
+  };
+
+  worker.onerror = (ev: ErrorEvent) => {
+    if (!isDisposed()) callbacks.onFailed(ev.message || "AfterTalk worker crashed");
+  };
+
+  const area = readArea();
+  const isMacOS =
+    typeof navigator !== "undefined" && /Mac|iPhone|iPad|iPod/i.test(navigator.userAgent);
+
+  worker.postMessage(
+    {
+      type: "init",
+      multiWindow: true,
+      width: area.x + area.w,
+      height: area.y + area.h,
+      workX: area.x,
+      workY: area.y,
+      workW: area.w,
+      workH: area.h,
+      dpr: readDpr(),
+      darkMode: readDarkMode(),
+      isMacOS,
+      displayPaced: false,
+      baseUrl: resolveAfterTalkBaseUrl(callbacks.url),
+      storageSeed: host.storageCache,
+      mounts: summarizeMounts(listAfpMounts()),
+      persistedNodes: host.persistedNodes,
+      p2pIdentityJson: host.p2pIdentityJson,
+      autoStartP2P: Boolean(host.p2pBridge),
+    },
+    host.persistedTransfer,
+  );
+
+  let disposedDesktop = false;
+  return {
+    requestClose() {
+      if (isDisposed()) return;
+      const primary = [...views.values()].find((v) => v.primary);
+      if (primary) {
+        worker.postMessage({ type: "close-window", id: primary.id });
+      }
+    },
+    focusAll() {
+      for (const v of views.values()) {
+        if (!v.transient && v.window && !v.window.isClosed()) {
+          showWindowGroup(v.window);
+        }
+      }
+    },
+    async dispose() {
+      if (disposedDesktop) return;
+      disposedDesktop = true;
+      for (const fn of unsubs.splice(0, unsubs.length)) fn();
+      for (const v of views.values()) {
+        if (v.surface) {
+          v.surface.close();
+          v.surface = null;
+        } else if (!v.primary && v.window) {
+          v.window.detach();
+          v.window = null;
+        }
+      }
+      views.clear();
+      fallbackCanvas = null;
+      await host.dispose();
+    },
+  };
 }

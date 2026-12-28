@@ -1,5 +1,8 @@
-// apps/aftertalk/view.ts — Pure DOM-free YoreUI toolkit window hosting
-// `EngineSurface("aftertalk")` with an adaptive loading/error overlay.
+// apps/aftertalk/view.ts — Pure DOM-free YoreUI toolkit view for AfterTalk's
+// primary window (mirroring `apps/berrrywine/view.ts`): opens immediately with
+// a compact titled loading panel while `AfterTalkGUI.wasm` fetches/boots, then
+// drops the loading panel (`clearLoading()`) when the real AfterTalk window is
+// adopted into chromeless native CSD mode.
 
 import {
   Box,
@@ -8,70 +11,76 @@ import {
   Text,
   dangerColor as danger,
   foregroundColor as fg,
+  percent,
   windowColor,
   type Window,
 } from "../../sdk/gui/toolkit.ts";
-import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
-import { computed, signal, type Signal } from "../../sdk/std/signal.ts";
+import { computed, signal } from "../../sdk/std/signal.ts";
 
-export type AfterTalkUiState = "idle" | "ready" | "error";
-
-export interface AfterTalkView {
-  root: Window;
-  screenHost: Box;
-  state: Signal<AfterTalkUiState>;
-  statusText: Signal<string>;
+export interface AfterTalkViewHandle {
+  readonly root: Window;
+  readonly host: Box;
+  setStatus(text: string): void;
+  setError(message: string): void;
+  clearLoading(): void;
 }
 
-function aftertalkView(cx: ViewCx): AfterTalkView {
-  const state = signal<AfterTalkUiState>("idle");
-  const statusText = signal("Loading AfterTalk…");
+export function buildAfterTalkView(
+  window: Window,
+  label = "AfterTalk",
+  initialStatus = "Starting AfterTalk…",
+): AfterTalkViewHandle {
+  const status = signal(initialStatus);
+  const booting = signal(true);
+  const failed = signal(false);
 
-  const hostBox = new Box().absolute().inset(0);
+  const host = new Box().grow().relative().clip().minH(0);
+  const progress = new Progress()
+    .value(null)
+    .w(percent(80))
+    .maxW(240)
+    .bindVisible(computed(() => booting.get() && !failed.get()));
 
-  const progress = new Progress().w(200).bindVisible(computed(() => state.get() === "idle"));
-  const statusLabel = new Text()
-    .style("inline")
-    .m(0)
-    .bindText(statusText)
-    .size(13)
-    .bindForeground(computed(() => (state.get() === "error" ? danger() : fg(0.78))));
-
-  const overlay = new Box()
+  const panel = new Box()
     .absolute()
     .inset(0)
-    .z(2)
-    .fill()
     .flexCol()
     .items("center")
     .justify("center")
     .gap(10)
-    .align("center")
-    .p(24)
+    .padX(16)
     .background(windowColor())
-    .foreground(fg())
-    .bindHidden(computed(() => state.get() === "ready"))
+    .bindVisible(booting)
     .children([
-      new Icon("apple-finder").w(40).h(40),
-      new Text("AfterTalk").style("inline").m(0).size(15).weight("bold").foreground(fg()),
+      new Icon("apple-finder").w(36).h(36),
+      new Text(label).style("inline").m(0).size(15).weight("bold").foreground(fg()),
       progress,
-      statusLabel,
+      new Text()
+        .style("inline")
+        .m(0)
+        .bindText(status)
+        .size(13)
+        .align("center")
+        .wrapAnywhere()
+        .bindForeground(computed(() => (failed.get() ? danger() : fg(0.7)))),
     ]);
 
-  const stage = new Box()
-    .grow()
-    .minW(0)
-    .minH(0)
-    .relative()
-    .clip()
-    .background(windowColor())
-    .children([hostBox, overlay]);
+  window.flexCol().fill().relative().child(host).child(panel);
 
-  const root = cx.window;
-  root.fill().child(stage);
-  return { root, screenHost: hostBox, state, statusText };
-}
-
-export function buildAfterTalkView(window: Window): AfterTalkView {
-  return mountView(window, aftertalkView).handle;
+  return {
+    root: window,
+    host,
+    setStatus(text) {
+      failed.set(false);
+      status.set(text);
+    },
+    setError(message) {
+      failed.set(true);
+      booting.set(true);
+      status.set(message);
+    },
+    clearLoading() {
+      booting.set(false);
+    },
+  };
 }

@@ -1,16 +1,26 @@
 // sdk/lib/aftertalk/internal/aftertalk-worker.ts — Dedicated module worker that
 // fetches `AfterTalkGUI.wasm` + assets over CORS (with Cache Storage caching),
-// hydrates persisted `/home/aftertalk/` files, wires all 49 `aftertalk_gui` +
-// 34 WASI imports, and renders Dear ImGui on the transferred OffscreenCanvas.
+// hydrates persisted `/home/aftertalk/` nodes (native YoreFS `forks.rsrc` &
+// `posix.xattrs`), wires all `aftertalk_gui` + WASI imports, and renders Dear
+// ImGui either into per-window Yore CSD canvases (via ONE shared WebGL2
+// OffscreenCanvas) or a single fallback canvas.
 
 import { createWasiShim, type WasiMutationEvent } from "./wasi-shim.ts";
 import { WebGL2ImGuiRenderer } from "./webgl-imgui.ts";
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
-const CACHE_NAME = "yore-aftertalk-v1";
+const CACHE_NAME = "yore-aftertalk-v2";
 const HOME_PREFIX = "/home/aftertalk/";
-const XATTR_PREFIX = ".xattrs/";
+const WINDOW_DESC_BYTES = 48;
+
+// Window flags bitmask in `CImGui_WasiWindowDesc.flags`
+export const WASI_WIN_FLAG_POPUP = 1 << 0;
+export const WASI_WIN_FLAG_MODAL = 1 << 1;
+export const WASI_WIN_FLAG_TOOLTIP = 1 << 2;
+export const WASI_WIN_FLAG_COLLAPSED = 1 << 3;
+export const WASI_WIN_FLAG_FOCUSED = 1 << 4;
+export const WASI_WIN_FLAG_NO_TASKBAR = 1 << 5;
 
 // Exact Dear ImGui v1.93.1 ImGuiKey enum values (`imgui.h`)
 const KEY_MAP: Readonly<Record<string, number>> = {
@@ -128,6 +138,12 @@ interface AfterTalkGuiExports {
   wasi_gui_set_focused?: (focused: number) => void;
   wasi_gui_set_lan_mode?: (enabled: number) => void;
   wasi_gui_set_p2p_autostart?: (enabled: number) => void;
+  // Multi-window WASI ABI (optional — gracefully falls back when absent)
+  wasi_gui_get_windows_packet?: () => number;
+  wasi_gui_focus_window?: (id: number) => void;
+  wasi_gui_set_window_pos?: (id: number, x: number, y: number) => void;
+  wasi_gui_close_window?: (id: number) => number;
+  wasi_gui_set_work_area?: (x: number, y: number, w: number, h: number) => void;
   wasi_gui_file_picker_add_file?: (
     reqId: number,
     nPtr: number,
@@ -185,17 +201,41 @@ export interface WorkerMountSummary {
   readonly readOnly: boolean;
 }
 
-export interface WorkerPersistedFile {
-  readonly path: string;
+export interface WorkerPersistedXattr {
+  readonly name: string;
   readonly bytes: ArrayBuffer;
+}
+
+export interface WorkerPersistedNode {
+  readonly relPath: string;
+  readonly isDir: boolean;
+  readonly bytes?: ArrayBuffer;
+  readonly xattrs: readonly WorkerPersistedXattr[];
+}
+
+export interface ParsedWasiWindow {
+  readonly id: number;
+  readonly x: number;
+  readonly y: number;
+  readonly w: number;
+  readonly h: number;
+  readonly flags: number;
+  readonly title: string;
+  readonly listIndices: readonly number[];
+  readonly zOrder: number;
 }
 
 type ToWorkerMsg =
   | {
       readonly type: "init";
-      readonly canvas: OffscreenCanvas;
+      readonly multiWindow: boolean;
+      readonly canvas?: OffscreenCanvas;
       readonly width: number;
       readonly height: number;
+      readonly workX: number;
+      readonly workY: number;
+      readonly workW: number;
+      readonly workH: number;
       readonly dpr: number;
       readonly darkMode: boolean;
       readonly isMacOS: boolean;
@@ -203,9 +243,23 @@ type ToWorkerMsg =
       readonly baseUrl: string;
       readonly storageSeed: Record<string, string>;
       readonly mounts: readonly WorkerMountSummary[];
-      readonly persistedFiles: readonly WorkerPersistedFile[];
+      readonly persistedNodes: readonly WorkerPersistedNode[];
       readonly p2pIdentityJson: string | null;
       readonly autoStartP2P: boolean;
+    }
+  | {
+      readonly type: "view-canvas";
+      readonly winId: number;
+      readonly canvas: OffscreenCanvas;
+      readonly displayPaced: boolean;
+    }
+  | {
+      readonly type: "single-canvas";
+      readonly canvas: OffscreenCanvas;
+      readonly width: number;
+      readonly height: number;
+      readonly dpr: number;
+      readonly displayPaced: boolean;
     }
   | {
       readonly type: "resize";
@@ -213,9 +267,20 @@ type ToWorkerMsg =
       readonly height: number;
       readonly dpr: number;
     }
+  | {
+      readonly type: "work-area";
+      readonly x: number;
+      readonly y: number;
+      readonly width: number;
+      readonly height: number;
+      readonly dpr: number;
+    }
   | { readonly type: "frame-due" }
   | { readonly type: "dark-mode"; readonly dark: boolean }
   | { readonly type: "focus"; readonly focused: boolean }
+  | { readonly type: "focus-window"; readonly id: number }
+  | { readonly type: "set-window-pos"; readonly id: number; readonly x: number; readonly y: number }
+  | { readonly type: "close-window"; readonly id: number }
   | { readonly type: "mouse-move"; readonly x: number; readonly y: number }
   | {
       readonly type: "mouse-button";
@@ -277,6 +342,64 @@ const workerScope = self as unknown as WorkerGlobal;
 
 function post(msg: unknown, transfer: Transferable[] = []): void {
   workerScope.postMessage(msg, transfer);
+}
+
+interface ViewCanvasSlot {
+  readonly canvas: OffscreenCanvas;
+  readonly ctx2d: OffscreenCanvasRenderingContext2D;
+  readonly displayPaced: boolean;
+}
+
+interface TrackedWinState {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  flags: number;
+  title: string;
+  zOrder: number;
+}
+
+/** Parses `CImGui_WasiWindowsHeader` + `CImGui_WasiWindowDesc[]` from WASM memory. */
+export function parseWasiWindowsPacket(buffer: ArrayBuffer, packetPtr: number): ParsedWasiWindow[] {
+  if (!packetPtr) return [];
+  const dv = new DataView(buffer);
+  const windowCount = dv.getUint32(packetPtr + 0, true);
+  const windowsPtr = dv.getUint32(packetPtr + 4, true);
+  const listIndicesCount = dv.getUint32(packetPtr + 8, true);
+  const listIndicesPtr = dv.getUint32(packetPtr + 12, true);
+  if (windowCount === 0 || !windowsPtr) return [];
+
+  const out: ParsedWasiWindow[] = [];
+  for (let i = 0; i < windowCount; i++) {
+    const off = windowsPtr + i * WINDOW_DESC_BYTES;
+    const id = dv.getUint32(off + 0, true);
+    const x = dv.getFloat32(off + 4, true);
+    const y = dv.getFloat32(off + 8, true);
+    const w = dv.getFloat32(off + 12, true);
+    const h = dv.getFloat32(off + 16, true);
+    const flags = dv.getUint32(off + 20, true);
+    const titlePtr = dv.getUint32(off + 24, true);
+    const titleLen = dv.getUint32(off + 28, true);
+    const listIdxOffset = dv.getUint32(off + 32, true);
+    const listIdxCount = dv.getUint32(off + 36, true);
+    const zOrder = dv.getUint32(off + 40, true);
+
+    if (w < 1 || h < 1) continue;
+
+    const title =
+      titlePtr && titleLen > 0 ? decoder.decode(new Uint8Array(buffer, titlePtr, titleLen)) : "";
+
+    const listIndices: number[] = [];
+    if (listIndicesPtr && listIdxCount > 0 && listIdxOffset + listIdxCount <= listIndicesCount) {
+      for (let j = 0; j < listIdxCount; j++) {
+        listIndices.push(dv.getUint32(listIndicesPtr + (listIdxOffset + j) * 4, true));
+      }
+    }
+
+    out.push({ id, x, y, w, h, flags, title, listIndices, zOrder });
+  }
+  return out;
 }
 
 async function openCacheSafe(): Promise<Cache | null> {
@@ -372,8 +495,25 @@ async function fetchWasmBytes(wasmUrl: string, cache: Cache | null): Promise<Arr
     try {
       const hit = await cache.match(wasmUrl);
       if (hit?.ok) {
-        post({ type: "status", text: "Loading cached AfterTalk engine…" });
-        return await hit.arrayBuffer();
+        const cachedVer = hit.headers.get("etag") || hit.headers.get("last-modified") || "";
+        let stale = false;
+        if (cachedVer) {
+          try {
+            const head = await fetch(wasmUrl, {
+              method: "HEAD",
+              mode: "cors",
+              credentials: "omit",
+            });
+            const remoteVer = head.headers.get("etag") || head.headers.get("last-modified") || "";
+            if (head.ok && remoteVer && remoteVer !== cachedVer) stale = true;
+          } catch {
+            /* offline — use cached copy */
+          }
+        }
+        if (!stale) {
+          post({ type: "status", text: "Loading cached AfterTalk engine…" });
+          return await hit.arrayBuffer();
+        }
       }
     } catch {
       /* fall through to network */
@@ -384,10 +524,11 @@ async function fetchWasmBytes(wasmUrl: string, cache: Cache | null): Promise<Arr
   const res = await fetch(wasmUrl, { mode: "cors", credentials: "omit" });
   if (!res.ok) throw new Error(`Failed to fetch ${wasmUrl} (HTTP ${String(res.status)})`);
 
+  const etag = res.headers.get("etag");
+  const lastModified = res.headers.get("last-modified");
   const contentLength = Number(res.headers.get("content-length") || "0");
   if (!res.body) {
-    const buf = await res.arrayBuffer();
-    return buf;
+    return await res.arrayBuffer();
   }
 
   const reader = res.body.getReader();
@@ -420,12 +561,10 @@ async function fetchWasmBytes(wasmUrl: string, cache: Cache | null): Promise<Arr
 
   if (cache) {
     try {
-      await cache.put(
-        wasmUrl,
-        new Response(total, {
-          headers: { "content-type": "application/wasm" },
-        }),
-      );
+      const headers: Record<string, string> = { "content-type": "application/wasm" };
+      if (etag) headers["etag"] = etag;
+      if (lastModified) headers["last-modified"] = lastModified;
+      await cache.put(wasmUrl, new Response(total, { headers }));
     } catch {
       /* ignore cache write failure */
     }
@@ -434,23 +573,34 @@ async function fetchWasmBytes(wasmUrl: string, cache: Cache | null): Promise<Arr
   return total.buffer;
 }
 
-let canvas: OffscreenCanvas | null = null;
+let singleCanvas: OffscreenCanvas | null = null;
+let singleCtx2d: OffscreenCanvasRenderingContext2D | null = null;
 let renderer: WebGL2ImGuiRenderer | null = null;
 let wasmExports: AfterTalkGuiExports | null = null;
 let wasmMemory: WebAssembly.Memory | null = null;
+let multiWindowActive = false;
+let waitingFallbackCanvas = false;
 let logicalWidth = 960;
 let logicalHeight = 640;
+let workX = 0;
+let workY = 0;
+let workW = 960;
+let workH = 640;
 let dpr = 1;
 let currentDarkMode = false;
 let displayPaced = false;
 let stopped = false;
 const isStopped = () => stopped;
 let rafId = 0;
+let fallbackTimerId: ReturnType<typeof setTimeout> | null = null;
 let lastTime = 0;
 let lastCursor = -1;
 let nextTcpConnId = 1;
 let nextUdpSockId = 1;
+let primaryAssigned = false;
 const storageCache = new Map<string, string>();
+const viewSlots = new Map<number, ViewCanvasSlot>();
+const trackedWindows = new Map<number, TrackedWinState>();
 
 function readUTF8(ptr: number, len: number): string {
   if (!ptr || len <= 0 || !wasmMemory) return "";
@@ -472,32 +622,185 @@ function withWasmBytes<T>(bytes: Uint8Array, fn: (ptr: number, len: number) => T
   }
 }
 
-function syncCanvasBacking(): void {
-  if (!canvas) return;
+function syncSingleCanvasBacking(): void {
   const bw = Math.max(1, Math.round(logicalWidth * dpr));
   const bh = Math.max(1, Math.round(logicalHeight * dpr));
-  if (canvas.width !== bw) canvas.width = bw;
-  if (canvas.height !== bh) canvas.height = bh;
+  if (singleCanvas) {
+    if (singleCanvas.width !== bw) singleCanvas.width = bw;
+    if (singleCanvas.height !== bh) singleCanvas.height = bh;
+  }
+  if (singleCtx2d && renderer) {
+    if (renderer.canvas.width !== bw) renderer.canvas.width = bw;
+    if (renderer.canvas.height !== bh) renderer.canvas.height = bh;
+  }
+}
+
+function anyViewDisplayPaced(): boolean {
+  for (const slot of viewSlots.values()) {
+    if (slot.displayPaced) return true;
+  }
+  return displayPaced;
+}
+
+function clearFallbackTimer(): void {
+  if (fallbackTimerId !== null) {
+    clearTimeout(fallbackTimerId);
+    fallbackTimerId = null;
+  }
+}
+
+function armMultiWindowFallbackTimer(): void {
+  clearFallbackTimer();
+  if (stopped || !multiWindowActive) return;
+  // When display-paced, keep ticking at ~30Hz if no canvas has committed yet
+  // (e.g., while secondary windows are mounting or all windows are hidden).
+  fallbackTimerId = setTimeout(() => {
+    fallbackTimerId = null;
+    if (!stopped && multiWindowActive) renderOneFrame();
+  }, 50);
+}
+
+function renderMultiWindowFrame(headerPtr: number): void {
+  const ex = wasmExports;
+  const mem = wasmMemory;
+  const ren = renderer;
+  if (!ex || !mem || !ren || !ex.wasi_gui_get_windows_packet) return;
+
+  const meta = ren.readFrameMeta(mem.buffer, headerPtr);
+  if (meta && meta.mouseCursor !== lastCursor) {
+    lastCursor = meta.mouseCursor;
+    post({ type: "cursor", cursor: lastCursor });
+  }
+
+  const pktPtr = ex.wasi_gui_get_windows_packet();
+  const windows = parseWasiWindowsPacket(mem.buffer, pktPtr);
+  const seen = new Set<number>();
+
+  for (const win of windows) {
+    seen.add(win.id);
+    const isTransient =
+      (win.flags & (WASI_WIN_FLAG_POPUP | WASI_WIN_FLAG_TOOLTIP | WASI_WIN_FLAG_NO_TASKBAR)) !== 0;
+    const prev = trackedWindows.get(win.id);
+    if (!prev) {
+      const primary = !primaryAssigned && !isTransient;
+      if (primary) primaryAssigned = true;
+      trackedWindows.set(win.id, {
+        x: win.x,
+        y: win.y,
+        w: win.w,
+        h: win.h,
+        flags: win.flags,
+        title: win.title,
+        zOrder: win.zOrder,
+      });
+      post({
+        type: "view-open",
+        id: win.id,
+        x: win.x,
+        y: win.y,
+        w: win.w,
+        h: win.h,
+        flags: win.flags,
+        title: win.title,
+        zOrder: win.zOrder,
+        primary,
+      });
+    } else if (
+      Math.round(prev.x) !== Math.round(win.x) ||
+      Math.round(prev.y) !== Math.round(win.y) ||
+      Math.ceil(prev.w) !== Math.ceil(win.w) ||
+      Math.ceil(prev.h) !== Math.ceil(win.h) ||
+      prev.title !== win.title ||
+      prev.flags !== win.flags ||
+      prev.zOrder !== win.zOrder
+    ) {
+      prev.x = win.x;
+      prev.y = win.y;
+      prev.w = win.w;
+      prev.h = win.h;
+      prev.flags = win.flags;
+      prev.title = win.title;
+      prev.zOrder = win.zOrder;
+      post({
+        type: "view-geom",
+        id: win.id,
+        x: win.x,
+        y: win.y,
+        w: win.w,
+        h: win.h,
+        flags: win.flags,
+        title: win.title,
+        zOrder: win.zOrder,
+      });
+    }
+  }
+
+  for (const oldId of trackedWindows.keys()) {
+    if (!seen.has(oldId)) {
+      trackedWindows.delete(oldId);
+      viewSlots.delete(oldId);
+      post({ type: "view-close", id: oldId });
+    }
+  }
+
+  let committedAny = false;
+  for (const win of windows) {
+    const slot = viewSlots.get(win.id);
+    if (!slot) continue;
+    const rendered = ren.renderWindow(mem.buffer, headerPtr, {
+      x: win.x,
+      y: win.y,
+      w: win.w,
+      h: win.h,
+      listIndices: win.listIndices,
+    });
+    if (!rendered) continue;
+    if (slot.canvas.width !== rendered.fbWidth) slot.canvas.width = rendered.fbWidth;
+    if (slot.canvas.height !== rendered.fbHeight) slot.canvas.height = rendered.fbHeight;
+    slot.ctx2d.clearRect(0, 0, rendered.fbWidth, rendered.fbHeight);
+    slot.ctx2d.drawImage(ren.canvas, 0, 0);
+    if (slot.displayPaced) {
+      post({ type: "frame-commit", winId: win.id });
+      committedAny = true;
+    }
+  }
+
+  if (anyViewDisplayPaced()) {
+    if (!committedAny) armMultiWindowFallbackTimer();
+    else clearFallbackTimer();
+  }
 }
 
 function renderOneFrame(): void {
-  if (stopped || !wasmExports || !wasmMemory || !renderer) return;
+  if (stopped || waitingFallbackCanvas || !wasmExports || !wasmMemory || !renderer) return;
   const now = performance.now();
   const dt = Math.min(0.1, Math.max(0.001, (now - lastTime) / 1000.0));
   lastTime = now;
   const headerPtr = wasmExports.wasi_gui_frame(dt, logicalWidth, logicalHeight, dpr);
+
+  if (multiWindowActive) {
+    renderMultiWindowFrame(headerPtr);
+    return;
+  }
+
   const meta = renderer.renderFrame(wasmMemory.buffer, headerPtr);
+  if (singleCtx2d && singleCanvas) {
+    singleCtx2d.clearRect(0, 0, singleCanvas.width, singleCanvas.height);
+    singleCtx2d.drawImage(renderer.canvas, 0, 0);
+  }
   if (meta && meta.mouseCursor !== lastCursor) {
     lastCursor = meta.mouseCursor;
     post({ type: "cursor", cursor: lastCursor });
   }
   if (displayPaced) {
-    post({ type: "frame-commit" });
+    post({ type: "frame-commit", winId: 0 });
   }
 }
 
 function scheduleNextFrame(): void {
-  if (stopped || displayPaced) return;
+  if (stopped || waitingFallbackCanvas) return;
+  if (multiWindowActive ? anyViewDisplayPaced() : displayPaced) return;
+  if (rafId) return;
   rafId = requestAnimationFrame(() => {
     rafId = 0;
     renderOneFrame();
@@ -535,19 +838,20 @@ function forwardVfsMutation(ev: WasiMutationEvent): void {
 }
 
 async function boot(msg: Extract<ToWorkerMsg, { type: "init" }>): Promise<void> {
-  canvas = msg.canvas;
   logicalWidth = Math.max(320, Math.round(msg.width));
   logicalHeight = Math.max(240, Math.round(msg.height));
+  workX = Math.round(msg.workX);
+  workY = Math.round(msg.workY);
+  workW = Math.max(320, Math.round(msg.workW));
+  workH = Math.max(240, Math.round(msg.workH));
   dpr = Math.max(1, Math.min(3, msg.dpr || 1));
   currentDarkMode = msg.darkMode;
   displayPaced = msg.displayPaced;
-  syncCanvasBacking();
 
   for (const [k, v] of Object.entries(msg.storageSeed)) {
     storageCache.set(k, v);
   }
 
-  renderer = new WebGL2ImGuiRenderer(canvas, { transparent: false });
   const wasi = createWasiShim({
     args: ["AfterTalkGUI"],
     onStdout: () => {},
@@ -556,28 +860,17 @@ async function boot(msg: Extract<ToWorkerMsg, { type: "init" }>): Promise<void> 
     },
   });
 
-  // Hydrate persisted user files from Yore's VFS (/Home/Library/aftertalk)
-  // before AfterTalkGUI initializes. Regular files first, then `.xattrs/` sidecars.
-  const xattrEntries: WorkerPersistedFile[] = [];
-  for (const file of msg.persistedFiles) {
-    if (file.path.startsWith(XATTR_PREFIX)) {
-      xattrEntries.push(file);
+  // Hydrate persisted user files, directories, native YoreFS `forks.rsrc`
+  // (`com.apple.ResourceFork`), and `posix.xattrs` before `_initialize()`.
+  for (const node of msg.persistedNodes) {
+    const fullPath = `${HOME_PREFIX}${node.relPath}`;
+    if (node.isDir) {
+      wasi.mkdir(fullPath);
     } else {
-      wasi.writeFile(`${HOME_PREFIX}${file.path}`, new Uint8Array(file.bytes));
+      wasi.writeFile(fullPath, node.bytes ? new Uint8Array(node.bytes) : new Uint8Array(0));
     }
-  }
-  for (const entry of xattrEntries) {
-    const rest = entry.path.slice(XATTR_PREFIX.length);
-    const sep = rest.lastIndexOf("/");
-    if (sep <= 0) continue;
-    const relTarget = rest.slice(0, sep);
-    const encodedName = rest.slice(sep + 1);
-    if (!relTarget || !encodedName) continue;
-    try {
-      const attrName = decodeURIComponent(encodedName);
-      wasi.setXattr(`${HOME_PREFIX}${relTarget}`, attrName, new Uint8Array(entry.bytes));
-    } catch {
-      /* ignore malformed sidecar name */
+    for (const x of node.xattrs) {
+      wasi.setXattr(fullPath, x.name, new Uint8Array(x.bytes));
     }
   }
   wasi.setMutationObserver(forwardVfsMutation);
@@ -1004,6 +1297,24 @@ async function boot(msg: Extract<ToWorkerMsg, { type: "init" }>): Promise<void> 
   wasmMemory = exports.memory;
   wasi.setMemory(exports.memory);
 
+  const supportsMultiWindow = typeof exports.wasi_gui_get_windows_packet === "function";
+  multiWindowActive = msg.multiWindow && supportsMultiWindow;
+
+  if (multiWindowActive) {
+    // ONE shared transparent WebGL2 OffscreenCanvas used to render each
+    // ImGui window sequentially and blit to its own Yore window canvas.
+    renderer = new WebGL2ImGuiRenderer(new OffscreenCanvas(1, 1), { transparent: true });
+  } else if (msg.canvas) {
+    singleCanvas = msg.canvas;
+    syncSingleCanvasBacking();
+    renderer = new WebGL2ImGuiRenderer(singleCanvas, { transparent: false });
+  } else {
+    // Multi-window was requested, but this WASM binary doesn't export
+    // `wasi_gui_get_windows_packet` yet: fall back gracefully to single-window.
+    waitingFallbackCanvas = true;
+    renderer = new WebGL2ImGuiRenderer(new OffscreenCanvas(1, 1), { transparent: false });
+  }
+
   exports._initialize?.();
 
   for (const font of assets.fonts) {
@@ -1033,7 +1344,12 @@ async function boot(msg: Extract<ToWorkerMsg, { type: "init" }>): Promise<void> 
     });
   }
 
-  syncCanvasBacking();
+  if (multiWindowActive) {
+    exports.wasi_gui_set_work_area?.(workX, workY, workW, workH);
+  } else {
+    syncSingleCanvasBacking();
+  }
+
   exports.wasi_gui_init(
     logicalWidth,
     logicalHeight,
@@ -1060,10 +1376,15 @@ async function boot(msg: Extract<ToWorkerMsg, { type: "init" }>): Promise<void> 
   syncYoreFSMounts(msg.mounts);
 
   lastTime = performance.now();
-  post({ type: "ready", mac });
+  post({ type: "ready", mac, multiWindow: multiWindowActive });
+
+  if (waitingFallbackCanvas) {
+    post({ type: "fallback-single-window" });
+    return;
+  }
 
   renderOneFrame();
-  if (!displayPaced) scheduleNextFrame();
+  scheduleNextFrame();
 }
 
 workerScope.onmessage = (ev: MessageEvent<ToWorkerMsg>) => {
@@ -1077,10 +1398,13 @@ workerScope.onmessage = (ev: MessageEvent<ToWorkerMsg>) => {
 
   if (msg.type === "shutdown") {
     stopped = true;
+    clearFallbackTimer();
     if (rafId) {
       cancelAnimationFrame(rafId);
       rafId = 0;
     }
+    viewSlots.clear();
+    trackedWindows.clear();
     try {
       wasmExports?.aftertalk_demo_shutdown?.();
     } catch {
@@ -1095,7 +1419,21 @@ workerScope.onmessage = (ev: MessageEvent<ToWorkerMsg>) => {
     logicalWidth = Math.max(320, Math.round(msg.width));
     logicalHeight = Math.max(240, Math.round(msg.height));
     dpr = Math.max(1, Math.min(3, msg.dpr || 1));
-    syncCanvasBacking();
+    if (!multiWindowActive) syncSingleCanvasBacking();
+    return;
+  }
+
+  if (msg.type === "work-area") {
+    workX = Math.round(msg.x);
+    workY = Math.round(msg.y);
+    workW = Math.max(320, Math.round(msg.width));
+    workH = Math.max(240, Math.round(msg.height));
+    dpr = Math.max(1, Math.min(3, msg.dpr || 1));
+    if (multiWindowActive) {
+      logicalWidth = workX + workW;
+      logicalHeight = workY + workH;
+      wasmExports?.wasi_gui_set_work_area?.(workX, workY, workW, workH);
+    }
     return;
   }
 
@@ -1106,15 +1444,61 @@ workerScope.onmessage = (ev: MessageEvent<ToWorkerMsg>) => {
     return;
   }
 
+  if (msg.type === "view-canvas") {
+    const ctx2d = msg.canvas.getContext("2d");
+    if (!ctx2d) return;
+    viewSlots.set(msg.winId, {
+      canvas: msg.canvas,
+      ctx2d,
+      displayPaced: msg.displayPaced,
+    });
+    if (msg.displayPaced) {
+      displayPaced = true;
+    }
+    if (wasmExports && multiWindowActive) {
+      renderOneFrame();
+      scheduleNextFrame();
+    }
+    return;
+  }
+
+  if (msg.type === "single-canvas") {
+    singleCanvas = msg.canvas;
+    singleCtx2d = singleCanvas.getContext("2d");
+    logicalWidth = Math.max(320, Math.round(msg.width));
+    logicalHeight = Math.max(240, Math.round(msg.height));
+    dpr = Math.max(1, Math.min(3, msg.dpr || 1));
+    displayPaced = msg.displayPaced;
+    syncSingleCanvasBacking();
+    waitingFallbackCanvas = false;
+    if (wasmExports) {
+      renderOneFrame();
+      scheduleNextFrame();
+    }
+    return;
+  }
+
   const ex = wasmExports;
   if (!ex) return;
 
   switch (msg.type) {
     case "frame-due":
-      if (displayPaced) renderOneFrame();
+      if (multiWindowActive ? anyViewDisplayPaced() : displayPaced) {
+        clearFallbackTimer();
+        renderOneFrame();
+      }
       return;
     case "focus":
       ex.wasi_gui_set_focused?.(msg.focused ? 1 : 0);
+      return;
+    case "focus-window":
+      ex.wasi_gui_focus_window?.(msg.id >>> 0);
+      return;
+    case "set-window-pos":
+      ex.wasi_gui_set_window_pos?.(msg.id >>> 0, msg.x, msg.y);
+      return;
+    case "close-window":
+      ex.wasi_gui_close_window?.(msg.id >>> 0);
       return;
     case "mouse-move":
       ex.wasi_gui_mouse_pos(msg.x, msg.y);

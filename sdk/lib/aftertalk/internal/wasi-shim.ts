@@ -63,6 +63,7 @@ export interface WasiShim {
   readonly imports: WebAssembly.ModuleImports;
   setMemory(mem: WebAssembly.Memory): void;
   setMutationObserver(observer: ((event: WasiMutationEvent) => void) | null): void;
+  mkdir(path: string): void;
   writeFile(path: string, bytes: Uint8Array): void;
   readFile(path: string): Uint8Array | null;
   listPaths(): string[];
@@ -735,6 +736,9 @@ export function createWasiShim(options: WasiShimOptions = {}): WasiShim {
     },
     setMutationObserver(next: ((event: WasiMutationEvent) => void) | null) {
       observer = next;
+    },
+    mkdir(path: string) {
+      ensureDir(path, false);
     },
     writeFile(path: string, bytes: Uint8Array) {
       const norm = normalizeWasiPath(path);

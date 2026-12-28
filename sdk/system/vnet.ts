@@ -84,6 +84,22 @@ import { withinTime } from "./vnet/internal/time-limit.ts";
 import { heldAddress, inOwnNetworks, linkLocalOf } from "./vnet/internal/own-side.ts";
 import type { Opener } from "./vnet/internal/reach.ts";
 import { attachYoreNetTun, type YoreNetTunHandle } from "./vnet/internal/yorenet-tun.ts";
+import {
+  createTailscaleController,
+  type TailscaleConnectOptions,
+  type TailscaleController,
+} from "./vnet/internal/tailscale/tun.ts";
+import {
+  defaultTailscaleStatus,
+  loadTailscalePrefs,
+  normalizeTailscaleHostname,
+  saveTailscalePrefs,
+  type TailscaleStatus,
+} from "./vnet/internal/tailscale/types.ts";
+import type {
+  TailscaleEngineCallbacks,
+  TailscaleEngineClient,
+} from "../platform/vendors/tailscale.ts";
 import { isOscarHijackName } from "./chat-proxy/internal/oscar-hosts.ts";
 import { vnetWorkerTransport } from "./vnet/internal/transport.ts";
 
@@ -269,6 +285,18 @@ let dhcpServer: DhcpServer | null = null;
 let wanHandle: WanHandle | null = null;
 /** Raw YoreNet TUN pump. */
 let yoreNetTunHandle: YoreNetTunHandle | null = null;
+/** Optional Tailscale L3 TUN controller (lazy-loaded Go/WASM worker). */
+let tailscaleController: TailscaleController | null = null;
+let testTailscaleClientFactory:
+  | ((callbacks: TailscaleEngineCallbacks) => TailscaleEngineClient)
+  | null = null;
+
+/** Test seam: inject a fake Tailscale engine client before enable()/connectTailscale(). */
+export function setTailscaleClientFactoryForTests(
+  factory: ((callbacks: TailscaleEngineCallbacks) => TailscaleEngineClient) | null,
+): void {
+  testTailscaleClientFactory = factory;
+}
 /** The identity installed on the current TUN, which may differ from a record
  * loaded later in the session. */
 let liveYoreIdentity: string | null = null;
@@ -438,6 +466,95 @@ export async function applyWanPrefs(prefs: WanPrefs): Promise<string | null> {
   }
 }
 
+/** Current Tailscale client status snapshot. */
+export function getTailscaleStatus(): TailscaleStatus {
+  const remote = vnetWorkerTransport();
+  if (remote) {
+    const remoteStatus = remote.getStatus() as { tailscale?: TailscaleStatus | null } | null;
+    return remoteStatus?.tailscale ?? defaultTailscaleStatus(loadTailscalePrefs());
+  }
+  return tailscaleController
+    ? tailscaleController.status()
+    : defaultTailscaleStatus(loadTailscalePrefs());
+}
+
+/**
+ * Enable and connect Tailscale on the virtual network's `tailscale0` TUN.
+ * Persists prefs even when the virtual network is currently disabled so the
+ * next enable() brings Tailscale up automatically.
+ */
+export async function connectTailscale(opts: TailscaleConnectOptions = {}): Promise<string | null> {
+  const remote = vnetWorkerTransport();
+  if (remote) return remote.connectTailscale(opts);
+  const current = loadTailscalePrefs();
+  const hostname =
+    opts.hostname !== undefined ? normalizeTailscaleHostname(opts.hostname) : current.hostname;
+  if (opts.persist !== false) {
+    saveTailscalePrefs({ enabled: true, hostname });
+  }
+  if (!enabled || !tailscaleController) {
+    announce();
+    return null;
+  }
+  try {
+    tailscaleController.connect({ ...opts, hostname });
+    return null;
+  } catch (err) {
+    return err instanceof Error ? err.message : String(err);
+  }
+}
+
+/** Authenticate an active (or freshly started) Tailscale session with an auth key. */
+export async function loginTailscaleWithAuthKey(authKey: string): Promise<string | null> {
+  const remote = vnetWorkerTransport();
+  if (remote) return remote.loginTailscaleWithAuthKey(authKey);
+  const trimmed = authKey.trim();
+  if (!trimmed) return "Enter a Tailscale auth key.";
+  if (!enabled || !tailscaleController) {
+    return "Turn on the virtual network first.";
+  }
+  try {
+    tailscaleController.loginWithAuthKey(trimmed);
+    return null;
+  } catch (err) {
+    return err instanceof Error ? err.message : String(err);
+  }
+}
+
+/** Disconnect Tailscale while keeping saved machine keys for quick reconnect. */
+export async function disconnectTailscale(): Promise<void> {
+  const remote = vnetWorkerTransport();
+  if (remote) {
+    await remote.disconnectTailscale();
+    return;
+  }
+  const current = loadTailscalePrefs();
+  saveTailscalePrefs({ ...current, enabled: false });
+  if (tailscaleController) {
+    tailscaleController.disconnect();
+  } else {
+    announce();
+  }
+}
+
+/** Sign out of Tailscale, clearing stored machine/node keys. */
+export async function logoutTailscale(): Promise<void> {
+  const remote = vnetWorkerTransport();
+  if (remote) {
+    await remote.logoutTailscale();
+    return;
+  }
+  const current = loadTailscalePrefs();
+  saveTailscalePrefs({ ...current, enabled: false });
+  if (tailscaleController) {
+    tailscaleController.logout();
+  } else {
+    const { clearTailscaleStateStore } = await import("./vnet/internal/tailscale/state-store.ts");
+    clearTailscaleStateStore();
+    announce();
+  }
+}
+
 export async function setConfig(next: VnetConfig) {
   const remote = vnetWorkerTransport();
   if (remote) {
@@ -580,6 +697,19 @@ async function enableNow(generation: number) {
   );
   yoreNetTunHandle = attachYoreNetTun(yoreTun);
 
+  const tsTun = await netStack.interfaces.createTun({});
+  await tsTun.setMtu(1280);
+  tailscaleController = createTailscaleController({
+    tun: tsTun,
+    addRoute: (destination) => netStack.routes.add({ destination, via: tsTun }),
+    ownNetwork: () => ({ gatewayCidr: config.gatewayCidr, gatewayCidr6: activeCidr6() }),
+    openPort: services.tailnetMayReach,
+    onChange: () => {
+      if (enabled) announce();
+    },
+    createClient: testTailscaleClientFactory ?? undefined,
+  });
+
   let wanTun: TunInterface | null = null;
   if (wanResolved) {
     wanTun = await netStack.interfaces.createTun({});
@@ -687,6 +817,7 @@ async function enableNow(generation: number) {
   const scopes = new HostScopeRegistry<NetworkInterface>();
   if (bridge) scopes.add("lan", bridge);
   scopes.add("yorenet", yoreTun);
+  scopes.add("tailscale", tsTun);
   if (wanTun) scopes.add("wan", wanTun);
   hostScopes = scopes;
   liveYoreIdentity = identity;
@@ -745,6 +876,7 @@ async function disableNow() {
   const closingStack = stack;
   const closingWan = wanHandle;
   const closingTun = yoreNetTunHandle;
+  const closingTailscale = tailscaleController;
   const closingRoutes = routeHandles;
   // Retire public admission before any cleanup callback can reenter the service.
   enabled = false;
@@ -752,6 +884,7 @@ async function disableNow() {
   hostScopes = null;
   wanHandle = null;
   yoreNetTunHandle = null;
+  tailscaleController = null;
   liveYoreIdentity = null;
   routeHandles = [];
   const failures: unknown[] = [];
@@ -775,6 +908,7 @@ async function disableNow() {
   hostSlot = null;
   await release(() => closingWan?.disable());
   await release(() => closingTun?.close());
+  await release(() => closingTailscale?.dispose());
   await release(async () => {
     const overlay = await import("./neighbors/internal/overlay.ts");
     overlay.clearOverlayFlowState();
@@ -1006,6 +1140,15 @@ function buildDnsRequestHandler(cfg: VnetConfig, cidr6Text: string) {
     if (own !== undefined) {
       dbg("dns own name", name, type, "→", own?.ip ?? "NXDOMAIN");
       return own ?? undefined;
+    }
+    const tsAnswer = tailscaleController?.resolveDns(name, type);
+    if (tsAnswer) {
+      dbg("dns tailscale", name, type, "→", tsAnswer.ip);
+      return tsAnswer;
+    }
+    if (tailscaleController?.isMagicDnsName(name)) {
+      dbg("dns tailscale suffix miss → NXDOMAIN", name);
+      return undefined;
     }
     if (!hasDefaultGateway()) {
       dbg("dns no default gateway → NXDOMAIN", name);
@@ -1260,6 +1403,10 @@ function readLocalStatus() {
     wan: wanHandle ? wanHandle.status() : null,
     // Why the uplink didn't come up (e.g. a bad Puter token), else null.
     wanError,
+    // Tailscale VPN client status (null-free snapshot for control panels).
+    tailscale: tailscaleController
+      ? tailscaleController.status()
+      : defaultTailscaleStatus(loadTailscalePrefs()),
     // yore6 / YoreNet proxy bindings (manifest-driven).
     yore6: proxyStatus(),
   };
@@ -1384,6 +1531,12 @@ export async function hostResolve(host: string): Promise<string | null> {
   if (own !== undefined) return own?.ip ?? null;
   const yoreAddress = await resolveYoreNetHost(name);
   if (yoreAddress) return yoreAddress;
+  const tsAddress =
+    tailscaleController?.resolveDns(name, "A")?.ip ??
+    tailscaleController?.resolveDns(name, "AAAA")?.ip ??
+    null;
+  if (tsAddress) return tsAddress;
+  if (tailscaleController?.isMagicDnsName(name)) return null;
   await ensureDefaultGateway(name);
   const answer = await forwardUpstream(name);
   return answer?.ip ?? null;
@@ -1464,7 +1617,7 @@ const isOwnAddress = heldAddress(() => [
 
 /** Names persist across rebuilds; indexes do not. A removed uplink has no index. */
 export function getHostScopes(): readonly {
-  name: "lan" | "yorenet" | "wan0";
+  name: "lan" | "yorenet" | "tailscale" | "wan0";
   index: number;
 }[] {
   return (
@@ -1532,13 +1685,16 @@ export async function hostConnect(
     liveStack = currentStack();
     if (!liveStack?.routes.lookup(ip)) throw new Error(`vnet: no route to ${ip}`);
   }
-  // A host-originated connection to this desktop's own YoreNet /128 must use
-  // the local listener. Hairpinning it through the TUN strands simultaneous
-  // responses even though the same server works over the gateway address.
+  // A host-originated connection to this desktop's own YoreNet /128 or own
+  // Tailscale IP must use the local listener instead of hairpinning through a TUN.
   const connectIp =
     scopeIndex === undefined && liveYoreIdentity && matches(IDENTITY_YORE, liveYoreIdentity, ip)
       ? "::1"
-      : ip;
+      : scopeIndex === undefined && tailscaleController?.isOwnTailscaleAddress(ip)
+        ? ip.includes(":")
+          ? "::1"
+          : "127.0.0.1"
+        : ip;
   // Every host TCP listener on this stack is registered through services, so a
   // port of this computer's nobody listens on is refused without asking. One
   // that does not answer this opener is refused the same way; the listener

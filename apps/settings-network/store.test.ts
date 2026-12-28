@@ -9,6 +9,10 @@ import {
   saveWan,
   buildServiceRows,
   yoreAddressFor,
+  tailscaleStatusSummary,
+  buildTailscalePeerRows,
+  defaultTailscaleStatus,
+  normalizeTailscaleHostname,
   type NetFormFields,
 } from "./store.ts";
 
@@ -247,4 +251,86 @@ test("older stored configs retain omitted-toggle and DNS display defaults", () =
   expect(value.preferredDns).toBe("0.0.0.0");
   expect(value.alternateDns).toBe("");
   expect(value.dnsRecordsText).toBe("");
+});
+
+describe("Tailscale store helpers", () => {
+  test("summarizes status across lifecycle phases", () => {
+    const off = defaultTailscaleStatus({ enabled: false, hostname: "yore" });
+    expect(tailscaleStatusSummary(off, false)).toEqual({
+      text: "The virtual network is off.",
+      tone: "off",
+    });
+    expect(tailscaleStatusSummary(off, true)).toEqual({ text: "Off", tone: "off" });
+    expect(
+      tailscaleStatusSummary(
+        {
+          ...off,
+          enabled: true,
+          phase: "needs-login",
+          authUrl: "https://login.tailscale.com/a/123",
+        },
+        true,
+      ),
+    ).toEqual({ text: "Sign in to finish connecting.", tone: "busy" });
+    expect(
+      tailscaleStatusSummary(
+        {
+          ...off,
+          enabled: true,
+          phase: "running",
+          tailnetName: "home.ts.net",
+          peers: [
+            {
+              id: "1",
+              name: "nas.home.ts.net",
+              hostName: "nas",
+              os: "linux",
+              addresses: ["100.64.0.2"],
+              online: true,
+            },
+          ],
+        },
+        true,
+      ),
+    ).toEqual({ text: "Connected to home.ts.net — 1 device.", tone: "ok" });
+  });
+
+  test("sorts online tailnet peers first and formats addresses", () => {
+    const rows = buildTailscalePeerRows([
+      {
+        id: "2",
+        name: "zed.ts.net",
+        hostName: "zed",
+        os: "linux",
+        addresses: ["100.64.0.5"],
+        online: false,
+      },
+      {
+        id: "1",
+        name: "box.ts.net",
+        hostName: "box",
+        os: "macOS",
+        addresses: ["fd7a:115c:a1e0::1", "100.64.0.2"],
+        online: true,
+      },
+      {
+        id: "3",
+        name: "alpha.ts.net",
+        hostName: "alpha",
+        os: "linux",
+        addresses: ["fd7a:115c:a1e0::3"],
+        online: true,
+      },
+    ]);
+    expect(rows).toEqual([
+      { id: "3", name: "alpha", ip: "fd7a:115c:a1e0::3", os: "linux", online: true },
+      { id: "1", name: "box", ip: "100.64.0.2", os: "macOS", online: true },
+      { id: "2", name: "zed", ip: "100.64.0.5", os: "linux", online: false },
+    ]);
+  });
+
+  test("normalizes device hostnames", () => {
+    expect(normalizeTailscaleHostname("  My Yore PC! ")).toBe("my-yore-pc");
+    expect(normalizeTailscaleHostname("   ")).toBe("yore");
+  });
 });

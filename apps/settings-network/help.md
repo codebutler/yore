@@ -114,6 +114,22 @@ To trust `Yore Local CA` inside a guest OS:
   INFO/PROTOEXT handshake. The URL is kept even while another provider is
   selected, so switching back doesn't lose it.
 
+## Tailscale
+
+Join your Tailscale tailnet directly from the browser. Tailscale runs on a
+dedicated `tailscale0` virtual interface wired into Yore's TCP/IP stack:
+
+- **Connect to Tailscale** — starts the Tailscale client and opens a sign-in
+  link for `login.tailscale.com` (or paste a Tailscale auth key). Your device
+  keys are saved in this profile so you stay signed in across reloads; use
+  **Sign Out** to revoke and clear them.
+- **MagicDNS & Routing** — once connected, tailnet IPv4 (`100.64.0.0/10`),
+  IPv6 (`fd7a:115c:a1e0::/48`), MagicDNS hostnames, and non-conflicting subnet
+  routes work from Terminal, Surf, emulated apps, and Linux/Machines guests
+  (guest traffic is automatically NATed behind this device's Tailscale address).
+- **No exit nodes** — Internet traffic continues to use the Internet tab's
+  uplink rather than routing through a Tailscale exit node.
+
 ## Saving
 
 - **OK** saves your changes and closes the window.

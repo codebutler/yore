@@ -22,6 +22,7 @@ import {
   Notice,
   Select,
   DataTable,
+  Link,
   each,
   accentColor as accent,
   foregroundColor as fg,
@@ -34,6 +35,7 @@ import {
   Badge,
   Frame,
 } from "../../sdk/gui/toolkit.ts";
+import { bindWidget } from "../../sdk/gui/reactive.ts";
 import { mountView, onCleanup, type ViewCx } from "../../sdk/gui/view.ts";
 import { isMobile } from "../../sdk/system/environment.ts";
 import { confirmMacWritesStop } from "../../sdk/system/appletalk.ts";
@@ -53,8 +55,18 @@ import {
   getProvider,
   udpCapability,
   buildServiceRows,
+  loadTailscale,
+  connectTailscale,
+  loginTailscaleWithAuthKey,
+  disconnectTailscale,
+  logoutTailscale,
+  defaultTailscaleStatus,
+  tailscaleStatusSummary,
+  buildTailscalePeerRows,
   type NetFormFields,
   type ServiceRow,
+  type TailscalePeerRow,
+  type TailscaleStatus,
 } from "./store.ts";
 import { itemAt } from "../../sdk/std/array.ts";
 
@@ -114,6 +126,7 @@ interface VnetStatus {
   services: VnetService[];
   wan?: VnetWanStatus | null;
   wanError?: string | null;
+  tailscale?: TailscaleStatus | null;
   /** Manifest-driven YoreNet proxy (yore6 sink). */
   yore6?: VnetYore6Status | null;
 }
@@ -861,6 +874,350 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
         ),
     );
 
+  // ── Tailscale tab (tailscale0 L3 TUN) ──
+
+  const tsInit = loadTailscale();
+  const tsHostname = signal(tsInit.hostname);
+  const tsAuthKey = signal("");
+  const tsActionError = signal("");
+
+  const tsStatus = computed<TailscaleStatus>(
+    () => vstatus.get().tailscale ?? defaultTailscaleStatus(tsInit),
+  );
+  const tsEnabled = computed(() => tsStatus.get().enabled);
+  const tsSummary = computed(() => tailscaleStatusSummary(tsStatus.get(), vstatus.get().enabled));
+  const tsDotColor = computed(() => {
+    const tone = tsSummary.get().tone;
+    if (tone === "ok") return success(1);
+    if (tone === "warn") return accent(0.9);
+    if (tone === "busy") return accent(0.6);
+    return fg(0.3);
+  });
+  const tsNeedsLogin = computed(() => {
+    const s = tsStatus.get();
+    return s.phase === "needs-login" || !!s.authUrl;
+  });
+  const tsHasIdentity = computed(() => {
+    const s = tsStatus.get();
+    return !!(s.ipv4 || s.ipv6 || s.dnsName);
+  });
+  const tsCanSignOut = computed(() => {
+    const s = tsStatus.get();
+    return s.phase === "running" || s.phase === "needs-login" || s.phase === "starting";
+  });
+  const tsErrorLine = computed(() => tsActionError.get() || tsStatus.get().error || "");
+
+  const tsCheck = new Checkbox().bindChecked(tsEnabled).onChange((on) => {
+    void onToggleTailscale(on);
+  });
+
+  const tsHostInput = new Input()
+    .placeholder("yore")
+    .value(tsInit.hostname)
+    .onInput((v) => {
+      tsHostname.set(v);
+    })
+    .onBlur(() => {
+      if (tsEnabled.get()) void onReconnectTailscale();
+    });
+
+  const tsAuthKeyInput = new Input()
+    .type("password")
+    .placeholder("tskey-auth-…")
+    .onInput((v) => {
+      tsAuthKey.set(v);
+    });
+
+  async function onToggleTailscale(on: boolean): Promise<void> {
+    tsActionError.set("");
+    if (on) {
+      const err = await connectTailscale({ hostname: tsHostname.get() });
+      if (err) tsActionError.set(err);
+    } else {
+      await disconnectTailscale();
+    }
+    renderStatus();
+  }
+
+  async function onReconnectTailscale(): Promise<void> {
+    tsActionError.set("");
+    const err = await connectTailscale({ hostname: tsHostname.get() });
+    if (err) tsActionError.set(err);
+    renderStatus();
+  }
+
+  async function onUseAuthKey(): Promise<void> {
+    tsActionError.set("");
+    const key = tsAuthKey.get().trim();
+    if (!key) {
+      tsActionError.set("Enter an auth key first.");
+      return;
+    }
+    const err = await loginTailscaleWithAuthKey(key);
+    if (err) {
+      tsActionError.set(err);
+    } else {
+      tsAuthKey.set("");
+      tsAuthKeyInput.value("");
+    }
+    renderStatus();
+  }
+
+  async function onSignOutTailscale(): Promise<void> {
+    tsActionError.set("");
+    await logoutTailscale();
+    renderStatus();
+  }
+
+  const tsCopyLinkBtn = new Button()
+    .text("Copy Link")
+    .tint()
+    .size(14)
+    .padY(2)
+    .padX(8)
+    .onClick(() => {
+      const url = tsStatus.get().authUrl;
+      if (url) onCopyText(url, tsCopyLinkBtn, "Copy Link");
+    });
+
+  const tsIpv4CopyBtn = new Button()
+    .text("Copy")
+    .tint()
+    .size(13)
+    .padY(1)
+    .padX(6)
+    .onClick(() => {
+      const ip = tsStatus.get().ipv4;
+      if (ip) onCopyText(ip, tsIpv4CopyBtn, "Copy");
+    });
+
+  const tsIpv6CopyBtn = new Button()
+    .text("Copy")
+    .tint()
+    .size(13)
+    .padY(1)
+    .padX(6)
+    .onClick(() => {
+      const ip = tsStatus.get().ipv6;
+      if (ip) onCopyText(ip, tsIpv6CopyBtn, "Copy");
+    });
+
+  const tsDnsCopyBtn = new Button()
+    .text("Copy")
+    .tint()
+    .size(13)
+    .padY(1)
+    .padX(6)
+    .onClick(() => {
+      const name = tsStatus.get().dnsName;
+      if (name) onCopyText(name, tsDnsCopyBtn, "Copy");
+    });
+
+  const PEERS_EMPTY: TailscalePeerRow = { id: "\0empty", name: "", ip: "", os: "", online: false };
+  const peersTable = new Table().wFull().size(15);
+  const peersHead = peersTable.head().row();
+  for (const col of ["", "Device", "IP", "OS", ""])
+    peersHead
+      .headerCell(col)
+      .align("left")
+      .size(14)
+      .opacity(0.6)
+      .weight("normal")
+      .borderBottom(accent(0.2))
+      .padT(1)
+      .padR(5)
+      .padB(2)
+      .padL(0);
+  const peersBody = peersTable.body();
+  each(
+    computed(() => {
+      const rows = buildTailscalePeerRows(tsStatus.get().peers);
+      return rows.length ? rows : [PEERS_EMPTY];
+    }),
+    (peer) => {
+      const tr = peersBody.row();
+      if (peer === PEERS_EMPTY) {
+        tr.cell("")
+          .columnSpan(5)
+          .opacity(0.55)
+          .italic()
+          .align("center")
+          .padT(4)
+          .padR(5)
+          .padB(4)
+          .padL(0)
+          .foreground(fg(0.9))
+          .child(
+            new Text()
+              .style("inline")
+              .bindText(
+                computed(() =>
+                  tsStatus.get().phase === "running"
+                    ? "No other devices on this tailnet."
+                    : "Connect to see devices on your tailnet.",
+                ),
+              ),
+          );
+        return tr;
+      }
+      tr.cell("")
+        .padT(2)
+        .padR(5)
+        .padB(2)
+        .padL(0)
+        .borderBottom(accent(0.08))
+        .child(new Badge().dot(8).background(peer.online ? success(1) : fg(0.3)));
+      for (const val of [peer.name, peer.ip, peer.os]) {
+        tr.cell(val).padT(2).padR(5).padB(2).padL(0).foreground(fg(0.9)).borderBottom(accent(0.08));
+      }
+      const copyBtn = new Button().text("Copy").tint().size(13).padY(1).padX(5).nowrap();
+      copyBtn.onClick(() => {
+        if (peer.ip !== "—") onCopyText(peer.ip, copyBtn, "Copy");
+      });
+      tr.cell("").padT(2).padR(0).padB(2).padL(0).borderBottom(accent(0.08)).child(copyBtn);
+      return tr;
+    },
+    peersBody,
+  );
+
+  const tailscalePanel = new Box()
+    .flexCol()
+    .gap(8)
+    .grow()
+    .scrollY()
+    .padT(8)
+    .padX(12)
+    .padB(8)
+    .child(
+      new Box()
+        .flexRow()
+        .items("center")
+        .justify("between")
+        .gap(8)
+        .child(
+          new Text()
+            .style("caption")
+            .flexRow()
+            .gap(7)
+            .cursor("pointer")
+            .child(tsCheck)
+            .child(new Text().style("inline").text("Connect to Tailscale")),
+        )
+        .child(snBtn("Sign Out", () => void onSignOutTailscale()).bindVisible(tsCanSignOut)),
+    )
+    .child(
+      groupBox("Connection")
+        .child(alignedRows([["Device name:", tsHostInput]]))
+        .child(
+          new Box()
+            .flexRow()
+            .gap(7)
+            .items("center")
+            .mT(4)
+            .child(new Badge().dot(9).bindLight(tsDotColor))
+            .child(
+              new Text()
+                .style("inline")
+                .size(16)
+                .foreground(fg(0.85))
+                .bindText(computed(() => tsSummary.get().text)),
+            ),
+        )
+        .child(
+          new Text()
+            .style("inline")
+            .size(14)
+            .foreground(accent(0.9))
+            .mT(2)
+            .bindText(tsErrorLine)
+            .bindVisible(computed(() => !!tsErrorLine.get())),
+        ),
+    )
+    .child(
+      groupBox("Sign in")
+        .bindVisible(tsNeedsLogin)
+        .child(
+          new Box()
+            .flexRow()
+            .items("center")
+            .gap(8)
+            .child(
+              bindWidget(() => {
+                const url = tsStatus.get().authUrl;
+                if (!url) {
+                  return new Text()
+                    .style("inline")
+                    .size(15)
+                    .opacity(0.7)
+                    .text("Getting sign-in link…");
+                }
+                return new Link(url, "Sign in to Tailscale", { accented: true });
+              }),
+            )
+            .child(tsCopyLinkBtn.bindVisible(computed(() => !!tsStatus.get().authUrl))),
+        )
+        .child(
+          new Box()
+            .flexRow()
+            .items("center")
+            .gap(6)
+            .mT(4)
+            .child(new Text().style("inline").size(14).opacity(0.7).text("Auth key:"))
+            .child(tsAuthKeyInput.grow())
+            .child(snBtn("Use Key", () => void onUseAuthKey())),
+        ),
+    )
+    .child(
+      groupBox("This device")
+        .bindVisible(tsHasIdentity)
+        .child(
+          new Box()
+            .flexRow()
+            .items("center")
+            .justify("between")
+            .gap(6)
+            .bindVisible(computed(() => !!tsStatus.get().ipv4))
+            .child(
+              new Text()
+                .style("inline")
+                .size(15)
+                .bindText(computed(() => `IPv4: ${tsStatus.get().ipv4 ?? ""}`)),
+            )
+            .child(tsIpv4CopyBtn),
+        )
+        .child(
+          new Box()
+            .flexRow()
+            .items("center")
+            .justify("between")
+            .gap(6)
+            .bindVisible(computed(() => !!tsStatus.get().ipv6))
+            .child(
+              new Text()
+                .style("inline")
+                .size(15)
+                .bindText(computed(() => `IPv6: ${tsStatus.get().ipv6 ?? ""}`)),
+            )
+            .child(tsIpv6CopyBtn),
+        )
+        .child(
+          new Box()
+            .flexRow()
+            .items("center")
+            .justify("between")
+            .gap(6)
+            .bindVisible(computed(() => !!tsStatus.get().dnsName))
+            .child(
+              new Text()
+                .style("inline")
+                .size(15)
+                .bindText(computed(() => `MagicDNS: ${tsStatus.get().dnsName ?? ""}`)),
+            )
+            .child(tsDnsCopyBtn),
+        ),
+    )
+    .child(groupBox("Devices").child(peersTable));
+
   // ── button row + status bar ──
 
   // Under the tab frame, aligned with its edges (a classic property sheet).
@@ -931,6 +1288,7 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
       { value: "lan", label: "LAN" },
       { value: "yorenet", label: "Services" },
       { value: "internet", label: "Internet" },
+      { value: "tailscale", label: "Tailscale" },
     ],
     { variant: "connected" },
   )
@@ -941,7 +1299,8 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
     .pane("general", generalPanel)
     .pane("lan", lanPanel)
     .pane("yorenet", yorenetPanel)
-    .pane("internet", internetPanel);
+    .pane("internet", internetPanel)
+    .pane("tailscale", tailscalePanel);
   root
     // Inset from the window edge, so the tab frame does not double the
     // window's own border.

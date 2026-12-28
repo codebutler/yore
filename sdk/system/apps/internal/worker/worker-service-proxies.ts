@@ -831,6 +831,7 @@ export function installWorkerServiceProxies(options: {
     leases: [],
     wan: null,
     wanError: null,
+    tailscale: null,
     yore6: null,
   });
   let vnetConfig: VnetConfig = environment.vnet?.config
@@ -867,6 +868,32 @@ export function installWorkerServiceProxies(options: {
         );
         if (res.state) applyVnetState(res.state);
         return res.error;
+      },
+      connectTailscale: async (opts) => {
+        const res = await call<{ error: string | null; state?: WorkerVnetState }>(
+          "vnet",
+          "connectTailscale",
+          [opts ?? {}],
+        );
+        if (res.state) applyVnetState(res.state);
+        return res.error;
+      },
+      loginTailscaleWithAuthKey: async (authKey) => {
+        const res = await call<{ error: string | null; state?: WorkerVnetState }>(
+          "vnet",
+          "loginTailscaleWithAuthKey",
+          [authKey],
+        );
+        if (res.state) applyVnetState(res.state);
+        return res.error;
+      },
+      disconnectTailscale: async () => {
+        const updated = await call<WorkerVnetState | undefined>("vnet", "disconnectTailscale", []);
+        if (updated) applyVnetState(updated);
+      },
+      logoutTailscale: async () => {
+        const updated = await call<WorkerVnetState | undefined>("vnet", "logoutTailscale", []);
+        if (updated) applyVnetState(updated);
       },
     }),
   );

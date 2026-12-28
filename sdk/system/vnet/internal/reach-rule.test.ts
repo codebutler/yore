@@ -40,8 +40,8 @@ const found = (pattern: RegExp) =>
 
 test("the table", () => {
   expect(REACH as unknown).toEqual({
-    http: ["guest", "terminal", "browser", "neighbor"],
-    https: ["guest", "terminal", "browser", "neighbor"],
+    http: ["guest", "terminal", "browser", "neighbor", "tailnet"],
+    https: ["guest", "terminal", "browser", "neighbor", "tailnet"],
     irc: ["guest", "terminal", "emulated"],
     oscar: ["guest", "terminal", "emulated"],
     smtp: ["guest"],

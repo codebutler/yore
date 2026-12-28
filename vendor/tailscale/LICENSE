@@ -1,0 +1,8 @@
+Tailscale (tailscale.com): BSD-3-Clause License
+Copyright (c) Tailscale Inc & AUTHORS
+
+wireguard-go (github.com/tailscale/wireguard-go): MIT License
+Copyright (C) 2017-2025 WireGuard LLC
+
+Go runtime and wasm_exec.js: BSD-3-Clause License
+Copyright (c) 2009 The Go Authors

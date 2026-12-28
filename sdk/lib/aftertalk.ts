@@ -40,13 +40,8 @@ import type { FileEntry, FileRecord } from "../system/files.ts";
 import { storage } from "../system/prefs/app-state.ts";
 import { Filer, Surf } from "../system/scripting/clients.ts";
 import { addPort, enable as enableVnet, isEnabled as isVnetEnabled } from "../system/vnet.ts";
-import { closeWindow, showWindowGroup } from "../system/windows.ts";
-import {
-  TOPIC_WINDOWS_CHANGED,
-  activeWindowGroup,
-  bringToFront,
-  workingArea,
-} from "../system/windows/state.ts";
+import { closeWindow, showSingleWindow } from "../system/windows.ts";
+import { TOPIC_WINDOWS_CHANGED, bringToFront, workingArea } from "../system/windows/state.ts";
 import { mountToolkitWindow } from "../system/windows/toolkit-app.ts";
 import {
   WASI_WIN_FLAG_FOCUSED,
@@ -66,7 +61,6 @@ const BASE_URL_OVERRIDE_KEY = "yore.aftertalk.baseUrl";
 const STORAGE_KEY = "yore-aftertalk-gui";
 const WORKER_URL = new URL("./aftertalk/internal/aftertalk-worker.ts", import.meta.url);
 const AFTERTALK_APP = "aftertalk";
-const AFTERTALK_GROUP = "aftertalk";
 
 type ToolkitCursor = Parameters<Canvas["cursor"]>[0];
 
@@ -1550,6 +1544,7 @@ export async function startAfterTalkDesktop(
   let fallbackCanvas: Canvas | null = null;
   let frameDueScheduled = false;
   let lastFocusedId = 0;
+  let hostFocused: boolean | null = null;
   let primaryAdopted = false;
   const unsubs: Array<() => void> = [];
 
@@ -1571,13 +1566,10 @@ export async function startAfterTalkDesktop(
     }
   }
 
-  function stampStackPolicy(win: Window, primary: boolean): void {
+  function stampStackPolicy(win: Window): void {
     win.appearance({
       clientDecorated: true,
-      group: AFTERTALK_GROUP,
       independentStack: true,
-      groupLead: primary,
-      detached: !primary,
     });
   }
 
@@ -1653,9 +1645,11 @@ export async function startAfterTalkDesktop(
     });
     callbacks.onAdopted();
     callbacks.setPrimaryTitle(view.title || "AfterTalk");
-    stampStackPolicy(win, true);
+    stampStackPolicy(win);
     applyWindowGeometry(view);
-    showWindowGroup(win);
+    lastFocusedId = view.id;
+    showSingleWindow(win);
+    bringToFront(win);
     queueMicrotask(() => {
       if (!isDisposed()) canvas.focus();
     });
@@ -1666,7 +1660,6 @@ export async function startAfterTalkDesktop(
     void mountToolkitWindow(
       {
         app: AFTERTALK_APP,
-        group: AFTERTALK_GROUP,
         title: `AfterTalk · ${winId.toString(16)}`,
         label: view.title || "AfterTalk",
         width: Math.max(1, Math.ceil(view.lastW)),
@@ -1696,15 +1689,22 @@ export async function startAfterTalkDesktop(
         void closeWindow(win);
         return;
       }
-      stampStackPolicy(win, false);
+      stampStackPolicy(win);
       if (view.canvas) {
         view.unwire = wireCanvasInput(view.canvas, worker, isDisposed, "desktop", () => {
+          lastFocusedId = winId;
           bringToFront(win);
           focusViewInWasm(winId);
         });
       }
       applyWindowGeometry(view);
-      showWindowGroup(win);
+      lastFocusedId = winId;
+      showSingleWindow(win);
+      bringToFront(win);
+      focusViewInWasm(winId);
+      queueMicrotask(() => {
+        if (!isDisposed()) view.canvas?.focus();
+      });
     });
   }
 
@@ -1772,7 +1772,7 @@ export async function startAfterTalkDesktop(
     const height = 640;
     const dpr = readDpr();
     win.setGeometry({ width, height });
-    win.appearance({ clientDecorated: false, group: AFTERTALK_GROUP });
+    win.appearance({ clientDecorated: false });
     const canvas = new Canvas()
       .fill()
       .display("block")
@@ -1844,17 +1844,22 @@ export async function startAfterTalkDesktop(
   unsubs.push(
     busOn(TOPIC_WINDOWS_CHANGED, () => {
       if (isDisposed()) return;
-      const active = activeWindowGroup() === AFTERTALK_GROUP;
-      worker.postMessage({ type: "focus", focused: active });
-      if (!active) return;
-      // Sync taskbar-selected AfterTalk window into ImGui focus.
-      for (const v of views.values()) {
-        if (v.transient || !v.window || v.window.isClosed() || v.window.isMinimized()) continue;
-        if (v.window.isActive() && v.id !== lastFocusedId) {
-          focusViewInWasm(v.id);
-          v.canvas?.focus();
-          break;
-        }
+      const activeView = [...views.values()].find(
+        (v) =>
+          !v.transient &&
+          v.window &&
+          !v.window.isClosed() &&
+          !v.window.isMinimized() &&
+          v.window.isActive(),
+      );
+      const hasActive = Boolean(activeView);
+      if (hasActive !== hostFocused) {
+        hostFocused = hasActive;
+        worker.postMessage({ type: "focus", focused: hasActive });
+      }
+      if (activeView && activeView.id !== lastFocusedId) {
+        focusViewInWasm(activeView.id);
+        activeView.canvas?.focus();
       }
     }),
   );
@@ -1935,10 +1940,12 @@ export async function startAfterTalkDesktop(
           !view.transient &&
           view.window &&
           (msg.flags & WASI_WIN_FLAG_FOCUSED) !== 0 &&
-          (prevFlags & WASI_WIN_FLAG_FOCUSED) === 0
+          (prevFlags & WASI_WIN_FLAG_FOCUSED) === 0 &&
+          view.id !== lastFocusedId &&
+          !view.window.isActive()
         ) {
-          bringToFront(view.window);
           lastFocusedId = view.id;
+          bringToFront(view.window);
         }
         return;
       }
@@ -1994,7 +2001,7 @@ export async function startAfterTalkDesktop(
     focusAll() {
       for (const v of views.values()) {
         if (!v.transient && v.window && !v.window.isClosed()) {
-          showWindowGroup(v.window);
+          showSingleWindow(v.window);
         }
       }
     },

@@ -2,7 +2,7 @@
 // native CSD multi-window mode on the Yore desktop (mirroring `apps/berrrywine/`).
 
 import { isAppWindowVisible } from "../../sdk/system/apps.ts";
-import { destroyWindowGroup, hideWindowGroup, showWindowGroup } from "../../sdk/system/windows.ts";
+import { closeWindow, hideSingleWindow, showSingleWindow } from "../../sdk/system/windows.ts";
 import { getAllInstanceWindows } from "../../sdk/system/windows/mount.ts";
 import { mountToolkitWindow } from "../../sdk/system/windows/toolkit-app.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
@@ -26,7 +26,7 @@ export function create() {
       await activeDriver.dispose();
     }
     if (win && !win.isClosed()) {
-      destroyWindowGroup(win);
+      void closeWindow(win);
     }
   }
 
@@ -37,7 +37,7 @@ export function create() {
       return;
     }
     if (booting) {
-      if (primaryWin && !primaryWin.isClosed()) showWindowGroup(primaryWin);
+      if (primaryWin && !primaryWin.isClosed()) showSingleWindow(primaryWin);
       return booting;
     }
     booting = (async () => {
@@ -45,7 +45,6 @@ export function create() {
       const { win } = await mountToolkitWindow(
         {
           app: "aftertalk",
-          group: "aftertalk",
           title: "AfterTalk",
           label: "AfterTalk",
           width: 380,
@@ -64,14 +63,14 @@ export function create() {
         },
       );
       if (isTornDown()) {
-        destroyWindowGroup(win);
+        void closeWindow(win);
         return;
       }
       primaryWin = win;
       win.onUnload(() => {
         if (primaryWin === win) void shutdown();
       });
-      showWindowGroup(win);
+      showSingleWindow(win);
 
       const handle = viewHandle as AfterTalkViewHandle | null;
       if (!handle) return;
@@ -109,7 +108,7 @@ export function create() {
   }
 
   function hide(): void {
-    for (const w of getAllInstanceWindows("aftertalk")) hideWindowGroup(w);
+    for (const w of getAllInstanceWindows("aftertalk")) hideSingleWindow(w);
   }
 
   function isVisible(): boolean {

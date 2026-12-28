@@ -54,6 +54,23 @@ export const DESKTOP_ENGINES: ReadonlyMap<string, EngineSessionFactory> = new Ma
         }),
     },
   ],
+  [
+    "aftertalk",
+    {
+      label: "AfterTalk",
+      start: async (canvas, load, events, signal, stage) =>
+        (await import("../sdk/lib/aftertalk.ts")).startAfterTalk(canvas, {
+          url: load.url,
+          signal,
+          ownerWindow: () => stage.owner(),
+          onStatus: events.status,
+          onTitle: events.title,
+          onFailure: (message) => {
+            events.status(`Error: ${message}`);
+          },
+        }),
+    },
+  ],
   // Tux Racer draws its HUD on a layer over the game.
   [
     "tuxracer",

@@ -1,7 +1,7 @@
 export const manifest = {
   label: "AfterTalk",
   kind: "app",
-  category: "internet",
+  category: "legacy",
   icon: "px-apple-finder",
   description:
     "Discover AppleTalk and AFP servers, mount Classic Mac volumes into YoreFS, and share folders over AppleShare.",

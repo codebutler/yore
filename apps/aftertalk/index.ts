@@ -1,12 +1,16 @@
-// AfterTalk — AppleTalk Chooser, AFP volume mounter & file browser, and
-// AppleShare server manager on the sdk/gui toolkit.
-// Thin lifecycle module: all UI lives in ./view.ts and state/ops in ./store.ts.
+// AfterTalk — Real Swift + Dear ImGui AppleTalk & AFP client/server suite
+// running off-thread via `EngineSurface("aftertalk")` (`sdk/lib/aftertalk.ts`).
 
-import { toolkitApp, type ToolkitAppContext } from "../../sdk/system/windows/toolkit.ts";
+import type { AppFactoryContext } from "../../sdk/system/apps.ts";
+import { toolkitApp } from "../../sdk/system/windows/toolkit-app.ts";
+import { createAfterTalkDriver, type AfterTalkDriver } from "./engine.ts";
 import { buildAfterTalkView, type AfterTalkView } from "./view.ts";
 
-export function create(context: ToolkitAppContext) {
-  return toolkitApp<AfterTalkView>(
+export function create(context: AppFactoryContext) {
+  let view: AfterTalkView | null = null;
+  let driver: AfterTalkDriver | null = null;
+
+  const app = toolkitApp<AfterTalkView>(
     context,
     {
       app: "aftertalk",
@@ -14,19 +18,59 @@ export function create(context: ToolkitAppContext) {
       label: "AfterTalk",
       singleton: true,
       minimized: true,
-      width: 860,
-      height: 560,
-      minWidth: 600,
-      minHeight: 400,
+      width: 960,
+      height: 640,
+      minWidth: 640,
+      minHeight: 440,
     },
-    (window) => buildAfterTalkView(window),
+    (window) => {
+      view = buildAfterTalkView(window);
+      driver = createAfterTalkDriver(view.screenHost, {
+        onStatus: (text) => {
+          if (text) view?.statusText.set(text);
+        },
+        onReady: () => {
+          view?.state.set("ready");
+        },
+        onError: (message) => {
+          view?.state.set("error");
+          view?.statusText.set("AfterTalk failed to start: " + message.replace(/^Error:\s*/, ""));
+        },
+        onBusy: () => {
+          view?.state.set("ready");
+        },
+      });
+      return view;
+    },
     {
-      onShow: (view) => {
-        void view.activate();
+      onShow: () => {
+        boot();
       },
-      onQuit: (view) => {
-        view.dispose();
+      onQuit: () => {
+        teardown();
       },
     },
   );
+
+  function boot(): void {
+    if (!view || !driver) return;
+    if (view.state.get() === "ready") return;
+    view.state.set("idle");
+    view.statusText.set("Loading AfterTalk…");
+    driver.boot();
+  }
+
+  function teardown(): void {
+    driver?.teardown();
+    driver = null;
+    view = null;
+  }
+
+  return {
+    ...app,
+    onQuit() {
+      teardown();
+      return app.onQuit();
+    },
+  };
 }

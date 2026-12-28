@@ -1,27 +1,22 @@
 # AfterTalk
 
-AfterTalk connects Yore to Classic Mac computers over **AppleTalk (EtherTalk Phase 2)** and **AFP-over-TCP (DSI)** on Yore's virtual network.
+AfterTalk is the full **AppleTalk (EtherTalk Phase 2)** and **AFP-over-TCP (DSI)** networking suite running natively on Yore's virtual network (`vnet`).
 
-## Chooser & Browsing
+## AfterTalk GUI
 
-- Click **Scan Network** (or press `⌘R` / `Ctrl+R`) to discover AppleShare file servers (`AFPServer`), workstations, and printers on the virtual LAN.
-- Click **Connect to Server…** (or press `⌘K` / `Ctrl+K`) to connect by AppleTalk name (`Quadra 650`), AppleTalk address (`65280.129`), or AFP-over-TCP/DSI (`10.0.2.15:548`).
-- Select a server to see its AFP volumes, browse folders, upload or download files, and create or delete items.
+- **Chooser & Discovery**: Discover Classic Mac AFP servers, workstations, and printers on Yore's virtual LAN in real time, or connect by AppleTalk address (`65280.129`) or AFP-over-TCP (`10.0.2.15:548`).
+- **File Sharing & Browsing**: Browse remote AFP volumes, transfer files with Classic Macs running in **Machines**, inspect Mac Finder metadata and resource forks, and use built-in AppleTalk tools.
+- **Appearance**: Automatically follows Yore's Light and Dark mode.
 
 ## Mounting AFP Volumes in YoreFS
 
-- Click **Mount** beside any volume to attach it to YoreFS under `/Volumes/<VolumeName>`.
-- Mounted volumes appear in Filer's sidebar and are usable from Text, Brush, Amp, and Terminal (`ls /Volumes/...`, `cp`, `cat`).
-- Click **Open in Filer** to browse the mounted volume in Filer, or click **Eject** to disconnect cleanly.
-
-## Sharing Folders to Classic Macs
-
-- Open **File Sharing** in the sidebar to enable AppleShare and share YoreFS folders with Classic Mac virtual machines running in Machines.
-- Connected Macs appear in real time with their AppleTalk address.
+- Mount any AFP volume directly into YoreFS under `/Volumes/<VolumeName>` from the AfterTalk GUI or with `aft afp mount`.
+- Mounted volumes appear in **Filer** and work across **Text**, **Brush**, **Amp**, and **Terminal** (`ls /Volumes/...`, `cp`, `cat`).
+- Eject mounted volumes from Filer, AfterTalk, or `aft afp umount`.
 
 ## Terminal CLI (`aft`)
 
-You can also use `aft` in Yore Terminal:
+Use `aft` in Yore Terminal to inspect the virtual AppleTalk LAN, transfer files, or mount AFP shares:
 
 ```sh
 aft status

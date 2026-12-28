@@ -134,7 +134,6 @@ export function createWasiShim(options: WasiShimOptions = {}): WasiShim {
   ensureDir("/Volumes");
   ensureDir("/home/aftertalk/.config");
   ensureDir("/home/aftertalk/.local/share");
-  ensureDir("/home/aftertalk/Shared");
 
   let nextFd = 4;
   const fds = new Map<number, FdEntry>([

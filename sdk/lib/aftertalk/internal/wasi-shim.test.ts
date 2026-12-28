@@ -64,6 +64,7 @@ test("createWasiShim supports getXattr/setXattr/removeXattr/listXattr and emits 
   });
 
   const target = "/home/aftertalk/Shared/ClassicApp";
+  expect(shim.listPaths()).not.toContain("/home/aftertalk/Shared");
   expect(shim.listXattr(target)).toBeNull();
   expect(shim.setXattr(target, "com.apple.FinderInfo", new Uint8Array(32))).toBe(false);
 

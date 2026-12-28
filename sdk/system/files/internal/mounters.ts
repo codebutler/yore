@@ -146,6 +146,13 @@ const MOUNTERS: Mounter[] = [
     },
   },
   {
+    type: "afp",
+    argForm: "afp://<host>/<volume>",
+    summary: "mount an AppleTalk / AFP shared volume",
+    available: () => true,
+    eject: async (path: string) => (await import("./afp-mount.ts")).ejectAfpMount(path),
+  },
+  {
     type: "host",
     argForm: "host",
     summary: "pick a folder on the host computer to mount",

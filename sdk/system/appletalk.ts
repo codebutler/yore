@@ -1,4 +1,4 @@
-// AppleTalk file serving: this desktop appears in a classic Mac's Chooser.
+// AppleTalk file serving, discovery, AFP client operations, and YoreFS volume mounting.
 //
 // A Mac on the Yore LAN (Machines' System 7.5 on Basilisk II speaks EtherTalk
 // Phase 2) that opens Chooser ▸ AppleShare sees this computer, by its
@@ -10,32 +10,41 @@
 //
 // The protocol engine is AfterTalk (AppleTalk + AFP in Swift), compiled to
 // WebAssembly (vendor/aftertalk) and run in a worker that is one more station
-// on the virtual LAN (vnet's host station port). The page side answers the
-// server's volume calls from the VFS. Pieces, all under appletalk/internal/:
-// wasm.ts (loader), station.ts (run loop), worker.ts + client.ts (the
-// thread), volumes.ts + names.ts + types.ts (the volumes), service.ts (when
-// it runs). Rules: .claude/rules/appletalk.md.
-//
-// WHEN IT RUNS: while the virtual network is on AND a guest is attached to it
-// AND File Sharing is on with a shared folder AND the computer has a name.
-// The shell starts following those only once a guest first attaches
-// (shell/appletalk-trigger.ts), so a desktop that never runs a VM never loads
-// the engine. A host without a virtual network (the native desktop) reports
-// "unavailable", with the reason, and logs it.
-//
-// CONNECTED MACS: the status lists each AFP session (the engine's session
-// events). A change that ends them warns the Macs (the AFP shutdown alert,
-// with why) and tells the user in a notice; Settings asks first, through
-// confirmMacWritesStop(), only when a Mac is copying a file here.
+// on the virtual LAN (vnet's host station port). Interactive tools (the
+// AfterTalk app, the `aft` Terminal CLI, and mounted AFP volumes under
+// `/Volumes/<Name>`) can also hold the station on demand and speak EtherTalk
+// Phase 2 or AFP-over-TCP/DSI over `vnet`.
 //
 // Debug: localStorage["yore.appletalk.debug"]="1" → `[appletalk]` lines for
 // the whole pipeline and `yoreAppleTalk.dump()`.
 
 import { property, type BusProperty } from "./bus.ts";
-import { OFF, type AppleTalkStatus } from "./appletalk/internal/service.ts";
+import { OFF, type AppleTalkService, type AppleTalkStatus } from "./appletalk/internal/service.ts";
 import { appleTalkWorkerTransport } from "./appletalk/internal/transport.ts";
+import { afpMounts, listAfpMounts, type MountedAfpVolume } from "./files/internal/afp-mount.ts";
+import type { AfpCredentials } from "./appletalk/internal/afp-client.ts";
+import type {
+  AfpItemInfo,
+  AfpVolumeInfo,
+  AppleTalkProbeResult,
+  AppleTalkServiceEntry,
+  MountAfpOptions,
+} from "./appletalk/internal/operations.ts";
 
-export type { AppleTalkState, AppleTalkStatus } from "./appletalk/internal/service.ts";
+export type {
+  AppleTalkState,
+  AppleTalkStatus,
+  AppleTalkMac,
+} from "./appletalk/internal/service.ts";
+export type { MountedAfpVolume } from "./files/internal/afp-mount.ts";
+export type { AfpCredentials } from "./appletalk/internal/afp-client.ts";
+export type {
+  AfpItemInfo,
+  AfpVolumeInfo,
+  AppleTalkProbeResult,
+  AppleTalkServiceEntry,
+  MountAfpOptions,
+} from "./appletalk/internal/operations.ts";
 
 /** The file server's state: off, starting, serving, error or unavailable, with its name, address and volumes. */
 export const appleTalkStatus: BusProperty<AppleTalkStatus> = property<AppleTalkStatus>(
@@ -43,10 +52,18 @@ export const appleTalkStatus: BusProperty<AppleTalkStatus> = property<AppleTalkS
   OFF,
 );
 
-let started: Promise<{
-  readonly filesBeingWritten: number;
-  stored(): Promise<void>;
-}> | null = null;
+/** Currently mounted AFP volumes in YoreFS (`/Volumes/<Name>`). */
+export { afpMounts, listAfpMounts };
+
+let started: Promise<AppleTalkService> | null = null;
+
+function ensureService(): Promise<AppleTalkService> {
+  return (started ??= import("./appletalk/internal/wiring.ts").then(({ wireAppleTalk }) =>
+    wireAppleTalk((status) => {
+      appleTalkStatus.set(status);
+    }),
+  ));
+}
 
 /**
  * Starts following the LAN and sharing, serving whenever they allow it.
@@ -55,11 +72,124 @@ let started: Promise<{
  * engine, its worker and the virtual network module load only then.
  */
 export async function startAppleTalk(): Promise<void> {
-  await (started ??= import("./appletalk/internal/wiring.ts").then(({ wireAppleTalk }) =>
-    wireAppleTalk((status) => {
-      appleTalkStatus.set(status);
-    }),
-  ));
+  await ensureService();
+}
+
+/**
+ * Holds the AppleTalk station active on the virtual LAN even with no VM guest
+ * attached (used by the AfterTalk app). Call `release()` when done.
+ */
+export async function acquireAppleTalkStation(
+  opts: { enableLan?: boolean } = {},
+): Promise<{ release(): void }> {
+  const { acquireLiveStation } = await import("./appletalk/internal/operations.ts");
+  const { release } = await acquireLiveStation(ensureService, opts);
+  return { release };
+}
+
+/** Discovers AppleTalk services (NBP) on the virtual LAN. */
+export async function discoverAppleTalk(
+  opts: { type?: string; timeoutMs?: number; includeSelf?: boolean; enableLan?: boolean } = {},
+): Promise<AppleTalkServiceEntry[]> {
+  const { discoverServices } = await import("./appletalk/internal/operations.ts");
+  return discoverServices(ensureService, opts);
+}
+
+/** Probes an AppleTalk or AFP-over-TCP/DSI server for its info block. */
+export async function probeAppleTalkServer(
+  target: string,
+  opts: { timeoutMs?: number } = {},
+): Promise<AppleTalkProbeResult> {
+  const { probeServer } = await import("./appletalk/internal/operations.ts");
+  return probeServer(ensureService, target, opts);
+}
+
+/** Lists AFP volumes offered by a server. */
+export async function listAfpVolumes(
+  target: string,
+  creds?: AfpCredentials,
+): Promise<AfpVolumeInfo[]> {
+  const { listServerVolumes } = await import("./appletalk/internal/operations.ts");
+  return listServerVolumes(ensureService, target, creds);
+}
+
+/** Lists entries in a directory on an AFP volume. */
+export async function browseAfpDirectory(
+  target: string,
+  volume: string,
+  path = "/",
+  creds?: AfpCredentials,
+): Promise<AfpItemInfo[]> {
+  const { browseDirectory } = await import("./appletalk/internal/operations.ts");
+  return browseDirectory(ensureService, target, volume, path, creds);
+}
+
+/** Stats a single path on an AFP volume. */
+export async function statAfpPath(
+  target: string,
+  volume: string,
+  path: string,
+  creds?: AfpCredentials,
+): Promise<AfpItemInfo> {
+  const { statRemotePath } = await import("./appletalk/internal/operations.ts");
+  return statRemotePath(ensureService, target, volume, path, creds);
+}
+
+/** Reads a file's data fork from an AFP volume. */
+export async function readAfpFile(
+  target: string,
+  volume: string,
+  path: string,
+  creds?: AfpCredentials,
+): Promise<Uint8Array> {
+  const { readRemoteFile } = await import("./appletalk/internal/operations.ts");
+  return readRemoteFile(ensureService, target, volume, path, creds);
+}
+
+/** Writes bytes to a file's data fork on an AFP volume. */
+export async function writeAfpFile(
+  target: string,
+  volume: string,
+  path: string,
+  bytes: Uint8Array,
+  creds?: AfpCredentials,
+): Promise<void> {
+  const { writeRemoteFile } = await import("./appletalk/internal/operations.ts");
+  return writeRemoteFile(ensureService, target, volume, path, bytes, creds);
+}
+
+/** Creates a directory on an AFP volume. */
+export async function mkdirAfp(
+  target: string,
+  volume: string,
+  path: string,
+  creds?: AfpCredentials,
+): Promise<void> {
+  const { createRemoteDir } = await import("./appletalk/internal/operations.ts");
+  return createRemoteDir(ensureService, target, volume, path, creds);
+}
+
+/** Deletes a file or directory on an AFP volume. */
+export async function removeAfp(
+  target: string,
+  volume: string,
+  path: string,
+  creds?: AfpCredentials,
+): Promise<void> {
+  const { removeRemotePath } = await import("./appletalk/internal/operations.ts");
+  return removeRemotePath(ensureService, target, volume, path, creds);
+}
+
+/** Mounts an AFP volume into YoreFS (default `/Volumes/<VolumeName>`). */
+export async function mountAfpShare(opts: MountAfpOptions): Promise<MountedAfpVolume> {
+  const { mountAfpVolume } = await import("./appletalk/internal/operations.ts");
+  return mountAfpVolume(ensureService, opts);
+}
+
+/** Unmounts a mounted AFP volume from YoreFS. */
+export async function unmountAfpShare(mountPath: string): Promise<boolean> {
+  const { unmountAfpVolume } = await import("./appletalk/internal/operations.ts");
+  return unmountAfpVolume(mountPath);
 }
 
 /**

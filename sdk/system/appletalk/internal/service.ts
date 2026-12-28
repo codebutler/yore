@@ -261,6 +261,9 @@ export class AppleTalkService {
   #failures = 0;
   #retry: unknown = null;
   #linger: unknown = null;
+  /** Active interactive holds (AfterTalk app, aft CLI, mounted AFP shares) that
+   *  keep the station running on the virtual LAN even with no VM guest attached. */
+  #holds = 0;
   /** When the LAN last had no guest while the station ran (null: it has). */
   #noGuestsSince: number | null = null;
   #disposed = false;
@@ -276,6 +279,31 @@ export class AppleTalkService {
   /** Whether the station is running now (the debug dump). */
   get stationRunning(): boolean {
     return !!this.#station && !this.#station.dead;
+  }
+
+  /** Live station request access while the station is running, or null. */
+  stationAccess(): StationAccess | null {
+    const station = this.#station;
+    if (!station || station.dead) return null;
+    return this.#access(station);
+  }
+
+  /**
+   * Acquires an on-demand hold on the AppleTalk station so interactive tools
+   * (the AfterTalk app, `aft` CLI, mounted AFP volumes) can use AppleTalk on
+   * the virtual LAN even when no VM guest is currently attached. Call the
+   * returned function to release the hold.
+   */
+  acquireHold(): () => void {
+    this.#holds++;
+    let released = false;
+    void this.reconcile();
+    return () => {
+      if (released) return;
+      released = true;
+      this.#holds = Math.max(0, this.#holds - 1);
+      void this.reconcile();
+    };
   }
 
   /** Attaches the client role; it hears the station come and go from now. */
@@ -360,7 +388,7 @@ export class AppleTalkService {
   /** Why the station should not run, or null when it should. */
   #stationBlocker(lan: LanState): string | null {
     if (!lan.enabled) return "The virtual network is off.";
-    if (lan.guests > 0) {
+    if (lan.guests > 0 || this.#holds > 0) {
       this.#noGuestsSince = null;
       this.#clearLinger();
       return null;
@@ -389,7 +417,7 @@ export class AppleTalkService {
     if (!sharing.on) return "File Sharing is off.";
     if (!sharing.folders.length) return "No folders are shared.";
     if (!sharing.name.trim()) return "This computer has no name yet.";
-    if (lan.guests === 0) return "No virtual machine is on the Yore LAN.";
+    if (lan.guests === 0 && this.#holds === 0) return "No virtual machine is on the Yore LAN.";
     return null;
   }
 

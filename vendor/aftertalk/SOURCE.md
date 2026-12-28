@@ -116,3 +116,22 @@ bun test sdk/system/appletalk
 ```
 
 Then update the commit, size and sha256 above.
+
+## AfterTalk GUI runtime & P2P bridge (`vendor/aftertalk/p2p/`)
+
+The desktop AfterTalk app (`apps/aftertalk/` via `EngineSurface("aftertalk")`
+and `sdk/lib/aftertalk.ts`) runs the real Swift + Dear ImGui WebAssembly GUI
+(`AfterTalkGUI.wasm`). Rather than checking the 58 MB `.wasm` binary into
+`codebutler/pc`, the worker fetches `AfterTalkGUI.wasm` and its fonts/icons at
+runtime over CORS (`Access-Control-Allow-Origin: *`, compatible with COOP/COEP
+`require-corp`) from `https://codebutler.github.io/AfterTalk/demo/` (with
+Cache Storage caching and an overridable base URL).
+
+The pure-JS browser WebRTC + Nostr AppleTalk P2P modules (`p2p-crypto.mjs`,
+`p2p-nostr.mjs`, `p2p-bridge.mjs`, zero external dependencies) are vendored
+under `vendor/aftertalk/p2p/` from `codebutler/AfterTalk`:
+
+- Repository: https://github.com/codebutler/AfterTalk
+- Commit: `929df808fcb8666775218c0393f4a3ef8b4b7100` (`origin/main`)
+- Files: `scripts/wasm/demo/{p2p-crypto.mjs,p2p-nostr.mjs,p2p-bridge.mjs}`
+

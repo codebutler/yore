@@ -18,6 +18,7 @@ import { manifest as buzzManifest } from "../apps/buzz/manifest.ts";
 import { manifest as butlerManifest } from "../apps/butler/manifest.ts";
 import { manifest as wireManifest } from "../apps/wire/manifest.ts";
 import { manifest as chirpManifest } from "../apps/chirp/manifest.ts";
+import { manifest as aftertalkManifest } from "../apps/aftertalk/manifest.ts";
 import { manifest as ampManifest } from "../apps/amp/manifest.ts";
 import { manifest as camManifest } from "../apps/cam/manifest.ts";
 import { manifest as grooveManifest } from "../apps/groove/manifest.ts";
@@ -89,6 +90,7 @@ export const APP_TABLE: Readonly<Record<string, AppManifest>> = Object.freeze({
   butler: butlerManifest,
   wire: wireManifest,
   chirp: chirpManifest,
+  aftertalk: aftertalkManifest,
   amp: ampManifest,
   cam: camManifest,
   groove: grooveManifest,

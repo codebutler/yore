@@ -29,6 +29,7 @@ import { createHostCommands } from "../../../../system/commands.ts";
 import { runSsh } from "../../../../net/ssh.ts";
 import { runPing } from "../commands/ping-command.ts";
 import { runIfconfig } from "../commands/ifconfig-command.ts";
+import { runAft } from "../commands/aft-command.ts";
 import { createModuleWorker, type ModuleWorker } from "../../../../platform/make-worker.ts";
 import { LineDiscipline } from "../../../../system/kernel/internal/tty/line-discipline.ts";
 import * as vfs from "../../../../system/files.ts";
@@ -274,6 +275,17 @@ export async function openShSession(
     // resolve-first seam; one-shot, so no signal plumbing needed.
     if (command === "ifconfig") {
       return runIfconfig({ argv: ctx.argv, stdout: ctx.stdout, stderr: ctx.stderr });
+    }
+    // `aft` — AfterTalk AppleTalk & AFP client (sdk/lib/sh/internal/commands/aft-command.ts).
+    if (command === "aft") {
+      return runAft({
+        argv: ctx.argv,
+        cwd: ctx.cwd,
+        stdout: ctx.stdout,
+        stderr: ctx.stderr,
+        tty: ctx.tty,
+        signal: ctx.signal,
+      });
     }
     if (command === "ssh") {
       return withForeground(async (stdin) =>
@@ -1476,6 +1488,7 @@ export async function openShSession(
         "ssh", // Go SSH client (sdk/net/ssh.ts) — not a WASI applet
         "ping", // vnet ICMP + p2p echo (commands/ping-command.ts) — not a WASI applet
         "ifconfig", // interface report (commands/ifconfig-command.ts) — not a WASI applet
+        "aft", // AfterTalk AppleTalk & AFP CLI (commands/aft-command.ts) — not a WASI applet
       ]),
     ].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)),
   });

@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import {
   DEFAULT_AFTERTALK_BASE_URL,
   aftertalkSavePath,
+  aftertalkXattrPath,
   resolveAfterTalkBaseUrl,
 } from "./aftertalk.ts";
 
@@ -22,5 +23,16 @@ test("aftertalkSavePath rejects traversal and normalizes relative paths", () => 
   expect(aftertalkSavePath("foo/../bar")).toBeNull();
   expect(aftertalkSavePath(".config/aftertalk/prefs.plist", "/Library/aftertalk")).toBe(
     "/Library/aftertalk/.config/aftertalk/prefs.plist",
+  );
+});
+
+test("aftertalkXattrPath encodes attribute names cleanly and rejects traversal", () => {
+  expect(aftertalkXattrPath("Shared/App", "", "/Library/aftertalk")).toBeNull();
+  expect(aftertalkXattrPath("../escape", "com.apple.FinderInfo", "/Library/aftertalk")).toBeNull();
+  expect(aftertalkXattrPath("Shared/Read Me", "com.apple.ResourceFork", "/Library/aftertalk")).toBe(
+    "/Library/aftertalk/.xattrs/Shared/Read Me/com.apple.ResourceFork",
+  );
+  expect(aftertalkXattrPath("Shared/Read Me", "user/weird name", "/Library/aftertalk")).toBe(
+    "/Library/aftertalk/.xattrs/Shared/Read Me/user%2Fweird%20name",
   );
 });

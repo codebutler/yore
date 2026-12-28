@@ -75,6 +75,19 @@ export function aftertalkSavePath(relPath: string, rootDir?: string): string | n
   return `${base}/${parts.join("/")}`;
 }
 
+/** Validates and resolves the sidecar VFS path for a persisted extended attribute. */
+export function aftertalkXattrPath(
+  relPath: string,
+  attrName: string,
+  rootDir?: string,
+): string | null {
+  if (!attrName) return null;
+  const parts = relPath.split("/").filter(Boolean);
+  if (!parts.length || parts.some((p) => p === "." || p === "..")) return null;
+  const base = rootDir ?? saveDir();
+  return `${base}/.xattrs/${parts.join("/")}/${encodeURIComponent(attrName)}`;
+}
+
 /** Resolves the CORS base URL for `AfterTalkGUI.wasm` and `assets/`. */
 export function resolveAfterTalkBaseUrl(loadUrl?: string): string {
   if (loadUrl) {
@@ -133,6 +146,13 @@ type FromWorkerMsg =
   | { readonly type: "vfs-write"; readonly relPath: string; readonly bytes: ArrayBuffer }
   | { readonly type: "vfs-delete"; readonly relPath: string }
   | { readonly type: "vfs-mkdir"; readonly relPath: string }
+  | {
+      readonly type: "vfs-xattr-set";
+      readonly relPath: string;
+      readonly name: string;
+      readonly bytes: ArrayBuffer;
+    }
+  | { readonly type: "vfs-xattr-delete"; readonly relPath: string; readonly name: string }
   | { readonly type: "yorefs-mount"; readonly reqId: number; readonly req: YoreFsMountReq }
   | { readonly type: "yorefs-unmount"; readonly mountPath: string }
   | { readonly type: "yorefs-reveal"; readonly mountPath: string }
@@ -681,11 +701,19 @@ export async function startAfterTalk(
       case "vfs-delete": {
         const path = aftertalkSavePath(msg.relPath);
         if (!path) return;
+        const xattrDir = aftertalkSavePath(`.xattrs/${msg.relPath}`);
         enqueueVfsMutation(async () => {
           try {
             await vfs.remove(path);
           } catch {
             /* already removed */
+          }
+          if (xattrDir) {
+            try {
+              await vfs.remove(xattrDir);
+            } catch {
+              /* no sidecar xattrs */
+            }
           }
         });
         return;
@@ -695,6 +723,28 @@ export async function startAfterTalk(
         if (!path) return;
         enqueueVfsMutation(async () => {
           await ensureVfsDir(path);
+        });
+        return;
+      }
+      case "vfs-xattr-set": {
+        const path = aftertalkXattrPath(msg.relPath, msg.name);
+        if (!path) return;
+        const bytes = new Uint8Array(msg.bytes);
+        enqueueVfsMutation(async () => {
+          await ensureVfsDir(path.slice(0, path.lastIndexOf("/")));
+          await vfs.writeBlob(path, bytes);
+        });
+        return;
+      }
+      case "vfs-xattr-delete": {
+        const path = aftertalkXattrPath(msg.relPath, msg.name);
+        if (!path) return;
+        enqueueVfsMutation(async () => {
+          try {
+            await vfs.remove(path);
+          } catch {
+            /* already removed */
+          }
         });
         return;
       }

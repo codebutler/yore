@@ -10,6 +10,7 @@ const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 const CACHE_NAME = "yore-aftertalk-v1";
 const HOME_PREFIX = "/home/aftertalk/";
+const XATTR_PREFIX = ".xattrs/";
 
 // Exact Dear ImGui v1.93.1 ImGuiKey enum values (`imgui.h`)
 const KEY_MAP: Readonly<Record<string, number>> = {
@@ -521,6 +522,13 @@ function forwardVfsMutation(ev: WasiMutationEvent): void {
     post({ type: "vfs-write", relPath, bytes: copy.buffer }, [copy.buffer]);
   } else if (ev.op === "delete") {
     post({ type: "vfs-delete", relPath });
+  } else if (ev.op === "xattr") {
+    if (ev.bytes === null) {
+      post({ type: "vfs-xattr-delete", relPath, name: ev.name });
+    } else {
+      const copy = ev.bytes.slice();
+      post({ type: "vfs-xattr-set", relPath, name: ev.name, bytes: copy.buffer }, [copy.buffer]);
+    }
   } else {
     post({ type: "vfs-mkdir", relPath });
   }
@@ -549,9 +557,28 @@ async function boot(msg: Extract<ToWorkerMsg, { type: "init" }>): Promise<void> 
   });
 
   // Hydrate persisted user files from Yore's VFS (/Home/Library/aftertalk)
-  // before AfterTalkGUI initializes.
+  // before AfterTalkGUI initializes. Regular files first, then `.xattrs/` sidecars.
+  const xattrEntries: WorkerPersistedFile[] = [];
   for (const file of msg.persistedFiles) {
-    wasi.writeFile(`${HOME_PREFIX}${file.path}`, new Uint8Array(file.bytes));
+    if (file.path.startsWith(XATTR_PREFIX)) {
+      xattrEntries.push(file);
+    } else {
+      wasi.writeFile(`${HOME_PREFIX}${file.path}`, new Uint8Array(file.bytes));
+    }
+  }
+  for (const entry of xattrEntries) {
+    const rest = entry.path.slice(XATTR_PREFIX.length);
+    const sep = rest.lastIndexOf("/");
+    if (sep <= 0) continue;
+    const relTarget = rest.slice(0, sep);
+    const encodedName = rest.slice(sep + 1);
+    if (!relTarget || !encodedName) continue;
+    try {
+      const attrName = decodeURIComponent(encodedName);
+      wasi.setXattr(`${HOME_PREFIX}${relTarget}`, attrName, new Uint8Array(entry.bytes));
+    } catch {
+      /* ignore malformed sidecar name */
+    }
   }
   wasi.setMutationObserver(forwardVfsMutation);
 
@@ -712,6 +739,87 @@ async function boot(msg: Extract<ToWorkerMsg, { type: "init" }>): Promise<void> 
     aftertalk_yorefs_reveal(pathPtr: number, pathLen: number): void {
       const mountPath = readUTF8(pathPtr, pathLen);
       if (mountPath) post({ type: "yorefs-reveal", mountPath });
+    },
+
+    // WASI VFS extended attributes (`com.apple.ResourceFork`, `com.apple.FinderInfo`, etc.)
+    aftertalk_vfs_getxattr(
+      pathPtr: number,
+      pathLen: number,
+      namePtr: number,
+      nameLen: number,
+      outPtr: number,
+      outCap: number,
+    ): number {
+      if (outCap < 0) return -1;
+      const path = readUTF8(pathPtr, pathLen);
+      const name = readUTF8(namePtr, nameLen);
+      if (!path || !name) return -1;
+      const val = wasi.getXattr(path, name);
+      if (val === null) return -1;
+      if (outCap === 0) return val.byteLength;
+      if (!outPtr || !wasmMemory) return -1;
+      const n = Math.min(outCap, val.byteLength);
+      if (n > 0) {
+        new Uint8Array(wasmMemory.buffer, outPtr, n).set(val.subarray(0, n));
+      }
+      return n;
+    },
+    aftertalk_vfs_setxattr(
+      pathPtr: number,
+      pathLen: number,
+      namePtr: number,
+      nameLen: number,
+      valPtr: number,
+      valLen: number,
+    ): number {
+      if (valLen < 0) return -1;
+      const path = readUTF8(pathPtr, pathLen);
+      const name = readUTF8(namePtr, nameLen);
+      if (!path || !name) return -1;
+      const bytes =
+        valPtr && valLen > 0 && wasmMemory
+          ? new Uint8Array(wasmMemory.buffer, valPtr, valLen).slice()
+          : new Uint8Array(0);
+      return wasi.setXattr(path, name, bytes) ? 0 : -1;
+    },
+    aftertalk_vfs_removexattr(
+      pathPtr: number,
+      pathLen: number,
+      namePtr: number,
+      nameLen: number,
+    ): number {
+      const path = readUTF8(pathPtr, pathLen);
+      const name = readUTF8(namePtr, nameLen);
+      if (!path || !name) return -1;
+      return wasi.removeXattr(path, name) ? 0 : -1;
+    },
+    aftertalk_vfs_listxattr(
+      pathPtr: number,
+      pathLen: number,
+      outPtr: number,
+      outCap: number,
+    ): number {
+      if (outCap < 0) return -1;
+      const path = readUTF8(pathPtr, pathLen);
+      if (!path) return -1;
+      const names = wasi.listXattr(path);
+      if (names === null) return -1;
+      if (names.length === 0) return 0;
+      const encoded = names.map((n) => encoder.encode(n));
+      let total = 0;
+      for (const b of encoded) total += b.byteLength + 1;
+      if (outCap === 0) return total;
+      if (!outPtr || !wasmMemory) return -1;
+      const flat = new Uint8Array(total);
+      let off = 0;
+      for (const b of encoded) {
+        flat.set(b, off);
+        off += b.byteLength;
+        flat[off++] = 0;
+      }
+      const n = Math.min(outCap, total);
+      new Uint8Array(wasmMemory.buffer, outPtr, n).set(flat.subarray(0, n));
+      return n;
     },
 
     // Virtual TCP/UDP/HTTP bridge over Yore's vnet

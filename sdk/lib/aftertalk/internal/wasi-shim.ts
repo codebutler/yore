@@ -31,6 +31,7 @@ export interface WasiNode {
   type: "dir" | "file";
   data?: Uint8Array;
   mtime: bigint;
+  xattrs?: Map<string, Uint8Array>;
 }
 
 interface FdEntry {
@@ -50,7 +51,13 @@ export interface WasiShimOptions {
 export type WasiMutationEvent =
   | { readonly op: "write"; readonly path: string; readonly bytes: Uint8Array }
   | { readonly op: "delete"; readonly path: string }
-  | { readonly op: "mkdir"; readonly path: string };
+  | { readonly op: "mkdir"; readonly path: string }
+  | {
+      readonly op: "xattr";
+      readonly path: string;
+      readonly name: string;
+      readonly bytes: Uint8Array | null;
+    };
 
 export interface WasiShim {
   readonly imports: WebAssembly.ModuleImports;
@@ -59,6 +66,10 @@ export interface WasiShim {
   writeFile(path: string, bytes: Uint8Array): void;
   readFile(path: string): Uint8Array | null;
   listPaths(): string[];
+  getXattr(path: string, name: string): Uint8Array | null;
+  setXattr(path: string, name: string, bytes: Uint8Array): boolean;
+  removeXattr(path: string, name: string): boolean;
+  listXattr(path: string): string[] | null;
 }
 
 export function normalizeWasiPath(p: string): string {
@@ -123,6 +134,7 @@ export function createWasiShim(options: WasiShimOptions = {}): WasiShim {
   ensureDir("/Volumes");
   ensureDir("/home/aftertalk/.config");
   ensureDir("/home/aftertalk/.local/share");
+  ensureDir("/home/aftertalk/Shared");
 
   let nextFd = 4;
   const fds = new Map<number, FdEntry>([
@@ -667,6 +679,11 @@ export function createWasiShim(options: WasiShimOptions = {}): WasiShim {
               path: nextPath,
               bytes: v.data ? v.data.slice() : new Uint8Array(0),
             });
+          if (v.xattrs) {
+            for (const [xName, xVal] of v.xattrs.entries()) {
+              emitMutation({ op: "xattr", path: nextPath, name: xName, bytes: xVal.slice() });
+            }
+          }
         }
         emitMutation({ op: "delete", path: src });
       } else {
@@ -678,6 +695,11 @@ export function createWasiShim(options: WasiShimOptions = {}): WasiShim {
           path: dst,
           bytes: node.data ? node.data.slice() : new Uint8Array(0),
         });
+        if (node.xattrs) {
+          for (const [xName, xVal] of node.xattrs.entries()) {
+            emitMutation({ op: "xattr", path: dst, name: xName, bytes: xVal.slice() });
+          }
+        }
       }
       return ERRNO_SUCCESS;
     },
@@ -727,6 +749,39 @@ export function createWasiShim(options: WasiShimOptions = {}): WasiShim {
     },
     listPaths(): string[] {
       return [...vfs.keys()].sort((a, b) => a.localeCompare(b));
+    },
+    getXattr(path: string, name: string): Uint8Array | null {
+      if (!name) return null;
+      const node = vfs.get(normalizeWasiPath(path));
+      const val = node?.xattrs?.get(name);
+      return val === undefined ? null : val.slice();
+    },
+    setXattr(path: string, name: string, bytes: Uint8Array): boolean {
+      if (!name) return false;
+      const norm = normalizeWasiPath(path);
+      const node = vfs.get(norm);
+      if (!node) return false;
+      const copy = bytes.slice();
+      node.xattrs ??= new Map();
+      node.xattrs.set(name, copy);
+      emitMutation({ op: "xattr", path: norm, name, bytes: copy.slice() });
+      return true;
+    },
+    removeXattr(path: string, name: string): boolean {
+      if (!name) return false;
+      const norm = normalizeWasiPath(path);
+      const node = vfs.get(norm);
+      if (!node?.xattrs?.has(name)) return false;
+      node.xattrs.delete(name);
+      if (node.xattrs.size === 0) delete node.xattrs;
+      emitMutation({ op: "xattr", path: norm, name, bytes: null });
+      return true;
+    },
+    listXattr(path: string): string[] | null {
+      const node = vfs.get(normalizeWasiPath(path));
+      if (!node) return null;
+      if (!node.xattrs || node.xattrs.size === 0) return [];
+      return [...node.xattrs.keys()].sort((a, b) => a.localeCompare(b));
     },
   };
 }
